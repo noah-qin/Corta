@@ -21,14 +21,11 @@ import { basePath, getSiteOrigin } from "../../scripts/site-config.mjs";
 
 export { basePath };
 
-/// What a static export can attach itself. GitHub Pages does not let the site
-/// set HSTS, `X-Content-Type-Options` or `frame-ancestors` as response headers;
-/// `frame-ancestors` in this policy is kept for a host that does.
+/// The Content Security Policy included in the generated HTML.
 export const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
-  "frame-ancestors 'none'",
   "form-action 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
