@@ -54,7 +54,9 @@ struct DirectoryCompletionSessionTests {
         let mode = try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int
         #expect(mode == 0o700)
         for file in [".zshenv", ".zprofile", ".zshrc", "corta.zsh"] {
-            #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path))
+            let path = folder.appendingPathComponent(file).path
+            let permissions = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+            #expect(permissions == 0o600)
         }
         let zshrc = try String(contentsOf: folder.appendingPathComponent(".zshrc"), encoding: .utf8)
         #expect(zshrc.contains("__corta_cd_token=\(token)"))

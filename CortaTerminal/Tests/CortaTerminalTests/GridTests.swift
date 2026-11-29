@@ -401,6 +401,23 @@ extension GridTests {
         #expect(grid.cursor == Cursor(row: 1, column: 2))
     }
 
+    @Test func colouredFullEraseKeepsSnapshotAndSharesFreshRows() {
+        var grid = Grid(rows: 120, columns: 400)
+        write("hello", to: &grid)
+        let prior = grid
+        grid.pen.background = .indexed(4)
+        grid.eraseDisplay(.all)
+
+        #expect(grid.cursor == prior.cursor)
+        #expect(prior[0, 0].scalar == 0x68)
+        #expect(grid[0, 0].scalar == 0x20)
+        #expect(grid[119, 399].background == .indexed(4))
+        #expect(grid.line(0) == grid.line(119))
+        write("x", to: &grid)
+        #expect(grid[0, 5].scalar == 0x78)
+        #expect(grid[119, 5].scalar == 0x20)
+    }
+
     /// Erasing to the end of a row means it no longer continues onto the
     /// next one.
     @Test("erasing the tail of a row clears its wrap flag")

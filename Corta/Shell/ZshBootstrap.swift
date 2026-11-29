@@ -116,7 +116,7 @@ enum ZshBootstrap {
             try fileManager.createDirectory(
                 at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             let hook = folder.appendingPathComponent("corta.zsh")
-            try ShellIntegrationScript.script(for: .zsh).write(to: hook, atomically: true, encoding: .utf8)
+            try PrivateFile.write(Data(ShellIntegrationScript.script(for: .zsh).utf8), to: hook)
             let restore =
                 "if [[ $CORTA_USER_ZDOTDIR_SET == 1 ]]; then ZDOTDIR=$CORTA_USER_ZDOTDIR; else unset ZDOTDIR; fi\n"
             let capture = "export CORTA_USER_ZDOTDIR=${ZDOTDIR:-$HOME}\nexport CORTA_USER_ZDOTDIR_SET=${+ZDOTDIR}\n"
@@ -124,7 +124,7 @@ enum ZshBootstrap {
                 let script =
                     restore + "[[ -r ${ZDOTDIR:-$HOME}/\(file) ]] && source ${ZDOTDIR:-$HOME}/\(file)\n" + capture
                     + "ZDOTDIR=\(quote(folder.path))\n"
-                try script.write(to: folder.appendingPathComponent(file), atomically: true, encoding: .utf8)
+                try PrivateFile.write(Data(script.utf8), to: folder.appendingPathComponent(file))
             }
             // macOS's /etc/zshrc runs between the wrappers, while ZDOTDIR
             // still names this folder, and sets HISTFILE from it: history
@@ -141,7 +141,7 @@ enum ZshBootstrap {
                 + "unset CORTA_USER_ZDOTDIR CORTA_USER_ZDOTDIR_SET\n"
                 + "[[ -r ${ZDOTDIR:-$HOME}/.zshrc ]] && source ${ZDOTDIR:-$HOME}/.zshrc\n"
                 + "source \(quote(hook.path))\n"
-            try zshrcScript.write(to: folder.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+            try PrivateFile.write(Data(zshrcScript.utf8), to: folder.appendingPathComponent(".zshrc"))
             return true
         } catch {
             try? fileManager.removeItem(at: folder)

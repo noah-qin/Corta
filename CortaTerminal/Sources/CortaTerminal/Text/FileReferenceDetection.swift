@@ -78,13 +78,8 @@ public enum FileReferenceDetection {
     public static func references(inLineContaining row: Int, in grid: Grid)
         -> (firstRow: Int, references: [Reference])
     {
-        let span = grid.logicalLineRowSpan(containing: row)
-        guard (span.last - span.first + 1) * grid.columns <= maxPatternScanCells else {
-            return (span.first, [])
-        }
-        let line = grid.logicalLine(firstRow: span.first, lastRow: span.last)
-        guard !line.text.isEmpty else { return (span.first, []) }
-        return (span.first, references(in: line))
+        let line = LinkDetection.ScanLine(containing: row, in: grid)
+        return (line.rows.lowerBound, line.text.map(references(in:)) ?? [])
     }
 
     public static func references(in line: LogicalLine) -> [Reference] {

@@ -240,6 +240,16 @@ extension TerminalSession {
         registerStateWaiter { state.withLock { $0.terminal.grid.isAlternateScreenActive } }
     }
 
+    /// Safe every frame; registered as a waiter.
+    public func snapshot() -> Grid {
+        registerStateWaiter { state.withLock { $0.terminal.grid } }
+    }
+
+    /// A grid and the revision of its document text, read under the same lock.
+    public func snapshotWithRevision() -> (grid: Grid, revision: UInt64) {
+        registerStateWaiter { state.withLock { ($0.terminal.grid, $0.terminal.gridGeneration) } }
+    }
+
     public func visibleScreenSnapshot() -> Grid.VisibleScreen {
         registerStateWaiter { state.withLock { $0.terminal.grid.visibleScreen } }
     }

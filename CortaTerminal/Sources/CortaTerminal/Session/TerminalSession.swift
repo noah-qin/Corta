@@ -506,11 +506,6 @@ extension TerminalSession {
 
     // MARK: - Public API (any thread)
 
-    /// Safe every frame; registered as a waiter.
-    public func snapshot() -> Grid {
-        registerStateWaiter { state.withLock { $0.terminal.grid } }
-    }
-
     /// The grid and the shell phase, from one parse batch.
     public struct InputLineSnapshot: Sendable {
         public var grid: Grid
@@ -544,7 +539,7 @@ extension TerminalSession {
             state.withLock {
                 switch command {
                 case .clearScreen: $0.terminal.clearScreen()
-                case .clearHistory: $0.terminal.grid.clearAllHistory()
+                case .clearHistory: $0.terminal.clearHistory()
                 case .reset: $0.terminal.reset()
                 }
                 reportImageBytes($0.terminal)

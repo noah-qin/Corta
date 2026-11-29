@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import CortaTerminal
 import SwiftUI
 
 /// The command palette: type part of a name, press Return.
@@ -33,7 +34,8 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     let model = CommandPaletteModel()
     /// The window it opened over; the palette is key while up.
     private weak var invokingWindow: NSWindow?
-    private var waitingPreviewRefresh: DispatchWorkItem?
+    private var waitingPreviewRefresh: Task<Void, Never>?
+    private var previewNeedsRefresh = false
 
     private init() {
         let panel = NSPanel(
@@ -57,7 +59,7 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(waitingScreenDidChange(_:)),
             name: AgentDirectory.waitingScreenDidChange, object: nil)
         model.isCommandAvailable = { [weak self] command in
-            Self.isAvailable(command.action, in: self?.invokingWindow ?? NSApp.mainWindow)
+            Self.isAvailable(command.action, in: self?.invokingWindow ?? NSApp.mainWindow, fromPalette: true)
         }
         model.onRun = { [weak self] command in
             self?.close()
@@ -65,7 +67,7 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
             // changed since the list was built: refused or unanswered, it
             // beeps, as a disabled menu item's key does.
             DispatchQueue.main.async {
-                guard Self.isAvailable(command.action, in: NSApp.keyWindow),
+                guard Self.isAvailable(command.action, in: NSApp.keyWindow, fromPalette: true),
                     NSApp.sendAction(command.action, to: nil, from: nil)
                 else {
                     NSSound.beep()
@@ -139,6 +141,9 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         invokingWindow = nil
         model.clearAgentPanePicker()
         model.clearSelection()
+        waitingPreviewRefresh?.cancel()
+        waitingPreviewRefresh = nil
+        previewNeedsRefresh = false
     }
 
     /// Something else took the keyboard — a click in another window, another
@@ -149,25 +154,49 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         invokingWindow = nil
         model.clearAgentPanePicker()
         model.clearSelection()
+        waitingPreviewRefresh?.cancel()
+        waitingPreviewRefresh = nil
+        previewNeedsRefresh = false
     }
 
     @objc private func agentsDidChange(_ notification: Notification) {
         guard window?.isVisible == true else { return }
-        model.rebuildRows(changedPane: notification.object as? UUID)
+        model.rebuildRows()
+        if let paneID = notification.object as? UUID {
+            scheduleWaitingPreview(for: paneID)
+        }
     }
 
     @objc private func waitingScreenDidChange(_ notification: Notification) {
-        guard window?.isVisible == true, let paneID = notification.object as? UUID,
-            paneID == model.previewPaneID, waitingPreviewRefresh == nil
-        else { return }
-        let refresh = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.waitingPreviewRefresh = nil
-            guard self.window?.isVisible == true, let selected = self.model.previewPaneID else { return }
-            self.model.refreshAgentPreview(changedPane: selected)
+        guard let paneID = notification.object as? UUID else { return }
+        scheduleWaitingPreview(for: paneID)
+    }
+
+    private func scheduleWaitingPreview(for paneID: UUID) {
+        guard window?.isVisible == true, paneID == model.previewPaneID else { return }
+        previewNeedsRefresh = true
+        guard waitingPreviewRefresh == nil else { return }
+        waitingPreviewRefresh = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(125))
+            guard !Task.isCancelled, let self else { return }
+            previewNeedsRefresh = false
+            defer {
+                if !Task.isCancelled {
+                    waitingPreviewRefresh = nil
+                    if previewNeedsRefresh, let selected = model.previewPaneID {
+                        scheduleWaitingPreview(for: selected)
+                    }
+                }
+            }
+            guard window?.isVisible == true, let selected = model.previewPaneID,
+                let session = AgentDirectory.waitingSession(for: selected) else { return }
+            let generation = model.previewGeneration
+            let lines = await Task.detached(priority: .utility) {
+                AgentScreenPreview.lines(in: session.visibleScreenSnapshot())
+            }.value
+            guard !Task.isCancelled, AgentDirectory.waitingSession(for: selected) === session else { return }
+            model.applyAgentPreview(lines, generation: generation)
         }
-        waitingPreviewRefresh = refresh
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(125), execute: refresh)
     }
 
     // MARK: - Availability
@@ -176,8 +205,12 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     /// its target found along the window's own responder chain — not the
     /// palette's, which is key while it is up — then the window's delegate,
     /// the application and its delegate, and that target's menu validation.
-    static func isAvailable(_ action: Selector, in window: NSWindow?) -> Bool {
+    static func isAvailable(_ action: Selector, in window: NSWindow?, fromPalette: Bool = false) -> Bool {
         guard let target = target(for: action, in: window) else { return false }
+        if fromPalette, action == #selector(PaneShellIntegration.openFileReferenceInCommand(_:)),
+            let pane = target as? TerminalPaneViewController {
+            return pane.shell.canScanCommandReference
+        }
         let item = NSMenuItem(title: "", action: action, keyEquivalent: "")
         if let validator = target as? NSMenuItemValidation { return validator.validateMenuItem(item) }
         if let validator = target as? NSUserInterfaceValidations { return validator.validateUserInterfaceItem(item) }

@@ -40,34 +40,10 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var session: TerminalSession!
     lazy var agents = PaneAgents(host: self)
     private var readerDemotion: DispatchWorkItem?
+    private var idleGlyphTrim: DispatchWorkItem?
+    private var didTrimIdleGlyphs = false
     private var readerHiddenSince: TimeInterval?
     private var readerLastInput: TimeInterval?
-
-    func updateReaderPriority(input: Bool = false) {
-        guard let session, !didTeardown else { return }
-        readerDemotion?.cancel()
-        readerDemotion = nil
-        let now = ProcessInfo.processInfo.systemUptime
-        if input { readerLastInput = now }
-        let window = view.window
-        let visible =
-            window?.occlusionState.contains(.visible) == true && !view.isHiddenOrHasHiddenAncestor
-        if visible {
-            readerHiddenSince = nil
-        } else if readerHiddenSince == nil {
-            readerHiddenSince = now
-        }
-        let priority = ReaderPriorityPolicy.priority(
-            visible: visible, selected: true,
-            hiddenSince: readerHiddenSince, lastInput: readerLastInput, now: now)
-        session.setReaderPriority(priority)
-        if priority == .interactive, !visible {
-            let work = DispatchWorkItem { [weak self] in self?.updateReaderPriority() }
-            readerDemotion = work
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + ReaderPriorityPolicy.grace, execute: work)
-        }
-    }
 
     /// Decides when a frame is owed and draws it; the pane supplies the
     /// content and the output-batch stage.
@@ -326,6 +302,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         resizeDebouncer?.cancel()
         frameLoop.detach()
         terminalView?.stopRendering()
+        retireRenderer()
         session?.stop()
         // The pane is gone; its history need not live on with the reader
         // while the child is given its grace period (`SECURITY.md` §4.4).
@@ -452,6 +429,59 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
             if view.inLiveResize { windowTitle.noteTransientSizeChange() } else { windowTitle.endTransientSize() }
             windowTitle.apply()
         }
+    }
+}
+
+extension TerminalPaneViewController {
+    func updateReaderPriority(input: Bool = false) {
+        guard let session, !didTeardown else { return }
+        readerDemotion?.cancel()
+        readerDemotion = nil
+        let now = ProcessInfo.processInfo.systemUptime
+        if input { readerLastInput = now }
+        let window = view.window
+        let visible =
+            window?.occlusionState.contains(.visible) == true && !view.isHiddenOrHasHiddenAncestor
+        if visible {
+            readerHiddenSince = nil
+            idleGlyphTrim?.cancel()
+            idleGlyphTrim = nil
+            didTrimIdleGlyphs = false
+        } else {
+            if readerHiddenSince == nil { readerHiddenSince = now }
+            scheduleIdleGlyphTrim()
+        }
+        let priority = ReaderPriorityPolicy.priority(
+            visible: visible, selected: true,
+            hiddenSince: readerHiddenSince, lastInput: readerLastInput, now: now)
+        session.setReaderPriority(priority)
+        if priority == .interactive, !visible {
+            let work = DispatchWorkItem { [weak self] in self?.updateReaderPriority() }
+            readerDemotion = work
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + ReaderPriorityPolicy.grace, execute: work)
+        }
+    }
+
+    private func scheduleIdleGlyphTrim() {
+        guard idleGlyphTrim == nil, !didTrimIdleGlyphs, terminalRenderer != nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            idleGlyphTrim = nil
+            guard !didTeardown, readerHiddenSince != nil else { return }
+            didTrimIdleGlyphs = true
+            terminalRenderer?.trimIdleGlyphs()
+        }
+        idleGlyphTrim = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(30), execute: work)
+    }
+
+    private func retireRenderer() {
+        idleGlyphTrim?.cancel()
+        idleGlyphTrim = nil
+        didTrimIdleGlyphs = false
+        terminalRenderer?.retireAfterDetaching()
+        terminalRenderer = nil
     }
 }
 
@@ -1240,7 +1270,7 @@ extension TerminalPaneViewController {
         session?.stop()
         session = nil
         removeBootstrapFolder()
-        terminalRenderer = nil
+        retireRenderer()
         failureView?.removeFromSuperview()
         failureView = nil
         sessionEnd.dismiss()

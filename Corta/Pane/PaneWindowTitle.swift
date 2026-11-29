@@ -360,7 +360,7 @@ final class PaneWindowTitle {
             defer { isRunningTrailingRefresh = false }
             // The header and the strip as well as the window title: `apply`
             // alone left the focused pane's header on the old program.
-            if canApplyDeferred() { apply() }
+            if canApplyDeferred() { apply(fromOutput: true) }
             refreshBackgroundPresentation()
         }
         trailingTitleRefresh = work

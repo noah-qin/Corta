@@ -82,6 +82,7 @@ nonisolated extension TerminalRenderer {
         grid: Grid, completed: @escaping @Sendable (CursorImage?) -> Void
     ) -> Bool {
         return withExclusiveAccess {
+            guard !isRetiring else { return false }
             let row = grid.cursor.row
             var column = grid.cursor.column
             guard row >= 0, row < grid.rows, column >= 0, column < grid.columns else { return false }

@@ -65,6 +65,21 @@ struct AgentPanePayloadTests {
         #expect(payload.text == "[from Log]\n```\n[… 1 line (36000 bytes) omitted …]\n```")
     }
 
+    @Test func streamedRangeKeepsExactEndsAcrossBufferCompactions() throws {
+        let row = "界" + String(repeating: "a", count: 96)
+        var terminal = Terminal(rows: 8, columns: 100, scrollbackLimit: 2_000)
+        terminal.feed(Array(String(repeating: row + "\r\n", count: 1_000).utf8))
+        let grid = terminal.grid
+        let range = SelectionRange(
+            start: SelectionPoint(row: -grid.scrollback.count, column: 0),
+            end: SelectionPoint(row: grid.rows - 2, column: 99))
+        let payload = try #require(AgentPanePayload.make(
+            range: range, in: grid, paneName: "Log", host: nil, directory: nil, command: nil, exitStatus: nil))
+        #expect(payload.text == "[from Log]\n```\n" + String(repeating: row + "\n", count: 81)
+            + "[… 674 lines (67400 bytes) omitted …]\n"
+            + String(repeating: row + "\n", count: 244) + row + "\n```")
+    }
+
     @Test func terminalWrappedWideTextSurvives() throws {
         var terminal = Terminal(rows: 4, columns: 6, scrollbackLimit: 0)
         terminal.feed(Array("ab界cdmore".utf8))
@@ -72,7 +87,7 @@ struct AgentPanePayloadTests {
         let range = SelectionRange(
             anchor: SelectionPoint(row: 0, column: 0), head: SelectionPoint(row: 1, column: 3))
         let payload = try #require(AgentPanePayload.make(
-            text: Selection.text(of: range, in: grid), paneName: "Log", host: nil, directory: nil,
+            range: range, in: grid, paneName: "Log", host: nil, directory: nil,
             command: nil, exitStatus: nil))
         #expect(payload.text.contains("ab界cdmore"))
     }

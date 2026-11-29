@@ -181,4 +181,17 @@ nonisolated extension Metal4Backend {
         }
         if removedAny { residencySet.commit() }
     }
+
+    /// The owner has detached this backend and will never submit again.
+    func drainForRetirement(until deadline: DispatchTime) {
+        guard !drainedForRetirement else { return }
+        waitForSlots(until: deadline)
+        drainedForRetirement = true
+    }
+
+    func waitForSlots(until deadline: DispatchTime) {
+        for semaphore in slotSemaphores {
+            _ = semaphore.wait(timeout: deadline)
+        }
+    }
 }

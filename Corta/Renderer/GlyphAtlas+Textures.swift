@@ -40,6 +40,25 @@ nonisolated extension GlyphAtlas {
         }
     }
 
+    /// Free the grown pages of an idle pane; keep the ASCII texels so a
+    /// prompt can be shown immediately when the pane becomes visible again.
+    func trimIdlePages() -> Bool {
+        guard !texturesInUse() else { return false }
+        var trimmed = false
+        let asciiRows = asciiPage.usedRows
+        let height = min(atlasPixelSize, max(128, asciiRows.upperBound))
+        if texture.height > height,
+            replaceTexture(.grayscale, copying: true, height: height, preservingRows: asciiRows) {
+            evict(shapedPage)
+            trimmed = true
+        }
+        if colorTexture.width > 1, replaceTexture(.color, copying: false, height: 1, width: 1) {
+            evict(colorPage)
+            trimmed = true
+        }
+        return trimmed
+    }
+
     /// Moves one texture to a fresh allocation, retaining the old
     /// texels when `copying`. Only the CPU writes an atlas; the readback
     /// works for both shared and managed storage. The old texture is

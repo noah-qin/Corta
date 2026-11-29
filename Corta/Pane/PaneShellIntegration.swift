@@ -181,17 +181,6 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
         terminalView?.showToast(L10n.text("toast.copiedCommandOutput"))
     }
 
-    /// Opens the first `path:line[:column]` in `effectiveCommand`'s output
-    /// with the same logic as ⌘-click (`PanePointer`).
-    @objc func openFileReferenceInCommand(_: Any?) {
-        guard isOperable else { return }
-        guard let host else { return }
-        // Local, or the remote file's managed copy at the same line.
-        host.pointer.openDetected(host.pointer.detectedReferenceInCommand(effectiveCommand)) { [weak self] in
-            self?.terminalView?.showToast(L10n.text("toast.noFileReferenceInCommand"), kind: .warning)
-        }
-    }
-
     @objc func searchCommandHistory(_: Any?) {
         guard isOperable, let pane = host as? TerminalPaneViewController else { return }
         CommandHistoryController.shared.show(for: pane)
@@ -396,6 +385,30 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
 // MARK: - Menu validation
 
 extension PaneShellIntegration {
+
+    var canScanCommandReference: Bool { isOperable && effectiveCommand != nil }
+
+    /// Opens the last `path:line[:column]` in `effectiveCommand`'s output
+    /// with the same logic as ⌘-click (`PanePointer`).
+    @objc func openFileReferenceInCommand(_: Any?) {
+        guard isOperable, let host, let source = session else { return }
+        let record = effectiveCommand
+        let grid = source.snapshot()
+        let directory = source.workingDirectory
+        let remote = (host as? TerminalPaneViewController)?.remote.state
+        let scan = Task.detached(priority: .userInitiated) {
+            PanePointer.detectedReferenceInCommand(record, grid: grid)
+        }
+        Task { [weak self, weak source] in
+            let reference = await scan.value
+            guard let self, let source, self.isOperable, self.session === source,
+                self.effectiveCommand == record, source.workingDirectory == directory,
+                (self.host as? TerminalPaneViewController)?.remote.state == remote else { return }
+            self.host?.pointer.openDetected(reference) { [weak self] in
+                self?.terminalView?.showToast(L10n.text("toast.noFileReferenceInCommand"), kind: .warning)
+            }
+        }
+    }
 
     /// Greys out items that need shell integration or a terminal, and the
     /// failed-command items without a failure: a disabled item says "not

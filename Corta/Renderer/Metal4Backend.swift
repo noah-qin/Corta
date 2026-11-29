@@ -183,7 +183,7 @@ public nonisolated final class Metal4Backend {
 
     /// Signalled by the feedback handler of the frame that last used the
     /// slot; a slot is free when its semaphore can be taken.
-    private let slotSemaphores: [DispatchSemaphore]
+    let slotSemaphores: [DispatchSemaphore]
     /// The highest completed frame, for releasing retired resources.
     private let completion = FrameCompletion()
 
@@ -359,14 +359,13 @@ public nonisolated final class Metal4Backend {
         return descriptor
     }
 
+    var drainedForRetirement = false
+
     /// Releasing address-bound resources mid-execution is an `Invalid
     /// Resource` fault, so wait for every slot's last frame — bounded to a
     /// second in all, since a hung GPU must not hang teardown with it.
     deinit {
-        let deadline = DispatchTime.now() + .seconds(1)
-        for semaphore in slotSemaphores {
-            _ = semaphore.wait(timeout: deadline)
-        }
+        if !drainedForRetirement { waitForSlots(until: .now() + .seconds(1)) }
     }
 
 }

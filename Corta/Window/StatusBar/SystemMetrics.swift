@@ -94,7 +94,7 @@ actor SystemMetricsSampler {
     /// interface, if that was at most five seconds ago.
     private func sampleNetwork(into result: inout SystemMetrics, interface: String, now: TimeInterval) {
         let candidates = Self.networkCounters()
-        let primary = Self.primaryInterface()
+        let primary = interface == "auto" ? Self.primaryInterface() : nil
         guard let selected = Self.selectInterface(candidates.map(\.name), requested: interface, primary: primary),
             let counter = candidates.first(where: { $0.name == selected })
         else {

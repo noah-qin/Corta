@@ -272,6 +272,27 @@ nonisolated extension ClosedRange {
 }
 
 nonisolated extension Configuration {
+    /// Before 1.8 every generated file wrote out the then-enabled default.
+    /// The 1.8 writer always emits restore-ssh-destinations, including when
+    /// false. A current save or a hand-written config can explicitly opt in.
+    struct ProgramNotificationMigration {
+        let generated: Bool
+        private var hasRestoreSSHDestinations = false
+        private var wroteEnabledDefault = false
+
+        init(generated: Bool) { self.generated = generated }
+
+        var shouldDisable: Bool { generated && !hasRestoreSSHDestinations && wroteEnabledDefault }
+
+        mutating func observe(key: String, line: Substring) {
+            switch key {
+            case "restore-ssh-destinations": hasRestoreSSHDestinations = true
+            case "notify-from-programs": wroteEnabledDefault = line == "notify-from-programs = true"
+            default: break
+            }
+        }
+    }
+
     /// `agent-processes` in its stored spelling, or nil if it breaks the rule:
     /// at most 32 names of 80 bytes, none empty, no path, no control characters.
     static func normalizedAgentProcesses(_ value: String) -> String? {

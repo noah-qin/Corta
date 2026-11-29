@@ -234,6 +234,11 @@ of integration uses `TaskNotifier`'s typing-and-idle heuristic.
 | `notify-on-long-task` | boolean | `false` | Post a notification when a long command finishes. |
 | `notification-threshold` | ≥ 1 | `30` | Seconds a command must run to be worth one. |
 
+When reading a configuration generated before 1.8, Corta ignores its
+automatically written `notify-from-programs = true` line. To opt in, turn on
+program notifications in Settings and save. Hand-written configs and files
+saved by 1.8 or later can set the option explicitly.
+
 Program notifications use `notify-from-programs` and the visibility/occasion
 rules described in the [user guide](USER-GUIDE.md#coding-agent-state-and-program-notifications).
 Claude's `preferredNotifChannel` and `terminalProgressBarEnabled` are Claude

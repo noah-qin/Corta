@@ -254,16 +254,39 @@ extension PanePointer {
             && a.baseScrollbackTotal == b.baseScrollbackTotal
     }
 
+    struct LinkScan {
+        let revision: UInt64
+        let line: LinkDetection.ScanLine
+        var urls: [LinkDetection.Link]?
+        var references: [FileReferenceDetection.Reference]?
+    }
+
+    private func updateLinkScan(at row: Int, in grid: Grid, revision: UInt64) {
+        if let linkScan, linkScan.revision == revision, linkScan.line.rows.contains(row) { return }
+        linkScan = LinkScan(revision: revision, line: .init(containing: row, in: grid))
+    }
+
     /// Through the same mapping selection uses.
     func linkUnder(_ event: NSEvent, in terminalView: TerminalView)
         -> LinkDetection.Link?
     {
         guard session != nil, terminalRenderer != nil else { return nil }
-        let grid = session.snapshot()
+        let (grid, revision) = session.snapshotWithRevision()
         let point = documentPosition(for: event, in: terminalView, grid: grid)
+        let link: LinkDetection.Link?
+        if let explicit = LinkDetection.hyperlink(at: point, in: grid) {
+            link = explicit
+        } else {
+            updateLinkScan(at: point.row, in: grid, revision: revision)
+            if linkScan?.urls == nil {
+                let urls = linkScan?.line.text.map(LinkDetection.links(in:)) ?? []
+                linkScan?.urls = urls
+            }
+            link = linkScan?.urls?.first { $0.range.start <= point && point <= $0.range.end }
+        }
         // A link that cannot open — an OSC 8 `ftp:` or `file:` target — is no
         // link: no hand, no underline, and no tooltip showing its raw text.
-        guard let link = LinkDetection.link(at: point, in: grid), Self.target(of: link.url) != nil
+        guard let link, Self.target(of: link.url) != nil
         else { return nil }
         return link
     }
@@ -413,13 +436,15 @@ extension PanePointer {
     func detectedReferenceUnder(_ event: NSEvent, in terminalView: TerminalView)
         -> FileReferenceDetection.Reference?
     {
-        guard isOperable, let terminalRenderer else { return nil }
-        let grid = session.snapshot()
-        let point = Self.documentPosition(
-            for: terminalView.convert(event.locationInWindow, from: nil), grid: grid, scrollOffset: scrollOffset,
-            in: GridGeometry(
-                viewHeight: terminalView.bounds.height, metrics: terminalRenderer.pointMetrics, topInset: topInset))
-        return FileReferenceDetection.reference(at: point, in: grid)
+        guard isOperable, terminalRenderer != nil else { return nil }
+        let (grid, revision) = session.snapshotWithRevision()
+        let point = documentPosition(for: event, in: terminalView, grid: grid)
+        updateLinkScan(at: point.row, in: grid, revision: revision)
+        if linkScan?.references == nil {
+            let references = linkScan?.line.text.map(FileReferenceDetection.references(in:)) ?? []
+            linkScan?.references = references
+        }
+        return linkScan?.references?.first { $0.range.start <= point && point <= $0.range.end }
     }
 
     @discardableResult
@@ -473,8 +498,14 @@ extension PanePointer {
         -> FileReferenceDetection.Reference?
     {
         guard let record, isOperable else { return nil }
+        return Self.detectedReferenceInCommand(record, grid: session.snapshot())
+    }
+
+    nonisolated static func detectedReferenceInCommand(
+        _ record: CommandRecord?, grid: Grid
+    ) -> FileReferenceDetection.Reference? {
+        guard let record else { return nil }
         let start = record.outputStartRow ?? record.promptRow + 1
-        let grid = session.snapshot()
         let base = grid.scrollback.totalPushed
         let end = record.endRow ?? grid.absoluteRow(ofScreenRow: grid.cursor.row)
         let startDoc = start - base
@@ -489,7 +520,7 @@ extension PanePointer {
         return nil
     }
 
-    private static let maxCommandOutputRowsScanned = 2000
+    nonisolated private static let maxCommandOutputRowsScanned = 2000
 
     /// Substitutes `{file}`, `{line}` and `{column}` per argument, splitting the
     /// user's template before substitution so a path with spaces stays one

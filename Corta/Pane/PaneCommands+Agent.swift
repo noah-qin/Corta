@@ -121,13 +121,12 @@ extension PaneCommands {
             pane.session.map { (pane.taskNotifier.paneID, $0.id) }
         })
         let paneName = source.windowTitle.notificationTitle
-        let buildText = buildSelectionText
         largeTextTask?.cancel()
         largeTextTaskGeneration &+= 1
         let generation = largeTextTaskGeneration
         largeTextTask = Task.detached(priority: .userInitiated) { [weak self, weak window] in
             let payload = AgentPanePayload.make(
-                text: buildText(range, grid), paneName: paneName, host: hostName, directory: directory,
+                range: range, in: grid, paneName: paneName, host: hostName, directory: directory,
                 command: PaneShellIntegration.commandLineText(grid: grid, record: record),
                 exitStatus: record?.exitStatus)
             await MainActor.run {
