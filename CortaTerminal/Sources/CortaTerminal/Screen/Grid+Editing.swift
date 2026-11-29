@@ -50,7 +50,13 @@ extension Grid {
             eraseWholeLines(0..<cursor.row, with: template)
             eraseLine(.toStart)
         case .all:
-            eraseWholeLines(0..<rows, with: template)
+            if template.isBlank {
+                eraseWholeLines(0..<rows, with: template)
+            } else {
+                // Publish the replacement screen at once, sharing the filled
+                // row. Held snapshots keep their original row storage.
+                lines = ScreenLines(repeating: erasedLine(), count: rows)
+            }
             // The images go with the text they sat among (kitty's `ED 2`).
             imagePlacements.removePlacementsReachingScreen(
                 scrollbackTotal: scrollback.totalPushed, cellPixelHeight: cellPixelHeight)

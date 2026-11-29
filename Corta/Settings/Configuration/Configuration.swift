@@ -291,10 +291,12 @@ nonisolated struct Configuration: Equatable, Sendable {
         // Each preset's applied lines, as written: a preset that turns out
         // unusable is kept in the file verbatim, not dropped by the next save.
         var presetLines: [String: [(String, String)]] = [:]
+        var notificationMigration = ProgramNotificationMigration(generated: text.hasPrefix(Self.generatedHeader))
         for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let line = keyAndValue(of: rawLine) else { continue }
             let key = line.key
             let value = line.value
+            notificationMigration.observe(key: key, line: rawLine)
             if Self.retiredKeys.contains(key) { continue }
             if key.hasPrefix("theme.") {
                 if applyThemeKey(key, value: value, drafts: &themeDrafts, order: &themeOrder) {
@@ -322,6 +324,7 @@ nonisolated struct Configuration: Equatable, Sendable {
                 unknown.append((key, value))
             }
         }
+        configuration.notifyFromPrograms = configuration.notifyFromPrograms && !notificationMigration.shouldDisable
         configuration.customThemes = themeOrder.compactMap { themeDrafts[$0]?.resolved() }
         let presets = resolvePresets(presetOrder.compactMap { presetDrafts[$0] }, lines: presetLines)
         configuration.presets = presets.usable
@@ -515,15 +518,15 @@ nonisolated extension Configuration {
 
     // MARK: - Writing
 
+    private static let generatedHeader = "# Corta configuration.\n#\n"
+        + "# This file is the single source of truth. The settings page edits it,\n"
+        + "# and an edit made here is picked up while Corta is running.\n"
+
     /// The file text, with a header saying hand-edits are picked up, so no
     /// one looks for a hidden second store.
     func serialized(preserving unknown: [(String, String)] = []) -> String {
-        var lines = [
-            "# Corta configuration.",
-            "#",
-            "# This file is the single source of truth. The settings page edits it,",
-            "# and an edit made here is picked up while Corta is running.",
-        ]
+        var lines = Self.generatedHeader.dropLast().split(
+            separator: "\n", omittingEmptySubsequences: false).map(String.init)
         for (heading, keys) in Self.scalarSections {
             lines.append("")
             lines.append(heading)

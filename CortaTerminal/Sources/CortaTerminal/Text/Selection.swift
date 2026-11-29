@@ -178,37 +178,56 @@ public enum Selection {
     /// produced the character — and a cell interning a grapheme cluster
     /// yields the whole cluster, so combining marks survive a copy.
     public static func text(of range: SelectionRange, in grid: Grid) -> String {
-        text(of: range, in: grid, firstLineOnly: false)
+        var text = ""
+        forEachTextFragment(of: range, in: grid) {
+            text += $0
+            return true
+        }
+        return text
+    }
+
+    /// Visits selected text in document order, one physical row at a time.
+    /// Newlines are included after hard row boundaries.
+    public static func forEachTextFragment(
+        of range: SelectionRange, in grid: Grid, _ visit: (String) -> Bool
+    ) {
+        visitRows(of: range, in: grid) { text, continues, last in
+            guard visit(text) else { return false }
+            return continues || last || visit("\n")
+        }
     }
 
     /// The first nonempty logical line, including its soft-wrapped rows.
     public static func firstNonemptyLine(of range: SelectionRange, in grid: Grid) -> String {
-        text(of: range, in: grid, firstLineOnly: true)
+        var text = ""
+        visitRows(of: range, in: grid) { fragment, continues, _ in
+            if Task.isCancelled {
+                text = ""
+                return false
+            }
+            text += fragment
+            return continues || text.isEmpty
+        }
+        return text
     }
 
-    private static func text(of range: SelectionRange, in grid: Grid, firstLineOnly: Bool) -> String {
-        guard range.start <= range.end else { return "" }
-        var text = ""
-        var row = range.start.row
-        while row <= range.end.row {
-            if firstLineOnly, Task.isCancelled { return "" }
+    private static func visitRows(
+        of range: SelectionRange, in grid: Grid, _ visit: (String, Bool, Bool) -> Bool
+    ) {
+        guard range.start <= range.end else { return }
+        for row in range.start.row...range.end.row {
             let line = line(at: row, in: grid)
             let firstColumn = row == range.start.row ? range.start.column : 0
             let lastColumn = row == range.end.row ? range.end.column : grid.columns - 1
             var rowText = characters(
                 of: line, from: max(0, firstColumn), through: min(lastColumn, grid.columns - 1), in: grid)
-            let continues = row != range.end.row && line.wrapped
+            let last = row == range.end.row
+            let continues = !last && line.wrapped
             if !continues {
                 while rowText.last == " " { rowText.removeLast() }
             }
-            text += rowText
-            if !continues {
-                if firstLineOnly, !text.isEmpty { return text }
-                if !firstLineOnly, row != range.end.row { text += "\n" }
-            }
-            row += 1
+            if !visit(rowText, continues, last) { return }
         }
-        return text
     }
 
     // MARK: - Internals

@@ -40,6 +40,7 @@ import Synchronization
 /// the optimisation its Release figure exists to measure (#110).
 public nonisolated final class TerminalRenderer: @unchecked Sendable {
     private let access = NSRecursiveLock()
+    var isRetiring = false
     func withExclusiveAccess<T>(_ body: () throws -> T) rethrows -> T {
         access.lock()
         defer { access.unlock() }
@@ -58,7 +59,7 @@ public nonisolated final class TerminalRenderer: @unchecked Sendable {
     private static let provenQueueAge: Duration = .seconds(10)
     /// Keep resources of old in-flight frames alive while the new queue draws.
     /// At most three replaced queues are retained per renderer.
-    private var retiredBackends: [Metal4Backend] = []
+    var retiredBackends: [Metal4Backend] = []
     /// The idle cursor's one-cell captures, kept: a queue and its frame
     /// slots per capture was a fresh allocation every time a cursor parked.
     var captureBackend: Metal4Backend?
@@ -286,7 +287,9 @@ public nonisolated final class TerminalRenderer: @unchecked Sendable {
                 || self.retiredBackends.contains { $0.hasFramesInFlight }
         }
         glyphAtlas.onTextureRetired = { [weak self] texture in
-            self?.backend.retireTexture(texture)
+            guard let self else { return }
+            self.backend.retireTexture(texture)
+            self.captureBackend?.retireTexture(texture)
         }
     }
 

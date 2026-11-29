@@ -114,6 +114,7 @@ final class CommandPaletteModel {
     /// The selected row's `id`, not its command, for the reason `Row` gives.
     private(set) var selectedRowID: String?
     private(set) var previewPaneID: UUID?
+    private(set) var previewGeneration = 0
     private(set) var agentPreview: [String] = []
     var onRun: ((TerminalCommand) -> Void)?
     var onAgent: ((UUID) -> Void)?
@@ -213,20 +214,6 @@ final class CommandPaletteModel {
         rows += paneMoveRows()
         selectFirstIfNeeded()
         refreshAgentPreview(changedPane: changedPane)
-    }
-
-    func refreshAgentPreview(changedPane: UUID? = nil) {
-        let paneID: UUID?
-        if case .agent(let entry) = rows.first(where: { $0.id == selectedRowID }),
-           entry.waitingSince != nil {
-            paneID = entry.id
-        } else {
-            paneID = nil
-        }
-        guard paneID != previewPaneID || (paneID != nil && paneID == changedPane) else { return }
-        previewPaneID = paneID
-        let lines = paneID.flatMap(waitingScreen).map(AgentScreenPreview.lines(in:)) ?? []
-        if agentPreview != lines { agentPreview = lines }
     }
 
     /// The other tabs, last, under Move Pane to Tab: choosing one is a command
@@ -374,5 +361,27 @@ final class CommandPaletteModel {
 
     func dismiss() {
         onDismiss?()
+    }
+}
+
+extension CommandPaletteModel {
+    func refreshAgentPreview(changedPane: UUID? = nil) {
+        let paneID: UUID?
+        if case .agent(let entry) = rows.first(where: { $0.id == selectedRowID }),
+           entry.waitingSince != nil {
+            paneID = entry.id
+        } else {
+            paneID = nil
+        }
+        guard paneID != previewPaneID || (paneID != nil && paneID == changedPane) else { return }
+        previewPaneID = paneID
+        previewGeneration &+= 1
+        let lines = paneID.flatMap(waitingScreen).map(AgentScreenPreview.lines(in:)) ?? []
+        applyAgentPreview(lines, generation: previewGeneration)
+    }
+
+    func applyAgentPreview(_ lines: [String], generation: Int) {
+        guard generation == previewGeneration, agentPreview != lines else { return }
+        agentPreview = lines
     }
 }

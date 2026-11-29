@@ -197,6 +197,11 @@ extension Terminal {
         performer.applyRowRemaps()
     }
 
+    mutating func clearHistory() {
+        gridGeneration &+= 1
+        performer.grid.clearAllHistory()
+    }
+
     var hasPendingOutput: Bool { !performer.state.outputBuffer.isEmpty }
 
     public var isBracketedPasteEnabled: Bool { performer.state.bracketedPasteEnabled }

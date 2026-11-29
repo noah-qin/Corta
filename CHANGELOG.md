@@ -10,6 +10,22 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Changed
+
+- Corta starts with program notifications disabled when opening a configuration
+  it generated before 1.8. To re-enable them, turn on Program Notifications in Settings.
+
+### Fixed
+
+- Create zsh startup files with owner-only permissions.
+- Keep command-output scans out of command palette typing, prepare live agent
+  previews in the background, and avoid rebuilding link matches while the pointer
+  stays on an unchanged line.
+- Cap the memory used to prepare long terminal output for an agent, drain detached
+  GPU queues in the background, and reclaim grown glyph textures in hidden panes.
+- Reduce work when clearing a coloured screen, coalesce output-driven title
+  changes, and skip primary network-interface lookups when an interface is set.
+
 ## [1.8.0] - 2026-11-28
 
 ### Changed

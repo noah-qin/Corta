@@ -49,6 +49,19 @@ struct ConfigurationTests {
         #expect(unknown.isEmpty)
     }
 
+    @Test func generatedPre18ConfigurationDoesNotInheritProgramNotifications() {
+        var configuration = Configuration()
+        configuration.notifyFromPrograms = true
+        configuration.fontSize = 15
+        let current = configuration.serialized()
+        let legacy = current.replacingOccurrences(of: "restore-ssh-destinations = false\n", with: "")
+        let parsed = Configuration.parse(legacy).configuration
+        #expect(!parsed.notifyFromPrograms)
+        #expect(parsed.fontSize == 15)
+        #expect(Configuration.parse(current).configuration.notifyFromPrograms)
+        #expect(Configuration.parse("notify-from-programs = true").configuration.notifyFromPrograms)
+    }
+
     @Test("comments, blank lines and stray whitespace are ignored")
     func toleratesFormatting() {
         let text = """

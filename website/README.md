@@ -73,7 +73,26 @@ The site is published at **https://corta.noahqin.dev** by GitHub Pages, from `.g
 | `NEXT_PUBLIC_BASE_PATH` | empty                           | empty, from Pages configuration                       | `/Corta`, from Pages configuration                     |
 | `SITE_URL`              | `http://localhost:3000` default | `https://corta.noahqin.dev`, from Pages configuration | `https://noah-qin.github.io`, from Pages configuration |
 
-`SITE_URL` is an origin with no path. `NEXT_PUBLIC_BASE_PATH` is a build-time setting; trailing-slash routes export directory indexes. The domain is a DNS-only `CNAME` from `corta` to `noah-qin.github.io`, and `noahqin.dev` is a verified Pages domain of the `noah-qin` account so no other repository can claim the name; its `_github-pages-challenge-noah-qin` TXT record stays. On a project path instead, crawlers read the domain root's robots file, not `/Corta/robots.txt`, so the sitemap has to be submitted to Search Console directly. Example project-path check:
+`SITE_URL` is an origin with no path. `NEXT_PUBLIC_BASE_PATH` is a build-time setting; trailing-slash routes export directory indexes. The domain is a DNS-only `CNAME` from `corta` to `noah-qin.github.io`, and `noahqin.dev` is a verified Pages domain of the `noah-qin` account so no other repository can claim the name; its `_github-pages-challenge-noah-qin` TXT record stays. On a project path instead, crawlers read the domain root's robots file, not `/Corta/robots.txt`, so the sitemap has to be submitted to Search Console directly.
+
+GitHub Pages enforces the HTTP-to-HTTPS redirect. With Cloudflare proxying only
+`corta.noahqin.dev`, use Full (strict) origin TLS and a host-scoped
+[response header transform rule](https://developers.cloudflare.com/rules/transform/response-header-modification/)
+to add the following headers:
+
+| Header | Value |
+| --- | --- |
+| `Content-Security-Policy` | `frame-ancestors 'none'` |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Strict-Transport-Security` | `max-age=31536000` |
+
+The HTML policy also applies to the document. Browsers enforce
+`frame-ancestors` only from the response header. Verify that HTTP redirects to
+HTTPS and that both the language chooser and a localized page return the
+headers after enabling the rule. The appcast is hosted on a separate origin.
+
+Example project-path check:
 
 ```sh
 CI=true SITE_URL=https://noah-qin.github.io NEXT_PUBLIC_BASE_PATH=/Corta bun run build

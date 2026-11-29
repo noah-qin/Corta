@@ -109,9 +109,13 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
     }
 
     static func waitingScreen(for id: UUID) -> Grid.VisibleScreen? {
+        waitingSession(for: id)?.visibleScreenSnapshot()
+    }
+
+    static func waitingSession(for id: UUID) -> TerminalSession? {
         guard ConfigurationStore.shared.configuration.agentStatus,
               shared.waiting.startedAt(for: id) != nil else { return nil }
-        return panes.first { $0.taskNotifier.paneID == id }?.session?.visibleScreenSnapshot()
+        return panes.first { $0.taskNotifier.paneID == id }?.session
     }
 
     static func focus(_ id: UUID) {

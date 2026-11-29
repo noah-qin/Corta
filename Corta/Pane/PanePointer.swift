@@ -69,6 +69,7 @@ final class PanePointer: NSObject {
     var lastHover: (event: NSEvent, view: TerminalView)?
     /// What the last hover showed, kept while its answer is checked again.
     var lastHoverReference: OpenableReference?
+    var linkScan: LinkScan?
     /// What the pointer's tooltip says a click opens (`confirmsShownTarget`).
     var hoverState = HoverState.none
     /// The event to run the hover again from when the cells under it change.
@@ -92,6 +93,7 @@ final class PanePointer: NSObject {
         scrollPositionIndicator?.removeFromSuperview()
         scrollPositionIndicator = nil
         hoveredLink = nil
+        linkScan = nil
         hoveringLink = false
         hoverState = .none
         lastPointerEvent = nil

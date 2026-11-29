@@ -48,12 +48,22 @@ public enum LinkDetection {
     /// OSC 8 wins: the program named the target.
     public static func link(at point: SelectionPoint, in grid: Grid) -> Link? {
         if let explicit = hyperlink(at: point, in: grid) { return explicit }
-        let span = grid.logicalLineRowSpan(containing: point.row)
-        guard (span.last - span.first + 1) * grid.columns <= maxPatternScanCells
-        else { return nil }
-        let line = grid.logicalLine(containing: point.row)
-        guard !line.text.isEmpty else { return nil }
-        return links(in: line).first { $0.range.start <= point && point <= $0.range.end }
+        return ScanLine(containing: point.row, in: grid).text.map(links(in:))?
+            .first { $0.range.start <= point && point <= $0.range.end }
+    }
+
+    /// The budgeted logical line used by pointer text detectors. Oversized
+    /// lines still carry their row range, so consumers can cache misses.
+    public struct ScanLine: Sendable {
+        public let rows: ClosedRange<Int>
+        public let text: LogicalLine?
+
+        public init(containing row: Int, in grid: Grid) {
+            let span = grid.logicalLineRowSpan(containing: row)
+            rows = span.first...span.last
+            text = rows.count * grid.columns <= LinkDetection.maxPatternScanCells
+                ? grid.logicalLine(firstRow: span.first, lastRow: span.last) : nil
+        }
     }
 
     /// Widened to the contiguous run sharing the id, for hover and tooltip.
