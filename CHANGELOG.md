@@ -10,6 +10,8 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-11-29
+
 ### Changed
 
 - Corta starts with program notifications disabled when opening a configuration
@@ -3015,7 +3017,8 @@ M1–M10.
   same-conditions end-to-end re-measurement against the 45.5 ms baseline
   is still open.
 
-[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.8.0...main
+[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.8.1...main
+[1.8.1]: https://github.com/noah-qin/Corta/releases/tag/v1.8.1
 [1.8.0]: https://github.com/noah-qin/Corta/releases/tag/v1.8.0
 [1.7.0]: https://github.com/noah-qin/Corta/releases/tag/v1.7.0
 [1.6.5]: https://github.com/noah-qin/Corta/releases/tag/v1.6.5
