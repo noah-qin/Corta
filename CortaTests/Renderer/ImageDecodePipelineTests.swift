@@ -300,12 +300,16 @@ struct ImageDecodePipelineTests {
             var renderer: KittyImageRenderer?
             var queued: [@Sendable () -> Void] = []
             var replaced = false
+            /// First byte of each payload actually decoded, in order.
+            var decoded: [UInt8] = []
         }
         let gate = Gate()
         let renderer = KittyImageRenderer(
             device: device,
             decodeImage: { data in
-                if data.bytes.first == 1, !gate.replaced, let renderer = gate.renderer {
+                let sample = data.bytes.first ?? 0
+                gate.decoded.append(sample)
+                if sample == 1, !gate.replaced, let renderer = gate.renderer {
                     MainActor.assumeIsolated {
                         gate.replaced = true
                         Self.placeRGBA(&gate.terminal, id: 1, byte: 255)
@@ -323,10 +327,12 @@ struct ImageDecodePipelineTests {
         Self.placeRGBA(&gate.terminal, id: 1, byte: 1)
         renderer.update(table: Self.table(of: gate.terminal), viewport: Self.viewport())
         let shown = try #require(renderer.texture(for: id), "the finished frame is shown, not discarded")
+        #expect(gate.decoded == [1], "the in-flight frame is decoded, not skipped for the newer one")
         let follow = try #require(gate.queued.first)
         follow()
         let newest = try #require(renderer.texture(for: id))
         #expect(shown !== newest)
+        #expect(gate.decoded == [1, 255], "the newest frame is decoded after the one already shown")
     }
 
     @Test("a replacement still decodes while the global decode budget is full")
