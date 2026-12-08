@@ -4,7 +4,7 @@ Tabs and pane headers distinguish common foreground programs. Tabs use coloured 
 
 ## Coverage
 
-43 recognised icon categories, plus the terminal fallback. Aliases share artwork; this is not a claim to recognise every CLI.
+44 recognised icon categories, plus the terminal fallback. Aliases share artwork; this is not a claim to recognise every CLI.
 
 | Category | Display name | Executable aliases |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ Tabs and pane headers distinguish common foreground programs. Tabs use coloured 
 | AI CLI | Kimi | `kimi`, `kimi-cli`, `kimi_cli` |
 | AI CLI | Grok | `grok`, `grok-cli` |
 | AI CLI | Gemini | `gemini`, `gemini-cli` |
+| AI CLI | Antigravity | `agy`, `antigravity` |
 | AI CLI | Qwen | `qwen`, `qwen-code` |
 | AI CLI | OpenCode | `opencode`, `opencode-ai` |
 | AI CLI | Aider | `aider` |
@@ -64,6 +65,6 @@ An SSH connection displays SSH, not a guessed remote executable: the local proce
 
 ## Artwork and notices
 
-AI SVGs come from [Lobe Icons](https://github.com/lobehub/lobe-icons), version 1.102.0 (MIT). Language and development-tool SVGs come from [Simple Icons](https://github.com/simple-icons/simple-icons), version 16.36.0 (CC0-1.0). SSH, SFTP/file transfer, Mosh, Aider, Screen and process monitors use system SF Symbols as generic category icons, and Java the SF Symbols cup on Java's blue: the OpenJDK mark on orange read as Claude's tile at tab size. Brand marks remain their owners' trademarks.
+AI SVGs come from [Lobe Icons](https://github.com/lobehub/lobe-icons), version 1.102.0 (MIT). Language and development-tool SVGs come from [Simple Icons](https://github.com/simple-icons/simple-icons), version 16.36.0 (CC0-1.0). Antigravity's mark is the official one-color icon from the [press page](https://antigravity.google/press/), with its fill rewritten to `currentColor` so the template tile tints it; the path is the press file's. SSH, SFTP/file transfer, Mosh, Aider, Screen and process monitors use system SF Symbols as generic category icons, and Java the SF Symbols cup on Java's blue: the OpenJDK mark on orange read as Claude's tile at tab size. Brand marks remain their owners' trademarks.
 
-Original downloaded SVGs are in the app's asset catalogue; Gemini's has its arc flags written out so Xcode draws it, as its manifest entry notes. The [source manifest](program-icons-sources.json) records fixed download URLs and SHA-256 checksums. Licenses are bundled in the app and visible in About → Acknowledgements.
+Original downloaded SVGs are in the app's asset catalogue; Gemini's has its arc flags written out so Xcode draws it, and Antigravity's fill is rewritten for template tinting, as their manifest entries note. The [source manifest](program-icons-sources.json) records fixed download URLs and SHA-256 checksums. Licenses are bundled in the app and visible in About → Acknowledgements.

@@ -1054,7 +1054,7 @@ other Codex versions. Its permission wait also showed in the Agents list, and
 the jump to the next waiting pane worked. The Dock count and notifications have
 not been checked against Codex.
 
-Gemini CLI, pi, Kimi, Grok Build, Qwen Code, OpenCode and Aider have no
+Gemini CLI, Antigravity CLI, pi, Kimi, Grok Build, Qwen Code, OpenCode and Aider have no
 dedicated task-state adapter in Corta. Generic notification/progress protocols
 remain available to any program; process detection is not a full agent
 integration. See the
@@ -1139,7 +1139,7 @@ progress channel requires `terminalProgressBarEnabled` and a terminal it
 recognises as supporting progress; Corta's normal identity is not selected.
 
 Programs without status support are detected by foreground process name
-(claude, claude-code, codex, gemini, aider, opencode); add names with
+(claude, claude-code, codex, gemini, aider, opencode, agy, antigravity); add names with
 `agent-processes = my-agent,another-agent`. The same list decides whose wait
 counts. These panes show State unknown
 while the process is active: output and prompt redraws do not prove a task

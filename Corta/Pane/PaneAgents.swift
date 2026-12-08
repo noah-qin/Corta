@@ -148,8 +148,9 @@ final class PaneAgents {
         return isAgent
     }
 
-    static let builtInAgents = ["claude", "claude-code", "codex", "gemini", "aider", "opencode"]
-    private static let agentIcons: Set<ProgramIcon> = [.claude, .codex, .gemini, .opencode, .aider]
+    static let builtInAgents = ["claude", "claude-code", "codex", "gemini", "aider", "opencode",
+        "agy", "antigravity"]
+    private static let agentIcons: Set<ProgramIcon> = [.claude, .codex, .gemini, .antigravity, .opencode, .aider]
 
     /// Whether a wait comes from an agent: a member of the foreground group
     /// when it arrived is a built-in or configured agent by its executable,
