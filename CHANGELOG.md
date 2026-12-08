@@ -17,6 +17,8 @@ Versioning for compatibility changes.
 - Read Kitty graphics payloads in runs, so a large image is not parsed one
   byte at a time.
 - Decode raw Kitty frames without a floating-point multiply per channel.
+- Leave the command palette's command list alone when an agent's progress
+  changes, and remember which commands were available when it opened.
 
 ### Added
 

@@ -118,8 +118,12 @@ final class PaneAgents {
                 in: host.view.window)
         }
         let paneID = host.taskNotifier.paneID
-        if queueChanged || oldStatus != status || oldProgress != progress || oldUnverified != statusIsUnverified {
-            AgentDirectory.refresh(changedPane: paneID)
+        let statusChanged = queueChanged || oldStatus != status || oldUnverified != statusIsUnverified
+        let progressChanged = oldProgress != progress
+        if statusChanged || progressChanged {
+            // A progress tick is not a new row. Tabs and the Dock still
+            // refresh; the palette must not revalidate every command for it.
+            AgentDirectory.refresh(changedPane: paneID, progressOnly: progressChanged && !statusChanged)
         } else if isBlocked, configuration.agentStatus {
             // A prompt can redraw or clear while the reported state stays the same.
             NotificationCenter.default.post(name: AgentDirectory.waitingScreenDidChange, object: paneID)

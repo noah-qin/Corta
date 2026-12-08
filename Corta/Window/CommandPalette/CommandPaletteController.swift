@@ -161,7 +161,9 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
 
     @objc private func agentsDidChange(_ notification: Notification) {
         guard window?.isVisible == true else { return }
-        model.rebuildRows()
+        // Progress ticks several times a second and does not change a row.
+        if notification.userInfo?[AgentDirectory.progressOnlyUserInfoKey] as? Bool == true { return }
+        model.rebuildAgentSection(changedPane: notification.object as? UUID)
         if let paneID = notification.object as? UUID {
             scheduleWaitingPreview(for: paneID)
         }

@@ -143,6 +143,9 @@ final class CommandPaletteModel {
     /// window the palette opened over — as its menu item's validation says.
     /// Set by the controller; a disabled row cannot be chosen.
     var isCommandAvailable: (TerminalCommand) -> Bool = { _ in true }
+    /// Filled when the palette opens. Agent updates rebuild the agent
+    /// section from this instead of validating every command again.
+    private var cachedCommandAvailability: [TerminalCommand: Bool]?
 
     init(
         agents: @escaping () -> [AgentDirectory.Entry] = { AgentDirectory.entries },
@@ -165,9 +168,22 @@ final class CommandPaletteModel {
     /// Re-opened with a clean query and the top row selected — a palette
     /// remembered from last time it closed would show a stale filter. Also
     /// where a rebind made since the last opening reaches the shortcuts.
+    /// Command availability is read once here: a later agent update must
+    /// not validate every menu item again.
     func reset() {
         clearSelection()
+        cacheCommandAvailability()
         if query.isEmpty { rebuildRows() } else { query = "" }
+    }
+
+    /// One pass over the commands the palette lists. `reset` is the opener.
+    private func cacheCommandAvailability() {
+        var cache: [TerminalCommand: Bool] = [:]
+        cache.reserveCapacity(TerminalCommand.allCases.count)
+        for command in TerminalCommand.allCases where command.isOfferedInPalette {
+            cache[command] = isCommandAvailable(command)
+        }
+        cachedCommandAvailability = cache
     }
 
     /// If the current selection fell out of `rows` (the query changed
@@ -196,8 +212,7 @@ final class CommandPaletteModel {
         let shortcuts = ConfigurationStore.shared.configuration.keybindings
         func row(_ command: TerminalCommand, recent: Bool = false) -> Row {
             .command(command, recent: recent, shortcut: shortcuts[command]?.displayText ?? "",
-                     enabled: isCommandAvailable(command)
-                        && (command != .nextWaitingPane || canJumpToNextWaitingPane()))
+                     enabled: commandIsEnabled(command))
         }
         rows =
             query.isEmpty
@@ -214,6 +229,54 @@ final class CommandPaletteModel {
         rows += paneMoveRows()
         selectFirstIfNeeded()
         refreshAgentPreview(changedPane: changedPane)
+    }
+
+    /// Replaces the agent rows and leaves every command row as it was.
+    /// Availability was cached when the palette opened; only whether the
+    /// next-waiting command can jump is read again, and that does not
+    /// snapshot a session.
+    func rebuildAgentSection(changedPane: UUID? = nil) {
+        if agentPaneTargets != nil {
+            rebuildRows(changedPane: changedPane)
+            return
+        }
+        let heading = L10n.text("agent.list")
+        var kept = rows.filter { row in
+            switch row {
+            case .agent: false
+            case .header(let title): title != heading
+            default: true
+            }
+        }
+        kept = kept.map { row in
+            guard case .command(let command, let recent, let shortcut, _) = row,
+                command == .nextWaitingPane
+            else { return row }
+            return .command(command, recent: recent, shortcut: shortcut, enabled: commandIsEnabled(command))
+        }
+        let agents = agentEntries().filter {
+            query.isEmpty || Self.score($0.title.lowercased(), query: query.lowercased()) != nil
+        }
+        let section = agents.isEmpty ? [] : [Row.header(heading)] + agents.map { Row.agent($0) }
+        rows = insertingAgents(section, into: kept)
+        selectFirstIfNeeded()
+        refreshAgentPreview(changedPane: changedPane)
+    }
+
+    private func commandIsEnabled(_ command: TerminalCommand) -> Bool {
+        let available = cachedCommandAvailability?[command] ?? isCommandAvailable(command)
+        return available && (command != .nextWaitingPane || canJumpToNextWaitingPane())
+    }
+
+    private func insertingAgents(_ section: [Row], into kept: [Row]) -> [Row] {
+        guard !section.isEmpty else { return kept }
+        if query.isEmpty { return section + kept }
+        let moveHeading = L10n.text("menu.movePaneToTab")
+        guard let index = kept.firstIndex(where: {
+            if case .header(let title) = $0 { return title == moveHeading }
+            return false
+        }) else { return kept + section }
+        return Array(kept[..<index]) + section + Array(kept[index...])
     }
 
     /// The other tabs, last, under Move Pane to Tab: choosing one is a command

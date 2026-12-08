@@ -187,6 +187,29 @@ struct AgentPaletteTests {
         #expect(ran == [.nextWaitingPane])
     }
 
+    @Test func rebuildingAgentsDoesNotRevalidateCommands() throws {
+        var checks = 0
+        let id = UUID()
+        var entries = [AgentDirectory.Entry(id: id, title: "pane — Working")]
+        let model = CommandPaletteModel(agents: { entries })
+        model.isCommandAvailable = { command in
+            checks += 1
+            return command != .newTab
+        }
+        model.reset()
+        let baseline = checks
+        #expect(baseline > 0)
+        #expect(model.rows.first { $0.command == .newTab }?.selectable == false)
+        entries[0].title = "pane — Done"
+        model.query = "copy"
+        #expect(checks == baseline, "typing uses the availability cached at open")
+        model.query = ""
+        model.rebuildAgentSection()
+        #expect(checks == baseline, "an agent update does not validate commands again")
+        #expect(model.rows.contains { $0.id == "agent-" + id.uuidString })
+        #expect(model.rows.first { $0.command == .newTab }?.selectable == false)
+    }
+
     @Test func nextWaitingShortcutHasNoOtherDefaultOwnerAndCanBeUnbound() {
         let shortcut = Shortcut("j", [.option, .command])
         #expect(TerminalCommand.allCases.filter { $0.defaultShortcut == shortcut } == [.nextWaitingPane])

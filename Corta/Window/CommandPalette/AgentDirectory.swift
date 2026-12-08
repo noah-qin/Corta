@@ -29,6 +29,9 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
     private var drawnBadge: String?
     private var drawnDockPercent: Int?
     static let didChange = Notification.Name("dev.noahqin.Corta.agentsDidChange")
+    /// Set on `didChange` when only a program's progress moved. The palette
+    /// does not rebuild for that: progress is not one of its rows.
+    static let progressOnlyUserInfoKey = "progressOnly"
 
     static let waitingScreenDidChange = Notification.Name("dev.noahqin.Corta.waitingScreenDidChange")
 
@@ -153,7 +156,7 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
         }
     }
 
-    static func refresh(changedPane: UUID? = nil) {
+    static func refresh(changedPane: UUID? = nil, progressOnly: Bool = false) {
         let directory = shared
         if directory.configurationObserver == nil {
             directory.configurationObserver = NotificationCenter.default.addObserver(
@@ -168,7 +171,8 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
         let enabled = ConfigurationStore.shared.configuration.agentStatus
         refreshTabs(enabled: enabled)
         refreshDock(enabled: enabled, directory: directory)
-        NotificationCenter.default.post(name: didChange, object: changedPane)
+        let userInfo: [AnyHashable: Any]? = progressOnly ? [progressOnlyUserInfoKey: true] : nil
+        NotificationCenter.default.post(name: didChange, object: changedPane, userInfo: userInfo)
     }
 
     /// Each tab shows its most urgent pane status, or its progress, in the
