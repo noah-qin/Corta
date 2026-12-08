@@ -10,6 +10,11 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep a Kitty image on screen while a new frame of the same image id is
+  decoded, instead of blanking it until the replacement is ready.
+
 ### Added
 
 - Recognise Google Antigravity's CLI. A tab running `agy`, or the `antigravity`

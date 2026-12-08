@@ -263,6 +263,122 @@ struct ImageDecodePipelineTests {
         #expect(decodeCount.value == 2)
         #expect(first !== second)
     }
+
+    @Test("a re-transmission keeps the previous texture until the new one is installed")
+    func retransmissionKeepsThePreviousTexture() throws {
+        let device = try #require(Self.makeDevice())
+        let hold = Mutex(false)
+        let queued = Mutex<[@Sendable () -> Void]>([])
+        let renderer = Self.makeRenderer(device: device, decodeCount: Counter()) { job in
+            if hold.withLock({ $0 }) {
+                queued.withLock { $0.append(job) }
+            } else {
+                job()
+            }
+        }
+        var terminal = Terminal(rows: 10, columns: 40)
+        let id = KittyGraphics.ImageID(rawValue: 1)
+        Self.placeRGBA(&terminal, id: 1, byte: 0x10)
+        renderer.update(table: Self.table(of: terminal), viewport: Self.viewport())
+        let first = try #require(renderer.texture(for: id))
+
+        hold.withLock { $0 = true }
+        Self.placeRGBA(&terminal, id: 1, byte: 0xE0)
+        renderer.update(table: Self.table(of: terminal), viewport: Self.viewport())
+        #expect(queued.withLock { $0.count } == 1)
+        #expect(renderer.texture(for: id) === first, "the old frame stays until the new decode is installed")
+        queued.withLock { $0.removeFirst() }()
+        let second = try #require(renderer.texture(for: id))
+        #expect(second !== first)
+    }
+
+    @Test("a decode that finishes behind a newer frame is shown, then that frame is decoded")
+    func finishedDecodeIsShownBeforeTheNewestFrame() throws {
+        let device = try #require(Self.makeDevice())
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let queued = Mutex<[@Sendable () -> Void]>([])
+        let renderer = KittyImageRenderer(
+            device: device,
+            decodeImage: { data in
+                if data.bytes.first == 1 {
+                    entered.signal()
+                    release.wait()
+                }
+                return KittyImageRenderer.decode(data)
+            },
+            decodeScheduler: { job in queued.withLock { $0.append(job) } },
+            makeTexture: { device.makeTexture(descriptor: $0) })
+        var terminal = Terminal(rows: 10, columns: 40)
+        let id = KittyGraphics.ImageID(rawValue: 1)
+        Self.placeRGBA(&terminal, id: 1, byte: 1)
+        renderer.update(table: Self.table(of: terminal), viewport: Self.viewport())
+        let first = queued.withLock { $0.removeFirst() }
+        let finished = DispatchSemaphore(value: 0)
+        let worker = Thread {
+            first()
+            finished.signal()
+        }
+        worker.qualityOfService = .userInitiated
+        worker.start()
+        #expect(entered.wait(timeout: .now() + .seconds(5 * testTimeoutScale)) == .success)
+        Self.placeRGBA(&terminal, id: 1, byte: 255)
+        renderer.update(table: Self.table(of: terminal), viewport: Self.viewport())
+        #expect(queued.withLock { $0.count } == 0, "the newer frame waits until the running decode finishes")
+        release.signal()
+        #expect(finished.wait(timeout: .now() + .seconds(5 * testTimeoutScale)) == .success)
+        #expect(Self.red(try #require(renderer.texture(for: id))) == 0, "the finished frame is shown, not discarded")
+        let follow = queued.withLock { $0.removeFirst() }
+        follow()
+        #expect(Self.red(try #require(renderer.texture(for: id))) == 255)
+    }
+
+    @Test("a replacement still decodes while the global decode budget is full")
+    func streamingDoesNotWaitOnTheGlobalDecodeBudget() throws {
+        let device = try #require(Self.makeDevice())
+        let queued = Mutex<[@Sendable () -> Void]>([])
+        let installed = Mutex(false)
+        let streaming = Self.makeRenderer(device: device, decodeCount: Counter()) { job in
+            if installed.withLock({ $0 }) {
+                queued.withLock { $0.append(job) }
+            } else {
+                job()
+            }
+        }
+        var stream = Terminal(rows: 10, columns: 40)
+        Self.placeRGBA(&stream, id: 1, byte: 1)
+        streaming.update(table: Self.table(of: stream), viewport: Self.viewport())
+        #expect(streaming.textureCount == 1)
+        installed.withLock { $0 = true }
+
+        let otherA = Self.makeRenderer(device: device, decodeCount: Counter()) { job in
+            queued.withLock { $0.append(job) }
+        }
+        let otherB = Self.makeRenderer(device: device, decodeCount: Counter()) { job in
+            queued.withLock { $0.append(job) }
+        }
+        var other = Terminal(rows: 10, columns: 40)
+        for id in UInt32(1)...4 { Self.placeRGBA(&other, id: id, byte: 255) }
+        otherA.update(table: Self.table(of: other), viewport: Self.viewport())
+        otherB.update(table: Self.table(of: other), viewport: Self.viewport())
+        #expect(queued.withLock { $0.count } == 2)
+        #expect(KittyImageRenderer.decodeBudget.reservedBytes == 2)
+
+        Self.placeRGBA(&stream, id: 1, byte: 9)
+        streaming.update(table: Self.table(of: stream), viewport: Self.viewport())
+        #expect(queued.withLock { $0.count } == 3, "the pane's own slot admits the replacement")
+        #expect(KittyImageRenderer.decodeBudget.reservedBytes == 2, "the replacement did not take a global slot")
+        while queued.withLock({ !$0.isEmpty }) {
+            queued.withLock { $0.removeFirst() }()
+        }
+    }
+
+    private static func red(_ texture: MTLTexture) -> UInt8 {
+        var bgra = [UInt8](repeating: 0, count: 4)
+        texture.getBytes(&bgra, bytesPerRow: 4, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
+        return bgra[2]
+    }
 }
 
 extension ImageDecodePipelineTests {

@@ -55,13 +55,17 @@ nonisolated extension KittyImageRenderer {
     }
 
     /// Scheduler abandonment and renderer teardown return admission too.
+    /// The permit releases whichever budget admitted it: the app-wide
+    /// `decodeBudget`, or the pane's own streaming slot.
     final class DecodePermit: Sendable {
         private let released = Atomic<Bool>(false)
+        private let budget: GlobalTextureBudget
+        init(budget: GlobalTextureBudget) { self.budget = budget }
         /// `holder` still has work to finish, so the wake is for everyone else:
         /// those waiting on this permit. It wakes itself when it has installed.
         func release(whileWorking holder: KittyImageRenderer? = nil) {
             guard !released.exchange(true, ordering: .acquiringAndReleasing) else { return }
-            KittyImageRenderer.decodeBudget.release(1)
+            budget.release(1)
             NotificationCenter.default.post(name: KittyImageRenderer.decodeFinished, object: holder)
         }
         deinit { release() }
