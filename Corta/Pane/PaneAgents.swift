@@ -161,17 +161,21 @@ final class PaneAgents {
     /// the same bytes can send it.
     static func isAgent(_ program: ForegroundProgram?, configured: String) -> Bool {
         guard let program else { return false }
-        let names = Set(configured.split(separator: ",").map(String.init))
+        let names = Set(configured.split(separator: ",").map { String($0).lowercased() })
         return program.members.contains { member in
-            if builtInAgents.contains(member.name) || names.contains(member.name) { return true }
+            // The same fold as `ProgramIcon.identify`: the kernel keeps the
+            // executable's own spelling, so `AGY` is the same program as `agy`.
+            let executable = (member.name as NSString).lastPathComponent.lowercased()
+            if builtInAgents.contains(executable) || names.contains(executable) { return true }
             guard let entryPoint = member.entryPoint else {
                 return agentIcons.contains(ProgramIcon.identify(member.name))
             }
             // Installed: an absolute path in a package or a `bin` folder.
-            let folders = entryPoint.split(separator: "/")
-            guard entryPoint.hasPrefix("/"), folders.contains("node_modules")
+            let entry = entryPoint.lowercased()
+            let folders = entry.split(separator: "/")
+            guard entry.hasPrefix("/"), folders.contains("node_modules")
                 || ["bin", ".bin"].contains(folders.dropLast().last) else { return false }
-            return names.contains((entryPoint as NSString).lastPathComponent)
+            return names.contains((entry as NSString).lastPathComponent)
                 || agentIcons.contains(ProgramIcon.identify(member.name, entryPoint: entryPoint))
         }
     }

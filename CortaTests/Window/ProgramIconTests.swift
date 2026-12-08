@@ -28,6 +28,8 @@ struct ProgramIconTests {
         }
         #expect(ProgramIcon.identify("claude-code") == .claude)
         #expect(ProgramIcon.identify("codex-aarch64-apple-darwin") == .codex)
+        #expect(ProgramIcon.identify("AGY") == .antigravity)
+        #expect(ProgramIcon.identify("/Users/me/.local/bin/Antigravity") == .antigravity)
         #expect(ProgramIcon.identify("kimi") == .kimi)
         for name in [nil, "zsh", "python-not-a-version", "my-claude-notes"] {
             #expect(ProgramIcon.identify(name) == .terminal)
