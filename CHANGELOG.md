@@ -16,6 +16,7 @@ Versioning for compatibility changes.
   decoded, instead of blanking it until the replacement is ready.
 - Read Kitty graphics payloads in runs, so a large image is not parsed one
   byte at a time.
+- Decode raw Kitty frames without a floating-point multiply per channel.
 
 ### Added
 
