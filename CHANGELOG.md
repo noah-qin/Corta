@@ -19,6 +19,8 @@ Versioning for compatibility changes.
 - Decode raw Kitty frames without a floating-point multiply per channel.
 - Leave the command palette's command list alone when an agent's progress
   changes, and remember which commands were available when it opened.
+- Treat a program as an installed agent only in known install directories
+  or under `node_modules`, not in any folder named `bin`.
 
 ### Added
 

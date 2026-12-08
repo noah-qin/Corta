@@ -155,12 +155,26 @@ final class PaneAgents {
     static let builtInAgents = ["claude", "claude-code", "codex", "gemini", "aider", "opencode",
         "agy", "antigravity"]
     private static let agentIcons: Set<ProgramIcon> = [.claude, .codex, .gemini, .antigravity, .opencode, .aider]
+    /// Directories an interpreter may run an agent from. A parent named `bin`
+    /// is not enough: `/tmp/x/bin/claude` is not an install. `node_modules`
+    /// is separate — npm and npx put the command there, not in one of these.
+    private static let installedCommandDirectories: Set<String> = {
+        let home = NSHomeDirectory().lowercased()
+        return [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            home + "/.local/bin",
+            home + "/.npm-global/bin",
+            home + "/.bun/bin",
+        ]
+    }()
 
     /// Whether a wait comes from an agent: a member of the foreground group
     /// when it arrived is a built-in or configured agent by its executable,
-    /// or an interpreter running one as a package or an installed command
-    /// (npm's Codex is `node …/bin/codex`). A script merely named after an
-    /// agent is not one, and neither is `ssh`: a remote pane cannot name the
+    /// or an interpreter running one from a known install directory or from
+    /// `node_modules` (npm's Codex is `node /opt/homebrew/bin/codex`). A
+    /// script merely named after an agent is not one, and neither is `ssh`:
+    /// a remote pane cannot name the
     /// program that reported. Answering the `?` probe proves nothing, since
     /// the same bytes can send it.
     static func isAgent(_ program: ForegroundProgram?, configured: String) -> Bool {
@@ -174,14 +188,20 @@ final class PaneAgents {
             guard let entryPoint = member.entryPoint else {
                 return agentIcons.contains(ProgramIcon.identify(member.name))
             }
-            // Installed: an absolute path in a package or a `bin` folder.
+            // Installed: an absolute path in a known bin, or under node_modules.
             let entry = entryPoint.lowercased()
-            let folders = entry.split(separator: "/")
-            guard entry.hasPrefix("/"), folders.contains("node_modules")
-                || ["bin", ".bin"].contains(folders.dropLast().last) else { return false }
+            guard entry.hasPrefix("/"), Self.isTrustedInstallPath(entry) else { return false }
             return names.contains((entry as NSString).lastPathComponent)
                 || agentIcons.contains(ProgramIcon.identify(member.name, entryPoint: entryPoint))
         }
+    }
+
+    /// `node_modules` anywhere (a package or `node_modules/.bin`), or one of
+    /// `installedCommandDirectories`. Not an arbitrary directory named `bin`.
+    private static func isTrustedInstallPath(_ entry: String) -> Bool {
+        if entry.split(separator: "/").contains("node_modules") { return true }
+        let parent = (entry as NSString).deletingLastPathComponent
+        return installedCommandDirectories.contains(parent)
     }
 
     /// Bounces the Dock icon as the program asked, replacing any earlier
