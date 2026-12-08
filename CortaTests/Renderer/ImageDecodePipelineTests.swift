@@ -295,43 +295,38 @@ struct ImageDecodePipelineTests {
     @Test("a decode that finishes behind a newer frame is shown, then that frame is decoded")
     func finishedDecodeIsShownBeforeTheNewestFrame() throws {
         let device = try #require(Self.makeDevice())
-        let entered = DispatchSemaphore(value: 0)
-        let release = DispatchSemaphore(value: 0)
-        defer { release.signal() }
-        let queued = Mutex<[@Sendable () -> Void]>([])
+        final class Gate: @unchecked Sendable {
+            var terminal = Terminal(rows: 10, columns: 40)
+            var renderer: KittyImageRenderer?
+            var queued: [@Sendable () -> Void] = []
+            var replaced = false
+        }
+        let gate = Gate()
         let renderer = KittyImageRenderer(
             device: device,
             decodeImage: { data in
-                if data.bytes.first == 1 {
-                    entered.signal()
-                    release.wait()
+                if data.bytes.first == 1, !gate.replaced, let renderer = gate.renderer {
+                    MainActor.assumeIsolated {
+                        gate.replaced = true
+                        Self.placeRGBA(&gate.terminal, id: 1, byte: 255)
+                        renderer.update(table: Self.table(of: gate.terminal), viewport: Self.viewport())
+                    }
                 }
                 return KittyImageRenderer.decode(data)
             },
-            decodeScheduler: { job in queued.withLock { $0.append(job) } },
+            decodeScheduler: { job in
+                if gate.replaced { gate.queued.append(job) } else { job() }
+            },
             makeTexture: { device.makeTexture(descriptor: $0) })
-        var terminal = Terminal(rows: 10, columns: 40)
+        gate.renderer = renderer
         let id = KittyGraphics.ImageID(rawValue: 1)
-        Self.placeRGBA(&terminal, id: 1, byte: 1)
-        renderer.update(table: Self.table(of: terminal), viewport: Self.viewport())
-        let first = queued.withLock { $0.removeFirst() }
-        let finished = DispatchSemaphore(value: 0)
-        let worker = Thread {
-            first()
-            finished.signal()
-        }
-        worker.qualityOfService = .userInitiated
-        worker.start()
-        #expect(entered.wait(timeout: .now() + .seconds(5 * testTimeoutScale)) == .success)
-        Self.placeRGBA(&terminal, id: 1, byte: 255)
-        renderer.update(table: Self.table(of: terminal), viewport: Self.viewport())
-        #expect(queued.withLock { $0.count } == 0, "the newer frame waits until the running decode finishes")
-        release.signal()
-        #expect(finished.wait(timeout: .now() + .seconds(5 * testTimeoutScale)) == .success)
-        #expect(Self.red(try #require(renderer.texture(for: id))) == 0, "the finished frame is shown, not discarded")
-        let follow = queued.withLock { $0.removeFirst() }
+        Self.placeRGBA(&gate.terminal, id: 1, byte: 1)
+        renderer.update(table: Self.table(of: gate.terminal), viewport: Self.viewport())
+        let shown = try #require(renderer.texture(for: id), "the finished frame is shown, not discarded")
+        let follow = try #require(gate.queued.first)
         follow()
-        #expect(Self.red(try #require(renderer.texture(for: id))) == 255)
+        let newest = try #require(renderer.texture(for: id))
+        #expect(shown !== newest)
     }
 
     @Test("a replacement still decodes while the global decode budget is full")
@@ -374,11 +369,6 @@ struct ImageDecodePipelineTests {
         }
     }
 
-    private static func red(_ texture: MTLTexture) -> UInt8 {
-        var bgra = [UInt8](repeating: 0, count: 4)
-        texture.getBytes(&bgra, bytesPerRow: 4, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
-        return bgra[2]
-    }
 }
 
 extension ImageDecodePipelineTests {

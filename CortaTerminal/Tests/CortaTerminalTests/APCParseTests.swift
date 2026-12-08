@@ -137,7 +137,8 @@ struct APCParseTests {
         performer.requestsStopAfterAPC = true
         let consumed = parser.parse(bytes[...], performer: &performer, stoppingAfterAPC: true)
         #expect(consumed == bytes.count - 4)
-        #expect(performer.events == [.apc(Array("Gok".utf8))])
+        // `\` is the ST's second byte and an escape final, same as any other ST.
+        #expect(performer.events == [.apc(Array("Gok".utf8)), .escape(0x5C)])
         #expect(parser.state == .ground)
 
         // The same request, fed in pieces that split the payload but keep
@@ -150,7 +151,7 @@ struct APCParseTests {
         let rest = Array("k\u{1B}\\NEXT".utf8)
         let restConsumed = chunked.parse(rest[...], performer: &chunkedPerformer, stoppingAfterAPC: true)
         #expect(restConsumed == rest.count - 4)
-        #expect(chunkedPerformer.events == [.apc(Array("Gok".utf8))])
+        #expect(chunkedPerformer.events == [.apc(Array("Gok".utf8)), .escape(0x5C)])
         #expect(chunked.state == .ground)
     }
 }
