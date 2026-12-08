@@ -491,11 +491,14 @@ nonisolated extension KittyImageRenderer {
 
     /// Releases this decode's slot, then decodes the newest frame recorded
     /// while it ran. The slot has to be free first: the follow-up asks for
-    /// the pane's own.
+    /// the pane's own. Releasing with `whileWorking` does not wake this
+    /// pane, so a decode that neither installs nor chains still asks for a
+    /// frame — otherwise other images waiting on a permit stay queued.
     private func chainFollowUp(_ permit: DecodePermit?, id: KittyGraphics.ImageID, installed: Bool) {
         permit?.release(whileWorking: self)
-        if let follow = lock.withLock({ takeFollowUpLocked(id) }) { schedule(follow) }
-        if installed { onImagesReady?() }
+        let follow = lock.withLock { takeFollowUpLocked(id) }
+        if let follow { schedule(follow) }
+        if installed || follow == nil { onImagesReady?() }
     }
 
     /// Whether the decode that is about to run should still run. A generation

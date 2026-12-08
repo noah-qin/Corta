@@ -210,6 +210,26 @@ struct AgentPaletteTests {
         #expect(model.rows.first { $0.command == .newTab }?.selectable == false)
     }
 
+    @Test func nextWaitingFollowsTheQueueAfterAvailabilityWasCached() throws {
+        var canJump = false
+        var checks = 0
+        let model = CommandPaletteModel(agents: { [] }, canJumpToNextWaitingPane: { canJump })
+        model.isCommandAvailable = { _ in
+            checks += 1
+            return false
+        }
+        model.reset()
+        let baseline = checks
+        model.query = "next-waiting-pane"
+        let closed = try #require(model.rows.first { $0.command == .nextWaitingPane })
+        #expect(!closed.selectable)
+        canJump = true
+        model.rebuildAgentSection()
+        let open = try #require(model.rows.first { $0.command == .nextWaitingPane })
+        #expect(open.selectable)
+        #expect(checks == baseline)
+    }
+
     @Test func nextWaitingShortcutHasNoOtherDefaultOwnerAndCanBeUnbound() {
         let shortcut = Shortcut("j", [.option, .command])
         #expect(TerminalCommand.allCases.filter { $0.defaultShortcut == shortcut } == [.nextWaitingPane])

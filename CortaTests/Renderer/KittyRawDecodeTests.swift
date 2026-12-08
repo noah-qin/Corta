@@ -28,7 +28,7 @@ struct KittyRawDecodeTests {
     private static func image(format: Int, width: Int, height: Int, bytes: [UInt8]) throws -> KittyGraphics.ImageData {
         var terminal = Terminal(rows: 4, columns: 40)
         let payload = Data(bytes).base64EncodedString()
-        terminal.feed(Array("\u{1B}_Ga=t,f=\(format),s=\(width),v=\(height);\(payload)\u{1B}\\".utf8))
+        terminal.feed(Array("\u{1B}_Ga=T,f=\(format),s=\(width),v=\(height);\(payload)\u{1B}\\".utf8))
         let placement = try #require(terminal.grid.imagePlacements.orderedPlacements().first)
         return try #require(terminal.grid.imagePlacements.image(placement.imageID))
     }

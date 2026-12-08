@@ -81,7 +81,7 @@ struct APCParseTests {
         matchesReference(bytes)
         let events = bulk(bytes, chunk: 4096).0.events
         #expect(events.contains(.apc(Array("Ghello\u{7F} world!".utf8))))
-        #expect(events.contains(.print(UInt32(ascii: "Z"))))
+        #expect(events.contains(.print(UInt32(UInt8(ascii: "Z")))))
         #expect(!events.contains(.execute(0x01)))
     }
 
@@ -92,7 +92,7 @@ struct APCParseTests {
         let cancelled = bulk(Array("\u{1B}_Gabc\u{18}Z".utf8), chunk: 64).0.events
         #expect(!cancelled.contains { if case .apc = $0 { true } else { false } })
         #expect(cancelled.contains(.execute(0x18)))
-        #expect(cancelled.contains(.print(UInt32(ascii: "Z"))))
+        #expect(cancelled.contains(.print(UInt32(UInt8(ascii: "Z")))))
     }
 
     @Test("ESC inside an APC dispatches it and starts the next sequence")
@@ -126,7 +126,7 @@ struct APCParseTests {
         matchesReference(over)
         let events = bulk(over, chunk: 10_000).0.events
         #expect(!events.contains { if case .apc = $0 { true } else { false } })
-        #expect(events.contains(.print(UInt32(ascii: "Z"))))
+        #expect(events.contains(.print(UInt32(UInt8(ascii: "Z")))))
     }
 
     @Test("stopping after an APC still consumes the string terminator")

@@ -264,8 +264,11 @@ final class CommandPaletteModel {
     }
 
     private func commandIsEnabled(_ command: TerminalCommand) -> Bool {
-        let available = cachedCommandAvailability?[command] ?? isCommandAvailable(command)
-        return available && (command != .nextWaitingPane || canJumpToNextWaitingPane())
+        // The menu check for this command is whether anyone is waiting, which
+        // changes while the palette is open. The cached copy would stay false
+        // from the moment it was opened over an empty queue.
+        if command == .nextWaitingPane { return canJumpToNextWaitingPane() }
+        return cachedCommandAvailability?[command] ?? isCommandAvailable(command)
     }
 
     private func insertingAgents(_ section: [Row], into kept: [Row]) -> [Row] {
