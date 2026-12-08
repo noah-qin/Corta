@@ -28,6 +28,8 @@ struct ProgramIconTests {
         }
         #expect(ProgramIcon.identify("claude-code") == .claude)
         #expect(ProgramIcon.identify("codex-aarch64-apple-darwin") == .codex)
+        #expect(ProgramIcon.identify("AGY") == .antigravity)
+        #expect(ProgramIcon.identify("/Users/me/.local/bin/Antigravity") == .antigravity)
         #expect(ProgramIcon.identify("kimi") == .kimi)
         for name in [nil, "zsh", "python-not-a-version", "my-claude-notes"] {
             #expect(ProgramIcon.identify(name) == .terminal)
@@ -36,7 +38,8 @@ struct ProgramIconTests {
 
     @Test func commonCLIsAndInterpreterEntrypointsHaveDistinctIcons() {
         let commands: [(String, ProgramIcon)] = [
-            ("grok", .grok), ("gemini", .gemini), ("qwen", .qwen), ("aider", .aider),
+            ("grok", .grok), ("gemini", .gemini), ("agy", .antigravity), ("antigravity", .antigravity),
+            ("qwen", .qwen), ("aider", .aider),
             ("opencode", .opencode), ("ollama", .ollama), ("copilot", .copilot), ("goose", .goose),
             ("node", .node), ("bun", .bun), ("deno", .deno), ("irb", .ruby), ("go", .go),
             ("cargo", .rust), ("jshell", .java), ("php8.3", .php), ("lua5.4", .lua),
@@ -51,6 +54,8 @@ struct ProgramIconTests {
         let claudeCode = "/opt/node_modules/@anthropic-ai/claude-code/cli.js"
         #expect(ProgramIcon.identify("node", entryPoint: claudeCode) == .claude)
         #expect(ProgramIcon.identify("node", entryPoint: "/opt/node_modules/@google/gemini-cli/index.js") == .gemini)
+        #expect(ProgramIcon.identify("/Users/me/.local/bin/agy") == .antigravity)
+        #expect(ProgramIcon.identify("node", entryPoint: "/opt/homebrew/bin/antigravity") == .antigravity)
         #expect(ProgramIcon.identify("Python", entryPoint: "/venv/bin/kimi") == .kimi)
         #expect(ProgramIcon.identify("python3", entryPoint: "kimi_cli") == .kimi)
         #expect(ProgramIcon.identify("node", entryPoint: "/projects/claude-code/main.js") == .node)

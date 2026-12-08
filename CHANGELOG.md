@@ -10,6 +10,13 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Added
+
+- Recognise Google Antigravity's CLI. A tab running `agy`, or the `antigravity`
+  binary Homebrew's wrapper execs, uses the Antigravity icon and is tracked as
+  an agent, the same way Claude, Codex and Gemini are. It has no task-state
+  adapter of its own: a pane shows State unknown until the program reports one.
+
 ## [1.8.1] - 2026-11-29
 
 ### Changed

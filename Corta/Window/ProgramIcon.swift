@@ -19,7 +19,7 @@ import AppKit
 /// A small, fixed catalogue. Only process facts choose artwork; terminal
 /// output cannot supply a file path, image URL, or executable to load.
 enum ProgramIcon: String, CaseIterable {
-    case terminal, python, claude, codex, kimi, grok, gemini, qwen, opencode, aider, ollama
+    case terminal, python, claude, codex, kimi, grok, gemini, antigravity, qwen, opencode, aider, ollama
     // The language's own name, as its tile shows it.
     // swiftlint:disable:next identifier_name
     case copilot, goose, node, bun, deno, ruby, go, rust, java, php, lua, swift, julia, r, ssh
@@ -43,6 +43,11 @@ enum ProgramIcon: String, CaseIterable {
         .kimi: Style(name: "Kimi", artwork: "ProgramKimi", color: 0x1673E0, aliases: ["kimi", "kimi-cli", "kimi_cli"]),
         .grok: Style(name: "Grok", artwork: "ProgramGrok", color: 0x242424, aliases: ["grok", "grok-cli"]),
         .gemini: Style(name: "Gemini", artwork: "ProgramGemini", color: 0x526CE8, aliases: ["gemini", "gemini-cli"]),
+        // The archive member is `antigravity`. The installer copies it to
+        // `agy`; Homebrew's wrapper execs `antigravity`, so that is the
+        // process name there. Neither name is versioned or arch-suffixed.
+        .antigravity: Style(name: "Antigravity", artwork: "ProgramAntigravity", color: 0x3186FF,
+            aliases: ["agy", "antigravity"]),
         .qwen: Style(name: "Qwen", artwork: "ProgramQwen", color: 0x6552D9, aliases: ["qwen", "qwen-code"]),
         .opencode: Style(name: "OpenCode", artwork: "ProgramOpencode", color: 0x414141,
             aliases: ["opencode", "opencode-ai"]),
@@ -113,7 +118,7 @@ enum ProgramIcon: String, CaseIterable {
                 if let match = package.compactMap({ packages[$0] }).first { return match }
             }
             let candidate = directIdentity((entry as NSString).lastPathComponent)
-            let wrapped: Set<Self> = [.claude, .codex, .kimi, .grok, .gemini, .qwen,
+            let wrapped: Set<Self> = [.claude, .codex, .kimi, .grok, .gemini, .antigravity, .qwen,
                 .opencode, .aider, .ollama, .copilot, .goose, .npm, .pnpm, .yarn, .python]
             if wrapped.contains(candidate) { return candidate }
         }

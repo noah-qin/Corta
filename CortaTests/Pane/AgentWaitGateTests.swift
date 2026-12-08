@@ -160,7 +160,13 @@ struct AgentWaitGateTests {
         #expect(agent(("claude", nil)))
         #expect(agent(("codex-aarch64-apple-darwin", nil)))
         #expect(agent(("gemini-cli", nil)))
+        #expect(agent(("agy", nil)))
+        #expect(agent(("AGY", "/tmp/agy")), "the executable's own spelling")
+        #expect(agent(("antigravity", nil)))
+        #expect(agent(("Node", "/opt/homebrew/bin/Antigravity")))
         #expect(agent(("node", "/opt/homebrew/bin/codex")))
+        #expect(agent(("node", "/opt/homebrew/bin/agy")))
+        #expect(agent(("bash", nil), ("antigravity", nil)), "Homebrew's wrapper execs antigravity")
         #expect(agent(("node", "/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js")))
         #expect(agent(("op", nil), ("claude", nil)), "an agent behind a wrapper")
         #expect(agent(("node", "/Users/me/.npm/_npx/1/node_modules/.bin/claude")))
@@ -176,6 +182,8 @@ struct AgentWaitGateTests {
         #expect(!agent(("node", "scripts/claude.js")))
         #expect(!agent(("node", "scripts/claude")), "a script named after an agent is not one")
         #expect(!agent(("python3", "gemini")), "nor is a module")
+        #expect(!agent(("node", "/tmp/agy")), "a script named agy is not an installed command")
+        #expect(!agent(("python3", "antigravity")))
         #expect(!agent(("node", nil)))
     }
 }
