@@ -12,6 +12,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- The zsh startup wrapper quotes the user's startup directory, so a path
+  that contains spaces is still sourced.
 - Closing a pane waits for its GPU work, and if that wait runs long the
   resources stay alive until the device finishes instead of being freed
   underneath it.

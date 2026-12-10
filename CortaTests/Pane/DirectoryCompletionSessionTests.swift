@@ -177,6 +177,56 @@ struct DirectoryCompletionSessionTests {
         #expect(histfile == home.appendingPathComponent(chosen ?? ".zsh_history").path + "\n")
     }
 
+    @Test func generatedZshQuotesTheUserDotDirectory() throws {
+        let fileManager = FileManager.default
+        let home = fileManager.temporaryDirectory.appendingPathComponent("corta zdot \(UUID().uuidString)")
+        try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: home) }
+        let prepared = ZshBootstrap.prepare(
+            ["HOME": home.path, "ZDOTDIR": home.path, "PATH": "/bin:/usr/bin"],
+            executable: "/bin/zsh", arguments: ["-l"])
+        let folder = try #require(prepared.folder)
+        defer { ZshBootstrap.remove(folder) }
+        for name in [".zshenv", ".zprofile", ".zshrc"] {
+            let script = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            #expect(!script.contains("source ${ZDOTDIR"), name)
+            #expect(!script.contains("source $ZDOTDIR"), name)
+            #expect(script.contains("source \"${ZDOTDIR:-$HOME}/"), name)
+            #expect(script.contains("ZDOTDIR=\"$CORTA_USER_ZDOTDIR\""), name)
+            #expect(!script.contains("ZDOTDIR=$CORTA_USER_ZDOTDIR;"), name)
+        }
+        let zshrc = try String(contentsOf: folder.appendingPathComponent(".zshrc"), encoding: .utf8)
+        #expect(zshrc.contains("HISTFILE=\"${ZDOTDIR:-$HOME}/.zsh_history\""))
+    }
+
+    /// An unquoted `$ZDOTDIR` splits on the space and the user's `.zshrc` never runs.
+    @Test func startupSourcesADotDirectoryWhosePathContainsSpaces() throws {
+        let fileManager = FileManager.default
+        let home = fileManager.temporaryDirectory.appendingPathComponent("corta zsh \(UUID().uuidString)")
+        let dot = home.appendingPathComponent("dot files")
+        try fileManager.createDirectory(at: dot, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: home) }
+        let seen = home.appendingPathComponent("seen")
+        try "print -r -- sourced > '\(seen.path)'\n".write(
+            to: dot.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        let environment = [
+            "HOME": home.path, "ZDOTDIR": dot.path, "PATH": "/bin:/usr/bin",
+            "TERM": "xterm-256color", "LANG": "en_US.UTF-8",
+        ]
+        let prepared = ZshBootstrap.environment(environment, executable: "/bin/zsh", arguments: ["-l"])
+        let session = try TerminalSession(
+            executable: "/bin/zsh", arguments: ["-l"], environment: prepared,
+            size: TerminalSize(rows: 24, columns: 80), workingDirectory: home.path)
+        defer { session.stop() }
+        session.start()
+        let end = SuspendingClock.now + .seconds(5 * Double(testTimeoutScale))
+        func sourced() -> Bool {
+            (try? String(contentsOf: seen, encoding: .utf8)) == "sourced\n"
+        }
+        while !sourced() && SuspendingClock.now < end { Thread.sleep(forTimeInterval: 0.01) }
+        #expect(sourced())
+    }
+
     @Test(arguments: [false, true]) func startupPreservesUserDotDirectory(explicit: Bool) throws {
         let fileManager = FileManager.default
         let home = fileManager.temporaryDirectory.appendingPathComponent("corta-zdotdir-test-\(UUID().uuidString)")
