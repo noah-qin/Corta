@@ -579,6 +579,20 @@ nonisolated extension KittyImageRenderer {
         generation == 0 || (inFlight[id] == generation && desiredGenerations[id] != nil)
     }
 
+    /// Whether `bytes` fit once `pendingRelease` of retired reservations return.
+    /// The frame on screen can also give up its own reservation. Caller holds `lock`.
+    private func replacementFitsLocked(
+        id: KittyGraphics.ImageID, bytes: Int, pendingRelease: Int, keepsCurrent: Bool
+    ) -> Bool {
+        let pane = paneBudget.reservedBytes - pendingRelease
+        let global = globalBudget.reservedBytes - pendingRelease
+        if pane + bytes <= textureByteBudget, global + bytes <= globalBudget.limit { return true }
+        guard keepsCurrent else { return false }
+        let oldBytes = textureBytes[id] ?? 0
+        return pane - oldBytes + bytes <= textureByteBudget
+            && global - oldBytes + bytes <= globalBudget.limit
+    }
+
     /// Reserves admission; caller holds `lock`. GPU work happens after unlocking.
     private func reserveLocked(
         id: KittyGraphics.ImageID, generation: UInt64, decoded: DecodedImage?
@@ -612,25 +626,48 @@ nonisolated extension KittyImageRenderer {
                     bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
             }
         }
-        // Hidden textures, oldest first. One the GPU still holds stays cached
-        // and is skipped; a later one that this cache owns alone can still free
-        // its reservation.
-        var stillHeld: Set<KittyGraphics.ImageID> = []
-        while paneBudget.reservedBytes + bytes > textureByteBudget,
+        // Hidden textures, oldest first. One this cache owns alone frees its
+        // reservation now. One the GPU still holds is left in place so a later
+        // freeable texture is still reached.
+        var stillHeld: [KittyGraphics.ImageID] = []
+        while !replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent),
             let oldest = textureAccessOrder.first(where: {
                 $0 != id && !visibleIDs.contains($0) && !stillHeld.contains($0)
             })
         {
-            if !releaseUnreferencedTextureLocked(oldest) { stillHeld.insert(oldest) }
+            if !releaseUnreferencedTextureLocked(oldest) { stillHeld.append(oldest) }
+        }
+        // The GPU-held ones are the only room left. Retire just enough that
+        // their deinit, which bumps the budget generation, lifts the block
+        // below. Leaving them cached would never free those bytes.
+        if !replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent) {
+            var covered = 0
+            for held in stillHeld {
+                let heldBytes = textureBytes[held] ?? 0
+                releaseTextureLocked(held)
+                covered += heldBytes
+                if replacementFitsLocked(
+                    id: id, bytes: bytes, pendingRelease: covered, keepsCurrent: keepsCurrent)
+                {
+                    break
+                }
+            }
         }
         let fitsBeside = !keepsCurrent
             || (paneBudget.reservedBytes + bytes <= textureByteBudget
                 && globalBudget.reservedBytes + bytes <= globalBudget.limit)
-        // Both fit: reserve the new bytes and leave the old texture up until
-        // install. They don't: keep drawing the old one and move its budget
-        // across at install, under the cache lock, so a frame never sees a gap.
-        if keepsCurrent, !fitsBeside {
+        // Both fit on the bytes reserved now: charge the new texture and leave
+        // the old one up until install. A swap of this frame fits the same way
+        // and moves its budget at install. Room that only appears once a
+        // retired texture deinits waits; uploading now would fail the swap.
+        if keepsCurrent, !fitsBeside,
+            replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: true)
+        {
             return TextureLease(bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
+        }
+        guard replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: false) else {
+            budgetBlocked[id] = budgetBlockLocked(generation)
+            return nil
         }
         guard paneBudget.tryReserve(bytes) else {
             budgetBlocked[id] = budgetBlockLocked(generation)
