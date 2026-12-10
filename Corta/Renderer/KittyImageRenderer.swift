@@ -596,12 +596,14 @@ nonisolated extension KittyImageRenderer {
             return nil
         }
         let keepsCurrent = textures[id] != nil
-        // Swapping this frame's reservation for the new one needs no other
-        // texture to go. Evicting first is wrong: `retire` does not return
-        // bytes until the texture object dies, so a texture the GPU still
-        // holds leaves `reservedBytes` unchanged and the loop would drop the
-        // rest of the cache without freeing anything.
-        if keepsCurrent {
+        let fitsBesideNow = paneBudget.reservedBytes + bytes <= textureByteBudget
+            && globalBudget.reservedBytes + bytes <= globalBudget.limit
+        // Both fit: reserve the new bytes below, so the room cannot be taken
+        // during the upload. They don't, but swapping this frame's own
+        // reservation does: keep every other texture and move the budget at
+        // install. Evicting here cannot help that swap, and a texture the GPU
+        // still holds would not return its bytes anyway.
+        if keepsCurrent, !fitsBesideNow {
             let oldBytes = textureBytes[id] ?? 0
             let paneAfterSwap = paneBudget.reservedBytes - oldBytes + bytes
             let globalAfterSwap = globalBudget.reservedBytes - oldBytes + bytes
@@ -610,15 +612,16 @@ nonisolated extension KittyImageRenderer {
                     bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
             }
         }
-        // Evict other hidden textures before touching the frame on screen, so
-        // a replacement can sit beside it when anything else can make room.
-        // Stop when a release does not actually return reserved bytes.
+        // Hidden textures, oldest first. One the GPU still holds stays cached
+        // and is skipped; a later one that this cache owns alone can still free
+        // its reservation.
+        var stillHeld: Set<KittyGraphics.ImageID> = []
         while paneBudget.reservedBytes + bytes > textureByteBudget,
-            let oldest = textureAccessOrder.first(where: { $0 != id && !visibleIDs.contains($0) })
+            let oldest = textureAccessOrder.first(where: {
+                $0 != id && !visibleIDs.contains($0) && !stillHeld.contains($0)
+            })
         {
-            let reservedBefore = paneBudget.reservedBytes
-            releaseTextureLocked(oldest)
-            if paneBudget.reservedBytes >= reservedBefore { break }
+            if !releaseUnreferencedTextureLocked(oldest) { stillHeld.insert(oldest) }
         }
         let fitsBeside = !keepsCurrent
             || (paneBudget.reservedBytes + bytes <= textureByteBudget
@@ -665,6 +668,24 @@ nonisolated extension KittyImageRenderer {
         detachCachedTextureLocked(id)
         lease.takeReservation()
         return true
+    }
+
+    /// Drops `id` when this cache is its last owner, so the lease returns its
+    /// bytes before the call returns. A texture something else still holds is
+    /// put back and stays charged. Caller holds `lock`.
+    private func releaseUnreferencedTextureLocked(_ id: KittyGraphics.ImageID) -> Bool {
+        guard var texture = textures[id] else { return false }
+        let bytes = textureBytes[id] ?? 0
+        textures[id] = nil
+        if isKnownUniquelyReferenced(&texture) {
+            textureBytes[id] = nil
+            textureGenerations[id] = nil
+            textureAccessOrder.removeAll { $0 == id }
+            textureBytesCached -= bytes
+            return true
+        }
+        textures[id] = texture
+        return false
     }
 
     /// Drops cache ownership; the texture's final owner returns quota.
