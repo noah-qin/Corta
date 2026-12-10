@@ -50,6 +50,15 @@ import Testing
         #expect(SystemMetricsSampler.selectInterface([], requested: "auto", primary: nil) == nil)
     }
 
+    @Test func autoInterfaceCreatesItsDynamicStoreOnce() async {
+        let sampler = SystemMetricsSampler()
+        _ = await sampler.sample(items: [.network], interface: "auto")
+        _ = await sampler.sample(items: [.network], interface: "auto")
+        #expect(await sampler.dynamicStoreCreations == 1)
+        _ = await sampler.sample(items: [.network], interface: "en0")
+        #expect(await sampler.dynamicStoreCreations == 1, "a named interface does not look up the primary")
+    }
+
     @Test func nativeMetricsReadRealLocalState() async throws {
         let sampler = SystemMetricsSampler()
         let value = await sampler.sample(items: Set(SystemMetrics.Item.allCases), interface: "auto")
