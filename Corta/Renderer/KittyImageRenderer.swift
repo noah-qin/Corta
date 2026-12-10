@@ -595,14 +595,31 @@ nonisolated extension KittyImageRenderer {
             failedGenerations[id] = generation
             return nil
         }
+        let keepsCurrent = textures[id] != nil
+        // Swapping this frame's reservation for the new one needs no other
+        // texture to go. Evicting first is wrong: `retire` does not return
+        // bytes until the texture object dies, so a texture the GPU still
+        // holds leaves `reservedBytes` unchanged and the loop would drop the
+        // rest of the cache without freeing anything.
+        if keepsCurrent {
+            let oldBytes = textureBytes[id] ?? 0
+            let paneAfterSwap = paneBudget.reservedBytes - oldBytes + bytes
+            let globalAfterSwap = globalBudget.reservedBytes - oldBytes + bytes
+            if paneAfterSwap <= textureByteBudget, globalAfterSwap <= globalBudget.limit {
+                return TextureLease(
+                    bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
+            }
+        }
         // Evict other hidden textures before touching the frame on screen, so
         // a replacement can sit beside it when anything else can make room.
+        // Stop when a release does not actually return reserved bytes.
         while paneBudget.reservedBytes + bytes > textureByteBudget,
             let oldest = textureAccessOrder.first(where: { $0 != id && !visibleIDs.contains($0) })
         {
+            let reservedBefore = paneBudget.reservedBytes
             releaseTextureLocked(oldest)
+            if paneBudget.reservedBytes >= reservedBefore { break }
         }
-        let keepsCurrent = textures[id] != nil
         let fitsBeside = !keepsCurrent
             || (paneBudget.reservedBytes + bytes <= textureByteBudget
                 && globalBudget.reservedBytes + bytes <= globalBudget.limit)
