@@ -23,6 +23,7 @@ import CortaTerminal
 /// The Shell menu's file-reference item. The answer is a cached scan, not a
 /// walk of the command's output on the thread that validates the menu.
 @Suite("Command reference menu")
+@MainActor
 struct CommandReferenceMenuTests {
     private let range = SelectionRange(
         anchor: SelectionPoint(row: 1, column: 0), head: SelectionPoint(row: 1, column: 8))
