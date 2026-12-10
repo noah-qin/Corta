@@ -26,9 +26,16 @@ nonisolated extension TerminalRenderer {
                 return [backend, captureBackend].compactMap { $0 } + retiredBackends
             }
             let deadline = DispatchTime.now() + .seconds(1)
+            var stuck: [Metal4Backend] = []
             withExtendedLifetime(self) {
-                for queue in queues { queue.drainForRetirement(until: deadline) }
+                for queue in queues where !queue.drainForRetirement(until: deadline) {
+                    stuck.append(queue)
+                }
             }
+            // Dropping `self` frees a backend whose wait timed out. Keep those
+            // until the GPU signals, instead of releasing them under a stuck
+            // command buffer (`Invalid Resource`).
+            if !stuck.isEmpty { MetalBackendGraveyard.adopt(stuck) }
         }
     }
 
@@ -40,6 +47,32 @@ nonisolated extension TerminalRenderer {
             captureBackend?.dropRetired(through: captureBackend?.completedFrameCount ?? 0)
             retiredBackends.removeAll { !$0.hasFramesInFlight }
             invalidate()
+        }
+    }
+}
+
+/// Backends whose retirement wait timed out. Held until every in-flight
+/// frame completes, then released. Freeing them at the timeout is an
+/// `Invalid Resource` fault if the GPU is still reading the bindings.
+enum MetalBackendGraveyard {
+    private static let lock = NSLock()
+    private static var held: [Metal4Backend] = []
+    private static let queue = DispatchQueue(
+        label: "dev.noahqin.Corta.metal-graveyard", qos: .utility, attributes: .concurrent)
+
+    static func adopt(_ backends: [Metal4Backend]) {
+        let pending = backends.filter { !$0.drainedForRetirement }
+        guard !pending.isEmpty else { return }
+        lock.lock()
+        held.append(contentsOf: pending)
+        lock.unlock()
+        for backend in pending {
+            queue.async {
+                backend.finishRetirementWhenIdle()
+                lock.lock()
+                held.removeAll { $0 === backend }
+                lock.unlock()
+            }
         }
     }
 }

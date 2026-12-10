@@ -12,6 +12,9 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Closing a pane waits for its GPU work, and if that wait runs long the
+  resources stay alive until the device finishes instead of being freed
+  underneath it.
 - Opening the Shell menu no longer scans a long command's output on the main
   thread. The file-reference item stays available until that check finishes,
   and choosing it still searches in the background.

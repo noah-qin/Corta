@@ -364,8 +364,12 @@ public nonisolated final class Metal4Backend {
     /// Releasing address-bound resources mid-execution is an `Invalid
     /// Resource` fault, so wait for every slot's last frame — bounded to a
     /// second in all, since a hung GPU must not hang teardown with it.
+    /// A backend `MetalBackendGraveyard` kept sets `drainedForRetirement`
+    /// only after the GPU has finished, and this wait is then a no-op.
     deinit {
-        if !drainedForRetirement { waitForSlots(until: .now() + .seconds(1)) }
+        if !drainedForRetirement {
+            _ = waitForSlots(until: .now() + .seconds(1))
+        }
     }
 
 }
