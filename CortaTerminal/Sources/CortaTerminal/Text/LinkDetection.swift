@@ -52,6 +52,50 @@ public enum LinkDetection {
             .first { $0.range.start <= point && point <= $0.range.end }
     }
 
+    /// What has to change before a cached scan of the logical line at `row`
+    /// is wrong. Screen rows use `Grid.lineRevision`; scrollback rows use
+    /// their absolute index, which stays put when unrelated output arrives
+    /// and moves when a different line occupies that document row. Not
+    /// `Terminal.gridGeneration`: that bumps on every feed, so a pane with
+    /// continuous output never hit the hover cache.
+    public struct LineContentKey: Equatable, Sendable {
+        public var rows: ClosedRange<Int>
+        public var linesGeneration: UInt64
+        public var stamps: [UInt64]
+
+        public static func containing(_ row: Int, in grid: Grid) -> Self {
+            let span = grid.logicalLineRowSpan(containing: row)
+            let rows = span.first...span.last
+            var stamps: [UInt64] = []
+            stamps.reserveCapacity(rows.count)
+            let pushed = grid.scrollback.totalPushed
+            stamps.append(contentsOf: rows.map { documentRow in
+                documentRow >= 0
+                    ? grid.lineRevision(documentRow)
+                    : UInt64(bitPattern: Int64(documentRow &+ pushed))
+            })
+            return Self(rows: rows, linesGeneration: grid.linesGeneration, stamps: stamps)
+        }
+
+        /// Whether `row` is still this line and none of its rows were rewritten.
+        /// Does not allocate, so a mouse move over unchanged text does not.
+        public func covers(_ row: Int, in grid: Grid) -> Bool {
+            let span = grid.logicalLineRowSpan(containing: row)
+            let rows = span.first...span.last
+            guard rows == self.rows, grid.linesGeneration == linesGeneration, stamps.count == rows.count
+            else { return false }
+            let pushed = grid.scrollback.totalPushed
+            for (offset, documentRow) in rows.enumerated() {
+                let stamp =
+                    documentRow >= 0
+                    ? grid.lineRevision(documentRow)
+                    : UInt64(bitPattern: Int64(documentRow &+ pushed))
+                if stamps[offset] != stamp { return false }
+            }
+            return true
+        }
+    }
+
     /// The budgeted logical line used by pointer text detectors. Oversized
     /// lines still carry their row range, so consumers can cache misses.
     public struct ScanLine: Sendable {

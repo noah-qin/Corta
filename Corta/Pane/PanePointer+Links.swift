@@ -242,7 +242,8 @@ extension PanePointer {
 
     private func setHoveredLink(_ range: SelectionRange?) {
         guard session != nil else { return }
-        let highlight = range.map { TerminalSelection($0, grid: session.snapshot()) }
+        // `linkUnder` / `detectedReferenceUnder` already snapshotted this grid.
+        let highlight = range.map { TerminalSelection($0, baseScrollbackTotal: hoveredLinkBase) }
         guard !Self.sameRange(hoveredLink, highlight) else { return }
         hoveredLink = highlight
         invalidateDisplay()
@@ -255,15 +256,19 @@ extension PanePointer {
     }
 
     struct LinkScan {
-        let revision: UInt64
+        let key: LinkDetection.LineContentKey
         let line: LinkDetection.ScanLine
         var urls: [LinkDetection.Link]?
         var references: [FileReferenceDetection.Reference]?
     }
 
-    private func updateLinkScan(at row: Int, in grid: Grid, revision: UInt64) {
-        if let linkScan, linkScan.revision == revision, linkScan.line.rows.contains(row) { return }
-        linkScan = LinkScan(revision: revision, line: .init(containing: row, in: grid))
+    /// `totalPushed` from the snapshot the current hover already took.
+    private var hoveredLinkBase = 0
+
+    private func updateLinkScan(at row: Int, in grid: Grid) {
+        hoveredLinkBase = grid.scrollback.totalPushed
+        if let linkScan, linkScan.key.covers(row, in: grid) { return }
+        linkScan = LinkScan(key: .containing(row, in: grid), line: .init(containing: row, in: grid))
     }
 
     /// Through the same mapping selection uses.
@@ -271,13 +276,14 @@ extension PanePointer {
         -> LinkDetection.Link?
     {
         guard session != nil, terminalRenderer != nil else { return nil }
-        let (grid, revision) = session.snapshotWithRevision()
+        let grid = session.snapshot()
         let point = documentPosition(for: event, in: terminalView, grid: grid)
         let link: LinkDetection.Link?
         if let explicit = LinkDetection.hyperlink(at: point, in: grid) {
+            hoveredLinkBase = grid.scrollback.totalPushed
             link = explicit
         } else {
-            updateLinkScan(at: point.row, in: grid, revision: revision)
+            updateLinkScan(at: point.row, in: grid)
             if linkScan?.urls == nil {
                 let urls = linkScan?.line.text.map(LinkDetection.links(in:)) ?? []
                 linkScan?.urls = urls
@@ -437,9 +443,9 @@ extension PanePointer {
         -> FileReferenceDetection.Reference?
     {
         guard isOperable, terminalRenderer != nil else { return nil }
-        let (grid, revision) = session.snapshotWithRevision()
+        let grid = session.snapshot()
         let point = documentPosition(for: event, in: terminalView, grid: grid)
-        updateLinkScan(at: point.row, in: grid, revision: revision)
+        updateLinkScan(at: point.row, in: grid)
         if linkScan?.references == nil {
             let references = linkScan?.line.text.map(FileReferenceDetection.references(in:)) ?? []
             linkScan?.references = references
