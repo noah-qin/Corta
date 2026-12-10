@@ -80,6 +80,8 @@ final class PanePointer: NSObject {
     var fileProbe = FileReferenceProbe.shared
     /// Underlined, so the target shows before a click opens it.
     var hoveredLink: TerminalSelection?
+    /// `totalPushed` from the snapshot the current hover already took.
+    var hoveredLinkBase = 0
     var scrollPositionIndicator: ScrollPositionIndicator?
     /// What the selection's rows held when it was made, and which selection
     /// that was (`dropSelectionIfRewritten(in:)`).
@@ -93,6 +95,7 @@ final class PanePointer: NSObject {
         scrollPositionIndicator?.removeFromSuperview()
         scrollPositionIndicator = nil
         hoveredLink = nil
+        hoveredLinkBase = 0
         linkScan = nil
         hoveringLink = false
         hoverState = .none

@@ -262,9 +262,6 @@ extension PanePointer {
         var references: [FileReferenceDetection.Reference]?
     }
 
-    /// `totalPushed` from the snapshot the current hover already took.
-    private var hoveredLinkBase = 0
-
     private func updateLinkScan(at row: Int, in grid: Grid) {
         hoveredLinkBase = grid.scrollback.totalPushed
         if let linkScan, linkScan.key.covers(row, in: grid) { return }
