@@ -197,29 +197,29 @@ final class PaneAgents {
     }
 
     /// A known `bin`, or a `node_modules` path under `globalNodeModuleRoots`.
-    /// A project checkout's `node_modules` is not an install. The node_modules
-    /// check uses the path after `.` / `..` and symlinks are resolved, so a
-    /// prefix match cannot be walked out of the directory.
+    /// A project checkout's `node_modules` is not an install.
+    ///
+    /// `.` and `..` are collapsed for every path. Symlinks are followed only
+    /// when the path contains `node_modules`, so a prefix cannot be walked
+    /// out of that directory. A bin entry is not statted: Homebrew's
+    /// `/opt/homebrew/bin` name is often a link into Cellar or
+    /// `lib/node_modules`, and the bin directory is what makes it an install.
+    /// Statting every executable would block on a hung network volume.
     private static func isTrustedInstallPath(_ entry: String) -> Bool {
-        if isGlobalNodeModulesPath(entry) { return true }
-        let parent = (entry as NSString).deletingLastPathComponent.lowercased()
+        let standardized = (entry as NSString).standardizingPath
+        if isGlobalNodeModulesPath(standardized) { return true }
+        let parent = (standardized as NSString).deletingLastPathComponent.lowercased()
         return installedCommandDirectories.contains(parent)
     }
 
     /// Homebrew, `/usr/local`, npm's global prefix, Bun's global install, and
     /// the npx cache. The home is this user's: another account's `~/.npm/_npx`
-    /// is not this machine's cache.
+    /// is not this machine's cache. `entry` may still contain symlinks; this
+    /// follows them, then folds case.
     private static func isGlobalNodeModulesPath(_ entry: String) -> Bool {
-        let path = normalizedInstallPath(entry)
-        guard path.split(separator: "/").contains("node_modules") else { return false }
+        guard entry.split(separator: "/").contains("node_modules") else { return false }
+        let path = (entry as NSString).resolvingSymlinksInPath.lowercased()
         return globalNodeModuleRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
-    }
-
-    /// Collapse `.` and `..`, follow links, then fold case. Compared on a
-    /// component boundary (`root` or `root/…`), not a raw string prefix.
-    private static func normalizedInstallPath(_ entry: String) -> String {
-        let standardized = (entry as NSString).standardizingPath
-        return (standardized as NSString).resolvingSymlinksInPath.lowercased()
     }
 
     private static var globalNodeModuleRoots: [String] {

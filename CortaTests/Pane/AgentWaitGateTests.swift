@@ -240,4 +240,65 @@ struct AgentWaitGateTests {
         #expect(agent("/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js"))
         #expect(agent(NSHomeDirectory() + "/.npm/_npx/1/node_modules/.bin/claude"))
     }
+
+    /// A global bin name is often a symlink into `lib/node_modules` or Cellar.
+    /// The bin directory is trusted without following the link, which is what
+    /// keeps `/opt/homebrew/bin/<tool>` an install after that link is resolved
+    /// by the filesystem. The package under the global `node_modules` is an
+    /// install on its own.
+    @Test func aGlobalBinSymlinkIntoNodeModulesStaysAnInstall() throws {
+        let fileManager = FileManager.default
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        let prefix = home.appendingPathComponent(".npm-global")
+        let binDir = prefix.appendingPathComponent("bin")
+        let packageDir = prefix.appendingPathComponent("lib/node_modules/claude-code")
+        let prefixExisted = fileManager.fileExists(atPath: prefix.path)
+        let packageExisted = fileManager.fileExists(atPath: packageDir.path)
+        try fileManager.createDirectory(at: packageDir, withIntermediateDirectories: true)
+        let target = packageDir.appendingPathComponent("cli.js")
+        if !packageExisted { fileManager.createFile(atPath: target.path, contents: Data()) }
+        try fileManager.createDirectory(at: binDir, withIntermediateDirectories: true)
+        let linkName = ["claude", "agy", "codex"].first {
+            !fileManager.fileExists(atPath: binDir.appendingPathComponent($0).path)
+        }
+        let link = linkName.map { binDir.appendingPathComponent($0) }
+        if let link {
+            try fileManager.createSymbolicLink(at: link, withDestinationURL: target)
+        }
+        defer {
+            if let link { try? fileManager.removeItem(at: link) }
+            if !packageExisted { try? fileManager.removeItem(at: packageDir) }
+            if !prefixExisted { try? fileManager.removeItem(at: prefix) }
+        }
+
+        func agent(_ entry: String) -> Bool {
+            PaneAgents.isAgent(
+                ForegroundProgram(members: [.init(name: "node", entryPoint: entry)]), configured: "")
+        }
+        if let link {
+            #expect(agent(link.path), "the bin symlink into lib/node_modules stays an install")
+        }
+        #expect(agent(target.path), "the global package is an install after its own path is resolved")
+        #expect(agent("/opt/homebrew/bin/codex"), "a Homebrew bin entry is not symlink-resolved")
+
+        let brewLib = URL(fileURLWithPath: "/opt/homebrew/lib/node_modules/claude-code")
+        let brewBin = URL(fileURLWithPath: "/opt/homebrew/bin/codex")
+        let brewBinExisted = fileManager.fileExists(atPath: brewBin.path)
+        let brewLibExisted = fileManager.fileExists(atPath: brewLib.path)
+        let brewReady = !brewBinExisted
+            && (try? fileManager.createDirectory(at: brewLib, withIntermediateDirectories: true)) != nil
+            && (brewLibExisted || fileManager.createFile(
+                atPath: brewLib.appendingPathComponent("cli.js").path, contents: Data()))
+            && (try? fileManager.createDirectory(
+                at: brewBin.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil
+            && (try? fileManager.createSymbolicLink(
+                at: brewBin, withDestinationURL: brewLib.appendingPathComponent("cli.js"))) != nil
+        defer {
+            if brewReady { try? fileManager.removeItem(at: brewBin) }
+            if brewReady, !brewLibExisted { try? fileManager.removeItem(at: brewLib) }
+        }
+        if brewReady {
+            #expect(agent(brewBin.path), "a /opt/homebrew/bin symlink into lib/node_modules")
+        }
+    }
 }

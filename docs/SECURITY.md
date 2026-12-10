@@ -358,9 +358,11 @@ directory (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`,
 `~/.npm-global/lib/node_modules`, `~/.bun/install/global/node_modules`,
 or the npx cache `~/.npm/_npx`), not a project's `node_modules`, not a
 script named after an agent and not an arbitrary directory named `bin`.
-That `node_modules` path is compared only after `.` / `..` are collapsed and
-symbolic links are resolved, and only on a directory boundary, so a walk or
-a link out of the directory does not count. Output cannot set any of it: a
+That `node_modules` path is compared only after `.` / `..` are collapsed and,
+because the path names `node_modules`, symbolic links are resolved, and only
+on a directory boundary, so a walk or a link out of the directory does not
+count. A bin path is not resolved: following every executable would block on
+a hung volume, and a Homebrew bin name is often a link into Cellar. Output cannot set any of it: a
 `blocked` report printed by a shell, `cat`, `curl` or `ssh` stays State
 unknown, labelled Unverified, and
 raises no tab state, Dock count, notice or queue entry. Answering the OSC 7501
