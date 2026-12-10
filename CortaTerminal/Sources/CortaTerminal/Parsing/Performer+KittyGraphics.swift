@@ -147,7 +147,12 @@ extension Performer {
                 error: held > anyImage ? "EINVAL:too large" : "ENOSPC:image data too large")
             return
         }
-        if state.pendingImageTransmission!.base64.isEmpty {
+        // A reserved buffer is empty but already sized for the whole image.
+        // Replacing it with the chunk drops that capacity and the next chunks
+        // reallocate. Append into it. Move the chunk only when nothing was
+        // reserved and this chunk finishes the transmission.
+        let reserved = state.pendingImageTransmission!.base64.capacity > 0
+        if !reserved, !moreChunks, state.pendingImageTransmission!.base64.isEmpty {
             state.pendingImageTransmission!.base64 = payload
         } else {
             state.pendingImageTransmission!.base64.append(contentsOf: payload)
