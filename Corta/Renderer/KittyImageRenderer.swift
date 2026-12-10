@@ -639,15 +639,19 @@ nonisolated extension KittyImageRenderer {
         }
         // The GPU-held ones are the only room left. Retire just enough that
         // their deinit, which bumps the budget generation, lifts the block
-        // below. Leaving them cached would never free those bytes.
+        // below. A release that already returned its bytes is not counted
+        // again: that double count stopped the scan early and recorded the
+        // block on the generation the release had just moved.
         if !replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent) {
-            var covered = 0
+            var pending = 0
             for held in stillHeld {
                 let heldBytes = textureBytes[held] ?? 0
+                let reservedBefore = paneBudget.reservedBytes
                 releaseTextureLocked(held)
-                covered += heldBytes
+                let freedNow = max(0, reservedBefore - paneBudget.reservedBytes)
+                if freedNow < heldBytes { pending += heldBytes - freedNow }
                 if replacementFitsLocked(
-                    id: id, bytes: bytes, pendingRelease: covered, keepsCurrent: keepsCurrent)
+                    id: id, bytes: bytes, pendingRelease: pending, keepsCurrent: keepsCurrent)
                 {
                     break
                 }
