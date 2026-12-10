@@ -350,8 +350,12 @@ judged by who began it, so an agent's later wait cannot vouch for a forged one
 left under another id, and an unverified wait can neither replace a trusted
 one's notice nor keep its episode open. Names are read again for each new
 wait (`exec` keeps the pid), except within 100 ms of reading the same members,
-when that reading stands; only an interpreter's script is kept longer. An interpreter counts only for an absolute path to an installed command
-or package, not a script named after an agent. Output cannot set any of it: a `blocked` report printed by a
+when that reading stands; only an interpreter's script is kept longer. An
+interpreter counts only for an absolute path under a known install
+directory (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`,
+`~/.npm-global/bin`, `~/.bun/bin`) or a path containing `node_modules`,
+not a script named after an agent and not an arbitrary directory named
+`bin`. Output cannot set any of it: a `blocked` report printed by a
 shell, `cat`, `curl` or `ssh` stays State unknown, labelled Unverified, and
 raises no tab state, Dock count, notice or queue entry. Answering the OSC 7501
 probe is not accepted as proof, because the same stream can send the probe;

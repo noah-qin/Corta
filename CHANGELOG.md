@@ -10,6 +10,18 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep a Kitty image on screen while a new frame of the same image id is
+  decoded, instead of blanking it until the replacement is ready.
+- Read Kitty graphics payloads in runs, so a large image is not parsed one
+  byte at a time.
+- Decode raw Kitty frames without a floating-point multiply per channel.
+- Leave the command palette's command list alone when an agent's progress
+  changes, and remember which commands were available when it opened.
+- Treat a program as an installed agent only in known install directories
+  or under `node_modules`, not in any folder named `bin`.
+
 ### Added
 
 - Recognise Google Antigravity's CLI. A tab running `agy`, or the `antigravity`

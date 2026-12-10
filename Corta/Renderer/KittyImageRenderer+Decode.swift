@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import Accelerate
 import CortaTerminal
 import Foundation
 
@@ -97,20 +98,103 @@ nonisolated extension KittyImageRenderer {
         else { return .unavailable }
         let destination = pixels.address.assumingMemoryBound(to: UInt8.self)
         data.bytes.withUnsafeBufferPointer { source in
-            for row in 0..<height {
-                for column in 0..<width {
-                    let sourceOffset = (row * width + column) * bytesPerPixel
-                    let destinationOffset = row * pixels.bytesPerRow + column * 4
-                    let alpha = bytesPerPixel == 4 ? source[sourceOffset + 3] : 255
-                    let factor = Float(alpha) / 255
-                    destination[destinationOffset] = UInt8((Float(source[sourceOffset + 2]) * factor).rounded())
-                    destination[destinationOffset + 1] = UInt8((Float(source[sourceOffset + 1]) * factor).rounded())
-                    destination[destinationOffset + 2] = UInt8((Float(source[sourceOffset]) * factor).rounded())
-                    destination[destinationOffset + 3] = alpha
-                }
+            guard let sourceBase = source.baseAddress else { return }
+            if bytesPerPixel == 3 {
+                // f=24 is opaque RGB. Swap into BGRA; there is no alpha to scale.
+                Self.expandRGB(sourceBase, destination, width: width, height: height, bytesPerRow: pixels.bytesPerRow)
+            } else {
+                Self.premultiplyRGBA(
+                    sourceBase, destination, width: width, height: height, bytesPerRow: pixels.bytesPerRow)
             }
         }
         return .decoded(DecodedImage(width: width, height: height, pixels: pixels))
+    }
+
+    /// RGB (`f=24`) to opaque BGRA, one row at a time.
+    private static func expandRGB(
+        _ source: UnsafePointer<UInt8>, _ destination: UnsafeMutablePointer<UInt8>,
+        width: Int, height: Int, bytesPerRow: Int
+    ) {
+        var sourceIndex = 0
+        for row in 0..<height {
+            let rowDestination = destination.advanced(by: row * bytesPerRow)
+            for column in 0..<width {
+                rowDestination[column * 4] = source[sourceIndex + 2]
+                rowDestination[column * 4 + 1] = source[sourceIndex + 1]
+                rowDestination[column * 4 + 2] = source[sourceIndex]
+                rowDestination[column * 4 + 3] = 255
+                sourceIndex += 3
+            }
+        }
+    }
+
+    /// RGBA to premultiplied BGRA. An opaque row is a channel swap. Any other
+    /// alpha uses integer premultiplication, `(channel * alpha + 127) / 255`,
+    /// which stays within one level of the previous per-pixel float rounding.
+    private static func premultiplyRGBA(
+        _ source: UnsafePointer<UInt8>, _ destination: UnsafeMutablePointer<UInt8>,
+        width: Int, height: Int, bytesPerRow: Int
+    ) {
+        let sourceRowBytes = width * 4
+        for row in 0..<height {
+            let rowSource = source.advanced(by: row * sourceRowBytes)
+            let rowDestination = destination.advanced(by: row * bytesPerRow)
+            if rowIsOpaque(rowSource, width: width) {
+                swapOpaqueRow(rowSource, rowDestination, width: width)
+            } else {
+                premultiplyRow(rowSource, rowDestination, width: width)
+            }
+        }
+    }
+
+    private static func rowIsOpaque(_ source: UnsafePointer<UInt8>, width: Int) -> Bool {
+        for column in 0..<width where source[column * 4 + 3] != 255 { return false }
+        return true
+    }
+
+    private static func swapOpaqueRow(
+        _ source: UnsafePointer<UInt8>, _ destination: UnsafeMutablePointer<UInt8>, width: Int
+    ) {
+        var sourceBuffer = vImage_Buffer(
+            data: UnsafeMutableRawPointer(mutating: source), height: 1,
+            width: vImagePixelCount(width), rowBytes: width * 4)
+        var destinationBuffer = vImage_Buffer(
+            data: destination, height: 1, width: vImagePixelCount(width), rowBytes: width * 4)
+        // RGBA -> BGRA. Alpha stays put.
+        let map: [UInt8] = [2, 1, 0, 3]
+        let error: vImage_Error = map.withUnsafeBufferPointer { map in
+            guard let permute = map.baseAddress else { return kvImageInvalidParameter }
+            return vImagePermuteChannels_ARGB8888(
+                &sourceBuffer, &destinationBuffer, permute, vImage_Flags(kvImageNoFlags))
+        }
+        if error != kvImageNoError {
+            for column in 0..<width {
+                destination[column * 4] = source[column * 4 + 2]
+                destination[column * 4 + 1] = source[column * 4 + 1]
+                destination[column * 4 + 2] = source[column * 4]
+                destination[column * 4 + 3] = 255
+            }
+        }
+    }
+
+    private static func premultiplyRow(
+        _ source: UnsafePointer<UInt8>, _ destination: UnsafeMutablePointer<UInt8>, width: Int
+    ) {
+        for column in 0..<width {
+            let sourceOffset = column * 4
+            let destinationOffset = column * 4
+            let alpha = source[sourceOffset + 3]
+            destination[destinationOffset] = premultiplied(source[sourceOffset + 2], alpha: alpha)
+            destination[destinationOffset + 1] = premultiplied(source[sourceOffset + 1], alpha: alpha)
+            destination[destinationOffset + 2] = premultiplied(source[sourceOffset], alpha: alpha)
+            destination[destinationOffset + 3] = alpha
+        }
+    }
+
+    /// Round-to-nearest integer premultiplication. Alpha 0 and 255 are exact.
+    @inline(__always)
+    private static func premultiplied(_ channel: UInt8, alpha: UInt8) -> UInt8 {
+        UInt8((UInt16(channel) * UInt16(alpha) + 127) / 255)
     }
 
     /// The eight bytes every PNG starts with (RFC 2083 §3.1).
