@@ -98,7 +98,7 @@ nonisolated struct AgentPanePayload {
         return Body.render(
             prefix: headPrefix, suffix: tailBoundary,
             byteCount: head.count + middleBytes + tail.count,
-            newlines: head.newlineCount + middleNewlines + tail.newlineCount)
+            newlines: newlineCount(head) + middleNewlines + newlineCount(tail))
     }
 
     private static func rowBytes(
@@ -127,6 +127,10 @@ nonisolated struct AgentPanePayload {
         }
         writer.finish(trimming: !continues, newline: !continues && !last)
         return (writer.stored, writer.count, writer.newlines)
+    }
+
+    private static func newlineCount(_ bytes: [UInt8]) -> Int {
+        bytes.count(where: { $0 == 10 })
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -284,8 +288,4 @@ nonisolated struct AgentPanePayload {
             if store { stored.append(contentsOf: utf8) }
         }
     }
-}
-
-private extension Array where Element == UInt8 {
-    var newlineCount: Int { count(where: { $0 == 10 }) }
 }
