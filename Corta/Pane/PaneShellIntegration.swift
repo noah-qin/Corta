@@ -464,7 +464,8 @@ extension PaneShellIntegration {
     /// `true` while a scan is still running, so the menu does not wait on it.
     /// A finished scan that found nothing, or a path already known not to
     /// open, is `false`.
-    static func commandReferenceItemEnabled(
+    /// Pure: menu validation and tests call it without the pane's actor.
+    nonisolated static func commandReferenceItemEnabled(
         isOperable: Bool, hasHost: Bool, hasOutput: Bool,
         probe: CommandReferenceProbe?, commandID: Int, endRow: Int,
         lookup: PanePointer.ReferenceLookup?

@@ -189,11 +189,12 @@ struct DirectoryCompletionSessionTests {
         defer { ZshBootstrap.remove(folder) }
         for name in [".zshenv", ".zprofile", ".zshrc"] {
             let script = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
-            #expect(!script.contains("source ${ZDOTDIR"), name)
-            #expect(!script.contains("source $ZDOTDIR"), name)
-            #expect(script.contains("source \"${ZDOTDIR:-$HOME}/"), name)
-            #expect(script.contains("ZDOTDIR=\"$CORTA_USER_ZDOTDIR\""), name)
-            #expect(!script.contains("ZDOTDIR=$CORTA_USER_ZDOTDIR;"), name)
+            let file = Comment(rawValue: name)
+            #expect(!script.contains("source ${ZDOTDIR"), file)
+            #expect(!script.contains("source $ZDOTDIR"), file)
+            #expect(script.contains("source \"${ZDOTDIR:-$HOME}/"), file)
+            #expect(script.contains("ZDOTDIR=\"$CORTA_USER_ZDOTDIR\""), file)
+            #expect(!script.contains("ZDOTDIR=$CORTA_USER_ZDOTDIR;"), file)
         }
         let zshrc = try String(contentsOf: folder.appendingPathComponent(".zshrc"), encoding: .utf8)
         #expect(zshrc.contains("HISTFILE=\"${ZDOTDIR:-$HOME}/.zsh_history\""))
