@@ -54,10 +54,13 @@ nonisolated extension TerminalRenderer {
 /// Backends whose retirement wait timed out. Held until every in-flight
 /// frame completes, then released. Freeing them at the timeout is an
 /// `Invalid Resource` fault if the GPU is still reading the bindings.
-enum MetalBackendGraveyard {
-    private static let lock = NSLock()
-    private static var held: [Metal4Backend] = []
-    private static let queue = DispatchQueue(
+///
+/// `nonisolated`: the app's default isolation is the main actor, and
+/// `retireAfterDetaching` calls `adopt` from a background queue.
+nonisolated enum MetalBackendGraveyard: Sendable {
+    private nonisolated(unsafe) static let lock = NSLock()
+    private nonisolated(unsafe) static var held: [Metal4Backend] = []
+    private nonisolated(unsafe) static let queue = DispatchQueue(
         label: "dev.noahqin.Corta.metal-graveyard", qos: .utility, attributes: .concurrent)
 
     static func adopt(_ backends: [Metal4Backend]) {
