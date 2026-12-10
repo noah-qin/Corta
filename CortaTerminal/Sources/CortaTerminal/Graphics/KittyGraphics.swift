@@ -145,7 +145,8 @@ public enum KittyGraphics {
 
     enum Command {
         /// `a=t` / `a=T`; `display` is the placement `a=T` bundles.
-        case transmit(TransmitHeader, payloadBase64: ArraySlice<UInt8>, moreChunks: Bool, display: DisplayHeader?)
+        /// `payload` is a range of the APC bytes passed to `KittyGraphicsParser.parse`.
+        case transmit(TransmitHeader, payload: Range<Int>, moreChunks: Bool, display: DisplayHeader?)
         case display(DisplayHeader)
         case delete(DeleteTarget)
         /// `a=q`: answered from the header alone, nothing stored.
