@@ -23,6 +23,8 @@ useDefault = true
 
 [[allowlists]]
 description = "Sparkle public EdDSA key, committed as INFOPLIST_KEY_SUPublicEDKey in 35162eb"
+# AND: the default is OR, which would suppress every finding in project.pbxproj.
+condition = "AND"
 paths = ['''(^|/)Corta\.xcodeproj/project\.pbxproj$''']
 regexTarget = "line"
 regexes = ['''INFOPLIST_KEY_SUPublicEDKey = "qA5ohnw34Yjg0pfWN0AJ4KCxYfia3jNLdvgudVzPgog="''']
