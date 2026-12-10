@@ -203,4 +203,41 @@ struct AgentWaitGateTests {
         #expect(!agent(("python3", "antigravity")))
         #expect(!agent(("node", nil)))
     }
+
+    /// The allowlist is the path after `.` / `..` and symlinks are resolved.
+    /// A string prefix of an allowed directory is not enough.
+    @Test func nodeModulesAllowlistRejectsDotDotAndSymlinkEscapes() throws {
+        let fileManager = FileManager.default
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        let npm = home.appendingPathComponent(".npm")
+        let npx = npm.appendingPathComponent("_npx")
+        let npmExisted = fileManager.fileExists(atPath: npm.path)
+        let npxExisted = fileManager.fileExists(atPath: npx.path)
+        let outside = fileManager.temporaryDirectory
+            .appendingPathComponent("corta-agent-outside-\(UUID().uuidString)")
+        let linkRoot = npx.appendingPathComponent("corta-agent-link-\(UUID().uuidString)")
+        defer {
+            try? fileManager.removeItem(at: linkRoot)
+            try? fileManager.removeItem(at: outside)
+            if !npxExisted { try? fileManager.removeItem(at: npx) }
+            if !npmExisted { try? fileManager.removeItem(at: npm) }
+        }
+        try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
+        let bin = linkRoot.appendingPathComponent("node_modules/.bin")
+        try fileManager.createDirectory(at: bin, withIntermediateDirectories: true)
+        let target = outside.appendingPathComponent("claude")
+        fileManager.createFile(atPath: target.path, contents: Data())
+        try fileManager.createSymbolicLink(
+            at: bin.appendingPathComponent("claude"), withDestinationURL: target)
+
+        func agent(_ entry: String) -> Bool {
+            PaneAgents.isAgent(
+                ForegroundProgram(members: [.init(name: "node", entryPoint: entry)]), configured: "")
+        }
+        #expect(!agent("/opt/homebrew/lib/node_modules/../../../tmp/claude"), "a .. walk leaves the prefix")
+        #expect(!agent("/opt/homebrew/lib/node_modules_extra/.bin/claude"), "the prefix ends on a component")
+        #expect(!agent(bin.appendingPathComponent("claude").path), "a symlink out of the cache is not the cache")
+        #expect(agent("/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js"))
+        #expect(agent(NSHomeDirectory() + "/.npm/_npx/1/node_modules/.bin/claude"))
+    }
 }

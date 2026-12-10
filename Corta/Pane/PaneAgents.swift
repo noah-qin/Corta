@@ -189,27 +189,37 @@ final class PaneAgents {
                 return agentIcons.contains(ProgramIcon.identify(member.name))
             }
             // Installed: an absolute path in a known bin, or under a global node_modules.
+            guard entryPoint.hasPrefix("/"), Self.isTrustedInstallPath(entryPoint) else { return false }
             let entry = entryPoint.lowercased()
-            guard entry.hasPrefix("/"), Self.isTrustedInstallPath(entry) else { return false }
             return names.contains((entry as NSString).lastPathComponent)
                 || agentIcons.contains(ProgramIcon.identify(member.name, entryPoint: entryPoint))
         }
     }
 
     /// A known `bin`, or a `node_modules` path under `globalNodeModuleRoots`.
-    /// A project checkout's `node_modules` is not an install.
+    /// A project checkout's `node_modules` is not an install. The node_modules
+    /// check uses the path after `.` / `..` and symlinks are resolved, so a
+    /// prefix match cannot be walked out of the directory.
     private static func isTrustedInstallPath(_ entry: String) -> Bool {
         if isGlobalNodeModulesPath(entry) { return true }
-        let parent = (entry as NSString).deletingLastPathComponent
+        let parent = (entry as NSString).deletingLastPathComponent.lowercased()
         return installedCommandDirectories.contains(parent)
     }
 
     /// Homebrew, `/usr/local`, npm's global prefix, Bun's global install, and
-    /// the npx cache. `entry` is already lowercased. The home is this user's:
-    /// another account's `~/.npm/_npx` is not this machine's cache.
+    /// the npx cache. The home is this user's: another account's `~/.npm/_npx`
+    /// is not this machine's cache.
     private static func isGlobalNodeModulesPath(_ entry: String) -> Bool {
-        guard entry.split(separator: "/").contains("node_modules") else { return false }
-        return globalNodeModuleRoots.contains { entry == $0 || entry.hasPrefix($0 + "/") }
+        let path = normalizedInstallPath(entry)
+        guard path.split(separator: "/").contains("node_modules") else { return false }
+        return globalNodeModuleRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
+    }
+
+    /// Collapse `.` and `..`, follow links, then fold case. Compared on a
+    /// component boundary (`root` or `root/…`), not a raw string prefix.
+    private static func normalizedInstallPath(_ entry: String) -> String {
+        let standardized = (entry as NSString).standardizingPath
+        return (standardized as NSString).resolvingSymlinksInPath.lowercased()
     }
 
     private static var globalNodeModuleRoots: [String] {

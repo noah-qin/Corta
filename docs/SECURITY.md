@@ -357,8 +357,12 @@ directory (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`,
 (`/opt/homebrew/lib/node_modules`, `/usr/local/lib/node_modules`,
 `~/.npm-global/lib/node_modules`, `~/.bun/install/global/node_modules`,
 or the npx cache `~/.npm/_npx`), not a project's `node_modules`, not a
-script named after an agent and not an arbitrary directory named `bin`. Output cannot set any of it: a `blocked` report printed by a
-shell, `cat`, `curl` or `ssh` stays State unknown, labelled Unverified, and
+script named after an agent and not an arbitrary directory named `bin`.
+That `node_modules` path is compared only after `.` / `..` are collapsed and
+symbolic links are resolved, and only on a directory boundary, so a walk or
+a link out of the directory does not count. Output cannot set any of it: a
+`blocked` report printed by a shell, `cat`, `curl` or `ssh` stays State
+unknown, labelled Unverified, and
 raises no tab state, Dock count, notice or queue entry. Answering the OSC 7501
 probe is not accepted as proof, because the same stream can send the probe;
 so a remote pane's waits never raise attention. What remains is a program

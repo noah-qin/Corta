@@ -14,7 +14,8 @@ Versioning for compatibility changes.
 
 - Only a global Node install counts as an installed agent: Homebrew,
   `/usr/local`, npm, Bun, or the npx cache. A project's `node_modules`,
-  including `~/project/node_modules/.bin`, does not.
+  including `~/project/node_modules/.bin`, does not. A `..` segment or a
+  symbolic link is resolved first, so it cannot leave those directories.
 - Replacing a Kitty image whose pane cannot hold the old texture and the new
   one at once keeps drawing the old frame until the new one is installed.
 - The zsh startup wrapper quotes the user's startup directory, so a path
