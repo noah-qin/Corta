@@ -491,9 +491,9 @@ extension PanePointer {
 
     /// The last reference in `record`'s output, walking backwards: closest to
     /// where a build tool says what went wrong. Bounded in rows scanned, and a
-    /// line longer than a hover may scan is skipped unjoined, so a huge log
-    /// without one isn't a full scan on the main thread — menu validation
-    /// runs this.
+    /// line longer than a hover may scan is skipped unjoined. The menu reads
+    /// a cached answer (`PaneShellIntegration`); this scan runs when the item
+    /// is chosen, off the main thread.
     func detectedReferenceInCommand(_ record: CommandRecord?)
         -> FileReferenceDetection.Reference?
     {

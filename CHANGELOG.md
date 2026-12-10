@@ -12,6 +12,9 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Opening the Shell menu no longer scans a long command's output on the main
+  thread. The file-reference item stays available until that check finishes,
+  and choosing it still searches in the background.
 - Keep a Kitty image on screen while a new frame of the same image id is
   decoded, instead of blanking it until the replacement is ready.
 - Read Kitty graphics payloads in runs, so a large image is not parsed one
