@@ -292,6 +292,38 @@ struct ImageDecodePipelineTests {
         #expect(second !== first)
     }
 
+    @Test("a full pane keeps the previous texture until the replacement is installed")
+    func fullBudgetReplacementDoesNotBlank() throws {
+        let device = try #require(Self.makeDevice())
+        final class Seen: @unchecked Sendable {
+            var renderer: KittyImageRenderer?
+            var duringUpload: MTLTexture?
+        }
+        let seen = Seen()
+        let id = KittyGraphics.ImageID(rawValue: 1)
+        let renderer = KittyImageRenderer(
+            device: device, textureByteBudget: 16,
+            decodeScheduler: { $0() },
+            makeTexture: { descriptor in
+                seen.duringUpload = seen.renderer?.texture(for: id)
+                return device.makeTexture(descriptor: descriptor)
+            })
+        seen.renderer = renderer
+        var terminal = Terminal(rows: 10, columns: 40)
+        Self.placeRGBA(&terminal, id: 1, byte: 0x10)
+        renderer.update(table: Self.table(of: terminal), viewport: Self.viewport())
+        let first = try #require(renderer.texture(for: id))
+        #expect(renderer.cachedTextureBytes == 16)
+
+        seen.duringUpload = nil
+        Self.placeRGBA(&terminal, id: 1, byte: 0xE0)
+        renderer.update(table: Self.table(of: terminal), viewport: Self.viewport())
+        #expect(seen.duringUpload === first, "the old frame stays through the upload")
+        let second = try #require(renderer.texture(for: id))
+        #expect(second !== first)
+        #expect(renderer.cachedTextureBytes == 16)
+    }
+
     @Test("a decode that finishes behind a newer frame is shown, then that frame is decoded")
     func finishedDecodeIsShownBeforeTheNewestFrame() throws {
         let device = try #require(Self.makeDevice())

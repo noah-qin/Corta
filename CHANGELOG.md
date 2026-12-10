@@ -12,6 +12,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Replacing a Kitty image whose pane cannot hold the old texture and the new
+  one at once keeps drawing the old frame until the new one is installed.
 - The zsh startup wrapper quotes the user's startup directory, so a path
   that contains spaces is still sourced.
 - Closing a pane waits for its GPU work, and if that wait runs long the

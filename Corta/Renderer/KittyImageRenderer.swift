@@ -526,13 +526,16 @@ nonisolated extension KittyImageRenderer {
         let stillRelevant = isRelevantLocked(id: id, generation: generation)
         if inFlight[id] == generation { inFlight[id] = nil }
         if stillRelevant, case .made(let texture) = made {
-            releaseTextureLocked(id)
-            textures[id] = texture
-            textureBytes[id] = lease.bytes
-            textureGenerations[id] = generation
-            textureBytesCached += lease.bytes
-            textureAccessOrder.append(id)
-            return true
+            let ready = lease.hasReservation || adoptReplacementLocked(lease, id: id, generation: generation)
+            if lease.hasReservation { releaseTextureLocked(id) }
+            if ready {
+                textures[id] = texture
+                textureBytes[id] = lease.bytes
+                textureGenerations[id] = generation
+                textureBytesCached += lease.bytes
+                textureAccessOrder.append(id)
+                return true
+            }
         }
         lease.retire()
         switch made {
@@ -592,17 +595,22 @@ nonisolated extension KittyImageRenderer {
             failedGenerations[id] = generation
             return nil
         }
-        // Keep the previous texture when the new one fits beside it, so draw
-        // still has pixels through the upload. A pane that is already full
-        // cannot hold both: release first, as a same-size replacement must
-        // still fit the budget.
-        let overlaps = textures[id] != nil && paneBudget.reservedBytes + bytes <= textureByteBudget
-            && globalBudget.reservedBytes + bytes <= globalBudget.limit
-        if !overlaps { releaseTextureLocked(id) }
+        // Evict other hidden textures before touching the frame on screen, so
+        // a replacement can sit beside it when anything else can make room.
         while paneBudget.reservedBytes + bytes > textureByteBudget,
             let oldest = textureAccessOrder.first(where: { $0 != id && !visibleIDs.contains($0) })
         {
             releaseTextureLocked(oldest)
+        }
+        let keepsCurrent = textures[id] != nil
+        let fitsBeside = !keepsCurrent
+            || (paneBudget.reservedBytes + bytes <= textureByteBudget
+                && globalBudget.reservedBytes + bytes <= globalBudget.limit)
+        // Both fit: reserve the new bytes and leave the old texture up until
+        // install. They don't: keep drawing the old one and move its budget
+        // across at install, under the cache lock, so a frame never sees a gap.
+        if keepsCurrent, !fitsBeside {
+            return TextureLease(bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
         }
         guard paneBudget.tryReserve(bytes) else {
             budgetBlocked[id] = budgetBlockLocked(generation)
@@ -619,12 +627,40 @@ nonisolated extension KittyImageRenderer {
         return TextureLease(bytes: bytes, pane: paneBudget, global: globalBudget)
     }
 
+    /// Move `id`'s budget onto `lease` and drop the cached texture, in one
+    /// critical section. The old pixels stay until this returns true and the
+    /// caller stores the new texture.
+    private func adoptReplacementLocked(
+        _ lease: TextureLease, id: KittyGraphics.ImageID, generation: UInt64
+    ) -> Bool {
+        guard textures[id] != nil else { return false }
+        let oldBytes = textureBytes[id] ?? 0
+        guard paneBudget.tryReplace(releasing: oldBytes, reserving: lease.bytes) else {
+            budgetBlocked[id] = budgetBlockLocked(generation)
+            return false
+        }
+        guard globalBudget.tryReplace(releasing: oldBytes, reserving: lease.bytes) else {
+            paneBudget.undoReplace(releasing: oldBytes, reserving: lease.bytes)
+            budgetBlocked[id] = budgetBlockLocked(generation)
+            return false
+        }
+        if let current = textures[id] { Self.lease(of: current)?.surrenderReservation() }
+        detachCachedTextureLocked(id)
+        lease.takeReservation()
+        return true
+    }
+
     /// Drops cache ownership; the texture's final owner returns quota.
     /// Caller holds `lock`.
     private func releaseTextureLocked(_ id: KittyGraphics.ImageID) {
-        guard let texture = textures.removeValue(forKey: id), let bytes = textureBytes.removeValue(forKey: id)
-        else { return }
+        guard let texture = textures[id] else { return }
         Self.lease(of: texture)?.retire()
+        detachCachedTextureLocked(id)
+    }
+
+    private func detachCachedTextureLocked(_ id: KittyGraphics.ImageID) {
+        guard let bytes = textureBytes.removeValue(forKey: id) else { return }
+        textures.removeValue(forKey: id)
         textureGenerations[id] = nil
         textureAccessOrder.removeAll { $0 == id }
         textureBytesCached -= bytes
