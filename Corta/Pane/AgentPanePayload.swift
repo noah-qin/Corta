@@ -165,9 +165,11 @@ nonisolated struct AgentPanePayload {
     }
 
     private struct Body {
-        private static let headLimit = 8 * 1024
-        private static let tailLimit = 24 * 1024
-        private static let bodyLimit = headLimit + tailLimit
+        // fileprivate: the row window in `selectionText` reads these limits.
+        // `private` would stop at `Body`.
+        fileprivate static let headLimit = 8 * 1024
+        fileprivate static let tailLimit = 24 * 1024
+        fileprivate static let bodyLimit = headLimit + tailLimit
 
         private var prefix: [UInt8] = []
         private var suffix: [UInt8] = []
