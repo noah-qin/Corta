@@ -57,6 +57,25 @@ nonisolated final class GlobalTextureBudget: Sendable {
         }
     }
 
+    /// Swap `old` bytes of reservation for `new` without a gap where neither
+    /// is held. Fails without changing the total when `new` would not fit.
+    func tryReplace(releasing old: Int, reserving new: Int) -> Bool {
+        state.withLock { state in
+            let next = state.reserved - old + new
+            guard old >= 0, new >= 0, next >= 0, next <= limit else { return false }
+            let previous = state.reserved
+            state.reserved = next
+            if next < previous { state.releaseCount &+= 1 }
+            return true
+        }
+    }
+
+    /// Inverse of a `tryReplace` that returned true. Restores that change
+    /// even when a later reservation has used the freed room.
+    func undoReplace(releasing old: Int, reserving new: Int) {
+        state.withLock { $0.reserved += old - new }
+    }
+
     func release(_ bytes: Int, retired wasRetired: Bool = false) {
         state.withLock { state in
             state.reserved -= bytes

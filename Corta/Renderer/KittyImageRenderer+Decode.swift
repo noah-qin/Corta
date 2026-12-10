@@ -130,7 +130,8 @@ nonisolated extension KittyImageRenderer {
 
     /// RGBA to premultiplied BGRA. An opaque row is a channel swap. Any other
     /// alpha uses integer premultiplication, `(channel * alpha + 127) / 255`,
-    /// which stays within one level of the previous per-pixel float rounding.
+    /// which matches the previous per-pixel float rounding for every channel
+    /// and alpha.
     private static func premultiplyRGBA(
         _ source: UnsafePointer<UInt8>, _ destination: UnsafeMutablePointer<UInt8>,
         width: Int, height: Int, bytesPerRow: Int

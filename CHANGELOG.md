@@ -12,6 +12,22 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Only a global Node install counts as an installed agent: Homebrew,
+  `/usr/local`, npm, Bun, or the npx cache. A project's `node_modules`,
+  including `~/project/node_modules/.bin`, does not. A `..` segment is
+  collapsed first, and a symbolic link is followed when the path contains
+  `node_modules`, so neither can leave those directories. A bin entry is
+  not followed: Homebrew's is often a link into Cellar.
+- Replacing a Kitty image whose pane cannot hold the old texture and the new
+  one at once keeps drawing the old frame until the new one is installed.
+- The zsh startup wrapper quotes the user's startup directory, so a path
+  that contains spaces is still sourced.
+- Closing a pane waits for its GPU work, and if that wait runs long the
+  resources stay alive until the device finishes instead of being freed
+  underneath it.
+- Opening the Shell menu no longer scans a long command's output on the main
+  thread. The file-reference item stays available until that check finishes,
+  and choosing it still searches in the background.
 - Keep a Kitty image on screen while a new frame of the same image id is
   decoded, instead of blanking it until the replacement is ready.
 - Read Kitty graphics payloads in runs, so a large image is not parsed one

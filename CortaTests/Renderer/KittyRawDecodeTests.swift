@@ -21,8 +21,8 @@ import Testing
 @testable import Corta
 
 /// Raw Kitty frames (`f=24` and `f=32`) become premultiplied BGRA. Opaque
-/// pixels are a channel swap; any other alpha stays within one level of the
-/// previous float rounding.
+/// pixels are a channel swap. Any other alpha matches the previous float
+/// rounding exactly.
 @Suite("Kitty raw decode")
 struct KittyRawDecodeTests {
     private static func image(format: Int, width: Int, height: Int, bytes: [UInt8]) throws -> KittyGraphics.ImageData {
@@ -47,17 +47,6 @@ struct KittyRawDecodeTests {
             decoded[destination + 3] = alpha
         }
         return decoded
-    }
-
-    private static func expectClose(_ actual: [UInt8], _ expected: [UInt8], exactAlpha: Bool = true) {
-        #expect(actual.count == expected.count)
-        for index in 0..<min(actual.count, expected.count) {
-            if exactAlpha, index % 4 == 3 {
-                #expect(actual[index] == expected[index])
-            } else {
-                #expect(abs(Int(actual[index]) - Int(expected[index])) <= 1)
-            }
-        }
     }
 
     @Test("f=24 expands to opaque BGRA")
@@ -91,24 +80,28 @@ struct KittyRawDecodeTests {
         #expect(decoded.bgra == Self.reference(bytes, width: width, height: height, bytesPerPixel: 4))
     }
 
-    @Test("translucent f=32 stays within a level of float premultiplication")
-    func translucentRGBAStaysWithinOneLevel() throws {
-        let width = 16
-        let height = 4
-        var bytes: [UInt8] = []
-        for pixel in 0..<(width * height) {
-            let alpha: UInt8 = pixel % width == 0 ? 255 : UInt8((pixel * 17) % 256)
-            bytes.append(contentsOf: [UInt8(pixel * 3), UInt8(255 - pixel), UInt8(pixel), alpha])
+    @Test("integer premultiplication matches float rounding for every channel and alpha")
+    func premultiplicationMatchesFloatExactly() throws {
+        // 16 alpha values by 256 channels is one frame under the APC cap.
+        // Sixteen frames cover every pair. Channel 1 and 2 walk the same
+        // 256 values, so each byte of the pixel is checked.
+        for band in 0..<16 {
+            var bytes: [UInt8] = []
+            bytes.reserveCapacity(16 * 256 * 4)
+            let alphaStart = band * 16
+            for alpha in alphaStart..<(alphaStart + 16) {
+                for channel in UInt8.min...UInt8.max {
+                    bytes.append(channel)
+                    bytes.append(255 &- channel)
+                    bytes.append(channel &* 3)
+                    bytes.append(UInt8(alpha))
+                }
+            }
+            let decoded = try #require(KittyImageRenderer.decode(try Self.image(
+                format: 32, width: 256, height: 16, bytes: bytes)))
+            let expected = Self.reference(bytes, width: 256, height: 16, bytesPerPixel: 4)
+            #expect(decoded.bgra == expected, "alpha \(alphaStart)..<\(alphaStart + 16)")
         }
-        // One fully opaque row, then rows that are not, so both paths run.
-        for column in 0..<width { bytes[column * 4 + 3] = 255 }
-        let decoded = try #require(KittyImageRenderer.decode(try Self.image(
-            format: 32, width: width, height: height, bytes: bytes)))
-        let expected = Self.reference(bytes, width: width, height: height, bytesPerPixel: 4)
-        Self.expectClose(decoded.bgra, expected)
-        // Alpha 0 and 255 never round.
-        #expect(decoded.bgra[3] == 255)
-        #expect(decoded.bgra[0] == bytes[2])
     }
 
     @Test("alpha 0 premultiplies to zero")

@@ -47,6 +47,12 @@ actor SystemMetricsSampler {
     private var previousCPU: [UInt32]?
     private var previousNetwork: (counter: NetworkCounter, time: TimeInterval)?
     private var diskSample: (available: Int64?, time: TimeInterval)?
+    /// One store for the life of the sampler. Creating one every sample, on
+    /// the two-second status timer, showed up while the interface was "auto".
+    private var dynamicStore: SCDynamicStore?
+    private var didCreateDynamicStore = false
+    /// How many times this sampler has asked the system for a dynamic store.
+    private(set) var dynamicStoreCreations = 0
 
     func reset() {
         previousCPU = nil
@@ -94,7 +100,7 @@ actor SystemMetricsSampler {
     /// interface, if that was at most five seconds ago.
     private func sampleNetwork(into result: inout SystemMetrics, interface: String, now: TimeInterval) {
         let candidates = Self.networkCounters()
-        let primary = interface == "auto" ? Self.primaryInterface() : nil
+        let primary = interface == "auto" ? primaryInterface() : nil
         guard let selected = Self.selectInterface(candidates.map(\.name), requested: interface, primary: primary),
             let counter = candidates.first(where: { $0.name == selected })
         else {
@@ -179,10 +185,16 @@ actor SystemMetricsSampler {
         return (min(used, ProcessInfo.processInfo.physicalMemory), compressed)
     }
 
-    nonisolated private static func primaryInterface() -> String? {
-        guard let store = SCDynamicStoreCreate(nil, "Corta status" as CFString, nil, nil) else { return nil }
+    /// The primary interface, from the sampler's one `SCDynamicStore`.
+    private func primaryInterface() -> String? {
+        if !didCreateDynamicStore {
+            didCreateDynamicStore = true
+            dynamicStoreCreations += 1
+            dynamicStore = SCDynamicStoreCreate(nil, "Corta status" as CFString, nil, nil)
+        }
+        guard let dynamicStore else { return nil }
         for family in ["IPv4", "IPv6"] {
-            if let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/\(family)" as CFString)
+            if let value = SCDynamicStoreCopyValue(dynamicStore, "State:/Network/Global/\(family)" as CFString)
                 as? [String: Any],
                 let name = value["PrimaryInterface"] as? String { return name }
         }

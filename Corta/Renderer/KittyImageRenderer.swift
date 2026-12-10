@@ -526,13 +526,16 @@ nonisolated extension KittyImageRenderer {
         let stillRelevant = isRelevantLocked(id: id, generation: generation)
         if inFlight[id] == generation { inFlight[id] = nil }
         if stillRelevant, case .made(let texture) = made {
-            releaseTextureLocked(id)
-            textures[id] = texture
-            textureBytes[id] = lease.bytes
-            textureGenerations[id] = generation
-            textureBytesCached += lease.bytes
-            textureAccessOrder.append(id)
-            return true
+            let ready = lease.hasReservation || adoptReplacementLocked(lease, id: id, generation: generation)
+            if lease.hasReservation { releaseTextureLocked(id) }
+            if ready {
+                textures[id] = texture
+                textureBytes[id] = lease.bytes
+                textureGenerations[id] = generation
+                textureBytesCached += lease.bytes
+                textureAccessOrder.append(id)
+                return true
+            }
         }
         lease.retire()
         switch made {
@@ -576,6 +579,34 @@ nonisolated extension KittyImageRenderer {
         generation == 0 || (inFlight[id] == generation && desiredGenerations[id] != nil)
     }
 
+    /// Whether this pane can hold `bytes` once `pendingRelease` returns.
+    /// The shared budget is not a reason to drop this pane's own textures:
+    /// that room comes back when another pane releases, and the block retries.
+    /// Caller holds `lock`.
+    private func paneReplacementFitsLocked(
+        id: KittyGraphics.ImageID, bytes: Int, pendingRelease: Int, keepsCurrent: Bool
+    ) -> Bool {
+        let pane = paneBudget.reservedBytes - pendingRelease
+        if pane + bytes <= textureByteBudget { return true }
+        guard keepsCurrent else { return false }
+        let oldBytes = textureBytes[id] ?? 0
+        return pane - oldBytes + bytes <= textureByteBudget
+    }
+
+    /// Whether `bytes` fit once `pendingRelease` of retired reservations return.
+    /// The frame on screen can also give up its own reservation. Caller holds `lock`.
+    private func replacementFitsLocked(
+        id: KittyGraphics.ImageID, bytes: Int, pendingRelease: Int, keepsCurrent: Bool
+    ) -> Bool {
+        let pane = paneBudget.reservedBytes - pendingRelease
+        let global = globalBudget.reservedBytes - pendingRelease
+        if pane + bytes <= textureByteBudget, global + bytes <= globalBudget.limit { return true }
+        guard keepsCurrent else { return false }
+        let oldBytes = textureBytes[id] ?? 0
+        return pane - oldBytes + bytes <= textureByteBudget
+            && global - oldBytes + bytes <= globalBudget.limit
+    }
+
     /// Reserves admission; caller holds `lock`. GPU work happens after unlocking.
     private func reserveLocked(
         id: KittyGraphics.ImageID, generation: UInt64, decoded: DecodedImage?
@@ -592,17 +623,69 @@ nonisolated extension KittyImageRenderer {
             failedGenerations[id] = generation
             return nil
         }
-        // Keep the previous texture when the new one fits beside it, so draw
-        // still has pixels through the upload. A pane that is already full
-        // cannot hold both: release first, as a same-size replacement must
-        // still fit the budget.
-        let overlaps = textures[id] != nil && paneBudget.reservedBytes + bytes <= textureByteBudget
+        let keepsCurrent = textures[id] != nil
+        let fitsBesideNow = paneBudget.reservedBytes + bytes <= textureByteBudget
             && globalBudget.reservedBytes + bytes <= globalBudget.limit
-        if !overlaps { releaseTextureLocked(id) }
-        while paneBudget.reservedBytes + bytes > textureByteBudget,
-            let oldest = textureAccessOrder.first(where: { $0 != id && !visibleIDs.contains($0) })
+        // Both fit: reserve the new bytes below, so the room cannot be taken
+        // during the upload. They don't, but swapping this frame's own
+        // reservation does: keep every other texture and move the budget at
+        // install. Evicting here cannot help that swap, and a texture the GPU
+        // still holds would not return its bytes anyway.
+        if keepsCurrent, !fitsBesideNow {
+            let oldBytes = textureBytes[id] ?? 0
+            let paneAfterSwap = paneBudget.reservedBytes - oldBytes + bytes
+            let globalAfterSwap = globalBudget.reservedBytes - oldBytes + bytes
+            if paneAfterSwap <= textureByteBudget, globalAfterSwap <= globalBudget.limit {
+                return TextureLease(
+                    bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
+            }
+        }
+        // Hidden textures, oldest first. One this cache owns alone frees its
+        // reservation now. One the GPU still holds is left in place so a later
+        // freeable texture is still reached.
+        var stillHeld: [KittyGraphics.ImageID] = []
+        while !paneReplacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent),
+            let oldest = textureAccessOrder.first(where: {
+                $0 != id && !visibleIDs.contains($0) && !stillHeld.contains($0)
+            })
         {
-            releaseTextureLocked(oldest)
+            if !releaseUnreferencedTextureLocked(oldest) { stillHeld.append(oldest) }
+        }
+        // The GPU-held ones are the only room left in this pane. Retire just
+        // enough that their deinit, which bumps the budget generation, lifts
+        // the block below. A release that already returned its bytes is not
+        // counted again: that double count stopped the scan early and recorded
+        // the block on the generation the release had just moved.
+        if !paneReplacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent) {
+            var pending = 0
+            for held in stillHeld {
+                let heldBytes = textureBytes[held] ?? 0
+                let reservedBefore = paneBudget.reservedBytes
+                releaseTextureLocked(held)
+                let freedNow = max(0, reservedBefore - paneBudget.reservedBytes)
+                if freedNow < heldBytes { pending += heldBytes - freedNow }
+                if paneReplacementFitsLocked(
+                    id: id, bytes: bytes, pendingRelease: pending, keepsCurrent: keepsCurrent)
+                {
+                    break
+                }
+            }
+        }
+        let fitsBeside = !keepsCurrent
+            || (paneBudget.reservedBytes + bytes <= textureByteBudget
+                && globalBudget.reservedBytes + bytes <= globalBudget.limit)
+        // Both fit on the bytes reserved now: charge the new texture and leave
+        // the old one up until install. A swap of this frame fits the same way
+        // and moves its budget at install. Room that only appears once a
+        // retired texture deinits waits; uploading now would fail the swap.
+        if keepsCurrent, !fitsBeside,
+            replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: true)
+        {
+            return TextureLease(bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
+        }
+        guard replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: false) else {
+            budgetBlocked[id] = budgetBlockLocked(generation)
+            return nil
         }
         guard paneBudget.tryReserve(bytes) else {
             budgetBlocked[id] = budgetBlockLocked(generation)
@@ -619,12 +702,58 @@ nonisolated extension KittyImageRenderer {
         return TextureLease(bytes: bytes, pane: paneBudget, global: globalBudget)
     }
 
+    /// Move `id`'s budget onto `lease` and drop the cached texture, in one
+    /// critical section. The old pixels stay until this returns true and the
+    /// caller stores the new texture.
+    private func adoptReplacementLocked(
+        _ lease: TextureLease, id: KittyGraphics.ImageID, generation: UInt64
+    ) -> Bool {
+        guard textures[id] != nil else { return false }
+        let oldBytes = textureBytes[id] ?? 0
+        guard paneBudget.tryReplace(releasing: oldBytes, reserving: lease.bytes) else {
+            budgetBlocked[id] = budgetBlockLocked(generation)
+            return false
+        }
+        guard globalBudget.tryReplace(releasing: oldBytes, reserving: lease.bytes) else {
+            paneBudget.undoReplace(releasing: oldBytes, reserving: lease.bytes)
+            budgetBlocked[id] = budgetBlockLocked(generation)
+            return false
+        }
+        if let current = textures[id] { Self.lease(of: current)?.surrenderReservation() }
+        detachCachedTextureLocked(id)
+        lease.takeReservation()
+        return true
+    }
+
+    /// Drops `id` when this cache is its last owner, so the lease returns its
+    /// bytes before the call returns. A texture something else still holds is
+    /// put back and stays charged. Caller holds `lock`.
+    private func releaseUnreferencedTextureLocked(_ id: KittyGraphics.ImageID) -> Bool {
+        guard var texture = textures[id] else { return false }
+        let bytes = textureBytes[id] ?? 0
+        textures[id] = nil
+        if isKnownUniquelyReferenced(&texture) {
+            textureBytes[id] = nil
+            textureGenerations[id] = nil
+            textureAccessOrder.removeAll { $0 == id }
+            textureBytesCached -= bytes
+            return true
+        }
+        textures[id] = texture
+        return false
+    }
+
     /// Drops cache ownership; the texture's final owner returns quota.
     /// Caller holds `lock`.
     private func releaseTextureLocked(_ id: KittyGraphics.ImageID) {
-        guard let texture = textures.removeValue(forKey: id), let bytes = textureBytes.removeValue(forKey: id)
-        else { return }
+        guard let texture = textures[id] else { return }
         Self.lease(of: texture)?.retire()
+        detachCachedTextureLocked(id)
+    }
+
+    private func detachCachedTextureLocked(_ id: KittyGraphics.ImageID) {
+        guard let bytes = textureBytes.removeValue(forKey: id) else { return }
+        textures.removeValue(forKey: id)
         textureGenerations[id] = nil
         textureAccessOrder.removeAll { $0 == id }
         textureBytesCached -= bytes

@@ -607,8 +607,7 @@ extension Parser {
     }
 
     private mutating func dispatchAPCString<P: ParserPerformer>(performer: inout P) {
-        performer.apcDispatch(stringBuffer[...])
-        stringBuffer.removeAll(keepingCapacity: true)
+        performer.apcDispatch(consuming: &stringBuffer)
         dispatchedAPC = true
     }
 

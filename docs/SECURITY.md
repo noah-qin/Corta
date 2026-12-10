@@ -353,10 +353,18 @@ wait (`exec` keeps the pid), except within 100 ms of reading the same members,
 when that reading stands; only an interpreter's script is kept longer. An
 interpreter counts only for an absolute path under a known install
 directory (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`,
-`~/.npm-global/bin`, `~/.bun/bin`) or a path containing `node_modules`,
-not a script named after an agent and not an arbitrary directory named
-`bin`. Output cannot set any of it: a `blocked` report printed by a
-shell, `cat`, `curl` or `ssh` stays State unknown, labelled Unverified, and
+`~/.npm-global/bin`, `~/.bun/bin`) or a global `node_modules`
+(`/opt/homebrew/lib/node_modules`, `/usr/local/lib/node_modules`,
+`~/.npm-global/lib/node_modules`, `~/.bun/install/global/node_modules`,
+or the npx cache `~/.npm/_npx`), not a project's `node_modules`, not a
+script named after an agent and not an arbitrary directory named `bin`.
+That `node_modules` path is compared only after `.` / `..` are collapsed and,
+because the path names `node_modules`, symbolic links are resolved, and only
+on a directory boundary, so a walk or a link out of the directory does not
+count. A bin path is not resolved: following every executable would block on
+a hung volume, and a Homebrew bin name is often a link into Cellar. Output cannot set any of it: a
+`blocked` report printed by a shell, `cat`, `curl` or `ssh` stays State
+unknown, labelled Unverified, and
 raises no tab state, Dock count, notice or queue entry. Answering the OSC 7501
 probe is not accepted as proof, because the same stream can send the probe;
 so a remote pane's waits never raise attention. What remains is a program

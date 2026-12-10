@@ -183,15 +183,41 @@ nonisolated extension Metal4Backend {
     }
 
     /// The owner has detached this backend and will never submit again.
-    func drainForRetirement(until deadline: DispatchTime) {
-        guard !drainedForRetirement else { return }
-        waitForSlots(until: deadline)
+    /// `false` when a slot was still busy at `deadline`: the signals taken
+    /// from the slots that had finished are put back, so a later wait sees
+    /// the same state. The caller keeps the backend alive until the GPU
+    /// finishes (`MetalBackendGraveyard`).
+    @discardableResult
+    func drainForRetirement(until deadline: DispatchTime) -> Bool {
+        guard !drainedForRetirement else { return true }
+        guard waitForSlots(until: deadline) else { return false }
         drainedForRetirement = true
+        return true
     }
 
-    func waitForSlots(until deadline: DispatchTime) {
-        for semaphore in slotSemaphores {
-            _ = semaphore.wait(timeout: deadline)
+    /// Blocks until every slot's last frame has completed, then records that
+    /// `deinit` may release the resources.
+    func finishRetirementWhenIdle() {
+        guard !drainedForRetirement else { return }
+        if waitForSlots(until: .distantFuture) {
+            drainedForRetirement = true
         }
+    }
+
+    /// `true` when every slot was acquired. On a timeout the acquired signals
+    /// are restored: a partial wait must not consume a completion the GPU
+    /// already reported and then wait for it again.
+    func waitForSlots(until deadline: DispatchTime) -> Bool {
+        var acquired: [DispatchSemaphore] = []
+        acquired.reserveCapacity(slotSemaphores.count)
+        for semaphore in slotSemaphores {
+            if semaphore.wait(timeout: deadline) == .success {
+                acquired.append(semaphore)
+            } else {
+                for taken in acquired { taken.signal() }
+                return false
+            }
+        }
+        return true
     }
 }
