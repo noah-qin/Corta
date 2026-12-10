@@ -81,13 +81,14 @@ struct AgentPanePayloadTests {
     }
 
     @Test func windowedSelectionMatchesTheFullTextPayload() throws {
-        var terminal = Terminal(rows: 6, columns: 24, scrollbackLimit: 2_000)
+        // The scrollback has to keep every fed row. A 2,000-row cap drops the
+        // older lines and the remainder stays under the 32 KiB body limit.
+        var terminal = Terminal(rows: 6, columns: 24, scrollbackLimit: 4_000)
         let head = "界" + String(repeating: "h", count: 12) + "  "
         let middle = "mid " + String(repeating: "m", count: 8)
         let tail = "tail " + String(repeating: "t", count: 8)
         var script = ""
         script += String(repeating: head + "\r\n", count: 40)
-        // Past the 32 KiB body, so the comparison includes the omission marker.
         script += String(repeating: middle + "\r\n", count: 2_800)
         script += String(repeating: "\r\n", count: 5)
         script += String(repeating: "w", count: 60) + "\r\n"
