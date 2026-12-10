@@ -111,21 +111,22 @@ nonisolated struct AgentPanePayload {
         let last = row == range.end.row
         let continues = !last && line.wrapped
         if firstColumn <= lastColumn {
+            let cells = line.cells
+            let trimming = !continues
             for column in firstColumn...lastColumn {
-                writer.emit(scalarsAt(column, line: line, grid: grid), trimming: !continues)
+                let cell = column < cells.count ? cells[column] : .blank
+                if cell.attributes.contains(.wideSpacer) { continue }
+                if let cluster = grid.graphemes.scalars(for: cell.grapheme) {
+                    for raw in cluster {
+                        if let scalar = Unicode.Scalar(raw) { writer.emit(scalar, trimming: trimming) }
+                    }
+                } else if let scalar = Unicode.Scalar(cell.scalar) {
+                    writer.emit(scalar, trimming: trimming)
+                }
             }
         }
         writer.finish(trimming: !continues, newline: !continues && !last)
         return (writer.stored, writer.count, writer.newlines)
-    }
-
-    private static func scalarsAt(_ column: Int, line: Line, grid: Grid) -> [Unicode.Scalar] {
-        let cell = line[column]
-        if cell.attributes.contains(.wideSpacer) { return [] }
-        if let cluster = grid.graphemes.scalars(for: cell.grapheme) {
-            return cluster.compactMap(Unicode.Scalar.init)
-        }
-        return Unicode.Scalar(cell.scalar).map { [$0] } ?? []
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -244,14 +245,12 @@ nonisolated struct AgentPanePayload {
         var pendingSpaces = 0
         let store: Bool
 
-        mutating func emit(_ scalars: [Unicode.Scalar], trimming: Bool) {
-            for scalar in scalars {
-                if trimming, scalar.value == 32 {
-                    pendingSpaces += 1
-                } else {
-                    flushSpaces()
-                    append(scalar)
-                }
+        mutating func emit(_ scalar: Unicode.Scalar, trimming: Bool) {
+            if trimming, scalar.value == 32 {
+                pendingSpaces += 1
+            } else {
+                flushSpaces()
+                append(scalar)
             }
         }
 
