@@ -80,6 +80,32 @@ struct AgentPanePayloadTests {
             + String(repeating: row + "\n", count: 244) + row + "\n```")
     }
 
+    @Test func windowedSelectionMatchesTheFullTextPayload() throws {
+        var terminal = Terminal(rows: 6, columns: 24, scrollbackLimit: 2_000)
+        let head = "界" + String(repeating: "h", count: 12) + "  "
+        let middle = "mid " + String(repeating: "m", count: 8)
+        let tail = "tail " + String(repeating: "t", count: 8)
+        var script = ""
+        script += String(repeating: head + "\r\n", count: 40)
+        script += String(repeating: middle + "\r\n", count: 400)
+        script += String(repeating: "\r\n", count: 5)
+        script += String(repeating: "w", count: 60) + "\r\n"
+        script += String(repeating: tail + "\r\n", count: 40)
+        terminal.feed(Array(script.utf8))
+        let grid = terminal.grid
+        let range = SelectionRange(
+            start: SelectionPoint(row: -grid.scrollback.count, column: 0),
+            end: SelectionPoint(row: grid.rows - 1, column: grid.columns - 1))
+        let full = AgentPanePayload.make(
+            text: Selection.text(of: range, in: grid), paneName: "Log", host: "h\n", directory: "/tmp",
+            command: "build", exitStatus: 1)
+        let windowed = AgentPanePayload.make(
+            range: range, in: grid, paneName: "Log", host: "h\n", directory: "/tmp",
+            command: "build", exitStatus: 1)
+        #expect(windowed?.text == full?.text)
+        #expect(windowed?.text.contains("[… ") == true)
+    }
+
     @Test func terminalWrappedWideTextSurvives() throws {
         var terminal = Terminal(rows: 4, columns: 6, scrollbackLimit: 0)
         terminal.feed(Array("ab界cdmore".utf8))

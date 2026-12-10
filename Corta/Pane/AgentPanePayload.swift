@@ -38,15 +38,94 @@ nonisolated struct AgentPanePayload {
         range: SelectionRange, in grid: Grid, paneName: String, host: String?, directory: String?,
         command: String?, exitStatus: Int?
     ) -> Self? {
-        var body = Body()
-        Selection.forEachTextFragment(of: range, in: grid) {
-            guard !Task.isCancelled else { return false }
-            body.append($0)
-            return true
-        }
-        guard !Task.isCancelled else { return nil }
-        return make(body: body.rendered(), paneName: paneName, host: host, directory: directory,
+        guard let body = selectionText(of: range, in: grid) else { return nil }
+        return make(body: body, paneName: paneName, host: host, directory: directory,
                     command: command, exitStatus: exitStatus)
+    }
+
+    /// The same bytes `Selection.forEachTextFragment` plus `Body` would keep.
+    /// Rows strictly between the head and tail windows are counted, not copied.
+    private static func selectionText(of range: SelectionRange, in grid: Grid) -> String? {
+        guard range.start <= range.end else { return nil }
+        let first = range.start.row
+        let last = range.end.row
+        guard first <= last else { return nil }
+        var head: [UInt8] = []
+        var headLast = first - 1
+        var row = first
+        while row <= last, head.count < Body.headLimit {
+            if Task.isCancelled { return nil }
+            head.append(contentsOf: rowBytes(row, range: range, grid: grid).stored)
+            headLast = row
+            row += 1
+        }
+        if headLast == last { return Body.rendered(storing: head) }
+        var tailPieces: [[UInt8]] = []
+        var tailCount = 0
+        var tailFirst = last + 1
+        var back = last
+        while back > headLast, tailCount < Body.tailLimit + 1 {
+            if Task.isCancelled { return nil }
+            let bytes = rowBytes(back, range: range, grid: grid).stored
+            tailPieces.append(bytes)
+            tailCount += bytes.count
+            tailFirst = back
+            back -= 1
+        }
+        var tail = [UInt8]()
+        tail.reserveCapacity(tailCount)
+        for piece in tailPieces.reversed() { tail.append(contentsOf: piece) }
+        // The rows after the head did not fill the tail window, so nothing
+        // sits unread between them.
+        if tailFirst <= headLast + 1 || tail.count < Body.tailLimit + 1 {
+            head.append(contentsOf: tail)
+            return Body.rendered(storing: head)
+        }
+        // `head` and `tail` already include the overflow past each window.
+        // Only the rows never read are added here.
+        var middleBytes = 0
+        var middleNewlines = 0
+        var middle = headLast + 1
+        while middle < tailFirst {
+            if Task.isCancelled { return nil }
+            let counted = rowBytes(middle, range: range, grid: grid, store: false)
+            middleBytes += counted.count
+            middleNewlines += counted.newlines
+            middle += 1
+        }
+        let headPrefix = Array(head.prefix(Body.headLimit))
+        let tailBoundary = Array(tail.suffix(Body.tailLimit + 1))
+        return Body.render(
+            prefix: headPrefix, suffix: tailBoundary,
+            byteCount: head.count + middleBytes + tail.count,
+            newlines: head.newlineCount + middleNewlines + tail.newlineCount)
+    }
+
+    private static func rowBytes(
+        _ row: Int, range: SelectionRange, grid: Grid, store: Bool = true
+    ) -> (stored: [UInt8], count: Int, newlines: Int) {
+        var writer = RowBytes(store: store)
+        let line = grid.documentLine(row)
+        let firstColumn = row == range.start.row ? max(0, range.start.column) : 0
+        let lastColumn = row == range.end.row ? min(range.end.column, grid.columns - 1) : grid.columns - 1
+        let last = row == range.end.row
+        let continues = !last && line.wrapped
+        if firstColumn <= lastColumn {
+            for column in firstColumn...lastColumn {
+                writer.emit(scalarsAt(column, line: line, grid: grid), trimming: !continues)
+            }
+        }
+        writer.finish(trimming: !continues, newline: !continues && !last)
+        return (writer.stored, writer.count, writer.newlines)
+    }
+
+    private static func scalarsAt(_ column: Int, line: Line, grid: Grid) -> [Unicode.Scalar] {
+        let cell = line[column]
+        if cell.attributes.contains(.wideSpacer) { return [] }
+        if let cluster = grid.graphemes.scalars(for: cell.grapheme) {
+            return cluster.compactMap(Unicode.Scalar.init)
+        }
+        return Unicode.Scalar(cell.scalar).map { [$0] } ?? []
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -106,6 +185,33 @@ nonisolated struct AgentPanePayload {
             }
         }
 
+        /// Every filtered byte, in order. Used when the selection was read whole.
+        static func rendered(storing bytes: [UInt8]) -> String? {
+            var body = Body()
+            for byte in bytes { body.appendByte(byte) }
+            return body.rendered()
+        }
+
+        static func render(prefix: [UInt8], suffix: [UInt8], byteCount: Int, newlines: Int) -> String? {
+            guard byteCount > 0 else { return nil }
+            guard byteCount > bodyLimit, suffix.count > tailLimit else {
+                return String(decoding: prefix, as: UTF8.self)
+            }
+            let headEnd = prefix.lastIndex(of: 10).map { $0 + 1 } ?? 0
+            let tailStart = suffix.count - tailLimit
+            let tailEndOfOmission = suffix[tailStart - 1] == 10
+                ? tailStart : suffix[tailStart...].firstIndex(of: 10).map { $0 + 1 } ?? suffix.count
+            let head = prefix[..<headEnd]
+            let tail = suffix[tailEndOfOmission...]
+            let partial = tail.isEmpty && suffix.last != 10 ? 1 : 0
+            let omittedLines = newlines - head.count(where: { $0 == 10 }) - tail.count(where: { $0 == 10 }) + partial
+            let omittedBytes = byteCount - head.count - tail.count
+            let label = omittedLines == 1 ? "line" : "lines"
+            return String(decoding: head, as: UTF8.self)
+                + "[… \(omittedLines) \(label) (\(omittedBytes) bytes) omitted …]\n"
+                + String(decoding: tail, as: UTF8.self)
+        }
+
         private mutating func appendByte(_ byte: UInt8) {
             byteCount += 1
             if byte == 10 { newlines += 1 }
@@ -126,21 +232,59 @@ nonisolated struct AgentPanePayload {
         }
 
         func rendered() -> String? {
-            guard byteCount > 0 else { return nil }
-            guard byteCount > Self.bodyLimit else { return String(decoding: prefix, as: UTF8.self) }
-            let headEnd = prefix.lastIndex(of: 10).map { $0 + 1 } ?? 0
-            let tailStart = suffix.count - Self.tailLimit
-            let tailEndOfOmission = suffix[tailStart - 1] == 10
-                ? tailStart : suffix[tailStart...].firstIndex(of: 10).map { $0 + 1 } ?? suffix.count
-            let head = prefix[..<headEnd]
-            let tail = suffix[tailEndOfOmission...]
-            let partial = tail.isEmpty && suffix.last != 10 ? 1 : 0
-            let omittedLines = newlines - head.count(where: { $0 == 10 }) - tail.count(where: { $0 == 10 }) + partial
-            let omittedBytes = byteCount - head.count - tail.count
-            let label = omittedLines == 1 ? "line" : "lines"
-            return String(decoding: head, as: UTF8.self)
-                + "[… \(omittedLines) \(label) (\(omittedBytes) bytes) omitted …]\n"
-                + String(decoding: tail, as: UTF8.self)
+            Self.render(prefix: prefix, suffix: suffix, byteCount: byteCount, newlines: newlines)
         }
     }
+
+    /// One selected row, filtered the way `Body.append` filters a fragment.
+    private struct RowBytes {
+        var stored: [UInt8] = []
+        var count = 0
+        var newlines = 0
+        var pendingSpaces = 0
+        let store: Bool
+
+        mutating func emit(_ scalars: [Unicode.Scalar], trimming: Bool) {
+            for scalar in scalars {
+                if trimming, scalar.value == 32 {
+                    pendingSpaces += 1
+                } else {
+                    flushSpaces()
+                    append(scalar)
+                }
+            }
+        }
+
+        mutating func finish(trimming: Bool, newline: Bool) {
+            if trimming { pendingSpaces = 0 } else { flushSpaces() }
+            if newline, let lineBreak = Unicode.Scalar(10) { append(lineBreak) }
+        }
+
+        private mutating func flushSpaces() {
+            let spaces = pendingSpaces
+            pendingSpaces = 0
+            guard spaces > 0 else { return }
+            count += spaces
+            if store { stored.append(contentsOf: repeatElement(UInt8(32), count: spaces)) }
+        }
+
+        private mutating func append(_ scalar: Unicode.Scalar) {
+            let value = scalar.value
+            if value < 127 {
+                guard value >= 32 || value == 9 || value == 10 else { return }
+                count += 1
+                if value == 10 { newlines += 1 }
+                if store { stored.append(UInt8(value)) }
+                return
+            }
+            guard value >= 160, !ConcealingScalars.contains(value) else { return }
+            let utf8 = Array(scalar.utf8)
+            count += utf8.count
+            if store { stored.append(contentsOf: utf8) }
+        }
+    }
+}
+
+private extension Array where Element == UInt8 {
+    var newlineCount: Int { count(where: { $0 == 10 }) }
 }
