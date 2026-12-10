@@ -579,6 +579,20 @@ nonisolated extension KittyImageRenderer {
         generation == 0 || (inFlight[id] == generation && desiredGenerations[id] != nil)
     }
 
+    /// Whether this pane can hold `bytes` once `pendingRelease` returns.
+    /// The shared budget is not a reason to drop this pane's own textures:
+    /// that room comes back when another pane releases, and the block retries.
+    /// Caller holds `lock`.
+    private func paneReplacementFitsLocked(
+        id: KittyGraphics.ImageID, bytes: Int, pendingRelease: Int, keepsCurrent: Bool
+    ) -> Bool {
+        let pane = paneBudget.reservedBytes - pendingRelease
+        if pane + bytes <= textureByteBudget { return true }
+        guard keepsCurrent else { return false }
+        let oldBytes = textureBytes[id] ?? 0
+        return pane - oldBytes + bytes <= textureByteBudget
+    }
+
     /// Whether `bytes` fit once `pendingRelease` of retired reservations return.
     /// The frame on screen can also give up its own reservation. Caller holds `lock`.
     private func replacementFitsLocked(
@@ -630,19 +644,19 @@ nonisolated extension KittyImageRenderer {
         // reservation now. One the GPU still holds is left in place so a later
         // freeable texture is still reached.
         var stillHeld: [KittyGraphics.ImageID] = []
-        while !replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent),
+        while !paneReplacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent),
             let oldest = textureAccessOrder.first(where: {
                 $0 != id && !visibleIDs.contains($0) && !stillHeld.contains($0)
             })
         {
             if !releaseUnreferencedTextureLocked(oldest) { stillHeld.append(oldest) }
         }
-        // The GPU-held ones are the only room left. Retire just enough that
-        // their deinit, which bumps the budget generation, lifts the block
-        // below. A release that already returned its bytes is not counted
-        // again: that double count stopped the scan early and recorded the
-        // block on the generation the release had just moved.
-        if !replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent) {
+        // The GPU-held ones are the only room left in this pane. Retire just
+        // enough that their deinit, which bumps the budget generation, lifts
+        // the block below. A release that already returned its bytes is not
+        // counted again: that double count stopped the scan early and recorded
+        // the block on the generation the release had just moved.
+        if !paneReplacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent) {
             var pending = 0
             for held in stillHeld {
                 let heldBytes = textureBytes[held] ?? 0
@@ -650,7 +664,7 @@ nonisolated extension KittyImageRenderer {
                 releaseTextureLocked(held)
                 let freedNow = max(0, reservedBefore - paneBudget.reservedBytes)
                 if freedNow < heldBytes { pending += heldBytes - freedNow }
-                if replacementFitsLocked(
+                if paneReplacementFitsLocked(
                     id: id, bytes: bytes, pendingRelease: pending, keepsCurrent: keepsCurrent)
                 {
                     break
