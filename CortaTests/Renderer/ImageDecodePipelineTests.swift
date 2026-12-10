@@ -324,6 +324,44 @@ struct ImageDecodePipelineTests {
         #expect(renderer.cachedTextureBytes == 16)
     }
 
+    @Test("closing a pane releases an in-flight decode permit")
+    func retiredPaneReleasesAnInFlightDecodePermit() throws {
+        let device = try #require(Self.makeDevice())
+        let started = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let baseline = KittyImageRenderer.decodeBudget.reservedBytes
+        var renderer: KittyImageRenderer? = KittyImageRenderer(
+            device: device,
+            decodeImage: { _ in
+                started.signal()
+                release.wait()
+                return nil
+            },
+            decodeScheduler: { DispatchQueue.global(qos: .userInitiated).async(execute: $0) })
+        var terminal = Terminal(rows: 10, columns: 40)
+        Self.placeRGBA(&terminal, id: 1, byte: 1)
+        renderer?.update(table: Self.table(of: terminal), viewport: Self.viewport())
+        #expect(started.wait(timeout: .now() + .seconds(5)) == .success)
+        #expect(KittyImageRenderer.decodeBudget.reservedBytes == baseline + 1)
+        renderer = nil
+        #expect(
+            KittyImageRenderer.decodeBudget.reservedBytes == baseline + 1,
+            "closing the pane does not drop the permit before the decode returns")
+        release.signal()
+        let end = SuspendingClock.now + .seconds(5)
+        while KittyImageRenderer.decodeBudget.reservedBytes > baseline, SuspendingClock.now < end {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        #expect(KittyImageRenderer.decodeBudget.reservedBytes == baseline)
+
+        let other = Self.makeRenderer(device: device, decodeCount: Counter()) { $0() }
+        var otherTerminal = Terminal(rows: 10, columns: 40)
+        Self.placeRGBA(&otherTerminal, id: 2, byte: 2)
+        other.update(table: Self.table(of: otherTerminal), viewport: Self.viewport())
+        #expect(other.texture(for: KittyGraphics.ImageID(rawValue: 2)) != nil)
+        #expect(KittyImageRenderer.decodeBudget.reservedBytes == baseline)
+    }
+
     @Test("a decode that finishes behind a newer frame is shown, then that frame is decoded")
     func finishedDecodeIsShownBeforeTheNewestFrame() throws {
         let device = try #require(Self.makeDevice())
