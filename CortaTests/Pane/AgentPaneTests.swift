@@ -87,7 +87,8 @@ struct AgentPanePayloadTests {
         let tail = "tail " + String(repeating: "t", count: 8)
         var script = ""
         script += String(repeating: head + "\r\n", count: 40)
-        script += String(repeating: middle + "\r\n", count: 400)
+        // Past the 32 KiB body, so the comparison includes the omission marker.
+        script += String(repeating: middle + "\r\n", count: 2_800)
         script += String(repeating: "\r\n", count: 5)
         script += String(repeating: "w", count: 60) + "\r\n"
         script += String(repeating: tail + "\r\n", count: 40)
