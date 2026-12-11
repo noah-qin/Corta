@@ -40,6 +40,8 @@ Versioning for compatibility changes.
 - Shrinking the main screen keeps output below the cursor, including program
   footers. Trailing blank rows make room first, and any remaining overflow
   moves into scrollback in order.
+  Thanks to [@coderstory](https://github.com/coderstory) for the fix
+  ([#656](https://github.com/noah-qin/Corta/pull/656)).
 
 ### Added
 
