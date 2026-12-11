@@ -99,6 +99,14 @@ with the flag. The core's `Selection.swift` is the reference consumer.
 Reflow of a large scrollback has to stay cheap enough for a live window
 drag, which fires resize continuously.
 
+**Row shrink (2026-12-11).** On the main screen with scrollback enabled,
+shrinking the row count uses trailing blank rows to keep the cursor visible
+whenever possible. Rows with cells, wrap continuations, shell marks, or image
+placements are preserved. Any remaining overflow moves from the top into
+scrollback in document order, and the cursor follows its row as far as the
+top of the screen. This also applies after reflow if the width changes.
+Screens without history keep the cursor visible and clip the bottom.
+
 ## D04 — The terminal core is not `@MainActor`
 
 **Decision.** `CortaTerminal` is a local SwiftPM package with default actor

@@ -37,6 +37,9 @@ Versioning for compatibility changes.
   changes, and remember which commands were available when it opened.
 - Treat a program as an installed agent only in known install directories
   or under `node_modules`, not in any folder named `bin`.
+- Shrinking the main screen keeps output below the cursor, including program
+  footers. Trailing blank rows make room first, and any remaining overflow
+  moves into scrollback in order.
 
 ### Added
 

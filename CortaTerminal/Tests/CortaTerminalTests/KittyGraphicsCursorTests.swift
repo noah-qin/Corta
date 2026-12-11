@@ -208,6 +208,24 @@ struct KittyGraphicsCursorTests {
         #expect(terminal.grid.rowText(3).hasPrefix("last"))
     }
 
+    @Test("shrinking the main screen keeps image rows below the cursor")
+    func rowShrinkKeepsImageRows() throws {
+        var terminal = Terminal(rows: 10, columns: 20)
+        terminal.grid.cellPixelWidth = 10
+        terminal.grid.cellPixelHeight = 20
+        terminal.feed(Array("\u{1B}[7;1H".utf8))
+        terminal.feed(Self.place(width: 10, height: 40, extra: ",C=1"))
+        terminal.feed(Array("\u{1B}[3;1H".utf8))
+
+        terminal.resize(rows: 6, columns: 20)
+
+        let placement = try #require(terminal.grid.imagePlacements.orderedPlacements().first)
+        let row = ScrollbackCoordinates.reanchoredRow(
+            placement.row, from: placement.baseScrollbackTotal, to: terminal.grid.scrollback.totalPushed)
+        #expect(terminal.grid.scrollback.count == 2)
+        #expect(row == 4)
+    }
+
     @Test("explicit c= and r= win over the pixel size")
     func explicitCellsWin() {
         var terminal = Self.terminal()

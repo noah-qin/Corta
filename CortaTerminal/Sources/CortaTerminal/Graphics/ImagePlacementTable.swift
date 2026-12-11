@@ -226,6 +226,20 @@ public struct ImagePlacementTable: Sendable {
         placementOrder.compactMap { placements[$0] }
     }
 
+    /// The exclusive end of the last screen row occupied by an image.
+    func lastOccupiedRowEnd(screenRows: Int, scrollbackTotal: Int, cellPixelHeight: Int) -> Int {
+        placements.values.reduce(0) { end, placement in
+            let top = ScrollbackCoordinates.reanchoredRow(
+                placement.row, from: placement.baseScrollbackTotal, to: scrollbackTotal)
+            guard top < screenRows else { return end }
+            guard let height = rowCount(of: placement, cellPixelHeight: cellPixelHeight) else {
+                // The renderer may know the height of an image anchored on screen.
+                return top >= 0 ? screenRows : end
+            }
+            return max(end, min(screenRows, top + height))
+        }
+    }
+
     /// `ED 2`: deletes every placement that reaches the visible screen —
     /// kitty's `grman_clear` rule, `start_row + rows > 0` — and keeps the
     /// ones wholly in scrollback. Then, as kitty's `filter_refs` does with

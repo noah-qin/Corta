@@ -214,4 +214,75 @@ struct ReflowTests {
         #expect(grid.cursor == Cursor(row: 2, column: 1))
         #expect(joinedText(of: grid).filter { !$0.isEmpty } == ["abcdefg"])
     }
+
+    // MARK: - Row shrink
+
+    @Test("shrinking with blank rows below a prompt keeps input on the same line", arguments: [80, 72])
+    func rowShrinkKeepsPromptVisible(columns: Int) {
+        var grid = Grid(rows: 20, columns: 80)
+        write("prompt> ", to: &grid)
+
+        grid.resize(rows: 10, columns: columns)
+        write("x", to: &grid)
+
+        #expect(grid.scrollback.count == 0)
+        #expect(grid.logicalLine(containing: 0).text == "prompt> x")
+    }
+
+    /// Fills 20 rows with markers, writes a footer over rows 15–17, and
+    /// leaves the cursor on row 8 — everything below the cursor must survive.
+    private func gridWithFooterBelowCursor() -> Grid {
+        var grid = Grid(rows: 20, columns: 80, scrollbackLimit: 1_000)
+        for row in 0..<20 {
+            grid.moveCursor(row: row, column: 0)
+            write("row-\(row)", to: &grid)
+        }
+        for (row, footer) in [(15, "FOOTER-1"), (16, "FOOTER-2"), (17, "FOOTER-3")] {
+            grid.moveCursor(row: row, column: 0)
+            write(footer, to: &grid)
+        }
+        grid.moveCursor(row: 8, column: 4)
+        return grid
+    }
+
+    private func expectedRowsWithFooter() -> [String] {
+        var expected = (0..<20).map { "row-\($0)" }
+        expected[15] = "FOOTER-1"
+        expected[16] = "FOOTER-2"
+        expected[17] = "FOOTER-3"
+        return expected
+    }
+
+    @Test("a row shrink at the same width keeps the rows below the cursor")
+    func rowShrinkKeepsRowsBelowCursor() {
+        var grid = gridWithFooterBelowCursor()
+
+        grid.resize(rows: 10, columns: 80)
+
+        #expect(grid.scrollback.count == 10)
+        #expect(joinedText(of: grid).filter { !$0.isEmpty } == expectedRowsWithFooter())
+        // The cursor moved up with the rows and may leave the screen.
+        #expect(grid.cursor == Cursor(row: 0, column: 4))
+    }
+
+    @Test("a row shrink with a column change keeps the rows below the cursor")
+    func rowShrinkWithColumnChangeKeepsRowsBelowCursor() {
+        var grid = gridWithFooterBelowCursor()
+
+        grid.resize(rows: 10, columns: 72)
+
+        #expect(grid.scrollback.count == 10)
+        #expect(joinedText(of: grid).filter { !$0.isEmpty } == expectedRowsWithFooter())
+        #expect(grid.cursor == Cursor(row: 0, column: 4))
+    }
+
+    @Test("growing the row count keeps the rows below the cursor")
+    func growingRowsKeepsRowsBelowCursor() {
+        var grid = gridWithFooterBelowCursor()
+
+        grid.resize(rows: 24, columns: 80)
+
+        #expect(joinedText(of: grid).filter { !$0.isEmpty } == expectedRowsWithFooter())
+        #expect(grid.cursor == Cursor(row: 8, column: 4))
+    }
 }
