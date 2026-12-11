@@ -110,7 +110,15 @@ extension Grid {
         let oldBase = scrollback.totalPushed - oldScrollbackCount
 
         let totalRows = rewrapped.rows.count
-        let historyCount = Self.rowsToHistory(of: totalRows, keepingOnScreen: rewrapped.cursorRow, rows: newRows)
+        // A row shrink pushes every row that no longer fits off the top, in
+        // order, so content below the cursor survives and the cursor moves up
+        // (it may leave the screen). A column change at the same row count, or
+        // a row growth, pushes only enough to keep the cursor on screen and
+        // drops the rest from the bottom.
+        let historyCount =
+            newRows < rows
+            ? max(0, totalRows - newRows)
+            : Self.rowsToHistory(of: totalRows, keepingOnScreen: rewrapped.cursorRow, rows: newRows)
         // Counting on, never back: anchors (a scroll position, a search
         // match, a selection) re-anchor by how far `totalPushed` grew. A
         // narrower reflow pushes more rows than there were; a wider one
@@ -142,10 +150,12 @@ extension Grid {
         pendingWrap = rewrapped.cursorPendingWrap && autowrapEnabled
     }
 
-    /// Mirrors the non-reflowing row-shrink rule: push only as many rows to
-    /// scrollback as it takes to keep the cursor's row on screen, and drop
-    /// any further surplus (blank rows below it, kept around only because
-    /// the old row count was taller) from the bottom rather than archiving it.
+    /// A column change at the same row count, or a row growth: push only as
+    /// many rows to scrollback as it takes to keep the cursor's row on
+    /// screen, and drop any further surplus (blank rows below it, kept
+    /// around only because the old row count was taller) from the bottom
+    /// rather than archiving it. A row shrink does not use this — see
+    /// `historyCount` in `reflow`.
     private static func rowsToHistory(of totalRows: Int, keepingOnScreen cursorRow: Int, rows: Int) -> Int {
         guard totalRows > rows else { return 0 }
         return min(totalRows - rows, max(0, cursorRow - (rows - 1)))

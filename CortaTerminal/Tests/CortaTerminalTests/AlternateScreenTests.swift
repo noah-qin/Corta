@@ -198,7 +198,8 @@ struct AlternateScreenTests {
 
         #expect(grid.rows == 2)
         #expect(grid.columns == 4)
-        #expect(grid[0, 0].scalar == 0x6D)
+        // The main screen shrank too, so its top row moved into scrollback.
+        #expect(grid.logicalLines().map(\.text).contains("main"))
     }
     /// The alternate screen does not reflow, and a narrower one kept every
     /// cell past the new margin: invisible, yet copied and searched.

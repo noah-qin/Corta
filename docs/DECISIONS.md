@@ -99,6 +99,14 @@ with the flag. The core's `Selection.swift` is the reference consumer.
 Reflow of a large scrollback has to stay cheap enough for a live window
 drag, which fires resize continuously.
 
+**Row shrink (2026-12-11).** When only the row count shrinks, every row that
+no longer fits moves into scrollback in order, and the cursor moves up with
+them (it may leave the screen). The previous rule kept the cursor on screen
+and discarded the surplus from the bottom, assuming those rows were blank;
+a program that draws a footer below the cursor lost it without a trace.
+Keeping the document intact also matches what scrollback means: growing the
+window again shows the same rows.
+
 ## D04 — The terminal core is not `@MainActor`
 
 **Decision.** `CortaTerminal` is a local SwiftPM package with default actor

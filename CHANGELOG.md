@@ -37,6 +37,9 @@ Versioning for compatibility changes.
   changes, and remember which commands were available when it opened.
 - Treat a program as an installed agent only in known install directories
   or under `node_modules`, not in any folder named `bin`.
+- Shrinking a window no longer discards the rows below the cursor: every row
+  that no longer fits moves into scrollback in order, so a program's footer
+  stays readable instead of vanishing.
 
 ### Added
 
