@@ -26,6 +26,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <description>Corta release updates.</description>
         <language>en</language>
         <item>
+            <title>1.8.2</title>
+            <pubDate>Fri, 11 Dec 2026 14:22:47 +0000</pubDate>
+            <sparkle:version>30</sparkle:version>
+            <sparkle:shortVersionString>1.8.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/noah-qin/Corta/releases/download/v1.8.2/Corta-1.8.2.dmg" length="7253030" type="application/octet-stream" sparkle:edSignature="2Jp7DfxHm120dQv1gR5gqpfup3KAxBvdbAWzFlbudEcOPpRcvEiOyzYDaC3JeB4dNw17AG0iNxCLIyXSHCFgCQ=="/>
+        </item>
+        <item>
             <title>1.8.1</title>
             <pubDate>Sun, 29 Nov 2026 09:17:32 +0000</pubDate>
             <sparkle:version>29</sparkle:version>
@@ -42,15 +51,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <enclosure url="https://github.com/noah-qin/Corta/releases/download/v1.8.0/Corta-1.8.0.dmg" length="7189316" type="application/octet-stream" sparkle:edSignature="6t+LhSqw6KYXJ41HW5eViUQI+lqplxaR6Vpcp0ltpu6BUcTRu9n4bQzvplP7ycMl8YHU/HJImWw7CJAoGYfBCg=="/>
-        </item>
-        <item>
-            <title>1.7.0</title>
-            <pubDate>Thu, 19 Nov 2026 16:05:50 +0000</pubDate>
-            <sparkle:version>27</sparkle:version>
-            <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/noah-qin/Corta/releases/download/v1.7.0/Corta-1.7.0.dmg" length="7154996" type="application/octet-stream" sparkle:edSignature="JEqCW8ISLv1RJPSGF46ARRxUhcT8wBWqk8pEfffK72+atGSX0aEX6VSiVjzKiVZb7Q68uETKln9gJ1ac1mOsBA=="/>
         </item>
         <item>
             <title>1.0.1</title>
@@ -79,6 +79,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: hDtSGSrRcojy6VyTsRfHT5ZMRWDE5T4ATelduXBBx0iqFkLkjn1tXZPiK99TZgkU5KbZOXvnDn6B19IQ0kx5Bg==
+edSignature: fgJSKx8BNW71PNFGM/hlmQL3Wze4FGwYknl2zsjL/V9PN5XmLqBg5XwaGjjvlv0wlfs5yDrfcWOPREj7tI3nBw==
 length: 5375
 -->
