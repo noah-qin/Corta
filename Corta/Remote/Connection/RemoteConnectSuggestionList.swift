@@ -191,3 +191,27 @@ struct RemoteConnectSuggestionList: View {
         return min(240, content)
     }
 }
+
+extension RemoteConnectForm {
+    /// A row in the suggestion well: a recent connection fills every
+    /// field it was made with; an alias only the host, leaving the rest to
+    /// its `~/.ssh/config` entry.
+    enum Suggestion: Hashable {
+        case recent(SSHTarget)
+        case alias(String)
+
+        var name: String {
+            switch self {
+            case .recent(let target): target.displayName
+            case .alias(let name): name
+            }
+        }
+
+        var fields: SSHTargetFields {
+            switch self {
+            case .recent(let target): SSHTargetFields(target)
+            case .alias(let name): SSHTargetFields(host: name)
+            }
+        }
+    }
+}

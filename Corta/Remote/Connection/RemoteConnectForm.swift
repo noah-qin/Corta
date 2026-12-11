@@ -33,6 +33,7 @@ struct RemoteConnectForm: View {
     var notice: String?
     var error: String?
     var focusGeneration = 0
+    var sheetSize: CGSize?
     var onCancel: (() -> Void)?
     let onConnect: () -> Void
 
@@ -42,28 +43,6 @@ struct RemoteConnectForm: View {
     @State private var recents: [SSHTarget] = []
     @State private var picked: Suggestion?
     @State private var showsAdvanced = false
-
-    /// A row in the suggestion well: a recent connection fills every
-    /// field it was made with; an alias only the host, leaving the rest to
-    /// its `~/.ssh/config` entry.
-    enum Suggestion: Hashable {
-        case recent(SSHTarget)
-        case alias(String)
-
-        var name: String {
-            switch self {
-            case .recent(let target): target.displayName
-            case .alias(let name): name
-            }
-        }
-
-        var fields: SSHTargetFields {
-            switch self {
-            case .recent(let target): SSHTargetFields(target)
-            case .alias(let name): SSHTargetFields(host: name)
-            }
-        }
-    }
 
     /// The text a problem is shown as.
     static func message(_ problem: SSHTarget.Problem) -> String {
@@ -77,82 +56,32 @@ struct RemoteConnectForm: View {
         }
     }
 
+    private var isCompact: Bool {
+        guard let sheetSize else { return false }
+        return sheetSize.height < 520 || sheetSize.width < 460
+    }
+
+    private var contentSpacing: CGFloat { isCompact ? 10 : 16 }
+    private var horizontalInset: CGFloat { isCompact ? 18 : 24 }
+    private var verticalInset: CGFloat { isCompact ? 14 : 24 }
+
+    private var canConnect: Bool {
+        !fields.hasInvalidPort && (!fields.isEmpty || (paneFiles != nil && mode == .sftp))
+    }
+
     var body: some View {
-        // Computed once per body: each keystroke narrows the lists.
-        let shown = visibleSuggestions
-        return GlassEffectContainer(spacing: 16) {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                if let modeSelection {
-                    Picker(L10n.text("ui.connect.modeLabel"), selection: modeSelection) {
-                        Label(L10n.text("ui.connect.mode.terminal"), systemImage: "terminal")
-                            .tag(RemoteConnectMode.ssh)
-                        Label(L10n.text("ui.connect.mode.files"), systemImage: "folder")
-                            .tag(RemoteConnectMode.sftp)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("connect-mode")
-                }
-                if let notice {
-                    Label(notice, systemImage: "info.circle")
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .glassEffect(.regular, in: .rect(cornerRadius: Self.cardRadius))
-                }
-                if let paneFiles {
-                    paneFilesRow(paneFiles)
-                }
-                hostField
-                advanced
-                if mode == .ssh, let inNewWindow {
-                    Toggle(L10n.text("ui.connect.inNewWindow"), isOn: inNewWindow)
-                        .accessibilityIdentifier("connect-new-window")
-                }
-                if let error {
-                    // Said in words with a symbol, never by colour alone.
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 6)
-                }
-                if !shown.recents.isEmpty || !shown.aliases.isEmpty {
-                    RemoteConnectSuggestionList(
-                        recents: shown.recents, aliases: shown.aliases, hiddenGitHosts: hiddenGitHosts,
-                        picked: pickedIsCurrent ? picked : nil, onPick: pick, onConnect: onConnect,
-                        onForget: forget)
-                }
-                // Keep the actions beyond the glass container's merge distance.
-                HStack(spacing: 20) {
-                    Spacer()
-                    if let onCancel {
-                        Button(action: onCancel) {
-                            Text(L10n.text("common.cancel")).frame(minWidth: 72)
-                        }
-                        .buttonStyle(.glass)
-                        .keyboardShortcut(.cancelAction)
-                    }
-                    Button(action: onConnect) {
-                        Text(L10n.text("sftp.host.connect")).frame(minWidth: 72)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    // Empty in Files, Return opens the focused pane's host's.
-                    .disabled(fields.isEmpty && !(paneFiles != nil && mode == .sftp))
-                }
-                .controlSize(.large)
-                .buttonBorderShape(.capsule)
-                .padding(.top, 4)
+        VStack(spacing: 0) {
+            if sheetSize != nil {
+                ScrollView { fieldsWithGlass }
+                    .scrollBounceBehavior(.basedOnSize).clipped()
+                actions.background(.background).zIndex(1)
+            } else {
+                fieldsWithGlass
+                actions
             }
-            .padding(24)
         }
+        .frame(maxHeight: sheetSize?.height)
+        .fixedSize(horizontal: false, vertical: sheetSize != nil)
         .onAppear { hostFocused = true }
         .onChange(of: focusGeneration) {
             hostFocused = true
@@ -176,19 +105,108 @@ struct RemoteConnectForm: View {
         }
     }
 
+    private var fieldsWithGlass: some View {
+        GlassEffectContainer(spacing: contentSpacing) { formFields }
+    }
+
+    private var formFields: some View {
+        let shown = visibleSuggestions
+        return VStack(alignment: .leading, spacing: contentSpacing) {
+            header
+            if let modeSelection {
+                Picker(L10n.text("ui.connect.modeLabel"), selection: modeSelection) {
+                    Label(L10n.text("ui.connect.mode.terminal"), systemImage: "terminal")
+                        .tag(RemoteConnectMode.ssh)
+                    Label(L10n.text("ui.connect.mode.files"), systemImage: "folder")
+                        .tag(RemoteConnectMode.sftp)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(isCompact ? .regular : .large)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("connect-mode")
+            }
+            if let notice {
+                Label(notice, systemImage: "info.circle")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassEffect(.regular, in: .rect(cornerRadius: Self.cardRadius))
+            }
+            if let paneFiles {
+                paneFilesRow(paneFiles)
+            }
+            hostField
+            advanced
+            if mode == .ssh, let inNewWindow {
+                Toggle(L10n.text("ui.connect.inNewWindow"), isOn: inNewWindow)
+                    .accessibilityIdentifier("connect-new-window")
+            }
+            if let error {
+                validationMessage(error).padding(.horizontal, 6)
+            }
+            if !shown.recents.isEmpty || !shown.aliases.isEmpty {
+                RemoteConnectSuggestionList(
+                    recents: shown.recents, aliases: shown.aliases, hiddenGitHosts: hiddenGitHosts,
+                    picked: pickedIsCurrent ? picked : nil, onPick: pick, onConnect: submit,
+                    onForget: forget)
+            }
+        }
+        .padding(.horizontal, horizontalInset)
+        .padding(.top, verticalInset)
+    }
+
+    private var actions: some View {
+        HStack(spacing: isCompact ? 12 : 20) {
+            Spacer(minLength: 0)
+            if let onCancel {
+                Button(action: onCancel) {
+                    Text(L10n.text("common.cancel")).frame(minWidth: isCompact ? 54 : 72)
+                }
+                .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
+            }
+            Button(action: submit) {
+                Text(L10n.text("sftp.host.connect")).frame(minWidth: isCompact ? 54 : 72)
+            }
+            .buttonStyle(.glassProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canConnect)
+        }
+        .controlSize(isCompact ? .regular : .large)
+        .buttonBorderShape(.capsule)
+        .padding(.horizontal, horizontalInset)
+        .padding(.top, contentSpacing)
+        .padding(.bottom, verticalInset)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func submit() {
+        if !fields.hasInvalidPort { onConnect() }
+    }
+
+    private func validationMessage(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle.fill")
+            .font(.callout).foregroundStyle(.red)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     /// The task beside its symbol, and what the connection relies on.
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
             Image(systemName: modeSelection == nil ? mode.symbol : "network")
-                .font(.system(size: 24, weight: .medium))
+                .font(.system(size: isCompact ? 20 : 24, weight: .medium))
                 .foregroundStyle(.white)
-                .frame(width: 48, height: 48)
+                .frame(width: isCompact ? 36 : 48, height: isCompact ? 36 : 48)
                 .background(Color.accentColor.gradient, in: .rect(cornerRadius: 14))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(modeSelection == nil ? mode.title : L10n.text("ui.connect.title"))
                     .font(.title3.weight(.semibold))
-                Text(help)
+                Text(mode.help)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -209,7 +227,7 @@ struct RemoteConnectForm: View {
                 .labelsHidden()
                 .font(.title3)
                 .focused($hostFocused)
-                .onSubmit(onConnect)
+                .onSubmit(submit)
                 // ↓ and ↑ walk the suggestions from the field, the way an
                 // address bar's do; Return then connects to the one picked.
                 .onKeyPress(.downArrow) { stepSuggestion(by: 1) }
@@ -218,7 +236,7 @@ struct RemoteConnectForm: View {
                 .accessibilityIdentifier("connect-host")
         }
         .padding(.horizontal, 16)
-        .frame(height: 44)
+        .frame(height: isCompact ? 36 : 44)
         .glassEffect(.regular.interactive(), in: .capsule)
         .overlay {
             Capsule()
@@ -287,7 +305,7 @@ extension RemoteConnectForm {
                         .rotationEffect(.degrees(showsAdvanced ? 90 : 0))
                 }
                 .padding(.horizontal, 14)
-                .frame(height: 40)
+                .frame(height: isCompact ? 34 : 40)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -308,6 +326,13 @@ extension RemoteConnectForm {
                             .frame(width: 100)
                             .help(L10n.text("ui.ssh.portDefault"))
                             .accessibilityIdentifier("connect-port")
+                    }
+                    if fields.hasInvalidPort {
+                        GridRow {
+                            validationMessage(Self.message(.port))
+                                .accessibilityIdentifier("connect-port-error")
+                                .gridCellColumns(2)
+                        }
                     }
                     GridRow {
                         Text(L10n.text("ui.connect.identity"))
@@ -330,7 +355,7 @@ extension RemoteConnectForm {
             .textFieldStyle(.plain)
             .labelsHidden()
             .foregroundStyle(.primary)
-            .onSubmit(onConnect)
+            .onSubmit(submit)
             .padding(.horizontal, 12)
             .frame(height: 30)
             .background(.fill.tertiary, in: .capsule)
@@ -395,13 +420,6 @@ extension RemoteConnectForm {
             if FileManager.default.isReadableFile(atPath: privateHalf) { path = privateHalf }
         }
         fields.identityFile = path
-    }
-
-    private var help: String {
-        switch mode {
-        case .ssh: L10n.text("ui.ssh.help")
-        case .sftp: L10n.text("ui.sftp.authHelp")
-        }
     }
 }
 

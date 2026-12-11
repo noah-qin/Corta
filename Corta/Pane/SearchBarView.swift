@@ -57,6 +57,8 @@ extension View {
 @Observable
 final class SearchBarModel {
     var countText = ""
+    var canNavigateMatches = false
+    var isCompact = false
     /// Whether a timed-out regex sweep has an older part to read.
     var canSearchOlder = false
     var caseSensitive = false
@@ -98,54 +100,68 @@ struct SearchBarView: View {
 
     var body: some View {
         GlassEffectContainer {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(Self.symbolFont)
-                    .foregroundStyle(.primary)
-                    .padding(.trailing, 2)
-                SearchFieldRepresentable(field: field)
-                    // 160pt when the pane has room; a narrow pane squeezes
-                    // the field first, so the bar never runs past its edge.
-                    .frame(minWidth: 64, idealWidth: 160, maxWidth: 160)
-                    .layoutPriority(-1)
-                // Monospaced digits, so the buttons don't twitch as the count
-                // changes.
-                Text(model.countText)
-                    .font(.system(size: NSFont.smallSystemFontSize).monospacedDigit())
-                    .foregroundStyle(secondary)
-                    .frame(minWidth: 44, alignment: .trailing)
-                    .padding(.trailing, 4)
-                if model.canSearchOlder {
-                    button("arrow.up.to.line", L10n.text("search.searchOlder"),
-                        action: model.onSearchOlder)
-                        .padding(.trailing, -4)
-                }
-                Divider().frame(height: 16).padding(.trailing, 4)
-                toggle("textformat", L10n.text("search.caseSensitive"), isOn: model.caseSensitive,
-                    action: model.onToggleCase)
-                    .padding(.trailing, -4)
-                toggle("asterisk", L10n.text("search.regex"), isOn: model.regex,
-                    action: model.onToggleRegex)
-                    .padding(.trailing, 2)
-                button("chevron.up", L10n.text("search.previousMatch"), action: model.onPrevious)
-                    .padding(.trailing, -4)
-                button("chevron.down", L10n.text("search.nextMatch"), action: model.onNext)
-                button("xmark", L10n.text("search.close"), action: model.onClose)
+            let layout = model.isCompact
+                ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 3))
+                : AnyLayout(HStackLayout(spacing: 6))
+            layout {
+                query
+                actions
             }
             // A compact pill: at 7pt and 22pt buttons it stood 36pt tall and
             // 440pt wide over the output, more bar than the job needs.
             .padding(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 6))
             // Untinted: a window-background tint matched the terminal's own
             // background and the pill vanished into it.
-            .cortaGlass(in: Capsule(), opaque: reduceTransparency)
+            .cortaGlass(in: .rect(cornerRadius: 14), opaque: reduceTransparency)
             // Glass over a flat terminal background has nothing to refract,
             // so on its own it read as no bar at all: a hairline and a soft
             // shadow lift it off the output. Increase Contrast gets the
             // stronger edge.
-            .overlay(Capsule().strokeBorder(borderColor, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(borderColor, lineWidth: 1))
             .shadow(color: .black.opacity(0.16), radius: 10, y: 3)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var query: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(Self.symbolFont)
+                .foregroundStyle(.primary)
+                .accessibilityHidden(true)
+            SearchFieldRepresentable(field: field)
+                .frame(minWidth: 64, idealWidth: 160, maxWidth: 160)
+                .layoutPriority(-1)
+            Text(model.countText)
+                .font(.system(size: NSFont.smallSystemFontSize).monospacedDigit())
+                .foregroundStyle(secondary)
+                .multilineTextAlignment(.trailing)
+                .frame(minWidth: 44, maxWidth: 96, alignment: .trailing)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 6) {
+            if model.canSearchOlder {
+                button("arrow.up.to.line", L10n.text("search.searchOlder"), action: model.onSearchOlder)
+            }
+            if !model.isCompact {
+                Divider().frame(height: 16).padding(.trailing, 4)
+            }
+            toggle("textformat", L10n.text("search.caseSensitive"), isOn: model.caseSensitive,
+                action: model.onToggleCase)
+                .padding(.trailing, -4)
+            toggle("asterisk", L10n.text("search.regex"), isOn: model.regex,
+                action: model.onToggleRegex)
+                .padding(.trailing, 2)
+            HStack(spacing: 2) {
+                button("chevron.up", L10n.text("search.previousMatch"), action: model.onPrevious)
+                button("chevron.down", L10n.text("search.nextMatch"), action: model.onNext)
+            }
+            .disabled(!model.canNavigateMatches)
+            button("xmark", L10n.text("search.close"), action: model.onClose)
+        }
     }
 
     /// The bar as an AppKit view for the pane to place: it sizes itself.

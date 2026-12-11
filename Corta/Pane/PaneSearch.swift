@@ -280,6 +280,7 @@ final class PaneSearch: NSObject {
         barModel.caseSensitive = caseSensitive
         barModel.regex = regex
         barModel.countText = ""
+        barModel.canNavigateMatches = false
         barModel.onToggleCase = { [weak self] in self?.toggleSearchCase() }
         barModel.onToggleRegex = { [weak self] in self?.toggleSearchRegex() }
         barModel.onPrevious = { [weak self] in self?.showPreviousMatch() }
@@ -308,6 +309,7 @@ final class PaneSearch: NSObject {
 
         let field = makeField()
         resetBarModel()
+        updateBarLayout(for: view.bounds.width)
 
         let container = SearchBarView.hostingView(model: barModel, field: field)
         view.addSubview(container)
@@ -316,14 +318,10 @@ final class PaneSearch: NSObject {
             equalTo: view.topAnchor, constant: host.topInset + 2)
         let bottom = container.bottomAnchor.constraint(
             equalTo: view.bottomAnchor, constant: -Self.bottomMargin)
-        // A narrow pane squeezes the field rather than pushing the pill off
-        // the pane's leading edge; below its minimum, the edge gives.
-        let leading = container.leadingAnchor.constraint(
-            greaterThanOrEqualTo: view.leadingAnchor, constant: 14)
-        leading.priority = .init(999)
         NSLayoutConstraint.activate([
             container.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
-            leading, top,
+            container.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 14),
+            top,
         ])
         topConstraint = top
         bottomConstraint = bottom
@@ -542,6 +540,7 @@ extension PaneSearch {
 
     func setMatches(_ found: [SelectionRange], totalPushed: Int) {
         matches = found
+        barModel.canNavigateMatches = !found.isEmpty
         matchesTotalPushed = totalPushed
         highlights = found.map { TerminalSelection($0, baseScrollbackTotal: totalPushed) }
     }

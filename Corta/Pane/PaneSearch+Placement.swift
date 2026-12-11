@@ -23,6 +23,12 @@ extension PaneSearch {
     /// Gap between a bottom-placed bar and the pane's bottom edge.
     static let bottomMargin: CGFloat = 10
 
+    /// Stack the controls before reaching the minimum width of the single row.
+    func updateBarLayout(for paneWidth: CGFloat) {
+        let compact = paneWidth < 400
+        if barModel.isCompact != compact { barModel.isCompact = compact }
+    }
+
     /// Keeps the bar off what the user is looking at. Top-right is home; while
     /// the cursor or the current match would sit under it there, it moves to
     /// the bottom-right, and comes back once the top is clear. A pane too short
@@ -36,6 +42,7 @@ extension PaneSearch {
             let host, let terminalView = host.terminalView
         else { return }
         let view = host.view
+        updateBarLayout(for: view.bounds.width)
         let topInset = host.topInset
         // A tab bar appearing moves the chrome; keep the top slot under it.
         if top.constant != topInset + 2 { top.constant = topInset + 2 }
