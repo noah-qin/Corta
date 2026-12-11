@@ -254,6 +254,28 @@ extension SFTPTransferTests {
         #expect(localContents(partial) == [9])
     }
 
+    @Test("a directory entry must be one filesystem component")
+    func directoryEntryMustBeOneComponent() {
+        let combiningMark = "\u{20DD}"
+        #expect(SFTPEntry.isPlainFilename("a\(combiningMark).txt"))
+        #expect(!SFTPEntry.isPlainFilename("folder/\(combiningMark)file.txt"))
+        #expect(!SFTPEntry.isPlainFilename("file\0.txt"))
+    }
+
+    @Test("a directory download accepts the root and its children, but rejects a sibling")
+    func directoryDestinationRequiresRootBoundary() throws {
+        let parent = FileManager.default.temporaryDirectory
+        let root = parent.appendingPathComponent("download").standardizedFileURL
+        let nested = root.appendingPathComponent("folder/file.txt")
+        let sibling = parent.appendingPathComponent("downloads/file.txt")
+
+        #expect(try SFTPTransferEngine.checkedLocalDownloadURL(root, within: root) == root)
+        #expect(try SFTPTransferEngine.checkedLocalDownloadURL(nested, within: root).path == nested.path)
+        #expect(throws: SFTPError.self) {
+            try SFTPTransferEngine.checkedLocalDownloadURL(sibling, within: root)
+        }
+    }
+
     @Test("a directory download skips a name that is not UTF-8")
     func nonUTF8NamesAreSkipped() async throws {
         let rig = try await makeRig()
