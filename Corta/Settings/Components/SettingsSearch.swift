@@ -48,6 +48,7 @@ extension SettingsView.Category {
                 "settings.section.colorScheme", "settings.appearance.followSystem",
                 "settings.appearance.light", "settings.appearance.dark", "settings.section.font",
                 "settings.label.font", "settings.label.cjkFont", "settings.label.size",
+                "settings.search.fontSize", "settings.search.textSize",
                 "settings.label.fontWeight", "settings.label.lineSpacing", "settings.label.fontFallback",
                 "settings.label.emojiRendering", "settings.section.cursor", "settings.cursor.block",
                 "settings.cursor.bar", "settings.cursor.underline", "settings.label.cursorBlink",

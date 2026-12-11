@@ -25,11 +25,11 @@ import Testing
 @MainActor
 struct SystemStatusBarTests {
     /// A refresh puts `isHidden` back to what the configuration says, and
-    /// reports the change; flipping it first makes a refresh observable.
+    /// reports the change; setting the opposite state makes a refresh observable.
     private func refreshes(_ bar: SystemStatusBar, on name: Notification.Name) -> Bool {
         var reported = false
         bar.onVisibilityChange = { reported = true }
-        bar.isHidden.toggle()
+        bar.isHidden = ConfigurationStore.shared.configuration.statusBar
         NotificationCenter.default.post(name: name, object: nil)
         bar.onVisibilityChange = nil
         return reported
@@ -38,7 +38,8 @@ struct SystemStatusBarTests {
     @Test("the bar refreshes on its notifications until it is stopped, not after")
     func stopDetachesEveryNotification() {
         let bar = SystemStatusBar(frame: NSRect(x: 0, y: 0, width: 400, height: SystemStatusBar.height))
-        #expect(refreshes(bar, on: SystemMetricsStore.didChange))
+        #expect(!refreshes(bar, on: SystemMetricsStore.didChange))
+        #expect(refreshes(bar, on: ConfigurationStore.didChange))
         bar.stop()
         for name in [
             ConfigurationStore.didChange, SystemMetricsStore.didChange,

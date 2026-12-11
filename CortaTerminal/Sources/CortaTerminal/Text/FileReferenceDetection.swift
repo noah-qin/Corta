@@ -67,7 +67,7 @@ public enum FileReferenceDetection {
     public static let maxPatternScanCells = LinkDetection.maxPatternScanCells
 
     public static func reference(at point: SelectionPoint, in grid: Grid) -> Reference? {
-        references(inLineContaining: point.row, in: grid).references
+        LinkDetection.ScanLine(containing: point.row, in: grid).text.map(references(in:))?
             .first { $0.range.start <= point && point <= $0.range.end }
     }
 
@@ -78,8 +78,11 @@ public enum FileReferenceDetection {
     public static func references(inLineContaining row: Int, in grid: Grid)
         -> (firstRow: Int, references: [Reference])
     {
-        let line = LinkDetection.ScanLine(containing: row, in: grid)
-        return (line.rows.lowerBound, line.text.map(references(in:)) ?? [])
+        let span = grid.logicalLineRowSpan(containing: row)
+        guard span.last - span.first + 1 <= maxPatternScanCells / grid.columns else {
+            return (span.first, [])
+        }
+        return (span.first, references(in: grid.logicalLine(firstRow: span.first, lastRow: span.last)))
     }
 
     public static func references(in line: LogicalLine) -> [Reference] {

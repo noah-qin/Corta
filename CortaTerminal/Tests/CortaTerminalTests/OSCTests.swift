@@ -79,8 +79,8 @@ struct OSCTests {
             try terminal("\\e]7;file:///Users/My%20Name\\a").workingDirectory
                 == "/Users/My Name"
         )
-        // This machine's own hostname, as `ProcessInfo` reports it.
-        let own = ProcessInfo.processInfo.hostName
+        // Use the kernel hostname, as the shell and OSC 7 do.
+        let own = try shellHostname()
         #expect(try terminal("\\e]7;file://\(own)/tmp\\a").workingDirectory == "/tmp")
     }
 
@@ -180,21 +180,22 @@ struct OSCTests {
     /// count as local, read from the kernel rather than resolved through DNS.
     @Test("this machine's own hostname, full and short, is local")
     func ownHostnameIsLocal() throws {
-        func run(_ arguments: [String]) throws -> String {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/hostname")
-            process.arguments = arguments
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
         let local = Performer.localHostnames()
         #expect(local.contains("localhost"))
-        #expect(Performer.isLocalHost(try run([]), localNames: local))
-        #expect(Performer.isLocalHost(try run(["-s"]), localNames: local))
+        #expect(Performer.isLocalHost(try shellHostname(), localNames: local))
+        #expect(Performer.isLocalHost(try shellHostname(short: true), localNames: local))
+    }
+
+    private func shellHostname(short: Bool = false) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/hostname")
+        process.arguments = short ? ["-s"] : []
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     @Test("OSC 7 with a non-file scheme is ignored")

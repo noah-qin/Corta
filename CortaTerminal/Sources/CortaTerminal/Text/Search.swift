@@ -74,10 +74,13 @@ extension Search {
     }
 
     /// Oldest first; empty for an empty query. A capped result is the newest
-    /// `maxMatches`. `shouldStop` is polled per line and per match.
+    /// `maxMatches`. A slice starts at a logical line's last row and includes
+    /// every line whose last row is at least `downToRow`. Cancellation is polled
+    /// per line and per match.
     public static func find(
         _ query: String, in grid: Grid, caseSensitive: Bool = false,
-        maxMatches: Int = .max, shouldStop: () -> Bool = { false }
+        maxMatches: Int = .max, from lastRow: Int? = nil, downToRow: Int? = nil,
+        shouldStop: () -> Bool = { false }
     ) -> [SelectionRange] {
         guard !query.isEmpty, maxMatches > 0 else { return [] }
         var matches = Matches(limit: maxMatches)
@@ -107,7 +110,7 @@ extension Search {
         // checked per row): a history line without them is skipped from its
         // row index, without building its text.
         let requiredIdeographs = cannotMatchASCIIOnlyLine ? unifiedIdeographs(in: query) : []
-        for span in grid.reversedLogicalLineSpans() {
+        for span in grid.reversedLogicalLineSpans(from: lastRow, downToRow: downToRow) {
             let stopped: Bool
             if cannotMatchASCIIOnlyLine,
                 grid.fillWithASCIILogicalLine(

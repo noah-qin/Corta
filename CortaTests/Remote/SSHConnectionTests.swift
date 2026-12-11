@@ -91,6 +91,11 @@ struct SSHConnectionTests {
 
     @Test(arguments: ["0", "-1", "65536", "22a", "port"]) func rejectsInvalidPorts(_ port: String) {
         #expect(target("host", port: port) == .failure(.port))
+        #expect(SSHTargetFields(host: "host", port: port).hasInvalidPort)
+    }
+
+    @Test(arguments: ["", " ", "1", "22", "65535"]) func thePortFieldAcceptsDefaultsAndValidPorts(_ port: String) {
+        #expect(!SSHTargetFields(host: "host", port: port).hasInvalidPort)
     }
 
     /// The window registry, remote editing and its saved copies name a

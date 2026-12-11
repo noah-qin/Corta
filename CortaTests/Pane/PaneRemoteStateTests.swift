@@ -388,9 +388,13 @@ struct CommandHistoryHostScopeTests {
         let session = try #require(pane.session)
         // `#require`: the indexing below would crash the whole test host
         // (as it did under TSAN) rather than fail this one test.
+        // Directory verification runs after the reader releases the parser lock.
         try #require(
-            await waitUntilTrue { session.commandRecords.records.count == 2 },
-            "both staged commands should be recorded")
+            await waitUntilTrue {
+                let records = session.commandRecords.recordsInOrder
+                return records.count == 2 && records.last?.workingDirectory != nil
+            },
+            "both staged commands and the verified local directory should be recorded")
         let records = session.commandRecords.records
         // Append-only, chronological: the remote one began first.
         #expect(records[0].host == "build-box")

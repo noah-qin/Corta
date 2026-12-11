@@ -62,10 +62,12 @@ public enum LinkDetection {
         public var rows: ClosedRange<Int>
         public var linesGeneration: UInt64
         public var stamps: [UInt64]
+        private var complete: Bool
 
         public static func containing(_ row: Int, in grid: Grid) -> Self {
-            let span = grid.logicalLineRowSpan(containing: row)
-            let rows = span.first...span.last
+            let maximumRows = LinkDetection.maxPatternScanCells / grid.columns
+            let span = grid.logicalLineScan(containing: row, maximumRows: maximumRows)
+            let rows = span.rows
             var stamps: [UInt64] = []
             stamps.reserveCapacity(rows.count)
             let pushed = grid.scrollback.totalPushed
@@ -74,15 +76,17 @@ public enum LinkDetection {
                     ? grid.lineRevision(documentRow)
                     : UInt64(bitPattern: Int64(documentRow &+ pushed))
             })
-            return Self(rows: rows, linesGeneration: grid.linesGeneration, stamps: stamps)
+            return Self(rows: rows, linesGeneration: grid.linesGeneration, stamps: stamps, complete: span.complete)
         }
 
         /// Whether `row` is still this line and none of its rows were rewritten.
         /// Does not allocate, so a mouse move over unchanged text does not.
         public func covers(_ row: Int, in grid: Grid) -> Bool {
-            let span = grid.logicalLineRowSpan(containing: row)
-            let rows = span.first...span.last
-            guard rows == self.rows, grid.linesGeneration == linesGeneration, stamps.count == rows.count
+            guard rows.contains(row), grid.linesGeneration == linesGeneration else { return false }
+            let maximumRows = LinkDetection.maxPatternScanCells / grid.columns
+            let span = grid.logicalLineScan(containing: row, maximumRows: maximumRows)
+            let rows = span.rows
+            guard rows == self.rows, complete == span.complete, stamps.count == rows.count
             else { return false }
             let pushed = grid.scrollback.totalPushed
             for (offset, documentRow) in rows.enumerated() {
@@ -103,10 +107,11 @@ public enum LinkDetection {
         public let text: LogicalLine?
 
         public init(containing row: Int, in grid: Grid) {
-            let span = grid.logicalLineRowSpan(containing: row)
-            rows = span.first...span.last
-            text = rows.count * grid.columns <= LinkDetection.maxPatternScanCells
-                ? grid.logicalLine(firstRow: span.first, lastRow: span.last) : nil
+            let maximumRows = LinkDetection.maxPatternScanCells / grid.columns
+            let span = grid.logicalLineScan(containing: row, maximumRows: maximumRows)
+            rows = span.rows
+            text = span.complete
+                ? grid.logicalLine(firstRow: rows.lowerBound, lastRow: rows.upperBound) : nil
         }
     }
 

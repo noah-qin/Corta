@@ -16,11 +16,12 @@
 
 import CortaTerminal
 import Foundation
+import Synchronization
 
 /// Spawning a pane's child: the fallback ladder for an ordinary start, and
 /// the exact command for a Reconnect.
-enum PaneSpawn {
-    struct Started {
+nonisolated enum PaneSpawn {
+    struct Started: Sendable {
         let session: TerminalSession
         /// A fallback was used, and the pane says so.
         let notice: String?
@@ -117,6 +118,44 @@ enum PaneSpawn {
         throw lastError
     }
 
+    private static let restoreQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "Corta restored shell startup"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 4
+        return queue
+    }()
+
+    /// Layout and rendering stay on the main actor. Only directory checks,
+    /// wrapper writes and PTY creation run on bounded workers.
+    static func startRestored(
+        size: TerminalSize, directory: String?, directoryChecked: Bool,
+        configuration: Configuration, preset: Preset?
+    ) async -> Result<Started, PTYError>? {
+        let cancelled = Atomic(false)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                restoreQueue.addOperation {
+                    guard !cancelled.load(ordering: .relaxed) else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    let result = Result {
+                        () throws(PTYError) -> Started in
+                        try start(size: size, directory: directory, directoryChecked: directoryChecked,
+                            scrollbackLimit: configuration.scrollbackLines,
+                            commandHistoryLimit: configuration.commandHistoryLimit, preset: preset,
+                            directoryCompletion: configuration.directoryCompletion,
+                            historySuggestions: configuration.historySuggestions)
+                    }
+                    continuation.resume(returning: result)
+                }
+            }
+        } onCancel: {
+            cancelled.store(true, ordering: .relaxed)
+        }
+    }
+
     /// The recorded command, exactly — a fallback would silently turn a remote
     /// pane into a local shell.
     static func respawn(
@@ -174,5 +213,5 @@ enum PaneSpawn {
 extension ImageMemoryBudget {
     /// Every pane's Kitty images together (`SECURITY.md` §3): one hostile
     /// stream per pane could otherwise retain a pane budget in each.
-    static let app = ImageMemoryBudget()
+    nonisolated static let app = ImageMemoryBudget()
 }

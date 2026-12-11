@@ -240,6 +240,7 @@ struct PaneSearchTests {
 
         #expect(await waitUpTo(5) { host.search.task == nil })
         #expect(host.search.matches.isEmpty)
+        #expect(!host.search.barModel.canNavigateMatches)
     }
 
     @Test func closingTheBarCancelsTheInFlightSweep() throws {
@@ -491,6 +492,7 @@ extension PaneSearchTests {
         host.search.useSelectionForFind()
         #expect(await waitUpTo(5) { host.search.field?.stringValue == "P04MARKER" })
         #expect(await waitUpTo(5) { !host.search.matches.isEmpty })
+        #expect(host.search.barModel.canNavigateMatches)
     }
 
     /// The bar is SwiftUI around the AppKit field the search drives: the

@@ -19,6 +19,16 @@ import Foundation
 
 /// The scan itself: pure and `nonisolated`, run by the debounced sweep tasks.
 extension PaneSearch {
+    struct PlainSearchHistory: Sendable {
+        let query: String
+        let caseSensitive: Bool
+        let identity: UUID
+        let totalPushed: Int
+        let oldestRow: Int
+        let firstLiveRow: Int
+        let matches: [SelectionRange]
+    }
+
     /// One sweep in either mode, pure and `nonisolated` so both detached
     /// tasks share it. `timeBudget` is `Search.regexTimeBudget` except for a
     /// test that needs a deterministic timeout.
@@ -26,15 +36,11 @@ extension PaneSearch {
         _ query: String, in grid: Grid, caseSensitive: Bool, regex: Bool,
         maxMatches: Int = Search.defaultMatchLimit,
         timeBudget: Duration = Search.regexTimeBudget, from resumeRow: Int? = nil,
-        downToRow: Int? = nil
+        downToRow: Int? = nil, plainHistory: PlainSearchHistory? = nil
     ) -> SweepOutcome {
         guard regex else {
-            let matches = Search.find(
-                query, in: grid, caseSensitive: caseSensitive,
-                maxMatches: maxMatches, shouldStop: { Task.isCancelled })
-            return SweepOutcome(
-                matches: matches,
-                status: matches.count >= maxMatches ? .incomplete : .complete)
+            return sweepPlain(query, in: grid, caseSensitive: caseSensitive,
+                maxMatches: maxMatches, history: plainHistory)
         }
         // An invalid or catastrophic-backtracking pattern is its own state, not
         // "no results": the search never ran.
@@ -53,6 +59,55 @@ extension PaneSearch {
             status: result.isIncomplete ? .incomplete : .complete,
             resumeRow: result.resumeRow,
             unsearchedLines: result.unsearchedLines)
+    }
+
+    private nonisolated static func sweepPlain(
+        _ query: String, in grid: Grid, caseSensitive: Bool, maxMatches: Int, history: PlainSearchHistory?
+    ) -> SweepOutcome {
+        let scrollback = grid.scrollback
+        let oldest = grid.documentRowRange.lowerBound
+        let firstLive = grid.firstLiveLogicalRow
+
+        func scan(from last: Int? = nil, downTo first: Int? = nil, limit: Int) -> [SelectionRange] {
+            Search.find(query, in: grid, caseSensitive: caseSensitive,
+                maxMatches: limit, from: last, downToRow: first, shouldStop: { Task.isCancelled })
+        }
+
+        var matches: [SelectionRange]
+        if let history, history.query == query, history.caseSensitive == caseSensitive,
+            history.identity == scrollback.contentIdentity, history.totalPushed <= scrollback.totalPushed
+        {
+            // Re-read the previously live region, including any wrap chain
+            // that reached it. Earlier complete logical lines are immutable.
+            let growth = scrollback.totalPushed - history.totalPushed
+            let firstChanged = max(oldest, min(firstLive, history.firstLiveRow - growth))
+            let oldestChanged = oldest > history.oldestRow - growth ? grid.oldestLogicalLineEnd : oldest - 1
+            if oldestChanged >= firstChanged {
+                matches = scan(limit: maxMatches)
+            } else {
+                let fresh = scan(downTo: firstChanged, limit: maxMatches)
+                let retained = history.matches.lazy
+                    .filter { $0.start.row - growth > oldestChanged && $0.end.row - growth < firstChanged }
+                    .map { $0.reanchored(from: history.totalPushed, to: scrollback.totalPushed) }
+                let older = retained.suffix(maxMatches - fresh.count)
+                let room = maxMatches - fresh.count - older.count
+                matches = oldestChanged >= oldest && room > 0
+                    ? scan(from: oldestChanged, downTo: oldest, limit: room) : []
+                matches.append(contentsOf: older)
+                matches.append(contentsOf: fresh)
+            }
+        } else {
+            matches = scan(limit: maxMatches)
+        }
+        var outcome = SweepOutcome(matches: matches, status: matches.count >= maxMatches ? .incomplete : .complete)
+        // A capped sweep doesn't know what was further back if matches later disappear.
+        if case .complete = outcome.status, !Task.isCancelled {
+            outcome.plainHistory = PlainSearchHistory(query: query, caseSensitive: caseSensitive,
+                identity: scrollback.contentIdentity, totalPushed: scrollback.totalPushed,
+                oldestRow: oldest, firstLiveRow: firstLive,
+                matches: matches)
+        }
+        return outcome
     }
 
     /// The match nearest a remembered absolute row: the exact line may be

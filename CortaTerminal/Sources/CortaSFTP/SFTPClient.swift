@@ -83,7 +83,7 @@ public protocol SFTPClient: AnyObject, Sendable {
         progress: SFTPTransferEngine.ProgressHandler?
     ) async throws(SFTPError) -> SFTPTransferEngine.SFTPTransferReceipt
 
-    /// Whole trees, one atomic file transfer at a time — see
+    /// Whole trees, with bounded concurrent atomic file transfers — see
     /// `SFTPTransferEngine.downloadDirectory`/`uploadDirectory` for what
     /// merges, what is skipped and how the policy applies per file.
     @discardableResult

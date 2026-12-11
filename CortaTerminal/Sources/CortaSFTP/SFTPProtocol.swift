@@ -271,6 +271,14 @@ public struct SFTPEntry: Equatable, Sendable {
     /// file — `a\u{FFFD}b`, which a hostile server can also create — and only
     /// a valid one can be acted on.
     public var filenameIfUTF8: String? { String(validating: filename, as: UTF8.self) }
+
+    /// Whether a READDIR name is a single usable path component.
+    public static func isPlainFilename(_ name: String) -> Bool {
+        // Filesystems see separator bytes even when Swift groups a slash
+        // with another scalar in the same Character.
+        !name.isEmpty && name != "." && name != ".."
+            && !name.utf8.contains(0x2F) && !name.utf8.contains(0)
+    }
 }
 
 /// STATUS (§8.1): the server's answer to every request that has no payload

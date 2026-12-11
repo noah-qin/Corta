@@ -23,6 +23,17 @@ import Testing
 /// punctuation trimming, soft-wrap joining and hit-testing by cell.
 @Suite("LinkDetection")
 struct LinkDetectionTests {
+    @Test func rowBudgetAppliesAcrossBothSidesOfTheHoveredRow() {
+        let terminal = terminal(columns: 10, feeding: String(repeating: "x", count: 22))
+        let grid = terminal.grid
+        let partial = grid.logicalLineScan(containing: 1, maximumRows: 2)
+        #expect(!partial.complete)
+        #expect(partial.rows == 0...1)
+        let complete = grid.logicalLineScan(containing: 1, maximumRows: 3)
+        #expect(complete.complete)
+        #expect(complete.rows == 0...2)
+    }
+
     @Test("unrelated output does not change the hovered line's content key")
     func contentKeyIgnoresUnrelatedOutput() {
         var terminal = Terminal(rows: 8, columns: 40, scrollbackLimit: 100)

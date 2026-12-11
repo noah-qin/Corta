@@ -80,7 +80,7 @@ nonisolated struct SSHTarget: Hashable, Codable, Sendable {
     }
 
     /// An empty field is ssh's default port; anything else must be 1–65535.
-    private static func port(from rawPort: String) -> Result<Int?, Problem> {
+    fileprivate static func port(from rawPort: String) -> Result<Int?, Problem> {
         let text = rawPort.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return .success(nil) }
         guard let value = Int(text), (1...65535).contains(value) else { return .failure(.port) }
@@ -250,4 +250,9 @@ nonisolated struct SSHTargetFields: Equatable, Sendable {
     }
 
     var isEmpty: Bool { host.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var hasInvalidPort: Bool {
+        if case .failure = SSHTarget.port(from: port) { return true }
+        return false
+    }
 }

@@ -26,6 +26,7 @@ struct SettingsDesignTests {
     func searchFindsSettings() {
         let examples: [(SettingsView.Category, String)] = [
             (.general, "settings.label.restoreWindows"), (.appearance, "settings.label.cjkFont"),
+            (.appearance, "settings.search.fontSize"), (.appearance, "settings.search.textSize"),
             (.themes, "theme.create"), (.terminal, "settings.label.scrollback"),
             (.keyboardMouse, "settings.label.copyOnSelect"),
             (.connections, "ui.presets.environment"), (.privacy, "settings.label.directoryHistoryClear"),

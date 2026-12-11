@@ -55,6 +55,7 @@ enum GlassAppearancePreview {
     private static func barModel() -> SearchBarModel {
         let model = SearchBarModel()
         model.countText = "3/12"
+        model.canNavigateMatches = true
         model.caseSensitive = true
         return model
     }

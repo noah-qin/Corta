@@ -47,6 +47,13 @@ nonisolated enum RemoteConnectMode: Equatable, Sendable {
         case .sftp: "folder"
         }
     }
+
+    var help: String {
+        switch self {
+        case .ssh: L10n.text("ui.ssh.help")
+        case .sftp: L10n.text("ui.sftp.authHelp")
+        }
+    }
 }
 
 /// The focused pane's own host, offered first: what the toolbar's Files
@@ -83,13 +90,11 @@ final class RemoteConnectController: NSWindowController {
             })
         hosting.sizingOptions = .preferredContentSize
         window.contentViewController = hosting
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(sheetParentDidResize(_:)), name: NSWindow.didResizeNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    /// Below this a sheet is too short to use; it may then pass a tiny
-    /// window's edge.
-    private static let minimumHeight: CGFloat = 300
 
     /// - Parameters:
     ///   - mode: the initially selected connection destination.
@@ -111,17 +116,26 @@ final class RemoteConnectController: NSWindowController {
         if let parent = NSApp.keyWindow ?? NSApp.mainWindow, parent.isVisible,
             parent.attachedSheet == nil, !(parent is NSPanel)
         {
-            // No taller than the window it hangs from: a small window's
-            // sheet ran past its bottom edge. What does not fit scrolls.
-            draft.maxHeight = max(Self.minimumHeight, parent.contentLayoutRect.height - 8)
+            updateSheetSize(for: parent)
             parent.beginSheet(window)
         } else {
-            draft.maxHeight = nil
+            draft.sheetSize = nil
             window.center()
             showWindow(sender)
             window.makeKeyAndOrderFront(sender)
         }
         NSApp.activate()
+    }
+
+    @objc private func sheetParentDidResize(_ notification: Notification) {
+        guard let parent = notification.object as? NSWindow, parent === window?.sheetParent else { return }
+        updateSheetSize(for: parent)
+    }
+
+    private func updateSheetSize(for parent: NSWindow) {
+        let available = parent.contentLayoutRect.size
+        draft.sheetSize = CGSize(width: min(520, max(1, available.width - 16)),
+                                 height: max(1, available.height - 12))
     }
 
     /// Capture before presenting the sheet; focus can change before Connect.
@@ -176,9 +190,8 @@ final class RemoteConnectDraft {
     var inNewWindow = false
     var problem: SSHTarget.Problem?
     var paneFiles: RemoteConnectPaneFiles?
-    /// The tallest the dialog may be: its parent window's content height
-    /// as a sheet, nil as a free-standing panel.
-    var maxHeight: CGFloat?
+    /// The room available below the parent window's toolbar, if attached.
+    var sheetSize: CGSize?
     /// Bumped on reset, so the host field takes focus again.
     var generation = 0
 
@@ -199,20 +212,14 @@ private struct RemoteConnectSheet: View {
     let connect: (RemoteConnectMode, SSHTargetFields) -> SSHTarget.Problem?
 
     var body: some View {
-        ScrollView {
-            RemoteConnectForm(
-                mode: draft.mode, modeSelection: $draft.mode, fields: $draft.fields,
-                paneFiles: draft.paneFiles, inNewWindow: $draft.inNewWindow,
-                error: draft.problem.map(RemoteConnectForm.message),
-                focusGeneration: draft.generation,
-                onCancel: { RemoteConnectController.shared.close() },
-                onConnect: { draft.problem = connect(draft.mode, draft.fields) })
-                .onChange(of: draft.fields) { draft.problem = nil }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        // Its content's height, up to the cap; then it scrolls.
-        .frame(maxHeight: draft.maxHeight ?? .infinity)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 520)
+        RemoteConnectForm(
+            mode: draft.mode, modeSelection: $draft.mode, fields: $draft.fields,
+            paneFiles: draft.paneFiles, inNewWindow: $draft.inNewWindow,
+            error: draft.problem.map(RemoteConnectForm.message),
+            focusGeneration: draft.generation, sheetSize: draft.sheetSize,
+            onCancel: { RemoteConnectController.shared.close() },
+            onConnect: { draft.problem = connect(draft.mode, draft.fields) })
+            .onChange(of: draft.fields) { draft.problem = nil }
+            .frame(width: draft.sheetSize?.width ?? 520)
     }
 }

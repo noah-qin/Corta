@@ -311,8 +311,8 @@ extension SFTPRealServerTests {
         let leftovers = try files.subpathsOfDirectory(atPath: target.path)
         #expect(!leftovers.contains { $0.contains(".corta-part") }, "\(leftovers)")
 
-        // Merging into an existing tree: `.fail` stops at the first file
-        // already there, `.overwrite` replaces it and leaves the rest.
+        // Merging into an existing tree: `.fail` reports a destination
+        // conflict and `.overwrite` can replace the files.
         await #expect(throws: SFTPError.self) {
             try await client.downloadDirectory(remotePath: remote, to: target, policy: .fail, progress: nil)
         }

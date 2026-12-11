@@ -56,6 +56,7 @@ struct SettingsSidebar: View {
     @Bindable var navigation: SettingsNavigation
 
     @State private var search = ""
+    @State private var highlightedResult: SettingsView.Category?
     /// Rows are buttons, which take no focus: the list holds it for the arrow
     /// keys once a row is clicked.
     @FocusState private var listFocused: Bool
@@ -72,6 +73,13 @@ struct SettingsSidebar: View {
                     .foregroundStyle(colorScheme == .dark ? Color(white: 0.65) : Color(white: 0.45))
                 TextField(L10n.text("settings.search.placeholder"), text: $search)
                     .textFieldStyle(.plain).accessibilityIdentifier("settings-search")
+                    .onKeyPress(.downArrow) { moveSearchHighlight(by: 1) }
+                    .onKeyPress(.upArrow) { moveSearchHighlight(by: -1) }
+                    .onSubmit {
+                        guard !search.isEmpty, let result = highlightedResult ?? categories.first else { return }
+                        select(result)
+                    }
+                    .onChange(of: search) { highlightedResult = nil }
                 if !search.isEmpty {
                     Button {
                         search = ""
@@ -122,10 +130,28 @@ struct SettingsSidebar: View {
             .map { $0.filter(categories.contains) }.filter { !$0.isEmpty }
     }
 
+    private func moveSearchHighlight(by delta: Int) -> KeyPress.Result {
+        let results = categories
+        guard !search.isEmpty, !results.isEmpty else { return .ignored }
+        if let highlightedResult, let index = results.firstIndex(of: highlightedResult) {
+            self.highlightedResult = results[min(max(index + delta, 0), results.count - 1)]
+        } else {
+            highlightedResult = delta > 0 ? results.first : results.last
+        }
+        return .handled
+    }
+
+    private func select(_ category: SettingsView.Category) {
+        navigation.go(to: category)
+        highlightedResult = nil
+        listFocused = true
+    }
+
     private func row(_ category: SettingsView.Category) -> some View {
-        Button {
-            navigation.go(to: category)
-            listFocused = true
+        let highlighted = highlightedResult == category
+        let selected = (highlightedResult ?? navigation.selection) == category
+        return Button {
+            select(category)
         } label: {
             SettingsSidebarRow(category: category)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,10 +161,10 @@ struct SettingsSidebar: View {
         .buttonStyle(.plain)
         .foregroundStyle(colorScheme == .dark ? Color(white: 0.9) : Color(white: 0.15))
         .background(
-            navigation.selection == category ? Color.primary.opacity(0.07) : .clear,
+            highlighted ? Color.accentColor.opacity(0.16) : selected ? Color.primary.opacity(0.07) : .clear,
             in: .rect(cornerRadius: 10)
         )
-        .accessibilityAddTraits(navigation.selection == category ? [.isSelected] : [])
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         // A plain-style button around a tile and a text has no name of its
         // own: VoiceOver read each row as just "button".
         .accessibilityLabel(category.title)

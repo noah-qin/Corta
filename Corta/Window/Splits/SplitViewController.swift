@@ -39,10 +39,6 @@ final class SplitViewController: NSViewController {
     var contentMargin: CGFloat { PaneSurfaceView.margin }
     private let systemStatusBar = SystemStatusBar(frame: .zero)
     private var statusBarHeightConstraint: NSLayoutConstraint?
-    var statusBarHeight: CGFloat {
-        ConfigurationStore.shared.configuration.statusBar && !directPresentation.contains(.overlays)
-            ? SystemStatusBar.height : 0
-    }
     /// What direct presentation changes right now (`updateDirectPresentation`).
     var directPresentation: DirectFullScreen = []
     /// The pane that receives input. Set by `noteFocus` from
@@ -92,7 +88,8 @@ final class SplitViewController: NSViewController {
     /// A header on every pane while there are two or more, none on a lone
     /// pane: its tab already names it. The panes' sizes follow at the
     /// caller's next layout, with the resize the change of count brings.
-    private func updatePaneHeaders() {
+    func updatePaneHeaders() {
+        guard !isRestoringLayout else { return }
         let panes = panes
         let multiple = panes.count > 1
         for pane in panes { pane.showsHeader = multiple }
@@ -107,6 +104,7 @@ final class SplitViewController: NSViewController {
         /// `FolderRequest`): a pane spawning into one has no reason to wait
         /// on it a second time.
         var directoriesChecked = false
+        var deferRestoredShellSpawn = false
         var preset: Preset?
         /// The folder a window was opened for from Finder or the Dock;
         /// ignored when `restore` or `preset` names one.

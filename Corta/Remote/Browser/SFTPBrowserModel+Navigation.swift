@@ -234,8 +234,7 @@ extension SFTPBrowserModel {
     /// entry is dropped from the listing rather than shown, since nothing
     /// honest is on the other end of it.
     nonisolated static func isPlainEntryName(_ name: String) -> Bool {
-        !name.isEmpty && name != "." && name != ".." && !name.contains("/")
-            && !name.contains("\0")
+        SFTPEntry.isPlainFilename(name)
     }
 
     /// Conversion and natural sorting can take hundreds of milliseconds for a

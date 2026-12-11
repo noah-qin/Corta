@@ -40,6 +40,26 @@ struct PaneSearchOlderLinesTests {
     /// Empty and incomplete is a floor, not a verdict: it says the search
     /// covered only part of the document. Only a completed sweep says No
     /// Results.
+    @Test func incrementalPlainSearchMatchesFullSweepAfterEditsAndEviction() throws {
+        let host = SearchTestHost()
+        host.terminal = Terminal(rows: 4, columns: 12, scrollbackLimit: 12)
+        host.print(String(repeating: "prefix match suffix\n", count: 6) + "match")
+        var result = PaneSearch.sweep("match", in: host.terminal.grid, caseSensitive: false, regex: false)
+        try #require(result.plainHistory != nil)
+        for output in [
+            "\r\u{1b}[2Kchanged",
+            "\nmatched again\ncontinued match on a wrapped line",
+            "\n" + String(repeating: "move\n", count: 18) + "one match",
+            "\u{1b}[3J",
+        ] {
+            host.print(output)
+            let grid = host.terminal.grid
+            result = PaneSearch.sweep("match", in: grid, caseSensitive: false, regex: false,
+                plainHistory: result.plainHistory)
+            #expect(result.matches == Search.find("match", in: grid))
+        }
+    }
+
     @Test func anIncompleteEmptySweepSaysTheSearchWasPartial() throws {
         let host = makeHost()
         defer { host.search.close() }
