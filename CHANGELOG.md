@@ -10,6 +10,8 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-11
+
 ### Fixed
 
 - Only a global Node install counts as an installed agent: Homebrew,
@@ -3057,7 +3059,8 @@ M1–M10.
   same-conditions end-to-end re-measurement against the 45.5 ms baseline
   is still open.
 
-[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.8.1...main
+[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.8.2...main
+[1.8.2]: https://github.com/noah-qin/Corta/releases/tag/v1.8.2
 [1.8.1]: https://github.com/noah-qin/Corta/releases/tag/v1.8.1
 [1.8.0]: https://github.com/noah-qin/Corta/releases/tag/v1.8.0
 [1.7.0]: https://github.com/noah-qin/Corta/releases/tag/v1.7.0
