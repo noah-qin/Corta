@@ -221,6 +221,7 @@ Thank you to everyone who has contributed to Corta.
 
 <a href="https://github.com/noah-qin"><img src="https://github.com/noah-qin.png?size=96" width="48" height="48" alt="noah-qin" title="noah-qin"></a>
 <a href="https://github.com/FrankChen-CLC"><img src="https://github.com/FrankChen-CLC.png?size=96" width="48" height="48" alt="FrankChen-CLC" title="FrankChen-CLC"></a>
+<a href="https://github.com/coderstory"><img src="https://github.com/coderstory.png?size=96" width="48" height="48" alt="coderstory" title="coderstory"></a>
 
 ## License and identity
 
