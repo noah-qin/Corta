@@ -65,6 +65,14 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
         knownCommandRunning = isCommandRunning
     }
 
+    /// The last background scan of `openFileReferenceInCommand`. Menu
+    /// validation reads this and never walks the output itself.
+    private var commandReferenceProbe: CommandReferenceProbe?
+    /// The command whose scan is already running, so opening the menu does
+    /// not queue another walk of the same output.
+    private var commandReferenceProbeInFlight: CommandReferenceProbe.Key?
+    private var commandReferenceProbeToken: UInt64 = 0
+
     init(host: PaneShellIntegrationHost? = nil) {
         self.host = host
     }
@@ -431,20 +439,70 @@ extension PaneShellIntegration {
             guard isOperable else { return false }
             return session.commandRecords.last?.isRunning == true
         case #selector(openFileReferenceInCommand(_:)):
-            guard isOperable else { return false }
-            guard let host else { return false }
-            // Without a `stat` on the main thread: a path still being checked
-            // counts as openable, and opening says so if it is not.
-            if case .resolved(nil) = host.pointer.lookUpReference(
-                host.pointer.detectedReferenceInCommand(effectiveCommand))
-            {
-                return false
-            }
-            return true
+            return openFileReferenceItemEnabled()
         case #selector(searchCommandHistory(_:)):
             return isOperable
         default:
             return true
+        }
+    }
+
+    /// Enabled when a finished scan found a reference that may open, or when
+    /// the scan has not answered yet. An empty output range is the only
+    /// immediate "no": discovering a reference walks up to 2,000 rows and
+    /// stays on the background path the action already uses.
+    private func openFileReferenceItemEnabled() -> Bool {
+        guard let record = effectiveCommand else { return false }
+        let endRow = commandOutputEndRow(record)
+        let start = record.outputStartRow ?? record.promptRow + 1
+        let lookup = host?.pointer.lookUpReference(commandReferenceProbe?.reference)
+        let enabled = Self.commandReferenceItemEnabled(
+            isOperable: isOperable, hasHost: host != nil, hasOutput: start < endRow,
+            probe: commandReferenceProbe, commandID: record.id, endRow: endRow, lookup: lookup)
+        if enabled, commandReferenceProbe?.key != CommandReferenceProbe.Key(commandID: record.id, endRow: endRow) {
+            scheduleCommandReferenceProbe(record, endRow: endRow)
+        }
+        return enabled
+    }
+
+    /// `true` while a scan is still running, so the menu does not wait on it.
+    /// A finished scan that found nothing, or a path already known not to
+    /// open, is `false`.
+    static func commandReferenceItemEnabled(
+        isOperable: Bool, hasHost: Bool, hasOutput: Bool,
+        probe: CommandReferenceProbe?, commandID: Int, endRow: Int,
+        lookup: PanePointer.ReferenceLookup?
+    ) -> Bool {
+        guard isOperable, hasHost, hasOutput else { return false }
+        guard let probe, probe.key == CommandReferenceProbe.Key(commandID: commandID, endRow: endRow)
+        else { return true }
+        if case .resolved(nil) = lookup { return false }
+        return probe.reference != nil
+    }
+
+    private func commandOutputEndRow(_ record: CommandRecord) -> Int {
+        if let endRow = record.endRow { return endRow }
+        let grid = session.snapshot()
+        return grid.absoluteRow(ofScreenRow: grid.cursor.row)
+    }
+
+    /// One scan at a time for a command's current output. A newer end row
+    /// replaces it; a stale answer is dropped.
+    private func scheduleCommandReferenceProbe(_ record: CommandRecord, endRow: Int) {
+        let key = CommandReferenceProbe.Key(commandID: record.id, endRow: endRow)
+        guard commandReferenceProbeInFlight != key else { return }
+        commandReferenceProbeInFlight = key
+        let grid = session.snapshot()
+        commandReferenceProbeToken &+= 1
+        let token = commandReferenceProbeToken
+        let scan = Task.detached(priority: .utility) {
+            PanePointer.detectedReferenceInCommand(record, grid: grid)
+        }
+        Task { [weak self] in
+            let reference = await scan.value
+            guard let self, self.commandReferenceProbeToken == token else { return }
+            self.commandReferenceProbe = CommandReferenceProbe(key: key, reference: reference)
+            if self.commandReferenceProbeInFlight == key { self.commandReferenceProbeInFlight = nil }
         }
     }
 
@@ -520,4 +578,16 @@ extension PaneShellIntegration {
         terminalView.shellOverlay.hideCompletion()
         terminalView.window?.makeFirstResponder(terminalView)
     }
+}
+
+/// A command-output scan finished off the main thread. `reference` is nil
+/// when the bounded walk found nothing to open.
+struct CommandReferenceProbe {
+    struct Key: Equatable {
+        var commandID: Int
+        var endRow: Int
+    }
+
+    var key: Key
+    var reference: FileReferenceDetection.Reference?
 }

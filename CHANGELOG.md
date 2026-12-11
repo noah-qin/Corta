@@ -10,6 +10,41 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Only a global Node install counts as an installed agent: Homebrew,
+  `/usr/local`, npm, Bun, or the npx cache. A project's `node_modules`,
+  including `~/project/node_modules/.bin`, does not. A `..` segment is
+  collapsed first, and a symbolic link is followed when the path contains
+  `node_modules`, so neither can leave those directories. A bin entry is
+  not followed: Homebrew's is often a link into Cellar.
+- Replacing a Kitty image whose pane cannot hold the old texture and the new
+  one at once keeps drawing the old frame until the new one is installed.
+- The zsh startup wrapper quotes the user's startup directory, so a path
+  that contains spaces is still sourced.
+- Closing a pane waits for its GPU work, and if that wait runs long the
+  resources stay alive until the device finishes instead of being freed
+  underneath it.
+- Opening the Shell menu no longer scans a long command's output on the main
+  thread. The file-reference item stays available until that check finishes,
+  and choosing it still searches in the background.
+- Keep a Kitty image on screen while a new frame of the same image id is
+  decoded, instead of blanking it until the replacement is ready.
+- Read Kitty graphics payloads in runs, so a large image is not parsed one
+  byte at a time.
+- Decode raw Kitty frames without a floating-point multiply per channel.
+- Leave the command palette's command list alone when an agent's progress
+  changes, and remember which commands were available when it opened.
+- Treat a program as an installed agent only in known install directories
+  or under `node_modules`, not in any folder named `bin`.
+
+### Added
+
+- Recognise Google Antigravity's CLI. A tab running `agy`, or the `antigravity`
+  binary Homebrew's wrapper execs, uses the Antigravity icon and is tracked as
+  an agent, the same way Claude, Codex and Gemini are. It has no task-state
+  adapter of its own: a pane shows State unknown until the program reports one.
+
 ## [1.8.1] - 2026-11-29
 
 ### Changed

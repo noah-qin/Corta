@@ -63,6 +63,11 @@ public protocol ParserPerformer {
     /// the one user.
     mutating func apcDispatch(_ bytes: ArraySlice<UInt8>)
 
+    /// The APC payload, owned. The parser will not read `buffer` again.
+    /// The default dispatches the slice and clears it. A performer that
+    /// keeps the bytes moves the storage instead of copying it.
+    mutating func apcDispatch(consuming buffer: inout [UInt8])
+
     /// Asked right after an APC or OSC image dispatch by `Parser.parse(_:performer:stoppingAfterAPC:)`:
     /// true stops the parse there, so the caller can finish what the
     /// dispatch began before any later byte is applied.
@@ -97,4 +102,9 @@ extension ParserPerformer {
     public mutating func oscDiscarded() {}
     public mutating func inlineImageStringLimit() -> Int { Parser.maxInlineImageStringLength }
     public mutating func apcDispatch(_ bytes: ArraySlice<UInt8>) {}
+
+    public mutating func apcDispatch(consuming buffer: inout [UInt8]) {
+        apcDispatch(buffer[...])
+        buffer.removeAll(keepingCapacity: true)
+    }
 }

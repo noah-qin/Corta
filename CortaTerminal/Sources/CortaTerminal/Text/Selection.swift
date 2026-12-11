@@ -234,21 +234,32 @@ public enum Selection {
 
     /// The characters of one row's columns `first...last` (none when
     /// `first` is past `last`): a wide pair's spacer adds nothing, and an
-    /// interned cluster adds all its scalars.
+    /// interned cluster adds all its scalars. One byte buffer for the row;
+    /// a cell does not allocate an array of its own.
     private static func characters(of line: Line, from first: Int, through last: Int, in grid: Grid) -> String {
-        var text = ""
-        for column in stride(from: first, through: last, by: 1) {
-            let cell = line[column]
+        guard first <= last else { return "" }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(last - first + 1)
+        let cells = line.cells
+        for column in first...last {
+            let cell = column < cells.count ? cells[column] : .blank
             if cell.attributes.contains(.wideSpacer) { continue }
             if let cluster = grid.graphemes.scalars(for: cell.grapheme) {
-                for scalar in cluster {
-                    if let scalar = Unicode.Scalar(scalar) { text.unicodeScalars.append(scalar) }
-                }
-            } else if let scalar = Unicode.Scalar(cell.scalar) {
-                text.unicodeScalars.append(scalar)
+                for raw in cluster { appendScalar(raw, to: &bytes) }
+            } else {
+                appendScalar(cell.scalar, to: &bytes)
             }
         }
-        return text
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    private static func appendScalar(_ raw: UInt32, to bytes: inout [UInt8]) {
+        guard let scalar = Unicode.Scalar(raw) else { return }
+        if scalar.value < 0x80 {
+            bytes.append(UInt8(scalar.value))
+            return
+        }
+        bytes.append(contentsOf: scalar.utf8)
     }
 
     /// The document row's line: negative rows count backwards from the

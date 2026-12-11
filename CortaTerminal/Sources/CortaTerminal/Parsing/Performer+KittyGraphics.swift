@@ -19,24 +19,55 @@ import Foundation
 /// Kitty graphics dispatch; settled state lives in `ImagePlacementTable`.
 extension Performer {
     public mutating func apcDispatch(_ bytes: ArraySlice<UInt8>) {
+        var buffer = Array(bytes)
+        apcDispatch(consuming: &buffer)
+    }
+
+    /// Moves the APC storage into the pending transmission when the payload
+    /// is that buffer's suffix. The parser clears its buffer by handing it
+    /// over; copying the slice and then clearing would hold the text twice.
+    /// A later chunk is appended, which copies only that chunk.
+    public mutating func apcDispatch(consuming buffer: inout [UInt8]) {
         state.itermImage = nil
-        guard let command = KittyGraphicsParser.parse(bytes) else { return }
+        guard let command = KittyGraphicsParser.parse(buffer[...]) else {
+            buffer.removeAll(keepingCapacity: true)
+            return
+        }
         if let imageAllowanceProvider { state.imageByteAllowance = imageAllowanceProvider() }
         switch command {
-        case .transmit(let header, let payloadBase64, let moreChunks, let display):
-            receiveChunk(header: header, display: display, payloadBase64: payloadBase64, moreChunks: moreChunks)
+        case .transmit(let header, let payloadRange, let moreChunks, let display):
+            let payload = Self.takePayload(&buffer, range: payloadRange)
+            receiveChunk(header: header, display: display, payload: payload, moreChunks: moreChunks)
         case .display(let display):
+            buffer.removeAll(keepingCapacity: true)
             placeAtCursor(display)
         case .delete(let target):
             // "If an image is being loaded in chunks and the upload is not
             // complete when any delete command is received, the partial
             // upload must be aborted." Other output between chunks ends
             // nothing: what it leaves held is charged to the budget.
+            buffer.removeAll(keepingCapacity: true)
             state.pendingImageTransmission = nil
             grid.imagePlacements.delete(target)
         case .query(let header):
+            buffer.removeAll(keepingCapacity: true)
             respondToQuery(header)
         }
+    }
+
+    /// `range` is a suffix of `buffer` for a Kitty APC. The payload storage
+    /// is moved; the short control-data prefix is shifted off first.
+    private static func takePayload(_ buffer: inout [UInt8], range: Range<Int>) -> [UInt8] {
+        guard range.upperBound == buffer.endIndex, range.lowerBound >= buffer.startIndex else {
+            let copy = Array(buffer[range])
+            buffer.removeAll(keepingCapacity: true)
+            return copy
+        }
+        let drop = range.lowerBound - buffer.startIndex
+        if drop > 0 { buffer.removeFirst(drop) }
+        let taken = buffer
+        buffer = []
+        return taken
     }
 
     /// `a=q`: from the header alone, nothing decoded or stored.
@@ -74,7 +105,7 @@ extension Performer {
     /// the first chunk's `i=`.
     private mutating func receiveChunk(
         header: KittyGraphics.TransmitHeader, display: KittyGraphics.DisplayHeader?,
-        payloadBase64: ArraySlice<UInt8>, moreChunks: Bool
+        payload: [UInt8], moreChunks: Bool
     ) {
         let continues = state.pendingImageTransmission.map {
             !header.namesImage || $0.header.imageID == header.imageID
@@ -102,7 +133,7 @@ extension Performer {
             KittyGraphics.maximumImageBytes,
             grid.imagePlacements.availableBytes(for: state.pendingImageTransmission!.header.imageID))
         let budget = room / 3 * 4 + 4
-        let held = state.pendingImageTransmission!.base64.count + payloadBase64.count
+        let held = state.pendingImageTransmission!.base64.count + payload.count
         guard held <= budget else {
             // Still acknowledged, with the pending header's `quiet` — a continuation
             // carries no `q=`, and re-parsing it would un-quiet the transmission.
@@ -116,7 +147,16 @@ extension Performer {
                 error: held > anyImage ? "EINVAL:too large" : "ENOSPC:image data too large")
             return
         }
-        state.pendingImageTransmission!.base64.append(contentsOf: payloadBase64)
+        // A reserved buffer is empty but already sized for the whole image.
+        // Replacing it with the chunk drops that capacity and the next chunks
+        // reallocate. Append into it. Move the chunk only when nothing was
+        // reserved and this chunk finishes the transmission.
+        let reserved = state.pendingImageTransmission!.base64.capacity > 0
+        if !reserved, !moreChunks, state.pendingImageTransmission!.base64.isEmpty {
+            state.pendingImageTransmission!.base64 = payload
+        } else {
+            state.pendingImageTransmission!.base64.append(contentsOf: payload)
+        }
         guard !moreChunks else { return }
 
         let pending = state.pendingImageTransmission!

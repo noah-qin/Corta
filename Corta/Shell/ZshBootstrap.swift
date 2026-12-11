@@ -122,11 +122,13 @@ nonisolated enum ZshBootstrap {
             let hook = folder.appendingPathComponent("corta.zsh")
             try PrivateFile.write(Data(ShellIntegrationScript.script(for: .zsh).utf8), to: hook)
             let restore =
-                "if [[ $CORTA_USER_ZDOTDIR_SET == 1 ]]; then ZDOTDIR=$CORTA_USER_ZDOTDIR; else unset ZDOTDIR; fi\n"
-            let capture = "export CORTA_USER_ZDOTDIR=${ZDOTDIR:-$HOME}\nexport CORTA_USER_ZDOTDIR_SET=${+ZDOTDIR}\n"
+                "if [[ $CORTA_USER_ZDOTDIR_SET == 1 ]]; then ZDOTDIR=\"$CORTA_USER_ZDOTDIR\"; else unset ZDOTDIR; fi\n"
+            let capture =
+                "export CORTA_USER_ZDOTDIR=\"${ZDOTDIR:-$HOME}\"\nexport CORTA_USER_ZDOTDIR_SET=\"${+ZDOTDIR}\"\n"
             for file in [".zshenv", ".zprofile"] {
                 let script =
-                    restore + "[[ -r ${ZDOTDIR:-$HOME}/\(file) ]] && source ${ZDOTDIR:-$HOME}/\(file)\n" + capture
+                    restore + "[[ -r \"${ZDOTDIR:-$HOME}/\(file)\" ]] && source \"${ZDOTDIR:-$HOME}/\(file)\"\n"
+                    + capture
                     + "ZDOTDIR=\(quote(folder.path))\n"
                 try PrivateFile.write(Data(script.utf8), to: folder.appendingPathComponent(file))
             }
@@ -136,14 +138,14 @@ nonisolated enum ZshBootstrap {
             // user's directory unless their own files chose another.
             let history =
                 "[[ $HISTFILE == \(quote(folder.appendingPathComponent(".zsh_history").path)) ]]"
-                + " && HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history\n"
+                + " && HISTFILE=\"${ZDOTDIR:-$HOME}/.zsh_history\"\n"
             let secret =
                 "typeset -g __corta_cd_token=\(token) __corta_cd_enabled=\(directoryCompletion ? 1 : 0)"
                 + " __corta_history_enabled=\(historySuggestions ? 1 : 0)\n"
             let zshrcScript =
                 restore + history + secret
                 + "unset CORTA_USER_ZDOTDIR CORTA_USER_ZDOTDIR_SET\n"
-                + "[[ -r ${ZDOTDIR:-$HOME}/.zshrc ]] && source ${ZDOTDIR:-$HOME}/.zshrc\n"
+                + "[[ -r \"${ZDOTDIR:-$HOME}/.zshrc\" ]] && source \"${ZDOTDIR:-$HOME}/.zshrc\"\n"
                 + "source \(quote(hook.path))\n"
             try PrivateFile.write(Data(zshrcScript.utf8), to: folder.appendingPathComponent(".zshrc"))
             return true

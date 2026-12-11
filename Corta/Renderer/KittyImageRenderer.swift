@@ -38,14 +38,17 @@ import simd
 /// **Off the frame path.** `update(table:...)` (from
 /// `TerminalRenderer.updateInstances`) only schedules decodes, which run on
 /// `decodeScheduler` with the texture upload; `draw` and `texture(for:)` are
-/// cache lookups. A placement still decoding draws nothing, and
-/// `onImagesReady` asks for a frame when it lands. Placements provably
-/// offscreen aren't decoded until they scroll in; a bare PNG with no known
-/// cell extent decodes eagerly.
+/// cache lookups. A placement that has never decoded draws nothing, and
+/// `onImagesReady` asks for a frame when one lands. A re-transmission keeps
+/// drawing the texture it already has until the replacement is installed, so
+/// a stream of the same image id does not blank between frames. Placements
+/// provably offscreen aren't decoded until they scroll in; a bare PNG with
+/// no known cell extent decodes eagerly.
 ///
 /// **Caching.** One texture per image id, pruned in `update` once nothing
 /// places it (including the last placement). A re-transmission bumps the
-/// table's per-image store generation, invalidating the cached texture.
+/// table's per-image store generation. The cached texture stays up until
+/// that generation's decode is installed.
 ///
 /// **Budgets.** Per pane (`textureByteBudget`, evicting least-recently
 /// used; an image over the whole budget is never cached) and app-wide
@@ -79,6 +82,10 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     private let globalBudget: GlobalTextureBudget
     private let paneBudget: GlobalTextureBudget
     static let decodeBudget = GlobalTextureBudget(limit: 2)
+    /// One decode this pane may run without a `decodeBudget` slot. A stream
+    /// of replacements would otherwise stall behind other panes' images: the
+    /// app-wide budget is two, and a frame that cannot get one is not drawn.
+    let paneDecodeSlot = GlobalTextureBudget(limit: 1)
     /// Uploads waiting on the GPU without a decode permit. Past it one keeps
     /// its permit, so a GPU that stopped answering costs this many threads and
     /// then slows the decodes behind it, rather than taking a thread per image.
@@ -139,9 +146,15 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     /// Bytes a PNG decoded to, by store generation: its size is unknown until
     /// then, and knowing it lets a blocked PNG wait without decoding again.
     private var knownDecodedBytes: [KittyGraphics.ImageID: (generation: UInt64, bytes: Int)] = [:]
-    /// Running decodes and their store generation; a stale completion
-    /// discards its result.
+    /// Running decodes and the store generation they started with.
     private var inFlight: [KittyGraphics.ImageID: UInt64] = [:]
+    /// The newest bytes that arrived while `inFlight` was set. Installed
+    /// after the running decode, which is shown rather than discarded.
+    private var pendingRetransmit: [KittyGraphics.ImageID: PendingFrame] = [:]
+    private struct PendingFrame {
+        var generation: UInt64
+        var data: KittyGraphics.ImageData
+    }
     private var desiredGenerations: [KittyGraphics.ImageID: UInt64] = [:]
 
     /// The rows a frame shows, and the cell size images are placed in.
@@ -201,8 +214,8 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     }
 
     /// The per-frame entry point (never from `draw`, and never decodes
-    /// inline): prunes unreferenced textures, drops re-transmitted ones, and
-    /// schedules decodes for new or newly visible placements.
+    /// inline): prunes unreferenced textures and schedules decodes for new
+    /// or newly visible placements. A re-transmission keeps its texture.
     func update(table: ImagePlacementTable, viewport: ImageViewport) {
         refreshPlacements(table, viewport: viewport)
         let toSchedule: [DecodeJob] = lock.withLock {
@@ -214,7 +227,8 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
             var orderedIDs: [KittyGraphics.ImageID] = []
             for placement in placementIndex.viewportPlacements where !visible.contains(placement.imageID) {
                 let id = placement.imageID
-                if Self.isPotentiallyVisible(placement, pixelHeight: textures[id]?.height, viewport: viewport) {
+                let height = textureGenerations[id] == desiredGenerations[id] ? textures[id]?.height : nil
+                if Self.isPotentiallyVisible(placement, pixelHeight: height, viewport: viewport) {
                     visible.insert(id)
                     orderedIDs.append(id)
                 }
@@ -226,12 +240,7 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
             return orderedIDs.compactMap { decodeJobLocked(for: $0, table: table, visible: visible) }
         }
 
-        for job in toSchedule {
-            decodeScheduler { [weak self] in
-                defer { job.permit.release() }
-                self?.decodeAndInstall(id: job.id, generation: job.generation, data: job.data, permit: job.permit)
-            }
-        }
+        for job in toSchedule { schedule(job) }
     }
 
     private(set) var placementIndex = PlacementIndex()
@@ -254,6 +263,13 @@ nonisolated extension KittyImageRenderer {
         var permit: DecodePermit
     }
 
+    private func schedule(_ job: DecodeJob) {
+        decodeScheduler { [weak self] in
+            defer { job.permit.release() }
+            self?.decodeAndInstall(id: job.id, generation: job.generation, data: job.data, permit: job.permit)
+        }
+    }
+
     /// A block on the budgets as they stand; caller holds `lock`.
     private func budgetBlockLocked(_ generation: UInt64) -> BudgetBlock {
         BudgetBlock(
@@ -265,9 +281,7 @@ nonisolated extension KittyImageRenderer {
     /// the table no longer holds. The table keeps the bytes, so a later
     /// re-placement re-decodes.
     private func pruneLocked(keeping liveIDs: Set<KittyGraphics.ImageID>, table: ImagePlacementTable) {
-        for id in textures.keys where table.storeGeneration(for: id) != textureGenerations[id]
-            || !liveIDs.contains(id)
-        {
+        for id in textures.keys where !liveIDs.contains(id) {
             releaseTextureLocked(id)
         }
         failedGenerations = failedGenerations.filter { liveIDs.contains($0.key) }
@@ -277,11 +291,14 @@ nonisolated extension KittyImageRenderer {
         desiredGenerations = Dictionary(uniqueKeysWithValues: liveIDs.compactMap { id in
             table.storeGeneration(for: id).map { (id, $0) }
         })
+        pendingRetransmit = pendingRetransmit.filter { desiredGenerations[$0.key] == $0.value.generation }
     }
 
     /// A decode to schedule for `id`, reserved and marked in flight, or
     /// `nil` when its texture is current, it failed, a decode is running, it
-    /// is off screen or it cannot fit the budget.
+    /// is off screen or it cannot fit the budget. A running decode keeps the
+    /// texture it started from; the newest bytes wait in `pendingRetransmit`
+    /// and are decoded when that one finishes.
     private func decodeJobLocked(
         for id: KittyGraphics.ImageID, table: ImagePlacementTable, visible: Set<KittyGraphics.ImageID>
     ) -> DecodeJob? {
@@ -289,14 +306,31 @@ nonisolated extension KittyImageRenderer {
             let generation = table.storeGeneration(for: id)
         else { return nil }
         if textureGenerations[id] == generation, textures[id] != nil { return nil }
-        if textureGenerations[id] != generation, textures[id] != nil {
-            releaseTextureLocked(id)
-        }
         guard failedGenerations[id] != generation else { return nil }
         guard !isWaitingOutTransientFailureLocked(id, generation: generation) else { return nil }
-        // A replacement cannot orphan an actual queued/running job.
-        guard inFlight[id] == nil else { return nil }
-        guard !isBudgetBlockedLocked(id, generation: generation), visible.contains(id) else { return nil }
+        if inFlight[id] != nil {
+            if inFlight[id] != generation {
+                pendingRetransmit[id] = PendingFrame(generation: generation, data: data)
+            }
+            return nil
+        }
+        pendingRetransmit[id] = nil
+        return admitLocked(id: id, generation: generation, data: data, visible: visible, streaming: textures[id] != nil)
+    }
+
+    /// Reserves a decode permit and marks `id` in flight. `streaming` uses
+    /// this pane's own slot so a replacement does not wait on `decodeBudget`.
+    /// Caller holds `lock`.
+    private func admitLocked(
+        id: KittyGraphics.ImageID, generation: UInt64, data: KittyGraphics.ImageData,
+        visible: Set<KittyGraphics.ImageID>?, streaming: Bool
+    ) -> DecodeJob? {
+        guard !isBudgetBlockedLocked(id, generation: generation) else { return nil }
+        if let visible {
+            guard visible.contains(id) else { return nil }
+        } else if !visibleIDs.contains(id) {
+            return nil
+        }
         guard data.bytes.count <= 64 * 1024 * 1024 else {
             failedGenerations[id] = generation
             return nil
@@ -310,9 +344,28 @@ nonisolated extension KittyImageRenderer {
             budgetBlocked[id] = budgetBlockLocked(generation)
             return nil
         }
-        guard Self.decodeBudget.tryReserve(1) else { return nil }
+        guard let permit = makeDecodePermitLocked(streaming: streaming) else { return nil }
         inFlight[id] = generation
-        return DecodeJob(id: id, generation: generation, data: data, permit: DecodePermit())
+        return DecodeJob(id: id, generation: generation, data: data, permit: permit)
+    }
+
+    /// The newest frame recorded while a decode was running, if it is still
+    /// the one the table wants. Caller holds `lock`.
+    private func takeFollowUpLocked(_ id: KittyGraphics.ImageID) -> DecodeJob? {
+        guard inFlight[id] == nil, let pending = pendingRetransmit[id],
+            desiredGenerations[id] == pending.generation
+        else { return nil }
+        pendingRetransmit[id] = nil
+        return admitLocked(
+            id: id, generation: pending.generation, data: pending.data, visible: nil, streaming: true)
+    }
+
+    private func makeDecodePermitLocked(streaming: Bool) -> DecodePermit? {
+        if streaming, paneDecodeSlot.tryReserve(1) {
+            return DecodePermit(budget: paneDecodeSlot)
+        }
+        guard Self.decodeBudget.tryReserve(1) else { return nil }
+        return DecodePermit(budget: Self.decodeBudget)
     }
 
     /// Whether `id` still waits on a budget block for `generation`. A block
@@ -377,12 +430,17 @@ nonisolated extension KittyImageRenderer {
         permit: DecodePermit? = nil
     ) {
         if generation != 0 {
-            let relevant = lock.withLock {
-                let relevant = desiredGenerations[id] == generation
-                if !relevant { inFlight[id] = nil }
-                return relevant
+            switch lock.withLock({ beginDecodeLocked(id: id, generation: generation) }) {
+            case .drop:
+                return
+            case .superseded:
+                // These bytes were replaced before the decode started. The
+                // newest frame is already recorded; decode that, not this.
+                chainFollowUp(permit, id: id, installed: false)
+                return
+            case .proceed:
+                break
             }
-            guard relevant else { return }
         }
         let outcome = decodeImageImpl(data)
         var decoded: DecodedImage?
@@ -397,7 +455,13 @@ nonisolated extension KittyImageRenderer {
             if lease == nil, inFlight[id] == generation { inFlight[id] = nil }
             return lease
         }
-        guard let decoded, let lease else { return }
+        guard let decoded, let lease else {
+            // A newer frame may have arrived while this one failed or was
+            // refused. It was recorded; decode it now rather than waiting
+            // for the next `update`.
+            chainFollowUp(permit, id: id, installed: false)
+            return
+        }
         // Allocation and GPU completion must never hold the cache lock: a
         // hung upload cannot stall the main thread or bounded teardown.
         let made = makeTexture(from: decoded, lease: lease, permit: permit)
@@ -406,7 +470,37 @@ nonisolated extension KittyImageRenderer {
         }
         // Its permit may have gone before the upload's wait (`uploadWaitBudget`),
         // so that release's wake came too early to draw this.
-        if installed { onImagesReady?() }
+        chainFollowUp(permit, id: id, installed: installed)
+    }
+
+    /// Releases this decode's slot, then decodes the newest frame recorded
+    /// while it ran. The slot has to be free first: the follow-up asks for
+    /// the pane's own. Releasing with `whileWorking` does not wake this
+    /// pane, so a decode that neither installs nor chains still asks for a
+    /// frame — otherwise other images waiting on a permit stay queued.
+    private func chainFollowUp(_ permit: DecodePermit?, id: KittyGraphics.ImageID, installed: Bool) {
+        permit?.release(whileWorking: self)
+        let follow = lock.withLock { takeFollowUpLocked(id) }
+        if let follow { schedule(follow) }
+        if installed || follow == nil { onImagesReady?() }
+    }
+
+    /// Whether the decode that is about to run should still run. A generation
+    /// the table has already replaced is not decoded; the newest frame is
+    /// queued instead. Caller holds `lock`.
+    private enum DecodeStart { case proceed, drop, superseded }
+    private func beginDecodeLocked(id: KittyGraphics.ImageID, generation: UInt64) -> DecodeStart {
+        guard inFlight[id] == generation else { return .drop }
+        guard desiredGenerations[id] != nil else {
+            inFlight[id] = nil
+            pendingRetransmit[id] = nil
+            return .drop
+        }
+        guard desiredGenerations[id] == generation else {
+            inFlight[id] = nil
+            return .superseded
+        }
+        return .proceed
     }
 
     /// Caller holds `lock`.
@@ -416,13 +510,16 @@ nonisolated extension KittyImageRenderer {
         let stillRelevant = isRelevantLocked(id: id, generation: generation)
         if inFlight[id] == generation { inFlight[id] = nil }
         if stillRelevant, case .made(let texture) = made {
-            releaseTextureLocked(id)
-            textures[id] = texture
-            textureBytes[id] = lease.bytes
-            textureGenerations[id] = generation
-            textureBytesCached += lease.bytes
-            noteTextureAccessLocked(id)
-            return true
+            let ready = lease.hasReservation || adoptReplacementLocked(lease, id: id, generation: generation)
+            if lease.hasReservation { releaseTextureLocked(id) }
+            if ready {
+                textures[id] = texture
+                textureBytes[id] = lease.bytes
+                textureGenerations[id] = generation
+                textureBytesCached += lease.bytes
+                noteTextureAccessLocked(id)
+                return true
+            }
         }
         lease.retire()
         switch made {
@@ -443,7 +540,12 @@ nonisolated extension KittyImageRenderer {
         _ outcome: DecodeOutcome, id: KittyGraphics.ImageID, generation: UInt64
     ) {
         let retryDelay: TimeInterval? = lock.withLock {
-            guard case .unavailable = outcome, isRelevantLocked(id: id, generation: generation) else { return nil }
+            // Only the generation the table still wants. A newer frame is
+            // decoded by the follow-up, not retried from these bytes.
+            guard case .unavailable = outcome else { return nil }
+            if generation != 0 {
+                guard inFlight[id] == generation, desiredGenerations[id] == generation else { return nil }
+            }
             return noteTransientFailureLocked(id: id, generation: generation)
         }
         guard let retryDelay else { return }
@@ -454,9 +556,39 @@ nonisolated extension KittyImageRenderer {
     }
 
     /// Still wanted: a synchronous request (generation 0), or the running
-    /// decode of the generation the table now holds. Caller holds `lock`.
+    /// decode of an image the table still holds. A newer generation does not
+    /// discard this one — it is shown, then the newest is decoded. Caller
+    /// holds `lock`.
     private func isRelevantLocked(id: KittyGraphics.ImageID, generation: UInt64) -> Bool {
-        generation == 0 || (inFlight[id] == generation && desiredGenerations[id] == generation)
+        generation == 0 || (inFlight[id] == generation && desiredGenerations[id] != nil)
+    }
+
+    /// Whether this pane can hold `bytes` once `pendingRelease` returns.
+    /// The shared budget is not a reason to drop this pane's own textures:
+    /// that room comes back when another pane releases, and the block retries.
+    /// Caller holds `lock`.
+    private func paneReplacementFitsLocked(
+        id: KittyGraphics.ImageID, bytes: Int, pendingRelease: Int, keepsCurrent: Bool
+    ) -> Bool {
+        let pane = paneBudget.reservedBytes - pendingRelease
+        if pane + bytes <= textureByteBudget { return true }
+        guard keepsCurrent else { return false }
+        let oldBytes = textureBytes[id] ?? 0
+        return pane - oldBytes + bytes <= textureByteBudget
+    }
+
+    /// Whether `bytes` fit once `pendingRelease` of retired reservations return.
+    /// The frame on screen can also give up its own reservation. Caller holds `lock`.
+    private func replacementFitsLocked(
+        id: KittyGraphics.ImageID, bytes: Int, pendingRelease: Int, keepsCurrent: Bool
+    ) -> Bool {
+        let pane = paneBudget.reservedBytes - pendingRelease
+        let global = globalBudget.reservedBytes - pendingRelease
+        if pane + bytes <= textureByteBudget, global + bytes <= globalBudget.limit { return true }
+        guard keepsCurrent else { return false }
+        let oldBytes = textureBytes[id] ?? 0
+        return pane - oldBytes + bytes <= textureByteBudget
+            && global - oldBytes + bytes <= globalBudget.limit
     }
 
     /// Reserves admission; caller holds `lock`. GPU work happens after unlocking.
@@ -475,12 +607,69 @@ nonisolated extension KittyImageRenderer {
             failedGenerations[id] = generation
             return nil
         }
-        releaseTextureLocked(id)
-        while paneBudget.reservedBytes + bytes > textureByteBudget,
-            let oldest = textureLastAccess.lazy.filter({ !self.visibleIDs.contains($0.key) })
-                .min(by: { $0.value < $1.value })?.key
+        let keepsCurrent = textures[id] != nil
+        let fitsBesideNow = paneBudget.reservedBytes + bytes <= textureByteBudget
+            && globalBudget.reservedBytes + bytes <= globalBudget.limit
+        // Both fit: reserve the new bytes below, so the room cannot be taken
+        // during the upload. They don't, but swapping this frame's own
+        // reservation does: keep every other texture and move the budget at
+        // install. Evicting here cannot help that swap, and a texture the GPU
+        // still holds would not return its bytes anyway.
+        if keepsCurrent, !fitsBesideNow {
+            let oldBytes = textureBytes[id] ?? 0
+            let paneAfterSwap = paneBudget.reservedBytes - oldBytes + bytes
+            let globalAfterSwap = globalBudget.reservedBytes - oldBytes + bytes
+            if paneAfterSwap <= textureByteBudget, globalAfterSwap <= globalBudget.limit {
+                return TextureLease(
+                    bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
+            }
+        }
+        // Hidden textures, oldest first. One this cache owns alone frees its
+        // reservation now. One the GPU still holds is left in place so a later
+        // freeable texture is still reached.
+        var stillHeld: [KittyGraphics.ImageID] = []
+        while !paneReplacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent),
+            let oldest = textureLastAccess.lazy.filter({
+                $0.key != id && !self.visibleIDs.contains($0.key) && !stillHeld.contains($0.key)
+            }).min(by: { $0.value < $1.value })?.key
         {
-            releaseTextureLocked(oldest)
+            if !releaseUnreferencedTextureLocked(oldest) { stillHeld.append(oldest) }
+        }
+        // The GPU-held ones are the only room left in this pane. Retire just
+        // enough that their deinit, which bumps the budget generation, lifts
+        // the block below. A release that already returned its bytes is not
+        // counted again: that double count stopped the scan early and recorded
+        // the block on the generation the release had just moved.
+        if !paneReplacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent) {
+            var pending = 0
+            for held in stillHeld {
+                let heldBytes = textureBytes[held] ?? 0
+                let reservedBefore = paneBudget.reservedBytes
+                releaseTextureLocked(held)
+                let freedNow = max(0, reservedBefore - paneBudget.reservedBytes)
+                if freedNow < heldBytes { pending += heldBytes - freedNow }
+                if paneReplacementFitsLocked(
+                    id: id, bytes: bytes, pendingRelease: pending, keepsCurrent: keepsCurrent)
+                {
+                    break
+                }
+            }
+        }
+        let fitsBeside = !keepsCurrent
+            || (paneBudget.reservedBytes + bytes <= textureByteBudget
+                && globalBudget.reservedBytes + bytes <= globalBudget.limit)
+        // Both fit on the bytes reserved now: charge the new texture and leave
+        // the old one up until install. A swap of this frame fits the same way
+        // and moves its budget at install. Room that only appears once a
+        // retired texture deinits waits; uploading now would fail the swap.
+        if keepsCurrent, !fitsBeside,
+            replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: true)
+        {
+            return TextureLease(bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
+        }
+        guard replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: false) else {
+            budgetBlocked[id] = budgetBlockLocked(generation)
+            return nil
         }
         guard paneBudget.tryReserve(bytes) else {
             budgetBlocked[id] = budgetBlockLocked(generation)
@@ -497,12 +686,58 @@ nonisolated extension KittyImageRenderer {
         return TextureLease(bytes: bytes, pane: paneBudget, global: globalBudget)
     }
 
+    /// Move `id`'s budget onto `lease` and drop the cached texture, in one
+    /// critical section. The old pixels stay until this returns true and the
+    /// caller stores the new texture.
+    private func adoptReplacementLocked(
+        _ lease: TextureLease, id: KittyGraphics.ImageID, generation: UInt64
+    ) -> Bool {
+        guard textures[id] != nil else { return false }
+        let oldBytes = textureBytes[id] ?? 0
+        guard paneBudget.tryReplace(releasing: oldBytes, reserving: lease.bytes) else {
+            budgetBlocked[id] = budgetBlockLocked(generation)
+            return false
+        }
+        guard globalBudget.tryReplace(releasing: oldBytes, reserving: lease.bytes) else {
+            paneBudget.undoReplace(releasing: oldBytes, reserving: lease.bytes)
+            budgetBlocked[id] = budgetBlockLocked(generation)
+            return false
+        }
+        if let current = textures[id] { Self.lease(of: current)?.surrenderReservation() }
+        detachCachedTextureLocked(id)
+        lease.takeReservation()
+        return true
+    }
+
+    /// Drops `id` when this cache is its last owner, so the lease returns its
+    /// bytes before the call returns. A texture something else still holds is
+    /// put back and stays charged. Caller holds `lock`.
+    private func releaseUnreferencedTextureLocked(_ id: KittyGraphics.ImageID) -> Bool {
+        guard var texture = textures[id] else { return false }
+        let bytes = textureBytes[id] ?? 0
+        textures[id] = nil
+        if isKnownUniquelyReferenced(&texture) {
+            textureBytes[id] = nil
+            textureGenerations[id] = nil
+            textureLastAccess[id] = nil
+            textureBytesCached -= bytes
+            return true
+        }
+        textures[id] = texture
+        return false
+    }
+
     /// Drops cache ownership; the texture's final owner returns quota.
     /// Caller holds `lock`.
     private func releaseTextureLocked(_ id: KittyGraphics.ImageID) {
-        guard let texture = textures.removeValue(forKey: id), let bytes = textureBytes.removeValue(forKey: id)
-        else { return }
+        guard let texture = textures[id] else { return }
         Self.lease(of: texture)?.retire()
+        detachCachedTextureLocked(id)
+    }
+
+    private func detachCachedTextureLocked(_ id: KittyGraphics.ImageID) {
+        guard let bytes = textureBytes.removeValue(forKey: id) else { return }
+        textures.removeValue(forKey: id)
         textureGenerations[id] = nil
         textureLastAccess[id] = nil
         textureBytesCached -= bytes

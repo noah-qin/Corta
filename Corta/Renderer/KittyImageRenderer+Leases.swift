@@ -29,18 +29,32 @@ nonisolated extension KittyImageRenderer {
         let pane: GlobalTextureBudget
         let global: GlobalTextureBudget
         private var retired = false
-        init(bytes: Int, pane: GlobalTextureBudget, global: GlobalTextureBudget) {
+        /// False when the budget is taken from the texture this one replaces,
+        /// at the moment of install, instead of up front.
+        private var holdsReservation: Bool
+        init(bytes: Int, pane: GlobalTextureBudget, global: GlobalTextureBudget, holdsReservation: Bool = true) {
             self.bytes = bytes
             self.pane = pane
             self.global = global
+            self.holdsReservation = holdsReservation
+        }
+        var hasReservation: Bool { holdsReservation }
+        func takeReservation() { holdsReservation = true }
+        /// The budget was moved to the replacement. Deinit must not release it
+        /// again. The notification is what a retiring lease used to post, so
+        /// other panes still notice the budget moved.
+        func surrenderReservation() {
+            holdsReservation = false
+            NotificationCenter.default.post(name: KittyImageRenderer.decodeFinished, object: nil)
         }
         func retire() {
-            guard !retired else { return }
+            guard holdsReservation, !retired else { return }
             retired = true
             pane.markRetired(bytes)
             global.markRetired(bytes)
         }
         deinit {
+            guard holdsReservation else { return }
             pane.release(bytes, retired: retired)
             global.release(bytes, retired: retired)
             NotificationCenter.default.post(name: KittyImageRenderer.decodeFinished, object: nil)
@@ -55,13 +69,17 @@ nonisolated extension KittyImageRenderer {
     }
 
     /// Scheduler abandonment and renderer teardown return admission too.
+    /// The permit releases whichever budget admitted it: the app-wide
+    /// `decodeBudget`, or the pane's own streaming slot.
     final class DecodePermit: Sendable {
         private let released = Atomic<Bool>(false)
+        private let budget: GlobalTextureBudget
+        init(budget: GlobalTextureBudget) { self.budget = budget }
         /// `holder` still has work to finish, so the wake is for everyone else:
         /// those waiting on this permit. It wakes itself when it has installed.
         func release(whileWorking holder: KittyImageRenderer? = nil) {
             guard !released.exchange(true, ordering: .acquiringAndReleasing) else { return }
-            KittyImageRenderer.decodeBudget.release(1)
+            budget.release(1)
             NotificationCenter.default.post(name: KittyImageRenderer.decodeFinished, object: holder)
         }
         deinit { release() }

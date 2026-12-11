@@ -27,11 +27,11 @@ enum KittyGraphicsParser {
         let bytes = apcBytes[apcBytes.index(after: apcBytes.startIndex)...]
         guard let semicolon = bytes.firstIndex(of: UInt8(ascii: ";")) else {
             // No payload: still a valid delete or display.
-            return command(from: parseKeyValues(bytes), payload: bytes[bytes.endIndex..<bytes.endIndex])
+            return command(from: parseKeyValues(bytes), payload: bytes.endIndex..<bytes.endIndex)
         }
         let controlData = bytes[bytes.startIndex..<semicolon]
-        let payload = bytes[bytes.index(after: semicolon)...]
-        return command(from: parseKeyValues(controlData), payload: payload)
+        let payloadStart = bytes.index(after: semicolon)
+        return command(from: parseKeyValues(controlData), payload: payloadStart..<bytes.endIndex)
     }
 
     private static func parseKeyValues(_ bytes: ArraySlice<UInt8>) -> [UInt8: ArraySlice<UInt8>] {
@@ -61,7 +61,7 @@ enum KittyGraphicsParser {
     }
 
     private static func command(
-        from fields: [UInt8: ArraySlice<UInt8>], payload: ArraySlice<UInt8>
+        from fields: [UInt8: ArraySlice<UInt8>], payload: Range<Int>
     ) -> KittyGraphics.Command? {
         let action = fields[UInt8(ascii: "a")].map { String(decoding: $0, as: UTF8.self) } ?? "t"
         switch action {
@@ -72,9 +72,9 @@ enum KittyGraphicsParser {
             // the client cannot reference as it asked.
             if action == "T" {
                 guard let display = displayHeader(fields, imageID: header.imageID) else { return nil }
-                return .transmit(header, payloadBase64: payload, moreChunks: moreChunks, display: display)
+                return .transmit(header, payload: payload, moreChunks: moreChunks, display: display)
             }
-            return .transmit(header, payloadBase64: payload, moreChunks: moreChunks, display: nil)
+            return .transmit(header, payload: payload, moreChunks: moreChunks, display: nil)
         case "p":
             guard let rawImageID = uint32ID(intValue(fields, "i")) else { return nil }
             let imageID = KittyGraphics.ImageID(rawValue: rawImageID)

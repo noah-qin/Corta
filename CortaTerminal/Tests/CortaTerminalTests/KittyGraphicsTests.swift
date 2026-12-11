@@ -544,4 +544,21 @@ extension KittyGraphicsTests {
         #expect(terminal.grid.imagePlacements.imageCount == 1)
         #expect(terminal.grid.imagePlacements.orderedPlacements().count == 2)
     }
+
+    /// The first chunk of a sized image must append into the buffer reserved
+    /// for the whole frame. Replacing that buffer with the chunk drops the
+    /// capacity and later chunks reallocate.
+    @Test func firstChunkKeepsTheReservedBase64Capacity() throws {
+        var performer = Performer(grid: Grid(rows: 2, columns: 2))
+        var parser = Parser()
+        let width = 1920
+        let height = 1080
+        let reserved = width * height * 4 / 3 * 4 + 4
+        let chunk = "AAAA"
+        let bytes = Array("\u{1b}_Ga=t,f=32,s=\(width),v=\(height),m=1;\(chunk)\u{1b}\\".utf8)
+        parser.parse(bytes, performer: &performer)
+        let pending = try #require(performer.state.pendingImageTransmission)
+        #expect(pending.base64 == Array(chunk.utf8))
+        #expect(pending.base64.capacity >= reserved)
+    }
 }

@@ -34,6 +34,33 @@ struct LinkDetectionTests {
         #expect(complete.rows == 0...2)
     }
 
+    @Test("unrelated output does not change the hovered line's content key")
+    func contentKeyIgnoresUnrelatedOutput() {
+        var terminal = Terminal(rows: 8, columns: 40, scrollbackLimit: 100)
+        terminal.feed(Array("https://example.com/a\r\nsecond\r\n".utf8))
+        let key = LinkDetection.LineContentKey.containing(0, in: terminal.grid)
+        #expect(key.covers(0, in: terminal.grid))
+        terminal.feed(Array("more output on a later row\r\n".utf8))
+        #expect(key.covers(0, in: terminal.grid))
+        #expect(LinkDetection.LineContentKey.containing(0, in: terminal.grid) == key)
+        terminal.feed(Array("\u{1B}[1;1Hchanged.example".utf8))
+        #expect(!key.covers(0, in: terminal.grid))
+    }
+
+    @Test("a scrollback line's key follows that line, not the document index")
+    func contentKeyTracksHistoryByAbsoluteRow() {
+        var terminal = Terminal(rows: 4, columns: 20, scrollbackLimit: 50)
+        terminal.feed(Array(String(repeating: "old\r\n", count: 8).utf8))
+        let grid = terminal.grid
+        let historyRow = -2
+        let key = LinkDetection.LineContentKey.containing(historyRow, in: grid)
+        #expect(key.rows == historyRow...historyRow)
+        #expect(key.covers(historyRow, in: grid))
+        // The same document index after another push is a different line.
+        terminal.feed(Array("new line arrives\r\n".utf8))
+        #expect(!key.covers(historyRow, in: terminal.grid))
+    }
+
     @Test("large unmatched bracket suffix is trimmed in one pass")
     func hostileBracketSuffix() {
         var terminal = Terminal(rows: 900, columns: 120)

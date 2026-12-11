@@ -160,22 +160,81 @@ public struct Parser: Sendable {
             {
                 // Never an APC dispatch to stop after: these only print.
                 offset = end
+            } else if case .apcString = state {
+                offset = consumeAPC(bytes, from: offset, performer: &performer)
+                if stopAfterDispatch(&offset, in: bytes, performer: &performer, stopping: stoppingAfterAPC) {
+                    return offset
+                }
+            } else if case .apcIgnore = state {
+                offset = consumeAPC(bytes, from: offset, performer: &performer)
+                if stopAfterDispatch(&offset, in: bytes, performer: &performer, stopping: stoppingAfterAPC) {
+                    return offset
+                }
             } else {
                 advance(span[offset], performer: &performer)
                 offset += 1
-                if stoppingAfterAPC, dispatchedAPC {
-                    dispatchedAPC = false
-                    if performer.requestsStopAfterAPC {
-                        // The ST's `\` too, when it is here: stopped in ground,
-                        // a RIS fed in the pause cannot strand it as text.
-                        if offset < span.count, span[offset] == 0x5C, case .escape = state {
-                            advance(span[offset], performer: &performer)
-                            offset += 1
-                        }
-                        return offset
-                    }
+                if stopAfterDispatch(&offset, in: bytes, performer: &performer, stopping: stoppingAfterAPC) {
+                    return offset
                 }
             }
+        }
+        return offset
+    }
+
+    /// After a byte that may have dispatched: stop once the performer asks,
+    /// consuming the ST's `\` when it is the next byte. Returns whether the
+    /// parse should return `offset`.
+    private mutating func stopAfterDispatch<P: ParserPerformer>(
+        _ offset: inout Int, in bytes: ArraySlice<UInt8>, performer: inout P, stopping: Bool
+    ) -> Bool {
+        guard stopping, dispatchedAPC else { return false }
+        dispatchedAPC = false
+        guard performer.requestsStopAfterAPC else { return false }
+        // The ST's `\` too, when it is here: stopped in ground, a RIS fed in
+        // the pause cannot strand it as text.
+        if offset < bytes.count, bytes[bytes.startIndex + offset] == 0x5C, case .escape = state {
+            advance(bytes[bytes.startIndex + offset], performer: &performer)
+            offset += 1
+        }
+        return true
+    }
+
+    /// One run of an APC payload. Bytes at or above 0x20 are payload; CAN and
+    /// SUB abort; ESC ends the string; any other C0 is dropped. Past
+    /// `maxAPCStringLength` the whole string is discarded, same as appending
+    /// up to the cap and then seeing one more payload byte.
+    private mutating func consumeAPC<P: ParserPerformer>(
+        _ bytes: ArraySlice<UInt8>, from start: Int, performer: inout P
+    ) -> Int {
+        var offset = start
+        let count = bytes.count
+        while offset < count {
+            let index = bytes.startIndex + offset
+            let byte = bytes[index]
+            if byte == 0x18 || byte == 0x1A || byte == 0x1B {
+                advance(byte, performer: &performer)
+                return offset + 1
+            }
+            if byte < 0x20 {
+                offset += 1
+                continue
+            }
+            let end = bytes.withUnsafeBytes { raw -> Int in
+                var end = offset + 1
+                while end < raw.count, raw[end] >= 0x20 { end += 1 }
+                return end
+            }
+            if case .apcString = state {
+                let room = Self.maxAPCStringLength - stringBuffer.count
+                if end - offset > room {
+                    stringBuffer.removeAll(keepingCapacity: true)
+                    state = .apcIgnore
+                    offset = end
+                    continue
+                }
+                stringBuffer.append(contentsOf: bytes[index..<(bytes.startIndex + end)])
+            }
+            offset = end
         }
         return offset
     }
@@ -548,8 +607,7 @@ extension Parser {
     }
 
     private mutating func dispatchAPCString<P: ParserPerformer>(performer: inout P) {
-        performer.apcDispatch(stringBuffer[...])
-        stringBuffer.removeAll(keepingCapacity: true)
+        performer.apcDispatch(consuming: &stringBuffer)
         dispatchedAPC = true
     }
 
