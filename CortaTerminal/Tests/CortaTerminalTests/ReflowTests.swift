@@ -217,6 +217,18 @@ struct ReflowTests {
 
     // MARK: - Row shrink
 
+    @Test("shrinking with blank rows below a prompt keeps input on the same line", arguments: [80, 72])
+    func rowShrinkKeepsPromptVisible(columns: Int) {
+        var grid = Grid(rows: 20, columns: 80)
+        write("prompt> ", to: &grid)
+
+        grid.resize(rows: 10, columns: columns)
+        write("x", to: &grid)
+
+        #expect(grid.scrollback.count == 0)
+        #expect(grid.logicalLine(containing: 0).text == "prompt> x")
+    }
+
     /// Fills 20 rows with markers, writes a footer over rows 15–17, and
     /// leaves the cursor on row 8 — everything below the cursor must survive.
     private func gridWithFooterBelowCursor() -> Grid {

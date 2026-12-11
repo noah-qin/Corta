@@ -198,9 +198,41 @@ struct AlternateScreenTests {
 
         #expect(grid.rows == 2)
         #expect(grid.columns == 4)
-        // The main screen shrank too, so its top row moved into scrollback.
-        #expect(grid.logicalLines().map(\.text).contains("main"))
+        #expect(grid[0, 0].scalar == 0x6D)
+        #expect(grid.scrollback.count == 0)
     }
+
+    @Test("shrinking the alternate screen keeps its top rows when the cursor fits", arguments: [80, 72])
+    func shrinkingAlternateScreenKeepsTopRows(columns: Int) {
+        var grid = Grid(rows: 20, columns: 80)
+        grid.enterAlternateScreen()
+        write("HEADER", to: &grid)
+
+        grid.resize(rows: 10, columns: columns)
+
+        #expect(grid.rowText(0) == "HEADER")
+        #expect(grid.cursor == Cursor(row: 0, column: 6))
+        #expect(grid.scrollback.count == 0)
+    }
+
+    @Test("restoring the main screen follows its cursor through a shrink")
+    func shrinkingParkedMainScreenKeepsPromptCursorAligned() {
+        var grid = Grid(rows: 5, columns: 20)
+        grid.moveCursor(row: 4, column: 0)
+        write("footer", to: &grid)
+        grid.moveCursor(row: 3, column: 0)
+        write("prompt> ", to: &grid)
+        grid.enterAlternateScreen()
+
+        grid.resize(rows: 3, columns: 20)
+        grid.exitAlternateScreen()
+        write("x", to: &grid)
+
+        #expect(grid.rowText(1) == "prompt> x")
+        #expect(grid.rowText(2) == "footer")
+        #expect(grid.cursor == Cursor(row: 1, column: 9))
+    }
+
     /// The alternate screen does not reflow, and a narrower one kept every
     /// cell past the new margin: invisible, yet copied and searched.
     @Test("narrowing the alternate screen cuts rows to the new width")

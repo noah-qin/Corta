@@ -39,17 +39,7 @@ extension Grid {
         }
 
         if newRows < rows {
-            // Off the top, into scrollback: every row that no longer fits, in
-            // order, so content below the cursor survives instead of being
-            // discarded from the bottom. The cursor moves up and may leave
-            // the screen.
-            let fromTop = rows - newRows
-            // Counted even with no history (`Scrollback.push`), so images and
-            // marks anchored below keep their rows.
-            for row in 0..<fromTop { scrollback.push(lines[row]) }
-            dropImagesLeftWithoutHistory()
-            lines.removeFirst(fromTop)
-            cursor.row = max(0, cursor.row - fromTop)
+            shrinkRows(to: newRows)
         } else if newRows > rows {
             lines.append(contentsOf: repeatElement(Line(), count: newRows - rows))
         }
@@ -65,6 +55,49 @@ extension Grid {
         cursor.column = min(cursor.column, columns - 1)
         pendingWrap = false
         resetScrollRegionAfterResize()
+    }
+
+    private mutating func shrinkRows(to newRows: Int) {
+        let excess = rows - newRows
+        let fromTop: Int
+        if isAlternateScreenActive || scrollback.limit == 0 {
+            // Without history, keep the cursor on screen and clip the bottom.
+            fromTop = min(excess, max(0, cursor.row - (newRows - 1)))
+        } else {
+            let imageEnd = imagePlacements.lastOccupiedRowEnd(
+                screenRows: rows, scrollbackTotal: scrollback.totalPushed,
+                cellPixelHeight: cellPixelHeight)
+            fromTop = Self.historyCountForShrink(
+                totalRows: rows, cursorRow: cursor.row, newRows: newRows,
+                imageEnd: imageEnd, lineAt: { lines[$0] })
+        }
+        // Counted even with no history (`Scrollback.push`), so images and
+        // marks anchored below keep their rows.
+        if fromTop > 0 {
+            for row in 0..<fromTop { scrollback.push(lines[row]) }
+            dropImagesLeftWithoutHistory()
+            lines.removeFirst(fromTop)
+            cursor.row = max(0, cursor.row - fromTop)
+        }
+        let fromBottom = excess - fromTop
+        if fromBottom > 0 { lines.removeLast(fromBottom) }
+    }
+
+    /// Trim trailing blank rows only as needed to keep the cursor visible.
+    /// Any remaining overflow goes into history, preserving the document order.
+    static func historyCountForShrink(
+        totalRows: Int, cursorRow: Int, newRows: Int, imageEnd: Int = 0, lineAt: (Int) -> Line
+    ) -> Int {
+        let minimumEnd = max(newRows, cursorRow + 1, imageEnd)
+        var end = totalRows
+        while end > minimumEnd {
+            let line = lineAt(end - 1)
+            guard line.mark == .none, !line.wrapped, !lineAt(end - 2).wrapped,
+                line.cells.allSatisfy(\.isBlank)
+            else { break }
+            end -= 1
+        }
+        return max(0, end - newRows)
     }
 
     /// The whole new screen, as xterm does: a region set at the old size
@@ -148,10 +181,10 @@ extension Grid {
         main.reverseWraparoundEnabled = reverseWraparoundEnabled
         main.isCursorVisible = isCursorVisible
         main.autowrapEnabled = autowrapEnabled
+        main.restoreCursor()
         if main.rows != rows || main.columns != columns {
             main.resize(rows: rows, columns: columns)
         }
         self = main
-        restoreCursor()
     }
 }

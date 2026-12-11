@@ -110,14 +110,11 @@ extension Grid {
         let oldBase = scrollback.totalPushed - oldScrollbackCount
 
         let totalRows = rewrapped.rows.count
-        // A row shrink pushes every row that no longer fits off the top, in
-        // order, so content below the cursor survives and the cursor moves up
-        // (it may leave the screen). A column change at the same row count, or
-        // a row growth, pushes only enough to keep the cursor on screen and
-        // drops the rest from the bottom.
         let historyCount =
-            newRows < rows
-            ? max(0, totalRows - newRows)
+            newRows < rows && scrollback.limit > 0
+            ? Self.historyCountForShrink(
+                totalRows: totalRows, cursorRow: rewrapped.cursorRow, newRows: newRows,
+                lineAt: { rewrapped.rows[$0] })
             : Self.rowsToHistory(of: totalRows, keepingOnScreen: rewrapped.cursorRow, rows: newRows)
         // Counting on, never back: anchors (a scroll position, a search
         // match, a selection) re-anchor by how far `totalPushed` grew. A
@@ -147,15 +144,11 @@ extension Grid {
         let cursorScreenRow = rewrapped.cursorRow - historyCount
         cursor.row = min(max(0, cursorScreenRow), newRows - 1)
         cursor.column = min(max(0, rewrapped.cursorColumn), newColumns - 1)
-        pendingWrap = rewrapped.cursorPendingWrap && autowrapEnabled
+        pendingWrap = cursorScreenRow >= 0 && rewrapped.cursorPendingWrap && autowrapEnabled
     }
 
-    /// A column change at the same row count, or a row growth: push only as
-    /// many rows to scrollback as it takes to keep the cursor's row on
-    /// screen, and drop any further surplus (blank rows below it, kept
-    /// around only because the old row count was taller) from the bottom
-    /// rather than archiving it. A row shrink does not use this — see
-    /// `historyCount` in `reflow`.
+    /// A width change without a height shrink, or a grid without history:
+    /// keep the cursor on screen and discard the surplus at the bottom.
     private static func rowsToHistory(of totalRows: Int, keepingOnScreen cursorRow: Int, rows: Int) -> Int {
         guard totalRows > rows else { return 0 }
         return min(totalRows - rows, max(0, cursorRow - (rows - 1)))
