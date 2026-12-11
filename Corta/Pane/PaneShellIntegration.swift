@@ -241,12 +241,16 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
         guard let end = record.outputStartRow ?? record.endRow, end > record.promptRow
         else { return nil }
         let base = grid.scrollback.totalPushed
+        guard end - base > grid.documentRowRange.lowerBound,
+            let first = grid.documentRowRange.first, record.promptRow - base < grid.rows
+        else { return nil }
+        let promptRow = record.promptRow - base
         let range = SelectionRange(
             anchor: SelectionPoint(
-                row: ScrollbackCoordinates.relativeRow(record.promptRow, totalPushed: base),
-                column: column),
+                row: max(first, promptRow),
+                column: promptRow < first ? 0 : column),
             head: SelectionPoint(
-                row: ScrollbackCoordinates.relativeRow(end - 1, totalPushed: base),
+                row: min(grid.rows - 1, end - 1 - base),
                 column: grid.columns - 1))
         let text = Selection.text(of: range, in: grid).trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text

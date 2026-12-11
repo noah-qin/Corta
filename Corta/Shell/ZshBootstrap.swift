@@ -15,22 +15,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import Synchronization
 
 /// Per-session startup wrappers source the user's files, then the bundled hooks.
 /// No edits to ~/.zshrc. ZDOTDIR is restored before the user's .zshrc runs.
-enum ZshBootstrap {
-    private static var folders: [URL] = []
+nonisolated enum ZshBootstrap {
+    private static let folders = Mutex<Set<URL>>([])
     static func removeGeneratedFiles() {
-        for folder in folders { try? FileManager.default.removeItem(at: folder) }
-        folders.removeAll()
+        let generated = folders.withLock { folders in
+            let generated = folders
+            folders.removeAll()
+            return generated
+        }
+        for folder in generated { try? FileManager.default.removeItem(at: folder) }
     }
 
     /// One session's folder, once its shell no longer needs it: a spawn
     /// that failed, or a session that ended. Every tab, fallback rung and
     /// reconnect makes one, and a long-running app kept them all until quit.
     static func remove(_ folder: URL) {
-        guard let index = folders.firstIndex(of: folder) else { return }
-        folders.remove(at: index)
+        guard folders.withLock({ $0.remove(folder) }) != nil else { return }
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -79,8 +83,8 @@ enum ZshBootstrap {
         // A shell variable, never exported: no command the shell runs, and
         // nothing a remote host prints, can learn it.
         let token = UUID().uuidString
-        // Written on a probe thread, waited for at most `writeTimeout`: four
-        // files and a folder on the main thread, per pane, at every spawn.
+        // Write on a probe thread and wait at most `writeTimeout`. During
+        // restore the spawn worker waits while the main thread shows the layout.
         // A folder that comes too late is removed, and the shell starts
         // without the integration rather than the pane waiting.
         let removeLate: @Sendable (Bool) -> Void = { late in
@@ -92,7 +96,7 @@ enum ZshBootstrap {
                 historySuggestions: historySuggestions)
         }
         guard written == true else { return Prepared(environment: original) }
-        folders.append(folder)
+        folders.withLock { _ = $0.insert(folder) }
         let userDirectory = original["ZDOTDIR"] ?? original["HOME"] ?? NSHomeDirectory()
         var env = original
         env["CORTA_USER_ZDOTDIR"] = userDirectory

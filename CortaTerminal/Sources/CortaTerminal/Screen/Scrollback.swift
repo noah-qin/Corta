@@ -205,6 +205,9 @@ public struct Scrollback: Sendable {
         totalPushed = alreadyPushed
     }
 
+    /// Changes when retained rows are cleared or replaced, but not on append or eviction.
+    public var contentIdentity: UUID { cache.identity }
+
     public var isEmpty: Bool { count == 0 }
     public var isFull: Bool { count == limit }
 

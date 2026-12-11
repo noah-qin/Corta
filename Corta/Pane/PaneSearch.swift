@@ -96,6 +96,7 @@ final class PaneSearch: NSObject {
     /// output, sweeps used to run back to back — a core busy for as long as
     /// the bar stayed open.
     var lastSweepLanded: ContinuousClock.Instant?
+    var plainSearchHistory: PlainSearchHistory?
     var pacingWake: Task<Void, Never>?
     /// The least time from one output-driven sweep landing to the next one
     /// starting. A typed query is never held back.
@@ -135,6 +136,7 @@ final class PaneSearch: NSObject {
     struct SweepOutcome: Sendable {
         var matches: [SelectionRange]
         var status: Status
+        var plainHistory: PlainSearchHistory?
         /// Where an older regex slice resumes: the last row of the next
         /// logical line to read, in the swept grid's coordinates. Nil when
         /// nothing older remains, or the sweep was not a timed-out regex.
@@ -384,6 +386,7 @@ final class PaneSearch: NSObject {
         }
         previousScrollOffset = nil
         previousTotalPushed = nil
+        plainSearchHistory = nil
         host?.invalidateDisplay()
         host?.view.window?.makeFirstResponder(host?.terminalView)
     }
@@ -407,6 +410,7 @@ extension PaneSearch {
         // field: the offer goes with the sweep it belonged to.
         clearOlderSearch()
         continuedSweep = false
+        plainSearchHistory = nil
         generation &+= 1
         let generation = self.generation
         task?.cancel()
@@ -452,6 +456,7 @@ extension PaneSearch {
     ) {
         guard generation == self.generation, bar != nil else { return }
         status = outcome.status
+        plainSearchHistory = outcome.plainHistory
         // The generation matched, so `task` is this finished task.
         task = nil
         lastSweepLanded = .now

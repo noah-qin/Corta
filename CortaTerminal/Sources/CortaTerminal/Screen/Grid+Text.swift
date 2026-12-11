@@ -75,8 +75,24 @@ extension Grid {
 
     /// Spans only: a caller that can answer from the cells (`Search.find`'s
     /// ASCII path) pays for a `LogicalLine` only where it must.
-    func reversedLogicalLineSpans() -> ReversedLogicalLineSpanSequence {
-        ReversedLogicalLineSpanSequence(grid: self, startRow: nil)
+    func reversedLogicalLineSpans(from lastRow: Int? = nil, downToRow: Int? = nil)
+        -> ReversedLogicalLineSpanSequence
+    {
+        ReversedLogicalLineSpanSequence(grid: self, startRow: lastRow, endRow: downToRow)
+    }
+
+    /// The first logical line that can change when the live screen is rewritten.
+    public var firstLiveLogicalRow: Int {
+        var row = 0
+        while isDocumentLineWrapped(row - 1) { row -= 1 }
+        return row
+    }
+
+    /// Last row in the oldest retained logical line, for a sweep after eviction.
+    public var oldestLogicalLineEnd: Int {
+        var row = documentRowRange.lowerBound
+        while row < rows - 1, isDocumentLineWrapped(row) { row += 1 }
+        return row
     }
 
     /// One logical line as ASCII bytes, with the grid row and column each
@@ -204,6 +220,27 @@ extension Grid {
         var bottom = row
         while isDocumentLineWrapped(bottom), bottom < rows - 1 { bottom += 1 }
         return (top, bottom)
+    }
+
+    /// Stops as soon as the chain exceeds the caller's scan budget.
+    /// A partial range still belongs to the oversized chain, so callers
+    /// can cache a miss for every visited row.
+    func logicalLineScan(containing row: Int, maximumRows: Int) -> (rows: ClosedRange<Int>, complete: Bool) {
+        guard maximumRows > 0 else { return (row...row, false) }
+        var remaining = maximumRows - 1
+        var top = row
+        while isDocumentLineWrapped(top - 1) {
+            guard remaining > 0 else { return (top...row, false) }
+            remaining -= 1
+            top -= 1
+        }
+        var bottom = row
+        while bottom < rows - 1, isDocumentLineWrapped(bottom) {
+            guard remaining > 0 else { return (top...bottom, false) }
+            remaining -= 1
+            bottom += 1
+        }
+        return (top...bottom, true)
     }
 
     /// `documentLine(row).wrapped`, without the copy.
@@ -356,14 +393,16 @@ struct LogicalLineSpan: Sendable, Equatable {
 struct ReversedLogicalLineSpanSequence: Sequence {
     private let grid: Grid
     private let startRow: Int?
+    private let endRow: Int?
 
-    fileprivate init(grid: Grid, startRow: Int?) {
+    fileprivate init(grid: Grid, startRow: Int?, endRow: Int? = nil) {
         self.grid = grid
         self.startRow = startRow
+        self.endRow = endRow
     }
 
     func makeIterator() -> Iterator {
-        Iterator(grid: grid, startRow: startRow)
+        Iterator(grid: grid, startRow: startRow, endRow: endRow)
     }
 
     struct Iterator: IteratorProtocol {
@@ -371,10 +410,10 @@ struct ReversedLogicalLineSpanSequence: Sequence {
         private var nextRow: Int
         private let lowerBound: Int
 
-        fileprivate init(grid: Grid, startRow: Int?) {
+        fileprivate init(grid: Grid, startRow: Int?, endRow: Int?) {
             self.grid = grid
             self.nextRow = Swift.min(startRow ?? grid.rows - 1, grid.rows - 1)
-            self.lowerBound = grid.documentRowRange.lowerBound
+            self.lowerBound = Swift.max(endRow ?? Int.min, grid.documentRowRange.lowerBound)
         }
 
         mutating func next() -> LogicalLineSpan? {

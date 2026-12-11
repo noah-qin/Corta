@@ -31,6 +31,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     /// The window's tabs, in strip order; never empty while the window is open.
     private(set) var tabs: [TerminalTab] = []
     private(set) weak var selectedTab: TerminalTab?
+    var isRestoringTabs = false
     let container = TabContainerViewController()
     let tabStrip = TabStripView(frame: NSRect(x: 0, y: 0, width: 400, height: TabStripView.height))
     /// The toolbar's input-source slot; the selected tab's focused pane
@@ -352,6 +353,7 @@ extension TerminalWindowController {
     /// program streams: the strip's views are touched only when an item or
     /// the selection changed, or `force` says the colours did.
     func refreshTabStrip(force: Bool = false) {
+        guard !isRestoringTabs else { return }
         let items = TabStripItem.numberingDuplicates(tabs.map(TabIcon.item(for:)))
         let selected = tabs.firstIndex { $0 === selectedTab } ?? 0
         guard force || items != tabStrip.items || selected != tabStrip.selectedIndex else { return }

@@ -418,19 +418,9 @@ extension AppDelegate {
         var opened = 0
         for ordered in Self.restoredWindows(states) {
             guard let first = ordered.first else { continue }
-            let controller = makeWindowController(
-                setup: SplitViewController.Setup(restore: first, directoriesChecked: true))
-            for state in ordered.dropFirst() {
-                controller.addTab(
-                    setup: SplitViewController.Setup(restore: state, directoriesChecked: true), select: false)
-            }
-            // Every tab's splits now, while each is still laid out at the
-            // window's frame; a tab hidden behind the selected one would
-            // otherwise wait until it is first shown.
-            for tab in controller.tabs { tab.split.applyPendingRestore() }
-            if let selected = ordered.firstIndex(where: \.isSelectedTab), ordered.count > 1 {
-                controller.selectTab(controller.tabs[selected])
-            }
+            let controller = makeWindowController(setup: SplitViewController.Setup(
+                restore: first, directoriesChecked: true, deferRestoredShellSpawn: true))
+            controller.restoreTabs(ordered.dropFirst(), selectedIndex: ordered.firstIndex(where: \.isSelectedTab))
             controller.showWindow(nil)
             controller.window?.makeKeyAndOrderFront(nil)
             opened += 1

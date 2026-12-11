@@ -51,15 +51,19 @@ extension SplitViewController {
     ) {
         guard let focusedPane else { return }
         defer {
-            noteLayoutChanged()
-            (view.window?.windowController as? TerminalWindowController)?.refreshTabTitle()
+            if !isRestoringLayout {
+                noteLayoutChanged()
+                (view.window?.windowController as? TerminalWindowController)?.refreshTabTitle()
+            }
         }
         // Settle a split still springing open first: measured mid-spring, the
         // pane is a sliver, and halving it crushed both new panes (a quick
         // ⇧⌘D ⇧⌘D left dividers saved at 0.95).
-        splitTransition.finish()
-        view.layoutSubtreeIfNeeded()
-        unzoomPane()
+        if !isRestoringLayout {
+            splitTransition.finish()
+            view.layoutSubtreeIfNeeded()
+            unzoomPane()
+        }
         // The node takes the leaf's old frame and the halves are pre-set, so the
         // first layout is already 50/50 instead of flashing a zero-size pane.
         let oldFrame = focusedPane.view.frame
@@ -79,6 +83,10 @@ extension SplitViewController {
         let (firstFrame, secondFrame) = halvedFrames(of: oldFrame, orientation: orientation)
         focusedPane.view.frame = firstFrame
         pane.view.frame = secondFrame
+        if isRestoringLayout {
+            self.focusedPane = pane
+            return
+        }
         updateWindowMinSize()
         view.layoutSubtreeIfNeeded()
         let axis = node.isVertical ? node.bounds.width : node.bounds.height

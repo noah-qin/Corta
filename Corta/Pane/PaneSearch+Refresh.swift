@@ -28,7 +28,7 @@ extension PaneSearch {
     /// `needsRefresh`, which `applyResults` honours; otherwise
     /// the last output could leave results stale once the grid goes quiet.
     func scheduleBackgroundRefresh() {
-        guard bar != nil, let searchField = field, !continuedSweep else { return }
+        guard bar != nil, let searchField = field, !searchField.stringValue.isEmpty, !continuedSweep else { return }
         // Composing: the preedit is not the query, so output arriving now
         // starts no sweep. The change that commits the text sweeps for it.
         guard !isComposingText else { return }
@@ -63,11 +63,12 @@ extension PaneSearch {
         let regex = self.regex
         let timeBudget = regexTimeBudget
         let gate = sweepGate
+        let history = plainSearchHistory
         task = Task.detached(priority: .utility) { [weak self] in
             gate?()
             let outcome = Self.sweep(
                 query, in: grid, caseSensitive: caseSensitive, regex: regex,
-                timeBudget: timeBudget)
+                timeBudget: timeBudget, plainHistory: history)
             await MainActor.run {
                 self?.applyResults(
                     outcome, generation: generation, scrollsToMatch: false,
@@ -88,6 +89,7 @@ extension PaneSearch {
         pacingWake = nil
         needsRefresh = false
         lastSweepLanded = nil
+        plainSearchHistory = nil
         clearOlderSearch()
         continuedSweep = false
         generation &+= 1

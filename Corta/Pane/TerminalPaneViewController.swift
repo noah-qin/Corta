@@ -38,6 +38,9 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var terminalView: TerminalView!
     var terminalRenderer: TerminalRenderer!
     var session: TerminalSession!
+    var defersInitialShellSpawn = false
+    private var restoredShellSpawn: Task<Void, Never>?
+    private var restoredInput: [UInt8] = []
     lazy var agents = PaneAgents(host: self)
     private var readerDemotion: DispatchWorkItem?
     private var idleGlyphTrim: DispatchWorkItem?
@@ -284,6 +287,9 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     func teardown() {
         guard !didTeardown else { return }
         didTeardown = true
+        restoredShellSpawn?.cancel()
+        restoredShellSpawn = nil
+        restoredInput.removeAll()
         terminalView?.discardComposition()
         focus.stop()
         inputSourceIndicator.stop()
@@ -564,9 +570,66 @@ extension TerminalPaneViewController {
         fontStyle = FontStyle(configuration)
         guard prepareRenderer() else { return }
         let initialSize = initialTerminalSize(keeping: grid)
+        if defersInitialShellSpawn {
+            defersInitialShellSpawn = false
+            installPaneViews(sizingView: grid == nil)
+            installKeyboardModes(on: terminalView)
+            terminalView.onKeyBytes = { [weak self] bytes in
+                guard let self, bytes.count <= 4_096 - self.restoredInput.count else { return }
+                self.restoredInput.append(contentsOf: bytes)
+            }
+            startRestoredShell(configuration: configuration, restore: restore)
+            return
+        }
         guard let started = startSession(strictRespawn: strictRespawn, size: initialSize, configuration: configuration)
         else { return }
         adopt(started, size: initialSize)
+        installPaneViews(sizingView: grid == nil)
+        startReader(configuration: configuration, restore: restore)
+    }
+
+    private func startRestoredShell(configuration: Configuration, restore: RestoredRemoteAction) {
+        let directory = inheritedWorkingDirectory
+        let checked = inheritedDirectoryChecked
+        inheritedDirectoryChecked = false
+        let preset = preset
+        restoredShellSpawn = Task { [weak self] in
+            // This task begins after the synchronous layout restoration.
+            guard !Task.isCancelled, let size = self?.restoredGridSize() else { return }
+            guard let result = await PaneSpawn.startRestored(
+                size: size, directory: directory, directoryChecked: checked,
+                configuration: configuration, preset: preset) else { return }
+            guard !Task.isCancelled, let self, !self.didTeardown else {
+                if case .success(let started) = result {
+                    started.session.stop()
+                    if let folder = started.bootstrapFolder { ZshBootstrap.remove(folder) }
+                }
+                return
+            }
+            self.restoredShellSpawn = nil
+            switch result {
+            case .success(let started):
+                self.adopt(started, size: size)
+                self.startReader(configuration: configuration, restore: restore)
+                self.updateReaderPriority()
+                self.resizeSessionToFitView(coalesce: false)
+                if !self.restoredInput.isEmpty {
+                    self.sendKeyBytes(self.restoredInput, from: self.terminalView)
+                }
+            case .failure(let error):
+                self.terminalView.onKeyBytes = nil
+                self.presentSpawnFailure(error, takesFocus: self.holdsWindowFocus)
+            }
+            self.restoredInput.removeAll()
+        }
+    }
+
+    private func restoredGridSize() -> TerminalSize {
+        let grid = didSizeWindow ? gridSize(fitting: view.bounds.size) : nil
+        return initialTerminalSize(keeping: grid)
+    }
+
+    private func startReader(configuration: Configuration, restore: RestoredRemoteAction) {
         if restore == .spawnWithRemoteNote {
             // Said once, when this first output can be seen: this shell is
             // local, though the pane's last session was not (`#519`).
@@ -575,7 +638,6 @@ extension TerminalPaneViewController {
         // Before the reader starts, so the shell's first output is measured
         // the way the configuration says.
         session.ambiguousWidthIsWide = configuration.ambiguousWidth == .wide
-        installPaneViews(sizingView: grid == nil)
         installSessionCallbacks()
         installTerminalCallbacks(on: terminalView)
         // The PTY reader must not run until all callbacks and views are ready.
@@ -642,14 +704,19 @@ extension TerminalPaneViewController {
                 directoryCompletion: configuration.directoryCompletion,
                 historySuggestions: configuration.historySuggestions)
         } catch {
-            presentFailure(
-                title: L10n.text("failure.title.session"),
-                detail: PaneSpawn.describe(error), canRetry: true,
-                canReconnect: remote.reconnectCommand.map {
-                    PaneRemoteState.isRemoteLauncher(executable: $0.executable)
-                } ?? false)
+            presentSpawnFailure(error)
             return nil
         }
+    }
+
+    private func presentSpawnFailure(_ error: PTYError, takesFocus: Bool = true) {
+        presentFailure(
+            title: L10n.text("failure.title.session"),
+            detail: PaneSpawn.describe(error), canRetry: true,
+            canReconnect: remote.reconnectCommand.map {
+                PaneRemoteState.isRemoteLauncher(executable: $0.executable)
+            } ?? false,
+            takesFocus: takesFocus)
     }
 
     /// Makes `started` this pane's session, coloured by the current theme.
@@ -1248,6 +1315,9 @@ extension TerminalPaneViewController {
     }
 
     private func rebuildPane(strictRespawn: Bool, showsReconnectNotice: Bool) {
+        restoredShellSpawn?.cancel()
+        restoredShellSpawn = nil
+        restoredInput.removeAll()
         // The grid it is shown at, while a session still says so; a pane
         // that never built starts from the configured one.
         // A restored connection (#519) has no session but sits in a sized

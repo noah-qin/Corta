@@ -73,6 +73,8 @@ extension SplitViewController {
         isRestoringLayout = true
         rebuild(layout, at: root, focusTarget: &focusTarget)
         isRestoringLayout = false
+        updatePaneHeaders()
+        updateWindowMinSize()
         view.layoutSubtreeIfNeeded()
         applyDividerPositions(layout, subtree: view.subviews.first)
         view.layoutSubtreeIfNeeded()
@@ -83,6 +85,10 @@ extension SplitViewController {
         }
         // The saved focused pane, else the first.
         takeFocus(focusTarget ?? root)
+        for pane in panes {
+            pane.focus.applyAppearance()
+            pane.paneHeader.refresh()
+        }
     }
 
     /// Resolved against the current config; a vanished preset degrades to
@@ -153,5 +159,21 @@ extension SplitViewController {
         guard let pane = pane(forView: subtree) else { return 0 }
         let size = pane.minimumContentSize
         return vertical ? size.width : size.height
+    }
+}
+
+extension TerminalWindowController {
+    func restoreTabs(_ states: ArraySlice<WindowState>, selectedIndex: Int?) {
+        isRestoringTabs = true
+        for state in states {
+            addTab(setup: SplitViewController.Setup(
+                restore: state, directoriesChecked: true, deferRestoredShellSpawn: true), select: false)
+        }
+        for tab in tabs { tab.split.applyPendingRestore() }
+        if let selectedIndex, tabs.indices.contains(selectedIndex), tabs.count > 1 {
+            selectTab(tabs[selectedIndex])
+        }
+        isRestoringTabs = false
+        refreshTabStrip()
     }
 }

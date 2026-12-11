@@ -23,6 +23,17 @@ import Testing
 /// punctuation trimming, soft-wrap joining and hit-testing by cell.
 @Suite("LinkDetection")
 struct LinkDetectionTests {
+    @Test func rowBudgetAppliesAcrossBothSidesOfTheHoveredRow() {
+        let terminal = terminal(columns: 10, feeding: String(repeating: "x", count: 22))
+        let grid = terminal.grid
+        let partial = grid.logicalLineScan(containing: 1, maximumRows: 2)
+        #expect(!partial.complete)
+        #expect(partial.rows == 0...1)
+        let complete = grid.logicalLineScan(containing: 1, maximumRows: 3)
+        #expect(complete.complete)
+        #expect(complete.rows == 0...2)
+    }
+
     @Test("large unmatched bracket suffix is trimmed in one pass")
     func hostileBracketSuffix() {
         var terminal = Terminal(rows: 900, columns: 120)

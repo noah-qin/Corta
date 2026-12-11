@@ -96,6 +96,37 @@ struct SFTPTransferTests {
 
     // MARK: - Download
 
+    @Test func directoryDownloadOverlapsFilesAndCancelsBoth() async throws {
+        let rig = try await makeRig(configureEngine: {
+            $0.maxConcurrentTransfers = 2
+            $0.pipelineDepth = 1
+        })
+        defer { teardown(rig) }
+        rig.fileSystem.createFile("/tree/a", data: [1])
+        rig.fileSystem.createFile("/tree/b", data: [2])
+        let reads = Mutex(0)
+        let overlapped = Mutex(false)
+        rig.server.interceptor = { message in
+            guard case .read = message.payload else { return .proceed }
+            let count = reads.withLock { count in
+                count += 1
+                return count
+            }
+            if count == 2 { overlapped.withLock { $0 = true } }
+            // No first READ can finish to start the next file.
+            return .ignore
+        }
+        let transfer = Task {
+            try await rig.engine.downloadDirectory(remotePath: "/tree", to: rig.directory)
+        }
+        defer { transfer.cancel() }
+        let deadline = SuspendingClock.now + .seconds(testTimeoutInterval(3))
+        let concurrent = try await waitForFlag(overlapped, until: deadline)
+        transfer.cancel()
+        #expect(concurrent)
+        await #expect(throws: SFTPError.cancelled) { try await transfer.value }
+    }
+
     @Test("remote file sizes can overflow the aggregate without crashing")
     func oversizedDirectoryTotals() async throws {
         let rig = try await makeRig()

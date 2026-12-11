@@ -79,12 +79,8 @@ extension TerminalView: NSTextInputClient {
         }
         let overlay = markedTextOverlay
         shellOverlay.isInputComposing = true
-        // Re-read each time, so ⌘= / ⌘- mid-composition takes effect.
-        if let font = preeditFontProvider?() { overlay.font = font }
-        overlay.show(
-            attributed, at: cursorRectProvider?() ?? .zero, caret: selectedRange.location)
-        inputCompositionRect = overlay.frame
-        refreshInputCompositionGeometry()
+        updateInputComposition(overlay, text: attributed,
+            at: cursorRectProvider?() ?? .zero, caret: selectedRange.location)
         onInputContextChange?()
     }
 
@@ -175,8 +171,14 @@ extension TerminalView: NSTextInputClient {
     func refreshInputCompositionGeometry() {
         guard let overlay = existingMarkedTextOverlay, let text = overlay.markedText,
             let cell = cursorRectProvider?() else { return }
+        updateInputComposition(overlay, text: overlay.sourceMarkedText ?? text, at: cell, caret: overlay.caretLocation)
+    }
+
+    private func updateInputComposition(
+        _ overlay: MarkedTextOverlayView, text: NSAttributedString, at cell: CGRect, caret: Int
+    ) {
         if let font = preeditFontProvider?() { overlay.font = font }
-        overlay.show(overlay.sourceMarkedText ?? text, at: cell, caret: overlay.caretLocation)
+        overlay.show(text, at: cell, caret: caret)
         inputCompositionRect = overlay.frame
         let rect = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
         guard rect != lastInputCompositionScreenRect else { return }
@@ -286,37 +288,51 @@ final class MarkedTextOverlayView: NSView {
     /// subviews, so it would paint over a split's divider. `caret` is the
     /// IME's selection; `NSNotFound` or past the end puts it at the end.
     func show(_ attributed: NSAttributedString, at cell: CGRect, caret: Int = NSNotFound) {
-        sourceMarkedText = attributed.copy() as? NSAttributedString
-        let display = displayString(for: attributed)
-        markedText = display
-        caretLocation = caret == NSNotFound ? display.length : min(max(0, caret), display.length)
-        let textSize = display.size()
+        let foreground = TerminalColorPalette.defaultForeground
+        let textChanged = sourceMarkedText != attributed || renderedFont != font || renderedForeground != foreground
+        let previousCaret = caretLocation
+        if textChanged {
+            sourceMarkedText = attributed.copy() as? NSAttributedString
+            let display = displayString(for: attributed)
+            markedText = display
+            renderedFont = font
+            renderedForeground = foreground
+            textSize = display.size()
+        }
+        caretLocation = caret == NSNotFound ? attributed.length : min(max(0, caret), attributed.length)
+        if textChanged || caretLocation != previousCaret {
+            caretX = caretLocation == 0 ? 0 : ceil(markedText?.attributedSubstring(
+                from: NSRange(location: 0, length: caretLocation)).size().width ?? 0)
+            needsDisplay = true
+        }
         let available = superview.map { max(0, $0.bounds.maxX - cell.minX) }
             ?? .greatestFiniteMagnitude
-        frame = CGRect(
+        let nextFrame = CGRect(
             x: cell.minX, y: cell.minY,
             width: min(
                 max(ceil(textSize.width) + Self.caretWidth, cell.width),
                 max(cell.width, available)),
             height: max(cell.height, ceil(textSize.height)))
+        if frame != nextFrame {
+            if frame.size != nextFrame.size { needsDisplay = true }
+            frame = nextFrame
+        }
         isHidden = false
-        needsDisplay = true
     }
 
-    /// The caret's x in the overlay: the width of the preedit before it.
-    var caretX: CGFloat {
-        guard let markedText, caretLocation > 0 else { return 0 }
-        return ceil(
-            markedText.attributedSubstring(from: NSRange(location: 0, length: caretLocation))
-                .size().width)
-    }
+    private var renderedFont: NSFont?
+    private var renderedForeground: SIMD4<Float>?
+    private var textSize = CGSize.zero
+    private(set) var caretX: CGFloat = 0
 
     /// Character-range geometry uses the same attributed shaping as the preedit.
     /// Clamp the caret to the visible overlay near the pane's right edge.
     func characterRect(for range: NSRange) -> CGRect {
         guard let text = markedText else { return .zero }
-        let x = ceil(text.attributedSubstring(from: NSRange(location: 0, length: range.location)).size().width)
-        let end = ceil(text.attributedSubstring(from: NSRange(location: 0, length: NSMaxRange(range))).size().width)
+        let x = range.location == caretLocation ? caretX :
+            ceil(text.attributedSubstring(from: NSRange(location: 0, length: range.location)).size().width)
+        let end = range.length == 0 ? x :
+            ceil(text.attributedSubstring(from: NSRange(location: 0, length: NSMaxRange(range))).size().width)
         let left = min(x, max(0, bounds.width - Self.caretWidth))
         return CGRect(x: left, y: 0,
             width: min(max(Self.caretWidth, end - x), bounds.width - left), height: bounds.height)
@@ -353,7 +369,7 @@ final class MarkedTextOverlayView: NSView {
         color(TerminalColorPalette.defaultBackground).setFill()
         bounds.fill()
         // Centred in the cell; AppKit draws the underline.
-        let y = max(0, (bounds.height - markedText.size().height) / 2)
+        let y = max(0, (bounds.height - textSize.height) / 2)
         markedText.draw(at: NSPoint(x: 0, y: y))
         color(TerminalColorPalette.cursorColor).setFill()
         CGRect(

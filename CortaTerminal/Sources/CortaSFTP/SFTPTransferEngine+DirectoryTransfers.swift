@@ -27,17 +27,18 @@ import Foundation
 /// - **Directories merge.** An existing directory at the destination is
 ///   not a conflict — the policy is asked about *files*, exactly as it
 ///   would be for each of them transferred alone. `.fail` therefore means
-///   "stop at the first file that already exists", `.overwrite` replaces
-///   files one at a time, `.resume` resumes each file that has a partial.
+///   "stop scheduling when a file already exists", `.overwrite` replaces
+///   files atomically, `.resume` resumes each file that has a partial.
+///   Files already in flight may have completed before a failure arrives.
 /// - **Only regular files and directories move.** Symbolic links (either
 ///   end), sockets, devices and the like are skipped and *reported* in the
 ///   receipt, never silently dropped or followed — following a link out of
 ///   the tree is how a "download this folder" walks off into `/etc`.
 /// - **Names are checked.** A remote entry is one path component or it is
 ///   skipped; a hostile server's `../x` never becomes a local path.
-/// - **Cancellation is between files.** The running file transfer is
-///   cancelled through the same `Task` cancellation as always, and the walk
-///   stops there; what completed stays complete, no partial is left where
+/// - **Cancellation stops the remaining files.** Running file transfers
+///   are cancelled through `Task` cancellation; what completed stays
+///   complete, and no partial is left where
 ///   the policy says none may be.
 ///
 /// The tree is enumerated up front so progress can say "file 3 of 41" and
@@ -109,7 +110,7 @@ extension SFTPTransferEngine {
     // MARK: - Download
 
     /// Downloads the tree at `remotePath` into `localDirectory` (created if
-    /// absent, merged if present), one atomic file transfer at a time.
+    /// absent, merged if present), with bounded concurrent atomic file transfers.
     @discardableResult
     public func downloadDirectory(
         remotePath: String,
@@ -155,7 +156,9 @@ extension SFTPTransferEngine {
             }
         }
 
-        try await transferFiles(of: plan, into: &receipt, progress: progress) { file, fileProgress throws(SFTPError) in
+        try await transferFiles(
+            of: plan, into: &receipt, policy: policy, progress: progress
+        ) { file, fileProgress throws(SFTPError) in
             let destination = try Self.checkedLocalDownloadURL(
                 root.appendingPathComponent(file.relativePath), within: root)
             try Self.rejectLocalSymlinkComponents(destination, within: root)
@@ -164,7 +167,7 @@ extension SFTPTransferEngine {
             {
                 return nil
             }
-            return try await download(
+            return try await self.download(
                 remotePath: Self.join(remotePath, file.relativePath),
                 to: destination,
                 policy: filePolicy, partialDisposition: .automatic, progress: fileProgress)
@@ -231,7 +234,7 @@ extension SFTPTransferEngine {
     // MARK: - Upload
 
     /// Uploads the tree at `localDirectory` to `remotePath` (created if
-    /// absent, merged if present), one atomic file transfer at a time.
+    /// absent, merged if present), with bounded concurrent atomic file transfers.
     @discardableResult
     public func uploadDirectory(
         from localDirectory: URL,
@@ -249,14 +252,16 @@ extension SFTPTransferEngine {
             if try await ensureRemoteDirectory(path) { receipt.directoriesCreated += 1 }
         }
 
-        try await transferFiles(of: plan, into: &receipt, progress: progress) { file, fileProgress throws(SFTPError) in
+        try await transferFiles(
+            of: plan, into: &receipt, policy: policy, progress: progress
+        ) { file, fileProgress throws(SFTPError) in
             let destination = Self.join(remotePath, file.relativePath)
-            if case .resume = policy, (try? await lstat(path: destination)) != nil,
-                (try? await lstat(path: Self.partialPath(for: destination))) == nil
+            if case .resume = policy, (try? await self.lstat(path: destination)) != nil,
+                (try? await self.lstat(path: Self.partialPath(for: destination))) == nil
             {
                 return nil
             }
-            return try await upload(
+            return try await self.upload(
                 from: localDirectory.appendingPathComponent(file.relativePath),
                 to: destination,
                 policy: policy, partialDisposition: .automatic, progress: fileProgress)
@@ -267,48 +272,6 @@ extension SFTPTransferEngine {
     private static func localExists(_ path: String) -> Bool {
         var info = Darwin.stat()
         return Darwin.lstat(path, &info) == 0
-    }
-
-    /// Moves `plan`'s files one at a time with `transfer`, reporting the
-    /// directory's progress before each file, through each file's own
-    /// progress, and once at the end. A nil receipt is a file left as it was
-    /// (`SkipReason.alreadyPresent`).
-    private func transferFiles(
-        of plan: TreePlan, into receipt: inout DirectoryTransferReceipt,
-        progress: DirectoryProgressHandler?,
-        transfer: (TreePlan.PlannedFile, ProgressHandler?) async throws(SFTPError) -> SFTPTransferReceipt?
-    ) async throws(SFTPError) {
-        var completedBytes: UInt64 = 0
-        for (index, file) in plan.files.enumerated() {
-            if Task.isCancelled { throw .cancelled }
-            let completedSoFar = completedBytes
-            progress?(
-                DirectoryTransferProgress(
-                    filesCompleted: index, filesTotal: plan.files.count,
-                    completedBytes: completedSoFar, totalBytes: plan.totalBytes))
-            let transferred = try await transfer(
-                file,
-                progress.map { handler in
-                    { @Sendable fileProgress in
-                        handler(
-                            DirectoryTransferProgress(
-                                filesCompleted: index, filesTotal: plan.files.count,
-                                completedBytes: completedSoFar + fileProgress.completedBytes,
-                                totalBytes: plan.totalBytes))
-                    }
-                })
-            guard let fileReceipt = transferred else {
-                receipt.skipped.append(.init(relativePath: file.relativePath, reason: .alreadyPresent))
-                continue
-            }
-            completedBytes += fileReceipt.bytesTransferred
-            receipt.filesTransferred += 1
-            receipt.bytesTransferred += fileReceipt.bytesTransferred
-        }
-        progress?(
-            DirectoryTransferProgress(
-                filesCompleted: plan.files.count, filesTotal: plan.files.count,
-                completedBytes: completedBytes, totalBytes: plan.totalBytes))
     }
 
     // MARK: - Enumeration
@@ -348,39 +311,43 @@ extension SFTPTransferEngine {
         var pathBytes = 0
         while nextDirectory < pending.count {
             if Task.isCancelled { throw .cancelled }
-            let directory = pending[nextDirectory]
-            nextDirectory += 1
-            let path = directory.isEmpty ? root : Self.join(root, directory)
-            for entry in try await listDirectory(path: path) {
-                let decodedName = entry.filenameIfUTF8
-                let name = decodedName ?? entry.filenameUTF8
-                if name == "." || name == ".." { continue }
-                // Budget the whole tree, including skipped entries. A peer
-                // can otherwise evade a per-directory cap with small listings.
-                let relativeBytes = directory.utf8.count + (directory.isEmpty ? 0 : 1) + name.utf8.count
-                guard entryCount < configuration.maximumTreeEntries,
-                    relativeBytes <= configuration.maximumTreePathBytes - pathBytes
-                else { throw .protocolViolation("directory tree resource limit exceeded") }
-                entryCount += 1
-                pathBytes += relativeBytes
-                let relative = directory.isEmpty ? name : "\(directory)/\(name)"
-                guard decodedName != nil, SFTPEntry.isPlainFilename(name) else {
-                    plan.skipped.append(.init(relativePath: relative, reason: .unsafeName))
-                    continue
-                }
-                switch Self.fileType(of: entry.attributes.permissions) {
-                case .directory:
-                    guard relative.split(separator: "/").count <= configuration.maximumTreeDepth else {
-                        throw .protocolViolation("directory tree depth limit exceeded")
+            let limit = min(4, max(1, configuration.maxConcurrentTransfers))
+            let end = min(pending.count, nextDirectory + limit)
+            let directories = Array(pending[nextDirectory..<end])
+            nextDirectory = end
+            let listings = try await listRemoteDirectories(directories, root: root)
+            for (directory, entries) in zip(directories, listings) {
+                for entry in entries {
+                    let decodedName = entry.filenameIfUTF8
+                    let name = decodedName ?? entry.filenameUTF8
+                    if name == "." || name == ".." { continue }
+                    // Budget the whole tree, including skipped entries. A peer
+                    // can otherwise evade a per-directory cap with small listings.
+                    let relativeBytes = directory.utf8.count + (directory.isEmpty ? 0 : 1) + name.utf8.count
+                    guard entryCount < configuration.maximumTreeEntries,
+                        relativeBytes <= configuration.maximumTreePathBytes - pathBytes
+                    else { throw .protocolViolation("directory tree resource limit exceeded") }
+                    entryCount += 1
+                    pathBytes += relativeBytes
+                    let relative = directory.isEmpty ? name : "\(directory)/\(name)"
+                    guard decodedName != nil, SFTPEntry.isPlainFilename(name) else {
+                        plan.skipped.append(.init(relativePath: relative, reason: .unsafeName))
+                        continue
                     }
-                    plan.directories.append(relative)
-                    pending.append(relative)
-                case .regular:
-                    plan.addFile(relative, size: entry.attributes.size)
-                case .symbolicLink:
-                    plan.skipped.append(.init(relativePath: relative, reason: .symbolicLink))
-                case .other:
-                    plan.skipped.append(.init(relativePath: relative, reason: .notARegularFile))
+                    switch Self.fileType(of: entry.attributes.permissions) {
+                    case .directory:
+                        guard relative.split(separator: "/").count <= configuration.maximumTreeDepth else {
+                            throw .protocolViolation("directory tree depth limit exceeded")
+                        }
+                        plan.directories.append(relative)
+                        pending.append(relative)
+                    case .regular:
+                        plan.addFile(relative, size: entry.attributes.size)
+                    case .symbolicLink:
+                        plan.skipped.append(.init(relativePath: relative, reason: .symbolicLink))
+                    case .other:
+                        plan.skipped.append(.init(relativePath: relative, reason: .notARegularFile))
+                    }
                 }
             }
         }

@@ -99,7 +99,7 @@ nonisolated enum SFTPLocalFacts {
     }
 
     /// An upload's source. A chosen folder is a directory transfer — the whole
-    /// tree, one atomic file at a time, symbolic links skipped and reported
+    /// tree, with atomic file transfers and symbolic links skipped and reported
     /// (`SFTPTransferEngine.uploadDirectory`) — and a link to one is not.
     struct Source: Sendable {
         var isDirectory = false

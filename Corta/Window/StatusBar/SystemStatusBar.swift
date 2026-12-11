@@ -24,7 +24,7 @@ final class SystemStatusBar: NSView {
     private var popover: NSPopover?
     var onVisibilityChange: (() -> Void)?
     private static let observedNotifications = [
-        ConfigurationStore.didChange, SystemMetricsStore.didChange,
+        ConfigurationStore.didChange,
         NSWindow.didChangeOcclusionStateNotification, AppearanceController.didChange,
         // Each step of a theme or appearance blend, so the bar's ground
         // fades with the window's rather than snapping at the end.
@@ -58,6 +58,8 @@ final class SystemStatusBar: NSView {
         for name in Self.observedNotifications {
             NotificationCenter.default.addObserver(self, selector: #selector(changed), name: name, object: nil)
         }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(metricsChanged), name: SystemMetricsStore.didChange, object: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     isolated deinit { NotificationCenter.default.removeObserver(self) }
@@ -82,13 +84,50 @@ final class SystemStatusBar: NSView {
     }
     @objc private func changed() { refresh() }
 
+    private var isOnScreen: Bool {
+        !isHiddenOrHasHiddenAncestor && window?.occlusionState.contains(.visible) == true
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        visibilityChanged()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        visibilityChanged()
+    }
+
+    private func visibilityChanged() {
+        SystemMetricsStore.shared.setActive(isOnScreen, client: client)
+        metricsChanged()
+    }
+
+    @objc private func metricsChanged() {
+        guard isOnScreen else { return }
+        let config = ConfigurationStore.shared.configuration
+        let metrics = SystemMetricsStore.shared.snapshot
+        let items = SystemMetrics.Item.allCases.filter { config.statusItems.contains($0) }
+        let full = [L10n.text("status.local")] + items.map { SystemStatusFormat.text($0, metrics: metrics) }
+        updateLine()
+        let accessible = full.joined(separator: " · ")
+        button.setAccessibilityValue(accessible)
+        button.toolTip = accessible + "\n" + L10n.text("status.help")
+        if popover?.isShown == true,
+            let controller = popover?.contentViewController as? NSHostingController<SystemStatusDetails>,
+            controller.rootView.metrics != metrics
+        {
+            controller.rootView = SystemStatusDetails(metrics: metrics, info: controller.rootView.info)
+        }
+    }
+
     func stop() {
         popover?.close()
         SystemMetricsStore.shared.setActive(false, client: client)
         // By name: the view outlives `stop`, and it can carry registrations
         // AppKit made, which a bare `removeObserver(self)` would take with
         // it. Only `deinit`, where nothing is left to notify, removes all.
-        for name in Self.observedNotifications {
+        for name in Self.observedNotifications + [SystemMetricsStore.didChange] {
             NotificationCenter.default.removeObserver(self, name: name, object: nil)
         }
     }
@@ -103,22 +142,8 @@ final class SystemStatusBar: NSView {
         let name: NSAppearance.Name = PaneSurfaceView.isLightCanvas ? .aqua : .darkAqua
         if appearance?.name != name { appearance = NSAppearance(named: name) }
         layer?.backgroundColor = PaneSurfaceView.gutterColor.cgColor
-        let metrics = SystemMetricsStore.shared.snapshot
-        let items = SystemMetrics.Item.allCases.filter { config.statusItems.contains($0) }
-        let full = [L10n.text("status.local")] + items.map { SystemStatusFormat.text($0, metrics: metrics) }
-        updateLine()
-        let accessible = full.joined(separator: " · ")
-        button.setAccessibilityValue(accessible)
-        button.toolTip = accessible + "\n" + L10n.text("status.help")
-        SystemMetricsStore.shared.setActive(
-            config.statusBar && window?.occlusionState.contains(.visible) == true, client: client)
+        visibilityChanged()
         if wasHidden != isHidden { onVisibilityChange?() }
-        if popover?.isShown == true,
-            let controller = popover?.contentViewController as? NSHostingController<SystemStatusDetails>,
-            controller.rootView.metrics != metrics
-        {
-            controller.rootView = SystemStatusDetails(metrics: metrics, info: controller.rootView.info)
-        }
     }
 
     @objc private func showDetails() {

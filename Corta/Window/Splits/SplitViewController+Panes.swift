@@ -252,6 +252,7 @@ extension SplitViewController {
             pane.preset = preset
         }
         pane.restoredRemote = remote
+        pane.defersInitialShellSpawn = setup.deferRestoredShellSpawn && (pendingRestore != nil || isRestoringLayout)
         // Opens where the focused pane is (OSC 7), else home. The directory is
         // already host-filtered, so a remote path never reaches a local spawn.
         pane.inheritedWorkingDirectory = workingDirectory

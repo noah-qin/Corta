@@ -59,10 +59,11 @@ public enum LinkDetection {
         public let text: LogicalLine?
 
         public init(containing row: Int, in grid: Grid) {
-            let span = grid.logicalLineRowSpan(containing: row)
-            rows = span.first...span.last
-            text = rows.count * grid.columns <= LinkDetection.maxPatternScanCells
-                ? grid.logicalLine(firstRow: span.first, lastRow: span.last) : nil
+            let maximumRows = LinkDetection.maxPatternScanCells / grid.columns
+            let span = grid.logicalLineScan(containing: row, maximumRows: maximumRows)
+            rows = span.rows
+            text = span.complete
+                ? grid.logicalLine(firstRow: rows.lowerBound, lastRow: rows.upperBound) : nil
         }
     }
 

@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import CortaTerminal
 import Foundation
 import Testing
 
@@ -134,6 +135,28 @@ struct RestoredConnectionTests {
         #expect(
             RestoreAction.forRestore(.target("not a host!"), strictRespawn: false)
                 == .spawnWithRemoteNote)
+    }
+
+    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
+    func restoredLocalPaneBuildsItsViewBeforeStartingTheShell() async throws {
+        let state = WindowState(
+            frame: WindowState.Frame(NSRect(x: 0, y: 0, width: 900, height: 560)),
+            layout: .pane(directory: "/tmp"))
+        var preset = Preset(name: "test")
+        preset.shell = "/bin/sh"
+        preset.arguments = ["-c", "exec /bin/cat"]
+        let split = SplitViewController(setup: .init(
+            restore: state, directoriesChecked: true, deferRestoredShellSpawn: true, preset: preset))
+        _ = split.view
+        defer { split.teardown() }
+        let pane = try #require(split.focusedPane)
+        let view = try #require(pane.terminalView)
+        #expect(pane.session == nil)
+        view.onKeyBytes?(Array("restored-input\r".utf8))
+        await waitUntil("restored shell receiving buffered input") {
+            pane.session?.snapshot().rowText(0).contains("restored-input") == true
+        }
+        #expect(pane.launchedCommand?.executable == "/bin/sh")
     }
 
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))

@@ -44,7 +44,7 @@ final class CommandHistoryModel {
     }
 
     /// A formatted row retained until the session snapshot changes.
-    struct Row: Identifiable {
+    struct Row: Identifiable, Equatable {
         let id: Int
         let statusSymbolName: String
         let statusDescription: String
@@ -62,6 +62,8 @@ final class CommandHistoryModel {
     weak var pane: TerminalPaneViewController? {
         didSet {
             shownCommandWidths = [:]
+            historyRows.removeAll()
+            snapshotStamp = []
             refresh()
         }
     }
@@ -106,6 +108,9 @@ final class CommandHistoryModel {
     private var currentDirectory: String?
     private var projectRoots: [String: String] = [:]
     @ObservationIgnored private var snapshotStamp: [UInt64] = []
+    @ObservationIgnored private var historyRows: [Int: (CommandRecord, Row)] = [:]
+    @ObservationIgnored private var historyIdentity: UUID?
+    @ObservationIgnored private var historyOldestRow = 0
     /// Each row's command text as laid out, by record id: what Run compares
     /// the command's own width against. Not observed — the view reports it
     /// while drawing.
@@ -119,6 +124,8 @@ final class CommandHistoryModel {
             knownHosts = []
             currentDirectory = nil
             snapshotStamp = []
+            historyRows.removeAll()
+            historyIdentity = nil
             return
         }
         let records = session.commandRecords.records(inDirectory: nil)
@@ -134,11 +141,39 @@ final class CommandHistoryModel {
             ]
             + (0..<grid.rows).map { grid.lineRevision($0) }
         if currentDirectory != directory { currentDirectory = directory }
-        guard records != cachedRecords || stamp != snapshotStamp else { return }
-        cachedRecords = records
+        let identity = grid.scrollback.contentIdentity
+        let recordsChanged = records != cachedRecords
+        guard recordsChanged || stamp != snapshotStamp || historyIdentity != identity else { return }
+
+        let oldestRow = grid.scrollback.totalPushed - grid.scrollback.count
+        if historyIdentity != identity || oldestRow < historyOldestRow { historyRows.removeAll() }
+        historyIdentity = identity
+        let screenTop = grid.scrollback.totalPushed
+        let rows = records.map { record in
+            // The command's input has fully scrolled off the screen. Keep
+            // its formatted row until the record changes or its text expires.
+            let end = record.outputStartRow ?? record.endRow
+            let isHistorical = end.map { $0 <= screenTop } ?? false
+            if isHistorical, let (prior, row) = historyRows[record.id], prior == record,
+                max(record.promptRow, oldestRow) == max(record.promptRow, historyOldestRow)
+                    || (end ?? Int.max) <= historyOldestRow
+            {
+                return row
+            }
+            let row = Self.row(for: record, grid: grid)
+            historyRows[record.id] = isHistorical ? (record, row) : nil
+            return row
+        }
+        historyOldestRow = oldestRow
         snapshotStamp = stamp
-        cachedRows = records.map { Self.row(for: $0, grid: grid) }
-        knownHosts = Set(records.compactMap(\.host)).sorted()
+        if recordsChanged {
+            cachedRecords = records
+            let ids = Set(records.map(\.id))
+            historyRows = historyRows.filter { ids.contains($0.key) }
+            let hosts = Set(records.compactMap(\.host)).sorted()
+            if hosts != knownHosts { knownHosts = hosts }
+        }
+        if rows != cachedRows { cachedRows = rows }
     }
 
     var projectLookupPaths: [String] {
@@ -208,6 +243,9 @@ final class CommandHistoryModel {
         }
     }
 
+}
+
+extension CommandHistoryModel {
     private static func row(for record: CommandRecord, grid: Grid) -> Row {
         let symbolName: String
         let statusDescription: String

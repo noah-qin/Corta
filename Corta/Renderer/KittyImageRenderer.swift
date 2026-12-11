@@ -103,7 +103,8 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     /// Cached texture sizes (`width * height * 4`).
     private var textureBytes: [KittyGraphics.ImageID: Int] = [:]
     /// Least-recently-used first: the eviction order.
-    private var textureAccessOrder: [KittyGraphics.ImageID] = []
+    private var textureLastAccess: [KittyGraphics.ImageID: UInt64] = [:]
+    private var accessClock: UInt64 = 0
     /// Sum of cached sizes; leases also charge textures retained after eviction.
     private var textureBytesCached = 0
     /// The store generation each texture was decoded from; a mismatch means a
@@ -144,7 +145,7 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     private var desiredGenerations: [KittyGraphics.ImageID: UInt64] = [:]
 
     /// The rows a frame shows, and the cell size images are placed in.
-    struct ImageViewport {
+    struct ImageViewport: Equatable {
         var rows: Int
         /// Rows scrolled back into history.
         var offset: Int
@@ -203,20 +204,26 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     /// inline): prunes unreferenced textures, drops re-transmitted ones, and
     /// schedules decodes for new or newly visible placements.
     func update(table: ImagePlacementTable, viewport: ImageViewport) {
-        refreshPlacements(table)
-        let placements = framePlacements
-        let liveIDs = frameLiveIDs
+        refreshPlacements(table, viewport: viewport)
         let toSchedule: [DecodeJob] = lock.withLock {
-            pruneLocked(keeping: liveIDs, table: table)
-            let visible = visibleImagesLocked(placements, table: table, viewport: viewport)
-            knownDecodedBytes = knownDecodedBytes.filter { liveIDs.contains($0.key) }
+            if needsPruning {
+                pruneLocked(keeping: placementIndex.frameLiveIDs, table: table)
+                needsPruning = false
+            }
+            var visible = Set<KittyGraphics.ImageID>()
+            var orderedIDs: [KittyGraphics.ImageID] = []
+            for placement in placementIndex.viewportPlacements where !visible.contains(placement.imageID) {
+                let id = placement.imageID
+                if Self.isPotentiallyVisible(placement, pixelHeight: textures[id]?.height, viewport: viewport) {
+                    visible.insert(id)
+                    orderedIDs.append(id)
+                }
+            }
             if visible != visibleIDs {
                 visibleIDs = visible
                 visibilityGeneration &+= 1
             }
-            return placements.compactMap {
-                decodeJobLocked(for: $0.imageID, table: table, visible: visible)
-            }
+            return orderedIDs.compactMap { decodeJobLocked(for: $0, table: table, visible: visible) }
         }
 
         for job in toSchedule {
@@ -227,20 +234,12 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
         }
     }
 
-    private var frameTableIdentity: UUID?
-    private var frameTableRevision: UInt64 = 0
-    private var framePlacements: [KittyGraphics.Placement] = []
-    var frameDrawPlacements: [KittyGraphics.Placement] = []
-    private var frameLiveIDs: Set<KittyGraphics.ImageID> = []
+    private(set) var placementIndex = PlacementIndex()
+    private var needsPruning = false
     var singleQuad: ContiguousArray<QuadInstance> = []
 
-    func refreshPlacements(_ table: ImagePlacementTable) {
-        guard frameTableIdentity != table.identity || frameTableRevision != table.revision else { return }
-        frameTableIdentity = table.identity
-        frameTableRevision = table.revision
-        framePlacements = table.orderedPlacements()
-        frameDrawPlacements = framePlacements.sorted { $0.zIndex < $1.zIndex }
-        frameLiveIDs = Set(framePlacements.map(\.imageID))
+    func refreshPlacements(_ table: ImagePlacementTable, viewport: ImageViewport) {
+        if placementIndex.refresh(table, viewport: viewport) { needsPruning = true }
     }
 
 }
@@ -266,32 +265,18 @@ nonisolated extension KittyImageRenderer {
     /// the table no longer holds. The table keeps the bytes, so a later
     /// re-placement re-decodes.
     private func pruneLocked(keeping liveIDs: Set<KittyGraphics.ImageID>, table: ImagePlacementTable) {
-        for id in textures.keys where !liveIDs.contains(id) {
+        for id in textures.keys where table.storeGeneration(for: id) != textureGenerations[id]
+            || !liveIDs.contains(id)
+        {
             releaseTextureLocked(id)
         }
         failedGenerations = failedGenerations.filter { liveIDs.contains($0.key) }
         transientFailures = transientFailures.filter { liveIDs.contains($0.key) }
         budgetBlocked = budgetBlocked.filter { liveIDs.contains($0.key) }
+        knownDecodedBytes = knownDecodedBytes.filter { liveIDs.contains($0.key) }
         desiredGenerations = Dictionary(uniqueKeysWithValues: liveIDs.compactMap { id in
             table.storeGeneration(for: id).map { (id, $0) }
         })
-    }
-
-    /// The images some placement may show in the viewport. One pass, and
-    /// none at all (no allocation) for a pane without images.
-    private func visibleImagesLocked(
-        _ placements: [KittyGraphics.Placement], table: ImagePlacementTable, viewport: ImageViewport
-    ) -> Set<KittyGraphics.ImageID> {
-        var visible = Set<KittyGraphics.ImageID>()
-        for placement in placements where !visible.contains(placement.imageID) {
-            guard let data = table.image(placement.imageID),
-                Self.isPotentiallyVisible(
-                    placement, pixelHeight: data.height > 0 ? data.height : textures[placement.imageID]?.height,
-                    viewport: viewport)
-            else { continue }
-            visible.insert(placement.imageID)
-        }
-        return visible
     }
 
     /// A decode to schedule for `id`, reserved and marked in flight, or
@@ -436,7 +421,7 @@ nonisolated extension KittyImageRenderer {
             textureBytes[id] = lease.bytes
             textureGenerations[id] = generation
             textureBytesCached += lease.bytes
-            textureAccessOrder.append(id)
+            noteTextureAccessLocked(id)
             return true
         }
         lease.retire()
@@ -492,7 +477,8 @@ nonisolated extension KittyImageRenderer {
         }
         releaseTextureLocked(id)
         while paneBudget.reservedBytes + bytes > textureByteBudget,
-            let oldest = textureAccessOrder.first(where: { !visibleIDs.contains($0) })
+            let oldest = textureLastAccess.lazy.filter({ !self.visibleIDs.contains($0.key) })
+                .min(by: { $0.value < $1.value })?.key
         {
             releaseTextureLocked(oldest)
         }
@@ -518,7 +504,7 @@ nonisolated extension KittyImageRenderer {
         else { return }
         Self.lease(of: texture)?.retire()
         textureGenerations[id] = nil
-        textureAccessOrder.removeAll { $0 == id }
+        textureLastAccess[id] = nil
         textureBytesCached -= bytes
     }
 
@@ -529,13 +515,19 @@ nonisolated extension KittyImageRenderer {
     }
 
     /// The cached texture, or nil: no decode, allocation or scheduling.
-    func texture(for id: KittyGraphics.ImageID) -> MTLTexture? {
+    func texture(
+        for id: KittyGraphics.ImageID, when shouldUse: (MTLTexture) -> Bool = { _ in true }
+    ) -> MTLTexture? {
         lock.lock()
         defer { lock.unlock() }
-        guard let texture = textures[id] else { return nil }
-        textureAccessOrder.removeAll { $0 == id }
-        textureAccessOrder.append(id)
+        guard let texture = textures[id], shouldUse(texture) else { return nil }
+        noteTextureAccessLocked(id)
         return texture
+    }
+
+    private func noteTextureAccessLocked(_ id: KittyGraphics.ImageID) {
+        accessClock &+= 1
+        textureLastAccess[id] = accessClock
     }
 
     /// Test seam: decodes and installs inline at generation 0. Production
@@ -544,8 +536,7 @@ nonisolated extension KittyImageRenderer {
         enum Cached { case hit(MTLTexture), refused, decode }
         let cached: Cached = lock.withLock {
             if let texture = textures[id], textureGenerations[id] == 0 {
-                textureAccessOrder.removeAll { $0 == id }
-                textureAccessOrder.append(id)
+                noteTextureAccessLocked(id)
                 return .hit(texture)
             }
             if failedGenerations[id] == 0 { return .refused }

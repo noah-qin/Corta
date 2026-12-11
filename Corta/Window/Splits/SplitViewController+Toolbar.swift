@@ -113,6 +113,11 @@ extension TerminalWindowController: NSToolbarDelegate {
 }
 
 extension SplitViewController {
+    var statusBarHeight: CGFloat {
+        ConfigurationStore.shared.configuration.statusBar && !directPresentation.contains(.overlays)
+            ? SystemStatusBar.height : 0
+    }
+
     /// Only the focused pane can publish into this window's single status slot.
     /// Reparent the existing accessible view instead of duplicating input state.
     func placeInputSourceIndicator(from pane: TerminalPaneViewController, configuration: Configuration) {
