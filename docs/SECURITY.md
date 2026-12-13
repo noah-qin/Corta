@@ -764,8 +764,13 @@ This is separate from AppKit restoration. Terminal windows set
 terminal content; `applicationSupportsSecureRestorableState` is not the
 policy switch for Corta's own JSON metadata.
 
-**Long-task notifications carry no terminal content.** They report only an
-outcome/duration beneath Corta's pane name, never OSC 0/2 text or commands.
+**Long-task notifications carry no terminal content.** Beneath Corta's pane
+name they report the outcome, duration and, when available, the foreground
+process name sampled from macOS while the job runs. Only names of 1–32
+ASCII letters, digits or `+ - . _` qualify. Notification Center can retain
+that name and show it on the lock screen. Corta never uses the command
+line, arguments, grid text or OSC 0/2 title to name a task.
+
 **Program notifications are an explicit exception, and off by default:** when
 `notify-from-programs = true`, bounded OSC 9/777/99 title/body text
 can reach Notification Center, including the lock screen and its separate

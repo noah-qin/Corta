@@ -17,6 +17,7 @@
 import AppKit
 import CortaTerminal
 import Testing
+import UserNotifications
 
 @testable import Corta
 
@@ -222,6 +223,38 @@ struct TabLifecycleTests {
         let second = try #require(controller.addTab().split.focusedPane)
         #expect(!first.taskNotifier.tabInFront())
         #expect(second.taskNotifier.tabInFront())
+    }
+
+    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
+    func hiddenTaskNamesTheJobWithoutEchoingItsArgumentsOrTitle() async throws {
+        let controller = makeWindow()
+        defer { close(controller) }
+        let hidden = try #require(controller.selectedTab?.split.focusedPane)
+        controller.addTab()
+        controller.container.releaseHeld(animated: false)
+        let session = try #require(hidden.session)
+        let notifier = hidden.taskNotifier
+        notifier.taskThreshold = { 0 }
+        var notice: UNNotificationContent?
+        notifier.taskDelivery = { notice = $0.content }
+        let readName = notifier.foregroundProcessName
+        var sampled = false
+        notifier.foregroundProcessName = {
+            sampled = true
+            return readName()
+        }
+
+        // Hold cat in the foreground until the sample, then send EOF.
+        let command = #"printf '\033]133;A\007\033]2;spoof\007\033]133;C\007'; /bin/cat -u; printf '\033]133;D;0\007'"#
+        session.write(Array((command + "\n").utf8))
+        await waitUntil("cat sampled in a hidden tab") { sampled }
+        session.write([0x04])
+        await waitUntil("completion after cat exits") { notice != nil }
+        let content = try #require(notice)
+        #expect(content.body.hasPrefix("cat — "))
+        #expect(!content.title.contains("spoof"))
+        #expect(!content.body.contains("-u"))
+        #expect(!content.body.contains("spoof"))
     }
 
     /// A hidden tab draws no frame, so the batch stage never runs for it; a

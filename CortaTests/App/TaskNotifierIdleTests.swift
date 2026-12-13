@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Testing
+import UserNotifications
 
 @testable import Corta
 
@@ -39,5 +40,52 @@ struct TaskNotifierIdleTests {
     /// A batch stamped after the timer read the clock is still recent.
     @Test func outputStampedAfterNowOwesTheWholeGrace() {
         #expect(TaskNotifier.remainingGrace(now: Self.second, lastActivity: 2 * Self.second) == 1.5)
+    }
+
+    @MainActor
+    @Test func remembersOnlyTheCurrentJobsName() async throws {
+        let notifier = TaskNotifier()
+        notifier.taskThreshold = { 0 }
+        notifier.title = { "Builds" }
+        var delivered: [UNNotificationContent] = []
+        notifier.taskDelivery = { delivered.append($0.content) }
+        var samples = 0
+        var process: String?
+        notifier.foregroundProcessName = {
+            samples += 1
+            return process
+        }
+
+        for (index, name) in ["clang++", nil, "bad\nname", "a\u{202E}b", "tool --secret"].enumerated() {
+            notifier.noteCommandRunning(true, exitStatus: nil, commandID: nil, in: nil)
+            process = name
+            await waitUntil("foreground job sample") { samples > index }
+            process = nil // The shell owns the terminal again at OSC 133 D.
+            notifier.noteCommandRunning(false, exitStatus: 7, commandID: index, in: nil)
+            let content = try #require(delivered.last)
+            #expect(content.title == "Builds")
+            let prefix = index == 0 ? "clang++ — " : ""
+            #expect(content.body.hasPrefix(prefix + L10n.format("notification.failed", 7)))
+            #expect(content.userInfo["commandID"] as? Int == index)
+            #expect(content.userInfo["paneID"] as? String == notifier.paneID.uuidString)
+        }
+        #expect(delivered.count == 5)
+    }
+
+    @MainActor
+    @Test func replacementSessionCanUseTheIdleHeuristic() async throws {
+        let notifier = TaskNotifier()
+        notifier.taskThreshold = { 0 }
+        var delivered: [UNNotificationContent] = []
+        notifier.taskDelivery = { delivered.append($0.content) }
+        notifier.foregroundProcessName = { "old" }
+        notifier.noteCommandRunning(true, exitStatus: nil, commandID: nil, in: nil)
+        notifier.cancel()
+        notifier.foregroundProcessName = { "make" }
+        notifier.noteCommandSubmitted(in: nil)
+        await waitUntil("idle notification") { !delivered.isEmpty }
+        let content = try #require(delivered.first)
+        #expect(content.body.hasPrefix("make — "))
+        #expect(content.userInfo["commandID"] == nil)
     }
 }

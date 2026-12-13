@@ -572,11 +572,13 @@ With the hooks loaded, automatically or through startup-file installation:
   fixed size keeps the search and directory/project/status/host filters
   visible; an empty result shows **No Commands** and the result count.
 - **Long-task notifications.** With `notify-on-long-task = true`, a command
-  that ran longer than `notification-threshold` seconds (30) posts a
-  notification when it finishes **while its window is not key**, provided
-  macOS has granted Corta notification permission. Enable it in Settings ▸
-  General and check the permission status there. Click the notification to
-  jump to the command.
+  that runs for at least `notification-threshold` seconds (30 by default)
+  can notify you when it finishes in a background tab or window. The
+  notification shows the result and duration, plus the foreground program's
+  name when available. For example, `make test` appears as `make`. A script
+  may show its interpreter instead. Arguments are never included. Enable
+  notifications in Settings ▸ General and check macOS permission there.
+  Click the notification to jump to the command.
 
 Without shell integration these commands are disabled rather than silently
 doing nothing, and notifications fall back to a guess based on typing and

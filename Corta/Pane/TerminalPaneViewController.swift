@@ -771,7 +771,6 @@ extension TerminalPaneViewController {
         focus.observeWindows()
         appearance.observe()
         let generation = frameLoop.attach(session: session, renderer: terminalRenderer)
-        taskNotifier.cancelProgramNotifications()
         agents.reset()
         let wake = frameLoop.outputWake
         frameLoop.onOutputSignal = { [weak self] in
@@ -794,6 +793,7 @@ extension TerminalPaneViewController {
                 return !(NSApp.isActive && self.view.window?.isKeyWindow == true && self.holdsWindowFocus)
             }
         }
+        taskNotifier.foregroundProcessName = { [weak session] in session?.foregroundProcessName }
         taskNotifier.sessionGeneration = generation
         taskNotifier.lastOutputUptimeNanoseconds = { wake.lastOutputUptimeNanoseconds }
         taskNotifier.title = { [weak self] in self?.windowTitle.notificationTitle ?? "Corta" }
@@ -1336,6 +1336,7 @@ extension TerminalPaneViewController {
         search.close()
         // The field goes with the session it was opened for; its draft stays.
         composer.detach()
+        taskNotifier.cancel()
         frameLoop.detach()
         session?.stop()
         session = nil
