@@ -226,27 +226,6 @@ public struct ImagePlacementTable: Sendable {
         placementOrder.compactMap { placements[$0] }
     }
 
-    /// Placements in draw order: `zIndex` ascending, equal `zIndex` in
-    /// transmission order. `orderedPlacements()` is transmission order only;
-    /// a renderer that draws its own layers needs the bottom-first order so a
-    /// later image covers an earlier one of a lower `zIndex`.
-    public func placementList() -> [KittyGraphics.Placement] {
-        placementOrder.enumerated().compactMap { index, key in
-            placements[key].map { (index, $0) }
-        }
-        .sorted { a, b in
-            a.1.zIndex != b.1.zIndex ? a.1.zIndex < b.1.zIndex : a.0 < b.0
-        }
-        .map(\.1)
-    }
-
-    /// The encoded bytes stored for `id` — PNG, GIF, or the raw RGB/RGBA a
-    /// client sent — or `nil` for an unknown id. For a consumer that caches
-    /// and decodes images itself; the core never decodes.
-    public func imageBytes(for id: KittyGraphics.ImageID) -> [UInt8]? {
-        images[id]?.bytes
-    }
-
     /// The exclusive end of the last screen row occupied by an image.
     func lastOccupiedRowEnd(screenRows: Int, scrollbackTotal: Int, cellPixelHeight: Int) -> Int {
         placements.values.reduce(0) { end, placement in
@@ -378,5 +357,20 @@ public struct ImagePlacementTable: Sendable {
         placements.removeAll()
         placementOrder.removeAll()
         revision &+= 1
+    }
+}
+
+extension ImagePlacementTable {
+    /// Placements in draw order, lowest `zIndex` first. The stable sort
+    /// preserves transmission order for placements with the same `zIndex`.
+    public func placementList() -> [KittyGraphics.Placement] {
+        orderedPlacements().sorted { $0.zIndex < $1.zIndex }
+    }
+
+    /// The encoded bytes stored for `id` — PNG, GIF, or the raw RGB/RGBA a
+    /// client sent — or `nil` for an unknown id. For a consumer that caches
+    /// and decodes images itself; the core never decodes.
+    public func imageBytes(for id: KittyGraphics.ImageID) -> [UInt8]? {
+        images[id]?.bytes
     }
 }
