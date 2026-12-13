@@ -249,14 +249,14 @@ Corta keeps its own terminal identity and does not spoof another terminal to
 enable Claude's progress channel. These notices are independent of the long-task threshold below. Process-name detection
 does not provide dedicated task-state integration for another CLI.
 
-A **long-task notification** (`notify-on-long-task`) is posted only when
-**all** of these hold: the setting is on, the command ran longer than the threshold, the window is **not** the
-key window, and macOS has granted notification permission. With shell
-integration (OSC 133) the boundaries are exact; without it, Return starts
-the timer and 1.5 s of output silence ends it — which is why the feature
-is off by default. The notification carries the tab's name you gave it,
-or else the pane's directory, and the exit status — never the command text
-or a title a program set (`SECURITY.md` §5).
+A **long-task notification** requires `notify-on-long-task` and macOS
+notification permission. The command must reach the threshold and finish
+in a background tab or window. With shell integration (OSC 133) the
+boundaries are exact. Otherwise Return starts the timer and 1.5 s of output
+silence ends it, so a pause can look like completion. The title is your
+custom tab name or the pane's directory. The body shows the outcome,
+duration and, when available, the local foreground process name. It never
+includes command arguments or a program-supplied title (`SECURITY.md` §5).
 
 ### History
 

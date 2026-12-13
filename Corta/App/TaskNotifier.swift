@@ -26,9 +26,8 @@ import UserNotifications
 /// which is why the feature is off by default.
 ///
 /// Nothing is posted below the threshold or while its tab is in front of the
-/// key window, and
-/// never the command text: the grid holds tokens and mistyped passwords
-/// (`SECURITY.md` §5).
+/// key window. Only the foreground process can name the task. The grid
+/// holds tokens and mistyped passwords (`SECURITY.md` §5).
 @MainActor
 final class TaskNotifier {
     /// How long output must be quiet before the task counts as finished.
@@ -48,9 +47,17 @@ final class TaskNotifier {
     private var usesShellIntegration = false
     /// Detects starts as edges, not per output batch.
     private var wasCommandRunning = false
-    private var lastExitStatus: Int?
-    /// For jumping back on click; nil on the heuristic path.
-    private var lastCommandID: Int?
+    /// Nil while long-task notifications are off.
+    var taskThreshold: () -> TimeInterval? = {
+        let configuration = ConfigurationStore.shared.configuration
+        return configuration.notifyOnLongTask ? configuration.notificationThreshold : nil
+    }
+    /// Kernel process name only. Never read the command line or OSC title.
+    var foregroundProcessName: () -> String? = { nil }
+    private var nameTimer: Timer?
+    private var taskName: String?
+    /// Tests intercept the request without asking for notification permission.
+    var taskDelivery: ((UNNotificationRequest) -> Void)?
     /// Checked for key status.
     private weak var window: NSWindow?
     /// Whether the pane's tab is the one its window shows.
@@ -150,23 +157,21 @@ final class TaskNotifier {
     func noteCommandRunning(
         _ running: Bool, exitStatus: Int?, commandID: Int?, in window: NSWindow?
     ) {
-        usesShellIntegration = true
-        idleTimer?.invalidate()
-        idleTimer = nil
-        guard ConfigurationStore.shared.configuration.notifyOnLongTask else {
-            wasCommandRunning = running
+        if !usesShellIntegration {
+            usesShellIntegration = true
+            clearTask()
+        }
+        defer { wasCommandRunning = running }
+        guard taskThreshold() != nil else {
+            if startedAt != nil { clearTask() }
             return
         }
         self.window = window
         if running, !wasCommandRunning {
-            startedAt = Date()
-            requestAuthorizationOnce()
+            startTask()
         } else if !running, wasCommandRunning {
-            lastExitStatus = exitStatus
-            lastCommandID = commandID
-            finishExactly()
+            finish(exitStatus: exitStatus, commandID: commandID)
         }
-        wasCommandRunning = running
     }
 
     /// Whether the shell last reported a command running.
@@ -175,17 +180,40 @@ final class TaskNotifier {
     /// Return pressed: a task starts, unless the shell reports boundaries.
     func noteCommandSubmitted(in window: NSWindow?) {
         guard !usesShellIntegration else { return }
-        guard ConfigurationStore.shared.configuration.notifyOnLongTask else { return }
+        guard taskThreshold() != nil else { return }
         self.window = window
-        startedAt = Date()
+        startTask()
         startedUptime = DispatchTime.now().uptimeNanoseconds
-        requestAuthorizationOnce()
         scheduleIdleTimer(after: Self.idleGrace)
     }
 
-    /// The pane is closing; stop the timer.
+    private func startTask() {
+        clearTask()
+        startedAt = Date()
+        if taskDelivery == nil { requestAuthorizationOnce() }
+        // Return and OSC 133 C can both precede the shell handing off the
+        // terminal. Sample once after handoff, before even a one-second
+        // threshold. At the next prompt the job is already gone.
+        nameTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let name = self.foregroundProcessName(), ProgramText.validID(name) else { return }
+                self.taskName = name
+            }
+        }
+    }
+
+    /// A closing pane or a replacement shell ends this session's tracking.
     func cancel() {
         cancelProgramNotifications()
+        clearTask()
+        usesShellIntegration = false
+        wasCommandRunning = false
+    }
+
+    private func clearTask() {
+        nameTimer?.invalidate()
+        nameTimer = nil
+        taskName = nil
         idleTimer?.invalidate()
         idleTimer = nil
         startedAt = nil
@@ -210,7 +238,7 @@ final class TaskNotifier {
         if let remaining {
             scheduleIdleTimer(after: remaining)
         } else {
-            finish()
+            finish(exitStatus: nil, commandID: nil, grace: Self.idleGrace)
         }
     }
 
@@ -222,29 +250,14 @@ final class TaskNotifier {
         return quiet >= idleGrace ? nil : idleGrace - quiet
     }
 
-    private func finish() {
+    private func finish(exitStatus: Int?, commandID: Int?, grace: TimeInterval = 0) {
         guard let startedAt else { return }
-        self.startedAt = nil
-        idleTimer = nil
-        let configuration = ConfigurationStore.shared.configuration
-        guard configuration.notifyOnLongTask else { return }
-        // The grace is idle time, not work.
-        let elapsed = Date().timeIntervalSince(startedAt) - Self.idleGrace
-        guard elapsed >= configuration.notificationThreshold else { return }
-        guard !isWatched else { return }
-        post(elapsed: elapsed, title: title())
-    }
-
-    /// The shell-integration path: the end is a fact, no grace.
-    private func finishExactly() {
-        guard let startedAt else { return }
-        self.startedAt = nil
-        let configuration = ConfigurationStore.shared.configuration
-        guard configuration.notifyOnLongTask else { return }
-        let elapsed = Date().timeIntervalSince(startedAt)
-        guard elapsed >= configuration.notificationThreshold else { return }
-        guard !isWatched else { return }
-        post(elapsed: elapsed, title: title())
+        defer { clearTask() }
+        guard let threshold = taskThreshold() else { return }
+        // The heuristic's grace is idle time, not work.
+        let elapsed = Date().timeIntervalSince(startedAt) - grace
+        guard elapsed >= threshold, !isWatched else { return }
+        post(elapsed: elapsed, exitStatus: exitStatus, commandID: commandID)
     }
 
     /// The window is key and this pane's tab is the one it shows. Tabs share
@@ -253,27 +266,28 @@ final class TaskNotifier {
 
     nonisolated static func isWatched(windowIsKey: Bool, tabInFront: Bool) -> Bool { windowIsKey && tabInFront }
 
-    private func post(elapsed: TimeInterval, title: String) {
+    private func post(elapsed: TimeInterval, exitStatus: Int?, commandID: Int?) {
         let content = UNMutableNotificationContent()
-        content.title = title
-        // An exit status is safe to show; command text is not.
+        content.title = title()
         let outcome =
-            lastExitStatus.map { $0 == 0 ? L10n.text("notification.finished") : L10n.format("notification.failed", $0) }
+            exitStatus.map { $0 == 0 ? L10n.text("notification.finished") : L10n.format("notification.failed", $0) }
             ?? L10n.text("notification.finished")
-        lastExitStatus = nil
-        content.body = L10n.format("notification.body", outcome, Self.duration(elapsed))
+        let summary = L10n.format("notification.body", outcome, Self.duration(elapsed))
+        content.body = taskName.map { "\($0) — \(summary)" } ?? summary
         content.sound = nil
         // A window number and command id: enough to find it, no text.
         var userInfo: [String: Any] = [:]
         if let windowNumber = window?.windowNumber { userInfo["windowNumber"] = windowNumber }
         userInfo["paneID"] = paneID.uuidString
         userInfo["sessionGeneration"] = sessionGeneration
-        if let lastCommandID { userInfo["commandID"] = lastCommandID }
+        if let commandID { userInfo["commandID"] = commandID }
         content.userInfo = userInfo
-        lastCommandID = nil
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(
-                identifier: UUID().uuidString, content: content, trigger: nil))
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        if let taskDelivery {
+            taskDelivery(request)
+        } else {
+            UNUserNotificationCenter.current().add(request)
+        }
     }
 
     /// "2m 15s", "45s".

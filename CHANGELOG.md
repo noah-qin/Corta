@@ -12,6 +12,9 @@ Versioning for compatibility changes.
 
 ### Added
 
+- Long-task notifications now show the foreground program's name when
+  available, so you can tell which task finished without exposing its
+  arguments ([#660](https://github.com/noah-qin/Corta/issues/660)).
 - `ImagePlacementTable.placementList()` returns placements in draw order —
   z-index ascending, equal z-index in transmission order — and
   `imageBytes(for:)` returns the encoded bytes stored for an image id, so a
