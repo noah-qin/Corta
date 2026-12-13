@@ -20,6 +20,10 @@ Versioning for compatibility changes.
   `imageBytes(for:)` returns the encoded bytes stored for an image id, so a
   renderer outside the app can layer placements and decode images itself.
 
+### Contributors
+
+- [CoderStory (@coderstory)](https://github.com/coderstory)
+
 ## [1.8.2] - 2026-12-11
 
 ### Fixed
