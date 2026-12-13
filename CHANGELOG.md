@@ -10,6 +10,13 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Added
+
+- `ImagePlacementTable.placementList()` returns placements in draw order —
+  z-index ascending, equal z-index in transmission order — and
+  `imageBytes(for:)` returns the encoded bytes stored for an image id, so a
+  renderer outside the app can layer placements and decode images itself.
+
 ## [1.8.2] - 2026-12-11
 
 ### Fixed

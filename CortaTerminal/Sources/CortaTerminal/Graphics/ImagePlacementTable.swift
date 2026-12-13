@@ -359,3 +359,18 @@ public struct ImagePlacementTable: Sendable {
         revision &+= 1
     }
 }
+
+extension ImagePlacementTable {
+    /// Placements in draw order, lowest `zIndex` first. The stable sort
+    /// preserves transmission order for placements with the same `zIndex`.
+    public func placementList() -> [KittyGraphics.Placement] {
+        orderedPlacements().sorted { $0.zIndex < $1.zIndex }
+    }
+
+    /// The encoded bytes stored for `id` — PNG, GIF, or the raw RGB/RGBA a
+    /// client sent — or `nil` for an unknown id. For a consumer that caches
+    /// and decodes images itself; the core never decodes.
+    public func imageBytes(for id: KittyGraphics.ImageID) -> [UInt8]? {
+        images[id]?.bytes
+    }
+}
