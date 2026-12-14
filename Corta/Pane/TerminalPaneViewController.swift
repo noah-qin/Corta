@@ -765,7 +765,7 @@ extension TerminalPaneViewController {
             session.resize(to: size)
             // A reflow renumbers rows; matches found before it would be
             // drawn over the wrong text until the next paced sweep.
-            if columnsChanged { self.search.invalidateResults() }
+            if columnsChanged { self.search.invalidateResults(preservingAnchor: true) }
         }
         // Each is idempotent: a retry's second setup observes nothing twice.
         focus.observeWindows()

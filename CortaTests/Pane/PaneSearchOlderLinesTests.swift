@@ -119,21 +119,21 @@ struct PaneSearchOlderLinesTests {
         let host = SearchTestHost()
         host.print("ERROR oldest\n")
         host.print((1...40).map { "filler \($0)\n" }.joined())
-        host.print("ERROR newer\n")
+        host.print("ERROR recent ERROR newer\n")
         defer { host.search.close() }
         host.search.show()
         host.search.regex = true
         try #require(host.search.field).stringValue = "ERROR \\w+"
         let grid = try #require(host.snapshot())
         let full = Search.findRegex("ERROR \\w+", in: grid)
-        #expect(full.matches.count == 2)
+        #expect(full.matches.count == 3)
         let newest = try #require(full.matches.last)
 
         // What a first slice that found the newer match and timed out just
         // below it would have left: the newer match, and where to resume.
         host.search.applyResults(
             .init(
-                matches: [newest], status: .incomplete,
+                matches: Array(full.matches.suffix(2)), status: .incomplete,
                 resumeRow: newest.start.row - 1, unsearchedLines: 0),
             generation: host.search.generation, scrollsToMatch: false,
             totalPushed: grid.scrollback.totalPushed)
@@ -145,13 +145,13 @@ struct PaneSearchOlderLinesTests {
         #expect(host.search.olderSearch != nil, "pending continuation")
         host.search.searchOlderLines()
         #expect(host.search.task != nil, "continuation started")
-        #expect(await waitUpTo(5) { host.search.matches.count == 2 })
+        #expect(await waitUpTo(5) { host.search.matches.count == 3 })
 
         let current = try #require(host.snapshot())
         let expected = Search.findRegex("ERROR \\w+", in: current)
         #expect(host.search.matches == expected.matches)
         #expect(host.search.status == .complete)
-        #expect(host.search.barModel.countText == "2/2")
+        #expect(host.search.barModel.countText == "3/3")
     }
 
     /// A typed change supersedes the pending continuation like any other

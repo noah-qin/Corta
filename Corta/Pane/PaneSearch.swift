@@ -70,8 +70,8 @@ final class PaneSearch: NSObject {
     private(set) var highlights: [TerminalSelection] = []
     var currentMatchIndex: Int?
 
-    /// Absolute row (totalPushed + row), stable while output scrolls.
-    var currentMatchAnchor: Int?
+    /// Absolute row (totalPushed + row) and starting grid column.
+    var currentMatchAnchor: SelectionPoint?
 
     var status: SweepOutcome.Status = .complete
     var matchesTruncated = false
@@ -361,6 +361,7 @@ final class PaneSearch: NSObject {
         setMatches([], totalPushed: 0)
         matchesTruncated = false
         currentMatchIndex = nil
+        currentMatchAnchor = nil
         // Cancel, so `Search.find` stops burning CPU; the generation bump drops a
         // result already past its cancellation checks.
         task?.cancel()
@@ -421,6 +422,7 @@ extension PaneSearch {
             setMatches([], totalPushed: 0)
             matchesTruncated = false
             currentMatchIndex = nil
+            currentMatchAnchor = nil
             // Moot without a query; left set, output would trigger empty sweeps.
             needsRefresh = false
             updateCountLabel()
@@ -466,7 +468,7 @@ extension PaneSearch {
         if matches.isEmpty {
             currentMatchIndex = nil
             currentMatchAnchor = nil
-        } else if scrollsToMatch || currentMatchAnchor == nil {
+        } else if scrollsToMatch {
             currentMatchIndex = matches.count - 1
             noteCurrentMatchAnchor(totalPushed: totalPushed)
             scrollToCurrentMatch()
@@ -492,8 +494,10 @@ extension PaneSearch {
             currentMatchAnchor = nil
             return
         }
-        currentMatchAnchor = ScrollbackCoordinates.absoluteRow(
-            matches[index].start.row, totalPushed: totalPushed)
+        let start = matches[index].start
+        currentMatchAnchor = SelectionPoint(
+            row: ScrollbackCoordinates.absoluteRow(start.row, totalPushed: totalPushed),
+            column: start.column)
     }
 
     func showNextMatch() {

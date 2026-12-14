@@ -107,7 +107,7 @@ struct PaneSearchTests {
         #expect(handler(event) === event)
     }
 
-    private func waitUpTo(_ seconds: Double, _ condition: @MainActor () -> Bool) async -> Bool {
+    func waitUpTo(_ seconds: Double, _ condition: @MainActor () -> Bool) async -> Bool {
         let deadline = SuspendingClock.now + .seconds(seconds * Double(testTimeoutScale))
         while SuspendingClock.now < deadline {
             if condition() { return true }

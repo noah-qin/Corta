@@ -82,7 +82,7 @@ extension PaneSearch {
     /// does not track. Drops the matches, highlights and count at once,
     /// supersedes a sweep in flight, and — with the bar open — sweeps the
     /// grid as it is now, without waiting out the refresh pacing.
-    func invalidateResults() {
+    func invalidateResults(preservingAnchor: Bool = false) {
         task?.cancel()
         task = nil
         pacingWake?.cancel()
@@ -96,7 +96,7 @@ extension PaneSearch {
         setMatches([], totalPushed: 0)
         matchesTruncated = false
         currentMatchIndex = nil
-        currentMatchAnchor = nil
+        if !preservingAnchor { currentMatchAnchor = nil }
         status = .complete
         host?.invalidateDisplay()
         guard bar != nil else { return }
