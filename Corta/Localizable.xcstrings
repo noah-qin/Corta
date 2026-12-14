@@ -49284,8 +49284,8 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "从其他应用拖入的文件的临时副本。pane 关闭或 Corta 退出时会删除;以后还要用的文件请另存。"
+            "state": "translated",
+            "value": "从其他应用拖入文件时会创建临时副本。关闭对应的窗格或退出 Corta 时，副本会被删除。如需保留文件，请另存到其他位置。"
           }
         },
         "zh-Hant": {
@@ -49579,8 +49579,8 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "仍指向这些副本的路径会失效,正在使用它们的 pane 或程序也不例外。正在接收或上传的文件会保留。你的原始文件不受影响。"
+            "state": "translated",
+            "value": "指向这些副本的路径将在所有窗格和程序中失效。正在接收或上传的文件会保留。你的原始文件不受影响。"
           }
         },
         "zh-Hant": {
