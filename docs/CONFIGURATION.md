@@ -665,8 +665,10 @@ can include part of a multiline prompt or command.
 `send-selection-to-agent` and `send-command-output-to-agent` append a
 selection or the same completed output that Copy Last Command Output would
 copy to an agent pane’s Compose Text draft in the same window. Both commands
-are available from Shell and the command palette. Use ⌘Return in the draft
-to paste it into the agent’s input.
+are available from Shell and the command palette. Each transfer previews
+the text with **Include source** selected. Choose **Body only** to omit
+the generated header for this transfer, then choose **Add to Draft**.
+Use ⌘Return in the draft to paste it into the agent’s input.
 
 `snapshot-running-command-output` is `copy-last-command-output`'s answer for
 a command that has not finished yet: `copy-last-command-output` needs the
