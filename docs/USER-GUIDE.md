@@ -747,6 +747,10 @@ Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
   browser closes. Drag a file out to Finder to download it; the download starts
   when you drop, not while you hover, with a row under Transfers. Transfers are under
   the toolbar's arrows button, with speed, time left and Show in Finder.
+  For folder transfers, expand the row to see why items were skipped or
+  left in place. Counts cover the whole folder, with up to three examples
+  per group. Results stay in Transfers through refreshes until you clear
+  finished transfers or close the browser.
   Directories with more than 2,000 visible items are split into pages. Use
   the arrows or the page number at the bottom to jump between pages. Sorting
   applies to the whole directory. Selection and Select All apply to the

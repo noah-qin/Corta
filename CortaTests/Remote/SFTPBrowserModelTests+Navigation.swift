@@ -366,14 +366,28 @@ extension SFTPBrowserModelTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let fake = FakeSFTPClient()
         fake.listings["/srv/app"] = [makeEntry("src", permissions: 0o040755, size: nil)]
-        fake.directorySkipped = ["bad\n\u{202E}name"]
+        fake.directoryReceipt.skipped = [
+            .init(relativePath: "bad\n\u{202E}name", reason: .symbolicLink),
+            .init(relativePath: String(repeating: "a", count: 500), reason: .unsafeName),
+            .init(relativePath: "pipe", reason: .notARegularFile),
+            .init(relativePath: "other", reason: .symbolicLink),
+            .init(relativePath: "whole", reason: .alreadyPresent),
+        ]
         let model = await connectedModel(fake: fake)
         defer { model.disconnect() }
         model.selection = ["src"]
         model.pickDownloadDestination = { _ in .directory(directory) }
         model.requestDownload()
-        await waitUntil("said") { model.listingError != nil }
-        #expect(model.listingError == L10n.format("sftp.directory.skipped", 1, "bad\u{FFFD}\u{FFFD}name"))
+        await waitUntil("download receipt") { model.transfers.first?.isFinished == true }
+        let result = try #require(model.transfers.first?.directoryReceipt)
+        #expect(result.transferred == 2)
+        #expect(result.skipped == 4)
+        #expect(result.present == 1)
+        #expect(result.omitted == 1)
+        #expect(result.details.map(\.reason) == [.symbolicLink, .unsafeName, .notARegularFile, .alreadyPresent])
+        #expect(result.details.first?.relativePath == "bad\u{FFFD}\u{FFFD}name")
+        #expect(result.details.dropFirst().first?.relativePath == String(repeating: "a", count: 256) + "…")
+        #expect(model.listingError == nil)
     }
 
     @Test("a conflict names the destination cleaned")

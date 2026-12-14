@@ -201,8 +201,8 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
         var policy: String
     }
     @Guarded var directoryCalls: [DirectoryCall] = []
-    /// Names a directory transfer's receipt says it skipped.
-    @Guarded var directorySkipped: [String] = []
+    @Guarded var directoryReceipt = SFTPTransferEngine.DirectoryTransferReceipt(
+        filesTransferred: 2, directoriesCreated: 1, bytesTransferred: 300, skipped: [])
     @Guarded var onDirectoryTransfer:
         ((DirectoryCall, SFTPTransferEngine.DirectoryProgressHandler?) async throws -> Void)?
 
@@ -251,9 +251,7 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
             progress?(
                 .init(filesCompleted: 2, filesTotal: 2, completedBytes: 300, totalBytes: 300))
         }
-        return SFTPTransferEngine.DirectoryTransferReceipt(
-            filesTransferred: 2, directoriesCreated: 1, bytesTransferred: 300,
-            skipped: directorySkipped.map { .init(relativePath: $0, reason: .symbolicLink) })
+        return directoryReceipt
     }
 
     private static func policyName(_ policy: SFTPTransferEngine.ConflictPolicy) -> String {

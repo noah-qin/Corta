@@ -77,7 +77,6 @@ extension SFTPBrowserModel {
             self?.cleanUploadedDropCopies()
             self?.refresh()
         }
-        transferQueue.onListingError = { [weak self] in self?.listingError = $0 }
         connectionGeneration += 1
         let generation = connectionGeneration
         Task {

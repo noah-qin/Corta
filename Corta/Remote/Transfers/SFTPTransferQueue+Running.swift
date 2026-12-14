@@ -124,30 +124,17 @@ extension SFTPTransferQueue {
         }
     }
 
-    /// A directory's receipt: the row records the bytes, and anything the
-    /// walk skipped (symbolic links, special files, unsafe names) is
-    /// surfaced on the listing's error line — a skipped entry must never
-    /// be silent.
     private func finishDirectory(
         id: UUID, receipt: SFTPTransferEngine.DirectoryTransferReceipt, isUpload: Bool
     ) {
         jobs[id] = nil
-        // Already whole at the destination (Resume, or a retry's own earlier
-        // files) is done, not a problem to report.
-        let present = receipt.skipped.filter { $0.reason == .alreadyPresent }.count
-        let problems = receipt.skipped.filter { $0.reason != .alreadyPresent }
         if let index = transfers.firstIndex(where: { $0.id == id }) {
-            transfers[index].filesCompleted = receipt.filesTransferred + present
-            transfers[index].filesTotal = receipt.filesTransferred + present
+            let result = DirectoryResult(receipt)
+            transfers[index].directoryReceipt = result
+            transfers[index].filesCompleted = result.transferred + result.present
+            transfers[index].filesTotal = result.transferred + result.present + result.skipped
         }
         setState(id, .done(bytes: receipt.bytesTransferred))
-        if !problems.isEmpty {
-            onListingError?(
-                L10n.format(
-                    "sftp.directory.skipped", problems.count,
-                    problems.prefix(3).map { SFTPBrowserModel.peerText($0.relativePath, limit: 256) }
-                        .joined(separator: ", ")))
-        }
         if isUpload { onUploadFinished?() }
     }
 
@@ -155,6 +142,9 @@ extension SFTPTransferQueue {
         id: UUID, receipt: SFTPTransferEngine.SFTPTransferReceipt, isUpload: Bool
     ) {
         jobs[id] = nil
+        if let index = transfers.firstIndex(where: { $0.id == id }) {
+            transfers[index].fileReceipt = receipt
+        }
         setState(id, .done(bytes: receipt.bytesTransferred + receipt.resumedFromOffset))
         if isUpload { onUploadFinished?() }
     }

@@ -29,7 +29,6 @@ final class SFTPTransferQueue {
     var client: (any SFTPClient)?
     var host: String?
     var onUploadFinished: (() -> Void)?
-    var onListingError: ((String) -> Void)?
     var transfers: [Transfer] = []
     var conflictPrompts: [ConflictPrompt] = []
     /// The clock rates are measured on; a test supplies its own.
@@ -331,9 +330,15 @@ extension SFTPTransferQueue {
             Transfer(id: UUID(), isUpload: upload, name: name,
                      localURL: URL(fileURLWithPath: "/development-preview/" + name), host: "demo.invalid", state: state)
         }
+        var folder = sample("docs", upload: true, .done(bytes: 2048))
+        folder.isDirectory = true
+        folder.directoryReceipt = DirectoryResult(.init(
+            filesTransferred: 2, directoriesCreated: 1, bytesTransferred: 2048,
+            skipped: [.init(relativePath: "latest", reason: .symbolicLink),
+                      .init(relativePath: "guide.md", reason: .alreadyPresent)]))
         transfers = [
             sample("archive.zip", upload: false, .active(completed: 4_194_304, total: 10_485_760)),
-            sample("README.md", upload: true, .done(bytes: 2048)),
+            folder,
             sample("backup.tar.gz", upload: false, .failed(message: L10n.text("ui.demo.error"), retryable: false)),
         ]
     }
