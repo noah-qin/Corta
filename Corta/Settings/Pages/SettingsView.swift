@@ -217,10 +217,9 @@ extension SettingsView {
                     isOn: bind(\.optionAsMeta)
                 )
                 .help(L10n.text("settings.help.optionAsMeta"))
-                Picker(L10n.text("settings.label.pasteWarning"), selection: bind(\.pasteWarning)) {
-                    ForEach(Configuration.PasteWarning.allCases, id: \.self) { mode in
-                        Text(L10n.text("settings.pasteWarning.\(mode.rawValue)")).tag(mode)
-                    }
+                Picker(L10n.text("settings.label.pasteWarning"), selection: bind(\.warnsOnPaste)) {
+                    Text(L10n.text("settings.pasteWarning.dangerous")).tag(true)
+                    Text(L10n.text("settings.pasteWarning.off")).tag(false)
                 }
                 .accessibilityIdentifier("paste-warning")
                 .help(L10n.text("settings.help.pasteWarning"))

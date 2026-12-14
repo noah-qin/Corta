@@ -198,17 +198,12 @@ nonisolated extension Paste {
     }
 
     static func warningRisks(
-        in text: String, bracketedPasteEnabled: Bool, policy: Configuration.PasteWarning,
+        in text: String, bracketedPasteEnabled _: Bool, policy: Configuration.PasteWarning,
         shouldStop: () -> Bool = { false }
     ) -> [PasteRisk] {
         guard policy != .off else { return [] }
         // ?2004 is the child's claim. It does not prove the reader treats the
         // enclosed newlines as data, so a newline warns either way.
-        var result = risks(in: text, bracketedPasteEnabled: false, shouldStop: shouldStop)
-        if policy == .always, needsWarning(text: text, bracketedPasteEnabled: false),
-            !result.contains(.multiline)
-        { result.append(.multiline) }
-        _ = bracketedPasteEnabled
-        return result
+        return risks(in: text, bracketedPasteEnabled: false, shouldStop: shouldStop)
     }
 }

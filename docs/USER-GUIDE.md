@@ -425,9 +425,9 @@ own error text is under **Details**.
   paste enabled. Review the risk sentences and text preview before choosing
   **Paste** or **Cancel**; hidden characters appear as `⟦U+202E⟧` codes.
   **Don’t warn again for this pane** lasts until that pane closes.
-  **Settings ▸ Keyboard & Mouse ▸ Paste warning**, or
-  `paste-warning = always`, warns on every multiline paste; `off`/Never disables
-  these dialogs.
+  **Settings ▸ Keyboard & Mouse ▸ Paste warning** defaults to
+  **Multiline or high-risk text (recommended)**. Both `dangerous` and the legacy
+  value `always` select it. With `off`, commands may run without warning.
   These are conservative patterns, not a shell
   parser or a guarantee that other text is safe. A large
   paste the shell is still working through can be cancelled with ⌃C: the

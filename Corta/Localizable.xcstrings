@@ -48925,114 +48925,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Risky text"
+            "value": "Multiline or high-risk text (recommended)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "有风险的文本"
+            "value": "多行或高风险文本（推荐）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "有風險的文字"
+            "value": "多行或高風險文字（建議）"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "危険なテキスト"
+            "value": "複数行または危険性の高いテキスト（推奨）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "위험한 텍스트"
+            "value": "여러 줄 또는 고위험 텍스트(권장)"
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Riskanter Text"
+            "value": "Mehrzeiliger oder riskanter Text (empfohlen)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Texte à risque"
+            "value": "Texte multiligne ou à haut risque (recommandé)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Texto de riesgo"
+            "value": "Texto multilínea o de alto riesgo (recomendado)"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Texto arriscado"
-          }
-        }
-      }
-    },
-    "settings.pasteWarning.always": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Any multiline text"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "任何多行文本"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "任何多行文字"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "複数行のテキストすべて"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "모든 여러 줄 텍스트"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Jeder mehrzeilige Text"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Tout texte multiligne"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Cualquier texto de varias líneas"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Qualquer texto com várias linhas"
+            "value": "Texto com várias linhas ou de alto risco (recomendado)"
           }
         }
       }
@@ -49043,55 +48984,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Never"
+            "value": "Off (commands may run immediately)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "从不"
+            "value": "关闭（命令可能立即执行）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "永不"
+            "value": "關閉（指令可能立即執行）"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "しない"
+            "value": "オフ（コマンドがすぐに実行される可能性があります）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "안 함"
+            "value": "끔(명령이 즉시 실행될 수 있음)"
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Nie"
+            "value": "Aus (Befehle können sofort ausgeführt werden)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Jamais"
+            "value": "Désactivé (exécution immédiate possible des commandes)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Nunca"
+            "value": "Desactivado (los comandos podrían ejecutarse de inmediato)"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Nunca"
+            "value": "Desativado (os comandos podem ser executados imediatamente)"
           }
         }
       }
@@ -49102,55 +49043,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Risky text means a pipe into a shell, sudo, recursive forced deletion, hidden characters, or line breaks the program has not asked for."
+            "value": "Warn before pasting line breaks, even in bracketed paste mode, or risky text such as sudo commands or hidden characters."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "有风险的文本包括管道到 shell、sudo、递归强制删除、隐藏字符，以及程序未准备接收的换行。"
+            "value": "粘贴含换行符、sudo 命令或隐藏字符等风险内容的文本前发出警告，即使已启用括号粘贴。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "有風險的文字包括管線到 shell、sudo、遞迴強制刪除、隱藏字元，以及程式未準備接收的換行。"
+            "value": "貼上含換行符號、sudo 指令或隱藏字元等風險內容的文字前發出警告，即使已啟用括號貼上。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "危険なテキストとは、シェルへのパイプ、sudo、再帰的な強制削除、隠し文字、プログラムが受け取る準備をしていない改行です。"
+            "value": "ブラケットペーストが有効でも、改行や sudo コマンド、隠し文字などを含むテキストをペーストする前に警告します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "위험한 텍스트는 셸로의 파이프, sudo, 재귀 강제 삭제, 숨겨진 문자, 프로그램이 받을 준비를 하지 않은 줄바꿈입니다."
+            "value": "괄호 붙여넣기 모드에서도 줄바꿈이나 sudo 명령, 숨겨진 문자 등 위험한 내용이 포함된 텍스트를 붙여넣기 전에 경고합니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Riskant sind Pipes in eine Shell, sudo, rekursives erzwungenes Löschen, versteckte Zeichen und Zeilenumbrüche, auf die das Programm nicht vorbereitet ist."
+            "value": "Auch im Bracketed-Paste-Modus vor Zeilenumbrüchen und riskantem Text wie sudo-Befehlen oder versteckten Zeichen warnen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Un texte à risque contient un tube vers un shell, sudo, une suppression forcée récursive, des caractères masqués ou des sauts de ligne que le programme n’attend pas."
+            "value": "Avertir avant de coller des sauts de ligne ou du texte à risque (commandes sudo, caractères masqués), même en mode de collage encadré."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "El texto de riesgo incluye tuberías a un shell, sudo, borrado forzado recursivo, caracteres ocultos o saltos de línea que el programa no espera."
+            "value": "Avisar antes de pegar saltos de línea o texto de riesgo como comandos sudo o caracteres ocultos, incluso en modo de pegado delimitado."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Texto arriscado inclui pipe para um shell, sudo, exclusão forçada recursiva, caracteres ocultos ou quebras de linha que o programa não espera."
+            "value": "Avisar antes de colar quebras de linha ou texto de risco, como comandos sudo ou caracteres ocultos, mesmo no modo de colagem delimitada."
           }
         }
       }

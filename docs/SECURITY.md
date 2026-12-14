@@ -83,8 +83,8 @@ Copying a command from a web page where a hidden element appended
 - `paste-warning = dangerous` (default) also warns for pipes into shells
   (and the same feed through `bash <(…)` or `sh -c "$(curl …)"`),
   `sudo`, recursive forced `rm`, backslash-newline continuations and
-  `ConcealingScalars`, regardless of bracketed paste. `always` additionally
-  warns on any multiline paste; `off` disables dialogs. The pane-local
+  `ConcealingScalars`, regardless of bracketed paste. `always` gives the same
+  protection. `off` disables dialogs. The pane-local
   suppression checkbox lasts only for the pane. The dialog names each risk
   and displays concealed scalars as Unicode codes. Cancel queues no bytes;
   cancellation of an already queued paste still uses `Paste.closing`.
