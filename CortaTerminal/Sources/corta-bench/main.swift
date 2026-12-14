@@ -39,6 +39,7 @@ let modes: [(flag: String, run: () -> Void)] = [
     ("--footprint", diagnoseScrollbackFootprint),
     ("--flood-memory", benchmarkFloodMemory),
     ("--reflow-only", benchmarkReflowCost),
+    ("--reflow-sample", benchmarkReflowSample),
     ("--region-scroll", benchmarkRegionScroll),
     ("--image-stall", benchmarkSnapshotLatencyUnderImage),
 ]
