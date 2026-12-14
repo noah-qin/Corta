@@ -18,8 +18,13 @@ import CortaTerminal
 import Foundation
 
 nonisolated struct AgentPanePayload {
-    let text: String
     let sourceName: String
+    private let sourceFields: [String]
+    let fencedBody: String
+
+    var text: String {
+        "[\(sourceFields.joined(separator: " · "))]\n" + fencedBody
+    }
 
     // Each field is optional provenance from the source snapshot.
     // swiftlint:disable:next function_parameter_count
@@ -83,27 +88,32 @@ nonisolated struct AgentPanePayload {
         }
         // `head` and `tail` already include the overflow past each window.
         // Only the rows never read are added here.
-        var middleBytes = 0
-        var middleNewlines = 0
-        var middle = headLast + 1
-        while middle < tailFirst {
-            if Task.isCancelled { return nil }
-            let counted = rowBytes(middle, range: range, grid: grid, store: false)
-            middleBytes += counted.count
-            middleNewlines += counted.newlines
-            middle += 1
-        }
+        guard let middle = countRows((headLast + 1)..<tailFirst, range: range, grid: grid) else { return nil }
         let headPrefix = Array(head.prefix(Body.headLimit))
         let tailBoundary = Array(tail.suffix(Body.tailLimit + 1))
         return Body.render(
             prefix: headPrefix, suffix: tailBoundary,
-            byteCount: head.count + middleBytes + tail.count,
-            newlines: newlineCount(head) + middleNewlines + newlineCount(tail))
+            byteCount: head.count + middle.bytes + tail.count,
+            newlines: newlineCount(head) + middle.newlines + newlineCount(tail))
+    }
+
+    private static func countRows(
+        _ rows: Range<Int>, range: SelectionRange, grid: Grid
+    ) -> (bytes: Int, newlines: Int)? {
+        var middleBytes = 0
+        var middleNewlines = 0
+        for middle in rows {
+            if Task.isCancelled { return nil }
+            let counted = rowBytes(middle, range: range, grid: grid, store: false)
+            middleBytes += counted.count
+            middleNewlines += counted.newlines
+        }
+        return (middleBytes, middleNewlines)
     }
 
     private static func rowBytes(
         _ row: Int, range: SelectionRange, grid: Grid, store: Bool = true
-    ) -> (stored: [UInt8], count: Int, newlines: Int) {
+    ) -> RowBytes {
         var writer = RowBytes(store: store)
         let line = grid.documentLine(row)
         let firstColumn = row == range.start.row ? max(0, range.start.column) : 0
@@ -126,7 +136,7 @@ nonisolated struct AgentPanePayload {
             }
         }
         writer.finish(trimming: !continues, newline: !continues && !last)
-        return (writer.stored, writer.count, writer.newlines)
+        return writer
     }
 
     private static func newlineCount(_ bytes: [UInt8]) -> Int {
@@ -163,9 +173,7 @@ nonisolated struct AgentPanePayload {
         }
         let fence = String(repeating: "`", count: longest + 1)
         let separator = body.hasSuffix("\n") ? "" : "\n"
-        return Self(
-            text: "[\(parts.joined(separator: " · "))]\n\(fence)\n\(body)\(separator)\(fence)",
-            sourceName: sourceName)
+        return Self(sourceName: sourceName, sourceFields: parts, fencedBody: "\(fence)\n\(body)\(separator)\(fence)")
     }
 
     private struct Body {
