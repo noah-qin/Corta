@@ -424,6 +424,7 @@ struct LocalizationCoverageTests {
         "command.copyLastCommandOutput", "command.resetTerminal", "menu.presets",
         "command.sendSelectionToAgent", "command.sendCommandOutputToAgent",
         "context.sendCommandOutputToAgent", "commandPalette.chooseAgentPane",
+        "agent.transfer.title", "agent.transfer.source", "agent.transfer.body", "agent.transfer.add",
         "toast.noAgentPane", "toast.agentPaneUnavailable", "toast.agentPaneAdded",
         "search.regex", "search.caseSensitive", "toast.exported",
         "settings.label.optionAsMeta", "settings.label.openFileCommand",
