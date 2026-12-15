@@ -28,7 +28,7 @@ extension SettingsView {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(
                     L10n.text("settings.shortcuts.search"),
-                    text: Binding(get: { navigation.shortcutSearch }, set: navigation.editFilter))
+                    text: Binding(get: { navigation.shortcutSearch }, set: { navigation.editFilter($0) }))
                     .textFieldStyle(.plain).accessibilityIdentifier("shortcuts-search")
                     .onKeyPress(.escape) {
                         guard !shortcutSearch.isEmpty else { return .ignored }
