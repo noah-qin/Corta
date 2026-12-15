@@ -23,7 +23,9 @@ import Testing
 @testable import Corta
 
 @MainActor
-struct SFTPLargeDirectoryBenchmark {
+final class SFTPLargeDirectoryBenchmark {
+    private weak var layoutRoot: NSView?
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_SFTP_DIRECTORY_BENCHMARK"] == "1"))
     func largeDirectory() async throws {
         for count in [10_000, 50_000, 100_000] {
@@ -47,7 +49,9 @@ struct SFTPLargeDirectoryBenchmark {
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: SFTPBrowserView(model: model))
-        window.orderFront(nil)
+        layoutRoot = window.contentView
+        window.layoutIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
         defer {
             window.close()
             model.disconnect()
@@ -136,6 +140,7 @@ struct SFTPLargeDirectoryBenchmark {
     private func waitFor(_ phase: String, _ ready: () -> Bool) async throws {
         let deadline = CACurrentMediaTime() + 25
         while !ready() {
+            layoutRoot?.layoutSubtreeIfNeeded()
             try #require(CACurrentMediaTime() < deadline, "Timed out waiting for \(phase)")
             try await Task.sleep(for: .milliseconds(2))
         }

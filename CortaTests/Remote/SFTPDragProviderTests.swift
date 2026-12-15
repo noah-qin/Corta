@@ -53,14 +53,16 @@ struct SFTPDragProviderTests {
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: SFTPBrowserView(model: model))
-        window.orderFront(nil)
+        window.layoutIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
         defer { window.close(); model.disconnect(); model.removeDragStaging() }
         func listing(in view: NSView) -> NSOutlineView? {
             if let outline = view as? NSOutlineView { return outline }
             return view.subviews.lazy.compactMap { listing(in: $0) }.first
         }
         await waitUntil("the row is listed") {
-            window.contentView.flatMap { listing(in: $0) }?.numberOfRows == 1
+            window.contentView?.layoutSubtreeIfNeeded()
+            return window.contentView.flatMap { listing(in: $0) }?.numberOfRows == 1
         }
         let outline = try #require(window.contentView.flatMap { listing(in: $0) })
         let row = try #require(outline.item(atRow: 0))
