@@ -342,7 +342,10 @@ extension FileDropCleanupTests {
     /// SFTP row's was one nobody could keep: ⌘Q never returned.
     @Test("asking to quit lets go of a promise on the drag pasteboard")
     func quitDropsDragPromises() {
-        let pasteboard = NSPasteboard(name: .drag)
+        let pasteboard = AppPasteboard.drag
+        #expect(pasteboard.name != .drag && pasteboard.name != .general)
+        #expect(AppPasteboard.clipboard.name != .general && pasteboard.name != AppPasteboard.clipboard.name)
+        guard pasteboard.name != .drag && pasteboard.name != .general else { return }
         pasteboard.clearContents()
         pasteboard.setString("promise", forType: .string)
         #expect(AppDelegate().applicationShouldTerminate(NSApplication.shared) == .terminateNow)

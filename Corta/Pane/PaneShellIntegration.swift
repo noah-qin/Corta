@@ -173,7 +173,7 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
         copyCommandOutput(for: effectiveCommand)
     }
 
-    func copyCommandOutput(for record: CommandRecord?, pasteboard: NSPasteboard = .general) {
+    func copyCommandOutput(for record: CommandRecord?, pasteboard: NSPasteboard = AppPasteboard.clipboard) {
         guard isOperable else { return }
         guard let text = commandOutputText(for: record), !text.isEmpty else {
             // No marks means no integration; no completed command means a fresh
@@ -379,7 +379,7 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
             return
         }
         let stamped = "\(L10n.format("snapshot.header", Self.snapshotTimestampFormatter.string(from: Date())))\n\(text)"
-        let pasteboard = NSPasteboard.general
+        let pasteboard = AppPasteboard.clipboard
         pasteboard.clearContents()
         pasteboard.setString(stamped, forType: .string)
         terminalView?.showToast(L10n.text("toast.snapshotCopied"))

@@ -37,6 +37,8 @@ nonisolated enum AppPaths {
     static let isDevelopmentBuild = Bundle.main.bundleIdentifier?
         .hasSuffix(developmentBundleSuffix) ?? false
 
+    private static let testStageID = UUID()
+
     static let stageDirectory: URL? = stageDirectory(
         environment: ProcessInfo.processInfo.environment,
         bundleIdentifier: Bundle.main.bundleIdentifier)
@@ -52,38 +54,32 @@ nonisolated enum AppPaths {
     static func stageDirectory(
         environment: [String: String], bundleIdentifier: String?,
         temporaryDirectory: String = NSTemporaryDirectory(),
-        processID: Int32 = ProcessInfo.processInfo.processIdentifier
+        testID: UUID = testStageID
     ) -> URL? {
         if let explicit = DiagnosticsEnvironment.stageDirectory(in: environment) {
             return explicit
         }
         if environment["XCTestConfigurationFilePath"] != nil {
             return URL(fileURLWithPath: temporaryDirectory, isDirectory: true)
-                .appendingPathComponent("Corta-Tests-\(processID)", isDirectory: true)
+                .appendingPathComponent("Corta-Tests-\(testID.uuidString)", isDirectory: true)
         }
         guard bundleIdentifier?.hasSuffix(developmentBundleSuffix) == true else { return nil }
         return systemApplicationSupportDirectory
             .appendingPathComponent(developmentStageName, isDirectory: true)
     }
 
-    /// Removes test-host stages left by earlier runs whose process is gone.
-    /// Only under a test host, only `Corta-Tests-<pid>` folders in the
-    /// temporary directory, and never this process's own.
-    static func pruneStaleTestStages(
-        environment: [String: String] = ProcessInfo.processInfo.environment
+    /// An explicit stage belongs to the caller. A process only owns its
+    /// implicit test stage, never siblings or remnants of previous runs.
+    static func removeTestStage(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        temporaryDirectory: String = NSTemporaryDirectory(), testID: UUID = testStageID
     ) {
         guard environment["XCTestConfigurationFilePath"] != nil,
-            DiagnosticsEnvironment.stageDirectory(in: environment) == nil
+            DiagnosticsEnvironment.stageDirectory(in: environment) == nil,
+            let own = stageDirectory(environment: environment, bundleIdentifier: nil,
+                                     temporaryDirectory: temporaryDirectory, testID: testID)
         else { return }
-        let temporary = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        let own = ProcessInfo.processInfo.processIdentifier
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? []
-        for name in names where name.hasPrefix("Corta-Tests-") {
-            guard let pid = Int32(name.dropFirst("Corta-Tests-".count)), pid != own,
-                kill(pid, 0) != 0, errno == ESRCH
-            else { continue }
-            try? FileManager.default.removeItem(at: temporary.appendingPathComponent(name))
-        }
+        try? FileManager.default.removeItem(at: own)
     }
 
     /// `~/.config/corta/config`, or the stage's `config`.

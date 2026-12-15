@@ -76,7 +76,7 @@ final class PaneCommands: NSObject, NSMenuItemValidation {
     private var pinchChangedSize = false
 
     init(
-        host: PaneCommandsHost? = nil, pasteboard: NSPasteboard = .general,
+        host: PaneCommandsHost? = nil, pasteboard: NSPasteboard = AppPasteboard.clipboard,
         writeSelection: @escaping SelectionWriter = { board, text, options in
             // Preparation also clears the board. Clearing again would reset the options.
             board.prepareForNewContents(with: options)

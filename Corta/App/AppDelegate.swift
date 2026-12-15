@@ -238,7 +238,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.setActivationPolicy(.prohibited)
         return
         #endif
-        AppPaths.pruneStaleTestStages()
         _ = ConfigurationStore.shared
         _ = UpdateController.shared
         AppearanceController.shared.start()
@@ -268,10 +267,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return
         #endif
         // Off the main thread: a listing of the temporary directory.
-        DispatchQueue.global(qos: .utility).async { ZshBootstrap.removeStaleFolders() }
+        // A staged launch does not own the installed app's shared temporary files.
+        if AppPaths.stageDirectory == nil {
+            DispatchQueue.global(qos: .utility).async { ZshBootstrap.removeStaleFolders() }
+            DispatchQueue.global(qos: .utility).async { SSHAskpassBroker.pruneAbandoned() }
+        }
         DispatchQueue.global(qos: .utility).async { FileDropStorage.cleanUpAtLaunch() }
         sweepAbandonedStateFiles()
-        DispatchQueue.global(qos: .utility).async { SSHAskpassBroker.pruneAbandoned() }
         openInitialWindows()
         // A notification click jumps back to its command
         // (`AppDelegate+Notifications.swift`).

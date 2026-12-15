@@ -30,7 +30,7 @@ extension PaneShellIntegration {
                 if !request.refusal.isEmpty { session.write(request.refusal) }
                 continue
             }
-            let pasteboard = NSPasteboard.general
+            let pasteboard = AppPasteboard.clipboard
             pasteboard.clearContents()
             let reply = pasteboard.setString(request.text, forType: .string) ? request.acknowledgement : request.failure
             if !reply.isEmpty { session.write(reply) }

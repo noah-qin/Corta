@@ -161,7 +161,7 @@ nonisolated enum FileDropStorage {
     static func cleanUpAtLaunch() {
         pruneAbandoned(in: root)
         pruneAbandoned(in: dragRoot)
-        removeLegacyDragStaging()
+        if AppPaths.stageDirectory == nil { removeLegacyDragStaging() }
     }
 
     /// Before this storage, drags staged in a shared temporary folder, which a
