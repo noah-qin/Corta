@@ -141,6 +141,10 @@ Corta 會保留已有的設定，並拒絕寫入這個檔案，因為寫入會�
 
 如果 Corta 當機或已解除安裝、不會再打開，就沒有什麼會清理它們了。結束 Corta 後可以手動刪除這兩個資料夾：`~/Library/Application Support/Corta/DroppedFiles/` 和 `~/Library/Application Support/Corta/SFTPDragStaging/`。開發版用 `~/Library/Application Support/Corta Dev/ApplicationSupport/` 代替 `Corta` 資料夾。
 
+### 遠端編輯副本未清除
+
+在「隱私權與安全性」的本機資料區按 ⌘R 重新整理，展開待處理項目查看主機和路徑。清除前可預覽，只有未使用且內容與上次傳輸相同的副本才可刪除。伺服器上的檔案不受影響。
+
 <a id="typing-and-rendering"></a>
 
 ## 輸入和算繪
@@ -220,6 +224,8 @@ Corta 實作了 Kitty 圖形協定的直接（頻內）傳輸，支援 RGB、RGB
 ### 一選完就複製了
 
 `copy-on-select` 預設開啟，並會在窗格角落顯示一個標籤確認。設為 `false` 則只用 ⌘C 複製。
+
+若要防止通用剪貼板同步自動拷貝的文字，請設定 `copy-on-select-local-only = true`。手動 ⌘C 和 OSC 52 寫入不受影響。
 
 ### 程式說已經複製到剪貼簿，但什麼也沒複製
 

@@ -626,6 +626,15 @@ pane names is the remote shell's OSC 7 report — child output — so it
 is never connected to on the far end's say-so: the first connection
 to a host per run is asked with the name in front of the user,
 editable (`RemoteHostConsent`), whether from the browser or a ⌘-click.
+The browser prepares names, filters and sort order off the main actor.
+It checks the connection and directory generations before publishing the
+path and rows together. The table uses fixed-height rows and copies just
+the visible page into an array so SwiftUI cannot retain an entire directory
+through an array slice. When the previous listing exceeds one page, a utility
+queue takes ownership of the old buffers during replacement. The
+[large-directory benchmark](TESTING.md#sftp-browser-large-directory-benchmark)
+measures the return to a smaller directory separately from first display.
+
 The hard parts this creates are all
 owned deliberately: the codec treats the peer as hostile (bounded frame
 and field lengths, checked counts before allocation, every truncation a

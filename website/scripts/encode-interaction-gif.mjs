@@ -18,6 +18,7 @@
 // Input: 150 consecutive 1920 × 1176 RGBA frames from render-interaction-demo.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+
 const require = createRequire(new URL("../package.json", import.meta.url));
 const sharp = require("sharp");
 const [input, output] = process.argv.slice(2);

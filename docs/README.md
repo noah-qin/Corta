@@ -39,6 +39,7 @@ for cursor defaults, the optional system bar, host details and graphical themes.
 | [Performance](PERFORMANCE.md) | Targets, the hot-path rules, how each number is measured, and the numbers. |
 | [Security](SECURITY.md) | The threat model, escape-sequence injection, resource caps, process safety and the four trust boundaries. A change's security reasoning lives in its pull request; the earlier S-series log is linked from §8. |
 | [Website](../website/README.md) | The website at https://corta.noahqin.dev: how it renders these documents, its checks, and how Pages deploys it (D31). |
+| [Release copy](releases/README.md) | Prepare and preview the version file required for stable releases from 1.9.0 onward. |
 | [Releasing](RELEASING.md) | The maintainer's one-click release pipeline: one manual run on main versions, tests, signs, notarises, publishes and updates the signed feed. |
 | [Licensing](LICENSING.md) | The license header every source file carries, which files are covered by `REUSE.toml` instead, and the tool that checks and adds headers. |
 
@@ -60,6 +61,7 @@ Tools live in [`scripts/`](../scripts/):
 | :--- | :--- |
 | Check local Markdown links without building the app | `python3 -B scripts/check-doc-links.py` |
 | Select CI checks and extract CodeQL sources | `scripts/ci-docs-only.py`, `scripts/codeql-extract.py` |
+| Verify draft notes and round-trip the DMG and checksum before publication | `scripts/publish-draft.sh` |
 | Prepare a release and report automation checks | `scripts/prepare-release.py`, `scripts/prepare-release.sh`, `scripts/report-ci-statuses.sh` |
 | Check GPU capability and the signed update feed | `scripts/metal-capability.swift`, `scripts/verify-appcast.swift` |
 | Build the development app or verify real SSH/SFTP | `scripts/build-and-run.sh`, `scripts/verify-ssh-integration.py` |

@@ -148,6 +148,10 @@ Corta は、自分が起動された環境の `$SHELL`（なければ `/bin/zsh`
 
 Corta がクラッシュした、またはアンインストールしてもう開かない場合は、掃除するものがありません。Corta を終了してから次の 2 つのフォルダを手動で削除できます：`~/Library/Application Support/Corta/DroppedFiles/` と `~/Library/Application Support/Corta/SFTPDragStaging/`。開発ビルドでは `Corta` フォルダの代わりに `~/Library/Application Support/Corta Dev/ApplicationSupport/` を使います。
 
+### リモート編集用のコピーが残る
+
+プライバシーとセキュリティのローカルデータを ⌘R で更新し、保留中のホストとパスを確認します。削除前に対象を確認できます。未使用で前回の転送と内容が同じコピーだけが対象です。サーバー上のファイルは変わりません。
+
 <a id="typing-and-rendering"></a>
 
 ## 入力と描画
@@ -234,6 +238,8 @@ Corta は Kitty グラフィックスプロトコルの直接（インバンド�
 ### 選択し終えた瞬間にコピーされる
 
 `copy-on-select` はデフォルトでオンで、ペインの隅のラベルでコピーを知らせます。⌘C だけにするなら `false` にしてください。
+
+自動コピーをユニバーサルクリップボードで共有しない場合は `copy-on-select-local-only = true` を設定します。⌘C と OSC 52 の書き込みには影響しません。
 
 ### プログラムはクリップボードにコピーしたと言うのに、何もコピーされていない
 

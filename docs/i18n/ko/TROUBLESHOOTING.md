@@ -146,6 +146,10 @@ Corta는 가진 설정을 유지하고 파일 쓰기를 거부합니다. 쓰면 
 
 Corta가 충돌했거나 제거되어 다시 열리지 않으면 정리해 줄 것이 없습니다. Corta를 종료한 뒤 다음 두 폴더를 직접 지울 수 있습니다: `~/Library/Application Support/Corta/DroppedFiles/`, `~/Library/Application Support/Corta/SFTPDragStaging/`. 개발 빌드는 `Corta` 폴더 대신 `~/Library/Application Support/Corta Dev/ApplicationSupport/`를 씁니다.
 
+### 원격 편집 복사본이 남아 있음
+
+개인정보 보호 및 보안의 로컬 데이터에서 ⌘R로 새로 고치고 대기 항목을 펼쳐 호스트와 경로를 확인하세요. 삭제 전에 대상을 미리 볼 수 있습니다. 사용 중이 아니며 마지막 전송과 내용이 같은 복사본만 삭제됩니다. 서버 파일은 그대로 유지됩니다.
+
 <a id="typing-and-rendering"></a>
 
 ## 입력과 렌더링
@@ -227,6 +231,8 @@ Corta는 Kitty 그래픽 프로토콜의 직접(대역 내) 전송을 RGB, RGBA,
 ### 선택을 마치자마자 복사됨
 
 `copy-on-select`는 기본으로 켜져 있으며, 페인 모서리의 레이블로 확인해 줍니다. ⌘C만 쓰려면 `false`로 설정하세요.
+
+자동 복사한 내용이 공통 클립보드로 동기화되지 않게 하려면 `copy-on-select-local-only = true`를 설정하세요. ⌘C와 OSC 52 쓰기에는 영향이 없습니다.
 
 ### 프로그램은 클립보드에 복사했다는데 아무것도 복사되지 않음
 

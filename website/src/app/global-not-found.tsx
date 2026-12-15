@@ -28,7 +28,10 @@ export default function GlobalNotFound() {
   return (
     <html lang="en">
       <head>
-        <meta httpEquiv="Content-Security-Policy" content={contentSecurityPolicy} />
+        <meta
+          httpEquiv="Content-Security-Policy"
+          content={contentSecurityPolicy}
+        />
         <meta name="referrer" content="strict-origin" />
       </head>
       <body>

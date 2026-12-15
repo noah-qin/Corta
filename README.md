@@ -79,8 +79,10 @@ choose Update and open a new shell. See the
 | :--- | :--- |
 | **Native Mac input** | CJK input and IME composition, Core Text font fallback, VoiceOver, Secure Keyboard Entry, Services, folders opened from Finder and the Dock — through AppKit, not around it. |
 | **Fast, with evidence** | Keypress latency level with Ghostty's, less memory and idle energy than Ghostty or iTerm2, and 4.4 MB instead of 185 MB for 100,000 lines of history. Every figure is published with its method and its gaps (below). |
-| **Remote work built in** | System OpenSSH with your `~/.ssh/config`, a Finder-like SFTP browser with drag and drop, and remote files opened in your local editor with a conflict check before upload. |
-| **One settings file** | The native Settings window and `~/.config/corta/config` edit the same store; automated checks keep the documented keys and shortcuts aligned with the code. |
+| **Remote work built in** | System OpenSSH with your `~/.ssh/config`, a Finder-like SFTP browser with drag and drop, and remote files opened in your local editor with a conflict check before upload. Filter file names across the loaded SFTP directory with ⌘F and review skipped transfers. |
+| **Find a setting** | Search by config key or shortcut name and jump to the matching control. Settings and `~/.config/corta/config` share one store. |
+| **Review agent drafts** | Preview a selection or command output, choose a destination pane and decide whether to include source details before editing the draft. |
+| **Control local copies** | Keep automatic selection copies on this Mac. Review pending remote edits and see which local copies you can safely remove. |
 | **Small core, serious safeguards** | A Swift terminal core with no third-party dependencies, resource limits for untrusted output, and a sandboxed image decoder; the app adds only [Sparkle](https://sparkle-project.org) for updates. Clipboard reads and title queries are deliberately absent ([security model](docs/SECURITY.md)). |
 
 Split panes, scrollback search, true colour, OSC 8 links, the Kitty keyboard

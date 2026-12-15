@@ -565,6 +565,8 @@ keine eigene SSH-Implementierung.
   Klicke auf einen Spaltentitel zum Sortieren. Rechtsklicke eine Zeile für ihre Aktionen; doppelklicke einen Ordner, um
   ihn zu öffnen. Lege Dateien aus dem Finder auf der Liste ab – oder auf einer Ordnerzeile –, um sie hochzuladen; beim Ziehen wird die Liste (oder die Zeile) umrandet und nennt das Ziel. Ziehe eine Datei in den Finder, um sie herunterzuladen. Übertragungen findest du unter der Pfeiltaste der
   Symbolleiste, mit Geschwindigkeit, Restzeit und „Im Finder zeigen“.
+  Mit ⌘F filterst du alle geladenen Dateinamen im SFTP-Verzeichnis. Nach der Übertragung kannst du übersprungene Dateien prüfen.
+  Esc im Filterfeld führt ohne neue Serveranfrage zur vorherigen Seite zurück. Alles auswählen gilt nur für die aktuelle Seite. Bei Ordnern siehst du getrennte Zahlen für übertragene, vorhandene und übersprungene Dateien sowie Beispiele für die Gründe.
 - **Eine entfernte Datei bearbeiten.** **Bearbeiten** im Browser – oder ein ⌘-Klick auf ein `path:line` in einem
   entfernten Bereich – lädt eine Kopie herunter und öffnet sie in deinem Editor. Lege zuerst
   **Einstellungen ▸ Terminal ▸ Datei öffnen mit** fest, mit einem absoluten Pfad zum Editor und den Platzhaltern
@@ -683,6 +685,8 @@ erwarten kannst.
 
 ## Einstellungen und die Konfigurationsdatei
 
+Suche in den Einstellungen nach einem Schlüssel, einem Kurzbefehl oder einer Beschriftung auf Englisch oder in vereinfachtem Chinesisch. Ein Treffer führt zum passenden Eintrag. Wie `dangerous` warnt auch die ältere Einstellung `paste-warning = always` bei mehrzeiligem oder riskantem Einfügen.
+
 Alle Einstellungen stehen in einer Textdatei, `~/.config/corta/config`. **Corta ▸ Einstellungen …** (⌘,) bearbeitet
 dieselbe Datei, und das Bearbeiten der Datei von Hand wird genauso unterstützt:
 
@@ -785,12 +789,17 @@ Download, den macOS nicht öffnet, eine abgelehnte Schrift, ein Kurzbefehl, der 
 
 ## Status von Coding-Agenten und Programmbenachrichtigungen
 
+Wähle im Shell-Menü die Auswahl oder die letzte Befehlsausgabe für den Agentenbereich. „Body only“ entfernt die voreingestellte Kopfzeile mit der Quelle. Pfade im Text bleiben erhalten. Mit Return fügst du den Text dem Entwurf hinzu, mit ⌘Return der Eingabe des Agenten. Sende ihn dort ab.
+
+Wenn du das Einfügen abbrichst oder die Warteschlange den Text ablehnt, öffne das Eingabefeld im selben Bereich erneut. Hänge den ungesendeten Text bei Bedarf an den neuen Entwurf an und prüfe ihn vor dem nächsten Versuch mit ⌘Return.
+
 **Claude Code ist derzeit das einzige Kommandozeilenwerkzeug mit einer eigenen Integration des Aufgabenstatus.** Es wurde
 mit dem installierten **Claude Code 2.1.310** unter macOS arm64 entwickelt und abgenommen; das ist keine
 Kompatibilitätsgarantie für alle Claude-Versionen. Codex, Gemini CLI, pi, Kimi, Grok Build, Qwen Code, OpenCode und Aider
 haben in Corta keinen eigenen Adapter für den Aufgabenstatus. Allgemeine Protokolle für Benachrichtigungen und Fortschritt
 stehen jedem Programm offen; eine Prozesserkennung ist keine vollständige Agent-Integration. Siehe
 [Umfang der Kompatibilität und Grenzen der Prüfung](../../CONFORMANCE.md#cli-signal-compatibility) (Englisch).
+Im Test meldete Codex 0.166.0 seinen Zustand über den allgemeinen Parser.
 
 Standardmäßig unterscheiden Agent-Bereiche auf ihrem Tab In Arbeit (Akzentfarbe), Wartet auf dich (orange), Fertig
 (grün), Fehlgeschlagen (rot), Untätig (grau) und Status unbekannt (hohler grauer Punkt). Untätig heißt, dass kein laufender

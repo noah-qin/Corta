@@ -152,6 +152,10 @@ Arquivos que só outro app pode fornecer, como uma foto ou um anexo do Mail, che
 
 Se o Corta travou ou foi desinstalado e não será aberto de novo, nada limpará essas pastas. Depois de encerrar o Corta, você pode removê-las manualmente: `~/Library/Application Support/Corta/DroppedFiles/` e `~/Library/Application Support/Corta/SFTPDragStaging/`. Builds de desenvolvimento usam `~/Library/Application Support/Corta Dev/ApplicationSupport/` no lugar da pasta `Corta`.
 
+### Uma cópia local permanece após a limpeza
+
+Em Privacidade e Segurança, atualize os dados locais com ⌘R. Expanda as alterações pendentes para ver hosts e caminhos. A prévia mostra as cópias sem uso que correspondem à última transferência. A limpeza preserva os arquivos do servidor.
+
 <a id="typing-and-rendering"></a>
 
 ## Digitação e renderização
@@ -244,6 +248,8 @@ um novo shell é iniciado.
 ### A cópia acontece assim que termino de selecionar
 
 `copy-on-select` vem ativado e confirma com um rótulo no canto do painel. Defina como `false` para copiar só com ⌘C.
+
+Use `copy-on-select-local-only = true` para excluir as cópias automáticas da Área de Transferência Universal. ⌘C e as gravações OSC 52 continuam iguais.
 
 ### Um programa disse que copiou para a minha área de transferência, e nada foi copiado
 

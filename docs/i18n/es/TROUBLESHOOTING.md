@@ -154,6 +154,10 @@ Los archivos que solo otra app puede proporcionar, como una foto o un adjunto de
 
 Si Corta falló o se desinstaló y no volverá a abrirse, nada limpiará estas carpetas. Tras salir de Corta puedes eliminarlas a mano: `~/Library/Application Support/Corta/DroppedFiles/` y `~/Library/Application Support/Corta/SFTPDragStaging/`. Las versiones de desarrollo usan `~/Library/Application Support/Corta Dev/ApplicationSupport/` en lugar de la carpeta `Corta`.
 
+### Queda una copia local tras la limpieza
+
+En Privacidad y seguridad, actualiza los datos locales con ⌘R. Despliega los cambios pendientes para ver los hosts y las rutas. La vista previa muestra las copias sin usar que coinciden con la última transferencia. La limpieza conserva los archivos del servidor.
+
 <a id="typing-and-rendering"></a>
 
 ## Escritura y renderizado
@@ -248,6 +252,8 @@ sesiones locales estándar de zsh que usan los hooks automáticos reciben la ver
 
 `copy-on-select` está activado por defecto y lo confirma con una etiqueta en la esquina del panel. Ponlo en `false` para
 copiar solo con ⌘C.
+
+Usa `copy-on-select-local-only = true` para excluir las copias automáticas del portapapeles universal. ⌘C y las escrituras OSC 52 siguen igual.
 
 ### Un programa dijo que había copiado al portapapeles, y no se copió nada
 

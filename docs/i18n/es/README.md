@@ -78,8 +78,10 @@ Si una integración instalada está desactualizada, elige Actualizar y abre un s
 | :--- | :--- |
 | **Entrada nativa de Mac** | Entrada CJK y composición con IME, fuentes de respaldo de Core Text, VoiceOver, Entrada de teclado segura, Servicios y acciones de Atajos — a través de AppKit, no rodeándolo. |
 | **Rápido, con pruebas** | 2,3 veces el rendimiento del núcleo de la 1.1, un fotograma menos de latencia de entrada a pantalla completa y 11 MiB en lugar de 185 MiB para 100.000 líneas de historial. Cada cifra se publica con su método y sus limitaciones (abajo). |
-| **Trabajo remoto integrado** | El OpenSSH del sistema con tu `~/.ssh/config`, un explorador SFTP al estilo del Finder con arrastrar y soltar, y archivos remotos abiertos en tu editor local con una comprobación de conflictos antes de subirlos. |
-| **Un solo archivo de ajustes** | La ventana de Ajustes nativa y `~/.config/corta/config` editan el mismo almacén; comprobaciones automáticas mantienen las claves y atajos documentados alineados con el código. |
+| **Trabajo remoto integrado** | El OpenSSH del sistema con tu `~/.ssh/config`, un explorador SFTP al estilo del Finder con arrastrar y soltar, y archivos remotos abiertos en tu editor local con una comprobación de conflictos antes de subirlos. Con ⌘F puedes filtrar los nombres de todo el directorio SFTP cargado. Tras la transferencia puedes revisar los archivos omitidos. |
+| **Buscar ajustes** | Busca una clave o un atajo para ir al control correspondiente. Ajustes y `~/.config/corta/config` comparten los mismos valores. |
+| **Borradores para agentes** | Revisa la selección o la salida del comando, elige el panel de destino y decide si quieres incluir el origen antes de editar el borrador. |
+| **Gestionar copias locales** | Limita las copias automáticas a este Mac. Revisa los cambios pendientes y comprueba qué copias locales puedes eliminar de forma segura. |
 | **Núcleo pequeño, salvaguardas serias** | Un núcleo de terminal en Swift sin dependencias de terceros, límites de recursos para salidas no fiables y un decodificador de imágenes en un entorno aislado; la app solo añade [Sparkle](https://sparkle-project.org) para las actualizaciones. La lectura del portapapeles y las consultas de título no existen a propósito ([modelo de seguridad](../../SECURITY.md), en inglés). |
 
 Paneles divididos, búsqueda en el historial, color verdadero, enlaces OSC 8, los protocolos de teclado y de gráficos de
@@ -93,6 +95,8 @@ tienen soporte genérico de protocolos y detección de procesos, sin adaptadores
 estado OSC 7501 en sesiones interactivas, con elección explícita del canal para el texto de los mensajes de Claude. tmux, las
 sesiones en segundo plano de Claude y la desactivación del título del terminal tienen restricciones aparte; que el analizador
 cubra un protocolo no implica que se haya validado todo el ciclo de vida en vivo.
+En las pruebas, Codex 0.166.0 comunicó su estado mediante el analizador genérico.
+
 Que Corta sea solo para macOS y no incluya el modo de control de tmux, IA integrada ni un motor de scripts son
 [decisiones tomadas](../../DECISIONS.md) (en inglés); las sesiones normales de tmux se ejecutan dentro de Corta como
 programas de terminal.

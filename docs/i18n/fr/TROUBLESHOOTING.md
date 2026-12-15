@@ -157,6 +157,10 @@ Les fichiers que seule une autre app peut fournir, comme une photo ou une pièce
 
 Si Corta a planté ou a été désinstallé et ne sera plus ouvert, plus rien ne nettoie. Après avoir quitté Corta, vous pouvez supprimer ces dossiers à la main : `~/Library/Application Support/Corta/DroppedFiles/` et `~/Library/Application Support/Corta/SFTPDragStaging/`. Les versions de développement utilisent `~/Library/Application Support/Corta Dev/ApplicationSupport/` à la place du dossier `Corta`.
 
+### Une copie de fichier distant reste après le nettoyage
+
+Dans Confidentialité et sécurité, actualisez les données locales avec ⌘R. Dépliez les modifications en attente pour vérifier les hôtes et les chemins. L’aperçu indique les copies inutilisées identiques au dernier transfert. La suppression laisse les fichiers du serveur intacts.
+
 <a id="typing-and-rendering"></a>
 
 ## Saisie et rendu
@@ -252,6 +256,8 @@ reçoivent la version fournie au démarrage d’un nouveau shell.
 ### La copie se fait dès que je termine ma sélection
 
 `copy-on-select` est activé par défaut et confirme par une étiquette dans le coin du volet. Mettez-le à `false` pour ⌘C uniquement.
+
+Pour exclure les copies automatiques du presse-papiers universel, utilisez `copy-on-select-local-only = true`. ⌘C et les écritures OSC 52 restent inchangés.
 
 ### Un programme a dit avoir copié dans mon presse-papiers, et rien n’a été copié
 
