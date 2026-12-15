@@ -181,16 +181,23 @@ extension SettingsView {
             .settingTarget(.host)
         }
         SettingsSection(L10n.text("settings.status.items"), summary: L10n.text("status.settings.help")) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28), count: 2), spacing: 20) {
-                ForEach(SystemMetrics.Item.allCases, id: \.self) { item in
-                    Toggle(
-                        L10n.text("status.item.\(item.rawValue)"),
-                        isOn: Binding(
-                            get: { model.statusItems.contains(item) },
-                            set: { model.setStatusItem(item, enabled: $0) })
-                    )
-                    .accessibilityIdentifier("status-item-\(item.rawValue)")
-                    .searchTarget(.metric(item))
+            // All six switches must exist before an offscreen search can reveal one.
+            let items = SystemMetrics.Item.allCases
+            Grid(horizontalSpacing: 28, verticalSpacing: 20) {
+                ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
+                    GridRow {
+                        ForEach(items[start...].prefix(2), id: \.self) { item in
+                            Toggle(
+                                L10n.text("status.item.\(item.rawValue)"),
+                                isOn: Binding(
+                                    get: { model.statusItems.contains(item) },
+                                    set: { model.setStatusItem(item, enabled: $0) })
+                            )
+                            .frame(maxWidth: .infinity)
+                            .accessibilityIdentifier("status-item-\(item.rawValue)")
+                            .searchTarget(.metric(item))
+                        }
+                    }
                 }
             }.padding(.vertical, 4)
             .settingTarget(.statusItems)

@@ -152,7 +152,7 @@ extension View {
     }
 
     func searchTarget(_ destination: SettingsDestination) -> some View {
-        background { SettingsHighlight(destination: destination) }
+        background { SettingsHighlight(destination: destination).id(destination) }
     }
 }
 
@@ -166,7 +166,7 @@ private struct SettingsHighlight: View {
             Color.clear
                 .background {
                     if visible {
-                        SettingsReveal(request: navigation.request)
+                        SettingsReveal()
                             .padding(-5)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
@@ -181,26 +181,12 @@ private struct SettingsHighlight: View {
     }
 }
 
-/// SettingsSection flattens rows into indexed subviews. Reveal the laid-out
-/// control itself, independent of section indices and conditional rows.
 private struct SettingsReveal: NSViewRepresentable {
-    let request: Int
-
     func makeNSView(context: Context) -> SettingsHighlightView { SettingsHighlightView() }
-
-    func updateNSView(_ view: SettingsHighlightView, context: Context) {
-        guard view.request != request else { return }
-        view.request = request
-        DispatchQueue.main.async { [weak view] in
-            guard let view, view.request == request else { return }
-            view.window?.contentView?.layoutSubtreeIfNeeded()
-            view.scrollToVisible(view.bounds.insetBy(dx: 0, dy: -16))
-        }
-    }
+    func updateNSView(_ view: SettingsHighlightView, context: Context) {}
 }
 
 final class SettingsHighlightView: NSView {
-    var request: Int?
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draw(_ dirtyRect: NSRect) {

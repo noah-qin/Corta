@@ -77,7 +77,13 @@ struct SettingsView: View {
         let category = navigation.selection
         // A new identity per category, so each one opens at its top: a kept
         // page kept its scroll position too.
-        page(category)
+        ScrollViewReader { proxy in
+            page(category)
+                .task(id: navigation.request) {
+                    if case .page = navigation.destination { return }
+                    proxy.scrollTo(navigation.destination, anchor: .center)
+                }
+        }
             .id(category)
             .environment(navigation)
             .safeAreaInset(edge: .top, spacing: 0) { saveBanner }

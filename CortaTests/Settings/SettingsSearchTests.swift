@@ -205,8 +205,19 @@ struct SettingsSearchTests {
     }
 
     private func verifyReveal(_ root: NSView, name: String) async throws {
-        // Let AppKit finish scrolling before capturing the presentation layer.
-        try await Task.sleep(for: .milliseconds(300))
+        // Layout and scrolling can take different numbers of turns during font discovery.
+        let deadline = ContinuousClock.now + .seconds(1)
+        while ContinuousClock.now < deadline {
+            root.layoutSubtreeIfNeeded()
+            if let view = views(root).compactMap({ $0 as? SettingsHighlightView }).first,
+                let window = view.window, !view.bounds.isEmpty,
+                window.contentLayoutRect.contains(view.convert(view.bounds, to: nil))
+            {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try await Task.sleep(for: .milliseconds(150))
         root.layoutSubtreeIfNeeded()
         if let path = ProcessInfo.processInfo.environment["CORTA_SEARCH_EVIDENCE"] {
             let url = URL(fileURLWithPath: path, isDirectory: true)
