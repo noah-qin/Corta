@@ -169,17 +169,15 @@ struct LocalizationCoverageTests {
         #expect(incomplete.isEmpty, "untranslated: \(incomplete.sorted { $0.key < $1.key })")
     }
 
-    /// Counts read as English does: "1 item", "2 items". The same two calls
-    /// `L10n.format` makes — the bundle's string, then `String(format:)` —
-    /// against one language's bundle, so the system's language does not
-    /// decide what is checked.
+    /// Each fixture needs its own plural rules. Loading a language's bundle
+    /// alone still lets the host locale choose the plural form at format time.
     @Test("counts take the singular for one and the plural otherwise")
     func pluralsFollowTheCount() throws {
         func format(_ language: String, _ key: String, _ arguments: CVarArg...) throws -> String {
             let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
             let bundle = try #require(Bundle(path: path))
             let template = bundle.localizedString(forKey: key, value: nil, table: "Localizable")
-            return String(format: template, arguments: arguments)
+            return String(format: template, locale: Locale(identifier: language), arguments: arguments)
         }
         #expect(try format("en", "ui.sftp.itemCount", 1) == "1 item")
         #expect(try format("en", "ui.sftp.itemCount", 7) == "7 items")
