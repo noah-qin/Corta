@@ -134,7 +134,7 @@ final class SFTPLargeDirectoryBenchmark {
 
     private func table(in view: NSView) -> NSTableView? {
         if let listing = view as? NSTableView { return listing }
-        return view.subviews.lazy.compactMap { table(in: $0) }.first
+        return view.subviews.lazy.compactMap { self.table(in: $0) }.first
     }
 
     private func waitFor(_ phase: String, _ ready: () -> Bool) async throws {
