@@ -99,11 +99,11 @@ extension PaneCommands {
             }
             return true
         }, onDiscard: { [weak self] in
-            if let directory = result.directory {
-                self?.droppedCopies.remove(directory)
-                FileDropStorage.release(directory)
-            }
-            FileDropStorage.remove(result.directory)
+            // remove also unpins. A close during the warning may already
+            // have taken ownership of cleanup.
+            guard let directory = result.directory else { return }
+            guard self?.droppedCopies.remove(directory) != nil else { return }
+            FileDropStorage.remove(directory)
         }, onSent: {
             // Pinned until now: Clean Now must not take the copies out from
             // under a warning that is still asking whether to name them.
@@ -155,6 +155,12 @@ extension PaneCommands {
         return String(quoted)
     }
 
+    enum PasteRejection {
+        case tooLarge
+        case backpressured
+        case discarded
+    }
+
     /// One paste on its way from the pasteboard to its original session.
     struct PasteDelivery {
         let session: TerminalSession
@@ -163,7 +169,8 @@ extension PaneCommands {
         let bracketed: Bool
         let warns: Bool
         let validate: (() -> Bool)?
-        let onDiscard: (() -> Void)?
+        let onRejection: (PasteRejection) -> Void
+        /// The whole paste entered the queue. The child may never read it.
         let onSent: (() -> Void)?
     }
 
@@ -177,21 +184,41 @@ extension PaneCommands {
     func insertAsPaste(
         _ text: String, validate: (() -> Bool)? = nil, onDiscard: (() -> Void)? = nil, onSent: (() -> Void)? = nil
     ) {
+        insertAsPaste(text, validate: validate, onRejection: { [weak self] reason in
+            switch reason {
+            case .tooLarge:
+                self?.host?.terminalView?.showToast(L10n.text("toast.pasteTooLarge"), kind: .warning)
+            case .backpressured:
+                self?.host?.terminalView?.showToast(L10n.text("toast.pasteStopped"), kind: .warning)
+            case .discarded:
+                break
+            }
+            onDiscard?()
+        }, onSent: onSent)
+    }
+
+    /// A caller retaining the original text supplies its own recovery notice.
+    func insertAsPaste(
+        _ text: String, validate: (() -> Bool)?, onRejection: @escaping (PasteRejection) -> Void,
+        onSent: (() -> Void)? = nil
+    ) {
         cancelPasteScan()
-        guard validate?() != false, let session = host?.session, !session.isStopped else { onDiscard?(); return }
+        guard validate?() != false, let session = host?.session, !session.isStopped else {
+            onRejection(.discarded)
+            return
+        }
         // UTF-16 first: O(1) on the pasteboard's bridged string, and never more
         // than the UTF-8 count it stands in for.
         let utf16Count = text.utf16.count
         guard utf16Count <= Paste.maximumBytes else {
-            host?.terminalView?.showToast(L10n.text("toast.pasteTooLarge"), kind: .warning)
-            onDiscard?()
+            onRejection(.tooLarge)
             return
         }
         let policy = ConfigurationStore.shared.configuration.pasteWarning
         let delivery = PasteDelivery(
             session: session, bracketed: session.isBracketedPasteEnabled,
             warns: !suppressPasteWarnings && policy != .off,
-            validate: validate, onDiscard: onDiscard, onSent: onSent)
+            validate: validate, onRejection: onRejection, onSent: onSent)
         // UTF-8 is at most three bytes per UTF-16 unit, so this bound keeps
         // the synchronous walk under the scan limit. A larger paste counts
         // its UTF-8 off the main thread.
@@ -229,7 +256,7 @@ extension PaneCommands {
                 chunks: Paste.chunks(for: sanitized, bracketedPasteEnabled: bracketed))
             await self?.finishPasteScan(id, sanitized: sanitized, risks: risks, delivery: delivery, chunks: chunks)
         }
-        pasteScan = PasteScan(id: id, task: task, onDiscard: delivery.onDiscard)
+        pasteScan = PasteScan(id: id, task: task, onDiscard: { delivery.onRejection(.discarded) })
         // Silence for a moment, then an explanation of what is taking so long.
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: Self.pasteScanNoticeDelay, clock: .suspending)
@@ -241,10 +268,7 @@ extension PaneCommands {
     private func rejectOversizedPasteScan(_ id: Int, delivery: PasteDelivery) {
         guard pasteScan?.id == id else { return }
         pasteScan = nil
-        if host?.session === delivery.session {
-            host?.terminalView?.showToast(L10n.text("toast.pasteTooLarge"), kind: .warning)
-        }
-        delivery.onDiscard?()
+        delivery.onRejection(host?.session === delivery.session ? .tooLarge : .discarded)
     }
 
     private func finishPasteScan(
@@ -270,13 +294,13 @@ extension PaneCommands {
         _ sanitized: String, risks: [Paste.PasteRisk], delivery: PasteDelivery,
         chunks: Paste.PreparedChunks? = nil
     ) {
-        guard !sanitized.isEmpty else { delivery.onDiscard?(); return }
+        guard !sanitized.isEmpty else { delivery.onRejection(.discarded); return }
         guard !risks.isEmpty, let host else {
             deliver(sanitized, risks: risks, delivery: delivery, chunks: chunks)
             return
         }
         if let answer = pasteWarningAnswer {
-            guard answer(risks) else { delivery.onDiscard?(); return }
+            guard answer(risks) else { delivery.onRejection(.discarded); return }
             deliver(sanitized, risks: risks, delivery: delivery, chunks: chunks)
             return
         }
@@ -290,7 +314,7 @@ extension PaneCommands {
         alert.addButton(withTitle: L10n.text("common.paste"))
         alert.addButton(withTitle: L10n.text("common.cancel"))
         alert.present(for: host.view.window) { [weak self] response in
-            guard let self, response == .alertFirstButtonReturn else { delivery.onDiscard?(); return }
+            guard let self, response == .alertFirstButtonReturn else { delivery.onRejection(.discarded); return }
             if alert.suppressionButton?.state == .on { self.suppressPasteWarnings = true }
             self.deliver(sanitized, risks: risks, delivery: delivery, chunks: chunks)
         }
@@ -304,25 +328,32 @@ extension PaneCommands {
         _ sanitized: String, risks: [Paste.PasteRisk], delivery: PasteDelivery,
         chunks: Paste.PreparedChunks? = nil
     ) {
-        guard let host, host.session === delivery.session, !delivery.session.isStopped,
+        guard let host, !host.didTeardown, host.session === delivery.session, !delivery.session.isStopped,
             delivery.validate?() != false
-        else { delivery.onDiscard?(); return }
+        else { delivery.onRejection(.discarded); return }
         let live = delivery.session.isBracketedPasteEnabled
         if delivery.warns, delivery.bracketed, !live, Paste.containsNewline(sanitized) {
             let judgedAgain = PasteDelivery(
                 session: delivery.session, bracketed: false, warns: true, validate: delivery.validate,
-                onDiscard: delivery.onDiscard, onSent: delivery.onSent)
+                onRejection: delivery.onRejection, onSent: delivery.onSent)
             decide(
                 sanitized, risks: risks.filter { $0 != .multiline } + [.multiline], delivery: judgedAgain,
                 chunks: chunks)
             return
         }
         let bracketed = delivery.warns ? delivery.bracketed : live
-        delivery.onSent?()
-        (host as? TerminalPaneViewController)?.updateReaderPriority(input: true)
-        host.pointer.returnToBottomOnInput()
         let prepared = chunks?.bracketed == bracketed ? chunks?.chunks : nil
-        sendPaste(sanitized, bracketed: bracketed, chunks: prepared, to: delivery.session)
+        switch sendPaste(sanitized, bracketed: bracketed, chunks: prepared, to: delivery.session) {
+        case .accepted:
+            (host as? TerminalPaneViewController)?.updateReaderPriority(input: true)
+            host.pointer.returnToBottomOnInput()
+            host.terminalView?.noteUserInput()
+            delivery.onSent?()
+        case .backpressured:
+            delivery.onRejection(.backpressured)
+        case .stopped, .failed:
+            delivery.onRejection(.discarded)
+        }
     }
 
     /// The text about to be pasted, its concealed scalars made visible, in a
@@ -422,22 +453,12 @@ extension PaneCommands {
     /// shell stayed in paste mode, taking every later Return as pasted text.
     /// Once queued, Ctrl-C may drop the rest (`TerminalView.onKeyBytes`);
     /// a paste the child started reading is then closed with `ESC[201~`.
-    /// Saying so when the child is not reading, rather than dropping it
-    /// without a word.
     private func sendPaste(
         _ sanitized: String, bracketed: Bool, chunks: [[UInt8]]? = nil, to session: TerminalSession
-    ) {
-        let outcome = session.write(
+    ) -> TerminalSession.WriteOutcome {
+        session.write(
             paste: chunks ?? Paste.chunks(for: sanitized, bracketedPasteEnabled: bracketed),
             closing: Paste.closing(bracketedPasteEnabled: bracketed))
-        switch outcome {
-        case .accepted:
-            host?.terminalView?.noteUserInput()
-        case .backpressured:
-            host?.terminalView?.showToast(L10n.text("toast.pasteStopped"), kind: .warning)
-        case .stopped, .failed:
-            break
-        }
     }
 
     /// ⌘V, and the context menu.

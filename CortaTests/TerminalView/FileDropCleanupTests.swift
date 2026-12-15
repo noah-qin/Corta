@@ -15,11 +15,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
-import CortaTerminal
 import Darwin
 import Testing
 
 @testable import Corta
+@testable import CortaTerminal
 
 /// Whose a copy is decides when it goes. Scratch roots stand in for
 /// `DroppedFiles`, with `.owner` records written as a process would write them.
@@ -256,6 +256,63 @@ extension FileDropCleanupTests {
         session.start()
         host.session = session
         return (host, session)
+    }
+
+    @Test("a refused drop removes its copy once and forgets the path before teardown")
+    func rejectedCopyIsNotOwnedByThePane() throws {
+        let root = try scratchRoot()
+        defer { FileDropStorage.remove(root) }
+        let directory = try FileDropStorage.makeDirectory(in: root)
+        let file = directory.appendingPathComponent("copy")
+        try Data().write(to: file)
+        let writer = PasteTestWriter()
+        let session = try TerminalSession(executable: "/bin/cat", seams: writer.seams)
+        session.start()
+        defer { session.stop() }
+        let host = CommandsTestHost()
+        host.session = session
+        let context = try #require(host.commands.dropInputContext)
+        try writer.paused(session, full: true) {
+            host.commands.completeFileDrop(
+                .init(urls: [file], directory: directory, failed: false, timedOut: false), context: context)
+            #expect(!session.hasPendingPaste)
+            #expect(host.commands.droppedCopies.isEmpty)
+            try #require(!exists(directory))
+        }
+        // A second cleanup at pane close would remove an unrelated replacement.
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        host.commands.stop()
+        #expect(exists(directory))
+    }
+
+    @Test("a warning answered after pane teardown cannot remove the same directory twice")
+    func lateDropAnswer() throws {
+        let root = try scratchRoot()
+        defer { FileDropStorage.remove(root) }
+        let directory = try FileDropStorage.makeDirectory(in: root)
+        let file = directory.appendingPathComponent("a\u{202E}b")
+        try Data().write(to: file)
+        let (host, session) = try host()
+        defer { session.stop() }
+        let context = try #require(host.commands.dropInputContext)
+        var closed = false
+        host.commands.pasteWarningAnswer = { [weak host] _ in
+            host?.didTeardown = true
+            host?.commands.stop()
+            #expect(!exists(directory))
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+                closed = true
+            } catch {
+                Issue.record(error)
+            }
+            return false
+        }
+        host.commands.completeFileDrop(
+            .init(urls: [file], directory: directory, failed: false, timedOut: false), context: context)
+        #expect(closed)
+        #expect(exists(directory))
+        #expect(!session.hasPendingInput)
     }
 
     @Test("closing a pane removes its own copies and no other pane's")

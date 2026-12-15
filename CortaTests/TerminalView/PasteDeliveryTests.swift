@@ -15,11 +15,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
-import CortaTerminal
 import Foundation
 import Testing
 
 @testable import Corta
+@testable import CortaTerminal
 
 /// What happens to a paste between the pasteboard and the session: refused for
 /// size, scanned off the main thread, replaced, or left behind by its session.
@@ -55,6 +55,72 @@ struct PasteDeliveryTests {
     }
 
     private static let large = String(repeating: "a plain line of a long log ", count: 40_000)
+
+    @Test("only queue admission reports success, before the writer reads a byte")
+    func deliveryTracksQueueAdmission() throws {
+        let writer = PasteTestWriter()
+        let session = try TerminalSession(executable: "/bin/cat", seams: writer.seams)
+        session.start()
+        defer { session.stop() }
+        let host = CommandsTestHost()
+        host.session = session
+        let log = Log()
+        try writer.paused(session, full: true) {
+            paste("rejected", into: host, log: log)
+            #expect(!session.hasPendingPaste)
+            #expect(log.discarded == 1)
+            #expect(log.sent == 0)
+        }
+        try writer.paused(session, full: false) {
+            host.commands.insertAsPaste("accepted", onDiscard: { log.discarded += 1 }, onSent: {
+                #expect(session.hasPendingPaste, "success must follow admission")
+                log.sent += 1
+            })
+            #expect(session.hasPendingPaste)
+            #expect(writer.chunks.count == 1)
+            #expect(log.sent == 1)
+            #expect(log.discarded == 1)
+        }
+        #expect(writer.chunks.count == 2)
+        #expect(writer.chunks.dropFirst().first == Array("accepted".utf8))
+    }
+
+    @Test("a failed or hung-up writer discards the next paste exactly once",
+        arguments: [EIO, ENOSPC])
+    func unavailableWriter(code: Int32) throws {
+        var seams = TerminalSession.Seams()
+        seams.writerSink = { _ in throw PTYError.ioFailed(code: code) }
+        let session = try TerminalSession(executable: "/bin/cat", seams: seams)
+        session.start()
+        defer { session.stop() }
+        let host = CommandsTestHost()
+        host.session = session
+        let first = Log()
+        paste("admitted", into: host, log: first)
+        session.waitForQueuedWrites()
+        #expect(first.sent == 1)
+        #expect(first.discarded == 0)
+        #expect(session.write([65]) == (code == EIO ? .stopped : .failed))
+        let next = Log()
+        paste("too late", into: host, log: next)
+        #expect(next.sent == 0)
+        #expect(next.discarded == 1)
+        #expect(!session.hasPendingInput)
+    }
+
+    @Test("UTF-8 over the limit is discarded once after the off-thread count")
+    func oversizedUTF8Paste() async throws {
+        let (host, session) = try live()
+        defer { session.stop() }
+        let log = Log()
+        paste(String(repeating: "界", count: Paste.maximumBytes / 3 + 1), into: host, log: log)
+        let scan = try #require(host.commands.pasteScan)
+        await scan.task.value
+        #expect(host.commands.pasteScan == nil)
+        #expect(log.discarded == 1)
+        #expect(log.sent == 0)
+        #expect(!session.hasPendingInput)
+    }
 
     @Test("past the cap a paste is refused, says so, and nothing is walked")
     func oversizedPasteIsRefused() throws {
@@ -112,11 +178,14 @@ struct PasteDeliveryTests {
         let first = Log()
         let second = Log()
         paste(Self.large, into: host, log: first)
+        let scan = try #require(host.commands.pasteScan)
         paste("newer", into: host, log: second)
         #expect(first.discarded == 1)
         #expect(second.sent == 1)
-        try await Task.sleep(for: .milliseconds(50))
+        await scan.task.value
+        #expect(first.discarded == 1)
         #expect(first.sent == 0)
+        #expect(second.discarded == 0)
     }
 
     @Test("a scan that outlives its session sends nothing to the next one")
@@ -158,9 +227,11 @@ struct PasteDeliveryTests {
         #expect(log.discarded == 1)
         #expect(host.commands.pasteScan == nil)
     }
+}
 
-    // MARK: - ?2004 between the judgement and the send
+// MARK: - ?2004 between the judgement and the send
 
+extension PasteDeliveryTests {
     /// Asks for bracketed paste, then drops it when it reads a line, as output
     /// may while a warning waits to be answered.
     private static let flipping = #"printf '\033[?2004h'; read -r _; printf '\033[?2004l'; printf 'OFF\n'; exec cat"#
@@ -175,7 +246,7 @@ struct PasteDeliveryTests {
     private func delivery(_ session: TerminalSession, log: Log, warns: Bool = true) -> PaneCommands.PasteDelivery {
         PaneCommands.PasteDelivery(
             session: session, bracketed: true, warns: warns, validate: nil,
-            onDiscard: { log.discarded += 1 }, onSent: { log.sent += 1 })
+            onRejection: { _ in log.discarded += 1 }, onSent: { log.sent += 1 })
     }
 
     @Test("lines judged safe under ?2004 are asked about again once it is off")
