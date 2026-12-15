@@ -397,7 +397,11 @@ own error text is under **Details**.
 - **Scrolling.** The trackpad or wheel, or ⇧PageUp / ⇧PageDown, ⇧Home /
   ⇧End. Each session keeps `scrollback-lines` of history (10,000).
 - **Search.** ⌘F opens the search bar over the scrollback; ⌘G and ⇧⌘G go
-  to the next and previous match. **Match Case** and **`*`** (regular
+  to the next and previous match. A new query selects the newest match.
+  As output arrives, the highlight stays on the same occurrence, even
+  when a line contains several matches. If that occurrence disappears,
+  search selects the nearest remaining match without scrolling.
+  **Match Case** and **`*`** (regular
   expression) toggle there, and remember their state in the config file
   (`search-case-sensitive`, `search-regex`). The bar sits at the top right
   of the pane and moves to the bottom while the cursor or the current match

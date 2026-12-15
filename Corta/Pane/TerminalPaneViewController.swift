@@ -765,7 +765,7 @@ extension TerminalPaneViewController {
             session.resize(to: size)
             // A reflow renumbers rows; matches found before it would be
             // drawn over the wrong text until the next paced sweep.
-            if columnsChanged { self.search.invalidateResults() }
+            if columnsChanged { self.search.invalidateResults(preservingAnchor: true) }
         }
         // Each is idempotent: a retry's second setup observes nothing twice.
         focus.observeWindows()
@@ -1022,6 +1022,7 @@ extension TerminalPaneViewController {
         }
         // Search refresh is a full-scrollback sweep; off the render path.
         if search.bar != nil {
+            search.lastOutput = .now
             search.scheduleBackgroundRefresh()
             // The cursor may have moved under the bar.
             search.placeClearOfContent()
@@ -1203,6 +1204,8 @@ extension TerminalPaneViewController {
     func snapshot() -> Grid? {
         session?.snapshot()
     }
+
+    var searchSessionID: UUID? { session?.id }
 
     func liveTotalPushed() -> Int? { session?.scrollbackTotalPushed }
 

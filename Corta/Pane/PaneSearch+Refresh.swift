@@ -82,21 +82,16 @@ extension PaneSearch {
     /// does not track. Drops the matches, highlights and count at once,
     /// supersedes a sweep in flight, and — with the bar open — sweeps the
     /// grid as it is now, without waiting out the refresh pacing.
-    func invalidateResults() {
-        task?.cancel()
-        task = nil
-        pacingWake?.cancel()
-        pacingWake = nil
-        needsRefresh = false
+    func invalidateResults(preservingAnchor: Bool = false) {
+        cancelPendingSearch()
         lastSweepLanded = nil
         plainSearchHistory = nil
         clearOlderSearch()
         continuedSweep = false
-        generation &+= 1
         setMatches([], totalPushed: 0)
         matchesTruncated = false
         currentMatchIndex = nil
-        currentMatchAnchor = nil
+        if !preservingAnchor { currentMatchAnchor = nil }
         status = .complete
         host?.invalidateDisplay()
         guard bar != nil else { return }
@@ -134,16 +129,14 @@ extension PaneSearch {
     /// one ran out of time, over the grid as it is now. Off the main thread,
     /// and cancelled by a new query or the bar closing like any other sweep.
     func searchOlderLines() {
-        guard let older = olderSearch, let searchField = field, bar != nil,
+        guard let older = olderSearch, let searchField = field, bar != nil, !isComposingText,
             let grid = host?.snapshot()
         else { return }
         // An output-driven refresh in flight is superseded: the click is a
         // decision, not something to drop until the refresh lands.
-        task?.cancel()
-        task = nil
+        cancelPendingSearch()
         clearOlderSearch()
         continuedSweep = true
-        generation &+= 1
         let generation = self.generation
         let query = searchField.stringValue
         let caseSensitive = self.caseSensitive
@@ -153,7 +146,6 @@ extension PaneSearch {
         // Output since the earlier slice shifted every row by the same growth;
         // what has scrolled out of the retained scrollback is gone.
         let growth = ScrollbackCoordinates.growth(from: older.totalPushed, to: totalPushed)
-        needsRefresh = false
         let lowest = grid.documentRowRange.lowerBound
         let priorMatches = older.matches.compactMap { range -> SelectionRange? in
             let start = range.start.row - growth
