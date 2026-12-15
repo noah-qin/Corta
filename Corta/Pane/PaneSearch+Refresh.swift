@@ -83,6 +83,12 @@ extension PaneSearch {
     /// supersedes a sweep in flight, and — with the bar open — sweeps the
     /// grid as it is now, without waiting out the refresh pacing.
     func invalidateResults(preservingAnchor: Bool = false) {
+        if !preservingAnchor {
+            reflowMatch = nil
+        } else if let index = currentMatchIndex, matches.indices.contains(index),
+                  case .complete = status, !matchesTruncated {
+            reflowMatch = (index, matches.count)
+        }
         cancelPendingSearch()
         lastSweepLanded = nil
         plainSearchHistory = nil

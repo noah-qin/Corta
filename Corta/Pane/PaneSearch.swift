@@ -74,6 +74,8 @@ final class PaneSearch: NSObject {
 
     /// Absolute row (totalPushed + row) and starting grid column.
     var currentMatchAnchor: SelectionPoint?
+    /// Width changes move cells but preserve the order of complete matches.
+    var reflowMatch: (index: Int, count: Int)?
 
     var status: SweepOutcome.Status = .complete
     var matchesTruncated = false
@@ -366,6 +368,7 @@ final class PaneSearch: NSObject {
             NSEvent.removeMonitor(searchKeyMonitor)
             keyMonitor = nil
         }
+        reflowMatch = nil
         setMatches([], totalPushed: 0)
         matchesTruncated = false
         currentMatchIndex = nil
@@ -406,6 +409,7 @@ extension PaneSearch {
     /// `scrollsToMatch` jumps a fresh query to the newest match; a refresh
     /// keeps the user's place.
     func updateResults(scrollsToMatch: Bool) {
+        reflowMatch = nil
         cancelPendingSearch()
         clearOlderSearch()
         continuedSweep = false
@@ -468,6 +472,8 @@ extension PaneSearch {
         guard generation == self.generation, bar != nil else { return }
         task = nil
         guard !isComposingText else { return }
+        let reflow = reflowMatch
+        reflowMatch = nil
         status = outcome.status
         plainSearchHistory = outcome.plainHistory
         lastSweepLanded = .now
@@ -482,10 +488,14 @@ extension PaneSearch {
             noteCurrentMatchAnchor(totalPushed: totalPushed)
             scrollToCurrentMatch()
         } else {
-            // Keep the current match's text, not its index: output shifts indices,
-            // and following the number jumped to different text on every print.
-            currentMatchIndex = Self.index(
-                closestTo: currentMatchAnchor, in: matches, totalPushed: totalPushed)
+            // An ordinary output refresh can shift indices. Only reuse the
+            // ordinal across reflow when both sweeps cover the same number of hits.
+            if let reflow, reflow.count == matches.count, case .complete = status {
+                currentMatchIndex = reflow.index
+            } else {
+                currentMatchIndex = Self.index(
+                    closestTo: currentMatchAnchor, in: matches, totalPushed: totalPushed)
+            }
             noteCurrentMatchAnchor(totalPushed: totalPushed)
         }
         updateCountLabel()

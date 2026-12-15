@@ -254,3 +254,29 @@ private final class SearchSweepGate: Sendable {
         released.withLock { $0 = true }
     }
 }
+
+extension PaneSearchTests {
+    @Test(arguments: [false, true])
+    func repeatedMatchSurvivesSoftWrapAndWidening(regex: Bool) async throws {
+        let host = SearchTestHost()
+        host.terminal = Terminal(rows: 10, columns: 60)
+        host.print("中文error A error B error C")
+        let search = host.search
+        search.show()
+        defer { search.close() }
+        search.regex = regex
+        try #require(search.field).stringValue = regex ? "err.r" : "error"
+        search.updateResults(scrollsToMatch: true)
+        await search.task?.value
+        search.showPreviousMatch()
+        try #require(search.barModel.countText == "2/3")
+        for width in [8, 15, 60] {
+            host.terminal.resize(rows: 10, columns: width)
+            search.invalidateResults(preservingAnchor: true)
+            await search.task?.value
+            #expect(search.barModel.countText == "2/3")
+            let index = try #require(search.currentMatchIndex)
+            #expect(search.matches[index].start == SelectionPoint(row: 12 / width, column: 12 % width))
+        }
+    }
+}
