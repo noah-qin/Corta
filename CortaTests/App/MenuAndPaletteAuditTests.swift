@@ -151,6 +151,21 @@ struct LocalizationCoverageTests {
         "en", "zh-Hans", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt-BR",
     ]
 
+    @Test func activeLanguageUsesTheMatchingResources() throws {
+        let language = try #require(Bundle.main.preferredLocalizations.first)
+        let region = Locale.current.identifier
+        Attachment.record(Array("\(language) \(region)".utf8), named: "test-locale.txt")
+        let url = try #require(Bundle.main.url(forResource: language, withExtension: "lproj"))
+        let bundle = try #require(Bundle(url: url))
+        for key in ["settings.help.droppedCopies", "settings.droppedCopies.confirmMessage"] {
+            let text = L10n.text(key)
+            #expect(text == bundle.localizedString(forKey: key, value: nil, table: nil))
+            #expect(text != key)
+            if language == "zh-Hans" { #expect(text.contains("窗格") && !text.contains("面板")) }
+            if language == "en" { #expect(text.contains("pane")) }
+        }
+    }
+
     @Test("every string in the catalog exists in every shipped language")
     func theCatalogIsComplete() throws {
         let data = try Data(contentsOf: Self.catalogURL)

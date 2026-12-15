@@ -227,7 +227,8 @@ extension AgentWaitGateTests {
 
         func agent(_ entry: String) -> Bool {
             PaneAgents.isAgent(
-                ForegroundProgram(members: [.init(name: "node", entryPoint: entry)]), configured: "", installs: installs)
+                ForegroundProgram(members: [.init(name: "node", entryPoint: entry)]),
+                configured: "", installs: installs)
         }
         #expect(!agent("/opt/homebrew/lib/node_modules/../../../tmp/claude"), "a .. walk leaves the prefix")
         #expect(!agent("/opt/homebrew/lib/node_modules_extra/.bin/claude"), "the prefix ends on a component")

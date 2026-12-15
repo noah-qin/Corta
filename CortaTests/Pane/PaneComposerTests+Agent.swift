@@ -64,17 +64,32 @@ extension PaneComposerTests {
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: sheet.windowNumber,
                 context: nil, characters: character, charactersIgnoringModifiers: character,
                 isARepeat: false, keyCode: cancel ? 53 : 36))
-            #expect(sheet.performKeyEquivalent(with: event))
             if !cancel, ProcessInfo.processInfo.environment["CORTA_SHOTS"] != nil {
-                let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-                view.cacheDisplay(in: view.bounds, to: image)
-                let png = try #require(image.representation(using: .png, properties: [:]))
+                let png = try capture(sheet, in: view)
                 Attachment.record(png, named: "agent-\(command)-\(bodyOnly).png")
             }
+            #expect(sheet.performKeyEquivalent(with: event))
             host.finish?(cancel ? .alertSecondButtonReturn : .alertFirstButtonReturn)
             #expect(composer.textView?.string == (cancel ? "existing" : "existing\n\n" + preview))
             #expect(writer.chunks.isEmpty && !fixture.session.hasPendingPaste)
         }
+    }
+
+    private func capture(_ sheet: NSWindow, in view: NSView) throws -> Data {
+        sheet.displayIfNeeded()
+        let frame = view.superview ?? view
+        let bitmap = try #require(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
+        let context = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
+        // A hidden sheet has no compositor behind its translucent material.
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        frame.effectiveAppearance.performAsCurrentDrawingAppearance {
+            NSColor.windowBackgroundColor.setFill()
+            frame.bounds.fill()
+            frame.displayIgnoringOpacity(frame.bounds, in: context)
+        }
+        return try #require(bitmap.representation(using: .png, properties: [:]))
     }
 
     private func chooseMode(_ bodyOnly: Bool, in root: NSView) throws -> String {
