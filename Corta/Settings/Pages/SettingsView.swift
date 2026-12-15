@@ -82,7 +82,7 @@ struct SettingsView: View {
             .buttonBorderShape(.capsule)
             .frame(minWidth: 480, minHeight: 400)
             .sheet(item: $themeEditor) { editor in
-                ThemeEditorView(editor: editor, previewFont: model.previewFont)
+                ThemeEditorView(editor: editor, preview: model.preview)
             }
             .onChange(of: navigation.themeEditorRequest) { _, _ in
                 let dark = model.previewIsDark

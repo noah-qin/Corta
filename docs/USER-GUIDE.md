@@ -206,7 +206,11 @@ its tab.
   it brings its own CJK characters — such a family draws letters and
   symbols in its CJK design too, a raised `~` for example. `font-family`
   in the config file is the same setting. `font-size` is 13 pt by default,
-  10–24 pt in whole points. The page previews the font, colors and cursor.
+  10–24 pt in whole points. The preview places Latin letters, Chinese,
+  Japanese, Korean and emoji on the terminal grid. Change the font, weight,
+  line spacing, fallback or emoji setting to see how they fit together.
+  The theme editor uses the same text settings with its draft colors.
+  Appearance also previews the cursor shape and blinking.
 - **Weight and line spacing.** Weight is Light, Regular (the default) or
   Medium; a font without that weight uses its Regular, and bold text is
   always the font's own bold. Line spacing is 1.0–1.4 times the font size,

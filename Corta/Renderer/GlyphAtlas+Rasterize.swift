@@ -37,6 +37,13 @@ nonisolated extension GlyphAtlas {
             dispatchPrecondition(condition: .onQueue(.main))
         #endif
         let requested = requestedFont(for: string, style: style)
+        return Self.shape(string, requested: requested, options: options, fallbackHits: &fallbackHits)
+    }
+
+    /// The settings sample uses the same fallback and emoji rules without a Metal atlas.
+    static func shape(_ string: String, requested: CTFont, options: TextOptions, fallbackHits: inout Int)
+        -> (runs: [ShapedRun], sawNotdef: Bool)
+    {
         var sawNotdef = false
         // Use the typed Foundation key instead of bridging a CFString-keyed
         // Swift dictionary (the historical nil-attribute exception site).
@@ -117,10 +124,14 @@ nonisolated extension GlyphAtlas {
     private func requestedFont(for string: String, style: Style) -> CTFont {
         let index = Int(style.rawValue)
         guard let first = string.unicodeScalars.first?.value else { return fonts[index] }
+        return Self.requestedFont(for: first, base: fonts[index], kana: kanaFonts[index], hangul: hangulFonts[index])
+    }
+
+    static func requestedFont(for first: UInt32, base: CTFont, kana: CTFont, hangul: CTFont) -> CTFont {
         switch first {
-        case 0x3040...0x30FF, 0x31F0...0x31FF, 0xFF66...0xFF9F: return kanaFonts[index]
-        case 0x1100...0x11FF, 0x3130...0x318F, 0xA960...0xA97F, 0xAC00...0xD7FF: return hangulFonts[index]
-        default: return fonts[index]
+        case 0x3040...0x30FF, 0x31F0...0x31FF, 0xFF66...0xFF9F: return kana
+        case 0x1100...0x11FF, 0x3130...0x318F, 0xA960...0xA97F, 0xAC00...0xD7FF: return hangul
+        default: return base
         }
     }
 
@@ -379,7 +390,7 @@ nonisolated extension GlyphAtlas {
 
     /// Where an outline run's glyphs draw, from the pen origin: a cluster's
     /// glyphs don't share an origin.
-    private static func outlineBounds(of run: ShapedRun) -> CGRect {
+    static func outlineBounds(of run: ShapedRun) -> CGRect {
         var glyphs = run.glyphs
         var rects = [CGRect](repeating: .zero, count: glyphs.count)
         CTFontGetBoundingRectsForGlyphs(run.font, .horizontal, &glyphs, &rects, glyphs.count)
