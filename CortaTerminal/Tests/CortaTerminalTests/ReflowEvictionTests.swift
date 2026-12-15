@@ -74,6 +74,18 @@ struct ReflowEvictionTests {
         _ = compare(wide, rows: limit == 0 ? 9 : 3, columns: 1)
     }
 
+    @Test("Large compressed histories retain the same suffix across repeated eviction batches")
+    func largeHistory() {
+        let limit = Scrollback.defaultLimit + 1
+        var terminal = Terminal(rows: 6, columns: 32, scrollbackLimit: limit)
+        for index in 0..<(limit + 20) {
+            terminal.feed(Array("\u{1B}]133;A\u{7}\u{1B}[31m界e\u{301}🙂\u{1B}[0m-\(index)-abcdefghijk\r\n".utf8))
+        }
+        terminal.compressColdScrollback()
+        let narrow = compare(terminal.grid, rows: 4, columns: 8)
+        _ = compare(narrow, rows: 8, columns: 5)
+    }
+
     @Test("A long chain can straddle the screen or precede the cursor")
     func longChain() {
         var terminal = Terminal(rows: 8, columns: 80, scrollbackLimit: 512)
@@ -91,11 +103,11 @@ struct ReflowEvictionTests {
         var panes: [TerminalSession] = []
         defer { for pane in panes { pane.stop() } }
         var snapshots: [Grid] = []
-        for name in ["left", "right"] {
+        for (name, limit) in [("left", 2_048), ("right", Scrollback.defaultLimit + 1)] {
             let pane = try TerminalSession(
-                executable: "/bin/cat", size: TerminalSize(rows: 6, columns: 32), scrollbackLimit: 2_048)
+                executable: "/bin/cat", size: TerminalSize(rows: 6, columns: 32), scrollbackLimit: limit)
             panes.append(pane)
-            let bytes = Array(String(repeating: "\(name) abcdefghijklmnop\r\n", count: 2_100).utf8)
+            let bytes = Array(String(repeating: "\(name) abcdefghijklmnop\r\n", count: limit + 52).utf8)
             pane.state.withLock {
                 $0.terminal.feed(bytes)
                 $0.terminal.compressColdScrollback()
