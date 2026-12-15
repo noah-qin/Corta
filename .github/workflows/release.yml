@@ -32,6 +32,10 @@ on:
         type: choice
         options: [patch, minor, major]
         default: patch
+      title:
+        description: "Optional English title without the version (e.g. Efficiency & Control)"
+        type: string
+        required: false
 
 # Includes the feed update, so a newer version cannot overtake this one.
 # The prepare job reads the latest main when the requested run starts.
@@ -81,6 +85,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run }}
+          RELEASE_TITLE: ${{ inputs.title }}
           BUMP: ${{ inputs.bump || 'patch' }}
         run: bash scripts/prepare-release.sh
       - name: Keep the rehearsal source changes
@@ -483,8 +488,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_TITLE: ${{ inputs.title }}
         run: |
           set -euo pipefail
+          name=$(python3 scripts/prepare-release.py --github-title "$TAG" --title="$RELEASE_TITLE")
           commit=$(git rev-parse HEAD)
           if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
             test "$(git rev-parse "$TAG^{commit}")" = "$commit" || {
@@ -500,7 +507,7 @@ jobs:
             }
           else
             gh release create "$TAG" --verify-tag --draft \
-              --title "Corta $TAG" --notes-file release-notes.md
+              --title "$name" --notes-file release-notes.md
           fi
           gh release upload "$TAG" \
             "${{ steps.package.outputs.dmg }}" "${{ steps.package.outputs.dmg }}.sha256" --clobber

@@ -76,6 +76,23 @@ class PrepareReleaseTests(unittest.TestCase):
     def prepare(self, bump="patch"):
         return release.prepare(self.root, bump, "2026-10-06")
 
+    def test_optional_title(self):
+        title = "  Efficiency & Control  "
+        result = release.prepare(self.root, "minor", "2026-10-06", title=title)
+        self.assertEqual(result["tag"], "v1.3.0")
+        log = (self.root / "CHANGELOG.md").read_text()
+        self.assertIn("## [1.3.0] — Efficiency & Control - 2026-10-06", log)
+        self.assertIn("- Recovery.", release.section(log, "1.3.0"))
+        for value, expected in [(title, "1.3.0 — Efficiency & Control"), (" ", "Corta v1.3.0")]:
+            name = subprocess.check_output(
+                ["python3", str(SCRIPTS / "prepare-release.py"), "--github-title",
+                 result["tag"], "--title", value], text=True)
+            self.assertEqual(name.strip(), expected)
+
+    def test_multiline_title_rejected(self):
+        with self.assertRaisesRegex(ValueError, "single line"):
+            release.prepare(self.root, title="Topic\n## [Unreleased]")
+
     def test_patch_keeps_all_versions_and_builds_consistent(self):
         self.assertEqual(self.prepare(), {"version": "1.2.4", "tag": "v1.2.4", "build": 10})
         project = (self.root / release.FILES[0]).read_text()
