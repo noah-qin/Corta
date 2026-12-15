@@ -213,7 +213,15 @@ final class SFTPBrowserModel {
     var isLoading = false
     /// A failed listing/mkdir/rename/delete: shown inline, leaving the
     /// current directory's contents in place.
-    var listingError: String?
+    private var directoryError: String?
+    var receptionError: String?
+    var listingError: String? {
+        get { receptionError ?? directoryError }
+        set {
+            receptionError = nil
+            directoryError = newValue
+        }
+    }
     var volumeStatus: VolumeStatus = .unknown
     var transfers: [Transfer] { transferQueue.transfers }
 
