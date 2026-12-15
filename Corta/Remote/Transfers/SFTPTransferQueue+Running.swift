@@ -39,6 +39,8 @@ extension SFTPTransferQueue {
         guard let job = jobs[id], let client, runsHere(id) else { return }
         let plan = job.plan
         let run = UUID()
+        // A late success may arrive after Change Host rewires the queue.
+        let notify = onUploadFinished
         jobs[id]?.resolution = resolution
         jobs[id]?.run = run
         jobs[id]?.preparation = nil
@@ -65,13 +67,14 @@ extension SFTPTransferQueue {
                         }
                     }
                     guard jobs[id]?.run == run else { return }
-                    finishDirectory(id: id, receipt: receipt, isUpload: plan.isUpload)
-                    return
+                    finishDirectory(id: id, receipt: receipt)
+                } else {
+                    let receipt = try await Self.transferFile(
+                        plan, resolution: resolution, client: client, progress: progress)
+                    guard jobs[id]?.run == run else { return }
+                    finish(id: id, receipt: receipt)
                 }
-                let receipt = try await Self.transferFile(
-                    plan, resolution: resolution, client: client, progress: progress)
-                guard jobs[id]?.run == run else { return }
-                finish(id: id, receipt: receipt, isUpload: plan.isUpload)
+                if plan.isUpload { notify?(SFTPBrowserModel.parentPath(of: plan.remotePath)) }
             } catch {
                 guard jobs[id]?.run == run else { return }
                 fail(id: id, error: SFTPBrowserModel.sftpError(error))
@@ -125,7 +128,7 @@ extension SFTPTransferQueue {
     }
 
     private func finishDirectory(
-        id: UUID, receipt: SFTPTransferEngine.DirectoryTransferReceipt, isUpload: Bool
+        id: UUID, receipt: SFTPTransferEngine.DirectoryTransferReceipt
     ) {
         jobs[id] = nil
         if let index = transfers.firstIndex(where: { $0.id == id }) {
@@ -135,18 +138,16 @@ extension SFTPTransferQueue {
             transfers[index].filesTotal = result.transferred + result.present + result.skipped
         }
         setState(id, .done(bytes: receipt.bytesTransferred))
-        if isUpload { onUploadFinished?() }
     }
 
     private func finish(
-        id: UUID, receipt: SFTPTransferEngine.SFTPTransferReceipt, isUpload: Bool
+        id: UUID, receipt: SFTPTransferEngine.SFTPTransferReceipt
     ) {
         jobs[id] = nil
         if let index = transfers.firstIndex(where: { $0.id == id }) {
             transfers[index].fileReceipt = receipt
         }
         setState(id, .done(bytes: receipt.bytesTransferred + receipt.resumedFromOffset))
-        if isUpload { onUploadFinished?() }
     }
 
     private func fail(id: UUID, error: SFTPError) {

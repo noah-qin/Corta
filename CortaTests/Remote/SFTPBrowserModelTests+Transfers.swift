@@ -30,9 +30,11 @@ extension SFTPBrowserModelTests {
         fake.directoryReceipt.skipped = [.init(relativePath: "a-link", reason: .symbolicLink)]
         let model = await connectedModel(fake: fake)
         defer { model.disconnect() }
+        model.selection = ["keep.txt"]
         fake.listings["/srv/app"]?.append(makeEntry("new"))
         #expect(model.upload([directory]))
         await waitUntil("refreshed listing") { model.entries.count == 2 && !model.isLoading }
+        #expect(model.selection == ["keep.txt"])
         model.listingError = "unrelated"
         model.listingError = nil
         let row = try #require(model.transfers.first)

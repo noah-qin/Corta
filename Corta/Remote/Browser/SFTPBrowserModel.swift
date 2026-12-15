@@ -276,6 +276,13 @@ final class SFTPBrowserModel {
     @ObservationIgnored var connectDeadline: Task<Void, Never>?
     /// The listing being loaded: a newer one replaces it.
     @ObservationIgnored var loadTask: Task<Void, Never>?
+    var loadingPath: String?
+    var isNavigating: Bool { isLoading && loadingPath != currentPath }
+    @ObservationIgnored var dirtyDirectories: Set<String> = []
+    @ObservationIgnored var uploadRefresh: Task<Void, Never>?
+    @ObservationIgnored var waitForUploadBurst: () async throws -> Void = {
+        try await Task.sleep(for: .milliseconds(200), clock: .suspending)
+    }
 
     /// A host the pane *reported* but the user has not yet agreed to
     /// connect to (`RemoteHostConsent`): shown prefilled in the host field

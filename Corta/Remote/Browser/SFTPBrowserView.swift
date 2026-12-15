@@ -252,12 +252,12 @@ extension SFTPBrowserView {
                     Label(L10n.text("sftp.action.back"), systemImage: "chevron.left")
                 }
                 .help(L10n.text("sftp.action.back"))
-                .disabled(!model.canGoBack || model.isLoading)
+                .disabled(!model.canGoBack || model.isNavigating)
                 Button { model.navigateForward() } label: {
                     Label(L10n.text("sftp.action.forward"), systemImage: "chevron.right")
                 }
                 .help(L10n.text("sftp.action.forward"))
-                .disabled(!model.canGoForward || model.isLoading)
+                .disabled(!model.canGoForward || model.isNavigating)
             }
             ToolbarItem(placement: .principal) {
                 SFTPPathBar(model: model, editing: $editingPath)

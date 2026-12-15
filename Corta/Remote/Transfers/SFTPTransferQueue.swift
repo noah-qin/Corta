@@ -28,7 +28,8 @@ final class SFTPTransferQueue {
 
     var client: (any SFTPClient)?
     var host: String?
-    var onUploadFinished: (() -> Void)?
+    /// Receives the actual remote parent on the connection the run used.
+    var onUploadFinished: ((String) -> Void)?
     var transfers: [Transfer] = []
     var conflictPrompts: [ConflictPrompt] = []
     /// The clock rates are measured on; a test supplies its own.

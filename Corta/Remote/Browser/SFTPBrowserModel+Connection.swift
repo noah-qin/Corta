@@ -73,12 +73,13 @@ extension SFTPBrowserModel {
         self.client = client
         transferQueue.client = client
         transferQueue.host = name
-        transferQueue.onUploadFinished = { [weak self] in
-            self?.cleanUploadedDropCopies()
-            self?.refresh()
-        }
         connectionGeneration += 1
         let generation = connectionGeneration
+        transferQueue.onUploadFinished = { [weak self] directory in
+            self?.cleanUploadedDropCopies()
+            guard let self, generation == connectionGeneration else { return }
+            uploadFinished(in: directory)
+        }
         Task {
             await self.performConnect(client: client, host: name, generation: generation, resumePath: resumePath)
         }
@@ -221,6 +222,11 @@ extension SFTPBrowserModel {
         connectDeadline = nil
         loadTask?.cancel()
         loadTask = nil
+        uploadRefresh?.cancel()
+        uploadRefresh = nil
+        dirtyDirectories.removeAll()
+        loadingPath = nil
+        selection.removeAll()
         receptionNotice = nil
         directoryGeneration += 1
         isLoading = false

@@ -77,6 +77,8 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
     /// Listings suspended until cancelled or closed, by path.
     @Guarded var hangingListings: Set<String> = []
     @Guarded var cancelledListings: [String] = []
+    @Guarded var listingCalls: [String] = []
+    @Guarded var beforeListing: ((String) async -> Void)?
 
     @Guarded var capabilities: SFTPServerCapabilities?
 
@@ -101,6 +103,8 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
     func realPath(path: String) async throws(SFTPError) -> String { realPathResult }
 
     func listDirectory(path: String) async throws(SFTPError) -> [SFTPEntry] {
+        $listingCalls.mutate { $0.append(path) }
+        await beforeListing?(path)
         if hangingListings.contains(path) {
             while !closed, !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(5))
