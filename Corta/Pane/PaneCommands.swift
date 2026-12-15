@@ -64,6 +64,8 @@ final class PaneCommands: NSObject, NSMenuItemValidation {
     /// What copy, paste and Copy Path use: the system clipboard unless the
     /// pane is given another.
     let pasteboard: NSPasteboard
+    typealias SelectionWriter = @MainActor (NSPasteboard, String, NSPasteboard.ContentsOptions) -> Bool
+    let writeSelection: SelectionWriter
     /// How a copy builds its text, on the detached task: `Selection.text`.
     /// Given, so a caller can hold the build at a known point — the task has
     /// no scheduling barrier of its own.
@@ -75,11 +77,17 @@ final class PaneCommands: NSObject, NSMenuItemValidation {
 
     init(
         host: PaneCommandsHost? = nil, pasteboard: NSPasteboard = .general,
+        writeSelection: @escaping SelectionWriter = { board, text, options in
+            // Preparation also clears the board. Clearing again would reset the options.
+            board.prepareForNewContents(with: options)
+            return board.setString(text, forType: .string)
+        },
         buildSelectionText: @escaping @Sendable (SelectionRange, Grid) -> String =
             Selection.text(of:in:)
     ) {
         self.host = host
         self.pasteboard = pasteboard
+        self.writeSelection = writeSelection
         self.buildSelectionText = buildSelectionText
     }
 

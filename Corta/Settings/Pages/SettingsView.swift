@@ -217,10 +217,9 @@ extension SettingsView {
                     isOn: bind(\.optionAsMeta)
                 )
                 .help(L10n.text("settings.help.optionAsMeta"))
-                Picker(L10n.text("settings.label.pasteWarning"), selection: bind(\.pasteWarning)) {
-                    ForEach(Configuration.PasteWarning.allCases, id: \.self) { mode in
-                        Text(L10n.text("settings.pasteWarning.\(mode.rawValue)")).tag(mode)
-                    }
+                Picker(L10n.text("settings.label.pasteWarning"), selection: bind(\.warnsOnPaste)) {
+                    Text(L10n.text("settings.pasteWarning.dangerous")).tag(true)
+                    Text(L10n.text("settings.pasteWarning.off")).tag(false)
                 }
                 .accessibilityIdentifier("paste-warning")
                 .help(L10n.text("settings.help.pasteWarning"))
@@ -258,13 +257,25 @@ extension SettingsView {
     /// view of the keyboard, and what Corta remembers on disk.
     private var privacyPage: some View {
         SettingsPage {
-            SettingsSection(
-                L10n.text("settings.section.clipboard"), summary: L10n.text("settings.help.allowClipboardCopy")
-            ) {
-                Toggle(
-                    L10n.text("settings.label.allowClipboardCopy"),
-                    isOn: bind(\.allowClipboardWrite)
-                )
+            SettingsSection(L10n.text("settings.section.clipboard")) {
+                Toggle(isOn: bind(\.copyOnSelectLocalOnly)) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L10n.text("settings.label.copyOnSelectLocalOnly"))
+                        Text(L10n.text("settings.help.copyOnSelectLocalOnly"))
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityIdentifier("copy-on-select-local-only")
+                .help(L10n.text("settings.help.copyOnSelectLocalOnly"))
+                Toggle(isOn: bind(\.allowClipboardWrite)) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L10n.text("settings.label.allowClipboardCopy"))
+                        Text(L10n.text("settings.help.allowClipboardCopy"))
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 .help(L10n.text("settings.help.allowClipboardCopy"))
             }
             SettingsSection(

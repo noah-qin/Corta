@@ -316,8 +316,9 @@ takes seconds even when it is allowed.
 
 ### Copying happens as soon as I finish selecting
 
-`copy-on-select` is on by default and confirms with a label in the pane's
-corner. Set it to `false` for ⌘C only.
+`copy-on-select` is on by default. Set it to `false` to copy manually.
+To keep automatic copies on this Mac, set `copy-on-select-local-only = true`.
+Local apps may still read them. ⌘C and Copy still use the usual clipboard.
 
 ### A program said it copied to my clipboard, and nothing was copied
 

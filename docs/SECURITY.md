@@ -83,8 +83,8 @@ Copying a command from a web page where a hidden element appended
 - `paste-warning = dangerous` (default) also warns for pipes into shells
   (and the same feed through `bash <(…)` or `sh -c "$(curl …)"`),
   `sudo`, recursive forced `rm`, backslash-newline continuations and
-  `ConcealingScalars`, regardless of bracketed paste. `always` additionally
-  warns on any multiline paste; `off` disables dialogs. The pane-local
+  `ConcealingScalars`, regardless of bracketed paste. `always` gives the same
+  protection. `off` disables dialogs. The pane-local
   suppression checkbox lasts only for the pane. The dialog names each risk
   and displays concealed scalars as Unicode codes. Cancel queues no bytes;
   cancellation of an already queued paste still uses `Paste.closing`.
@@ -238,6 +238,11 @@ harmless text.
 
 Useful — it is how copying from Neovim on a remote host reaches the local
 clipboard — and genuinely dangerous.
+
+Automatic copies of selected text are separate from OSC 52. With
+`copy-on-select-local-only = true`, Corta asks macOS to keep those copies
+off Universal Clipboard. Local apps may still read them. Manual copies
+with ⌘C or Copy use the normal clipboard.
 
 - **Write** (remote sets the local clipboard): implemented in M7.11, off
   by default, behind `allow-clipboard-write`. Any output could place
