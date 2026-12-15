@@ -33,7 +33,7 @@ on:
         options: [patch, minor, major]
         default: patch
       title:
-        description: "Optional English title without the version (e.g. Efficiency & Control)"
+        description: "Optional title check (leave blank to use docs/releases/X.Y.Z.md)"
         type: string
         required: false
 
@@ -168,9 +168,11 @@ jobs:
         id: version
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_TITLE: ${{ inputs.title }}
         run: |
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          python3 -B scripts/prepare-release.py --github-title "$TAG" --title="$RELEASE_TITLE" >/dev/null
 
       # Automatic publication must never fall back to an unsigned build.
       - name: Check the signing configuration
@@ -430,45 +432,21 @@ jobs:
       # said "26.5" while the app said 26.0 is exactly the drift T11 found.
       - name: Write the release notes
         if: steps.published.outputs.exists != 'true'
+        env:
+          RELEASE_TITLE: ${{ inputs.title }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ARCHIVE: ${{ steps.package.outputs.dmg }}
         run: |
-          sha=$(shasum -a 256 "${{ steps.package.outputs.dmg }}" | cut -d' ' -f1)
-          minimum=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' \
-            build/Build/Products/Release/Corta.app/Contents/Info.plist)
-          {
-            echo "## Corta ${{ steps.version.outputs.tag }}"
-            echo
-            python3 scripts/prepare-release.py --notes "${{ steps.version.outputs.version }}"
-            echo
-            echo "See [CHANGELOG.md](https://github.com/noah-qin/Corta/blob/${{ steps.version.outputs.tag }}/CHANGELOG.md) for the full history."
-            echo
-            executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' \
-              build/Build/Products/Release/Corta.app/Contents/Info.plist)
-            architectures=$(lipo -archs "build/Build/Products/Release/Corta.app/Contents/MacOS/$executable")
-            case "$architectures" in
-              arm64) hardware="a Mac with Apple silicon" ;;
-              *) hardware="a Mac supporting $architectures" ;;
-            esac
-            echo "Requires macOS $minimum or later on $hardware."
-            echo
-            echo "## Install"
-            echo
-            echo "Download \`Corta-${{ steps.version.outputs.version }}.dmg\` and its \`.sha256\` file."
-            echo '```sh'
-            echo "shasum -a 256 -c Corta-${{ steps.version.outputs.version }}.dmg.sha256"
-            echo '```'
-            echo "Open the disk image, drag Corta into Applications, then eject the disk image."
-            echo
-            echo "\`\`\`"
-            echo "SHA-256  $sha"
-            # Which compiler produced *this* binary. The numbers in
-            # docs/PERFORMANCE.md come from the maintainer's machine and
-            # its own toolchain, which is deliberately not this one
-            # (PERFORMANCE.md §5.2), so "which toolchain built the thing
-            # users run" has to be answerable per release rather than
-            # inferred from a pin that moves.
-            echo "Built with $(xcodebuild -version | tr '\n' ' ' | sed 's/Build version /(/;s/ *$/)/')"
-            echo "\`\`\`"
-          } > release-notes.md
+          set -euo pipefail
+          app=build/Build/Products/Release/Corta.app/Contents
+          minimum=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Info.plist")
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+          architectures=$(lipo -archs "$app/MacOS/$executable")
+          sha=$(shasum -a 256 "$ARCHIVE" | cut -d' ' -f1)
+          toolchain=$(xcodebuild -version | tr '\n' ' ' | sed 's/Build version /(/;s/ *$/)/')
+          python3 -B scripts/prepare-release.py --render "$VERSION" --title="$RELEASE_TITLE" \
+            --minimum "$minimum" --architectures "$architectures" --sha256 "$sha" \
+            --toolchain "$toolchain" > release-notes.md
 
       # A rehearsal's archive is kept for a week for inspection, never
       # attached to a release.
@@ -492,7 +470,7 @@ jobs:
           RELEASE_TITLE: ${{ inputs.title }}
         run: |
           set -euo pipefail
-          name=$(python3 scripts/prepare-release.py --github-title "$TAG" --title="$RELEASE_TITLE")
+          name=$(python3 -B scripts/prepare-release.py --github-title "$TAG" --title="$RELEASE_TITLE")
           commit=$(git rev-parse HEAD)
           if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
             test "$(git rev-parse "$TAG^{commit}")" = "$commit" || {

@@ -70,6 +70,12 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- SFTP listings use consistent single-line row heights and release large
+  directory buffers in the background when returning to a smaller folder.
+- Focus rings tolerate temporarily empty pane frames during moves.
+- Release retries refresh draft notes and verify both uploaded files before
+  publishing, keeping the displayed checksum aligned with the disk image.
+
 - A paste succeeds only when the session write queue accepts the entire
   payload. If the queue rejects a file drop, Corta cleans up its copies
   only once, even if the paste warning outlives the pane.
@@ -101,6 +107,9 @@ Versioning for compatibility changes.
   dropped-file retention descriptions and confirmation prompts.
 
 ### Build and testing
+
+- Stable releases now use reviewed version names and release copy, with
+  offline previews for maintainers.
 
 - Explicit closures for the Shortcuts and SFTP filter `Binding` setters
   avoid a Swift 6.2 IRGen crash when building with Xcode 26.6.

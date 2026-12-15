@@ -33,6 +33,7 @@ import {
 } from "./content.config.mjs";
 import {
   descriptionFromIntroduction,
+  latestRelease,
   sourceDates,
 } from "./content-metadata.mjs";
 
@@ -113,7 +114,7 @@ export async function generate() {
     pages: {},
     home: {},
     images: {},
-    release: read("CHANGELOG.md").match(/^## \[([\d.]+)\]/m)?.[1] || "",
+    release: latestRelease(read("CHANGELOG.md")),
   };
   let imports = "",
     registry = "";

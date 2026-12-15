@@ -2,28 +2,36 @@
 
 [Documentation index](README.md) · [Contributing](../CONTRIBUTING.md)
 
-Merging code to `main` runs CI without publishing. When ready to ship,
-open **Actions → Release → Run workflow**, select **main**, leave `bump`
-at `patch` and `dry_run` unchecked, and click **Run workflow**. That single
-request starts the complete pipeline; no manual version edit, tag push,
-draft review or additional environment approval is needed. Tests,
-signatures, notarisation and archive/feed checks still gate delivery.
+Merging code to `main` runs CI without publishing. From 1.9.0 onward,
+prepare one [version file](releases/README.md) for **every stable release**
+using the [copy template](releases/TEMPLATE.md). Keep technical changes
+and contributor credits in CHANGELOG under Unreleased. Commit the reviewed
+file with the changes it describes. Leave project versions and builds alone.
 
-Optionally enter an English `title` without the version. For example, to
-publish a minor release with a title, run
+For example, review [1.9.0](releases/1.9.0.md) locally with
+`python3 -B scripts/prepare-release.py --bump minor --preview`.
+Use the same bump in **Actions → Release → Run workflow** on **main**.
+Leave the title empty. The existing title input is an optional assertion
+and must match the file if supplied. Missing, malformed or mismatched copy
+stops preparation before it pushes a branch. Historical releases retain
+their original formats.
 
-```sh
-gh workflow run release.yml --ref main -f bump=minor -f title='Efficiency & Control'
-```
+The GitHub title is **1.9.0 — Efficiency & Control**, the tag is
+`v1.9.0`, and the CHANGELOG heading is
+`## [1.9.0] — Efficiency & Control - YYYY-MM-DD`. The shared renderer adds
+the approved introduction, full technical section and installation details.
+The preview assumes Apple silicon and the project deployment target. The
+workflow reads hardware and OS requirements from the built app and replaces
+preview placeholders with the final DMG digest and Xcode build. Sparkle
+summaries stay offline under the [feed security rules](SECURITY.md).
 
-For version 1.9.0 this creates **1.9.0 — Efficiency & Control** on GitHub
-and adds the same title before the date in the changelog. Leaving it blank
-keeps **Corta v1.9.0** and the original changelog format. The tag remains
-`v1.9.0` either way.
+Select `dry_run` for a signed rehearsal. Leaving it unchecked requests
+publication, including automatic PR merge after CI. There is no further
+approval step.
 
 ## One-click releases
 
-1. `Release` checks out the latest `main`, chooses the next patch version
+1. `Release` checks out the latest `main`, uses the chosen increment, defaulting to patch
    (for example, `1.1.1` → `1.1.2`) and advances the integer Sparkle build
    number past both the project and the existing feed. Stable ancestor tags
    are compared numerically; prerelease tags do not set the next version.
@@ -80,8 +88,7 @@ A manually chosen higher, not-yet-prepared project version is respected by
 the default patch route. Performance measurements and conformance records
 are added when measured; the automation does not invent evidence.
 
-Nothing else in the tree names the current version, so a release leaves no
-stale number behind: the issue and discussion forms use an `x.y.z`
+The issue and discussion forms use an `x.y.z`
 placeholder, and `CLAUDE.md`'s status line points at the latest release.
 The README's *Quality, with evidence* table names the release each figure
 was measured on; a re-measurement updates the figure and that column
@@ -154,7 +161,10 @@ run instead; reopening cancels its auto-merge, so merge it afterwards.
 
 Re-run the **same Actions run** (failed jobs or all jobs) after a transient CI, signing, upload or
 feed failure. The preparation PR is keyed by run ID, so retries reuse its
-version and exact merge commit. A published archive is never rebuilt or
+version and exact merge commit. If an upload left a draft, the same run refreshes its title and notes,
+replaces only draft assets and downloads both files for byte comparison.
+A mismatched body, extra attachment or unexpected publication stops the
+run. Investigate the mismatch before retrying. A published archive is never rebuilt or
 replaced; a retry proceeds to feed verification/publication instead.
 A tag that already names another commit is refused. An older failed run
 cannot publish after a newer stable tag exists; start a new main run to
@@ -189,6 +199,8 @@ the automation does not bypass the ruleset or push directly to `main`.
 ```sh
 python3 -B -m unittest discover -s scripts/tests -v
 bash -n scripts/prepare-release.sh
+bash -n scripts/publish-draft.sh
+python3 -B scripts/prepare-release.py --check-copy
 ```
 
 Validate workflow expressions/dependencies with `actionlint`. An end-to-end
@@ -197,7 +209,7 @@ next version and retains the source patch and archive without creating a
 PR, tag, release or feed change:
 
 ```sh
-gh workflow run release.yml --ref main -f dry_run=true
+gh workflow run release.yml --ref main -f dry_run=true -f bump=minor
 ```
 
 The rehearsal also runs the pinned `generate_appcast` against the final

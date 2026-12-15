@@ -622,6 +622,11 @@ stated above. A ruleset on `v*` tags is a repository setting outside this
 workflow; without one a tag can still be moved or made, though only to a commit
 on `main`.
 
+Editorial Markdown stays outside the signing step. The local Sparkle
+preview cannot be inserted into the feed under the current policy. Older
+clients authenticate the enclosure without verifying the entire feed.
+Keep the item allowlist in `verify-appcast.swift` and never patch signed XML.
+
 The feed item is then held to `corta-release-check --appcast
 --require-notarized` — build number, enclosure URL, exact length,
 signature, Developer ID, staple, Gatekeeper — before a pull request

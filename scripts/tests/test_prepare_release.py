@@ -21,6 +21,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -28,7 +29,11 @@ import unittest
 SCRIPTS = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("prepare_release", SCRIPTS / "prepare-release.py")
 release = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(release)
+sys.path.insert(0, str(SCRIPTS))
+try:
+    spec.loader.exec_module(release)
+finally:
+    sys.path.pop(0)
 
 
 class PrepareReleaseTests(unittest.TestCase):
@@ -76,6 +81,128 @@ class PrepareReleaseTests(unittest.TestCase):
     def prepare(self, bump="patch"):
         return release.prepare(self.root, bump, "2026-10-06")
 
+    def branded(self):
+        copy = self.root / "docs/releases/1.9.0.md"
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(SCRIPTS.parent / "docs/releases/1.9.0.md", copy)
+        for name in release.FILES[:2]:
+            path = self.root / name
+            path.write_text(path.read_text().replace("1.2.3", "1.8.2"))
+        project = self.root / release.FILES[0]
+        project.write_text(project.read_text() + "MACOSX_DEPLOYMENT_TARGET = 26.0;\n")
+        self.git("tag", "v1.8.2")
+        return copy
+
+    def cli(self, *args):
+        return subprocess.check_output(["python3", "-B", str(SCRIPTS / "prepare-release.py"), *args], text=True)
+
+    def test_approved_copy_and_offline_preview_match_final_notes(self):
+        import hashlib
+        copy = self.branded()
+        self.assertEqual(hashlib.sha256(copy.read_bytes()).hexdigest(),
+                         "d0503cf9a63bda75a1c0a6c643d25a5aea6a6ff32269a749fddb3a37ea86ab51")
+        log = self.root / "CHANGELOG.md"
+        log.write_text(log.read_text().replace("- Recovery.", "- Recovery.\n\n### Contributors\n\n- [Ada](url)."))
+        before = {name: (self.root / name).read_bytes() for name in release.FILES}
+        preview = json.loads(self.cli("--preview", "json", "--bump", "minor"))
+        self.assertEqual(before, {name: (self.root / name).read_bytes() for name in release.FILES})
+        self.assertEqual(preview["title"], "1.9.0 — Efficiency & Control")
+        self.assertEqual(preview["tag"], "v1.9.0")
+        self.assertEqual(preview["build"], 10)
+        self.assertEqual(preview["title"], self.cli("--github-title", "v1.9.0").strip())
+        self.assertEqual(preview["sparkle"].count("\n- "), 5)
+        self.assertTrue(preview["sparkle"].startswith("Work faster. Stay in control."))
+        self.assertIn("/releases/tag/v1.9.0", preview["social"])
+        intro = copy.read_text().split("\n\n", 1)[1].rstrip()
+        self.assertTrue(preview["notes"].startswith(intro + "\n\n## Full Changelog"))
+        self.assertEqual(preview["notes"].count("### Highlights"), 1)
+        self.assertNotIn("## Corta v", preview["notes"])
+        self.assertEqual(preview["notes"].count("[Ada](url)"), 1)
+        self.assertEqual(preview["notes"].count("- Recovery."), 1)
+        self.assertIn("## [1.9.0] — Efficiency & Control - ", preview["changelog"])
+        self.assertIn("## [1.2.3] — 2026-01-01", preview["changelog"])
+        self.cli("--bump", "minor", "--title=Efficiency & Control")
+        self.assertEqual(log.read_text(), preview["changelog"])
+        args = ["--render", "1.9.0", "--minimum", "26.0", "--architectures", "arm64",
+                "--sha256", "c" * 64, "--toolchain", "Xcode 27.3 (27C47)"]
+        rendered = self.cli(*args)
+        self.assertEqual(rendered.strip(), preview["notes"].replace("[SHA-256 after packaging]", "c" * 64)
+                         .replace("[Xcode after build]", "Xcode 27.3 (27C47)"))
+        for required in ("Requires macOS 26.0 or later on a Mac with Apple silicon.",
+                         "shasum -a 256 -c Corta-1.9.0.dmg.sha256", "SHA-256  " + "c" * 64,
+                         "Built with Xcode 27.3 (27C47)", "drag Corta into Applications",
+                         "blob/v1.9.0/CHANGELOG.md"):
+            self.assertIn(required, rendered)
+        for invalid in (args[:-2], args + ["--title=Other"]):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.cli(*invalid)
+        log.write_text(log.read_text().replace("Efficiency & Control", "Wrong"))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.cli(*args)
+
+    def test_branded_patch_with_quotes_dash_and_no_closing(self):
+        copy = self.branded()
+        copy.unlink()
+        name = '“Focus” & Flow — Editor\'s Choice'
+        copy.with_name("1.9.1.md").write_text(
+            f"# 1.9.1 — {name}\n\n**Keep moving.**\n\nFind your place.\n\n"
+            "### Highlights\n\n- **Focus** — Stay on task.\n")
+        self.git("tag", "v1.9.0")
+        self.assertEqual(self.prepare()["version"], "1.9.1")
+        self.assertEqual(self.cli("--github-title", "v1.9.1").strip(), "1.9.1 — " + name)
+        self.assertIn(f"## [1.9.1] — {name} - 2026-10-06", Path("CHANGELOG.md").read_text())
+
+    def test_bad_branded_copy_fails_before_writes(self):
+        copy = self.branded()
+        good = copy.read_text()
+        before = {name: (self.root / name).read_bytes() for name in release.FILES}
+        for title in ("Other", " ", "Other\nTitle", "$(false)"):
+            with self.assertRaises(ValueError):
+                release.prepare(self.root, "minor", title=title)
+        for old, bad in (("1.9.0", "1.9.1"), ("Efficiency & Control", ""),
+                         ("Efficiency & Control", "v1.9.0 Again"), ("Efficiency & Control", "A\nB"),
+                         ("Efficiency & Control", "[Bad](url)"), ("Efficiency & Control", "A\u202eB"),
+                         ("### Highlights", "## Wrong"), ("**Faster Search**", "*Faster Search**"),
+                         ("Work faster.", "Work\tfast."), ("Work faster.", "<script>")):
+            copy.write_text(good.replace(old, bad))
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.prepare("minor")
+        copy.rename(copy.with_name("1.9.1.md"))
+        with self.assertRaisesRegex(ValueError, "1.9.0.md"):
+            self.prepare("minor")
+        self.assertEqual(before, {name: (self.root / name).read_bytes() for name in release.FILES})
+
+    def test_repeated_names_or_taglines_are_rejected(self):
+        path = self.branded()
+        other = path.with_name("1.9.1.md")
+        for old, new in (("Efficiency & Control", "Refinements"), ("Work faster.", "Focus.")):
+            other.write_text(path.read_text().replace("1.9.0", "1.9.1").replace(old, new))
+            with self.assertRaisesRegex(ValueError, "repeated"):
+                self.prepare("minor")
+
+    def test_branded_rehearsal_and_safe_title_transport(self):
+        self.branded()
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        for name in ("prepare-release.py", "release_copy.py"):
+            shutil.copy(SCRIPTS / name, scripts)
+        env = dict(os.environ, GITHUB_RUN_ID="19", GITHUB_OUTPUT="out", DRY_RUN="true", BUMP="minor")
+        command = ["bash", str(SCRIPTS / "prepare-release.sh")]
+        refs = self.git("show-ref")
+        result = subprocess.run(command, env=dict(env, RELEASE_TITLE="$(touch marker)"), capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(Path("marker").exists())
+        subprocess.run(command, check=True, env=env)
+        self.assertIn("tag=v1.9.0", Path("out").read_text())
+        self.assertIn("Efficiency & Control", Path("rehearsal.patch").read_text())
+        self.assertEqual(self.git("show-ref"), refs)
+        workflow = (SCRIPTS.parent / ".github/workflows/release.yml").read_text()
+        for line in workflow.splitlines():
+            if "inputs.title" in line:
+                self.assertEqual(line.strip(), "RELEASE_TITLE: ${{ inputs.title }}")
+        self.assertIn('bash scripts/publish-draft.sh "$TAG" "$name"', workflow)
+        self.assertIn('--render "$VERSION" --title="$RELEASE_TITLE"', workflow)
+
     def test_optional_title(self):
         title = "  Efficiency & Control  "
         result = release.prepare(self.root, "minor", "2026-10-06", title=title)
@@ -85,7 +212,7 @@ class PrepareReleaseTests(unittest.TestCase):
         self.assertIn("- Recovery.", release.section(log, "1.3.0"))
         for value, expected in [(title, "1.3.0 — Efficiency & Control"), (" ", "Corta v1.3.0")]:
             name = subprocess.check_output(
-                ["python3", str(SCRIPTS / "prepare-release.py"), "--github-title",
+                ["python3", "-B", str(SCRIPTS / "prepare-release.py"), "--github-title",
                  result["tag"], "--title", value], text=True)
             self.assertEqual(name.strip(), expected)
 
@@ -137,6 +264,11 @@ class PrepareReleaseTests(unittest.TestCase):
         self.assertEqual({name: (self.root / name).read_text() for name in release.FILES}, before)
 
     def test_explicit_major(self):
+        directory = self.root / "docs/releases"
+        directory.mkdir(parents=True)
+        (directory / "2.0.0.md").write_text(
+            "# 2.0.0 — Next\n\n**Make it simple.**\n\nA simpler interface.\n\n"
+            "### Highlights\n\n- **Settings** — Find controls sooner.\n")
         self.assertEqual(self.prepare("major")["version"], "2.0.0")
 
     def test_numeric_tag_order_ignores_prereleases(self):
@@ -175,7 +307,7 @@ class PrepareReleaseTests(unittest.TestCase):
     def test_notes_cli_reads_both_heading_styles(self):
         self.prepare()
         for version, expected in (("1.2.4", "- Recovery."), ("1.2.3", "- Old changes.")):
-            result = subprocess.run(["python3", str(SCRIPTS / "prepare-release.py"),
+            result = subprocess.run(["python3", "-B", str(SCRIPTS / "prepare-release.py"),
                                      "--notes", version], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(expected, result.stdout)
@@ -202,6 +334,7 @@ class PrepareReleaseTests(unittest.TestCase):
     def test_rehearsal_changes_no_git_refs_and_creates_transferable_patch(self):
         (self.root / "scripts").mkdir()
         shutil.copy(SCRIPTS / "prepare-release.py", self.root / "scripts")
+        shutil.copy(SCRIPTS / "release_copy.py", self.root / "scripts")
         refs = self.git("show-ref")
         output = self.root / "output.txt"
         environment = dict(os.environ, DRY_RUN="true", BUMP="patch", GITHUB_OUTPUT=str(output),
@@ -226,6 +359,7 @@ class PrepareReleaseTests(unittest.TestCase):
         scripts = self.root / "scripts"
         scripts.mkdir()
         shutil.copy(SCRIPTS / "prepare-release.py", scripts)
+        shutil.copy(SCRIPTS / "release_copy.py", scripts)
         shutil.copy(SCRIPTS / "check-pr-title.py", scripts)
         binaries = self.root / "bin"
         binaries.mkdir()
@@ -296,6 +430,26 @@ path.write_text(json.dumps(state))
     def run_automatic(self, environment):
         return subprocess.run(["bash", str(SCRIPTS / "prepare-release.sh")],
                               env=environment, capture_output=True, text=True)
+
+    def test_branded_retry_reads_the_original_merge_after_main_moves(self):
+        copy = self.branded()
+        self.commit("docs: prepare reviewed copy")
+        env = dict(self.automatic_fixture(), BUMP="minor")
+        first = self.run_automatic(env)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        head = self.git("rev-parse", "HEAD")
+        original = copy.read_bytes()
+        self.git("checkout", "-q", "main")
+        self.git("merge", "--ff-only", head)
+        copy.write_text(copy.read_text().replace("Work faster.", "Newer text."))
+        self.git("add", "docs/releases")
+        self.git("commit", "-qm", "docs: change copy after preparation")
+        self.git("push", "-q", "origin", "main")
+        retry = self.run_automatic(env)
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertEqual(copy.read_bytes(), original)
+        self.assertEqual(Path("output.txt").read_text().count("tag=v1.9.0"), 2)
 
     def test_automatic_preparation_retries_same_merged_commit(self):
         environment = self.automatic_fixture()

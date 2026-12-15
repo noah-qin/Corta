@@ -340,6 +340,10 @@ or `retention` and gets its kind when it is triaged.
 
 ## Releases
 
+Record technical changes and contributor credits once in CHANGELOG under
+Unreleased. For each stable version from 1.9.0, include a reviewed
+[release copy file](docs/releases/README.md) before dispatch.
+
 The maintainer opens **Actions → Release → Run workflow** on **main**.
 That one request prepares the version and CHANGELOG, runs tests, builds,
 signs and notarises the app, creates the tag, publishes the release and
