@@ -104,9 +104,11 @@ jobs:
             echo "::error::$tag ($commit) is not on main; this job signs only what main admitted"; exit 1;
           }
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Download the published archive and its checksum
         env:
@@ -267,9 +269,11 @@ jobs:
               --title "chore: publish ${version} to the update feed" \
               --body-file "$RUNNER_TEMP/feed-pr.md")
           fi
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            echo "branch=$branch"
+            echo "url=$url"
+            echo "head=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Run CI on the branch and wait
         env:

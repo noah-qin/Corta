@@ -25,13 +25,13 @@ import Testing
 struct RenderOwnershipTests {
     /// Runs `body` on a thread of its own and waits for it: the reader's and
     /// the GPU's completion threads are never main.
-    private static func onAnotherThread(_ body: @escaping @Sendable () -> Void) {
-        let done = DispatchSemaphore(value: 0)
-        Thread {
-            body()
-            done.signal()
-        }.start()
-        done.wait()
+    private static func onAnotherThread(_ body: @escaping @Sendable () -> Void) async {
+        await withCheckedContinuation { done in
+            Thread {
+                body()
+                done.resume()
+            }.start()
+        }
     }
     @Test func cursorCallbacksCannotReviveAnObsoleteHandoff() {
         var state = CursorHandoff()
@@ -70,7 +70,7 @@ struct RenderOwnershipTests {
         #expect(signal.handOff(expectedOutputRevision: revision) == nil)
     }
 
-    @Test @MainActor func readerRetiresLayerBeforePublishingTakeback() {
+    @Test @MainActor func readerRetiresLayerBeforePublishingTakeback() async {
         let signal = CursorHandoffMailbox()
         signal.setSessionGeneration(3)
         let layer = CALayer()
@@ -81,18 +81,18 @@ struct RenderOwnershipTests {
         // An unattached test layer need not retain a committed animation;
         // stale output must leave its presentation eligible to start.
         #expect(presentation.startBlink(beginTime: CACurrentMediaTime()))
-        Self.onAnotherThread { signal.noteOutput(generation: 3) }
+        await Self.onAnotherThread { signal.noteOutput(generation: 3) }
         #expect(signal.phase == .awaitingMetal)
         #expect(layer.opacity == 0)
         #expect(layer.animationKeys() == nil)
         #expect(!presentation.startBlink(beginTime: CACurrentMediaTime()))
     }
 
-    @Test func encodingAcceptanceCrossesTheOwnerBoundary() {
+    @Test func encodingAcceptanceCrossesTheOwnerBoundary() async {
         let accepted = FrameAcceptanceMarker()
         let dropped = FrameAcceptanceMarker()
         #expect(!accepted.isAccepted)
-        Self.onAnotherThread {
+        await Self.onAnotherThread {
             accepted.finishEncoding(true)
             dropped.finishEncoding(false)
         }

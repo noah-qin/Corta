@@ -77,3 +77,7 @@ export function sourceDates(root) {
     return date;
   };
 }
+
+export function latestRelease(changelog) {
+  return changelog.match(/^## \[(\d+\.\d+\.\d+)\]/m)?.[1] || "";
+}

@@ -40,6 +40,8 @@ struct SFTPBrowserHeaderTests {
         let table = try #require(window.contentView.flatMap { Self.table(in: $0) })
         let header = try #require(table.headerView)
         await waitUntil("the header clip") { header.layer?.mask != nil }
+        #expect(!table.usesAutomaticRowHeights, "single-line rows must not reenter the delegate for heights")
+        #expect(table.rowHeight > 0)
         header.layoutSubtreeIfNeeded()
         let bitmap = try #require(header.bitmapImageRepForCachingDisplay(in: header.bounds))
         header.cacheDisplay(in: header.bounds, to: bitmap)

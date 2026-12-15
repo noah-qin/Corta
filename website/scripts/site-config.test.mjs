@@ -24,6 +24,7 @@ import parse from "remark-parse";
 import { unified } from "unified";
 import {
   descriptionFromIntroduction,
+  latestRelease,
   sourceDates,
 } from "./content-metadata.mjs";
 
@@ -134,4 +135,12 @@ test("lastmod is a committed source date; dirty, new and non-Git sources omit it
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("download version ignores Unreleased, titles and dates", () => {
+  const legacy = "## [1.8.2] - 2026-12-11";
+  const named = "## [1.9.0] — Efficiency & Control - 2026-12-15";
+  assert.equal(latestRelease(`## [Unreleased]\n${legacy}`), "1.8.2");
+  assert.equal(latestRelease(`## [Unreleased]\n${named}\n${legacy}`), "1.9.0");
+  assert.equal(latestRelease("## [Unreleased]"), "");
 });

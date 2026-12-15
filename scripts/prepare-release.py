@@ -25,6 +25,8 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 
+from release_copy import FIRST_BRANDED, read_copy, render_notes
+
 FILES = (
     "Corta.xcodeproj/project.pbxproj",
     "CortaTerminal/Sources/CortaTerminal/Support/Version.swift",
@@ -65,7 +67,18 @@ def title_suffix(title):
     return f" — {title}" if title else ""
 
 
-def prepare(root, bump="patch", date=None, title=""):
+def editorial(root, version, title):
+    return read_copy(root, version, title) if semver(version) >= FIRST_BRANDED else None
+
+
+def release_name(version, copy, title):
+    if copy:
+        return copy.name
+    suffix = title_suffix(title)
+    return f"{version}{suffix}" if suffix else f"Corta v{version}"
+
+
+def prepare(root, bump="patch", date=None, title="", *, preview=False):
     suffix = title_suffix(title)
     date = date or datetime.now(timezone.utc).date().isoformat()
     paths = {name: root / name for name in FILES}
@@ -94,6 +107,9 @@ def prepare(root, bump="patch", date=None, title=""):
     if git("tag", "--list", f"v{version}"):
         raise ValueError(f"Tag v{version} already exists; refusing to reuse a version")
 
+    copy = editorial(root, version, title)
+    if copy:
+        suffix = title_suffix(copy.title)
     feed = ET.parse(root / "appcast.xml")
     namespace = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
     builds = [int(node.text) for node in feed.iter(namespace + "version")]
@@ -152,6 +168,16 @@ def prepare(root, bump="patch", date=None, title=""):
     if count != 1 and not generic_download:
         raise ValueError("README is missing its release status block")
     texts["README.md"] = readme[:start] + install + readme[end:]
+    if preview:
+        return {
+            "title": release_name(version, copy, title),
+            "tag": f"v{version}", "build": build,
+            "notes": render_notes(version, notes, copy, setting(project, "MACOSX_DEPLOYMENT_TARGET"),
+                                  "arm64", "[SHA-256 after packaging]", "[Xcode after build]", preview=True),
+            "changelog": changelog,
+            "sparkle": copy.sparkle() if copy else "",
+            "social": copy.social() if copy else "",
+        }
     # Validate all input before writing any file.
     for name, path in paths.items():
         path.write_text(texts[name])
@@ -161,19 +187,61 @@ def prepare(root, bump="patch", date=None, title=""):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bump", choices=("patch", "minor", "major"), default="patch")
-    parser.add_argument("--title", default="", help="Optional English release title")
-    parser.add_argument("--github-title", metavar="TAG", help="Print the GitHub Release name only")
-    parser.add_argument("--notes", metavar="VERSION")
+    parser.add_argument("--title", default="", help="Optional assertion of the editorial title")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--github-title", metavar="TAG")
+    mode.add_argument("--notes", metavar="VERSION", help="Read the technical changelog section")
+    mode.add_argument("--render", metavar="VERSION", help="Render the final body using real build evidence")
+    mode.add_argument("--preview", choices=("all", "notes", "changelog", "sparkle", "social", "json"),
+                      nargs="?", const="all", help="Read-only release preview")
+    mode.add_argument("--check-copy", action="store_true")
+    for flag in ("minimum", "architectures", "sha256", "toolchain"):
+        parser.add_argument("--" + flag, default="")
     args = parser.parse_args()
-    if args.github_title:
-        suffix = title_suffix(args.title)
-        tag = args.github_title
-        print(f"{tag.lstrip('v')}{suffix}" if suffix else f"Corta {tag}")
+    root = Path.cwd()
+    if args.check_copy:
+        directory = root / "docs/releases"
+        if not directory.is_dir():
+            raise ValueError("Missing docs/releases")
+        for path in sorted(directory.glob("*.md")):
+            if path.name not in ("README.md", "TEMPLATE.md"):
+                semver(path.stem)
+                read_copy(root, path.stem)
+    elif args.github_title:
+        version = args.github_title.removeprefix("v")
+        print(release_name(version, editorial(root, version, args.title), args.title))
     elif args.notes:
         print(section(Path("CHANGELOG.md").read_text(), args.notes))
+    elif args.render:
+        version = args.render
+        copy = editorial(root, version, args.title)
+        log = Path("CHANGELOG.md").read_text()
+        if copy:
+            headings = re.findall(rf"^## \[{re.escape(version)}\].*$", log, re.M)
+            prefix = f"## [{version}] — {copy.title} - "
+            if len(headings) != 1 or not headings[0].startswith(prefix):
+                raise ValueError("Prepared CHANGELOG heading does not match release copy")
+        print(render_notes(version, section(log, version), copy, args.minimum, args.architectures,
+                           args.sha256, args.toolchain))
+    elif args.preview:
+        data = prepare(root, args.bump, title=args.title, preview=True)
+        if args.preview == "json":
+            print(json.dumps(data, ensure_ascii=False))
+        elif args.preview == "all":
+            print("# " + data["title"] + "\n\n" + data["notes"])
+            print("\n## Sparkle preview\n\n" + data["sparkle"])
+            print("\n## Social preview\n\n" + data["social"])
+            print("\n## CHANGELOG preview\n")
+            print(next(line for line in data["changelog"].splitlines()
+                       if line.startswith(f"## [{data['tag'][1:]}]")))
+        else:
+            print(data[args.preview])
     else:
-        print(json.dumps(prepare(Path.cwd(), args.bump, title=args.title)))
+        print(json.dumps(prepare(root, args.bump, title=args.title)))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError as error:
+        raise SystemExit(str(error)) from error

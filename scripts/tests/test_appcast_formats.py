@@ -45,6 +45,7 @@ let xml = """
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
 <sparkle:version>11</sparkle:version><sparkle:shortVersionString>\(version)</sparkle:shortVersionString>
 <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+\(defect == "notes" ? "<description>Untrusted prose</description>" : "")
 <enclosure url="https://github.com/noah-qin/Corta/releases/download/v\(version)/\(name)" length="\(defect == "wrong-length" ? bytes.count + 1 : bytes.count)" type="application/octet-stream" sparkle:edSignature="\(signature)"/>
 </item></channel></rss>
 
@@ -90,6 +91,13 @@ class AppcastFormatTests(unittest.TestCase):
         result = self.verify("1.1.9", "dmg")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("signature verifies", result.stdout)
+
+    def test_branded_version_keeps_prose_out_of_signed_feed(self):
+        ok = self.verify("1.9.0", "dmg")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        bad = self.verify("1.9.0", "dmg", "notes")
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("item 1.9.0: <description>", bad.stdout + bad.stderr)
 
     def test_last_zip_remains_valid(self):
         result = self.verify("1.1.8", "zip")

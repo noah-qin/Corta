@@ -297,10 +297,16 @@ extension SFTPBrowserModel {
             entryPreparation?.cancel()
             entryPreparation = nil
             entryGeneration &+= 1
+            // Transferring the old buffers keeps the last release of thousands
+            // of filenames off the main actor when returning to a small folder.
+            let previous = (allEntries, entries)
             allEntries = converted.entries
             hiddenEntries = converted.hiddenCount
             commit()
             publishListing(result)
+            if previous.0.count > Self.listingPageSize {
+                DispatchQueue.global(qos: .utility).async { withExtendedLifetime(previous) {} }
+            }
             return
         }
     }

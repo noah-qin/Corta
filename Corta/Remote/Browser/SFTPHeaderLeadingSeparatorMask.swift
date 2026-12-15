@@ -76,6 +76,9 @@ struct SFTPHeaderLeadingSeparatorMask: NSViewRepresentable {
             }
             removeMask()
             self.header = header
+            // Every listing row is one line. Automatic measurement asks
+            // the delegate for geometry again during a large row diff.
+            header.tableView?.usesAutomaticRowHeights = false
             header.postsFrameChangedNotifications = true
             frameObserver = NotificationCenter.default.addObserver(
                 forName: NSView.frameDidChangeNotification, object: header, queue: .main

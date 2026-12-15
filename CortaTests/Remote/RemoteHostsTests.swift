@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -152,14 +153,20 @@ struct RecentHostsStoreTests {
     /// A quit waits for every store under one deadline: each one's flush
     /// queues its write and joins the group instead of waiting alone.
     @Test("a quit's flush joins a shared group and is written by the time it is left")
-    func flushJoinsAGroup() throws {
+    func flushJoinsAGroup() async throws {
         let url = temporaryStoreURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = RecentHostsStore(fileURL: url)
         store.record(try target("quit-host"))
         let group = DispatchGroup()
         store.flush(into: group, deadline: .now() + .seconds(5))
-        #expect(group.wait(timeout: .now() + .seconds(5)) == .success)
+        let completed = Mutex(false)
+        group.notify(queue: .main) { completed.withLock { $0 = true } }
+        let deadline = SuspendingClock.now + .seconds(5)
+        while !completed.withLock({ $0 }), SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(completed.withLock { $0 })
         #expect(RecentHostsStore(fileURL: url).targets.map(\.displayName) == ["quit-host"])
     }
 

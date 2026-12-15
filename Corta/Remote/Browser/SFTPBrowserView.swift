@@ -393,7 +393,8 @@ extension SFTPBrowserView {
             }
             .width(min: 120, ideal: 170, max: 240)
         } rows: {
-            ForEach(model.listedEntries) { entry in
+            // A slice would pin the entire previous directory in SwiftUI.
+            ForEach(Array(model.listedEntries)) { entry in
                 // Keep one row shape for the table. Files publish a promise
                 // that downloads only when dropped, while folders have no provider.
                 TableRow(entry)
