@@ -39,10 +39,13 @@ struct RemoteWorkingDirectoryTests {
     }
 
     /// What a shell reports on this machine: a `file://` URL whose host is
-    /// the local hostname, or empty, or `localhost`.
+    /// the kernel hostname (`gethostname`), or empty, or `localhost`.
     @Test("a local OSC 7 report becomes a directory")
     func localReportsResolve() {
-        let host = ProcessInfo.processInfo.hostName
+        var buffer = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
+        let host = gethostname(&buffer, buffer.count - 1) == 0
+            ? String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            : "localhost"
         for authority in ["", "localhost", host] {
             let terminal = Self.terminal(feeding: "\u{1B}]7;file://\(authority)/tmp\u{7}")
             #expect(
