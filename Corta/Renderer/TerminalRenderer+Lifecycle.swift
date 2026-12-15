@@ -58,24 +58,21 @@ nonisolated extension TerminalRenderer {
 /// `nonisolated`: the app's default isolation is the main actor, and
 /// `retireAfterDetaching` calls `adopt` from a background queue.
 nonisolated enum MetalBackendGraveyard: Sendable {
-    private nonisolated(unsafe) static let lock = NSLock()
-    private nonisolated(unsafe) static var held: [Metal4Backend] = []
-    private nonisolated(unsafe) static let queue = DispatchQueue(
+    private static let queue = DispatchQueue(
         label: "dev.noahqin.Corta.metal-graveyard", qos: .utility, attributes: .concurrent)
 
     static func adopt(_ backends: [Metal4Backend]) {
-        let pending = backends.filter { !$0.drainedForRetirement }
-        guard !pending.isEmpty else { return }
-        lock.lock()
-        held.append(contentsOf: pending)
-        lock.unlock()
-        for backend in pending {
-            queue.async {
-                backend.finishRetirementWhenIdle()
-                lock.lock()
-                held.removeAll { $0 === backend }
-                lock.unlock()
-            }
+        for backend in backends where !backend.drainedForRetirement {
+            // Only this job owns retirement. Its capture retains all GPU
+            // resources until the final slot completes, even on a hung GPU.
+            let retirement = Retirement(backend: backend)
+            queue.async { retirement.backend.finishRetirementWhenIdle() }
         }
+    }
+
+    /// After detach there are no more submissions. Only the completion
+    /// signals can run concurrently with the one retirement job.
+    private struct Retirement: @unchecked Sendable {
+        let backend: Metal4Backend
     }
 }

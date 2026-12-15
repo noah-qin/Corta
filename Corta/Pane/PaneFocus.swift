@@ -190,14 +190,17 @@ final class PaneFocus: NSObject {
         view.addSubview(ring)
         let ringTop = ring.topAnchor.constraint(
             equalTo: view.topAnchor, constant: Self.focusRingWidth / 2)
+        // Pane moves briefly leave the surface at zero size. Allow the
+        // inset to collapse until the destination split lays out the pane.
+        let trailing = ring.trailingAnchor.constraint(
+            equalTo: view.trailingAnchor, constant: -Self.focusRingWidth / 2)
+        let bottom = ring.bottomAnchor.constraint(
+            equalTo: view.bottomAnchor, constant: -Self.focusRingWidth / 2)
+        trailing.priority = .init(999)
+        bottom.priority = .init(999)
         NSLayoutConstraint.activate([
-            ring.leadingAnchor.constraint(
-                equalTo: view.leadingAnchor, constant: Self.focusRingWidth / 2),
-            ring.trailingAnchor.constraint(
-                equalTo: view.trailingAnchor, constant: -Self.focusRingWidth / 2),
-            ringTop,
-            ring.bottomAnchor.constraint(
-                equalTo: view.bottomAnchor, constant: -Self.focusRingWidth / 2),
+            ring.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Self.focusRingWidth / 2),
+            trailing, ringTop, bottom,
         ])
         ringTopConstraint = ringTop
         ringView = ring

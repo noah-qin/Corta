@@ -42,3 +42,13 @@ nonisolated final class HistoryFileDeletion: Sendable {
         _ = completion.wait(timeout: deadline)
     }
 }
+
+extension DispatchQueue {
+    /// A work item lets a waiting caller donate priority to the serial
+    /// writer. A dispatch group has no identifiable owner.
+    nonisolated func waitForHistoryWrites(until deadline: DispatchTime) {
+        let barrier = DispatchWorkItem { @Sendable in }
+        async(execute: barrier)
+        _ = barrier.wait(timeout: deadline)
+    }
+}

@@ -176,9 +176,8 @@ extension ImageDecodePipelineTests {
     /// Ten seconds of waiting on a GPU that has stopped: on a decode permit,
     /// two of those stopped every pane's images.
     @Test("an upload waiting on the GPU holds no decode permit")
-    func uploadWaitReleasesItsPermit() throws {
+    func uploadWaitReleasesItsPermit() async throws {
         let device = try #require(Self.makeDevice())
-        let waiting = DispatchSemaphore(value: 0)
         let finish = DispatchSemaphore(value: 0)
         let held = Mutex<Int?>(nil)
         let renderer = KittyImageRenderer(
@@ -189,14 +188,11 @@ extension ImageDecodePipelineTests {
             },
             uploadWaitGate: {
                 held.withLock { $0 = KittyImageRenderer.decodeBudget.reservedBytes }
-                waiting.signal()
                 finish.wait()
             })
         let wakes = Mutex(0)
-        let wakeAfterInstall = DispatchSemaphore(value: 0)
         renderer.onImagesReady = {
             wakes.withLock { $0 += 1 }
-            wakeAfterInstall.signal()
         }
         var terminal = Terminal(rows: 10, columns: 40)
         Self.placeRGBA(&terminal, id: 1, byte: 255)
@@ -204,15 +200,13 @@ extension ImageDecodePipelineTests {
             table: Self.table(of: terminal),
             viewport: KittyImageRenderer.ImageViewport(
                 rows: 10, offset: 0, scrollbackTotalPushed: 0, cellWidth: 8, cellHeight: 16))
-        let reached = waiting.wait(timeout: .now() + .seconds(10 * testTimeoutScale))
-        try #require(reached == .success)
+        await waitUntil("the upload reaches the GPU wait") { held.withLock { $0 != nil } }
         #expect(held.withLock { $0 } == 0)
         // Nothing to draw yet, and no wake that says otherwise; then one that does.
         #expect(renderer.textureCount == 0)
         #expect(wakes.withLock { $0 } == 0, "giving up the permit is not the image being ready")
         finish.signal()
-        let ready = wakeAfterInstall.wait(timeout: .now() + .seconds(10 * testTimeoutScale))
-        #expect(ready == .success, "an image must ask for the frame that draws it")
+        await waitUntil("an image must ask for the frame that draws it") { wakes.withLock { $0 > 0 } }
         #expect(renderer.textureCount == 1)
     }
 

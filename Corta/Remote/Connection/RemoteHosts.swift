@@ -407,15 +407,19 @@ final class RecentHostsStore {
 
     /// Finishes queued work within the quit deadline.
     func flush() {
-        let group = DispatchGroup()
         let deadline = DispatchTime.now() + .seconds(1)
-        flush(into: group, deadline: deadline)
-        _ = group.wait(timeout: deadline)
+        prepareFlush(until: deadline)
+        writeQueue.waitForHistoryWrites(until: deadline)
     }
 
     /// `flush` without its wait, for a quit that waits for every store at
     /// once.
     func flush(into group: DispatchGroup, deadline: DispatchTime) {
+        prepareFlush(until: deadline)
+        writeQueue.async(group: group) {}
+    }
+
+    private func prepareFlush(until deadline: DispatchTime) {
         if let pending = pendingLoad {
             pending.wait(until: deadline)
             applyPendingLoad()
@@ -424,8 +428,6 @@ final class RecentHostsStore {
             deletion.wait(until: deadline)
             finishClear(deletion)
         }
-        group.enter()
-        writeQueue.async { group.leave() }
     }
 
     /// Waits for writes already scheduled, without blocking the caller.

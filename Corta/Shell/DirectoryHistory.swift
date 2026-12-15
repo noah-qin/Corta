@@ -289,16 +289,20 @@ final class DirectoryHistoryStore {
 
     /// Writes a pending save now and waits, for quit.
     func flush() {
-        let group = DispatchGroup()
         let deadline = DispatchTime.now() + .seconds(1)
-        flush(into: group, deadline: deadline)
-        _ = group.wait(timeout: deadline)
+        prepareFlush(until: deadline)
+        writeQueue.waitForHistoryWrites(until: deadline)
     }
 
     /// `flush` without its wait: the save is queued and `group` is left
     /// when it is written, so a quit can wait for every store at once
     /// under one deadline.
     func flush(into group: DispatchGroup, deadline: DispatchTime) {
+        prepareFlush(until: deadline)
+        writeQueue.async(group: group) {}
+    }
+
+    private func prepareFlush(until deadline: DispatchTime) {
         finishLoading(until: deadline)
         if let deletion = clearing?.deletion {
             deletion.wait(until: deadline)
@@ -309,8 +313,6 @@ final class DirectoryHistoryStore {
             self.pendingSave = nil
             save()
         }
-        group.enter()
-        writeQueue.async { group.leave() }
     }
 
     /// A save is scheduled and has not run.

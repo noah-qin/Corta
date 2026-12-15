@@ -48,7 +48,7 @@ final class PaneWindowTitle {
     /// Seconds on a monotonic clock, for the window title's rate limit.
     private let now: () -> CFTimeInterval
     /// Runs the window title's trailing update after a delay, on the main actor.
-    private let scheduleAfter: (TimeInterval, @escaping () -> Void) -> Void
+    private let scheduleAfter: (TimeInterval, @escaping @MainActor @Sendable () -> Void) -> Void
     /// Whether any part of a window can be seen; output in one that cannot
     /// updates nothing until it shows.
     var isWindowVisible: (NSWindow) -> Bool = { $0.occlusionState.contains(.visible) }
@@ -56,7 +56,7 @@ final class PaneWindowTitle {
     init(
         isDirectory: @escaping @Sendable (String) -> Bool = PaneWindowTitle.isDirectoryOnDisk,
         now: @escaping () -> CFTimeInterval = CACurrentMediaTime,
-        scheduleAfter: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
+        scheduleAfter: @escaping (TimeInterval, @escaping @MainActor @Sendable () -> Void) -> Void = { delay, work in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
         }
     ) {

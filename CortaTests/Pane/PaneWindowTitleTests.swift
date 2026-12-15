@@ -31,6 +31,21 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PaneWindowTitleTests {
+    /// Both synthetic mount probes block until the test opens this gate.
+    private final class MountGate: Sendable {
+        private let condition = NSConditionLock(condition: 0)
+
+        nonisolated func wait() {
+            condition.lock(whenCondition: 1)
+            condition.unlock()
+        }
+
+        nonisolated func open() {
+            condition.lock()
+            condition.unlock(withCondition: 1)
+        }
+    }
+
     /// Blocked on a dead mount, a pool thread is one of the few every task in
     /// the app shares.
     @Test("the directory check runs on a probe thread of its own")
@@ -95,7 +110,7 @@ struct PaneWindowTitleTests {
     /// gets its proxy icon without waiting for its next `cd`.
     @Test("a probe refused while two are stuck runs when one ends, not dropped")
     func refusedProbeIsRetried() async {
-        let release = DispatchSemaphore(value: 0)
+        let release = MountGate()
         let entered = Mutex(0)
         let stuck = (0..<2).map { _ in
             PaneWindowTitle(isDirectory: { _ in
@@ -120,8 +135,7 @@ struct PaneWindowTitleTests {
         try? await Task.sleep(for: .milliseconds(200))
         #expect(!asked.withLock { $0 }, "no room yet: two probes hold the admission")
 
-        release.signal()
-        release.signal()
+        release.open()
         // Woken by a probe's end, not a timer: well inside a second.
         deadline = SuspendingClock.now + .seconds(1) * testTimeoutScale
         while !asked.withLock({ $0 }), SuspendingClock.now < deadline {
@@ -134,13 +148,13 @@ struct PaneWindowTitleTests {
     @Test("a blocked directory probe does not block the main actor")
     func slowDirectoryProbeIsBackgroundWork() async {
         let entered = Mutex(false)
-        let release = DispatchSemaphore(value: 0)
+        let release = MountGate()
         let title = PaneWindowTitle(isDirectory: { _ in
             entered.withLock { $0 = true }
             release.wait()
             return true
         })
-        defer { release.signal() }
+        defer { release.open() }
         title.probeRepresentedDirectory("/slow-mount")
         let deadline = SuspendingClock.now + .seconds(3 * testTimeoutScale)
         while !entered.withLock({ $0 }), SuspendingClock.now < deadline {
