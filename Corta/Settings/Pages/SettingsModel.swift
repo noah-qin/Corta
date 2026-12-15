@@ -86,7 +86,14 @@ final class SettingsModel {
     var directoryHistoryStatus = RowStatus()
     var recentHostsStatus = RowStatus()
     var droppedCopiesStatus = RowStatus()
-    var droppedCopiesGeneration = 0
+    var droppedTask: Task<Void, Never>?
+    var remoteTask: Task<Void, Never>?
+    var remoteStore: RemoteEditStore?
+    var remoteInventory: RemoteEditStore.Inventory?
+    var remoteMeasuring = false
+    var remoteCleaning = false
+    var remoteResult: RemoteEditStore.Removed?
+    var dropRoots = [FileDropStorage.root, FileDropStorage.dragRoot]
     var notificationPermissionNotice = RowStatus()
 
     private var clearTask: Task<Void, Never>?
@@ -133,6 +140,8 @@ final class SettingsModel {
     }
 
     isolated deinit {
+        droppedTask?.cancel()
+        remoteTask?.cancel()
         clearTask?.cancel()
         for observer in notificationObservers { NotificationCenter.default.removeObserver(observer) }
     }

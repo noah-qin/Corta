@@ -84,7 +84,7 @@ final class RemoteEditStore {
     let rootURL: URL
 
     /// Copies by `RemoteCopy.id`.
-    private(set) var copies: [String: RemoteCopy] = [:]
+    private(set) var copies: [String: RemoteCopy] = [:] { didSet { revision += 1 } }
     /// The manifest on disk is from a newer Corta: read as empty here, and
     /// never written, or this build's next save would drop every copy it
     /// does not know.
@@ -100,6 +100,15 @@ final class RemoteEditStore {
     static var defaultRootURL: URL {
         AppPaths.applicationSupportDirectory.appendingPathComponent("RemoteEdit", isDirectory: true)
     }
+
+    weak var coordinator: RemoteEditCoordinator?
+    var opening: [String: Int] = [:]
+    var cleaning = false
+    var revision = 0
+
+    func finishRemoval(_ id: String) { copies[id] = nil }
+
+    func recordRollbackFailure() { manifestWriteError = POSIXError(.EIO) }
 
     private(set) var maintenanceTask: Task<Void, Never>?
 
@@ -130,52 +139,6 @@ final class RemoteEditStore {
     @concurrent
     private static func removeAbandonedApprovals(in root: URL) async {
         removeAbandonedApprovalsNow(in: root)
-    }
-
-    /// Retire only unchanged, approved copies past retention. Bound maintenance
-    /// to 32 candidates and 256 MiB; undecided edits and excess work stay.
-    func pruneStaleCopies(now: Date = Date(), candidates: [RemoteCopy]? = nil) async {
-        guard !preservesNewerManifest else { return }
-        var remainingBytes = 256 * 1024 * 1024
-        var checked = 0
-        var pruned = false
-        for copy in candidates ?? Array(copies.values) {
-            guard !Task.isCancelled, checked < 32, remainingBytes > 0 else { break }
-            checked += 1
-            let url = localURL(for: copy)
-            guard Self.contains(url, in: rootURL) else { continue }
-            let result = await Self.staleCopy(
-                copy, at: url, now: now, byteLimit: remainingBytes)
-            remainingBytes -= result.bytesRead
-            guard let modified = result.modified, copies[copy.id] == copy,
-                (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate]
-                    as? Date
-                    == modified
-            else { continue }
-            guard (try? FileManager.default.removeItem(at: url)) != nil else { continue }
-            copies[copy.id] = nil
-            pruned = true
-            let parent = url.deletingLastPathComponent()
-            if parent.standardizedFileURL != rootURL.standardizedFileURL, rmdir(parent.path) == 0 {
-                let host = parent.deletingLastPathComponent()
-                if host.standardizedFileURL != rootURL.standardizedFileURL { rmdir(host.path) }
-            }
-        }
-        if pruned { save() }
-    }
-
-    @concurrent
-    private static func staleCopy(
-        _ copy: RemoteCopy, at url: URL, now: Date, byteLimit: Int
-    ) async -> (modified: Date?, bytesRead: Int) {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-            let modified = attributes[.modificationDate] as? Date,
-            now.timeIntervalSince(max(copy.lastOpenedAt, modified)) > Self.retention,
-            let baseline = copy.approvedDigest ?? copy.remoteDigest,
-            let size = attributes[.size] as? NSNumber, size.uint64Value <= UInt64(byteLimit)
-        else { return (nil, 0) }
-        let result = Self.hashFile(at: url, byteLimit: byteLimit)
-        return (result.digest == baseline ? modified : nil, result.bytesRead)
     }
 
     // MARK: - Queries and updates
@@ -270,7 +233,7 @@ final class RemoteEditStore {
 
     // MARK: - Persistence
 
-    private nonisolated struct Persisted: Codable, Sendable {
+    nonisolated struct Persisted: Codable, Sendable {
         static let currentVersion = 1
         // periphery:ignore - the manifest's format version, written for a later reader
         var version: Int
@@ -297,7 +260,7 @@ final class RemoteEditStore {
         }
     }
 
-    private var manifestURL: URL {
+    var manifestURL: URL {
         rootURL.appendingPathComponent("manifest.json")
     }
 
@@ -361,6 +324,7 @@ extension RemoteEditStore {
     /// at launch (`AppPaths.removeAbandonedStateFiles`): the store loads only
     /// when Remote Edit is first used, and until then they stayed on disk.
     nonisolated static func removeAbandonedApprovalsNow(in root: URL) {
+        guard CopyStamp.directory(root) else { return }
         let manager = FileManager.default
         guard let children = try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
         for child in children {
@@ -430,6 +394,10 @@ extension RemoteEditStore {
     {
         guard byteLimit >= 0, let handle = try? FileHandle(forReadingFrom: url) else { return (nil, 0) }
         defer { try? handle.close() }
+        return hashFile(handle, byteLimit: byteLimit)
+    }
+
+    nonisolated static func hashFile(_ handle: FileHandle, byteLimit: Int) -> (digest: String?, bytesRead: Int) {
         var hash = SHA256()
         var remaining = byteLimit
         do {
@@ -458,6 +426,12 @@ extension RemoteEditStore {
     }
 
     nonisolated static func read(_ manifestURL: URL) -> LoadOutcome {
+        let root = manifestURL.deletingLastPathComponent()
+        var info = stat()
+        if lstat(root.path, &info) == 0, !CopyStamp.directory(root) { return .unreadable(POSIXError(.EINVAL)) }
+        if lstat(manifestURL.path, &info) == 0, CopyStamp(manifestURL)?.writable != true {
+            return .unreadable(POSIXError(.EACCES))
+        }
         let data: Data
         do {
             guard let loaded = try PrivateFile.readBounded(manifestURL) else { return .nothing }
@@ -470,7 +444,9 @@ extension RemoteEditStore {
         {
             return .newer
         }
-        guard let persisted = try? JSONDecoder().decode(Persisted.self, from: data) else { return .nothing }
+        guard let persisted = try? JSONDecoder().decode(Persisted.self, from: data),
+            persisted.version == Persisted.currentVersion
+        else { return .unreadable(POSIXError(.EINVAL)) }
         return .copies(persisted.copies)
     }
 
@@ -483,6 +459,10 @@ extension RemoteEditStore {
 
     private nonisolated struct FileStamp: Equatable, Sendable {
         // periphery:ignore - read by the synthesised ==
+        let inode: ino_t
+        // periphery:ignore - read by the synthesised ==
+        let mode: mode_t
+        // periphery:ignore - read by the synthesised ==
         let size: off_t
         // periphery:ignore - read by the synthesised ==
         let seconds: Int
@@ -492,6 +472,8 @@ extension RemoteEditStore {
         init?(_ url: URL) {
             var info = stat()
             guard lstat(url.path, &info) == 0 else { return nil }
+            inode = info.st_ino
+            mode = info.st_mode
             size = info.st_size
             seconds = info.st_mtimespec.tv_sec
             nanoseconds = info.st_mtimespec.tv_nsec
