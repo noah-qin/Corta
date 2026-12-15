@@ -21,6 +21,51 @@ import Testing
 @testable import Corta
 
 extension SFTPBrowserModelTests {
+    @Test("upload results outlive the listing and its errors")
+    func skipsSurviveUploadRefresh() async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fake = FakeSFTPClient()
+        fake.listings["/srv/app"] = [makeEntry("keep.txt")]
+        fake.directoryReceipt.skipped = [.init(relativePath: "a-link", reason: .symbolicLink)]
+        let model = await connectedModel(fake: fake)
+        defer { model.disconnect() }
+        model.selection = ["keep.txt"]
+        fake.listings["/srv/app"]?.append(makeEntry("new"))
+        #expect(model.upload([directory]))
+        await waitUntil("refreshed listing") { model.entries.count == 2 && !model.isLoading }
+        #expect(model.selection == ["keep.txt"])
+        model.listingError = "unrelated"
+        model.listingError = nil
+        let row = try #require(model.transfers.first)
+        #expect(row.isUpload)
+        let result = try #require(row.directoryReceipt)
+        #expect(result.transferred == 2)
+        #expect(result.skipped == 1)
+        #expect(result.present == 0)
+        #expect(result.details == fake.directoryReceipt.skipped)
+        #expect(result.status == L10n.text("sftp.directory.partial"))
+    }
+
+    @Test("an entirely skipped tree differs from one already present", arguments: [true, false])
+    func nothingTransferred(alreadyPresent: Bool) async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fake = FakeSFTPClient()
+        fake.directoryReceipt = .init(
+            filesTransferred: 0, directoriesCreated: 0, bytesTransferred: 0,
+            skipped: [.init(relativePath: "one", reason: alreadyPresent ? .alreadyPresent : .symbolicLink)])
+        let model = await connectedModel(fake: fake)
+        defer { model.disconnect() }
+        #expect(model.upload([directory]))
+        await waitUntil("finished folder") { model.transfers.first?.isFinished == true }
+        let result = try #require(model.transfers.first?.directoryReceipt)
+        #expect(result.transferred == 0)
+        #expect(result.skipped == (alreadyPresent ? 0 : 1))
+        #expect(result.present == (alreadyPresent ? 1 : 0))
+        #expect(result.status == L10n.text(alreadyPresent ? "sftp.directory.exists" : "sftp.transfer.skipped"))
+    }
+
     /// A selected folder downloads as a tree into `<chosen>/<name>` through
     /// the directory transfer; the row counts files, and what the walk
     /// skipped is surfaced rather than silent.

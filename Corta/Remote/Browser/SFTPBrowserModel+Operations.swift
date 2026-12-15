@@ -218,8 +218,13 @@ extension SFTPBrowserModel {
         }
     }
 
-    var selectedEntries: [Entry] {
-        listedEntries.filter { selection.contains($0.id) }
+    var selectedEntries: [Entry] { visibleEntries(for: selection) }
+
+    /// Both the toolbar and the row menu can receive IDs from the old
+    /// table while the background pass is still preparing its replacement.
+    func visibleEntries(for ids: Set<Entry.ID>) -> [Entry] {
+        guard !ids.isEmpty, appliedFilter == filterText else { return [] }
+        return listedEntries.filter { ids.contains($0.id) && (showsHiddenFiles || !$0.isHidden) }
     }
 
     /// Whether Download has anything it can act on: files and directories

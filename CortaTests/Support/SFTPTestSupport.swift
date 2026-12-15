@@ -77,6 +77,8 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
     /// Listings suspended until cancelled or closed, by path.
     @Guarded var hangingListings: Set<String> = []
     @Guarded var cancelledListings: [String] = []
+    @Guarded var listingCalls: [String] = []
+    @Guarded var beforeListing: ((String) async -> Void)?
 
     @Guarded var capabilities: SFTPServerCapabilities?
 
@@ -101,6 +103,8 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
     func realPath(path: String) async throws(SFTPError) -> String { realPathResult }
 
     func listDirectory(path: String) async throws(SFTPError) -> [SFTPEntry] {
+        $listingCalls.mutate { $0.append(path) }
+        await beforeListing?(path)
         if hangingListings.contains(path) {
             while !closed, !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(5))
@@ -201,8 +205,8 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
         var policy: String
     }
     @Guarded var directoryCalls: [DirectoryCall] = []
-    /// Names a directory transfer's receipt says it skipped.
-    @Guarded var directorySkipped: [String] = []
+    @Guarded var directoryReceipt = SFTPTransferEngine.DirectoryTransferReceipt(
+        filesTransferred: 2, directoriesCreated: 1, bytesTransferred: 300, skipped: [])
     @Guarded var onDirectoryTransfer:
         ((DirectoryCall, SFTPTransferEngine.DirectoryProgressHandler?) async throws -> Void)?
 
@@ -251,9 +255,7 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
             progress?(
                 .init(filesCompleted: 2, filesTotal: 2, completedBytes: 300, totalBytes: 300))
         }
-        return SFTPTransferEngine.DirectoryTransferReceipt(
-            filesTransferred: 2, directoriesCreated: 1, bytesTransferred: 300,
-            skipped: directorySkipped.map { .init(relativePath: $0, reason: .symbolicLink) })
+        return directoryReceipt
     }
 
     private static func policyName(_ policy: SFTPTransferEngine.ConflictPolicy) -> String {

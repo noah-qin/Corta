@@ -58,6 +58,29 @@ extension SFTPBrowserModel {
         load(currentPath, history: .none)
     }
 
+    /// The visible directory and an in-flight destination can each have
+    /// a stale snapshot. Wait for navigation to settle before choosing one.
+    func uploadFinished(in directory: String) {
+        guard directory == currentPath || directory == loadingPath else { return }
+        dirtyDirectories.insert(directory)
+        if !isLoading { scheduleUploadRefresh() }
+    }
+
+    private func scheduleUploadRefresh() {
+        let path = currentPath
+        dirtyDirectories.formIntersection([path])
+        guard !dirtyDirectories.isEmpty, uploadRefresh == nil else { return }
+        let connection = connectionGeneration
+        uploadRefresh = Task { [weak self, waitForUploadBurst] in
+            do { try await waitForUploadBurst() } catch { return }
+            guard !Task.isCancelled, let self, connectionGeneration == connection,
+                currentPath == path, !isLoading
+            else { return }
+            uploadRefresh = nil
+            refresh()
+        }
+    }
+
     /// How a listing moves the history: a new visit clears Forward, Back
     /// and Forward trade one entry between the stacks, a refresh does
     /// neither. Applied only once the listing succeeds, so a directory
@@ -69,9 +92,10 @@ extension SFTPBrowserModel {
 
     /// The listed folder becomes the current one, and Back and Forward
     /// follow how it was reached.
-    private func moveTo(_ destination: String, history: HistoryMove) {
+    private func moveTo(_ destination: String, history: HistoryMove, originalField: String) {
         if destination != currentPath {
             receptionNotice = nil
+            selection.removeAll()
             switch history {
             case .visit:
                 backStack.append(currentPath)
@@ -90,11 +114,19 @@ extension SFTPBrowserModel {
             }
         }
         currentPath = destination
-        pathField = currentPath
+        if history != .none, pathField == originalField { pathField = currentPath }
     }
 
     private func load(_ path: String, history: HistoryMove = .visit) {
         guard let client else { return }
+        let destination = Self.normalized(path: path)
+        let originalField = pathField
+        uploadRefresh?.cancel()
+        uploadRefresh = nil
+        // This request covers earlier writes to its destination. Retain
+        // writes to the current path in case the navigation fails.
+        dirtyDirectories = dirtyDirectories.filter { $0 == currentPath && $0 != destination }
+        loadingPath = destination
         isLoading = true
         listingError = nil
         directoryGeneration += 1
@@ -109,9 +141,10 @@ extension SFTPBrowserModel {
                 let listing = try await client.listDirectory(path: path)
                 deadline.cancel()
                 guard generation == directoryGeneration else { return }
-                await applyEntries(listing) { moveTo(Self.normalized(path: path), history: history) }
+                await applyEntries(listing, changingDirectory: destination != currentPath) {
+                    moveTo(destination, history: history, originalField: originalField)
+                }
                 guard generation == directoryGeneration else { return }
-                selection = []
                 updateTitle()
                 await refreshVolume()
             } catch {
@@ -132,7 +165,9 @@ extension SFTPBrowserModel {
                 if history == .forward, forwardStack.last == failed { forwardStack.removeLast() }
             }
             guard generation == directoryGeneration else { return }
+            loadingPath = nil
             isLoading = false
+            scheduleUploadRefresh()
         }
     }
 
@@ -239,23 +274,25 @@ extension SFTPBrowserModel {
 
     /// Conversion and natural sorting can take hundreds of milliseconds for a
     /// valid large listing. Only publication belongs on the main actor.
-    func applyEntries(_ listing: [SFTPEntry], commit: () -> Void = {}) async {
+    func applyEntries(_ listing: [SFTPEntry], changingDirectory: Bool = false, commit: () -> Void) async {
         let connection = connectionGeneration
         let directory = directoryGeneration
         guard let converted = try? await Self.convertEntries(listing) else { return }
         while !Task.isCancelled {
+            let filter = changingDirectory ? "" : filterText
             let hidden = showsHiddenFiles
             let column = sortColumn
             let ascending = sortAscending
             guard
                 let result = try? await Self.prepareVisibleEntries(
-                    converted.entries, hidden: hidden, column: column, ascending: ascending),
+                    converted.entries, filter: filter, hidden: hidden, column: column, ascending: ascending),
                 connection == connectionGeneration, directory == directoryGeneration,
                 !Task.isCancelled
             else { return }
             // Sort controls can change during the background pass. Recompute
             // with the newest controls before atomically publishing path + rows.
-            guard hidden == showsHiddenFiles, column == sortColumn, ascending == sortAscending
+            guard changingDirectory || filter == filterText,
+                hidden == showsHiddenFiles, column == sortColumn, ascending == sortAscending
             else { continue }
             entryPreparation?.cancel()
             entryPreparation = nil
@@ -298,13 +335,14 @@ extension SFTPBrowserModel {
         entryGeneration &+= 1
         let generation = entryGeneration
         let source = allEntries
+        let filter = filterText
         let hidden = showsHiddenFiles
         let column = sortColumn
         let ascending = sortAscending
         entryPreparation = Task { [weak self] in
             guard
                 let result = try? await Self.prepareVisibleEntries(
-                    source, hidden: hidden, column: column, ascending: ascending),
+                    source, filter: filter, hidden: hidden, column: column, ascending: ascending),
                 !Task.isCancelled, let self, generation == self.entryGeneration
             else { return }
             self.publishListing(result)
@@ -314,10 +352,14 @@ extension SFTPBrowserModel {
 
     @concurrent
     private static func prepareVisibleEntries(
-        _ entries: [Entry], hidden: Bool, column: SortColumn, ascending: Bool
+        _ entries: [Entry], filter: String, hidden: Bool, column: SortColumn, ascending: Bool
     ) async throws -> [Entry] {
         try Task.checkCancellation()
-        let visible = hidden ? entries : entries.filter { !$0.isHidden }
+        let visible = try hidden && filter.isEmpty ? entries : entries.filter { entry in
+            try Task.checkCancellation()
+            return (hidden || !entry.isHidden)
+                && (filter.isEmpty || entry.name.localizedCaseInsensitiveContains(filter))
+        }
         return try Self.sorted(visible, by: column, ascending: ascending, checkCancellation: true)
     }
 
