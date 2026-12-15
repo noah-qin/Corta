@@ -32,6 +32,7 @@ final class SearchTestHost: PaneSearchHost {
     var scrollOffset = 0
     var terminal = Terminal(rows: 10, columns: 60)
     var selection: String?
+    var searchSessionID: UUID? = UUID()
     private(set) var redraws = 0
     /// Owned here, as a pane owns its search; the search holds its host weakly.
     private(set) lazy var search = PaneSearch(host: self)

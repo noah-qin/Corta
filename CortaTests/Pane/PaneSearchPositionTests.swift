@@ -74,3 +74,183 @@ extension PaneSearchTests {
         #expect(search.currentMatchAnchor?.column == 10)
     }
 }
+
+extension PaneSearchTests {
+    @Test func burstTakesOneLateSnapshotAndClearDoesNotNeedASession() async throws {
+        let host = SearchTestHost()
+        let search = host.search
+        search.show()
+        defer { search.close() }
+        let field = try #require(search.field)
+        let before = host.snapshots
+        let scans = Mutex(0)
+        search.sweepGate = { scans.withLock { $0 += 1 } }
+        for query in ["e", "er", "err", "error"] {
+            field.stringValue = query
+            search.updateResults(scrollsToMatch: true)
+        }
+        host.print("error\n")
+        search.scheduleBackgroundRefresh()
+        #expect(host.snapshots == before)
+        await search.task?.value
+        #expect(search.highlights.count == 1)
+        #expect(scans.withLock { $0 } == 1)
+        #expect(host.snapshots == before + 2, "one sweep and one scroll")
+        #expect(search.pacingWake == nil)
+        #expect(!search.needsRefresh)
+
+        search.scheduleBackgroundRefresh()
+        host.searchSessionID = nil
+        field.stringValue = ""
+        search.updateResults(scrollsToMatch: true)
+        #expect(search.task == nil && search.pacingWake == nil)
+        #expect(search.highlights.isEmpty && search.barModel.countText.isEmpty)
+        #expect(host.snapshots == before + 2)
+    }
+
+    @Test func replacedSessionIsRejectedBeforeTakingTheGrid() async throws {
+        let host = SearchTestHost()
+        host.print("P04MARKER\n")
+        let search = host.search
+        search.show()
+        defer { search.close() }
+        let before = host.snapshots
+        try #require(search.field).stringValue = "P04"
+        search.updateResults(scrollsToMatch: true)
+        host.searchSessionID = UUID()
+        await search.task?.value
+        #expect(host.snapshots == before)
+        #expect(search.task == nil && search.matches.isEmpty)
+    }
+
+    @Test func closedQueryCannotLandAfterReopening() async throws {
+        let host = SearchTestHost()
+        host.print("P04MARKER\n")
+        let search = host.search
+        search.show()
+        defer { search.close() }
+        let gate = SearchSweepGate()
+        defer { gate.release() }
+        search.sweepGate = { gate.wait() }
+        try #require(search.field).stringValue = "P04"
+        search.updateResults(scrollsToMatch: true)
+        let old = try #require(search.task)
+        try #require(await waitUpTo(5) { gate.entered })
+        search.close()
+        search.show()
+        search.sweepGate = nil
+        try #require(search.field).stringValue = "MARKER"
+        search.updateResults(scrollsToMatch: true)
+        await search.task?.value
+        gate.release()
+        await old.value
+        #expect(old.isCancelled)
+        #expect(search.matches.first?.start.column == 3)
+    }
+
+    @Test func recentOutputRegexAndLongHistoryKeepTheLongDelay() {
+        let host = SearchTestHost()
+        let search = host.search
+        #expect(search.queryDelay == .milliseconds(40))
+        search.regex = true
+        #expect(search.queryDelay == .milliseconds(150))
+        search.regex = false
+        search.lastOutput = .now
+        #expect(search.queryDelay == .milliseconds(150))
+        search.lastOutput = nil
+        host.terminal = Terminal(rows: 2, columns: 8, scrollbackLimit: 12_000)
+        host.print(String(repeating: "x\n", count: 10_010))
+        #expect(search.queryDelay == .milliseconds(150))
+    }
+
+    @Test func typingDuringOutputIncludesEarlyBatchesAndPacesTheRest() async throws {
+        let host = SearchTestHost()
+        let search = host.search
+        search.show()
+        defer { search.close() }
+        let gate = SearchSweepGate()
+        defer { gate.release() }
+        search.sweepGate = { gate.wait() }
+        try #require(search.field).stringValue = "hit"
+        search.updateResults(scrollsToMatch: true)
+        host.print("hit\n")
+        search.scheduleBackgroundRefresh()
+        try #require(await waitUpTo(5) { gate.entered })
+        #expect(!search.needsRefresh)
+        for _ in 0..<20 {
+            host.print("hit\n")
+            search.scheduleBackgroundRefresh()
+        }
+        #expect(search.needsRefresh)
+        let generation = search.generation
+        gate.release()
+        await search.task?.value
+        #expect(search.barModel.countText == "1/1")
+        #expect(search.pacingWake != nil)
+        host.scrollOffset = 4
+        try #require(await waitUpTo(5) { search.task == nil && search.pacingWake == nil })
+        #expect(search.barModel.countText == "1/21")
+        #expect(search.generation == generation + 1)
+        #expect(host.scrollOffset == 4)
+    }
+}
+
+extension PaneSearchTests {
+    @Test func evictionPrefersTheClosestColumnOnTheFirstSurvivingRow() async throws {
+        let host = SearchTestHost()
+        host.terminal = Terminal(rows: 4, columns: 20, scrollbackLimit: 2)
+        host.print("hit     hit\nhit     hit\n")
+        let search = host.search
+        search.show()
+        defer { search.close() }
+        try #require(search.field).stringValue = "hit"
+        search.updateResults(scrollsToMatch: true)
+        await search.task?.value
+        search.showPreviousMatch()
+        search.showPreviousMatch()
+        try #require(search.barModel.countText == "2/4")
+
+        // Three rows pushed into a two-row history evicts only the first.
+        host.print("log\nlog\nlog\nlog\n")
+        try #require(host.terminal.grid.scrollback.totalPushed == 3)
+        search.scheduleBackgroundRefresh()
+        try #require(await waitUpTo(5) { search.task == nil && search.pacingWake == nil })
+        #expect(search.barModel.countText == "2/2")
+        #expect(search.currentMatchAnchor == SelectionPoint(row: 1, column: 8))
+    }
+
+    @Test func firstHitFromOutputLeavesTheViewportAlone() async throws {
+        let host = SearchTestHost()
+        host.print(String(repeating: "log\n", count: 18))
+        let search = host.search
+        search.show()
+        defer { search.close() }
+        try #require(search.field).stringValue = "hit"
+        search.updateResults(scrollsToMatch: true)
+        await search.task?.value
+        try #require(search.matches.isEmpty)
+        host.scrollOffset = 5
+        host.print("hit hit")
+        search.scheduleBackgroundRefresh()
+        try #require(await waitUpTo(5) { search.task == nil && search.pacingWake == nil })
+        #expect(search.barModel.countText == "2/2")
+        #expect(host.scrollOffset == 5)
+    }
+}
+
+/// Park the background scan after the main actor has taken its snapshot.
+private final class SearchSweepGate: Sendable {
+    private let started = Mutex(false)
+    private let released = Mutex(false)
+
+    var entered: Bool { started.withLock { $0 } }
+
+    func wait() {
+        started.withLock { $0 = true }
+        while !released.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.002) }
+    }
+
+    func release() {
+        released.withLock { $0 = true }
+    }
+}

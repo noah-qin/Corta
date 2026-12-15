@@ -180,4 +180,33 @@ struct PaneSearchCompositionTests {
         await sweep.value
         #expect(host.search.matches.count == 1)
     }
+
+    @Test func composingChineseSupersedesAPendingQuery() async throws {
+        let host = makeHost()
+        host.print("状态\n")
+        let window = NSWindow(contentRect: host.view.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host.view
+        let search = host.search
+        defer { search.close(); window.close() }
+        search.show()
+        let field = try #require(search.field)
+        let editor = try #require(window.fieldEditor(true, for: field) as? NSTextView)
+        try #require(window.makeFirstResponder(field))
+        let before = host.snapshots
+        editor.insertText("P04", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let pending = try #require(search.task)
+        editor.setMarkedText("zhuangtai", selectedRange: NSRange(location: 8, length: 0),
+            replacementRange: NSRange(location: 0, length: 3))
+        try #require(search.isComposingText)
+        search.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        await pending.value
+        #expect(pending.isCancelled)
+        #expect(host.snapshots == before)
+        #expect(search.matches.isEmpty)
+        editor.insertText("状态", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await search.task?.value
+        #expect(search.matches.first?.start.row == 1)
+        #expect(search.matches.count == 1)
+    }
 }

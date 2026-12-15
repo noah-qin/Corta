@@ -29,8 +29,18 @@ extension PaneSearch {
         let matches: [SelectionRange]
     }
 
-    /// One sweep in either mode, pure and `nonisolated` so both detached
-    /// tasks share it. `timeBudget` is `Search.regexTimeBudget` except for a
+    /// Leave the main actor without losing the typing task's cancellation.
+    @concurrent
+    static func scanQuery(
+        _ query: String, in grid: Grid, caseSensitive: Bool, regex: Bool,
+        timeBudget: Duration, gate: (@Sendable () -> Void)? = nil
+    ) async -> SweepOutcome {
+        gate?()
+        return sweep(query, in: grid, caseSensitive: caseSensitive, regex: regex, timeBudget: timeBudget)
+    }
+
+    /// One sweep in either mode, pure and `nonisolated` for all
+    /// search tasks. `timeBudget` is `Search.regexTimeBudget` except for a
     /// test that needs a deterministic timeout.
     nonisolated static func sweep(
         _ query: String, in grid: Grid, caseSensitive: Bool, regex: Bool,

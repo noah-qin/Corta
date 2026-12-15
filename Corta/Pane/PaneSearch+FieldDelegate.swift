@@ -24,7 +24,10 @@ extension PaneSearch: NSSearchFieldDelegate {
         // 状态 with Pinyin must not search for z, zh, zhuang or scroll the
         // viewport to each. The change that replaces it with the committed
         // text sweeps the scrollback once.
-        guard !isComposingText else { return }
+        guard !isComposingText else {
+            if task != nil || pacingWake != nil { cancelPendingSearch() }
+            return
+        }
         updateResults(scrollsToMatch: true)
     }
 
