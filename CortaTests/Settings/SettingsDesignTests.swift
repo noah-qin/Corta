@@ -24,6 +24,8 @@ import Testing
 struct SettingsDesignTests {
     @Test("settings search finds the page containing a setting, including command titles")
     func searchFindsSettings() {
+        #expect(SettingsView.Category.keyboardMouse.matches("paste-warning"))
+        #expect(SettingsView.Category.general.matches("restore-ssh-destinations"))
         let examples: [(SettingsView.Category, String)] = [
             (.general, "settings.label.restoreWindows"), (.appearance, "settings.label.cjkFont"),
             (.appearance, "settings.search.fontSize"), (.appearance, "settings.search.textSize"),

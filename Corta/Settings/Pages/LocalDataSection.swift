@@ -90,8 +90,8 @@ struct LocalDataSection: View {
 
     var body: some View {
         SettingsSection(L10n.text("settings.section.localData")) {
-            dropped
-            remote
+            dropped.settingTarget(.droppedCopies)
+            remote.settingTarget(.remoteCopies)
             Button {
                 model.refreshLocalData()
             } label: {

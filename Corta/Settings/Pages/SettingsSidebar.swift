@@ -20,32 +20,72 @@ import SwiftUI
 /// controller (which names the window after it).
 @MainActor @Observable
 final class SettingsNavigation {
-    private(set) var selection: SettingsView.Category = .general
-    private var backStack: [SettingsView.Category] = []
-    private var forwardStack: [SettingsView.Category] = []
+    private(set) var destination = SettingsDestination.page(.general)
+    private var backStack: [SettingsDestination] = []
+    private var forwardStack: [SettingsDestination] = []
+    private(set) var request = 0
+    private(set) var search = ""
+    private(set) var shortcutSearch = ""
     var showHostDetails = false
     var themeEditorRequest = 0
 
+    var selection: SettingsView.Category { destination.category }
     var canGoBack: Bool { !backStack.isEmpty }
     var canGoForward: Bool { !forwardStack.isEmpty }
 
     func go(to category: SettingsView.Category) {
-        guard category != selection else { return }
-        backStack.append(selection)
-        forwardStack.removeAll()
-        selection = category
+        search = ""
+        open(.page(category))
+    }
+
+    func open(_ result: SettingsDestination) {
+        if result != destination {
+            backStack.append(destination)
+            forwardStack.removeAll()
+        }
+        visit(result)
     }
 
     func goBack() {
         guard let previous = backStack.popLast() else { return }
-        forwardStack.append(selection)
-        selection = previous
+        forwardStack.append(destination)
+        search = ""
+        visit(previous)
     }
 
     func goForward() {
         guard let next = forwardStack.popLast() else { return }
-        backStack.append(selection)
-        selection = next
+        backStack.append(destination)
+        search = ""
+        visit(next)
+    }
+
+    func editFilter(_ text: String) {
+        shortcutSearch = text
+        if case .command = destination {
+            destination = .page(.shortcuts)
+            search = ""
+        }
+    }
+
+    func editSearch(_ text: String) {
+        search = text
+        // A replacement query may lead elsewhere. Keep the current command
+        // in history until the user explicitly clears its filter.
+        if SettingsSearch.normalize(text).isEmpty, case .command = destination {
+            destination = .page(.shortcuts)
+            shortcutSearch = ""
+        }
+    }
+
+    private func visit(_ result: SettingsDestination) {
+        destination = result
+        if case .command(let command) = result {
+            shortcutSearch = command.title
+        } else {
+            shortcutSearch = ""
+        }
+        request += 1
     }
 }
 
@@ -55,34 +95,39 @@ final class SettingsNavigation {
 struct SettingsSidebar: View {
     @Bindable var navigation: SettingsNavigation
 
-    @State private var search = ""
-    @State private var highlightedResult: SettingsView.Category?
-    /// Rows are buttons, which take no focus: the list holds it for the arrow
-    /// keys once a row is clicked.
+    @State private var highlighted: SettingsDestination?
     @FocusState private var listFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
 
-    private var categories: [SettingsView.Category] {
-        SettingsView.Category.allCases.filter { $0.matches(search) }
-    }
-
     var body: some View {
+        let results = SettingsSearch.results(navigation.search)
+        let searching = !SettingsSearch.normalize(navigation.search).isEmpty
         VStack(spacing: 16) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(colorScheme == .dark ? Color(white: 0.65) : Color(white: 0.45))
-                TextField(L10n.text("settings.search.placeholder"), text: $search)
-                    .textFieldStyle(.plain).accessibilityIdentifier("settings-search")
-                    .onKeyPress(.downArrow) { moveSearchHighlight(by: 1) }
-                    .onKeyPress(.upArrow) { moveSearchHighlight(by: -1) }
-                    .onSubmit {
-                        guard !search.isEmpty, let result = highlightedResult ?? categories.first else { return }
-                        select(result)
-                    }
-                    .onChange(of: search) { highlightedResult = nil }
-                if !search.isEmpty {
+                    .accessibilityHidden(true)
+                SettingsSearchField(
+                    text: navigation.search, edit: navigation.editSearch,
+                    move: { delta in
+                        guard searching, !results.isEmpty else { return }
+                        if let highlighted, let index = results.firstIndex(of: highlighted) {
+                            self.highlighted = results[min(max(index + delta, 0), results.count - 1)]
+                        } else {
+                            highlighted = delta > 0 ? results.first : results.last
+                        }
+                        if let highlighted {
+                            AccessibilityNotification.Announcement(highlighted.label).post()
+                        }
+                    },
+                    submit: {
+                        guard searching, let result = highlighted ?? results.first,
+                            results.contains(result) else { return }
+                        navigation.open(result)
+                    })
+                if !navigation.search.isEmpty {
                     Button {
-                        search = ""
+                        navigation.editSearch("")
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                     }
@@ -92,97 +137,127 @@ struct SettingsSidebar: View {
             }
             .padding(.horizontal, 10).frame(height: 30).background(Color.primary.opacity(0.055), in: .capsule)
             .padding(.horizontal, 12).padding(.top, 6)
-            if categories.isEmpty {
+            if results.isEmpty {
                 Text(L10n.text("settings.search.empty")).foregroundStyle(.secondary).padding()
             }
-            // Groups as sections, so the gaps between them are the list's
-            // own and all alike; a top inset on a group's first row also
-            // stretched the row after it.
-            List {
-                ForEach(groups, id: \.self) { group in
-                    Section {
-                        ForEach(group) { row($0) }
+            ScrollViewReader { proxy in
+                List {
+                    if searching {
+                        ForEach(results) { row($0, searching: true) }
+                    } else {
+                        ForEach(groups, id: \.self) { group in
+                            Section {
+                                ForEach(group) { row(.page($0), searching: false) }
+                            }
+                        }
+                    }
+                }
+                .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
+                .focusable()
+                .focused($listFocused)
+                .focusEffectDisabled()
+                .onChange(of: highlighted) { _, value in
+                    if let value { proxy.scrollTo(value) }
+                }
+                .onMoveCommand { direction in
+                    let current = searching ? navigation.destination : .page(navigation.selection)
+                    guard let index = results.firstIndex(of: current) else { return }
+                    switch direction {
+                    case .up: navigation.open(results[max(0, index - 1)])
+                    case .down: navigation.open(results[min(results.count - 1, index + 1)])
+                    default: break
                     }
                 }
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            .focusable()
-            .focused($listFocused)
-            .focusEffectDisabled()
-            .onMoveCommand { direction in
-                guard let index = categories.firstIndex(of: navigation.selection) else { return }
-                switch direction {
-                case .up: navigation.go(to: categories[max(0, index - 1)])
-                case .down: navigation.go(to: categories[min(categories.count - 1, index + 1)])
-                default: break
-                }
-            }
         }
+        .onChange(of: navigation.search) { highlighted = nil }
         .background(Color(nsColor: .controlBackgroundColor).ignoresSafeArea())
     }
 
-    /// Setting up the window, then what runs in it, then where it connects
-    /// and what it keeps. One group while searching: the matches are a list.
-    private var groups: [[SettingsView.Category]] {
-        guard search.isEmpty else { return [categories] }
-        return [[.general, .appearance, .themes], [.terminal, .keyboardMouse, .shortcuts], [.connections, .privacy]]
-            .map { $0.filter(categories.contains) }.filter { !$0.isEmpty }
-    }
+    private let groups: [[SettingsView.Category]] = [
+        [.general, .appearance, .themes], [.terminal, .keyboardMouse, .shortcuts], [.connections, .privacy],
+    ]
 
-    private func moveSearchHighlight(by delta: Int) -> KeyPress.Result {
-        let results = categories
-        guard !search.isEmpty, !results.isEmpty else { return .ignored }
-        if let highlightedResult, let index = results.firstIndex(of: highlightedResult) {
-            self.highlightedResult = results[min(max(index + delta, 0), results.count - 1)]
-        } else {
-            highlightedResult = delta > 0 ? results.first : results.last
-        }
-        return .handled
-    }
-
-    private func select(_ category: SettingsView.Category) {
-        navigation.go(to: category)
-        highlightedResult = nil
-        listFocused = true
-    }
-
-    private func row(_ category: SettingsView.Category) -> some View {
-        let highlighted = highlightedResult == category
-        let selected = (highlightedResult ?? navigation.selection) == category
+    private func row(_ result: SettingsDestination, searching: Bool) -> some View {
+        let current = searching ? navigation.destination : .page(navigation.selection)
+        let selected = (highlighted ?? current) == result
         return Button {
-            select(category)
+            navigation.open(result)
+            highlighted = nil
+            listFocused = !searching
         } label: {
-            SettingsSidebarRow(category: category)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10).padding(.vertical, 2)
-                .contentShape(.rect)
+            HStack(spacing: 10) {
+                SettingsIconTile(color: result.category.tileColor, symbol: result.category.symbol, size: 24)
+                Text(result.label)
+                    .font(.system(size: 13))
+                    .lineLimit(nil)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .foregroundStyle(colorScheme == .dark ? Color(white: 0.9) : Color(white: 0.15))
         .background(
-            highlighted ? Color.accentColor.opacity(0.16) : selected ? Color.primary.opacity(0.07) : .clear,
+            highlighted == result ? Color.accentColor.opacity(0.16) : selected ? Color.primary.opacity(0.07) : .clear,
             in: .rect(cornerRadius: 10)
         )
         .accessibilityAddTraits(selected ? [.isSelected] : [])
-        // A plain-style button around a tile and a text has no name of its
-        // own: VoiceOver read each row as just "button".
-        .accessibilityLabel(category.title)
+        .accessibilityLabel(result.label)
         .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
     }
 }
 
-/// A sidebar row the way System Settings draws one: the symbol white on a
-/// coloured rounded tile, then the name. Explicit colours rather than a
-/// `Label`'s accent tint — the tinted icons disappeared and came back for a
-/// few frames each time the window opened and became key.
-private struct SettingsSidebarRow: View {
-    let category: SettingsView.Category
+/// Intercept editing commands in the field editor so arrows, Return and Escape
+/// work without moving focus or interfering with marked text.
+private struct SettingsSearchField: NSViewRepresentable {
+    let text: String
+    let edit: (String) -> Void
+    let move: (Int) -> Void
+    let submit: () -> Void
 
-    var body: some View {
-        HStack(spacing: 10) {
-            SettingsIconTile(color: category.tileColor, symbol: category.symbol, size: 24)
-            Text(category.title).font(.system(size: 13))
-        }.padding(.vertical, 2)
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField()
+        field.isBordered = false
+        field.drawsBackground = false
+        field.lineBreakMode = .byTruncatingTail
+        field.usesSingleLineMode = true
+        field.placeholderString = L10n.text("settings.search.placeholder")
+        field.setAccessibilityLabel(field.placeholderString)
+        field.setAccessibilityIdentifier("settings-search")
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.delegate = context.coordinator
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text { field.stringValue = text }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: SettingsSearchField
+        init(_ parent: SettingsSearchField) { self.parent = parent }
+
+        func controlTextDidChange(_ notification: Notification) {
+            if let field = notification.object as? NSTextField { parent.edit(field.stringValue) }
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            switch selector {
+            case #selector(NSResponder.moveDown(_:)): parent.move(1)
+            case #selector(NSResponder.moveUp(_:)): parent.move(-1)
+            case #selector(NSResponder.insertNewline(_:)): parent.submit()
+            case #selector(NSResponder.cancelOperation(_:)) where !parent.text.isEmpty: parent.edit("")
+            default: return false
+            }
+            return true
+        }
     }
 }

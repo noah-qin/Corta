@@ -22,7 +22,9 @@ extension SettingsView {
     var themesPage: some View {
         SettingsPage {
             themePaletteSection(dark: false)
+                .settingTarget(.theme)
             themePaletteSection(dark: true)
+                .settingTarget(.darkTheme)
             Text(L10n.text("settings.themes.help"))
                 .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10)
         }
