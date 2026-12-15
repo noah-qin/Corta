@@ -885,7 +885,9 @@ Measurement PID files live alongside the shell under `measurement/`. The remote
 fixture refuses existing paths and checks its directory identity and nonce
 on cleanup. Its editor accepts only regular files under the remote edit
 directory and rejects symbolic links and hard links. Agent recognition
-tests create npm and Homebrew layouts under a temporary home.
+tests create npm and Homebrew layouts under a temporary home. A unit-test
+pane starts, falls back and reconnects with a private shell home under
+the stage and a minimal environment. Explicit preset values still apply.
 
 Test stage isolation dates from 2026-10-02. Before it the test host used the
 development build's stage, and a sanitizer abort between

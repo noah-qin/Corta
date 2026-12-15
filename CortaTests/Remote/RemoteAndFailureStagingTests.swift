@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import CortaPOSIX
 import CortaTerminal
 import Testing
 
@@ -149,13 +150,40 @@ struct RemoteWorkingDirectoryTests {
 @MainActor
 @Suite(.serialized)
 struct SpawnFallbackLadderTests {
+    @Test(arguments: [false, true])
+    func testShellUsesOnlyItsFixture(reconnect: Bool) throws {
+        let stage = try #require(AppPaths.stageDirectory)
+        let script = """
+            [ "$HOME/.." -ef "$1" ] && [ "$PWD" -ef "$HOME" ] && [ "$ZDOTDIR" = "$HOME" ] &&
+            [ -z "$SSH_AUTH_SOCK$BASH_ENV$ENV" ] && [ "$fixture" = present ]
+            """
+        var preset = Preset(name: "environment")
+        preset.shell = "/bin/sh"
+        preset.arguments = ["-c", script, "check", stage.path]
+        preset.environment = ["fixture": "present"]
+        let size = TerminalSize(rows: 24, columns: 80)
+        let started = try reconnect
+            ? PaneSpawn.respawn(("/bin/sh", preset.arguments), size: size, configuration: Configuration(),
+                                preset: preset, workingDirectory: nil)
+            : PaneSpawn.start(size: size, directory: nil, scrollbackLimit: 100, preset: preset)
+        defer {
+            started.session.stop()
+            if let folder = started.bootstrapFolder { ZshBootstrap.remove(folder) }
+        }
+        started.session.start()
+        #expect(started.session.pty.waitForExit(timeout: .seconds(10)) == .exited(code: 0))
+    }
+
     @Test("a shell that does not exist falls back, and says so")
     func missingShellFallsBack() throws {
         let started = try PaneSpawn.start(
             size: TerminalSize(rows: 24, columns: 80),
-            directory: NSHomeDirectory(), scrollbackLimit: 100,
+            directory: nil, scrollbackLimit: 100,
             configuredShell: "/nonexistent/shell")
-        defer { started.session.stop() }
+        defer {
+            started.session.stop()
+            if let folder = started.bootstrapFolder { ZshBootstrap.remove(folder) }
+        }
         #expect(started.notice != nil, "a fallback must be reported, not silent")
         #expect(started.session.pty.processIdentifier > 0)
     }
@@ -165,7 +193,10 @@ struct SpawnFallbackLadderTests {
         let started = try PaneSpawn.start(
             size: TerminalSize(rows: 24, columns: 80),
             directory: "/no/such/directory/here", scrollbackLimit: 100)
-        defer { started.session.stop() }
+        defer {
+            started.session.stop()
+            if let folder = started.bootstrapFolder { ZshBootstrap.remove(folder) }
+        }
         #expect(started.notice != nil)
         #expect(started.session.pty.processIdentifier > 0)
     }
@@ -178,7 +209,10 @@ struct SpawnFallbackLadderTests {
             size: TerminalSize(rows: 24, columns: 80),
             directory: "/no/such/directory/here", scrollbackLimit: 100,
             configuredShell: "/nonexistent/shell")
-        defer { started.session.stop() }
+        defer {
+            started.session.stop()
+            if let folder = started.bootstrapFolder { ZshBootstrap.remove(folder) }
+        }
         #expect(started.notice != nil)
         #expect(started.session.pty.processIdentifier > 0)
     }
@@ -189,9 +223,12 @@ struct SpawnFallbackLadderTests {
     func ordinaryCaseIsSilent() throws {
         let started = try PaneSpawn.start(
             size: TerminalSize(rows: 24, columns: 80),
-            directory: NSHomeDirectory(), scrollbackLimit: 100,
+            directory: nil, scrollbackLimit: 100,
             configuredShell: "/bin/zsh")
-        defer { started.session.stop() }
+        defer {
+            started.session.stop()
+            if let folder = started.bootstrapFolder { ZshBootstrap.remove(folder) }
+        }
         #expect(started.notice == nil)
     }
 }
