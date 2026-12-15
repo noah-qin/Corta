@@ -126,3 +126,42 @@ extension RemoteEditCoordinator.EditorCommandProblem {
         }
     }
 }
+
+extension RemoteEditCoordinator {
+    /// Why the configured `open-file-command` cannot launch a copy. Checked
+    /// before any connection is made, so a first Edit with no editor
+    /// configured downloads nothing and asks no connection question.
+    nonisolated enum EditorCommandProblem: Equatable {
+        /// The setting is empty.
+        case notSet
+        /// The template's first word is not an absolute path, so it would
+        /// resolve through a `PATH` Corta does not control.
+        case notAbsolute(String)
+        /// The absolute executable the template names does not exist or is
+        /// not an executable file.
+        case missing(String)
+    }
+
+    /// Why `command` cannot launch a copy of a remote file, or nil when it
+    /// can. Empty is "not set"; a first word that is not absolute would
+    /// resolve through the shell's `PATH`; an absolute first word must name
+    /// an executable file. Only the template and the file system are read,
+    /// so tests drive all three cases.
+    static func editorCommandProblem(for command: String) -> EditorCommandProblem? {
+        guard let executable = command.split(whereSeparator: \.isWhitespace).first.map(String.init)
+        else { return .notSet }
+        guard executable.hasPrefix("/") else { return .notAbsolute(executable) }
+        // `isExecutableFile` is also true for a searchable directory such as an
+        // `.app` bundle, which `Process` cannot run: only a regular file counts.
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: executable, isDirectory: &isDirectory),
+            !isDirectory.boolValue, FileManager.default.isExecutableFile(atPath: executable)
+        else { return .missing(executable) }
+        return nil
+    }
+
+    /// The configured editor's problem, or nil when it can launch a copy.
+    func configuredEditorProblem() -> EditorCommandProblem? {
+        Self.editorCommandProblem(for: openFileCommand())
+    }
+}
