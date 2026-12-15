@@ -9,6 +9,18 @@ request starts the complete pipeline; no manual version edit, tag push,
 draft review or additional environment approval is needed. Tests,
 signatures, notarisation and archive/feed checks still gate delivery.
 
+Optionally enter an English `title` without the version. For example, to
+publish a minor release with a title, run
+
+```sh
+gh workflow run release.yml --ref main -f bump=minor -f title='Efficiency & Control'
+```
+
+For version 1.9.0 this creates **1.9.0 — Efficiency & Control** on GitHub
+and adds the same title before the date in the changelog. Leaving it blank
+keeps **Corta v1.9.0** and the original changelog format. The tag remains
+`v1.9.0` either way.
+
 ## One-click releases
 
 1. `Release` checks out the latest `main`, chooses the next patch version

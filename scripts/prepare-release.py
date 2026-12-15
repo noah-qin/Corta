@@ -58,7 +58,15 @@ def section(changelog, version):
     return match.group(1).strip()
 
 
-def prepare(root, bump="patch", date=None):
+def title_suffix(title):
+    if not title.isprintable():
+        raise ValueError("Release title must be a single line of printable text")
+    title = title.strip()
+    return f" — {title}" if title else ""
+
+
+def prepare(root, bump="patch", date=None, title=""):
+    suffix = title_suffix(title)
     date = date or datetime.now(timezone.utc).date().isoformat()
     paths = {name: root / name for name in FILES}
     texts = {name: path.read_text() for name, path in paths.items()}
@@ -107,7 +115,7 @@ def prepare(root, bump="patch", date=None):
     notes = notes.strip() or "- Release maintenance."
     # Replace only Unreleased's body, leaving all historical notes intact.
     changelog = re.sub(r"(^## \[Unreleased\][^\n]*\n).*?(?=^## \[|^\[Unreleased\]:|\Z)",
-                       lambda m: m.group(1) + f"\n## [{version}] - {date}\n\n{notes}\n\n",
+                       lambda m: m.group(1) + f"\n## [{version}]{suffix} - {date}\n\n{notes}\n\n",
                        changelog, count=1, flags=re.M | re.S)
     repository = "https://github.com/noah-qin/Corta"
     changelog, count = re.subn(r"^\[Unreleased\]:.*$",
@@ -153,12 +161,18 @@ def prepare(root, bump="patch", date=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bump", choices=("patch", "minor", "major"), default="patch")
+    parser.add_argument("--title", default="", help="Optional English release title")
+    parser.add_argument("--github-title", metavar="TAG", help="Print the GitHub Release name only")
     parser.add_argument("--notes", metavar="VERSION")
     args = parser.parse_args()
-    if args.notes:
+    if args.github_title:
+        suffix = title_suffix(args.title)
+        tag = args.github_title
+        print(f"{tag.lstrip('v')}{suffix}" if suffix else f"Corta {tag}")
+    elif args.notes:
         print(section(Path("CHANGELOG.md").read_text(), args.notes))
     else:
-        print(json.dumps(prepare(Path.cwd(), args.bump)))
+        print(json.dumps(prepare(Path.cwd(), args.bump, title=args.title)))
 
 
 if __name__ == "__main__":

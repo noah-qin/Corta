@@ -22,7 +22,7 @@ branch="chore/release-${GITHUB_RUN_ID}"
 files=(Corta.xcodeproj/project.pbxproj CortaTerminal/Sources/CortaTerminal/Support/Version.swift CHANGELOG.md README.md)
 
 if [ "${DRY_RUN:-false}" = true ]; then
-  metadata=$(python3 scripts/prepare-release.py --bump "${BUMP:-patch}")
+  metadata=$(python3 scripts/prepare-release.py --bump "${BUMP:-patch}" --title="${RELEASE_TITLE:-}")
   git diff --binary -- "${files[@]}" > rehearsal.patch
   {
     echo "tag=$(jq -r .tag <<< "$metadata")"
@@ -36,7 +36,7 @@ fi
 # and commit. A new manual dispatch prepares a new release on another branch.
 pr=$(gh pr list --head "$branch" --base main --state all --json number --jq '.[0].number // empty')
 if [ -z "$pr" ]; then
-  metadata=$(python3 scripts/prepare-release.py --bump "${BUMP:-patch}")
+  metadata=$(python3 scripts/prepare-release.py --bump "${BUMP:-patch}" --title="${RELEASE_TITLE:-}")
   tag=$(jq -r .tag <<< "$metadata")
   git config user.name 'github-actions[bot]'
   git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
