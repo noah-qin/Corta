@@ -177,13 +177,15 @@ extension PaneCommands {
         _ text: String, from sourceName: String, to id: UUID, sessionID: UUID, in window: TerminalWindowController
     ) {
         let configured = ConfigurationStore.shared.configuration.agentProcesses
-        guard let target = AgentPaneTargets.resolve(id, sessionID: sessionID, in: window, configured: configured)
+        guard let target = AgentPaneTargets.resolve(id, sessionID: sessionID, in: window, configured: configured),
+            target.composer.offer(text)
         else {
             host?.terminalView?.showToast(L10n.text("toast.agentPaneUnavailable"), kind: .warning)
             return
         }
         AgentDirectory.focus(target)
-        target.composer.offer(text)
+        // Selecting the tab puts focus on the terminal. Return it to the draft.
+        target.composer.show()
         target.terminalView?.showToast(
             L10n.format("toast.agentPaneAdded", text.utf8.count, sourceName))
     }

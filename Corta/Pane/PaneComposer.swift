@@ -175,10 +175,11 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
     }
 
     /// Adds text to the live editor or its saved draft, and gives it focus.
-    func offer(_ text: String) {
-        guard canSend, !text.isEmpty else { return }
+    @discardableResult
+    func offer(_ text: String) -> Bool {
+        guard canSend, !text.isEmpty else { return false }
         if let textView {
-            guard append(text, to: textView) else { return }
+            guard !textView.hasMarkedText(), append(text, to: textView) else { return false }
         } else {
             saved.text += draft.isEmpty ? text : "\n\n" + text
             saved.selection = NSRange(location: saved.text.utf16.count, length: 0)
@@ -188,6 +189,7 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
             textView.setSelectedRange(NSRange(location: textView.string.utf16.count, length: 0))
             textView.scrollToEndOfDocument(nil)
         }
+        return true
     }
 
     /// Append through the text system so the user can undo the edit.

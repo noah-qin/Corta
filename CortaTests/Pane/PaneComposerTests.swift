@@ -35,7 +35,7 @@ extension CommandsTestHost: PaneComposerHost {}
 @Suite(.serialized)
 struct PaneComposerTests {
     @MainActor
-    private struct Fixture {
+    struct Fixture {
         let host: CommandsTestHost
         let composer: PaneComposer
         let window: NSWindow
@@ -51,7 +51,7 @@ struct PaneComposerTests {
     }
 
     /// A pane in a window, its composer, and a running child.
-    private func makeFixture(
+    func makeFixture(
         executable: String = "/bin/cat", arguments: [String] = [], seams: TerminalSession.Seams = .init()
     ) throws -> Fixture {
         let host = CommandsTestHost()
@@ -165,11 +165,11 @@ struct PaneComposerTests {
         fixture.composer.show()
         try #require(fixture.composer.textView).string = "saved"
         fixture.composer.close()
-        fixture.composer.offer("first")
+        #expect(fixture.composer.offer("first"))
         let field = try #require(fixture.composer.textView)
         #expect(field.string == "saved\n\nfirst")
         field.insertText(" edited", replacementRange: NSRange(location: field.string.utf16.count, length: 0))
-        fixture.composer.offer("second")
+        #expect(fixture.composer.offer("second"))
         #expect(fixture.composer.textView === field)
         #expect(field.string == "saved\n\nfirst edited\n\nsecond")
         #expect(fixture.window.firstResponder === field)
@@ -427,6 +427,41 @@ extension PaneComposerTests {
         #expect(composer.validateMenuItem(item))
         composer.show()
         #expect(composer.textView?.string == original)
+        #expect(!fixture.session.hasPendingPaste)
+    }
+}
+
+extension PaneComposerTests {
+    private final class RejectEdit: NSObject, NSTextViewDelegate {
+        func textView(
+            _ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?
+        ) -> Bool { false }
+    }
+
+    @Test func offerRequiresAnEditableDraftOutsideComposition() throws {
+        let fixture = try makeFixture()
+        defer { fixture.tearDown() }
+        let composer = fixture.composer
+        composer.show()
+        let field = try #require(composer.textView)
+        field.string = "旧稿🙂"
+        let selection = NSRange(location: 2, length: 2)
+        field.setSelectedRange(selection)
+        let reject = RejectEdit()
+        field.delegate = reject
+        withExtendedLifetime(reject) {
+            #expect(!composer.offer("refused"))
+        }
+        #expect(field.string == "旧稿🙂")
+        #expect(field.selectedRange() == selection)
+        field.delegate = nil
+        field.setMarkedText("shi", selectedRange: NSRange(location: 3, length: 0),
+                            replacementRange: NSRange(location: NSNotFound, length: 0))
+        let before = field.string
+        let marked = field.markedRange()
+        #expect(!composer.offer("during composition"))
+        #expect(field.string == before)
+        #expect(field.markedRange() == marked)
         #expect(!fixture.session.hasPendingPaste)
     }
 }
