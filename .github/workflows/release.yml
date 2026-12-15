@@ -386,8 +386,9 @@ jobs:
           xcrun notarytool submit "$dmg" \
             --key "$key" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait
           xcrun stapler staple "$dmg"
-          swift run --package-path CortaTerminal -c release corta-release-check \
-            package "$app" "$VERSION" . --require-notarized $REHEARSAL
+          set -- package "$app" "$VERSION" . --require-notarized
+          if [ -n "$REHEARSAL" ]; then set -- "$@" "$REHEARSAL"; fi
+          swift run --package-path CortaTerminal -c release corta-release-check "$@"
           echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
 
       - name: Rehearse the signed update feed
@@ -501,17 +502,7 @@ jobs:
             git tag "$TAG" "$commit"
             git push origin "refs/tags/$TAG"
           fi
-          if gh release view "$TAG" --json isDraft --jq .isDraft > "$RUNNER_TEMP/is-draft"; then
-            test "$(cat "$RUNNER_TEMP/is-draft")" = true || {
-              echo "::error::$TAG is already published; do not replace its signed bytes"; exit 1;
-            }
-          else
-            gh release create "$TAG" --verify-tag --draft \
-              --title "$name" --notes-file release-notes.md
-          fi
-          gh release upload "$TAG" \
-            "${{ steps.package.outputs.dmg }}" "${{ steps.package.outputs.dmg }}.sha256" --clobber
-          gh release edit "$TAG" --draft=false --latest
+          bash scripts/publish-draft.sh "$TAG" "$name" "${{ steps.package.outputs.dmg }}" release-notes.md
 
       # Always, including when an earlier step failed: a signing keychain
       # left on the runner outlives the job that needed it. The hosted
