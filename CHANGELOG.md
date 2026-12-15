@@ -19,6 +19,37 @@ Versioning for compatibility changes.
   z-index ascending, equal z-index in transmission order — and
   `imageBytes(for:)` returns the encoded bytes stored for an image id, so a
   renderer outside the app can layer placements and decode images itself.
+- Settings search accepts configuration keys, shortcut names and labels in
+  English or Simplified Chinese. Choose a result to reveal the control.
+- Privacy & Security can keep automatic selection copies on this Mac,
+  show local storage use and review remote edit copies for cleanup.
+- In the SFTP browser, ⌘F filters the entire directory across pages.
+  Transfer rows retain skipped paths and reasons after a refresh.
+
+### Changed
+
+- Preview a selection or command output before adding it to an agent
+  draft. Choose **Body only** to omit the generated source header.
+- Paste warnings have two choices in Settings. Existing `always` entries
+  retain the same protection as `dangerous` and round-trip unchanged.
+- Font and theme previews use the terminal's current fallback, spacing,
+  emoji and cursor settings.
+- Plain searches start sooner on quiet terminals with short histories.
+  Narrowing a terminal with more than 10,000 history rows releases cells
+  that will fall outside the retained history during reflow.
+
+### Fixed
+
+- Recover drafts when a paste is cancelled or cannot enter the write queue.
+  Adding text leaves an active composition intact and reports success
+  only when the editor accepts it.
+- A burst of uploads shares a directory refresh. Refreshes preserve valid
+  selections and leave an in-progress navigation or path edit alone.
+- Dropping files into another SFTP folder clears an earlier drop error
+  when the upload is accepted and preserves any directory error.
+- Search keeps the selected occurrence among repeated matches when output
+  advances or a width change rewraps the same results.
+- Simplified Chinese drop cleanup messages use consistent pane terminology.
 
 ### Contributors
 

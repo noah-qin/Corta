@@ -1007,10 +1007,13 @@ large-grid gate, copy presentation, and allocation tests also passed.
 D17's number is a Release number. One command produces it:
 
 ```sh
+results=$(mktemp -d)
+TEST_RUNNER_CORTA_BASELINE_OUTPUT="$results/frame.txt" \
+TEST_RUNNER_CORTA_UPLOAD_OUTPUT="$results/upload.txt" \
 xcodebuild test -project Corta.xcodeproj -scheme Corta \
   -testPlan Release -configuration Benchmark -destination 'platform=macOS' \
   -only-testing:CortaPerformanceTests
-cat /tmp/corta-frame-cpu-baseline.txt
+cat "$results/frame.txt" "$results/upload.txt"
 ```
 
 `TestPlans/Release` holds `FrameCPUBaselineTests`,
@@ -1032,9 +1035,8 @@ up to §5.17 includes coverage counters. They compare with each other — both
 sides of each A/B carried them — but not with figures from §5.19 on.
 
 `CORTA_BASELINE_OUTPUT`, `CORTA_UPLOAD_OUTPUT` and
-`CORTA_CONSTRUCTION_OUTPUT` move the three reports, which default to
-`/tmp/corta-frame-cpu-baseline.txt`, `/tmp/corta-instance-upload.txt` and
-`/tmp/corta-renderer-construction.txt`.
+`CORTA_CONSTRUCTION_OUTPUT` optionally export the reports to explicit files.
+By default each report is an attachment in that run’s test results.
 
 **What the figure includes.** The timed window runs from the `render`
 call to `waitUntilCompleted`, so it holds the instance rebuild, the
@@ -1504,6 +1506,20 @@ System Trace's *Direct to Display* column), the probe that isolated the
 Metal 4 blocker, every run and what was not verified.
 
 ### 5.18 Search and reflow without per-cell work (2026-10-02)
+
+For a fresh core measurement, build `corta-bench` in Release and run
+`corta-bench --reflow-sample` in a new process per sample. It narrows a
+120-column grid with 100,000 history rows to 80 columns. Use
+`--default-history` for 10,000 rows, `--grow` for 140 columns, or
+`--short`, `--mixed`, `--repeat` and `--panes` for the other workloads.
+Interleave revisions in ABBA order with the same scheduling policy.
+Record both peak RSS and physical footprint after compression and five
+seconds later. This measures core resize work and excludes presentation.
+
+Reflow prunes only on shrink with more than 10,000 retained history rows.
+The plain search delay instead uses cumulative rows pushed. It is 40 ms
+on quiet terminals up to 10,000 pushes and 150 ms for longer histories,
+recent output or regex. Background refreshes remain paced at 250 ms.
 
 Since 2026-11-06 a reflow runs outside the session's lock, so these figures are
 how long `SIGWINCH` and the reader wait, not how long a frame does; frames draw
