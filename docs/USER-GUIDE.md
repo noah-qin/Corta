@@ -447,6 +447,14 @@ own error text is under **Details**.
   to disk. The field opens only when you choose it, and typing into the pane
   is unchanged while it is closed.
 
+  If you cancel the paste warning or the session cannot queue the paste,
+  reopen **Edit ▸ Compose Text…** in the same pane to recover the text and
+  selection. If you started a new draft meanwhile, choose **Append Unsent
+  Text** to add the earlier text after it. Check the destination and press
+  **⌘Return** yourself to retry. Corta never retries automatically, even if
+  the session changes. Once the paste is queued, Corta clears the draft.
+  The program may still exit or stop reading before it receives the text.
+
   Sending is a paste into that pane and nothing more: the same sanitising,
   bracketed paste and paste warning as ⌘V, and no Return after it — you
   submit in the program. What a paste means is the program's choice. Claude
