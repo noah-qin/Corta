@@ -19,6 +19,8 @@ Versioning for compatibility changes.
   z-index ascending, equal z-index in transmission order — and
   `imageBytes(for:)` returns the encoded bytes stored for an image id, so a
   renderer outside the app can layer placements and decode images itself.
+  Thanks to [CoderStory (@coderstory)](https://github.com/coderstory) for
+  these APIs ([#661](https://github.com/noah-qin/Corta/pull/661)).
 - Settings search accepts configuration keys, shortcut names and labels in
   English or Simplified Chinese. Choose a result to scroll to and highlight
   the control — including offscreen controls on the same page — or filter
