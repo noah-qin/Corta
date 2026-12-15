@@ -295,6 +295,7 @@ extension SettingsView {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .toggleStyle(LocalCopyToggleStyle())
                 .accessibilityIdentifier("copy-on-select-local-only")
                 .help(L10n.text("settings.help.copyOnSelectLocalOnly"))
                 .settingTarget(.copyOnSelectLocalOnly)

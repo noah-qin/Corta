@@ -84,7 +84,7 @@ extension SettingsPageTests {
         let preview = try #require(model.remoteInventory)
         #expect(preview.count == 2 && preview.pending == 1)
         try await captureLocalData(frame, name: "preview")
-        model.measureRemote(clean: preview)
+        try await exerciseConfirmation(model, preview: preview)
         await model.remoteTask?.value
         #expect(model.remoteResult?.count == 1 && model.remoteInventory?.pending == 1)
         try await captureLocalData(frame, name: "complete")
@@ -95,6 +95,35 @@ extension SettingsPageTests {
         #expect(model.droppedCopiesStatus.kind == .failed && model.remoteInventory?.count == 1)
         try await captureLocalData(frame, name: "partial")
         #expect(SettingsView.Category.privacy.matches(L10n.text("settings.label.remoteCopies")))
+    }
+
+    private func exerciseConfirmation(_ model: SettingsModel, preview: RemoteEditStore.Inventory) async throws {
+        // Mount the alert's actual actions in a hidden host. No sheet or
+        // application-modal dialog is needed to exercise the two outcomes.
+        let section = LocalDataSection(model: model)
+        let actions = section.confirmationActions(preview)
+        let view = HStack {
+            actions.clean.keyboardShortcut("k")
+            actions.cancel.keyboardShortcut("j")
+        }
+        let host = NSWindow(contentViewController: NSHostingController(rootView: view))
+        host.isReleasedWhenClosed = false
+        defer { host.close() }
+        host.setContentSize(NSSize(width: 550, height: 80))
+        let root = try #require(host.contentView?.superview)
+        root.layoutSubtreeIfNeeded()
+        try await captureLocalData(root, name: "review")
+        func press(_ key: String, code: UInt16) throws {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                windowNumber: host.windowNumber, context: nil, characters: key,
+                charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            try #require(host.performKeyEquivalent(with: event))
+        }
+        try press("j", code: 38)
+        #expect(!model.remoteCleaning && model.remoteResult == nil)
+        #expect(model.remoteInventory?.count == 2)
+        try press("k", code: 40)
     }
 
     private func stageLocalFiles(_ store: RemoteEditStore) throws {

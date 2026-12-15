@@ -168,14 +168,22 @@ struct LocalDataSection: View {
         .alert(L10n.text("settings.copies.clean"), isPresented: Binding(
             get: { preview != nil }, set: { if !$0 { preview = nil } }), presenting: preview
         ) { item in
-            Button(L10n.text("settings.copies.clean"), role: .destructive) { model.measureRemote(clean: item) }
-            Button(L10n.text("common.cancel"), role: .cancel) {}
+            let actions = confirmationActions(item)
+            actions.clean
+            actions.cancel
         } message: { item in
             let estimate = SettingsModel.usage(item.eligible.count, bytes: item.estimated)
             Text(L10n.format("settings.copies.estimate", estimate) + "\n"
                 + L10n.format("settings.copies.excluded", item.count - item.eligible.count) + "\n"
                 + L10n.text("settings.copies.help"))
         }
+    }
+
+    func confirmationActions(_ item: RemoteEditStore.Inventory) -> (clean: Button<Text>, cancel: Button<Text>) {
+        let clean = Button(L10n.text("settings.copies.clean"), role: .destructive) {
+            model.measureRemote(clean: item)
+        }
+        return (clean, Button(L10n.text("common.cancel"), role: .cancel) {})
     }
 
     @ViewBuilder private func review(_ inventory: RemoteEditStore.Inventory) -> some View {

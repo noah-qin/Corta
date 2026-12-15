@@ -16,6 +16,7 @@
 
 import AppKit
 import SwiftUI
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -233,5 +234,122 @@ struct SettingsSearchTests {
         #expect(window.contentLayoutRect.contains(frame))
         #expect(marker.bounds.height > 0)
         #expect(marker.visibleRect.height >= marker.bounds.height - 1)
+    }
+}
+
+extension SettingsSearchTests {
+    @Test func privacySearchUsesRealControls() async throws {
+        let controller = SettingsWindowController()
+        let window = try #require(controller.window)
+        defer { window.close() }
+        let original = controller.model.configuration.serialized()
+        window.setContentSize(NSSize(width: 760, height: 520))
+        let root = try #require(window.contentView?.superview)
+        root.layoutSubtreeIfNeeded()
+        #expect(Setting.remoteCopies.keys.isEmpty && Setting.droppedCopies.keys.isEmpty)
+        for (setting, terms) in [
+            (Setting.copyOnSelectLocalOnly, ["copy-on-select-local-only", "自动复制仅限本机",
+                                             "Keep automatic copies on this Mac only"]),
+            (.remoteCopies, ["Remote edit copies", "远程编辑副本", "Clean up safe copies", "清理可安全删除的副本"]),
+            (.droppedCopies, ["Dropped file copies", "拖放文件副本", "Clean Now…", "立即清理…"]),
+        ] {
+            for query in terms {
+                #expect(SettingsSearch.results(query).first == .control(setting))
+            }
+            controller.navigation.open(.control(setting))
+            try await settle()
+            try await verifyReveal(root, name: setting.rawValue)
+        }
+        #expect(controller.model.configuration.serialized() == original)
+        #expect(!controller.model.remoteCleaning && controller.model.remoteResult == nil)
+    }
+
+    /// Include switches in this test window's Tab loop regardless of the
+    /// user's Keyboard Navigation preference. The controls handle the keys.
+    private final class KeyboardWindow: NSWindow {
+        weak var tabTarget: NSView?
+
+        func send(_ text: String, _ code: UInt16, type: NSEvent.EventType = .keyDown, repeated: Bool = false) throws {
+            let event = try #require(NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: repeated, keyCode: code))
+            sendEvent(event)
+        }
+
+        override func selectNextKeyView(_ sender: Any?) {
+            if let tabTarget { makeFirstResponder(tabTarget) } else { super.selectNextKeyView(sender) }
+        }
+
+        override func selectKeyView(following view: NSView) {
+            if let tabTarget { makeFirstResponder(tabTarget) } else { super.selectKeyView(following: view) }
+        }
+    }
+
+    @Test func privacyKeyboard() async throws {
+        let controller = SettingsWindowController()
+        let model = controller.model
+        let window = KeyboardWindow(contentRect: NSRect(x: 0, y: 0, width: 880, height: 640),
+                                    styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller.window?.contentViewController
+        defer { window.close() }
+        let original = model.copyOnSelectLocalOnly
+        let warning = model.configuration.pasteWarning
+        defer {
+            model.set(\.copyOnSelectLocalOnly, original)
+            model.set(\.pasteWarning, warning)
+        }
+        let root = try #require(window.contentView?.superview)
+        root.layoutSubtreeIfNeeded()
+        try await settle()
+        let field = try #require(views(root).compactMap { $0 as? NSTextField }.first {
+            $0.accessibilityIdentifier() == "settings-search"
+        })
+        try #require(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        try await type("copy-on-select-local-only", in: editor)
+        try await key(" ", 49, in: editor)
+        #expect(editor.string.hasSuffix(" "))
+        try await key("\r", 36, in: editor)
+        try #require(controller.navigation.destination == .control(.copyOnSelectLocalOnly))
+        #expect(model.copyOnSelectLocalOnly == original)
+        let switches = views(root).compactMap { $0 as? NSSwitch }
+        let marker = try #require(views(root).compactMap { $0 as? SettingsHighlightView }.first)
+        let frame = marker.convert(marker.bounds, to: nil)
+        let control = try #require(switches.first { frame.intersects($0.convert($0.bounds, to: nil)) })
+        window.tabTarget = control
+        try window.send("\t", 48)
+        try await settle()
+        try #require(window.firstResponder === control)
+        let changes = Mutex(0)
+        let token = NotificationCenter.default.addObserver(
+            forName: ConfigurationStore.didChange, object: nil, queue: .main
+        ) { _ in changes.withLock { $0 += 1 } }
+        defer { NotificationCenter.default.removeObserver(token) }
+        try window.send(" ", 49)
+        try window.send(" ", 49, repeated: true)
+        try window.send(" ", 49, type: .keyUp)
+        try await settle()
+        #expect(model.copyOnSelectLocalOnly != original)
+        #expect(changes.withLock { $0 } == 1)
+        try await verifySavedChange(model, original: original, control: control, root: root)
+    }
+
+    private func verifySavedChange(
+        _ model: SettingsModel, original: Bool, control: NSSwitch, root: NSView
+    ) async throws {
+        let file = ConfigurationStore.shared.fileURL
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        #expect(Configuration.parse(saved).configuration.copyOnSelectLocalOnly != original)
+        var external = Configuration.parse(saved).configuration
+        external.copyOnSelectLocalOnly = original
+        external.pasteWarning = .always
+        try external.serialized().write(to: file, atomically: true, encoding: .utf8)
+        await waitUntil("the open window reflects the external edit") {
+            model.copyOnSelectLocalOnly == original && model.configuration.pasteWarning == .always
+        }
+        root.layoutSubtreeIfNeeded()
+        #expect(control.state == (original ? .on : .off))
     }
 }
