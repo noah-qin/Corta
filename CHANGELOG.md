@@ -20,40 +20,95 @@ Versioning for compatibility changes.
   `imageBytes(for:)` returns the encoded bytes stored for an image id, so a
   renderer outside the app can layer placements and decode images itself.
 - Settings search accepts configuration keys, shortcut names and labels in
-  English or Simplified Chinese. Choose a result to reveal the control.
-- Privacy & Security can keep automatic selection copies on this Mac,
-  show local storage use and review remote edit copies for cleanup.
-- In the SFTP browser, ⌘F filters the entire directory across pages.
-  Transfer rows retain skipped paths and reasons after a refresh.
+  English or Simplified Chinese. Choose a result to scroll to and highlight
+  the control — including offscreen controls on the same page — or filter
+  Shortcuts to the matching command and update its search field
+  ([#665](https://github.com/noah-qin/Corta/pull/665)).
+- **Privacy & Security ▸ Keep Automatic Selection Copies on This Mac**
+  (`copy-on-select-local-only`, off by default) marks automatic selection
+  copies as local-only so Universal Clipboard does not sync them, while
+  leaving manual Copy and OSC 52 writes independent. Pressing Space toggles
+  the switch when reached by keyboard focus.
+- **Privacy & Security ▸ Local Data** measures and displays dropped file
+  copies and remote edit copies separately, including pending uploads, Reveal
+  in Finder actions, Refresh (⌘R), and a confirmation preview before cleaning
+  eligible remote edit copies.
+- In the SFTP browser, ⌘F filters file names across the entire loaded
+  directory without another server request. Clear the filter or press Esc
+  in the field to return to the previous page. Selection and Select All
+  apply to the current page.
+- SFTP folder uploads and downloads now report separate counts for files
+  transferred, already present and skipped. Transfer rows keep a sample of
+  skipped paths and reasons across refreshes and unrelated errors.
 
 ### Changed
 
-- Preview a selection or command output before adding it to an agent
-  draft. Choose **Body only** to omit the generated source header.
-- Paste warnings have two choices in Settings. Existing `always` entries
-  retain the same protection as `dangerous` and round-trip unchanged.
-- Font and theme previews use the terminal's current fallback, spacing,
-  emoji and cursor settings.
-- Plain searches start sooner on quiet terminals with short histories.
-  Narrowing a terminal with more than 10,000 history rows releases cells
-  that will fall outside the retained history during reflow.
+- Sending a selection or command output to an agent opens a preview first,
+  with target selection when multiple agents are open and a **Body only**
+  choice that omits the generated source header while preserving paths in the
+  body itself. Accepted text is added to the editable compose draft and still
+  waits for manual confirmation before sending.
+- Paste warnings in Settings offer two choices (**Multiline and high-risk
+  pastes** and **Off**). Existing `paste-warning = always` entries keep the
+  same multiline and high-risk protection as `dangerous` and round-trip
+  unchanged when other settings are saved.
+- Font and theme previews in Appearance and the theme editor render
+  mixed-script CJK, emoji and ASCII sample lines on the terminal grid with
+  the active fallback, font weight, line spacing, colour-emoji and cursor
+  settings.
+- Plain text searches start sooner (40 ms) on quiet terminals with short
+  histories, while regular expressions, longer histories and active output
+  keep the 150 ms debounce and 250 ms background refresh pacing. Grid
+  snapshots are deferred until a search runs, and active input-method
+  composition cancels pending scans without taking a snapshot.
+- Narrowing a terminal whose retained history exceeds the default 10,000-line
+  scrollback limit releases cells that will fall outside the retained history
+  early and rebuilds only the kept rows, reducing peak memory during large
+  width reductions without affecting smaller histories or widening resizes.
 
 ### Fixed
 
-- Recover drafts when a paste is cancelled or cannot enter the write queue.
-  Adding text leaves an active composition intact and reports success
-  only when the editor accepts it.
-- A burst of uploads shares a directory refresh. Refreshes preserve valid
-  selections and leave an in-progress navigation or path edit alone.
-- Dropping files into another SFTP folder clears an earlier drop error
-  when the upload is accepted and preserves any directory error.
-- Search keeps the selected occurrence among repeated matches when output
-  advances or a width change rewraps the same results.
-- Simplified Chinese drop cleanup messages use consistent pane terminology.
+- A paste succeeds only when the session write queue accepts the entire
+  payload. If the queue rejects a file drop, Corta cleans up its copies
+  only once, even if the paste warning outlives the pane.
+- Cancelled or rejected drafts remain available for manual retry without
+  overwriting newer input or sending twice. Adding text to an agent draft
+  preserves active input-method composition. Corta confirms delivery only
+  after the editor accepts the text.
+- When a font lacks a glyph, including Hangul or an extended CJK ideograph,
+  Corta tries the next fallback font even if the current font is a CJK face.
+- Manual and automatic cleanup leave remote edit copies in place if they
+  have unuploaded changes, are in use, under review, in conflict or linked,
+  or are being checked or transferred. Before removal, Corta rechecks file
+  identity and requires the content to match both the last transfer and
+  the approved copy. A failed deletion restores the manifest entry.
+- Automatic cleanup requires 30 days without an open or change. Each load
+  of the remote edit store checks at most 32 copies and hashes at most
+  256 MiB. Manual cleanup uses the same safety checks without the age limit.
+- Corta checks that local copy directories exist before revealing them in
+  Finder.
+- Coalesce rapid SFTP upload bursts per connection and directory so refreshes
+  preserve valid selections and never cancel an in-progress navigation or
+  overwrite an edited path bar. Dropping files into another SFTP folder
+  clears an earlier drop error once the upload is accepted while keeping any
+  directory listing error visible.
+- Keep the selected search occurrence among repeated plain-text or
+  regular-expression matches when new output arrives, older scrollback is
+  evicted, or a terminal width change rewraps lines across soft wraps.
+- Use consistent pane (`窗格`) terminology across Simplified Chinese
+  dropped-file retention descriptions and confirmation prompts.
 
-### Contributors
+### Build and testing
 
-- [CoderStory (@coderstory)](https://github.com/coderstory)
+- Explicit closures for the Shortcuts and SFTP filter `Binding` setters
+  avoid a Swift 6.2 IRGen crash when building with Xcode 26.6.
+- Tests use private pasteboards and isolated shell homes. Each host cleans
+  up only its own temporary directory. Remote editor fixtures reject links
+  and nonregular files. Local OSC 7 tests use the kernel hostname.
+- Performance tests attach reports to each run by default. The new
+  `corta-bench --reflow-sample` measures reflow and memory after compression
+  in a separate process.
+- Updated CodeQL analysis and SARIF upload actions to 4.39.6 (#664).
 
 ## [1.8.2] - 2026-12-11
 
@@ -87,7 +142,7 @@ Versioning for compatibility changes.
 - Shrinking the main screen keeps output below the cursor, including program
   footers. Trailing blank rows make room first, and any remaining overflow
   moves into scrollback in order.
-  Thanks to [@coderstory](https://github.com/coderstory) for the fix
+  Thanks to [CoderStory (@coderstory)](https://github.com/coderstory) for the fix
   ([#656](https://github.com/noah-qin/Corta/pull/656)).
 
 ### Added
