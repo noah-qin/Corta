@@ -162,7 +162,11 @@ struct ImageDecodePipelineTests {
         #expect(work.count == 2, "another pane retries after admission is released")
         while !work.isEmpty { work.removeFirst()() }
     }
+}
 
+// MARK: - Fixtures
+
+extension ImageDecodePipelineTests {
     private static func makeDevice() -> MTLDevice? { MTLCreateSystemDefaultDevice() }
 
     /// Escaping closures mutate counters, so they need a reference — with a
@@ -204,7 +208,11 @@ struct ImageDecodePipelineTests {
     private static func viewport(offset: Int = 0, scrollbackTotalPushed: Int = 0) -> KittyImageRenderer.ImageViewport {
         .init(rows: 10, offset: offset, scrollbackTotalPushed: scrollbackTotalPushed, cellWidth: 10, cellHeight: 20)
     }
+}
 
+// MARK: - Scheduling and cache lifetime
+
+extension ImageDecodePipelineTests {
     @Test("the frame path never decodes: update schedules, lookups only read")
     func framePathNeverDecodes() throws {
         guard let device = Self.makeDevice() else {

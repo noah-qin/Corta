@@ -51,7 +51,7 @@ extension SettingsView {
             }
             SettingsSection(L10n.text("settings.section.font")) {
                 FontPreviewSwiftUIView(
-                    theme: model.previewTheme, font: model.previewFont, isDark: model.previewIsDark,
+                    theme: model.previewTheme, preview: model.preview, isDark: model.previewIsDark,
                     cursorStyle: model.cursorShape.style(blinking: model.cursorBlink)
                 )
                 .accessibilityLabel(L10n.text("settings.label.preview"))
