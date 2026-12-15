@@ -235,7 +235,6 @@ final class RemoteEditStore {
 
     nonisolated struct Persisted: Codable, Sendable {
         static let currentVersion = 1
-        // periphery:ignore - the manifest's format version, written for a later reader
         var version: Int
         var copies: [RemoteCopy]
     }
