@@ -59,7 +59,22 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
 
     /// What was written and not sent, kept while the field is closed. Memory
     /// only: a prompt can hold anything, and nothing of it reaches the disk.
-    private(set) var draft = ""
+    private struct Draft {
+        var text = ""
+        var selection = NSRange(location: 0, length: 0)
+
+        @MainActor
+        init(_ field: NSTextView? = nil) {
+            if let field {
+                text = field.string
+                selection = field.selectedRange()
+            }
+        }
+    }
+
+    private var saved = Draft()
+    private var unsent: [Draft] = []
+    var draft: String { saved.text }
 
     /// Gap between the field and the top of the grid.
     static let topMargin: CGFloat = 8
@@ -83,7 +98,12 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard menuItem.action == #selector(composeText(_:)) else { return true }
-        return canSend
+        return canOpen
+    }
+
+    /// A stopped session can still leave a draft to copy out.
+    private var canOpen: Bool {
+        canSend || isOpen || !draft.isEmpty || !unsent.isEmpty
     }
 
     /// A pane with a running session: a failed or ended pane has nobody to
@@ -98,8 +118,8 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
     /// Opens the field over the pane with the draft in it, or gives an open
     /// field the keyboard again.
     func show() {
-        guard let host, canSend else {
-            NSSound.beep()
+        guard let host, canOpen else {
+            if self.host?.view.window?.isKeyWindow == true { NSSound.beep() }
             return
         }
         if let textView {
@@ -115,6 +135,7 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
         }
         model.isEmpty = draft.isEmpty
         model.onSend = { [weak self] in self?.send() }
+        model.onRecover = { [weak self] in self?.recover() }
         model.onClose = { [weak self] in self?.close() }
 
         let container = ComposerView.hostingView(model: model, scrollView: textView.enclosingScrollView!)
@@ -149,21 +170,18 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
         panel = container
         self.textView = textView
         view.window?.makeFirstResponder(textView)
-        textView.scrollToEndOfDocument(nil)
+        textView.setSelectedRange(saved.selection)
+        textView.scrollRangeToVisible(saved.selection)
     }
 
     /// Adds text to the live editor or its saved draft, and gives it focus.
     func offer(_ text: String) {
         guard canSend, !text.isEmpty else { return }
         if let textView {
-            let suffix = textView.string.isEmpty ? text : "\n\n" + text
-            let end = NSRange(location: textView.string.utf16.count, length: 0)
-            if textView.shouldChangeText(in: end, replacementString: suffix) {
-                textView.textStorage?.replaceCharacters(in: end, with: suffix)
-                textView.didChangeText()
-            }
+            guard append(text, to: textView) else { return }
         } else {
-            draft += draft.isEmpty ? text : "\n\n" + text
+            saved.text += draft.isEmpty ? text : "\n\n" + text
+            saved.selection = NSRange(location: saved.text.utf16.count, length: 0)
         }
         show()
         if let textView {
@@ -172,12 +190,23 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
         }
     }
 
+    /// Append through the text system so the user can undo the edit.
+    private func append(_ text: String, to field: NSTextView) -> Bool {
+        let suffix = field.string.isEmpty ? text : "\n\n" + text
+        let end = NSRange(location: field.string.utf16.count, length: 0)
+        guard let storage = field.textStorage, field.shouldChangeText(in: end, replacementString: suffix)
+        else { return false }
+        storage.replaceCharacters(in: end, with: suffix)
+        field.didChangeText()
+        return true
+    }
+
     /// Closes the field, keeping what was written as the draft, and hands
     /// the keyboard back to the terminal.
     func close() {
         guard let textView else { return }
         textView.dropComposition()
-        draft = textView.string
+        saved = Draft(textView)
         dismiss()
         host?.view.window?.makeFirstResponder(host?.terminalView)
     }
@@ -188,7 +217,7 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
     func detach() {
         guard let textView else { return }
         textView.dropComposition()
-        draft = textView.string
+        saved = Draft(textView)
         dismiss()
     }
 
@@ -209,35 +238,59 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
 
     // MARK: - Sending
 
-    /// The text, as a paste, to the session the pane has now. The field
-    /// closes and the draft empties at once; a send that does not happen —
-    /// the warning answered Cancel, the pane rebuilt with a new session
-    /// meanwhile — gives the text back as the draft, unless something newer
-    /// was written since.
+    /// Keep the original text and its UTF-16 selection until the paste is
+    /// admitted. A new editor may already be in use when a scan finishes.
     func send() {
-        guard let textView else { return }
-        // The input method's preedit is not text yet: only committed text goes.
-        textView.dropComposition()
-        let text = textView.string
-        guard !text.isEmpty, canSend, let host, let session = host.session else {
-            NSSound.beep()
+        guard let textView, !textView.hasMarkedText() else { return }
+        guard !textView.string.isEmpty, canSend, let host, let session = host.session else {
+            if self.host?.view.window?.isKeyWindow == true { NSSound.beep() }
             return
         }
-        draft = ""
-        textView.string = ""
+        let pending = Draft(textView)
+        // Settle an earlier scan while the newer draft is still visible.
+        host.commands.cancelPasteScan()
+        saved = Draft()
+        model.isEmpty = true
         dismiss()
         host.view.window?.makeFirstResponder(host.terminalView)
         host.commands.insertAsPaste(
-            text,
-            // Meant for this session only: a pane rebuilt while the warning
-            // was up has another one, which never asked for this text.
+            pending.text,
             validate: { [weak host] in host?.session === session },
-            onDiscard: { [weak self] in
-                guard let self, self.draft.isEmpty, self.textView?.string.isEmpty ?? true else { return }
-                self.draft = text
-                self.textView?.string = text
-                self.model.isEmpty = false
-            })
+            onRejection: { [weak self] in self?.retainDraft(pending, reason: $0) })
+    }
+
+    private func retainDraft(_ pending: Draft, reason: PaneCommands.PasteRejection) {
+        if textView?.string.isEmpty ?? draft.isEmpty, textView?.hasMarkedText() != true {
+            saved = pending
+            textView?.string = pending.text
+            textView?.setSelectedRange(pending.selection)
+            textView?.scrollRangeToVisible(pending.selection)
+            model.isEmpty = false
+        } else {
+            unsent.append(pending)
+            model.canRecover = true
+        }
+        let key = switch reason {
+        case .backpressured: "composer.queueFull"
+        case .tooLarge: "composer.tooLarge"
+        case .discarded: "composer.kept"
+        }
+        let message = L10n.format(key, L10n.text("command.composeText"))
+        host?.terminalView?.showToast(message, kind: .warning)
+    }
+
+    /// Only an explicit edit can combine drafts. Leave the earlier one
+    /// available if an input method owns the selection or the edit is refused.
+    private func recover() {
+        guard let textView, !textView.hasMarkedText(), let pending = unsent.last else { return }
+        guard append(pending.text, to: textView) else { return }
+        unsent.removeLast()
+        model.canRecover = !unsent.isEmpty
+        var selection = pending.selection
+        selection.location += textView.string.utf16.count - pending.text.utf16.count
+        textView.setSelectedRange(selection)
+        textView.scrollRangeToVisible(selection)
+        textView.window?.makeFirstResponder(textView)
     }
 }
 

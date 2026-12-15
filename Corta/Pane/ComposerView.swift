@@ -23,6 +23,8 @@ import SwiftUI
 @Observable
 final class ComposerModel {
     var isEmpty = true
+    var canRecover = false
+    var onRecover: () -> Void = {}
     var onSend: () -> Void = {}
     var onClose: () -> Void = {}
 }
@@ -72,12 +74,18 @@ struct ComposerView: View {
                 // Kept beyond the glass container's merge distance from the
                 // text, as the connect sheet keeps its actions.
                 HStack(spacing: 12) {
-                    Text(L10n.text("composer.hint"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .accessibilityHidden(true)
+                    if model.canRecover {
+                        Button(L10n.text("composer.recover"), action: model.onRecover)
+                            .buttonStyle(.glass)
+                            .accessibilityIdentifier("composer-recover")
+                    } else {
+                        Text(L10n.text("composer.hint"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .accessibilityHidden(true)
+                    }
                     Spacer(minLength: 8)
                     Button(action: model.onClose) {
                         Text(L10n.text("common.close")).frame(minWidth: 56)
