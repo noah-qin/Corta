@@ -74,14 +74,15 @@ struct ReflowEvictionTests {
         _ = compare(wide, rows: limit == 0 ? 9 : 3, columns: 1)
     }
 
-    @Test("Large compressed histories retain the same suffix across repeated eviction batches")
-    func largeHistory() {
-        let limit = Scrollback.defaultLimit + 1
+    @Test("Compressed histories retain the same suffix on both sides of the pruning threshold",
+          arguments: [9_999, 10_000, 10_001])
+    func largeHistory(limit: Int) {
         var terminal = Terminal(rows: 6, columns: 32, scrollbackLimit: limit)
         for index in 0..<(limit + 20) {
             terminal.feed(Array("\u{1B}]133;A\u{7}\u{1B}[31m界e\u{301}🙂\u{1B}[0m-\(index)-abcdefghijk\r\n".utf8))
         }
         terminal.compressColdScrollback()
+        #expect(terminal.grid.scrollback.count == limit)
         let narrow = compare(terminal.grid, rows: 4, columns: 8)
         _ = compare(narrow, rows: 8, columns: 5)
     }
