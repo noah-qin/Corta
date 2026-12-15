@@ -63,6 +63,8 @@ echo "editor: \$*" >> '$s/editor.log'
 sleep 1
 target=\$(/bin/realpath "\$1") || exit 2
 [ -f "\$target" ] && [ "\$target" = "\$1" ] || exit 2
+# An in-tree hard link can still alias a file outside this fixture.
+[ "\$(/usr/bin/stat -f '%l' "\$target")" = 1 ] || exit 2
 case "\$target" in '$s/ApplicationSupport/RemoteEdit/'*) ;; *) exit 2 ;; esac
 printf 'hello, edited\\n' > "\$1"
 EOS

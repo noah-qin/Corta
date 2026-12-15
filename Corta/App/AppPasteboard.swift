@@ -35,7 +35,7 @@ import AppKit
             return .withUniqueName()
         }
         let arguments = process.arguments
-        if process.environment["CORTA_STAGE_DIR"]?.hasPrefix("/") == true,
+        if DiagnosticsEnvironment.stageDirectory(in: process.environment) != nil,
             let index = arguments.firstIndex(of: "-CortaFixturePasteboard"),
             let name = arguments.dropFirst(index + 1).first,
             let id = UUID(uuidString: name) {

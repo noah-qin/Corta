@@ -110,8 +110,9 @@ final class CursorAndWindowUITests: XCTestCase {
 
     @MainActor private func makeApp(stage: URL) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchArguments = UIFixtures.arguments()
         app.launchEnvironment["CORTA_STAGE_DIR"] = stage.path
+        app.launchEnvironment["HOME"] = stage.path
         app.launchEnvironment["ZDOTDIR"] = stage.path
         app.launchEnvironment["SHELL"] = "/bin/zsh"
         return app

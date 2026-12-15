@@ -159,7 +159,7 @@ final class SystemStatusAndThemeEditorUITests: XCTestCase {
         for (language, labels) in translations {
             let stage = try UIFixtures.stage("system-language-\(language)")
             let app = makeApp(stage)
-            app.launchArguments = ["-AppleLanguages", "(\(language))"]
+            app.launchArguments = UIFixtures.arguments(language: language)
             app.launch()
             defer { app.terminate() }
             let bar = app.buttons["system-status-bar"]
@@ -204,8 +204,9 @@ final class SystemStatusAndThemeEditorUITests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let app = XCUIApplication(url: products.appendingPathComponent("CortaDev.app"))
-        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchArguments = UIFixtures.arguments()
         app.launchEnvironment["CORTA_STAGE_DIR"] = stage.path
+        app.launchEnvironment["HOME"] = stage.path
         app.launchEnvironment["SHELL"] = "/bin/zsh"
         app.launchEnvironment["ZDOTDIR"] = stage.path
         return app

@@ -69,6 +69,7 @@ swiftc -module-cache-path "$root/module-cache" "$root/corta-agent.swift" -o "$ro
 stage remote-bootstrap 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 stage settings-menu 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 stage split-window 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
+stage shortcuts 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 stage measurement 'columns = 120\nrows = 40\nfont-size = 14\nrestore-windows = false\ncursor-blink = false\nstatus-bar = false\ninput-source-indicator = off\nsecure-keyboard-entry = false\nconfirm-close = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 cat > "$root/measurement/kitty-shell" <<'SH'
 #!/bin/sh
