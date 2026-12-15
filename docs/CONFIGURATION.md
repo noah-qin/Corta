@@ -13,6 +13,13 @@ are both watched, because most editors write a temporary file and rename
 it over the target rather than writing in place. App-owned history, window
 arrangements and remote-edit copies are separate from settings (§8).
 
+To find a control, type its label or a key such as `paste-warning` or
+`restore-ssh-destinations` in the Settings sidebar. Use ↑ and ↓ to choose a
+result and Return to reveal it. Escape clears the search. A command name or
+a key such as `bind.split-right` opens Shortcuts with the command name in
+the filter. Clear that filter to see all commands. Search also recognizes
+English and Simplified Chinese labels in other languages.
+
 The file is created with the current values the first time the Settings
 page is opened, so opening it once and then reading the file is the
 fastest way to see the current defaults. For the separate development app,
