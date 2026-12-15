@@ -116,3 +116,22 @@ extension SettingsPageTests {
         Attachment.record(data, named: "local-data-\(name).png")
     }
 }
+
+extension SettingsPageTests {
+    @Test func revealOnlyRequestsExistingLocations() throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let a = root.appendingPathComponent("a", isDirectory: true)
+        let b = root.appendingPathComponent("b", isDirectory: true)
+        try FileManager.default.createDirectory(at: b, withIntermediateDirectories: true)
+        var requests: [[URL]] = []
+        let model = SettingsModel()
+        model.revealCopies([]) { requests.append($0) }
+        #expect(requests.isEmpty)
+        model.revealCopies([a, b]) { requests.append($0) }
+        try FileManager.default.removeItem(at: b)
+        model.revealCopies([a, b]) { requests.append($0) }
+        model.revealCopies([a.appendingPathComponent("missing")]) { requests.append($0) }
+        #expect(requests.map { $0.map(\.path) } == [[b.path], [root.path]])
+    }
+}

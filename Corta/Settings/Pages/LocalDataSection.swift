@@ -39,6 +39,16 @@ extension SettingsModel {
         return FileDropStorage.measure(in: roots)
     }
 
+    func revealCopies(_ urls: [URL], select: ([URL]) -> Void) {
+        let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+        if !existing.isEmpty {
+            select(existing)
+        } else if let parent = urls.first?.deletingLastPathComponent(),
+                  FileManager.default.fileExists(atPath: parent.path) {
+            select([parent])
+        }
+    }
+
     func cleanDroppedCopies() {
         refreshDroppedCopiesStatus(clean: true)
     }
@@ -105,10 +115,9 @@ struct LocalDataSection: View {
 
     private func reveal(_ urls: [URL], identifier: String) -> some View {
         Button(L10n.text("sftp.transfer.showInFinder")) {
-            let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
-            NSWorkspace.shared.activateFileViewerSelecting(
-                existing.isEmpty ? [urls[0].deletingLastPathComponent()] : existing)
+            model.revealCopies(urls) { NSWorkspace.shared.activateFileViewerSelecting($0) }
         }
+        .disabled(urls.isEmpty)
         .accessibilityIdentifier(identifier)
     }
 
