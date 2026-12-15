@@ -173,6 +173,13 @@ struct TypographyAtlasTests {
         #expect(try Self.name(#require(atlas.shape("한", style: .bold).runs.first)) == "AppleSDGothicNeo-SemiBold")
     }
 
+    @Test("a chosen CJK face without Hangul leaves it to the Korean fallback")
+    func partialCJKCoverage() throws {
+        let atlas = try Self.atlas(TextOptions(cjkFamily: "PingFang SC"))
+        #expect(try Self.name(#require(atlas.shape("한", style: .regular).runs.first)) == "AppleSDGothicNeo-Regular")
+        #expect(try Self.name(#require(atlas.shape("한", style: .bold).runs.first)) == "AppleSDGothicNeo-SemiBold")
+    }
+
     /// Han follows the language's lead face.
     @Test("Han draws in the language's face")
     func hanFollowsTheLanguage() throws {

@@ -127,10 +127,14 @@ nonisolated enum TerminalFont {
         let bold = CTFontCreateCopyWithSymbolicTraits(regular, 0, nil, .traitBold, .traitBold)
             .flatMap { CTFontCopyFamilyName($0) as String == family ? $0 : nil } ?? regular
         func entry(_ font: CTFont) -> CTFontDescriptor {
-            CTFontDescriptorCreateWithAttributes(
+            // Core Text treats this set as coverage. Claiming all of CJK
+            // stops Hangul at a Han-only face instead of trying the next face.
+            let coverage = CFCharacterSetCreateMutableCopy(nil, CTFontCopyCharacterSet(font))!
+            CFCharacterSetIntersect(coverage, cjkCharacters)
+            return CTFontDescriptorCreateWithAttributes(
                 [
                     kCTFontNameAttribute: CTFontCopyPostScriptName(font),
-                    kCTFontCharacterSetAttribute: cjkCharacters,
+                    kCTFontCharacterSetAttribute: coverage,
                 ] as CFDictionary)
         }
         let faces = ChosenFaces(regular: entry(regular), bold: entry(bold), generation: generation)
