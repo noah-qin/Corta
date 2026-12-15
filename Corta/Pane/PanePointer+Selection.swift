@@ -110,7 +110,7 @@ extension PanePointer {
         }
         applySelection(anchor: gesture.anchor, head: head, unit: gesture.unit, grid: grid)
         // On mouse-up only, not per drag position.
-        if ConfigurationStore.shared.configuration.copyOnSelect { host?.commands.copy(nil) }
+        host?.commands.copySelection(source: .automatic)
     }
 
     /// One auto-scroll tick while the pointer is past an edge: scroll and

@@ -238,6 +238,11 @@ harmless text.
 Useful — it is how copying from Neovim on a remote host reaches the local
 clipboard — and genuinely dangerous.
 
+Automatic copies of selected text are separate from OSC 52. With
+`copy-on-select-local-only = true`, Corta asks macOS to keep those copies
+off Universal Clipboard. Local apps may still read them. Manual copies
+with ⌘C or Copy use the normal clipboard.
+
 - **Write** (remote sets the local clipboard): implemented in M7.11, off
   by default, behind `allow-clipboard-write`. Any output could place
   `rm -rf ~` or an attacker's wallet address into the clipboard for the

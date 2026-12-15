@@ -158,6 +158,7 @@ nonisolated struct Configuration: Equatable, Sendable {
     /// default because it is not silent: the pane shows a toast
     /// (`TerminalView.showToast`).
     var copyOnSelect: Bool = true
+    var copyOnSelectLocalOnly = false
     /// Content warnings also apply when the child enabled bracketed paste.
     var pasteWarning: PasteWarning = .dangerous
 

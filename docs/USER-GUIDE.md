@@ -410,7 +410,11 @@ own error text is under **Details**.
   text.
 - **Selecting.** Drag to select, double-click for a word, triple-click for
   a line. A finished selection is copied at once (`copy-on-select`); ⌘C
-  copies too. A copy is confirmed by a band of light sweeping once along the
+  copies too. In **Settings ▸ Privacy & Security**, turn on **Keep automatic
+  copies on this Mac only** to exclude automatic copies from Universal Clipboard.
+  Local apps may still read them. ⌘C and the Copy menu item work as before.
+  Terminal programs need separate permission to write via OSC 52.
+  A copy is confirmed by a band of light sweeping once along the
   copied text (a single soft flash with Reduce Motion), or a toast when the
   text is scrolled out of view. Inside a program that uses the mouse — `vim`, `htop` — hold
   ⌥ while you start dragging to select text anyway

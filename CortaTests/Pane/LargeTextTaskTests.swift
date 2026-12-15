@@ -134,6 +134,68 @@ struct LargeTextTaskTests {
             "expected the handle to clear once the copy completed")
     }
 
+    @Test func onlyAutomaticCopiesRequestHostOnlyAndFailureHasNoConfirmation() async throws {
+        let copy = try await makeHeldCopy()
+        defer { copy.stop() }
+        copy.host.terminalView = TerminalView(frame: NSRect(x: 0, y: 0, width: 480, height: 240))
+        var writes: [NSPasteboard.ContentsOptions] = []
+        let commands = PaneCommands(host: copy.host, pasteboard: copy.pasteboard, writeSelection: { board, text, opts in
+            #expect(board === copy.pasteboard)
+            #expect(text.contains("COPYTASKMARKER"))
+            writes.append(opts)
+            return writes.count > 1 // Refuse the first write, then accept subsequent copies.
+        })
+        var config = Configuration()
+        config.copyOnSelectLocalOnly = true
+        config.copyOnSelect = false
+        commands.copySelection(source: .automatic, configuration: config)
+        #expect(commands.largeTextTask == nil)
+        #expect(writes.isEmpty)
+
+        config.copyOnSelect = true
+        commands.copySelection(source: .automatic, configuration: config)
+        await commands.largeTextTask?.value
+        #expect(writes == [.currentHostOnly])
+        #expect(copy.host.terminalView.toastLayer == nil)
+
+        commands.copySelection(source: .manual, configuration: config)
+        await commands.largeTextTask?.value
+        #expect(copy.host.terminalView.toastLayer != nil)
+        commands.copy(nil)
+        await commands.largeTextTask?.value
+        let menu = commands.contextMenu()
+        let item = try #require(menu.items.first { $0.action == #selector(PaneCommands.copy(_:)) })
+        #expect(item.target === commands)
+        menu.performActionForItem(at: menu.index(of: item))
+        await commands.largeTextTask?.value
+        commands.copySelection(source: .automatic, configuration: Configuration())
+        await commands.largeTextTask?.value
+        #expect(writes == [.currentHostOnly, [], [], [], []])
+    }
+
+    @Test func manualCopySupersedesAParkedLocalCopy() async throws {
+        let copy = try await makeHeldCopy()
+        defer { copy.stop() }
+        var writes: [NSPasteboard.ContentsOptions] = []
+        let commands = PaneCommands(
+            host: copy.host, pasteboard: copy.pasteboard,
+            writeSelection: { _, _, options in writes.append(options); return true },
+            buildSelectionText: copy.commands.buildSelectionText)
+        var config = Configuration()
+        config.copyOnSelectLocalOnly = true
+        commands.copySelection(source: .automatic, configuration: config)
+        let first = try #require(commands.largeTextTask)
+        #expect(await waitUpTo(5) { copy.gate.entered.withLock { $0 } })
+        commands.copy(nil)
+        let second = try #require(commands.largeTextTask)
+        #expect(first.isCancelled)
+        copy.gate.released.withLock { $0 = true }
+        await first.value
+        await second.value
+        #expect(writes == [[]])
+        #expect(commands.largeTextTask == nil)
+    }
+
     /// `largeTextTaskGeneration` is per-pane, but the
     /// pasteboard is one resource shared by every pane, every other app,
     /// and the child (OSC 52) — a slow copy finishing after something else

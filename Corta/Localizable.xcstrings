@@ -8970,6 +8970,65 @@
         }
       }
     },
+    "settings.help.copyOnSelectLocalOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclude automatic selection copies from Universal Clipboard. Local apps may still read them. ⌘C and Copy are unaffected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "选中时自动复制的内容不通过通用剪贴板共享。本机 App 仍可能读取这些内容。⌘C 和“复制”菜单不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "選取時自動複製的內容不會透過通用剪貼板共享。本機 App 仍可能讀取這些內容。⌘C 和「複製」選單不受影響。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "選択時に自動コピーした内容をユニバーサルクリップボードで共有しません。このMacのアプリは読み取れる場合があります。⌘C と「コピー」には影響しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "선택 시 자동 복사한 내용을 공통 클립보드로 공유하지 않습니다. 로컬 앱은 여전히 읽을 수 있습니다. ⌘C와 복사 메뉴에는 영향이 없습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Automatisch kopierte Auswahlen von der universellen Zwischenablage ausschließen. Lokale Apps können sie weiterhin lesen. ⌘C und „Kopieren“ bleiben unverändert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Exclure les sélections copiées automatiquement du presse-papiers universel. Les apps locales peuvent toujours les lire. ⌘C et Copier restent inchangés."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Excluir las selecciones copiadas automáticamente del portapapeles universal. Las apps locales podrían seguir leyéndolas. No afecta a ⌘C ni a Copiar."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Excluir seleções copiadas automaticamente da Área de Transferência Universal. Apps locais ainda podem lê-las. Não afeta ⌘C nem Copiar."
+          }
+        }
+      }
+    },
     "settings.help.allowClipboardCopy": {
       "extractionState": "manual",
       "localizations": {
@@ -9261,6 +9320,65 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Linhas mantidas por sessão; aplica-se a novas sessões."
+          }
+        }
+      }
+    },
+    "settings.label.copyOnSelectLocalOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep automatic copies on this Mac only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "自动复制仅限本机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "自動複製僅限本機"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "自動コピーをこのMacのみに限定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이 Mac에서만 자동 복사한 내용 사용"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Automatische Kopien nur auf diesem Mac behalten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Conserver les copies automatiques sur ce Mac uniquement"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mantener las copias automáticas solo en esta Mac"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Manter cópias automáticas apenas neste Mac"
           }
         }
       }

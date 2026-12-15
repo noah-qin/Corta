@@ -111,7 +111,8 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | `search-regex` | boolean | `false` | Whether the search field is read as a regular expression (ICU syntax, as `NSRegularExpression` accepts it). The **`*`** button in the search bar writes this key. Three things are reported rather than shown as "no results": a pattern that does not compile, a pattern whose shape makes a backtracking engine take exponential time (`(a+)+`, `(a*)*`, `(a\|a)+`, `(a\|ab)+` — every one has a linear equivalent, and it is refused *before* it runs because ICU's time limit is not reachable from Swift; a repeated group whose iterations are kept apart, such as `(\d+\.)+\d+` or `(foo\|bar)*`, runs), and a sweep that stopped on its 500 ms budget or on a line longer than 64,000 units, which the match count marks with a `+`. |
 | `search-case-sensitive` | boolean | `false` | Whether scrollback search distinguishes case. Off by default: a person searching a log for `error` wants `Error` and `ERROR` too. The **Match Case** button in the search bar writes this key, so the choice survives closing the bar and restarting. |
 | `paste-warning` | `dangerous`, `always`, `off` | `dangerous` | Warns for shell pipes (and `bash <(curl …)` / `sh -c "$(curl …)"` feeds), sudo, recursive forced deletion, backslash continuations, hidden Unicode characters, and line breaks even with bracketed paste enabled. `always` is a legacy synonym for `dangerous`. With `off`, commands may run immediately without a warning. Applies immediately. “Don’t warn again for this pane” lasts until the pane closes. |
-| `copy-on-select` | boolean | `true` | A finished selection goes straight to the clipboard, confirmed by a label in the corner of the pane. Set `false` for ⌘C only. |
+| `copy-on-select` | boolean | `true` | A finished selection goes straight to the clipboard. Set `false` to copy manually with ⌘C or Copy. |
+| `copy-on-select-local-only` | boolean | `false` | Excludes automatic selection copies from Universal Clipboard. Local apps may still read them. Does not affect ⌘C, Copy or the separate `allow-clipboard-write` permission for terminal programs. |
 | `mouse-override-modifier` | `option`, `shift`, `control` | `option` | Hold this modifier when beginning a drag to select terminal text while a TUI owns the mouse. Applies immediately. The pane shows a hint on first use; `copy-on-select` controls automatic copying. |
 | `link-activation` | `command`, `click` | `command` | `command` opens a link on ⌘-click. `click` opens a URL on a plain click and underlines it under the pointer; dragging across a URL still selects it. A `path:line` reference takes ⌘ either way, since it starts your editor. |
 | `allow-clipboard-write` | boolean | `false` | Whether OSC 52 may put text on the system clipboard — the only route from inside `tmux` or an `ssh` session. Off by default because *any* output could use it. The **read** direction does not exist under any setting (`SECURITY.md` §6). |
@@ -365,6 +366,7 @@ search-case-sensitive = false
 # Warn on multiline or high-risk text, even with bracketed paste.
 paste-warning = dangerous
 copy-on-select = true
+copy-on-select-local-only = false
 mouse-override-modifier = option
 link-activation = command
 allow-clipboard-write = false
@@ -829,7 +831,7 @@ search away.
 | `theme`, `appearance`, `font-family`, `font-family-cjk`, `font-weight`, `line-spacing`, `font-fallback`, `emoji-rendering`, `cursor-shape`, `cursor-blink` | Immediately, in every open pane; a change to the cell's size refits the rows and columns to the window. |
 | `ambiguous-width` | Immediately, for output written afterwards; text already on screen keeps its width. |
 | `font-size` | Immediately in panes without temporary font zoom; zoomed windows keep their temporary size until Actual Size (⌘0). New windows use the configured size. |
-| `bell`, `option-as-meta`, `search-case-sensitive`, `search-regex`, `open-file-command`, `paste-warning`, `copy-on-select`, `mouse-override-modifier`, `link-activation`, `allow-clipboard-write`, `confirm-close`, `directory-history`, notification keys | Immediately — they are read when the behaviour happens. |
+| `bell`, `option-as-meta`, `search-case-sensitive`, `search-regex`, `open-file-command`, `paste-warning`, `copy-on-select`, `copy-on-select-local-only`, `mouse-override-modifier`, `link-activation`, `allow-clipboard-write`, `confirm-close`, `directory-history`, notification keys | Immediately — they are read when the behaviour happens. |
 | `status-bar`, `status-items`, `status-network-interface`, input-source indicator keys | Immediately; polling follows visible enabled bars. |
 | `command-status-marks` | Immediately; changes the command-outcome overlay without changing terminal text. |
 | `directory-completion`, `history-suggestions` | Disabling immediately hides suggestions and restores native key handling. Enabling requires a new shell to load automatic local zsh hooks; a live shell keeps hooks it already loaded. |

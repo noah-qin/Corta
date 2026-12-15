@@ -215,6 +215,7 @@ nonisolated extension Configuration {
             .integer("command-history-limit", \.commandHistoryLimit, in: commandHistoryLimitRange),
             .choice("bell", \.bell),
             .flag("copy-on-select", \.copyOnSelect),
+            .flag("copy-on-select-local-only", \.copyOnSelectLocalOnly),
             .choice("paste-warning", \.pasteWarning),
             .choice("link-activation", \.linkActivation),
             .choice("mouse-override-modifier", \.mouseOverrideModifier),
