@@ -98,15 +98,16 @@ extension Grid {
         // A pending wrap sits after the last column's character, not on it.
         var historyReader = Scrollback.LineReader()
         let rewrapped = Self.rewrap(
-            rowCount: oldRowCount, appendLineAt: { index, cells in
+            rowCount: oldRowCount, retention: Retention(history: scrollback.limit, screen: newRows),
+            appendLineAt: { index, cells in
                 if index < oldScrollbackCount {
                     return scrollback.appendCells(at: index, reader: &historyReader, into: &cells)
                 }
                 let line = lines[index - oldScrollbackCount]
                 cells.append(contentsOf: line.cells)
                 return (line.wrapped, line.mark)
-            }, toColumns: newColumns, cursorRow: cursorOldRow,
-            cursorColumn: cursor.column + (pendingWrap ? 1 : 0))
+            }, toColumns: newColumns,
+            cursor: (cursorOldRow, cursor.column + (pendingWrap ? 1 : 0)))
         let oldBase = scrollback.totalPushed - oldScrollbackCount
 
         let totalRows = rewrapped.rows.count
@@ -123,8 +124,7 @@ extension Grid {
         // difference had been evicted.
         let newTotalPushed = max(scrollback.totalPushed, oldBase + historyCount)
         let newBase = newTotalPushed - historyCount
-        var newScrollback = Scrollback(limit: scrollback.limit, alreadyPushed: newBase)
-        for index in 0..<historyCount { newScrollback.push(rewrapped.rows[index]) }
+        let newScrollback = rewrapped.history(count: historyCount, limit: scrollback.limit, base: newBase)
         rowRemaps.append(
             RowRemap(
                 oldBase: oldBase, newBase: newBase,
@@ -154,6 +154,24 @@ extension Grid {
         return min(totalRows - rows, max(0, cursorRow - (rows - 1)))
     }
 
+    private struct Retention {
+        let history: Int
+        let screen: Int
+        var released = 0
+
+        // Before the cursor chain, the cursor must land at or beyond
+        // rows.count. Both screen splits can keep at most one screen
+        // before it. Leave slots in place for the remap and release
+        // cells in batches so later wraps can reuse them.
+        mutating func releasePrefix(of rows: inout [Line]) {
+            guard rows.count > history else { return }
+            let end = rows.count - history - screen
+            guard end - released >= 256 else { return }
+            for row in released..<end { rows[row] = Line() }
+            released = end
+        }
+    }
+
     /// Rewraps `rows` — already known to obey the `wrapped`-chain
     /// convention — into rows of `newColumns` width, preserving cell
     /// content and attributes, one logical line (one wrap chain) at a time.
@@ -167,11 +185,13 @@ extension Grid {
     /// an output-start one. `newStartOfOldRow` is where each old row's first
     /// cell went.
     private static func rewrap(
-        rowCount: Int, appendLineAt: (Int, inout [Cell]) -> (wrapped: Bool, mark: LineMark), toColumns newColumns: Int,
-        cursorRow oldCursorRow: Int, cursorColumn oldCursorColumn: Int
+        rowCount: Int, retention: Retention,
+        appendLineAt: (Int, inout [Cell]) -> (wrapped: Bool, mark: LineMark), toColumns newColumns: Int,
+        cursor: (row: Int, column: Int)
     ) -> Wrapped {
         var result: [Line] = []
         result.reserveCapacity(rowCount)
+        var window = retention
         var newStartOfOldRow: [(row: Int, column: Int)] = []
         newStartOfOldRow.reserveCapacity(rowCount)
         var cursorRow = 0
@@ -203,8 +223,8 @@ extension Grid {
             // than by cell count: the cursor may sit on blanks a row never
             // stored, past every cell the chain has.
             let target: Int? =
-                (chainStart..<index).contains(oldCursorRow)
-                ? rowStarts[oldCursorRow - chainStart] + oldCursorColumn : nil
+                (chainStart..<index).contains(cursor.row)
+                ? rowStarts[cursor.row - chainStart] + cursor.column : nil
 
             var wrapped = wrapCells(cells, toColumns: newColumns, cursorAt: target, rowStarts: rowStarts)
             if target != nil {
@@ -213,16 +233,17 @@ extension Grid {
                 cursorPendingWrap = wrapped.cursorPendingWrap
             }
             for (offset, start) in wrapped.starts.enumerated() {
-                let newRow = start.row
-                newStartOfOldRow.append((result.count + newRow, start.column))
+                newStartOfOldRow.append((result.count + start.row, start.column))
                 let mark = rowMarks[offset]
                 guard mark != .none else { continue }
-                let existing = wrapped.rows[newRow].mark
+                let existing = wrapped.rows[start.row].mark
                 if existing == .none || (mark.isPrompt && !existing.isPrompt) {
-                    wrapped.rows[newRow].mark = mark
+                    wrapped.rows[start.row].mark = mark
                 }
             }
             result.append(contentsOf: wrapped.rows)
+
+            if index <= cursor.row { window.releasePrefix(of: &result) }
         }
         return Wrapped(
             rows: result, cursorRow: cursorRow, cursorColumn: cursorColumn,
@@ -237,6 +258,15 @@ extension Grid {
         var cursorColumn: Int
         var cursorPendingWrap: Bool
         var starts: [(row: Int, column: Int)]
+
+        func history(count historyCount: Int, limit: Int, base: Int) -> Scrollback {
+            // The ring would immediately evict this prefix. Keep its absolute
+            // numbering for anchors and the remap without copying its cells.
+            let skipped = max(0, historyCount - limit)
+            var newScrollback = Scrollback(limit: limit, alreadyPushed: base + skipped)
+            for index in skipped..<historyCount { newScrollback.push(rows[index]) }
+            return newScrollback
+        }
     }
 
     /// Packs one logical line's cells into rows of `newColumns` width,
