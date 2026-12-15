@@ -112,10 +112,11 @@ Copying a command from a web page where a hidden element appended
 **Send Selection to Agent Pane** and **Send Last Command Output to Agent
 Pane** enter the same paste path as Compose Text. The user starts the
 transfer between panes of one window, then sends from the agent pane’s
-in-memory draft. A program’s output can carry instructions aimed at the
-agent, just as with a manual paste. The source header and code fence make
-the quoted material easier to identify, and the agent may still follow
-instructions inside it.
+in-memory draft. Before adding to the draft, review the preview. **Body
+only** removes the generated source header. It leaves any hostnames,
+paths, secrets or instructions in the terminal text itself. Both modes
+wrap the text in a code fence. An agent may still follow instructions
+inside it, just as with a manual paste.
 
 ### 2.4 URLs and hyperlinks
 

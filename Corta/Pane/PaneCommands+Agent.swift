@@ -27,6 +27,17 @@ enum AgentPaneTargets {
         }
     }
 
+    static func pick(
+        _ targets: [CommandPaletteModel.AgentPaneTarget], in window: NSWindow,
+        onPick: @escaping (UUID) -> Void
+    ) {
+        if targets.count == 1 {
+            onPick(targets[0].id)
+        } else if !targets.isEmpty {
+            CommandPaletteController.shared.pickAgentPane(targets, in: window, onPick: onPick)
+        }
+    }
+
     static func resolve(
         _ id: UUID, sessionID: UUID, in window: TerminalWindowController, configured: String,
         read: @MainActor (TerminalPaneViewController) -> ForegroundProgram? = readProgram
@@ -139,40 +150,41 @@ extension PaneCommands {
                     if record != nil { self.showMissingCommandOutput() }
                     return
                 }
-                let deliver: (UUID) -> Void = { [weak self, weak window] id in
-                    guard let self, let window,
+                AgentPaneTargets.pick(targets, in: hostWindow) { [weak self, weak window] id in
+                    guard let self, let window, let parent = window.window, let sessionID = sessions[id],
+                        let target = targets.first(where: { $0.id == id }),
                         self.hasAgentSource(in: window, sessionID: sourceSession, generation: generation)
                     else { return }
-                    self.deliver(payload, to: id, sessionID: sessions[id], in: window)
-                }
-                if targets.count == 1 {
-                    deliver(targets[0].id)
-                } else {
-                    CommandPaletteController.shared.pickAgentPane(targets, in: hostWindow, onPick: deliver)
+                    AgentPanePreview.present(payload, to: target.title, in: parent) { [weak self, weak window] text in
+                        guard let self, let window,
+                            self.hasAgentSource(in: window, sessionID: sourceSession, generation: generation)
+                        else { return }
+                        self.deliver(text, from: payload.sourceName, to: id, sessionID: sessionID, in: window)
+                    }
                 }
             }
         }
     }
 
-    private func hasAgentSource(in window: TerminalWindowController, sessionID: UUID, generation: Int) -> Bool {
+    func hasAgentSource(in window: TerminalWindowController, sessionID: UUID, generation: Int) -> Bool {
         guard let source = host as? TerminalPaneViewController else { return false }
-        return largeTextTaskGeneration == generation && !source.didTeardown && source.session?.id == sessionID
+        return largeTextTaskGeneration == generation && !source.didTeardown && source.isOperable
+            && source.session?.id == sessionID && source.session?.isStopped == false
             && source.splitController?.tab?.controller === window
     }
 
     private func deliver(
-        _ payload: AgentPanePayload, to id: UUID, sessionID: UUID?, in window: TerminalWindowController
+        _ text: String, from sourceName: String, to id: UUID, sessionID: UUID, in window: TerminalWindowController
     ) {
         let configured = ConfigurationStore.shared.configuration.agentProcesses
-        guard let sessionID,
-            let target = AgentPaneTargets.resolve(id, sessionID: sessionID, in: window, configured: configured)
+        guard let target = AgentPaneTargets.resolve(id, sessionID: sessionID, in: window, configured: configured)
         else {
             host?.terminalView?.showToast(L10n.text("toast.agentPaneUnavailable"), kind: .warning)
             return
         }
         AgentDirectory.focus(target)
-        target.composer.offer(payload.text)
+        target.composer.offer(text)
         target.terminalView?.showToast(
-            L10n.format("toast.agentPaneAdded", payload.text.utf8.count, payload.sourceName))
+            L10n.format("toast.agentPaneAdded", text.utf8.count, sourceName))
     }
 }

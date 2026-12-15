@@ -1046,11 +1046,19 @@ Use **Shell ▸ Commands and Output ▸ Send Selection to Agent Pane** or
 **Send Last Command Output to Agent Pane** to share terminal text, including
 from an SSH pane. Both commands also appear in the command palette. Corta
 finds agents by their foreground process in the current window, including
-other tabs, and asks which pane to use when several are running. The compose
-field opens with the keyboard and appends the text after any existing draft.
-The header includes the source pane and any available command details.
-Long output keeps up to the first 8 KiB and last 24 KiB at line boundaries
-and marks what was omitted. Review or edit the draft, then press **⌘Return**
+other tabs, and asks which pane to use when several are running.
+
+Review the text before adding it, even when there is only one agent.
+**Include source** is selected each time. Its header names the source pane
+and shows the host, directory, command and exit status when available.
+Choose **Body only** to remove that header. Anything already in the output,
+including paths and commands, stays in the preview. Both options keep the
+code fence and mark omissions in long output, retaining up to the first
+8 KiB and last 24 KiB at line boundaries.
+
+Press **Esc** to cancel or **Return** to **Add to Draft**. The agent pane’s
+compose field opens with the text appended after any existing draft.
+Review or edit the draft, then press **⌘Return**
 to paste it into the agent’s input. Submit it from the agent’s own prompt.
 
 **Claude Code is the CLI Corta's task-state support was developed against.**
