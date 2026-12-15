@@ -10,6 +10,8 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+## [1.9.0] — Efficiency & Control - 2026-12-15
+
 ### Added
 
 - Long-task notifications now show the foreground program's name when
@@ -3169,7 +3171,8 @@ M1–M10.
   same-conditions end-to-end re-measurement against the 45.5 ms baseline
   is still open.
 
-[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.8.2...main
+[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.9.0...main
+[1.9.0]: https://github.com/noah-qin/Corta/releases/tag/v1.9.0
 [1.8.2]: https://github.com/noah-qin/Corta/releases/tag/v1.8.2
 [1.8.1]: https://github.com/noah-qin/Corta/releases/tag/v1.8.1
 [1.8.0]: https://github.com/noah-qin/Corta/releases/tag/v1.8.0
