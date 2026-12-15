@@ -1039,7 +1039,8 @@ environment. It hosts the real browser view in a window and feeds it
 local fixtures of 10,000, 50,000 and 100,000 entries. Each size runs three
 times and reports time to the first native table row, 12 scroll jumps
 with a frame between inputs, a return to the parent directory after
-scrolling, and a separate jump to the last listing page.
+scrolling, a separate jump to the last listing page, and filtering the
+full directory down to a single visible match from that page.
 The `gap` field reports the largest interval observed by an 8 ms
 main-run-loop timer during each action. Use the same build configuration
 and machine for comparisons. These timings exclude network latency and

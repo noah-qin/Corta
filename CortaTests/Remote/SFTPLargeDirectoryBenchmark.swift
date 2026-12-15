@@ -84,8 +84,17 @@ struct SFTPLargeDirectoryBenchmark {
                         && updated.rowView(atRow: 0, makeIfNecessary: false) != nil
                 }
             }
+            let filter = try await measure {
+                model.filterDirectory("report-\(count - 1).txt")
+                try await waitFor("single match in \(count)") {
+                    guard let updated = table(in: root) else { return false }
+                    return model.entries.count == 1 && updated.numberOfRows == 1
+                        && updated.rowView(atRow: 0, makeIfNecessary: false) != nil
+                }
+            }
             try await goBack(model: model, root: root, path: small)
-            print("SFTP_BENCH count=\(count) run=\(run) open=\(open) scroll12=\(scroll) page=\(page) back=\(back)")
+            print("SFTP_BENCH count=\(count) run=\(run) open=\(open) scroll12=\(scroll)"
+                + " page=\(page) back=\(back) filter=\(filter)")
         }
     }
 

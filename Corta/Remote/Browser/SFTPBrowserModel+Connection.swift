@@ -227,6 +227,7 @@ extension SFTPBrowserModel {
         dirtyDirectories.removeAll()
         loadingPath = nil
         selection.removeAll()
+        resetFilter()
         receptionNotice = nil
         directoryGeneration += 1
         isLoading = false

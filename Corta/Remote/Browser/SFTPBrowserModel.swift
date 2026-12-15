@@ -172,7 +172,7 @@ final class SFTPBrowserModel {
     var connectFailure: ConnectFailure?
     var currentPath = "/" {
         didSet {
-            if currentPath != oldValue { listingPage = 0 }
+            if currentPath != oldValue { resetFilter() }
         }
     }
     /// The path field's text, kept in sync with `currentPath` on every
@@ -186,27 +186,10 @@ final class SFTPBrowserModel {
     static let listingPageSize = 2_000
     private(set) var listingPage = 0
 
-    var listingPageCount: Int {
-        max(1, (entries.count + Self.listingPageSize - 1) / Self.listingPageSize)
-    }
+    private(set) var filterText = ""
+    private(set) var appliedFilter = ""
+    private var unfilteredPage = 0
 
-    var listedEntries: ArraySlice<Entry> {
-        let start = min(entries.count, listingPage * Self.listingPageSize)
-        let end = min(entries.count, start + Self.listingPageSize)
-        return entries[start..<end]
-    }
-
-    func showListingPage(_ page: Int) {
-        guard page != listingPage, (0..<listingPageCount).contains(page) else { return }
-        selection.removeAll()
-        listingPage = page
-    }
-
-    func publishListing(_ entries: [Entry]) {
-        self.entries = entries
-        listingPage = min(listingPage, listingPageCount - 1)
-        if !selection.isEmpty { selection.formIntersection(listedEntries.lazy.map(\.id)) }
-    }
     @ObservationIgnored var entryPreparation: Task<Void, Never>?
     @ObservationIgnored var entryGeneration = 0
     var hiddenEntries = 0
@@ -400,5 +383,49 @@ final class SFTPBrowserModel {
     func removeDragStaging() {
         for folder in dragStagingDirectories { FileDropStorage.remove(folder) }
         dragStagingDirectories.removeAll()
+    }
+}
+
+extension SFTPBrowserModel {
+    /// Remember the unfiltered page across edits, including a clear that
+    /// is itself superseded before the full sort finishes.
+    func filterDirectory(_ text: String) {
+        guard text != filterText else { return }
+        if appliedFilter.isEmpty { unfilteredPage = listingPage }
+        filterText = text
+        applyVisibleEntries()
+    }
+
+    func resetFilter() {
+        filterText = ""
+        appliedFilter = ""
+        listingPage = 0
+        unfilteredPage = 0
+    }
+
+    var listingPageCount: Int {
+        max(1, (entries.count + Self.listingPageSize - 1) / Self.listingPageSize)
+    }
+
+    var listedEntries: ArraySlice<Entry> {
+        let start = min(entries.count, listingPage * Self.listingPageSize)
+        let end = min(entries.count, start + Self.listingPageSize)
+        return entries[start..<end]
+    }
+
+    func showListingPage(_ page: Int) {
+        guard page != listingPage, (0..<listingPageCount).contains(page) else { return }
+        selection.removeAll()
+        listingPage = page
+    }
+
+    func publishListing(_ entries: [Entry]) {
+        if appliedFilter != filterText {
+            listingPage = filterText.isEmpty ? unfilteredPage : 0
+            appliedFilter = filterText
+        }
+        self.entries = entries
+        listingPage = min(listingPage, listingPageCount - 1)
+        if !selection.isEmpty { selection.formIntersection(listedEntries.lazy.map(\.id)) }
     }
 }

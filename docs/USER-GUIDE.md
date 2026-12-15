@@ -752,9 +752,14 @@ Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
   per group. Results stay in Transfers through refreshes until you clear
   finished transfers or close the browser.
   Directories with more than 2,000 visible items are split into pages. Use
-  the arrows or the page number at the bottom to jump between pages. Sorting
-  applies to the whole directory. Selection and Select All apply to the
-  current page.
+  the arrows or the page number at the bottom to jump between pages. A
+  refresh keeps your page and any selected items still visible on it.
+  Choose **⋯ ▸ Filter this directory** (⌘F) to match part of a name,
+  ignoring case. Corta filters the whole loaded directory before sorting
+  and paging, without contacting the server. Hidden files follow ⇧⌘.
+  The status line counts all matches. Selection and Select All apply to
+  the current page. Clear the text or press Escape in the field to return
+  to your previous page. Opening another folder resets the filter.
 - **Editing a remote file.** **Edit** in the browser — or ⌘-clicking a
   `path:line` in a remote pane — downloads a copy and opens it in your
   editor. Set **Settings ▸ Terminal ▸ Open File Command** first, using an

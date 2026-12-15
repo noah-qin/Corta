@@ -34,7 +34,9 @@ struct SFTPBrowserView: View {
     @Bindable var model: SFTPBrowserModel
     @State private var showDetails = false
     @State private var showTransfers = false
-    @State private var editingPath = false
+    @State var editingPath = false
+    @State var showingFilter = false
+    @FocusState var filterFocused: Bool
     @State private var sortOrder = [KeyPathComparator(\SFTPBrowserModel.Entry.name)]
     @State private var showFailureDetails = false
 
@@ -214,10 +216,16 @@ extension SFTPBrowserView {
 
     private var browser: some View {
         VStack(spacing: 0) {
+            if showingFilter {
+                directoryFilter
+                Divider()
+            }
             // Reuse the bounded table. Jump to the top when opening another
             // directory or page, even if its first row shares the same name.
             ScrollViewReader { proxy in
-                listing.onChange(of: ListingPosition(path: model.currentPath, page: model.listingPage)) { _, _ in
+                let position = ListingPosition(
+                    path: model.currentPath, page: model.listingPage, filter: model.appliedFilter)
+                listing.onChange(of: position) { _, _ in
                     if let first = model.listedEntries.first { proxy.scrollTo(first.id, anchor: .top) }
                 }
             }
@@ -243,6 +251,7 @@ extension SFTPBrowserView {
             statusBar
         }
         .background { keyboardShortcuts }
+        .onChange(of: model.currentPath) { showingFilter = false }
     }
 
     @ToolbarContentBuilder private var browserToolbar: some ToolbarContent {
@@ -300,6 +309,7 @@ extension SFTPBrowserView {
             Button(L10n.text("sftp.action.up")) { model.navigateUp() }
                 .disabled(model.currentPath == "/")
             Button(L10n.text("sftp.action.refresh")) { model.refresh() }
+            Button(L10n.text("sftp.filter.title")) { openFilter() }
             Button(L10n.text("sftp.action.goToFolder")) { editingPath = true }
             Divider()
             Toggle(L10n.text("sftp.action.showHidden"), isOn: $model.showsHiddenFiles)
@@ -319,6 +329,7 @@ extension SFTPBrowserView {
             Button("") { model.navigateBack() }.keyboardShortcut("[", modifiers: .command)
             Button("") { model.navigateForward() }.keyboardShortcut("]", modifiers: .command)
             Button("") { model.navigateUp() }.keyboardShortcut(.upArrow, modifiers: .command)
+            Button("") { openFilter() }.keyboardShortcut("f", modifiers: .command)
             Button("") { model.refresh() }.keyboardShortcut("r", modifiers: .command)
             Button("") { editingPath = true }.keyboardShortcut("g", modifiers: [.command, .shift])
             Button("") { model.requestNewDirectory() }.keyboardShortcut("n", modifiers: [.command, .shift])
@@ -337,6 +348,8 @@ extension SFTPBrowserView {
         let path: String
         // periphery:ignore - read by the synthesised ==
         let page: Int
+        // periphery:ignore - read by the synthesised ==
+        let filter: String
     }
 
     private var listing: some View {
@@ -387,6 +400,13 @@ extension SFTPBrowserView {
                     .itemProvider(entry.kind == .file ? { model.dragItem(for: entry).itemProvider() } : nil)
             }
         }
+        .disabled(model.appliedFilter != model.filterText)
+        .overlay {
+            if !model.appliedFilter.isEmpty && model.entries.isEmpty {
+                ContentUnavailableView(L10n.text("sftp.filter.empty"), systemImage: "magnifyingglass")
+                    .allowsHitTesting(false)
+            }
+        }
         .background { SFTPHeaderLeadingSeparatorMask() }
         // The inset table style draws a separator at the leading edge of every
         // column, so the header has one before **Name**, with no column to its
@@ -404,7 +424,7 @@ extension SFTPBrowserView {
         .contextMenu(forSelectionType: SFTPBrowserModel.Entry.ID.self) { ids in
             rowMenu(for: ids)
         } primaryAction: { ids in
-            guard ids.count == 1, let entry = model.listedEntries.first(where: { ids.contains($0.id) })
+            guard ids.count == 1, let entry = model.visibleEntries(for: ids).first
             else { return }
             model.navigateInto(entry)
         }
@@ -423,7 +443,7 @@ extension SFTPBrowserView {
     /// selection selects what was clicked first, as Finder does.
     @ViewBuilder
     private func rowMenu(for ids: Set<SFTPBrowserModel.Entry.ID>) -> some View {
-        let entries = model.listedEntries.filter { ids.contains($0.id) }
+        let entries = model.visibleEntries(for: ids)
         if entries.isEmpty {
             Button(L10n.text("sftp.action.newDirectory")) { model.requestNewDirectory() }
             Button(L10n.text("sftp.action.upload")) { model.requestUpload() }
@@ -462,37 +482,4 @@ extension SFTPBrowserView {
         formatter.doesRelativeDateFormatting = true
         return formatter
     }()
-
-    // MARK: - Status line
-
-    private var statusBar: some View {
-        HStack(spacing: 6) {
-            Text(L10n.format("ui.sftp.itemCount", model.entries.count))
-            if model.hiddenEntryCount > 0 {
-                Text(verbatim: "·")
-                Text(L10n.format("sftp.status.hidden", model.hiddenEntryCount))
-            }
-            #if DEBUG
-            if model.isDevelopmentPreview { Text(verbatim: "· DEBUG").help(L10n.text("ui.demo.hint")) }
-            #endif
-            if model.listingPageCount > 1 { SFTPListingPagination(model: model) }
-            Spacer()
-            volumeText
-        }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .font(.caption).foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder
-    private var volumeText: some View {
-        switch model.volumeStatus {
-        case .unknown:
-            EmptyView()
-        case .unsupported:
-            Text(L10n.text("sftp.volume.unavailable"))
-        case .available(let free, _):
-            // Whose space it is, said: the local disk is not the question here.
-            Text(L10n.format("sftp.volume.freeRemote", SFTPBrowserModel.formattedByteCount(free)))
-        }
-    }
 }
