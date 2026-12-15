@@ -181,8 +181,9 @@ final class TerminalRecoveryUITests: XCTestCase {
         addTeardownBlock { LatinInputSource.restore(original) }
         let stage = try UIFixtures.stage("terminal-recovery").path
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchArguments = UIFixtures.arguments()
         app.launchEnvironment["CORTA_STAGE_DIR"] = stage
+        app.launchEnvironment["HOME"] = stage
         app.launchEnvironment["ZDOTDIR"] = stage
         app.launchEnvironment["SHELL"] = "/bin/zsh"
         app.launch()
@@ -234,8 +235,9 @@ final class TerminalRecoveryUITests: XCTestCase {
         addTeardownBlock { LatinInputSource.restore(originalSource) }
         let stage = try UIFixtures.stage("terminal-recovery").path
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchArguments = UIFixtures.arguments()
         app.launchEnvironment["CORTA_STAGE_DIR"] = stage
+        app.launchEnvironment["HOME"] = stage
         app.launchEnvironment["ZDOTDIR"] = stage
         app.launchEnvironment["SHELL"] = "/bin/zsh"
         app.launch()

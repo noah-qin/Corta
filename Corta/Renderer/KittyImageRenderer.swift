@@ -78,9 +78,9 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     /// Runs as an upload begins its wait for the GPU, for tests to look then.
     let uploadWaitGate: (@Sendable () -> Void)?
     private let decodeScheduler: (@escaping @Sendable () -> Void) -> Void
-    private let textureByteBudget: Int
-    private let globalBudget: GlobalTextureBudget
-    private let paneBudget: GlobalTextureBudget
+    let textureByteBudget: Int
+    let globalBudget: GlobalTextureBudget
+    let paneBudget: GlobalTextureBudget
     static let decodeBudget = GlobalTextureBudget(limit: 2)
     /// One decode this pane may run without a `decodeBudget` slot. A stream
     /// of replacements would otherwise stall behind other panes' images: the
@@ -106,17 +106,17 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     private let imagesReady = Mutex<(@Sendable () -> Void)?>(nil)
 
     let lock = NSLock()
-    private var textures: [KittyGraphics.ImageID: MTLTexture] = [:]
+    var textures: [KittyGraphics.ImageID: MTLTexture] = [:]
     /// Cached texture sizes (`width * height * 4`).
-    private var textureBytes: [KittyGraphics.ImageID: Int] = [:]
+    var textureBytes: [KittyGraphics.ImageID: Int] = [:]
     /// Least-recently-used first: the eviction order.
-    private var textureLastAccess: [KittyGraphics.ImageID: UInt64] = [:]
-    private var accessClock: UInt64 = 0
+    var textureLastAccess: [KittyGraphics.ImageID: UInt64] = [:]
+    var accessClock: UInt64 = 0
     /// Sum of cached sizes; leases also charge textures retained after eviction.
-    private var textureBytesCached = 0
+    var textureBytesCached = 0
     /// The store generation each texture was decoded from; a mismatch means a
     /// re-transmission. The test seam uses 0, real transmissions start at 1.
-    private var textureGenerations: [KittyGraphics.ImageID: UInt64] = [:]
+    var textureGenerations: [KittyGraphics.ImageID: UInt64] = [:]
     /// Decode or allocation failures by store generation, so a broken image
     /// isn't retried every frame but a re-transmission is.
     var failedGenerations: [KittyGraphics.ImageID: UInt64] = [:]
@@ -127,9 +127,9 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     /// Images skipped for a full global budget, with the budget generation
     /// seen; retried once it moves, since another pane's release is otherwise
     /// invisible here.
-    private var budgetBlocked: [KittyGraphics.ImageID: BudgetBlock] = [:]
+    var budgetBlocked: [KittyGraphics.ImageID: BudgetBlock] = [:]
     /// The generations a budget block waits on: any of them moving retries it.
-    private struct BudgetBlock {
+    struct BudgetBlock {
         var storeGeneration: UInt64
         var globalGeneration: Int
         var paneGeneration: Int
@@ -140,12 +140,12 @@ nonisolated final class KittyImageRenderer: @unchecked Sendable {
     /// one to install another made the next frame decode it again, and the
     /// pair took turns for as long as both were on screen — a 64 MB decode a
     /// frame from a few kilobytes of output. The overflow waits instead.
-    private var visibleIDs: Set<KittyGraphics.ImageID> = []
+    var visibleIDs: Set<KittyGraphics.ImageID> = []
     /// Bumped when `visibleIDs` changes, which retries what overflow blocked.
     private var visibilityGeneration = 0
     /// Bytes a PNG decoded to, by store generation: its size is unknown until
     /// then, and knowing it lets a blocked PNG wait without decoding again.
-    private var knownDecodedBytes: [KittyGraphics.ImageID: (generation: UInt64, bytes: Int)] = [:]
+    var knownDecodedBytes: [KittyGraphics.ImageID: (generation: UInt64, bytes: Int)] = [:]
     /// Running decodes and the store generation they started with.
     private var inFlight: [KittyGraphics.ImageID: UInt64] = [:]
     /// The newest bytes that arrived while `inFlight` was set. Installed
@@ -271,7 +271,7 @@ nonisolated extension KittyImageRenderer {
     }
 
     /// A block on the budgets as they stand; caller holds `lock`.
-    private func budgetBlockLocked(_ generation: UInt64) -> BudgetBlock {
+    func budgetBlockLocked(_ generation: UInt64) -> BudgetBlock {
         BudgetBlock(
             storeGeneration: generation, globalGeneration: globalBudget.generation,
             paneGeneration: paneBudget.generation, visibilityGeneration: visibilityGeneration)
@@ -561,208 +561,6 @@ nonisolated extension KittyImageRenderer {
     /// holds `lock`.
     private func isRelevantLocked(id: KittyGraphics.ImageID, generation: UInt64) -> Bool {
         generation == 0 || (inFlight[id] == generation && desiredGenerations[id] != nil)
-    }
-
-    /// Whether this pane can hold `bytes` once `pendingRelease` returns.
-    /// The shared budget is not a reason to drop this pane's own textures:
-    /// that room comes back when another pane releases, and the block retries.
-    /// Caller holds `lock`.
-    private func paneReplacementFitsLocked(
-        id: KittyGraphics.ImageID, bytes: Int, pendingRelease: Int, keepsCurrent: Bool
-    ) -> Bool {
-        let pane = paneBudget.reservedBytes - pendingRelease
-        if pane + bytes <= textureByteBudget { return true }
-        guard keepsCurrent else { return false }
-        let oldBytes = textureBytes[id] ?? 0
-        return pane - oldBytes + bytes <= textureByteBudget
-    }
-
-    /// Whether `bytes` fit once `pendingRelease` of retired reservations return.
-    /// The frame on screen can also give up its own reservation. Caller holds `lock`.
-    private func replacementFitsLocked(
-        id: KittyGraphics.ImageID, bytes: Int, pendingRelease: Int, keepsCurrent: Bool
-    ) -> Bool {
-        let pane = paneBudget.reservedBytes - pendingRelease
-        let global = globalBudget.reservedBytes - pendingRelease
-        if pane + bytes <= textureByteBudget, global + bytes <= globalBudget.limit { return true }
-        guard keepsCurrent else { return false }
-        let oldBytes = textureBytes[id] ?? 0
-        return pane - oldBytes + bytes <= textureByteBudget
-            && global - oldBytes + bytes <= globalBudget.limit
-    }
-
-    /// Reserves admission; caller holds `lock`. GPU work happens after unlocking.
-    private func reserveLocked(
-        id: KittyGraphics.ImageID, generation: UInt64, decoded: DecodedImage?
-    ) -> TextureLease? {
-        guard let decoded else {
-            failedGenerations[id] = generation
-            return nil
-        }
-        let bytes = decoded.width * decoded.height * 4
-        knownDecodedBytes[id] = (generation, bytes)
-        // Over the whole pane budget: fail permanently rather than evict
-        // everything every frame.
-        guard bytes <= textureByteBudget else {
-            failedGenerations[id] = generation
-            return nil
-        }
-        let keepsCurrent = textures[id] != nil
-        let fitsBesideNow = paneBudget.reservedBytes + bytes <= textureByteBudget
-            && globalBudget.reservedBytes + bytes <= globalBudget.limit
-        // Both fit: reserve the new bytes below, so the room cannot be taken
-        // during the upload. They don't, but swapping this frame's own
-        // reservation does: keep every other texture and move the budget at
-        // install. Evicting here cannot help that swap, and a texture the GPU
-        // still holds would not return its bytes anyway.
-        if keepsCurrent, !fitsBesideNow {
-            let oldBytes = textureBytes[id] ?? 0
-            let paneAfterSwap = paneBudget.reservedBytes - oldBytes + bytes
-            let globalAfterSwap = globalBudget.reservedBytes - oldBytes + bytes
-            if paneAfterSwap <= textureByteBudget, globalAfterSwap <= globalBudget.limit {
-                return TextureLease(
-                    bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
-            }
-        }
-        // Hidden textures, oldest first. One this cache owns alone frees its
-        // reservation now. One the GPU still holds is left in place so a later
-        // freeable texture is still reached.
-        var stillHeld: [KittyGraphics.ImageID] = []
-        while !paneReplacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent),
-            let oldest = textureLastAccess.lazy.filter({
-                $0.key != id && !self.visibleIDs.contains($0.key) && !stillHeld.contains($0.key)
-            }).min(by: { $0.value < $1.value })?.key
-        {
-            if !releaseUnreferencedTextureLocked(oldest) { stillHeld.append(oldest) }
-        }
-        // The GPU-held ones are the only room left in this pane. Retire just
-        // enough that their deinit, which bumps the budget generation, lifts
-        // the block below. A release that already returned its bytes is not
-        // counted again: that double count stopped the scan early and recorded
-        // the block on the generation the release had just moved.
-        if !paneReplacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: keepsCurrent) {
-            var pending = 0
-            for held in stillHeld {
-                let heldBytes = textureBytes[held] ?? 0
-                let reservedBefore = paneBudget.reservedBytes
-                releaseTextureLocked(held)
-                let freedNow = max(0, reservedBefore - paneBudget.reservedBytes)
-                if freedNow < heldBytes { pending += heldBytes - freedNow }
-                if paneReplacementFitsLocked(
-                    id: id, bytes: bytes, pendingRelease: pending, keepsCurrent: keepsCurrent)
-                {
-                    break
-                }
-            }
-        }
-        let fitsBeside = !keepsCurrent
-            || (paneBudget.reservedBytes + bytes <= textureByteBudget
-                && globalBudget.reservedBytes + bytes <= globalBudget.limit)
-        // Both fit on the bytes reserved now: charge the new texture and leave
-        // the old one up until install. A swap of this frame fits the same way
-        // and moves its budget at install. Room that only appears once a
-        // retired texture deinits waits; uploading now would fail the swap.
-        if keepsCurrent, !fitsBeside,
-            replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: true)
-        {
-            return TextureLease(bytes: bytes, pane: paneBudget, global: globalBudget, holdsReservation: false)
-        }
-        guard replacementFitsLocked(id: id, bytes: bytes, pendingRelease: 0, keepsCurrent: false) else {
-            budgetBlocked[id] = budgetBlockLocked(generation)
-            return nil
-        }
-        guard paneBudget.tryReserve(bytes) else {
-            budgetBlocked[id] = budgetBlockLocked(generation)
-            return nil
-        }
-        guard globalBudget.tryReserve(bytes) else {
-            paneBudget.release(bytes)
-            // The global budget is transient: retry when its generation moves.
-            budgetBlocked[id] = budgetBlockLocked(generation)
-            return nil
-        }
-        // The shared mapping is not charged here: it is released once its
-        // pixels are copied to the private texture these bytes account for.
-        return TextureLease(bytes: bytes, pane: paneBudget, global: globalBudget)
-    }
-
-    /// Move `id`'s budget onto `lease` and drop the cached texture, in one
-    /// critical section. The old pixels stay until this returns true and the
-    /// caller stores the new texture.
-    private func adoptReplacementLocked(
-        _ lease: TextureLease, id: KittyGraphics.ImageID, generation: UInt64
-    ) -> Bool {
-        guard textures[id] != nil else { return false }
-        let oldBytes = textureBytes[id] ?? 0
-        guard paneBudget.tryReplace(releasing: oldBytes, reserving: lease.bytes) else {
-            budgetBlocked[id] = budgetBlockLocked(generation)
-            return false
-        }
-        guard globalBudget.tryReplace(releasing: oldBytes, reserving: lease.bytes) else {
-            paneBudget.undoReplace(releasing: oldBytes, reserving: lease.bytes)
-            budgetBlocked[id] = budgetBlockLocked(generation)
-            return false
-        }
-        if let current = textures[id] { Self.lease(of: current)?.surrenderReservation() }
-        detachCachedTextureLocked(id)
-        lease.takeReservation()
-        return true
-    }
-
-    /// Drops `id` when this cache is its last owner, so the lease returns its
-    /// bytes before the call returns. A texture something else still holds is
-    /// put back and stays charged. Caller holds `lock`.
-    private func releaseUnreferencedTextureLocked(_ id: KittyGraphics.ImageID) -> Bool {
-        guard var texture = textures[id] else { return false }
-        let bytes = textureBytes[id] ?? 0
-        textures[id] = nil
-        if isKnownUniquelyReferenced(&texture) {
-            textureBytes[id] = nil
-            textureGenerations[id] = nil
-            textureLastAccess[id] = nil
-            textureBytesCached -= bytes
-            return true
-        }
-        textures[id] = texture
-        return false
-    }
-
-    /// Drops cache ownership; the texture's final owner returns quota.
-    /// Caller holds `lock`.
-    private func releaseTextureLocked(_ id: KittyGraphics.ImageID) {
-        guard let texture = textures[id] else { return }
-        Self.lease(of: texture)?.retire()
-        detachCachedTextureLocked(id)
-    }
-
-    private func detachCachedTextureLocked(_ id: KittyGraphics.ImageID) {
-        guard let bytes = textureBytes.removeValue(forKey: id) else { return }
-        textures.removeValue(forKey: id)
-        textureGenerations[id] = nil
-        textureLastAccess[id] = nil
-        textureBytesCached -= bytes
-    }
-
-    /// Retry while evicted textures await retirement; cached images alone
-    /// must not create a completion/redraw loop on idle panes.
-    func noteGPUCompletion() {
-        if paneBudget.retiredBytes > 0 { onImagesReady?() }
-    }
-
-    /// The cached texture, or nil: no decode, allocation or scheduling.
-    func texture(
-        for id: KittyGraphics.ImageID, when shouldUse: (MTLTexture) -> Bool = { _ in true }
-    ) -> MTLTexture? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let texture = textures[id], shouldUse(texture) else { return nil }
-        noteTextureAccessLocked(id)
-        return texture
-    }
-
-    private func noteTextureAccessLocked(_ id: KittyGraphics.ImageID) {
-        accessClock &+= 1
-        textureLastAccess[id] = accessClock
     }
 
     /// Test seam: decodes and installs inline at generation 0. Production

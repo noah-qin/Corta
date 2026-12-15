@@ -41,7 +41,7 @@ struct SearchStabilityTests {
     func currentMatchFollowsItsText() throws {
         // Three matches at absolute rows 100, 140, 180 with 200 lines pushed.
         let before = Self.ranges(atRows: [-100, -60, -20])
-        let anchor = 200 + (-60)  // the middle one
+        let anchor = SelectionPoint(row: 140, column: 0)  // the middle one
         #expect(
             PaneSearch.index(closestTo: anchor, in: before, totalPushed: 200) == 1)
 
@@ -54,7 +54,7 @@ struct SearchStabilityTests {
         // The naive answer — keep the number — would have been match 1 in a
         // list where the text at index 1 is a different line.
         #expect(after[1].start.row == -70)
-        #expect(210 + after[1].start.row == anchor)
+        #expect(210 + after[1].start.row == anchor.row)
     }
 
     /// The anchored line can be evicted from the scrollback or overwritten by
@@ -63,8 +63,8 @@ struct SearchStabilityTests {
     @Test("a vanished anchor lands on the nearest match")
     func nearestWhenTheAnchorIsGone() {
         let matches = Self.ranges(atRows: [-100, -50, -10])
-        #expect(PaneSearch.index(closestTo: 1000 - 52, in: matches, totalPushed: 1000) == 1)
-        #expect(PaneSearch.index(closestTo: 1000 - 9, in: matches, totalPushed: 1000) == 2)
+        #expect(PaneSearch.index(closestTo: .init(row: 1000 - 52, column: 0), in: matches, totalPushed: 1000) == 1)
+        #expect(PaneSearch.index(closestTo: .init(row: 1000 - 9, column: 0), in: matches, totalPushed: 1000) == 2)
     }
 
     /// With no anchor the newest match wins, which is where a fresh search
@@ -73,7 +73,21 @@ struct SearchStabilityTests {
     func noAnchorStartsAtTheEnd() {
         let matches = Self.ranges(atRows: [-100, -50, -10])
         #expect(PaneSearch.index(closestTo: nil, in: matches, totalPushed: 0) == 2)
-        #expect(PaneSearch.index(closestTo: 5, in: [], totalPushed: 0) == nil)
+        #expect(PaneSearch.index(closestTo: .init(row: 5, column: 0), in: [], totalPushed: 0) == nil)
+    }
+
+    @Test func rewrittenOrEvictedCellUsesRowThenColumnThenDocumentOrder() {
+        let anchor = SelectionPoint(row: 10, column: 8)
+        func nearest(_ cells: [(Int, Int)]) -> Int? {
+            let matches = cells.map { row, column in
+                let point = SelectionPoint(row: row, column: column)
+                return SelectionRange(start: point, end: point)
+            }
+            return PaneSearch.index(closestTo: anchor, in: matches, totalPushed: 12)
+        }
+        #expect(nearest([(-3, 8), (-2, 0), (-2, 11)]) == 2)
+        #expect(nearest([(-1, 0), (-1, 10), (0, 8)]) == 1)
+        #expect(nearest([(-3, 6), (-1, 10)]) == 0)
     }
 
     // MARK: - Case sensitivity

@@ -161,7 +161,7 @@ nonisolated enum FileDropStorage {
     static func cleanUpAtLaunch() {
         pruneAbandoned(in: root)
         pruneAbandoned(in: dragRoot)
-        removeLegacyDragStaging()
+        if AppPaths.stageDirectory == nil { removeLegacyDragStaging() }
     }
 
     /// Before this storage, drags staged in a shared temporary folder, which a
@@ -218,21 +218,48 @@ nonisolated enum FileDropStorage {
         }
     }
 
-    /// Bytes on disk under the roots. Never follows a link; call off the main
-    /// thread, since a copy can hold any number of files.
-    static func usage(in roots: [URL]? = nil) -> Int64 {
-        var total: Int64 = 0
-        for root in roots ?? [root, dragRoot] where !children(of: root).isEmpty {
-            let keys: Set<URLResourceKey> = [.isRegularFileKey, .totalFileAllocatedSizeKey]
-            guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys))
-            else { continue }
-            for case let url as URL in walker {
-                guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true
-                else { continue }
-                total += Int64(values.totalFileAllocatedSize ?? 0)
+    struct Usage: Sendable {
+        var count = 0
+        var bytes: Int64 = 0
+
+        mutating func add(_ values: URLResourceValues) -> Bool {
+            guard values.isRegularFile == true else { return true }
+            guard let size = values.totalFileAllocatedSize else { return false }
+            bytes += Int64(size)
+            return true
+        }
+    }
+
+    /// Count staging directories, including a received folder as one drop.
+    /// A failed traversal must not turn an unreadable root into an empty one.
+    static func measure(in roots: [URL]? = nil) -> Usage? {
+        var total = Usage()
+        for root in roots ?? [root, dragRoot] {
+            var info = stat()
+            if lstat(root.path, &info) != 0 {
+                if errno == ENOENT { continue }
+                return nil
             }
+            guard info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid() else { return nil }
+            let keys: Set<URLResourceKey> = [.isRegularFileKey, .totalFileAllocatedSizeKey]
+            var failed = false
+            guard let walker = FileManager.default.enumerator(
+                at: root, includingPropertiesForKeys: Array(keys), errorHandler: { _, _ in
+                    failed = true
+                    return false
+                }) else { return nil }
+            for case let url as URL in walker {
+                guard !Task.isCancelled, let values = try? url.resourceValues(forKeys: keys) else { return nil }
+                if walker.level == 1 { total.count += 1 }
+                guard total.add(values) else { return nil }
+            }
+            if failed { return nil }
         }
         return total
+    }
+
+    static func usage(in roots: [URL]? = nil) -> Int64 {
+        measure(in: roots)?.bytes ?? 0
     }
 
     private static func secureDirectory(_ url: URL) throws {

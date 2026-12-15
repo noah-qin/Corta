@@ -64,7 +64,7 @@ extension PerformanceSuites {
                             + "\(Int64(footprint()) - Int64(before)), init \(elapsedMilliseconds) ms\n"
                 }
             }
-            try report.write(toFile: "/tmp/corta-atlas-storage.txt", atomically: true, encoding: .utf8)
+            Attachment.record(Array(report.utf8), named: "corta-atlas-storage.txt")
         }
 
         @Test func measureRendererConstructionCost() throws {
@@ -104,10 +104,10 @@ extension PerformanceSuites {
                 p50 \(String(format: "%.3f", p50)) ms, p95 \(String(format: "%.3f", p95)) ms, max \(String(format: "%.3f", max)) ms
 
                 """
-            let outputPath =
-                ProcessInfo.processInfo.environment["CORTA_CONSTRUCTION_OUTPUT"]
-                ?? "/tmp/corta-renderer-construction.txt"
-            try? report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+            Attachment.record(Array(report.utf8), named: "corta-renderer-construction.txt")
+            if let outputPath = ProcessInfo.processInfo.environment["CORTA_CONSTRUCTION_OUTPUT"] {
+                try report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+            }
             #expect(p50 >= 0)  // always true; the measurement is the point
         }
     }

@@ -74,6 +74,24 @@ struct PasteTests {
         for policy in Configuration.PasteWarning.allCases {
             let config = Configuration.parse("paste-warning = " + policy.rawValue).0
             #expect(config.pasteWarning == policy)
+            var edited = config
+            #expect(edited.warnsOnPaste == (policy != .off))
+            edited.warnsOnPaste = policy != .off
+            edited.copyOnSelect.toggle()
+            #expect(Configuration.parse(edited.serialized()).0.pasteWarning == policy)
+            edited.warnsOnPaste = false
+            #expect(edited.pasteWarning == .off)
+            edited.warnsOnPaste = true
+            #expect(edited.pasteWarning == .dangerous)
+            for bracketed in [true, false] {
+                let cases: [(String, [Paste.PasteRisk])] = [
+                    ("echo hello", []), ("one\ntwo", [.multiline]), ("sudo ls", [.sudo]),
+                ]
+                for (text, risks) in cases {
+                    let actual = Paste.warningRisks(in: text, bracketedPasteEnabled: bracketed, policy: policy)
+                    #expect(actual == (policy == .off ? [] : risks))
+                }
+            }
             #expect(Configuration.parse(config.serialized()).0.pasteWarning == policy)
         }
         #expect(Paste.warningRisks(in: "sudo ls\n", bracketedPasteEnabled: false, policy: .off).isEmpty)

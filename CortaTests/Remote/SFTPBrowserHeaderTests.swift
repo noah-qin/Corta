@@ -73,10 +73,14 @@ struct SFTPBrowserHeaderTests {
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.contentViewController = NSHostingController(rootView: SFTPBrowserView(model: model))
-        window.orderFront(nil)
+        window.layoutIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
         model.connect()
         await waitUntil("preview connection") { model.connectionState == .connected }
-        await waitUntil("the table") { window.contentView.flatMap { table(in: $0) } != nil }
+        await waitUntil("the table") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return window.contentView.flatMap { table(in: $0) } != nil
+        }
         return window
     }
 

@@ -131,7 +131,7 @@ final class LaunchedAppChecksUITests: XCTestCase {
     @MainActor func testMenuBarTitlesAreTranslatedInSimplifiedChinese() throws {
         continueAfterFailure = false
         let app = UIFixtures.app(stage: try UIFixtures.stage("menu-language"), runner: Self.self)
-        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchArguments = UIFixtures.arguments(language: "zh-Hans", locale: "zh_CN")
         app.launch()
         defer { app.terminate() }
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))

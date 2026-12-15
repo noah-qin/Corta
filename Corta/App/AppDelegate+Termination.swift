@@ -28,7 +28,7 @@ extension AppDelegate {
         // pasteboard, and a dragged SFTP row's file is a promise nobody can keep
         // by then: that wait never ended, and the app never quit. Dropping the
         // promise costs nothing if the quit is cancelled: its drag is over.
-        NSPasteboard(name: .drag).clearContents()
+        AppPasteboard.drag.clearContents()
         let running = windowControllers.flatMap { $0.window?.terminalSplits ?? [] }
             .flatMap(\.panes).filter(\.hasSessionRequiringCloseConfirmation)
         guard let split = windowControllers.first?.window?.terminalSplit,
@@ -66,6 +66,7 @@ extension AppDelegate {
     }
 
     func applicationWillTerminate(_ aNotification: Notification) {
+        AppPasteboard.releaseFixtures()
         stallTimer?.invalidate()
         stallTimer = nil
         isTerminating = true
@@ -85,6 +86,6 @@ extension AppDelegate {
         // not come out of what the writes are given.
         let waitDeadline = max(deadline, DispatchTime.now() + Self.quitFlushDeadline)
         FileDropStorage.removeThisRun(into: writes, deadline: waitDeadline)
-        _ = writes.wait(timeout: waitDeadline)
+        if writes.wait(timeout: waitDeadline) == .success { AppPaths.removeTestStage() }
     }
 }

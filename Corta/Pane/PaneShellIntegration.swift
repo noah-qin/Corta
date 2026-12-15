@@ -173,7 +173,7 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
         copyCommandOutput(for: effectiveCommand)
     }
 
-    func copyCommandOutput(for record: CommandRecord?, pasteboard: NSPasteboard = .general) {
+    func copyCommandOutput(for record: CommandRecord?, pasteboard: NSPasteboard = AppPasteboard.clipboard) {
         guard isOperable else { return }
         guard let text = commandOutputText(for: record), !text.isEmpty else {
             // No marks means no integration; no completed command means a fresh
@@ -379,7 +379,7 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
             return
         }
         let stamped = "\(L10n.format("snapshot.header", Self.snapshotTimestampFormatter.string(from: Date())))\n\(text)"
-        let pasteboard = NSPasteboard.general
+        let pasteboard = AppPasteboard.clipboard
         pasteboard.clearContents()
         pasteboard.setString(stamped, forType: .string)
         terminalView?.showToast(L10n.text("toast.snapshotCopied"))
@@ -456,10 +456,11 @@ extension PaneShellIntegration {
         let endRow = commandOutputEndRow(record)
         let start = record.outputStartRow ?? record.promptRow + 1
         let lookup = host?.pointer.lookUpReference(commandReferenceProbe?.reference)
+        let key = CommandReferenceProbe.Key(commandID: record.id, endRow: endRow)
         let enabled = Self.commandReferenceItemEnabled(
-            isOperable: isOperable, hasHost: host != nil, hasOutput: start < endRow,
-            probe: commandReferenceProbe, commandID: record.id, endRow: endRow, lookup: lookup)
-        if enabled, commandReferenceProbe?.key != CommandReferenceProbe.Key(commandID: record.id, endRow: endRow) {
+            available: isOperable && host != nil, hasOutput: start < endRow,
+            probe: commandReferenceProbe, key: key, lookup: lookup)
+        if enabled, commandReferenceProbe?.key != key {
             scheduleCommandReferenceProbe(record, endRow: endRow)
         }
         return enabled
@@ -469,13 +470,12 @@ extension PaneShellIntegration {
     /// A finished scan that found nothing, or a path already known not to
     /// open, is `false`.
     static func commandReferenceItemEnabled(
-        isOperable: Bool, hasHost: Bool, hasOutput: Bool,
-        probe: CommandReferenceProbe?, commandID: Int, endRow: Int,
+        available: Bool, hasOutput: Bool,
+        probe: CommandReferenceProbe?, key: CommandReferenceProbe.Key,
         lookup: PanePointer.ReferenceLookup?
     ) -> Bool {
-        guard isOperable, hasHost, hasOutput else { return false }
-        guard let probe, probe.key == CommandReferenceProbe.Key(commandID: commandID, endRow: endRow)
-        else { return true }
+        guard available, hasOutput else { return false }
+        guard let probe, probe.key == key else { return true }
         if case .resolved(nil) = lookup { return false }
         return probe.reference != nil
     }
@@ -504,79 +504,6 @@ extension PaneShellIntegration {
             self.commandReferenceProbe = CommandReferenceProbe(key: key, reference: reference)
             if self.commandReferenceProbeInFlight == key { self.commandReferenceProbeInFlight = nil }
         }
-    }
-
-    // MARK: - OSC 52
-
-    /// Puts OSC 52 text on the pasteboard if the user allows it. Called per
-    /// output batch from the damage pass; the policy lives here because the
-    /// core has no pasteboard and no user.
-    /// Every queued write, oldest first, each answered on its own.
-    func drainClipboardRequests() {
-        while let request = session.takeClipboardCopyRequest() {
-            guard ConfigurationStore.shared.configuration.allowClipboardWrite else {
-                if !request.refusal.isEmpty { session.write(request.refusal) }
-                continue
-            }
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            let reply = pasteboard.setString(request.text, forType: .string) ? request.acknowledgement : request.failure
-            if !reply.isEmpty { session.write(reply) }
-        }
-    }
-
-    // MARK: - Status marks and directory completion
-
-    func handleDirectoryCompletionKey(_ event: NSEvent) -> Bool {
-        if let terminalView, terminalView.shellOverlay.historySuggestion != nil {
-            let overlay = terminalView.shellOverlay
-            let eligible = ConfigurationStore.shared.configuration.historySuggestions && isFocusedPane
-                && scrollOffset == 0 && host?.search.bar == nil && !session.isCommandRunning
-                && !session.isAlternateScreenActive && !terminalView.hasMarkedText()
-            let sequence = eligible ? ShellOverlayView.historyKeySequence(for: event) : nil
-            overlay.hideCompletion()
-            guard let sequence else { return false }
-            session.write(Array(sequence.utf8))
-            return true
-        }
-        guard let terminalView, let state = terminalView.shellOverlay.completion,
-            !state.candidates.isEmpty else { return false }
-        guard ConfigurationStore.shared.configuration.directoryCompletion,
-            isFocusedPane, !session.isCommandRunning, !session.isAlternateScreenActive,
-            event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
-            !terminalView.hasMarkedText() else {
-            terminalView.shellOverlay.hideCompletion()
-            return false
-        }
-        switch event.keyCode {
-        case 48 where !event.modifierFlags.contains(.shift): // Tab only fills; Shift+Tab stays with the shell.
-            acceptDirectoryCompletion(index: state.selectedIndex)
-            return true
-        case 123, 124:
-            // Only horizontal arrows select; up/down retain shell history navigation.
-            let next = event.keyCode == 124
-            session.write(Array((next ? "\u{1b}[98~" : "\u{1b}[97~").utf8))
-            return true
-        case 53:
-            session.write(Array("\u{1b}[96~".utf8))
-            terminalView.shellOverlay.hideCompletion()
-            return true
-        default:
-            terminalView.shellOverlay.hideCompletion()
-            return false
-        }
-    }
-
-    func acceptDirectoryCompletion(index: Int) {
-        guard let terminalView, let state = terminalView.shellOverlay.completion,
-            state.candidates.indices.contains(index), !session.isCommandRunning,
-            isFocusedPane, !session.isAlternateScreenActive else { return }
-        // Only fixed widget sequences, never bytes originating from PTY output.
-        let delta = index - state.selectedIndex
-        let movement = delta < 0 ? "\u{1b}[97~" : "\u{1b}[98~"
-        session.write(Array((String(repeating: movement, count: abs(delta)) + "\u{1b}[99~").utf8))
-        terminalView.shellOverlay.hideCompletion()
-        terminalView.window?.makeFirstResponder(terminalView)
     }
 }
 

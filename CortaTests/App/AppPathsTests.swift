@@ -83,12 +83,13 @@ struct AppPathsTests {
     /// development build's, which is the one a developer runs day to day.
     @Test func aTestHostGetsAThrowawayStage() throws {
         let environment = ["XCTestConfigurationFilePath": "/tmp/x.xctestconfiguration"]
+        let id = UUID()
         for identifier in [installed, development] {
             let stage = try #require(
                 AppPaths.stageDirectory(
                     environment: environment, bundleIdentifier: identifier,
-                    temporaryDirectory: "/tmp/fixture-tmp", processID: 4242))
-            #expect(stage.path == "/tmp/fixture-tmp/Corta-Tests-4242")
+                    temporaryDirectory: "/tmp/fixture-tmp", testID: id))
+            #expect(stage.path == "/tmp/fixture-tmp/Corta-Tests-\(id.uuidString)")
         }
         // An explicit stage still wins: CI and staged checks name their own.
         var explicit = environment
@@ -96,6 +97,26 @@ struct AppPathsTests {
         #expect(
             AppPaths.stageDirectory(environment: explicit, bundleIdentifier: development)?.path
                 == "/tmp/corta-stage-fixture")
+    }
+
+    @Test func cleanupOwnsOnlyOneImplicitStage() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let id = UUID()
+        let environment = ["XCTestConfigurationFilePath": "test"]
+        let own = try #require(AppPaths.stageDirectory(
+            environment: environment, bundleIdentifier: nil, temporaryDirectory: root.path, testID: id))
+        let sibling = root.appendingPathComponent("Corta-Tests-999999")
+        try files.createDirectory(at: own, withIntermediateDirectories: true)
+        try files.createDirectory(at: sibling, withIntermediateDirectories: true)
+        var explicit = environment
+        explicit["CORTA_STAGE_DIR"] = own.path
+        AppPaths.removeTestStage(environment: explicit, temporaryDirectory: root.path, testID: id)
+        #expect(files.fileExists(atPath: own.path))
+        AppPaths.removeTestStage(environment: environment, temporaryDirectory: root.path, testID: id)
+        #expect(!files.fileExists(atPath: own.path))
+        #expect(files.fileExists(atPath: sibling.path))
     }
 
     /// The test host must not resolve to the developer's own files — neither

@@ -343,7 +343,11 @@ struct RemotePaneIsolationTests {
         #expect(
             await waitUntilTrue { second.session?.currentDirectory != nil },
             "the new pane's shell should report where it started")
-        #expect(second.session?.currentDirectory == NSHomeDirectory())
+        let stage = try #require(AppPaths.stageDirectory)
+        let path = try #require(second.session?.currentDirectory)
+        let home = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        #expect(home.deletingLastPathComponent().path == stage.resolvingSymlinksInPath().path)
+        #expect(home.lastPathComponent.hasPrefix("Shell-"))
     }
 }
 

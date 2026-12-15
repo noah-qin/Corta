@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import CortaSFTP
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -88,38 +89,136 @@ struct SFTPTransfersList: View {
     }
 }
 
+private struct DirectorySummary: View {
+    let transfer: SFTPBrowserModel.Transfer
+    let result: SFTPTransferQueue.DirectoryResult
+    @Binding var expanded: Bool
+
+    var body: some View {
+        Toggle(isOn: $expanded) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(transfer.name)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(transfer.label)
+                    if case .done(let bytes) = transfer.state {
+                        Text(SFTPBrowserModel.formattedByteCount(bytes))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
+                    Spacer(minLength: 0)
+                    if result.skipped > 0 {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text(result.status)
+                            .font(.caption.weight(.medium))
+                            .layoutPriority(1)
+                    }
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 12)
+                        .accessibilityHidden(true)
+                }
+                Text([
+                    L10n.format("sftp.directory.transferred", result.transferred),
+                    L10n.format("sftp.directory.present", result.present),
+                    L10n.format("sftp.directory.skipped", result.skipped),
+                ].joined(separator: " · "))
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .contentShape(Rectangle())
+        }
+        .toggleStyle(.button)
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sftp-transfer-details")
+    }
+}
+
+private struct DirectoryDetails: View {
+    let result: SFTPTransferQueue.DirectoryResult
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(result.details.indices, id: \.self) { index in
+                let item = result.details[index]
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(item.relativePath)
+                        .font(.callout)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Text(SFTPTransferQueue.DirectoryResult.reason(item.reason))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                }
+            }
+            if result.omitted > 0 {
+                Text(L10n.format("sftp.directory.more", result.omitted))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 7))
+    }
+}
+
 private struct TransferRow: View {
     let transfer: SFTPBrowserModel.Transfer
     let model: SFTPBrowserModel
+    @State private var expanded = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: transfer.isUpload ? "arrow.up.doc" : "arrow.down.doc")
-                .font(.system(size: 20))
-                .foregroundStyle(.secondary)
-                .frame(width: 24)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(transfer.name)
-                    .help(transfer.label)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if case .active(let completed, let total) = transfer.state {
-                    Group {
-                        if let total, total > 0 {
-                            ProgressView(value: Double(min(completed, total)), total: Double(total))
-                        } else {
-                            ProgressView()
-                        }
-                    }
-                    .progressViewStyle(.linear)
-                    .controlSize(.small)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: transfer.isUpload ? "arrow.up.doc" : "arrow.down.doc")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                if let result = transfer.directoryReceipt, !result.details.isEmpty {
+                    DirectorySummary(transfer: transfer, result: result, expanded: $expanded)
+                } else {
+                    progress
                 }
-                detail
+                action
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            action
+            if expanded, let result = transfer.directoryReceipt {
+                DirectoryDetails(result: result).padding(.leading, 34)
+            }
         }
+    }
+
+    private var progress: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(transfer.name)
+                .help(transfer.label)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if case .active(let completed, let total) = transfer.state {
+                Group {
+                    if let total, total > 0 {
+                        ProgressView(value: Double(min(completed, total)), total: Double(total))
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .progressViewStyle(.linear)
+                .controlSize(.small)
+            }
+            detail
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -141,15 +240,11 @@ private struct TransferRow: View {
         case .cancelling:
             Text(L10n.text("sftp.transfer.cancelling")).font(.caption).foregroundStyle(.secondary)
         case .done(let bytes):
-            Text(
-                transfer.isDirectory
-                    ? L10n.format(
-                        "sftp.transfer.doneDirectory", transfer.filesTotal,
-                        SFTPBrowserModel.formattedByteCount(bytes))
-                    : L10n.format(
-                        "sftp.transfer.doneBytes", SFTPBrowserModel.formattedByteCount(bytes))
-            )
-            .font(.caption).foregroundStyle(.secondary)
+            let size = SFTPBrowserModel.formattedByteCount(bytes)
+            Text(transfer.isDirectory
+                ? L10n.format("sftp.transfer.doneDirectory", transfer.filesTotal, size)
+                : L10n.format("sftp.transfer.doneBytes", size))
+                .font(.caption).foregroundStyle(.secondary)
         case .cancelled(let partialKept):
             Text(
                 partialKept

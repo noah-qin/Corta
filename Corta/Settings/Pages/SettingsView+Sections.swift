@@ -21,14 +21,23 @@ extension SettingsView {
 
     /// Every command's key, in the menu order; written as `bind.` keys.
     var shortcutsPage: some View {
-        SettingsPage {
+        let shortcutSearch = navigation.shortcutSearch
+        let matches = SettingsSearch.commands(matching: shortcutSearch)
+        return SettingsPage {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(L10n.text("settings.shortcuts.search"), text: $shortcutSearch)
+                TextField(
+                    L10n.text("settings.shortcuts.search"),
+                    text: Binding(get: { navigation.shortcutSearch }, set: { navigation.editFilter($0) }))
                     .textFieldStyle(.plain).accessibilityIdentifier("shortcuts-search")
+                    .onKeyPress(.escape) {
+                        guard !shortcutSearch.isEmpty else { return .ignored }
+                        navigation.editFilter("")
+                        return .handled
+                    }
                 if !shortcutSearch.isEmpty {
                     Button {
-                        shortcutSearch = ""
+                        navigation.editFilter("")
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                     }
@@ -38,10 +47,7 @@ extension SettingsView {
             // The sidebar's search field, at page width.
             .padding(.horizontal, 10).frame(height: 30).background(Color.primary.opacity(0.055), in: .capsule)
             ForEach(CommandCategory.allCases, id: \.self) { category in
-                let commands = TerminalCommand.allCases.filter {
-                    $0.category == category
-                        && (shortcutSearch.isEmpty || $0.title.localizedStandardContains(shortcutSearch))
-                }.sorted { $0.paletteRank < $1.paletteRank }
+                let commands = matches.filter { $0.category == category }.sorted { $0.paletteRank < $1.paletteRank }
                 if !commands.isEmpty {
                     SettingsSection(category.title) {
                         ForEach(commands, id: \.self) { command in
@@ -66,13 +72,12 @@ extension SettingsView {
                                     .accessibilityHidden(isDefault)
                                 }
                             }
+                            .searchTarget(.command(command))
                         }
                     }
                 }
             }
-            if !TerminalCommand.allCases.contains(where: {
-                shortcutSearch.isEmpty || $0.title.localizedStandardContains(shortcutSearch)
-            }) {
+            if matches.isEmpty {
                 ContentUnavailableView.search(text: shortcutSearch)
             }
         }
@@ -88,14 +93,17 @@ extension SettingsView {
                 }
             }
             .help(L10n.text("settings.help.newWindow"))
+            .settingTarget(.columns)
             Toggle(
                 L10n.text("settings.label.restoreWindows"),
                 isOn: bind(\.restoreWindows))
+            .settingTarget(.restoreWindows)
             Toggle(
                 L10n.text("settings.label.restoreSSHDestinations"),
                 isOn: bind(\.restoreSSHDestinations))
             .help(L10n.text("settings.help.restoreSSHDestinations"))
             .disabled(!model.restoreWindows)
+            .settingTarget(.restoreSSHDestinations)
         }
     }
 
@@ -106,6 +114,7 @@ extension SettingsView {
                 isOn: bind(\.notifyOnLongTask)
             )
             .help(L10n.text("settings.help.notifyOnLongTasks"))
+            .settingTarget(.notifyOnLongTask)
             if model.notificationPermissionNotice.kind != .none {
                 StatusRowView(
                     status: model.notificationPermissionNotice,
@@ -120,40 +129,27 @@ extension SettingsView {
                 }
             }
             .disabled(!model.notifyOnLongTask)
+            .settingTarget(.notificationThreshold)
             Toggle(L10n.text("settings.label.notifyFromPrograms"), isOn: bind(\.notifyFromPrograms))
                 .accessibilityIdentifier("notify-from-programs")
                 .help(L10n.text("settings.help.notifyFromPrograms"))
+                .settingTarget(.notifyFromPrograms)
             Toggle(L10n.text("settings.label.agentStatus"), isOn: bind(\.agentStatus))
                 .accessibilityIdentifier("agent-status")
                 .help(L10n.text("settings.help.agentStatus"))
+                .settingTarget(.agentStatus)
             LabeledContent(L10n.text("settings.label.agentProcesses")) {
                 AgentProcessesField(model: model).frame(maxWidth: 240)
             }
             .help(L10n.text("settings.help.agentProcesses"))
             .disabled(!model.configuration.agentStatus)
+            .settingTarget(.agentProcesses)
         }
     }
 
     /// Not a setting: disk Corta uses, and a way to give it back.
     var localDataSection: some View {
-        SettingsSection(L10n.text("settings.section.localData"), summary: L10n.text("settings.help.droppedCopies")) {
-            LabeledContent(L10n.text("settings.label.droppedCopies")) {
-                StatusRowView(
-                    status: model.droppedCopiesStatus,
-                    action: Self.action(if: model.droppedCopiesStatus.actionTitle != nil) {
-                        confirmingCleanDroppedCopies = true
-                    })
-            }
-            .accessibilityIdentifier("dropped-copies")
-            .alert(L10n.text("settings.droppedCopies.confirmTitle"), isPresented: $confirmingCleanDroppedCopies) {
-                Button(L10n.text("settings.droppedCopies.confirmAction"), role: .destructive) {
-                    model.cleanDroppedCopies()
-                }
-                Button(L10n.text("common.cancel"), role: .cancel) {}
-            } message: {
-                Text(L10n.text("settings.droppedCopies.confirmMessage"))
-            }
-        }
+        LocalDataSection(model: model)
     }
 
     var historySection: some View {
@@ -163,6 +159,7 @@ extension SettingsView {
                 isOn: bind(\.directoryHistory)
             )
             .help(L10n.text("settings.help.directoryHistory"))
+            .settingTarget(.directoryHistory)
             LabeledContent(L10n.text("settings.label.directoryHistoryClear")) {
                 StatusRowView(
                     status: model.directoryHistoryStatus,
@@ -170,6 +167,7 @@ extension SettingsView {
                         model.clearDirectoryHistory()
                     })
             }
+            .settingTarget(.clearHistory)
             // The hosts the connect dialogs offer under Recent.
             LabeledContent(L10n.text("settings.label.recentHosts")) {
                 StatusRowView(
@@ -178,6 +176,7 @@ extension SettingsView {
                         model.clearRecentHosts()
                     })
             }
+            .settingTarget(.recentHosts)
         }
     }
 }

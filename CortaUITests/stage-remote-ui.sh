@@ -22,13 +22,23 @@
 # its container, which the app cannot read. Everything here is local: the
 # "remote" shell is a script named `ssh`, the SFTP peer is the real
 # `/usr/libexec/sftp-server`, the "editor" rewrites the file it is handed.
-set -e
+set -eu
+umask 077
 s="$1"
 nonce="$2"
-[ -n "$s" ] && [ -n "$nonce" ] || exit 2
+case "$nonce" in *[!a-fA-F0-9-]*|'') exit 2 ;; esac
+[ "${#nonce}" = 36 ] && [ "$s" = "/private/tmp/corta-remote-ui-$nonce" ] || exit 2
+if [ "${3:-}" = cleanup ]; then
+    [ ! -L "$s" ] && [ -d "$s" ] && [ ! -L "$s/ready-$nonce" ] || exit 2
+    [ "$(stat -f '%d:%i:%u' "$s")" = "$(cat "$s/ready-$nonce")" ] || exit 2
+    [ "$(stat -f '%u' "$s")" = "$(id -u)" ] || exit 2
+    /bin/rm -rf "$s"
+    exit 0
+fi
+[ "$#" = 2 ] || exit 2
+mkdir -m 700 "$s"
 remote_app="$s/remote/srv/app"
-rm -rf "$s"
-mkdir -p "$s/bin" "$remote_app/src" "$s/ApplicationSupport" "$s/downloads"
+mkdir -p "$s/bin" "$remote_app/src" "$s/ApplicationSupport" "$s/downloads-$nonce"
 printf 'hello\n' > "$remote_app/README.md"
 head -c 300000 /dev/zero > "$remote_app/big.bin"
 printf 'fn main() {}\n' > "$remote_app/src/main.rs"
@@ -51,6 +61,11 @@ cat > "$s/bin/editor" <<EOS
 #!/bin/sh
 echo "editor: \$*" >> '$s/editor.log'
 sleep 1
+target=\$(/bin/realpath "\$1") || exit 2
+[ -f "\$target" ] && [ "\$target" = "\$1" ] || exit 2
+# An in-tree hard link can still alias a file outside this fixture.
+[ "\$(/usr/bin/stat -f '%l' "\$target")" = 1 ] || exit 2
+case "\$target" in '$s/ApplicationSupport/RemoteEdit/'*) ;; *) exit 2 ;; esac
 printf 'hello, edited\\n' > "\$1"
 EOS
 
@@ -62,4 +77,4 @@ preset.fakebox.shell = $s/bin/ssh
 preset.fakebox.arguments = fakebox
 open-file-command = $s/bin/editor {file} {line} {column}
 EOS
-touch "$s/ready-$nonce"
+stat -f '%d:%i:%u' "$s" > "$s/ready-$nonce"

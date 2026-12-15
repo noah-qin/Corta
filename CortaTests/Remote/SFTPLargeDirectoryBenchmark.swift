@@ -23,7 +23,9 @@ import Testing
 @testable import Corta
 
 @MainActor
-struct SFTPLargeDirectoryBenchmark {
+final class SFTPLargeDirectoryBenchmark {
+    private weak var layoutRoot: NSView?
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_SFTP_DIRECTORY_BENCHMARK"] == "1"))
     func largeDirectory() async throws {
         for count in [10_000, 50_000, 100_000] {
@@ -47,7 +49,9 @@ struct SFTPLargeDirectoryBenchmark {
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: SFTPBrowserView(model: model))
-        window.orderFront(nil)
+        layoutRoot = window.contentView
+        window.layoutIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
         defer {
             window.close()
             model.disconnect()
@@ -84,8 +88,17 @@ struct SFTPLargeDirectoryBenchmark {
                         && updated.rowView(atRow: 0, makeIfNecessary: false) != nil
                 }
             }
+            let filter = try await measure {
+                model.filterDirectory("report-\(count - 1).txt")
+                try await waitFor("single match in \(count)") {
+                    guard let updated = table(in: root) else { return false }
+                    return model.entries.count == 1 && updated.numberOfRows == 1
+                        && updated.rowView(atRow: 0, makeIfNecessary: false) != nil
+                }
+            }
             try await goBack(model: model, root: root, path: small)
-            print("SFTP_BENCH count=\(count) run=\(run) open=\(open) scroll12=\(scroll) page=\(page) back=\(back)")
+            print("SFTP_BENCH count=\(count) run=\(run) open=\(open) scroll12=\(scroll)"
+                + " page=\(page) back=\(back) filter=\(filter)")
         }
     }
 
@@ -121,12 +134,13 @@ struct SFTPLargeDirectoryBenchmark {
 
     private func table(in view: NSView) -> NSTableView? {
         if let listing = view as? NSTableView { return listing }
-        return view.subviews.lazy.compactMap { table(in: $0) }.first
+        return view.subviews.lazy.compactMap { self.table(in: $0) }.first
     }
 
     private func waitFor(_ phase: String, _ ready: () -> Bool) async throws {
         let deadline = CACurrentMediaTime() + 25
         while !ready() {
+            layoutRoot?.layoutSubtreeIfNeeded()
             try #require(CACurrentMediaTime() < deadline, "Timed out waiting for \(phase)")
             try await Task.sleep(for: .milliseconds(2))
         }

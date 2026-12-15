@@ -80,20 +80,6 @@ final class RemoteEditCoordinator {
         case dismiss
     }
 
-    /// Why the configured `open-file-command` cannot launch a copy. Checked
-    /// before any connection is made, so a first Edit with no editor
-    /// configured downloads nothing and asks no connection question.
-    nonisolated enum EditorCommandProblem: Equatable {
-        /// The setting is empty.
-        case notSet
-        /// The template's first word is not an absolute path, so it would
-        /// resolve through a `PATH` Corta does not control.
-        case notAbsolute(String)
-        /// The absolute executable the template names does not exist or is
-        /// not an executable file.
-        case missing(String)
-    }
-
     /// How an `open` ended.
     nonisolated enum OpenResult: Equatable {
         /// The editor was launched on the managed copy.
@@ -191,6 +177,7 @@ final class RemoteEditCoordinator {
     var pendingConflicts: [UploadConflict] = []
 
     /// Each watched copy's source; cancelling one closes its descriptor.
+    var launchedEditors: Set<String> = []
     var watches: [String: DispatchSourceFileSystemObject] = [:]
     /// The SHA-256 of each watched copy as last approved (at download,
     /// upload, or the previously-prompted edit) — the baseline the next
@@ -233,6 +220,7 @@ final class RemoteEditCoordinator {
         if presenter == nil {
             self.presenter = RemoteEditPresenter.alerter(coordinator: self)
         }
+        store.coordinator = self
         store.onManifestWriteFailure = { [weak self] error in
             self?.presenter.showError(L10n.format("settings.status.writeFailed", error.localizedDescription))
         }
@@ -257,29 +245,6 @@ final class RemoteEditCoordinator {
 // MARK: - Open for editing
 
 extension RemoteEditCoordinator {
-
-    /// Why `command` cannot launch a copy of a remote file, or nil when it
-    /// can. Empty is "not set"; a first word that is not absolute would
-    /// resolve through the shell's `PATH`; an absolute first word must name
-    /// an executable file. Only the template and the file system are read,
-    /// so tests drive all three cases.
-    static func editorCommandProblem(for command: String) -> EditorCommandProblem? {
-        guard let executable = command.split(whereSeparator: \.isWhitespace).first.map(String.init)
-        else { return .notSet }
-        guard executable.hasPrefix("/") else { return .notAbsolute(executable) }
-        // `isExecutableFile` is also true for a searchable directory such as an
-        // `.app` bundle, which `Process` cannot run: only a regular file counts.
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: executable, isDirectory: &isDirectory),
-            !isDirectory.boolValue, FileManager.default.isExecutableFile(atPath: executable)
-        else { return .missing(executable) }
-        return nil
-    }
-
-    /// The configured editor's problem, or nil when it can launch a copy.
-    func configuredEditorProblem() -> EditorCommandProblem? {
-        Self.editorCommandProblem(for: openFileCommand())
-    }
 
     /// Downloads (or reuses) the managed copy of a remote file, records the
     /// open, starts watching, and opens the editor at `line`/`column`.
@@ -309,6 +274,9 @@ extension RemoteEditCoordinator {
         guard SSHTarget(key: host) != nil else {
             throw .protocolViolation("not a host name ssh is given: \(host)")
         }
+        let openingID = RemoteEditStore.RemoteCopy.key(host: host, remotePath: remotePath)
+        store.beginOpening(openingID)
+        defer { store.endOpening(openingID) }
         if !RemoteHostConsent.isConfirmed(host) {
             guard await presenter.confirmConnection(SSHTarget.displayName(forKey: host), remotePath) else {
                 throw .cancelled
@@ -328,6 +296,7 @@ extension RemoteEditCoordinator {
             return .launchFailed
         }
         store.recordOpen(copy)
+        launchedEditors.insert(copy.id)
         // A synchronous editor save may precede delivery of the file event.
         await noteLocalWrite(copyID: copy.id)
         return .opened
@@ -355,6 +324,9 @@ extension RemoteEditCoordinator {
     func materialize(host: String, remotePath: String) async throws(SFTPError)
         -> RemoteEditStore.RemoteCopy
     {
+        let openingID = RemoteEditStore.RemoteCopy.key(host: host, remotePath: remotePath)
+        store.beginOpening(openingID)
+        defer { store.endOpening(openingID) }
         await store.finishMaintenance()
         guard !Task.isCancelled else { throw .cancelled }
         if let error = store.manifestReadError {

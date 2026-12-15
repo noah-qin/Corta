@@ -350,7 +350,9 @@ struct Performer: ParserPerformer, Sendable {
             return nil
         }
     }
+}
 
+extension Performer {
     /// A reflow renumbers rows — a resize, or leaving the alternate screen
     /// after one reflowed the parked main screen. Every absolute row held
     /// outside the grid follows its row, before anything else reads them.

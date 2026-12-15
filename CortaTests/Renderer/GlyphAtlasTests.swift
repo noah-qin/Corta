@@ -174,10 +174,10 @@ import Testing
             "glyph atlas cold init: \(String(format: "%.3f", initMs)) ms\n"
             + "first simulated frame (120 columns of printable ASCII, "
             + "plain style): \(String(format: "%.3f", firstFrameMs)) ms\n"
-        let outputPath =
-            ProcessInfo.processInfo.environment["CORTA_ATLAS_BASELINE_OUTPUT"]
-            ?? "/tmp/corta-atlas-cold-startup-baseline.txt"
-        try? report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+        Attachment.record(Array(report.utf8), named: "corta-atlas-cold-startup-baseline.txt")
+        if let outputPath = ProcessInfo.processInfo.environment["CORTA_ATLAS_BASELINE_OUTPUT"] {
+            try report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+        }
         #expect(initMs >= 0)  // always true; the measurement is the point
     }
 

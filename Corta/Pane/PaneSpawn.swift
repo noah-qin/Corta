@@ -32,6 +32,34 @@ nonisolated enum PaneSpawn {
         var bootstrapFolder: URL?
     }
 
+    // Login shells also run for fallback and reconnect tests. Give the
+    // XCTest host a private home even when invoked directly from Xcode.
+    private static let testHome: URL? = {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil else { return nil }
+        return AppPaths.stageDirectory?.appendingPathComponent("Shell-" + UUID().uuidString, isDirectory: true)
+    }()
+
+    private static func shellEnvironment(for preset: Preset?) throws(PTYError) -> [String: String] {
+        var environment: [String: String]
+        if let testHome {
+            do {
+                try FileManager.default.createDirectory(
+                    at: testHome, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            } catch {
+                throw .spawnFailed(code: EACCES)
+            }
+            environment = ChildEnvironment.sanitized(inheriting: [
+                "HOME": testHome.path, "ZDOTDIR": testHome.path, "TMPDIR": NSTemporaryDirectory(),
+                "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "SHELL": "/bin/sh",
+            ])
+        } else {
+            environment = ChildEnvironment.default()
+        }
+        // A preset adds and overrides, never removes (`SECURITY.md` §4.3).
+        for (key, value) in preset?.environment ?? [:] { environment[key] = value }
+        return environment
+    }
+
     /// Degrades rather than fails: `$SHELL` and the directory can each be stale
     /// (uninstalled shell, unmounted volume), and neither alone may abort the
     /// pane. Each is dropped in turn; `/bin/sh` in `/` is guaranteed by POSIX.
@@ -56,14 +84,11 @@ nonisolated enum PaneSpawn {
         directoryCheckTimeout: DispatchTimeInterval = .milliseconds(500)
     ) throws(PTYError) -> Started {
         // An uninstalled preset shell degrades to a working terminal.
-        let configured =
-            preset?.shell ?? configuredShell
-            ?? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        let environment = try shellEnvironment(for: preset)
+        let configured = preset?.shell ?? configuredShell ?? (testHome == nil
+            ? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh" : "/bin/sh")
         let arguments = preset.map { $0.arguments.isEmpty ? ["-l"] : $0.arguments } ?? ["-l"]
-        // A preset adds and overrides, never removes (`SECURITY.md` §4.3).
-        var environment = ChildEnvironment.default()
-        for (key, value) in preset?.environment ?? [:] { environment[key] = value }
-        let home = NSHomeDirectory()
+        let home = testHome?.path ?? NSHomeDirectory()
         // From Finder the app's cwd is "/"; start where a login shell would.
         let preferred = preset?.directory ?? directory ?? home
         // `posix_spawn` changes into the directory on this thread — the main
@@ -163,8 +188,7 @@ nonisolated enum PaneSpawn {
         size: TerminalSize, configuration: Configuration, preset: Preset?,
         workingDirectory: String?
     ) throws(PTYError) -> Started {
-        var environment = ChildEnvironment.default()
-        for (key, value) in preset?.environment ?? [:] { environment[key] = value }
+        var environment = try shellEnvironment(for: preset)
         var folder: URL?
         var token: String?
         if configuration.directoryCompletion || configuration.historySuggestions {
@@ -197,7 +221,7 @@ nonisolated enum PaneSpawn {
     /// `directory` if it answers as one within the check's bound, else home:
     /// spawning into a mount that stopped answering blocks the main thread.
     private static func usableDirectory(_ directory: String?) -> String {
-        let home = NSHomeDirectory()
+        let home = testHome?.path ?? NSHomeDirectory()
         guard let directory, directory != home else { return home }
         let found = PathProbe.directories(among: [directory], timeout: .milliseconds(500))
         return found.isEmpty ? home : directory

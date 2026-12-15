@@ -71,12 +71,34 @@ final class ComposerUITests: XCTestCase {
         app.typeKey(.return, modifierFlags: .command)
         XCTAssertTrue(field.waitForNonExistence(timeout: 3))
 
+        // Newlines still warn with bracketed paste. Cancel, then deliberately
+        // reopen and retry the same text before confirming the paste.
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.click()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 3))
+        record(app, name: "composer-draft-kept")
+        XCTAssertFalse((terminal.value as? String ?? "").contains("composed-one"))
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, "echo composed-one\necho composed-two")
+        record(app, name: "composer-reopened")
+        app.typeKey(.return, modifierFlags: .command)
+        let paste = app.buttons["Paste"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        paste.click()
+        XCTAssertTrue(paste.waitForNonExistence(timeout: 3))
+
         // zsh holds a bracketed multi-line paste in its buffer: both lines are
         // at the prompt, and neither has run.
         waitForText("echo composed-two", in: terminal)
         let shown = terminal.value as? String ?? ""
         XCTAssertFalse(shown.contains("\ncomposed-one\n"), "the paste must not be submitted")
-        XCTAssertFalse(app.buttons["Cancel"].exists, "a bracketed paste of two lines needs no warning")
+        XCTAssertFalse(cancel.exists)
+        XCTAssertEqual(shown.components(separatedBy: "echo composed-one").count, 2)
         record(app, name: "composer-sent")
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, "")
     }
 }

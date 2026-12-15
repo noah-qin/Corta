@@ -116,34 +116,43 @@ extension FileDropTests {
         #expect(!FileManager.default.fileExists(atPath: directory.path))
     }
 
-    @Test("a reception's notice survives an empty result and the reload after its upload")
-    func receptionNotices() async throws {
+    @Test("a reception’s notice survives an empty result and the reload after its upload",
+          arguments: [false, true])
+    func receptionNotices(sameDirectory: Bool) async throws {
         let root = scratchRoot()
         defer { FileDropStorage.remove(root) }
-        let model = await connectedModel(fake: FakeSFTPClient())
+        let fake = FakeSFTPClient()
+        let model = await connectedModel(fake: fake)
+        let initial = fake.listingCalls.count
+        let target = sameDirectory ? model.currentPath : "/"
         defer { model.disconnect(); model.removeReceivedDrops() }
         let generation = model.connectionGeneration
         model.finishReception(.init(urls: [], directory: nil, failed: true, timedOut: true),
-            into: "/", generation: generation)
+            into: target, generation: generation)
         #expect(model.listingError == L10n.text("drop.timeout"))
         model.finishReception(.init(urls: [], directory: nil, failed: true, timedOut: false),
-            into: "/", generation: generation + 1)
+            into: target, generation: generation + 1)
         #expect(model.listingError == L10n.text("drop.connectionChanged"))
         let file = root.appendingPathComponent("ready")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data().write(to: file)
         model.finishReception(.init(urls: [file], directory: nil, failed: true, timedOut: false),
-            into: "/", generation: generation)
+            into: target, generation: generation)
         await waitUntil("the upload finished") {
             if case .done = model.transfers.first?.state { return true }
             return false
         }
-        await waitUntil("the reload settled") { !model.isLoading }
+        if sameDirectory {
+            await waitUntil("the reload settled") { fake.listingCalls.count > initial && !model.isLoading }
+        } else {
+            #expect(fake.listingCalls.count == initial)
+        }
         #expect(model.listingError == nil)
         #expect(model.receptionNotice == L10n.text("drop.partial"))
         // An unrelated upload cannot bring it back once it has gone.
         model.removeReceivedDrops()
         #expect(model.receptionNotice == nil)
+        let listings = fake.listingCalls.count
         #expect(model.upload([file]))
         await waitUntil("the second upload finished") {
             model.transfers.count == 2 && model.transfers.allSatisfy {
@@ -151,8 +160,30 @@ extension FileDropTests {
                 return false
             }
         }
-        await waitUntil("the second reload settled") { !model.isLoading }
+        await waitUntil("the second reload settled") { fake.listingCalls.count > listings && !model.isLoading }
         #expect(model.receptionNotice == nil)
+    }
+
+    @Test func aDropIntoAnotherFolderPreservesDirectoryFailures() async throws {
+        let model = await connectedModel(fake: FakeSFTPClient())
+        defer { model.disconnect(); model.removeReceivedDrops() }
+        let root = scratchRoot()
+        defer { FileDropStorage.remove(root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("ready")
+        try Data().write(to: file)
+        model.listingError = "listing unavailable"
+        let generation = model.connectionGeneration
+        model.finishReception(.init(urls: [], directory: nil, failed: true, timedOut: false),
+            into: "/", generation: generation)
+        #expect(model.listingError == L10n.text("drop.failed"))
+        model.finishReception(.init(urls: [file], directory: nil, failed: false, timedOut: false),
+            into: "/", generation: generation)
+        await waitUntil("upload to another directory") {
+            if case .done = model.transfers.first?.state { return true }
+            return false
+        }
+        #expect(model.listingError == "listing unavailable")
     }
 
     @Test("a reception's notice stays through a failed navigation and ends on arriving elsewhere")

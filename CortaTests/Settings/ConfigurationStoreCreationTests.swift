@@ -22,6 +22,27 @@ import Testing
 /// Opening Settings creates the file when there is none, and otherwise
 /// leaves it as it is.
 extension ConfigurationStoreTests {
+    @Test func localSelectionCopiesPersistAndReloadIndependently() throws {
+        defer { removeDirectory() }
+        try writeFile("paste-warning = always\n")
+        let store = ConfigurationStore(fileURL: file)
+        #expect(!store.configuration.copyOnSelectLocalOnly)
+        #expect(store.update { $0.copyOnSelectLocalOnly = true })
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        #expect(saved.contains("copy-on-select-local-only = true"))
+        #expect(saved.contains("paste-warning = always"))
+        #expect(Configuration.parse(saved).configuration.copyOnSelectLocalOnly)
+        #expect(!store.configuration.allowClipboardWrite)
+        try writeFile("copy-on-select-local-only = false\nallow-clipboard-write = true\n")
+        store.reload()
+        #expect(!store.configuration.copyOnSelectLocalOnly)
+        #expect(store.configuration.allowClipboardWrite)
+        try writeFile(saved)
+        store.reload()
+        #expect(store.configuration.copyOnSelectLocalOnly)
+        #expect(store.configuration.pasteWarning == .always)
+    }
+
     @Test("opening Settings leaves an existing file as written and keeps a relative preset through a change")
     func openingSettingsDoesNotRewriteTheFile() async throws {
         defer { removeDirectory() }

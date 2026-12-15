@@ -70,7 +70,7 @@ struct AgentPaletteTests {
         #expect(model.selectedCommand != nil)
     }
 
-    @Test func waitingTimesUseQueueArrivalAndOneClockReadingInBothLists() {
+    @Test func waitingTimesUseQueueArrivalAndOneClockReadingInBothLists() throws {
         let now = Date(timeIntervalSince1970: 1_000)
         let ids = [UUID(), UUID(), UUID()]
         var queue = WaitingPaneQueue()
@@ -84,8 +84,17 @@ struct AgentPaletteTests {
         }
         let entries = AgentDirectory.ordered(listed, waiting: queue.paneIDs)
         #expect(entries.map(\.id) == ids)
-        #expect(entries[0].title.hasSuffix(L10n.format("agent.waitingDuration", "12 min")))
-        #expect(entries[1].title.hasSuffix(L10n.format("agent.waitingDuration", "2 min")))
+        let language = try #require(Bundle.main.preferredLocalizations.first)
+        var calendar = Calendar.current
+        calendar.locale = Locale(identifier: language)
+        let formatter = DateComponentsFormatter()
+        formatter.calendar = calendar
+        formatter.allowedUnits = [.minute]
+        formatter.unitsStyle = .short
+        for (entry, minutes) in zip(entries, [12, 2]) {
+            let expected = try #require(formatter.string(from: Double(minutes * 60)))
+            #expect(entry.title.hasSuffix(L10n.format("agent.waitingDuration", expected)))
+        }
         #expect(entries[2].title.hasSuffix(L10n.text("agent.waitingUnderMinute")))
 
         let menu = NSMenu()

@@ -83,8 +83,8 @@ Copying a command from a web page where a hidden element appended
 - `paste-warning = dangerous` (default) also warns for pipes into shells
   (and the same feed through `bash <(…)` or `sh -c "$(curl …)"`),
   `sudo`, recursive forced `rm`, backslash-newline continuations and
-  `ConcealingScalars`, regardless of bracketed paste. `always` additionally
-  warns on any multiline paste; `off` disables dialogs. The pane-local
+  `ConcealingScalars`, regardless of bracketed paste. `always` gives the same
+  protection. `off` disables dialogs. The pane-local
   suppression checkbox lasts only for the pane. The dialog names each risk
   and displays concealed scalars as Unicode codes. Cancel queues no bytes;
   cancellation of an already queued paste still uses `Paste.closing`.
@@ -112,10 +112,11 @@ Copying a command from a web page where a hidden element appended
 **Send Selection to Agent Pane** and **Send Last Command Output to Agent
 Pane** enter the same paste path as Compose Text. The user starts the
 transfer between panes of one window, then sends from the agent pane’s
-in-memory draft. A program’s output can carry instructions aimed at the
-agent, just as with a manual paste. The source header and code fence make
-the quoted material easier to identify, and the agent may still follow
-instructions inside it.
+in-memory draft. Before adding to the draft, review the preview. **Body
+only** removes the generated source header. It leaves any hostnames,
+paths, secrets or instructions in the terminal text itself. Both modes
+wrap the text in a code fence. An agent may still follow instructions
+inside it, just as with a manual paste.
 
 ### 2.4 URLs and hyperlinks
 
@@ -237,6 +238,11 @@ harmless text.
 
 Useful — it is how copying from Neovim on a remote host reaches the local
 clipboard — and genuinely dangerous.
+
+Automatic copies of selected text are separate from OSC 52. With
+`copy-on-select-local-only = true`, Corta asks macOS to keep those copies
+off Universal Clipboard. Local apps may still read them. Manual copies
+with ⌘C or Copy use the normal clipboard.
 
 - **Write** (remote sets the local clipboard): implemented in M7.11, off
   by default, behind `allow-clipboard-write`. Any output could place
@@ -789,11 +795,16 @@ from the terminal stream is ever written into it.
 **Remote editing deliberately creates local files.** Managed copies and
 approval snapshots live under Application Support/RemoteEdit. Directories
 are restricted to mode 0700 and files to 0600; reused copies are tightened
-when opened. A copy whose content still matches its approved digest and that
-nobody opened or changed for 30 days is eligible for background cleanup when
-the store loads; an undecided edit is kept. Each run checks at most 32 copies
-and hashes at most 256 MiB (plus an EOF probe per file). Copies without an
-approved digest, or larger than a full run's byte budget, are kept. Approval
+when opened. Local cleanup requires a fresh SHA-256 matching both the
+last remote transfer and the approved digest. Dismissing a change does
+not make it disposable. Corta excludes active editors, open descriptors
+reported by macOS, checks, transfers, conflicts and unresolved decisions.
+An external editor that closes its descriptor and keeps a buffer across
+Corta launches may be invisible. Review those buffers before cleanup.
+Settings can request local removal without connecting to the server.
+Automatic cleanup also requires 30 days without an open or change and
+checks at most 32 copies and hashes at most 256 MiB per store load
+(plus an EOF probe per file). Larger files stay. Approval
 snapshots belong to a process-specific directory. Opening a remote copy
 awaits maintenance asynchronously. A ⌘-click or Edit copies at most 64 MiB.
 Downloads create partials with 0600 and refuse a partial-file

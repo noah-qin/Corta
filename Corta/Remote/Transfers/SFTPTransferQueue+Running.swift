@@ -39,6 +39,8 @@ extension SFTPTransferQueue {
         guard let job = jobs[id], let client, runsHere(id) else { return }
         let plan = job.plan
         let run = UUID()
+        // A late success may arrive after Change Host rewires the queue.
+        let notify = onUploadFinished
         jobs[id]?.resolution = resolution
         jobs[id]?.run = run
         jobs[id]?.preparation = nil
@@ -65,13 +67,14 @@ extension SFTPTransferQueue {
                         }
                     }
                     guard jobs[id]?.run == run else { return }
-                    finishDirectory(id: id, receipt: receipt, isUpload: plan.isUpload)
-                    return
+                    finishDirectory(id: id, receipt: receipt)
+                } else {
+                    let receipt = try await Self.transferFile(
+                        plan, resolution: resolution, client: client, progress: progress)
+                    guard jobs[id]?.run == run else { return }
+                    finish(id: id, receipt: receipt)
                 }
-                let receipt = try await Self.transferFile(
-                    plan, resolution: resolution, client: client, progress: progress)
-                guard jobs[id]?.run == run else { return }
-                finish(id: id, receipt: receipt, isUpload: plan.isUpload)
+                if plan.isUpload { notify?(SFTPBrowserModel.parentPath(of: plan.remotePath)) }
             } catch {
                 guard jobs[id]?.run == run else { return }
                 fail(id: id, error: SFTPBrowserModel.sftpError(error))
@@ -124,39 +127,27 @@ extension SFTPTransferQueue {
         }
     }
 
-    /// A directory's receipt: the row records the bytes, and anything the
-    /// walk skipped (symbolic links, special files, unsafe names) is
-    /// surfaced on the listing's error line — a skipped entry must never
-    /// be silent.
     private func finishDirectory(
-        id: UUID, receipt: SFTPTransferEngine.DirectoryTransferReceipt, isUpload: Bool
+        id: UUID, receipt: SFTPTransferEngine.DirectoryTransferReceipt
     ) {
         jobs[id] = nil
-        // Already whole at the destination (Resume, or a retry's own earlier
-        // files) is done, not a problem to report.
-        let present = receipt.skipped.filter { $0.reason == .alreadyPresent }.count
-        let problems = receipt.skipped.filter { $0.reason != .alreadyPresent }
         if let index = transfers.firstIndex(where: { $0.id == id }) {
-            transfers[index].filesCompleted = receipt.filesTransferred + present
-            transfers[index].filesTotal = receipt.filesTransferred + present
+            let result = DirectoryResult(receipt)
+            transfers[index].directoryReceipt = result
+            transfers[index].filesCompleted = result.transferred + result.present
+            transfers[index].filesTotal = result.transferred + result.present + result.skipped
         }
         setState(id, .done(bytes: receipt.bytesTransferred))
-        if !problems.isEmpty {
-            onListingError?(
-                L10n.format(
-                    "sftp.directory.skipped", problems.count,
-                    problems.prefix(3).map { SFTPBrowserModel.peerText($0.relativePath, limit: 256) }
-                        .joined(separator: ", ")))
-        }
-        if isUpload { onUploadFinished?() }
     }
 
     private func finish(
-        id: UUID, receipt: SFTPTransferEngine.SFTPTransferReceipt, isUpload: Bool
+        id: UUID, receipt: SFTPTransferEngine.SFTPTransferReceipt
     ) {
         jobs[id] = nil
+        if let index = transfers.firstIndex(where: { $0.id == id }) {
+            transfers[index].fileReceipt = receipt
+        }
         setState(id, .done(bytes: receipt.bytesTransferred + receipt.resumedFromOffset))
-        if isUpload { onUploadFinished?() }
     }
 
     private func fail(id: UUID, error: SFTPError) {

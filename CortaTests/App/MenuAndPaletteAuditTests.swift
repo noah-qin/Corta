@@ -151,6 +151,21 @@ struct LocalizationCoverageTests {
         "en", "zh-Hans", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt-BR",
     ]
 
+    @Test func activeLanguageUsesTheMatchingResources() throws {
+        let language = try #require(Bundle.main.preferredLocalizations.first)
+        let region = Locale.current.identifier
+        Attachment.record(Array("\(language) \(region)".utf8), named: "test-locale.txt")
+        let url = try #require(Bundle.main.url(forResource: language, withExtension: "lproj"))
+        let bundle = try #require(Bundle(url: url))
+        for key in ["settings.help.droppedCopies", "settings.droppedCopies.confirmMessage"] {
+            let text = L10n.text(key)
+            #expect(text == bundle.localizedString(forKey: key, value: nil, table: nil))
+            #expect(text != key)
+            if language == "zh-Hans" { #expect(text.contains("窗格") && !text.contains("面板")) }
+            if language == "en" { #expect(text.contains("pane")) }
+        }
+    }
+
     @Test("every string in the catalog exists in every shipped language")
     func theCatalogIsComplete() throws {
         let data = try Data(contentsOf: Self.catalogURL)
@@ -169,17 +184,15 @@ struct LocalizationCoverageTests {
         #expect(incomplete.isEmpty, "untranslated: \(incomplete.sorted { $0.key < $1.key })")
     }
 
-    /// Counts read as English does: "1 item", "2 items". The same two calls
-    /// `L10n.format` makes — the bundle's string, then `String(format:)` —
-    /// against one language's bundle, so the system's language does not
-    /// decide what is checked.
+    /// Select both the bundle and the plural rules for each language.
+    /// Loading a template alone leaves formatting to the host locale.
     @Test("counts take the singular for one and the plural otherwise")
     func pluralsFollowTheCount() throws {
         func format(_ language: String, _ key: String, _ arguments: CVarArg...) throws -> String {
             let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
             let bundle = try #require(Bundle(path: path))
             let template = bundle.localizedString(forKey: key, value: nil, table: "Localizable")
-            return String(format: template, arguments: arguments)
+            return String(format: template, locale: Locale(identifier: language), arguments: arguments)
         }
         #expect(try format("en", "ui.sftp.itemCount", 1) == "1 item")
         #expect(try format("en", "ui.sftp.itemCount", 7) == "7 items")
@@ -190,8 +203,11 @@ struct LocalizationCoverageTests {
         #expect(try format("fr", "sftp.transfer.files", 1, 4) == "1 fichier sur 4")
         #expect(try format("fr", "sftp.transfer.files", 3, 4) == "3 fichiers sur 4")
         #expect(try format("de", "ui.sftp.itemCount", 1) == "1 Objekt")
+        #expect(try format("de", "ui.sftp.itemCount", 7) == "7 Objekte")
         // Languages without a plural are unchanged.
         #expect(try format("zh-Hans", "ui.sftp.itemCount", 1).contains("1"))
+        #expect(try format("zh-Hans", "ui.sftp.itemCount", 1) == "1 项")
+        #expect(try format("zh-Hans", "ui.sftp.itemCount", 7) == "7 项")
     }
 
     /// A translation that drops or reorders a format specifier is a crash
@@ -424,6 +440,7 @@ struct LocalizationCoverageTests {
         "command.copyLastCommandOutput", "command.resetTerminal", "menu.presets",
         "command.sendSelectionToAgent", "command.sendCommandOutputToAgent",
         "context.sendCommandOutputToAgent", "commandPalette.chooseAgentPane",
+        "agent.transfer.title", "agent.transfer.source", "agent.transfer.body", "agent.transfer.add",
         "toast.noAgentPane", "toast.agentPaneUnavailable", "toast.agentPaneAdded",
         "search.regex", "search.caseSensitive", "toast.exported",
         "settings.label.optionAsMeta", "settings.label.openFileCommand",

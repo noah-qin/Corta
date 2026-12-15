@@ -25,7 +25,7 @@ extension SFTPBrowserModel {
             self.fileDropRequests[id] = nil
             self.finishReception(result, into: destination, generation: generation)
         }
-        guard let request else { listingError = L10n.text("drop.failed"); return false }
+        guard let request else { receptionError = L10n.text("drop.failed"); return false }
         fileDropRequests[id] = request
         return true
     }
@@ -33,7 +33,7 @@ extension SFTPBrowserModel {
     func finishReception(_ result: FileDropRequest.Result, into destination: String, generation: Int) {
         guard connectionGeneration == generation, connectionState == .connected else {
             FileDropStorage.remove(result.directory)
-            listingError = L10n.text("drop.connectionChanged")
+            receptionError = L10n.text("drop.connectionChanged")
             return
         }
         if let directory = result.directory {
@@ -45,9 +45,12 @@ extension SFTPBrowserModel {
         guard !result.urls.isEmpty, upload(result.urls, into: destination) else {
             FileDropStorage.remove(result.directory)
             if let directory = result.directory { receivedDropDirectories[directory] = nil }
-            listingError = result.notice ?? L10n.text("drop.failed")
+            receptionError = result.notice ?? L10n.text("drop.failed")
             return
         }
+        // A drop into another folder does not reload this listing. Dismiss
+        // only the previous drop failure and keep any listing failure.
+        receptionError = nil
         receptionNotice = result.notice
     }
 

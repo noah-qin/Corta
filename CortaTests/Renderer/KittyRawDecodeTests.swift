@@ -106,7 +106,7 @@ struct KittyRawDecodeTests {
 
     @Test("alpha 0 premultiplies to zero")
     func clearPixelsAreZero() throws {
-        let bytes = [UInt8](repeating: 0, count: 2 * 2 * 4).enumerated().map { index, _ in
+        let bytes = (0..<(2 * 2 * 4)).map { index -> UInt8 in
             index % 4 == 3 ? 0 : UInt8(200)
         }
         let decoded = try #require(KittyImageRenderer.decode(try Self.image(

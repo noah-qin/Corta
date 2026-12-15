@@ -191,14 +191,8 @@ final class MeasurementUITests: XCTestCase {
     func testMenuPaste() throws {
         let app = try launchSettled(renderMetrics: false)
         defer { app.terminate() }
-        let clipboard = NSPasteboard.general
-        let saved = (clipboard.pasteboardItems ?? []).map { item -> NSPasteboardItem in
-            let copy = NSPasteboardItem()
-            for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
-            return copy
-        }
-        addTeardownBlock { clipboard.clearContents()
-            clipboard.writeObjects(saved) }
+        let clipboard = try UIFixtures.clipboard(for: app)
+        defer { clipboard.releaseGlobally() }
         clipboard.clearContents()
         clipboard.setString("paste-check-280", forType: .string)
         app.typeKey("v", modifierFlags: .command)
@@ -302,7 +296,7 @@ extension MeasurementUITests {
         let previous = LatinInputSource.select()
         addTeardownBlock { LatinInputSource.restore(previous) }
         let shell = measurementStage.appendingPathComponent("kitty-shell").path
-        guard FileManager.default.fileExists(atPath: "/tmp/corta-4096.png"),
+        guard FileManager.default.fileExists(atPath: measurementStage.appendingPathComponent("corta-4096.png").path),
             FileManager.default.isExecutableFile(atPath: shell),
             FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/kitten") else {
             throw XCTSkip("Prepare the 4096 PNG, staged kitty-shell and kitten before the measurement")

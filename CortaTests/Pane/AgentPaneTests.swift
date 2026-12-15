@@ -22,6 +22,21 @@ import Testing
 import CortaTerminal
 
 struct AgentPanePayloadTests {
+    @Test(arguments: [false, true])
+    func onlyGeneratedFieldsAreOptional(commandOutput: Bool) throws {
+        let original = "[from log · host user · /home · $ run · exit 1]\ne\u{301} 👩🏽‍💻 ```"
+        let payload = try #require(AgentPanePayload.make(
+            text: original + "\u{1b}\u{009b}\u{202e}", paneName: "TITLE-A06", host: "HOST-A06",
+            directory: "/DIR-A06", command: commandOutput ? "CMD-A06" : nil, exitStatus: commandOutput ? 97 : nil))
+        let fields = "[from TITLE-A06 · host HOST-A06 · /DIR-A06" + (commandOutput ? " · $ CMD-A06 · exit 97]" : "]")
+        let expected = "````\n" + original + "\n````"
+        #expect(payload.text == fields + "\n" + expected)
+        #expect(payload.fencedBody.utf8.elementsEqual(expected.utf8))
+        for marker in ["TITLE-A06", "HOST-A06", "/DIR-A06", "CMD-A06", "exit 97"] {
+            #expect(!payload.fencedBody.contains(marker))
+        }
+    }
+
     @Test func cleansEveryHeaderFieldAndBoundsCommand() throws {
         let command = "false\u{1B}\u{007F}\u{009B}\u{202E}\n\u{2028}" + String(repeating: "x", count: 10_000)
         let payload = try #require(AgentPanePayload.make(
@@ -105,6 +120,9 @@ struct AgentPanePayloadTests {
             range: range, in: grid, paneName: "Log", host: "h\n", directory: "/tmp",
             command: "build", exitStatus: 1)
         #expect(windowed?.text == full?.text)
+        #expect(windowed?.fencedBody == full?.fencedBody)
+        #expect(windowed?.fencedBody.contains("[… ") == true)
+        #expect(windowed?.fencedBody.contains("�") == false)
         #expect(windowed?.text.contains("[… ") == true)
     }
 
@@ -154,6 +172,29 @@ struct AgentPaneTargetsTests {
     }
 
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
+    func pendingReviewExpiresWhenSupersededOrSourceRebuilt() throws {
+        var preset = Preset(name: "Review")
+        preset.shell = "/bin/cat"
+        let window = TerminalWindowController(setup: .init(preset: preset))
+        defer {
+            for tab in window.tabs { tab.split.teardown() }
+            window.window?.close()
+        }
+        let source = try #require(window.selectedTab?.split.panes.first)
+        let session = try #require(source.session)
+        let commands = source.commands
+        let generation = commands.largeTextTaskGeneration
+        #expect(commands.hasAgentSource(in: window, sessionID: session.id, generation: generation))
+        commands.largeTextTaskGeneration &+= 1
+        #expect(!commands.hasAgentSource(in: window, sessionID: session.id, generation: generation))
+        let next = commands.largeTextTaskGeneration
+        source.rebuildPane(strictRespawn: false)
+        let replacement = try #require(source.session)
+        #expect(!commands.hasAgentSource(in: window, sessionID: session.id, generation: next))
+        #expect(commands.hasAgentSource(in: window, sessionID: replacement.id, generation: next))
+    }
+
+    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
     func resolvingAnOfferReadsTheCurrentJobAndRejectsClosedPanes() throws {
         let window = TerminalWindowController(setup: .init())
         defer {
@@ -170,8 +211,17 @@ struct AgentPaneTargetsTests {
         #expect(live === pane)
         #expect(AgentPaneTargets.resolve(id, sessionID: session.id, in: window, configured: "") { _ in shell } == nil)
         #expect(AgentPaneTargets.resolve(id, sessionID: UUID(), in: window, configured: "") { _ in claude } == nil)
-        window.closeTab(tab)
+        pane.rebuildPane(strictRespawn: false)
+        let replacement = try #require(pane.session)
+        #expect(replacement.id != session.id)
         #expect(AgentPaneTargets.resolve(id, sessionID: session.id, in: window, configured: "") { _ in claude } == nil)
+        let current = AgentPaneTargets.resolve(
+            id, sessionID: replacement.id, in: window, configured: "") { _ in claude }
+        #expect(current === pane)
+        window.closeTab(tab)
+        let closed = AgentPaneTargets.resolve(
+            id, sessionID: replacement.id, in: window, configured: "") { _ in claude }
+        #expect(closed == nil)
     }
 
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))

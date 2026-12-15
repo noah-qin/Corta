@@ -178,9 +178,10 @@ final class SearchAndTabUITests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
         let app = XCUIApplication(url: products.appendingPathComponent("CortaDev.app").resolvingSymlinksInPath())
         app.launchEnvironment["CORTA_STAGE_DIR"] = stage.path
+        app.launchEnvironment["HOME"] = stage.path
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
         app.launchEnvironment["SHELL"] = shell.path
-        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = UIFixtures.arguments(locale: "en_US")
         app.terminate()
         app.launch()
         return app

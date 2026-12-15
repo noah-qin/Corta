@@ -18,7 +18,7 @@ import SwiftUI
 
 struct ThemeEditorView: View {
     @Bindable var editor: ThemeEditorModel
-    let previewFont: CTFont
+    let preview: FontPreview
     @Environment(\.dismiss) private var dismiss
     @State private var invalidFields: Set<Int> = []
 
@@ -40,7 +40,8 @@ struct ThemeEditorView: View {
                         TextField("", text: $editor.displayName).labelsHidden().frame(width: 260)
                             .accessibilityIdentifier("theme-name")
                     }
-                    FontPreviewSwiftUIView(theme: editor.draft, font: previewFont, isDark: editor.isDark)
+                    FontPreviewSwiftUIView(theme: editor.draft, preview: preview, isDark: editor.isDark)
+                        .accessibilityLabel(L10n.text("settings.label.preview"))
                         .accessibilityIdentifier("theme-preview")
                 }
                 colorSection(L10n.text("settings.themes.baseColors"), indices: 0..<3)

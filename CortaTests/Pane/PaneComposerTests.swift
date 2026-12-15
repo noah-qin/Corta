@@ -35,13 +35,15 @@ extension CommandsTestHost: PaneComposerHost {}
 @Suite(.serialized)
 struct PaneComposerTests {
     @MainActor
-    private struct Fixture {
+    struct Fixture {
         let host: CommandsTestHost
         let composer: PaneComposer
         let window: NSWindow
         let session: TerminalSession
 
         func tearDown() {
+            host.commands.pasteWarningAnswer = nil
+            host.commands.cancelPasteScan()
             composer.detach()
             session.stop()
             window.close()
@@ -49,11 +51,13 @@ struct PaneComposerTests {
     }
 
     /// A pane in a window, its composer, and a running child.
-    private func makeFixture(executable: String = "/bin/cat", arguments: [String] = []) throws -> Fixture {
+    func makeFixture(
+        executable: String = "/bin/cat", arguments: [String] = [], seams: TerminalSession.Seams = .init()
+    ) throws -> Fixture {
         let host = CommandsTestHost()
         let session = try TerminalSession(
             executable: executable, arguments: arguments, environment: ChildEnvironment.default(),
-            size: TerminalSize(rows: 10, columns: 60), workingDirectory: "/")
+            size: TerminalSize(rows: 10, columns: 60), workingDirectory: "/", seams: seams)
         session.start()
         host.session = session
         host.isOperable = true
@@ -161,11 +165,11 @@ struct PaneComposerTests {
         fixture.composer.show()
         try #require(fixture.composer.textView).string = "saved"
         fixture.composer.close()
-        fixture.composer.offer("first")
+        #expect(fixture.composer.offer("first"))
         let field = try #require(fixture.composer.textView)
         #expect(field.string == "saved\n\nfirst")
         field.insertText(" edited", replacementRange: NSRange(location: field.string.utf16.count, length: 0))
-        fixture.composer.offer("second")
+        #expect(fixture.composer.offer("second"))
         #expect(fixture.composer.textView === field)
         #expect(field.string == "saved\n\nfirst edited\n\nsecond")
         #expect(fixture.window.firstResponder === field)
@@ -275,5 +279,189 @@ struct PaneComposerTests {
         #expect(pane.responds(to: TerminalCommand.composeText.action))
         let item = NSMenuItem(title: "", action: TerminalCommand.composeText.action, keyEquivalent: "")
         #expect(!pane.validateMenuItem(item), "a pane that never started has nothing to send to")
+    }
+}
+
+extension PaneComposerTests {
+    @Test("a rejected draft reopens with its selection and goes exactly once on manual retry")
+    func draftSurvivesBackpressure() throws {
+        let writer = PasteTestWriter()
+        let fixture = try makeFixture(seams: writer.seams)
+        defer { fixture.tearDown() }
+        let composer = fixture.composer
+        fixture.host.terminalView = TerminalView(frame: .zero)
+        let text = "keep my draft"
+        let selection = NSRange(location: 5, length: 2)
+        try writer.paused(fixture.session, full: true) {
+            composer.show()
+            let field = try #require(composer.textView)
+            field.string = text
+            field.setSelectedRange(selection)
+            #expect(field.handlesKey(try key(36, "\r", .command)))
+            #expect(!fixture.session.hasPendingPaste)
+            #expect(composer.draft == text)
+            let label = fixture.host.terminalView.toastLayer?.sublayers?.last as? CATextLayer
+            let message = (label?.string as? NSAttributedString)?.string
+            #expect(message == L10n.format("composer.queueFull", L10n.text("command.composeText")))
+            composer.show()
+            #expect(composer.textView?.string == text)
+            #expect(composer.textView?.selectedRange() == selection)
+            #expect(!composer.model.isEmpty)
+            #expect(fixture.window.firstResponder === composer.textView)
+        }
+        #expect(writer.chunks.count == 1)
+        composer.send()
+        fixture.session.waitForQueuedWrites()
+        #expect(writer.chunks.count == 2)
+        #expect(writer.chunks.dropFirst().first == Array(text.utf8))
+        #expect(composer.draft.isEmpty)
+        composer.show()
+        #expect(composer.textView?.string == "")
+        #expect(!composer.model.canRecover)
+    }
+
+    @Test("empty text and a Pinyin preedit stay in the editor, even with the Send button")
+    func emptyAndMarkedTextDoNotSend() throws {
+        let writer = PasteTestWriter()
+        let fixture = try makeFixture(seams: writer.seams)
+        defer { fixture.tearDown() }
+        fixture.host.terminalView = TerminalView(frame: .zero)
+        let composer = fixture.composer
+        composer.show()
+        composer.send()
+        #expect(composer.isOpen)
+        let field = try #require(composer.textView)
+        field.insertText("你好", replacementRange: NSRange(location: 0, length: 0))
+        field.setMarkedText("shi", selectedRange: NSRange(location: 3, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.model.onSend()
+        #expect(field.hasMarkedText())
+        #expect(field.string == "你好shi")
+        #expect(composer.textView === field)
+        fixture.session.waitForQueuedWrites()
+        #expect(writer.chunks.isEmpty)
+        #expect(fixture.host.terminalView.toastLayer == nil)
+    }
+
+    @Test("an oversized draft reopens intact without any queued prefix")
+    func oversizedDraft() throws {
+        let fixture = try makeFixture()
+        defer { fixture.tearDown() }
+        let composer = fixture.composer
+        composer.show()
+        let text = String(repeating: "a", count: Paste.maximumBytes + 1)
+        try #require(composer.textView).string = text
+        composer.send()
+        #expect(!fixture.session.hasPendingPaste)
+        #expect(composer.draft.utf8.count == text.utf8.count)
+        composer.show()
+        #expect(composer.textView?.string == text)
+        #expect(!composer.model.isEmpty)
+    }
+
+    @Test("a cancelled scan cannot replace a newer live or saved draft",
+        arguments: [false, true])
+    func recoverWhileEditing(closeNew: Bool) async throws {
+        let writer = PasteTestWriter()
+        let fixture = try makeFixture(seams: writer.seams)
+        defer { fixture.tearDown() }
+        let composer = fixture.composer
+        let original = "旧稿🙂" + String(repeating: "x", count: Paste.synchronousScanLimit)
+        composer.show()
+        let field = try #require(composer.textView)
+        field.string = original
+        field.setSelectedRange(NSRange(location: 2, length: 2))
+        composer.send()
+        let scan = try #require(fixture.host.commands.pasteScan)
+        composer.offer("new")
+        if closeNew { composer.close() }
+        fixture.host.commands.cancelPasteScan()
+        await scan.task.value
+        #expect(composer.isOpen != closeNew)
+        composer.show()
+        let current = try #require(composer.textView)
+        #expect(current.string == "new")
+        #expect(composer.model.canRecover)
+        composer.model.onRecover()
+        #expect(current.string == "new\n\n" + original)
+        #expect(current.selectedRange() == NSRange(location: 7, length: 2))
+        #expect(!composer.model.canRecover)
+        #expect(fixture.window.firstResponder === current)
+        #expect(writer.chunks.isEmpty)
+    }
+
+    @Test("an admitted scan leaves the new draft alone and offers no recovery")
+    func acceptedScanKeepsNewDraft() async throws {
+        let writer = PasteTestWriter()
+        let fixture = try makeFixture(seams: writer.seams)
+        defer { fixture.tearDown() }
+        let composer = fixture.composer
+        let original = String(repeating: "文", count: Paste.synchronousScanLimit)
+        composer.offer(original)
+        composer.send()
+        let scan = try #require(fixture.host.commands.pasteScan)
+        composer.offer("new")
+        await scan.task.value
+        fixture.session.waitForQueuedWrites()
+        #expect(writer.chunks == Paste.chunks(for: original, bracketedPasteEnabled: false))
+        #expect(composer.textView?.string == "new")
+        #expect(!composer.model.canRecover)
+        composer.close()
+        #expect(composer.draft == "new")
+    }
+
+    @Test("the original unsanitised draft stays accessible after the session stops")
+    func stoppedDuringWarning() throws {
+        let fixture = try makeFixture()
+        defer { fixture.tearDown() }
+        let composer = fixture.composer
+        let original = "原稿\u{07}\nline two"
+        fixture.host.commands.pasteWarningAnswer = { _ in
+            fixture.session.stop()
+            return true
+        }
+        composer.show()
+        try #require(composer.textView).string = original
+        composer.send()
+        let item = NSMenuItem(title: "", action: TerminalCommand.composeText.action, keyEquivalent: "")
+        #expect(composer.validateMenuItem(item))
+        composer.show()
+        #expect(composer.textView?.string == original)
+        #expect(!fixture.session.hasPendingPaste)
+    }
+}
+
+extension PaneComposerTests {
+    private final class RejectEdit: NSObject, NSTextViewDelegate {
+        func textView(
+            _ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?
+        ) -> Bool { false }
+    }
+
+    @Test func offerRequiresAnEditableDraftOutsideComposition() throws {
+        let fixture = try makeFixture()
+        defer { fixture.tearDown() }
+        let composer = fixture.composer
+        composer.show()
+        let field = try #require(composer.textView)
+        field.string = "旧稿🙂"
+        let selection = NSRange(location: 2, length: 2)
+        field.setSelectedRange(selection)
+        let reject = RejectEdit()
+        field.delegate = reject
+        withExtendedLifetime(reject) {
+            #expect(!composer.offer("refused"))
+        }
+        #expect(field.string == "旧稿🙂")
+        #expect(field.selectedRange() == selection)
+        field.delegate = nil
+        field.setMarkedText("shi", selectedRange: NSRange(location: 3, length: 0),
+                            replacementRange: NSRange(location: NSNotFound, length: 0))
+        let before = field.string
+        let marked = field.markedRange()
+        #expect(!composer.offer("during composition"))
+        #expect(field.string == before)
+        #expect(field.markedRange() == marked)
+        #expect(!fixture.session.hasPendingPaste)
     }
 }

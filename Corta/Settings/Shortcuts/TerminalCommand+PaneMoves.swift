@@ -18,19 +18,19 @@ import AppKit
 
 /// The move and swap commands' rows of `TerminalCommand`'s tables.
 nonisolated extension TerminalCommand {
-    var paneMoveTitle: String {
+    var paneMoveTitleKey: String {
         switch self {
-        case .movePaneLeft: return L10n.text("command.movePaneLeft")
-        case .movePaneRight: return L10n.text("command.movePaneRight")
-        case .movePaneUp: return L10n.text("command.movePaneUp")
-        case .movePaneDown: return L10n.text("command.movePaneDown")
-        case .swapPaneLeft: return L10n.text("command.swapPaneLeft")
-        case .swapPaneRight: return L10n.text("command.swapPaneRight")
-        case .swapPaneUp: return L10n.text("command.swapPaneUp")
-        case .swapPaneDown: return L10n.text("command.swapPaneDown")
-        case .movePaneToNewTab: return L10n.text("command.movePaneToNewTab")
-        case .movePaneToPreviousTab: return L10n.text("command.movePaneToPreviousTab")
-        case .movePaneToNextTab: return L10n.text("command.movePaneToNextTab")
+        case .movePaneLeft: return "command.movePaneLeft"
+        case .movePaneRight: return "command.movePaneRight"
+        case .movePaneUp: return "command.movePaneUp"
+        case .movePaneDown: return "command.movePaneDown"
+        case .swapPaneLeft: return "command.swapPaneLeft"
+        case .swapPaneRight: return "command.swapPaneRight"
+        case .swapPaneUp: return "command.swapPaneUp"
+        case .swapPaneDown: return "command.swapPaneDown"
+        case .movePaneToNewTab: return "command.movePaneToNewTab"
+        case .movePaneToPreviousTab: return "command.movePaneToPreviousTab"
+        case .movePaneToNextTab: return "command.movePaneToNextTab"
         default: return rawValue
         }
     }

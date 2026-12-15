@@ -32,10 +32,8 @@ final class ShortcutTests: XCTestCase {
 
     @MainActor
     func testCommandNOpensASecondWindow() throws {
-        let app = XCUIApplication()
-        // Session restore would otherwise carry the previous
-        // test's windows into this one; the suite asserts window counts.
-        app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
+        let app = UIFixtures.app(stage: try UIFixtures.stage("shortcuts"), runner: Self.self)
+        defer { app.terminate() }
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(app.windows.count, 1)
@@ -86,8 +84,8 @@ final class ShortcutTests: XCTestCase {
     ///    human at this machine can approve.
     @MainActor
     func testNewWindowKeepsConfiguredGridAfterAppearing() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
+        let app = UIFixtures.app(stage: try UIFixtures.stage("shortcuts"), runner: Self.self)
+        defer { app.terminate() }
         app.launch()
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 5))
@@ -121,10 +119,8 @@ final class ShortcutTests: XCTestCase {
     /// A font change keeps the window frame exactly; only the grid refits.
     @MainActor
     func testFontSizeShortcutsKeepTheWindowFrame() throws {
-        let app = XCUIApplication()
-        // Session restore would otherwise carry the previous
-        // test's windows into this one; the suite asserts window counts.
-        app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
+        let app = UIFixtures.app(stage: try UIFixtures.stage("shortcuts"), runner: Self.self)
+        defer { app.terminate() }
         app.launch()
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 5))

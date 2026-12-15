@@ -56,6 +56,71 @@ struct SFTPListingPagination: View {
             .disabled(model.listingPage == model.listingPageCount - 1)
         }
         .buttonStyle(.borderless)
-        .disabled(model.isLoading)
+        .disabled(model.isLoading || model.appliedFilter != model.filterText)
+    }
+}
+
+extension SFTPBrowserView {
+    func openFilter() {
+        editingPath = false
+        showingFilter = true
+        filterFocused = true
+    }
+
+    private func closeFilter() {
+        model.filterDirectory("")
+        showingFilter = false
+    }
+
+    var directoryFilter: some View {
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(L10n.text("sftp.filter.title"),
+                      text: Binding(get: { model.filterText }, set: { model.filterDirectory($0) }))
+                .textFieldStyle(.plain)
+                .focused($filterFocused)
+                .onAppear { filterFocused = true }
+                .onExitCommand { closeFilter() }
+                .accessibilityIdentifier("sftp-directory-filter")
+            Button { closeFilter() } label: {
+                Label(L10n.text("common.close"), systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 7)
+    }
+
+    // MARK: - Status line
+
+    var statusBar: some View {
+        HStack(spacing: 6) {
+            Text(L10n.format(
+                model.appliedFilter.isEmpty ? "ui.sftp.itemCount" : "sftp.filter.matches", model.entries.count))
+            if model.hiddenEntryCount > 0 {
+                Text(verbatim: "·")
+                Text(L10n.format("sftp.status.hidden", model.hiddenEntryCount))
+            }
+            #if DEBUG
+            if model.isDevelopmentPreview { Text(verbatim: "· DEBUG").help(L10n.text("ui.demo.hint")) }
+            #endif
+            if model.listingPageCount > 1 { SFTPListingPagination(model: model) }
+            Spacer()
+            volumeText
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .font(.caption).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var volumeText: some View {
+        switch model.volumeStatus {
+        case .unknown:
+            EmptyView()
+        case .unsupported:
+            Text(L10n.text("sftp.volume.unavailable"))
+        case .available(let free, _):
+            // Whose space it is, said: the local disk is not the question here.
+            Text(L10n.format("sftp.volume.freeRemote", SFTPBrowserModel.formattedByteCount(free)))
+        }
     }
 }

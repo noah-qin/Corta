@@ -34,7 +34,13 @@ enum UIFixtures {
                 ])
         }
         let stage = URL(fileURLWithPath: root, isDirectory: true).appendingPathComponent(name)
-        guard FileManager.default.fileExists(atPath: stage.appendingPathComponent("config").path)
+        // The app runs shell commands in these directories. Only accept
+        // the fixture script's temporary paths, including after resolution.
+        let config = stage.appendingPathComponent("config")
+        guard root.wholeMatch(of: /\/private\/tmp\/corta-ui-fixtures\.[A-Za-z0-9]{6}/) != nil,
+            name.wholeMatch(of: /[A-Za-z0-9_-]+/) != nil,
+            config.resolvingSymlinksInPath().path == config.path,
+            FileManager.default.fileExists(atPath: config.path)
         else {
             throw NSError(
                 domain: "CortaUITests.Setup", code: 2, userInfo: [
@@ -59,13 +65,30 @@ enum UIFixtures {
         // XCTest owns the target path in its run configuration. The default
         // target avoids explicit-URL launch failures on measurement runners.
         let app = usingTestTarget ? XCUIApplication() : XCUIApplication(url: applicationURL)
-        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchArguments = UIFixtures.arguments()
         app.launchEnvironment["HOME"] = stage.path
         app.launchEnvironment["CORTA_STAGE_DIR"] = stage.path
         app.launchEnvironment["ZDOTDIR"] = stage.path
         app.launchEnvironment["SHELL"] = "/bin/zsh"
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
         return app
+    }
+
+    /// A language override must not discard the launch's private clipboard.
+    static func arguments(language: String = "en", locale: String? = nil) -> [String] {
+        var values = ["-AppleLanguages", "(\(language))", "-CortaFixturePasteboard", UUID().uuidString]
+        if let locale { values += ["-AppleLocale", locale] }
+        return values
+    }
+
+    /// Both processes use a fresh, named pasteboard. Never save or replace
+    /// the user's clipboard, including when a test fails during launch.
+    @MainActor static func clipboard(for app: XCUIApplication) throws -> NSPasteboard {
+        let arguments = app.launchArguments
+        let index = try XCTUnwrap(arguments.firstIndex(of: "-CortaFixturePasteboard"))
+        let name = try XCTUnwrap(arguments.dropFirst(index + 1).first)
+        let id = try XCTUnwrap(UUID(uuidString: name))
+        return NSPasteboard(name: .init("dev.noahqin.Corta.tests." + id.uuidString))
     }
 
     /// Fails as a *setup* failure unless the pane shows the stage's prompt:

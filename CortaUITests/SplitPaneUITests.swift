@@ -27,7 +27,7 @@ final class SplitPaneUITests: XCTestCase {
 
     @MainActor
     func testSplitThenClosePaneThenCloseWindow() throws {
-        let app = XCUIApplication()
+        let app = UIFixtures.app(stage: try UIFixtures.stage("split-window"), runner: Self.self, usingTestTarget: true)
         // Session restore would otherwise carry the previous
         // test's windows into this one; the suite asserts window counts.
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
@@ -100,7 +100,7 @@ final class SplitPaneUITests: XCTestCase {
 
     @MainActor
     func testPaneHeaderActions() throws {
-        let app = XCUIApplication()
+        let app = UIFixtures.app(stage: try UIFixtures.stage("split-window"), runner: Self.self, usingTestTarget: true)
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
         app.launch()
         let window = app.windows.firstMatch
@@ -143,7 +143,7 @@ final class SplitPaneUITests: XCTestCase {
     /// test report, not by the accessibility tree.
     @MainActor
     func testSplitScreenshot() throws {
-        let app = XCUIApplication()
+        let app = UIFixtures.app(stage: try UIFixtures.stage("split-window"), runner: Self.self, usingTestTarget: true)
         // Session restore would otherwise carry the previous
         // test's windows into this one; the suite asserts window counts.
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
@@ -172,7 +172,7 @@ final class SplitPaneUITests: XCTestCase {
     /// it, so this is an equivalent, externally observable proxy for it.
     @MainActor
     func testOpeningATabDoesNotShrinkTheWindow() throws {
-        let app = XCUIApplication()
+        let app = UIFixtures.app(stage: try UIFixtures.stage("split-window"), runner: Self.self, usingTestTarget: true)
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
         app.launch()
         let window = app.windows.firstMatch

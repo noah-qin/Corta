@@ -40,6 +40,44 @@ extension SFTPTransferQueue {
         case skipped
     }
 
+    /// Counts cover the entire walk. Keep separate samples so a long
+    /// sequence of already-present files cannot hide a skipped entry.
+    nonisolated struct DirectoryResult: Equatable {
+        typealias Receipt = SFTPTransferEngine.DirectoryTransferReceipt
+        let transferred: Int
+        let present: Int
+        let skipped: Int
+        let details: [Receipt.Skipped]
+
+        init(_ receipt: Receipt) {
+            transferred = receipt.filesTransferred
+            present = receipt.skipped.count { $0.reason == .alreadyPresent }
+            skipped = receipt.skipped.count - present
+            let problems = receipt.skipped.lazy.filter { $0.reason != .alreadyPresent }.prefix(3)
+            let existing = receipt.skipped.lazy.filter { $0.reason == .alreadyPresent }.prefix(3)
+            details = (Array(problems) + existing).map {
+                Receipt.Skipped(relativePath: SFTPBrowserModel.peerText($0.relativePath, limit: 256),
+                                reason: $0.reason)
+            }
+        }
+
+        var omitted: Int { skipped + present - details.count }
+
+        var status: String {
+            if skipped == 0 { return L10n.text("sftp.directory.exists") }
+            return L10n.text(transferred + present == 0 ? "sftp.transfer.skipped" : "sftp.directory.partial")
+        }
+
+        static func reason(_ reason: Receipt.SkipReason) -> String {
+            switch reason {
+            case .symbolicLink: L10n.text("sftp.directory.link")
+            case .notARegularFile: L10n.text("sftp.directory.special")
+            case .unsafeName: L10n.text("sftp.directory.unsafe")
+            case .alreadyPresent: L10n.text("sftp.directory.exists")
+            }
+        }
+    }
+
     nonisolated struct Transfer: Identifiable, Equatable {
         let id: UUID
         let isUpload: Bool
@@ -50,6 +88,8 @@ extension SFTPTransferQueue {
         /// walk found, for the row.
         var filesCompleted = 0
         var filesTotal = 0
+        var fileReceipt: SFTPTransferEngine.SFTPTransferReceipt?
+        var directoryReceipt: DirectoryResult?
         /// Display name — the file's own name, no path.
         let name: String
         var localURL: URL

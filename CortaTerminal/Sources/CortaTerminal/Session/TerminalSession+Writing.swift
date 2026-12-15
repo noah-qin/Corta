@@ -129,11 +129,7 @@ extension TerminalSession {
         var shouldSchedule = false
         let outcome = pendingWrites.withLock { pending -> WriteOutcome in
             guard !pending.hungUp else { return .stopped }
-            var remaining = Self.maxPendingWriteBytes - pending.bytes
-            for chunk in chunks {
-                guard chunk.count <= remaining else { return .backpressured }
-                remaining -= chunk.count
-            }
+            guard Self.fitsWriteBudget(chunks, pendingBytes: pending.bytes) else { return .backpressured }
             var pasteID: UInt64?
             if case .paste(let closing) = kind {
                 pending.nextPasteID &+= 1
@@ -152,6 +148,15 @@ extension TerminalSession {
             writerQueue.async { [self] in drainPendingWrites() }
         }
         return outcome
+    }
+
+    private static func fitsWriteBudget(_ chunks: [[UInt8]], pendingBytes: Int) -> Bool {
+        var remaining = Self.maxPendingWriteBytes - pendingBytes
+        for chunk in chunks {
+            guard chunk.count <= remaining else { return false }
+            remaining -= chunk.count
+        }
+        return true
     }
 
     /// Returns once every write queued so far has been written or dropped:

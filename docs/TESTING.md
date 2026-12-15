@@ -614,10 +614,13 @@ A render-loop change records a new frame-CPU baseline (`DECISIONS.md`
 D17), and the baseline is a Release number:
 
 ```sh
+results=$(mktemp -d)
+TEST_RUNNER_CORTA_BASELINE_OUTPUT="$results/frame.txt" \
+TEST_RUNNER_CORTA_UPLOAD_OUTPUT="$results/upload.txt" \
 xcodebuild test -project Corta.xcodeproj -scheme Corta \
   -testPlan Release -configuration Benchmark -destination 'platform=macOS' \
   -only-testing:CortaPerformanceTests
-cat /tmp/corta-frame-cpu-baseline.txt /tmp/corta-instance-upload.txt
+cat "$results/frame.txt" "$results/upload.txt"
 ```
 
 Take three runs before the change and three after, on the same machine
@@ -696,8 +699,9 @@ callback (#337, question 3); the header names `CORTA_FRAME_DRIVER`.
 Three narrower measurements:
 
 - **A Kitty image to glass.** Place a 4096 × 4096 PNG at
-  `/tmp/corta-4096.png` (`sips -z 4096 4096 docs/brand/about.png --out
-  /tmp/corta-4096.png`), install `kitten`, and run Release-plan
+  `measurement/corta-4096.png` under the newly prepared fixture root
+  (`sips -z 4096 4096 docs/brand/about.png --out "${UI_FIXTURES}/measurement/corta-4096.png"`),
+  install `kitten`, and run Release-plan
   `MeasurementUITests/testKitty4096PNGToGlass` under Benchmark with the
   stage `stage-ui-fixtures.sh` prepares. `imageToPresent` runs from the
   final payload being stored to a drawable with the image on it.
@@ -864,14 +868,28 @@ bundle identifier `dev.noahqin.Corta.dev` (D22) — and `AppPaths` gives any
 bundle whose identifier ends in `.dev` a stage directory. A *unit-test
 host* goes one step further: XCTest sets `XCTestConfigurationFilePath` in
 it, and with no explicit stage `AppPaths` gives it a throwaway one,
-`$TMPDIR/Corta-Tests-<pid>`. So the suite reads and writes nothing of
+`$TMPDIR/Corta-Tests-<UUID>`. So the suite reads and writes nothing of
 yours — not `~/.config/corta/config`, not
 `~/Library/Application Support/Corta/`, not the development build's own
 `Corta Dev/` (the one you run day to day), not `~/.zshrc`. Nothing has to
-be set on the command line for that to hold, and the next test host
-removes the stages of earlier runs whose process has gone.
+be set on the command line for that to hold. A clean exit removes only
+that host's implicit stage after its writes finish. An explicit stage remains
+with the caller. After an abort, check the run's exact path before removing it.
+Later runs leave siblings alone.
 
-That last step dates from 2026-10-02. Before it the test host used the
+The test runner and staged UI app exchange clipboard text through a
+private pasteboard per test launch. Unit tests use private boards too.
+Use a fresh `stage-ui-fixtures.sh` root for UI tests, including the remote
+bootstrap, shortcuts, settings menu and split-window checks.
+Measurement PID files live alongside the shell under `measurement/`. The remote
+fixture refuses existing paths and checks its directory identity and nonce
+on cleanup. Its editor accepts only regular files under the remote edit
+directory and rejects symbolic links and hard links. Agent recognition
+tests create npm and Homebrew layouts under a temporary home. A unit-test
+pane starts, falls back and reconnects with a private shell home under
+the stage and a minimal environment. Explicit preset values still apply.
+
+Test stage isolation dates from 2026-10-02. Before it the test host used the
 development build's stage, and a sanitizer abort between
 `commandHistoryBounds`' write and its `defer` left
 `command-history-limit = 0` in the developer's `Corta Dev/config`; every
@@ -1035,15 +1053,17 @@ client are excluded from Release builds.
 
 Run `SFTPLargeDirectoryBenchmark` in the macOS Unit test plan with
 `TEST_RUNNER_CORTA_SFTP_DIRECTORY_BENCHMARK=1` in the `xcodebuild`
-environment. It hosts the real browser view in a window and feeds it
+environment. The window stays offscreen. Layout runs until the native table
+has the expected rows and the requested row view exists. The benchmark feeds it
 local fixtures of 10,000, 50,000 and 100,000 entries. Each size runs three
 times and reports time to the first native table row, 12 scroll jumps
-with a frame between inputs, a return to the parent directory after
-scrolling, and a separate jump to the last listing page.
+with 16 ms between inputs, a return to the parent directory after
+scrolling, a separate jump to the last listing page, and filtering the
+full directory down to a single visible match from that page.
 The `gap` field reports the largest interval observed by an 8 ms
 main-run-loop timer during each action. Use the same build configuration
 and machine for comparisons. These timings exclude network latency and
-are diagnostic rather than test thresholds.
+display presentation. They are diagnostic rather than test thresholds.
 
 ### Environment switches
 
@@ -1225,8 +1245,9 @@ Actions policy admits only GitHub's own actions. Two scans, each from its
 checked-in configuration:
 
 ```sh
-periphery scan --format json > /tmp/periphery-app.json     # repository root: .periphery.yml
-cd CortaTerminal && periphery scan --format json > /tmp/periphery-package.json
+results=$(mktemp -d)
+periphery scan --format json > "$results/periphery-app.json"
+(cd CortaTerminal && periphery scan --format json > "$results/periphery-package.json")
 ```
 
 The package scan reads the index SwiftPM's native build system writes to
@@ -1237,9 +1258,10 @@ scratch directory, then scan that index without building again:
 
 ```sh
 cd CortaTerminal
-swift build --build-tests --build-system native --scratch-path /tmp/corta-periphery-build
-periphery scan --skip-build --index-store-path /tmp/corta-periphery-build/debug/index/store \
-  --format json > /tmp/periphery-package.json
+results=$(mktemp -d)
+swift build --build-tests --build-system native --scratch-path "$results/build"
+periphery scan --skip-build --index-store-path "$results/build/debug/index/store" \
+  --format json > "$results/periphery-package.json"
 ```
 
 Read them together. The app scan cannot see the package's executables and

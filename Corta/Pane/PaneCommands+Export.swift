@@ -21,10 +21,19 @@ import UniformTypeIdentifiers
 extension PaneCommands {
     // MARK: - Copy
 
-    /// ⌘C through the responder chain; never reaches the PTY. The text build
+    enum CopySource { case automatic, manual }
+
+    /// ⌘C and the Copy menu command both reach this selector.
+    @objc func copy(_: Any?) {
+        copySelection(source: .manual)
+    }
+
+    /// Copy never reaches the PTY. The text build
     /// is O(selection) — the whole document for ⌘A — so it runs off the main
     /// actor on `largeTextTask`, like `exportText(_:)`.
-    @objc func copy(_: Any?) {
+    func copySelection(source: CopySource, configuration: Configuration = ConfigurationStore.shared.configuration) {
+        guard source == .manual || configuration.copyOnSelect else { return }
+        let localOnly = source == .automatic && configuration.copyOnSelectLocalOnly
         guard let host, host.selection != nil, let session = host.session else { return }
         let grid = session.snapshot()
         // Text the program has since rewritten is not what was selected.
@@ -55,8 +64,7 @@ extension PaneCommands {
                     // Someone wrote since; their write is newer than this selection.
                     return
                 }
-                pasteboard.clearContents()
-                pasteboard.setString(text, forType: .string)
+                guard self.writeSelection(pasteboard, text, localOnly ? .currentHostOnly : []) else { return }
                 // Confirm only a write that happened: copy-on-select is never
                 // silent. Light runs along the copied text; a copy wholly
                 // scrolled out of view says so in a toast instead.

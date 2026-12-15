@@ -86,7 +86,14 @@ final class SettingsModel {
     var directoryHistoryStatus = RowStatus()
     var recentHostsStatus = RowStatus()
     var droppedCopiesStatus = RowStatus()
-    var droppedCopiesGeneration = 0
+    var droppedTask: Task<Void, Never>?
+    var remoteTask: Task<Void, Never>?
+    var remoteStore: RemoteEditStore?
+    var remoteInventory: RemoteEditStore.Inventory?
+    var remoteMeasuring = false
+    var remoteCleaning = false
+    var remoteResult: RemoteEditStore.Removed?
+    var dropRoots = [FileDropStorage.root, FileDropStorage.dragRoot]
     var notificationPermissionNotice = RowStatus()
 
     private var clearTask: Task<Void, Never>?
@@ -133,6 +140,8 @@ final class SettingsModel {
     }
 
     isolated deinit {
+        droppedTask?.cancel()
+        remoteTask?.cancel()
         clearTask?.cancel()
         for observer in notificationObservers { NotificationCenter.default.removeObserver(observer) }
     }
@@ -174,8 +183,9 @@ final class SettingsModel {
     }
 
     private func refreshPreviewFont() {
-        previewedFont = (configuration.fontSize, FontStyle(configuration))
-        previewFont = FontStyle(configuration).font(ofSize: configuration.fontSize)
+        let style = FontStyle(configuration)
+        previewedFont = (configuration.fontSize, style)
+        preview = FontPreview(font: style.font(ofSize: configuration.fontSize), options: style.options)
     }
 
     /// The rows whose ground truth is a file this page does not own —
@@ -202,12 +212,13 @@ final class SettingsModel {
     }
     private(set) var followsSystemDark = false
 
-    /// Stored rather than computed: a computed `previewFont` re-resolved
+    /// Store the preview because computing its font on every access re-resolved
     /// the face — the same measurement `refreshFontStatus` does — on every
     /// body evaluation, and the body is evaluated after every control
     /// change.
     private(set) var previewTheme: Theme = .corta
-    private(set) var previewFont: CTFont = TerminalFont.primary(ofSize: 12)
+    private(set) var preview = FontPreview(font: TerminalFont.primary(ofSize: 12), options: TextOptions())
+    var previewFont: CTFont { preview.font }
 
     var pathLabel: String { ConfigurationStore.fileURL.path }
 

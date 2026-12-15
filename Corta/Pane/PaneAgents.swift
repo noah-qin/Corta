@@ -79,7 +79,6 @@ final class PaneAgents {
         guard let signals = session.takeProgramSignalsIfReady() else { return }
         let reported = signals.statuses
         sawSignals = sawSignals || !reported.isEmpty
-        let notice = signals.notification
         if let attention = signals.attention { requestAttention(attention) }
         host.pointer.refreshProgramPointer(shape: signals.pointerShape)
         // Any bytes the pane prints can carry a wait: `cat` of a file, a
@@ -107,16 +106,7 @@ final class PaneAgents {
         if let blocked, !visible {
             host.taskNotifier.noteProgramAttention(kind: blocked, in: host.view.window)
         }
-        for id in signals.closedNotificationIDs {
-            var close = DesktopNotification()
-            close.id = id; close.close = true
-            host.taskNotifier.noteProgramNotification(close, visible: visible, focused: false, in: host.view.window)
-        }
-        if let notice {
-            host.taskNotifier.noteProgramNotification(notice, visible: visible,
-                focused: NSApp.isActive && host.view.window?.isKeyWindow == true && host.holdsWindowFocus,
-                in: host.view.window)
-        }
+        deliverNotifications(signals, host: host)
         let paneID = host.taskNotifier.paneID
         let statusChanged = queueChanged || oldStatus != status || oldUnverified != statusIsUnverified
         let progressChanged = oldProgress != progress
@@ -127,6 +117,19 @@ final class PaneAgents {
         } else if isBlocked, configuration.agentStatus {
             // A prompt can redraw or clear while the reported state stays the same.
             NotificationCenter.default.post(name: AgentDirectory.waitingScreenDidChange, object: paneID)
+        }
+    }
+
+    private func deliverNotifications(_ signals: ProgramSignalSnapshot, host: TerminalPaneViewController) {
+        for id in signals.closedNotificationIDs {
+            var close = DesktopNotification()
+            close.id = id; close.close = true
+            host.taskNotifier.noteProgramNotification(close, visible: visible, focused: false, in: host.view.window)
+        }
+        if let notice = signals.notification {
+            host.taskNotifier.noteProgramNotification(notice, visible: visible,
+                focused: NSApp.isActive && host.view.window?.isKeyWindow == true && host.holdsWindowFocus,
+                in: host.view.window)
         }
     }
 
@@ -155,20 +158,6 @@ final class PaneAgents {
     static let builtInAgents = ["claude", "claude-code", "codex", "gemini", "aider", "opencode",
         "agy", "antigravity"]
     private static let agentIcons: Set<ProgramIcon> = [.claude, .codex, .gemini, .antigravity, .opencode, .aider]
-    /// Directories an interpreter may run an agent from. A parent named `bin`
-    /// is not enough: `/tmp/x/bin/claude` is not an install. Global
-    /// `node_modules` trees are separate (`globalNodeModuleRoots`).
-    private static let installedCommandDirectories: Set<String> = {
-        let home = NSHomeDirectory().lowercased()
-        return [
-            "/opt/homebrew/bin",
-            "/usr/local/bin",
-            home + "/.local/bin",
-            home + "/.npm-global/bin",
-            home + "/.bun/bin",
-        ]
-    }()
-
     /// Whether a wait comes from an agent: a member of the foreground group
     /// when it arrived is a built-in or configured agent by its executable,
     /// or an interpreter running one from a known install directory or from
@@ -177,7 +166,7 @@ final class PaneAgents {
     /// after an agent is not one, and neither is `ssh`: a remote pane cannot
     /// name the program that reported. Answering the `?` probe proves nothing,
     /// since the same bytes can send it.
-    static func isAgent(_ program: ForegroundProgram?, configured: String) -> Bool {
+    static func isAgent(_ program: ForegroundProgram?, configured: String, installs: InstallPaths = .standard) -> Bool {
         guard let program else { return false }
         let names = Set(configured.split(separator: ",").map { String($0).lowercased() })
         return program.members.contains { member in
@@ -189,48 +178,11 @@ final class PaneAgents {
                 return agentIcons.contains(ProgramIcon.identify(member.name))
             }
             // Installed: an absolute path in a known bin, or under a global node_modules.
-            guard entryPoint.hasPrefix("/"), Self.isTrustedInstallPath(entryPoint) else { return false }
+            guard entryPoint.hasPrefix("/"), installs.isTrustedInstallPath(entryPoint) else { return false }
             let entry = entryPoint.lowercased()
             return names.contains((entry as NSString).lastPathComponent)
                 || agentIcons.contains(ProgramIcon.identify(member.name, entryPoint: entryPoint))
         }
-    }
-
-    /// A known `bin`, or a `node_modules` path under `globalNodeModuleRoots`.
-    /// A project checkout's `node_modules` is not an install.
-    ///
-    /// `.` and `..` are collapsed for every path. Symlinks are followed only
-    /// when the path contains `node_modules`, so a prefix cannot be walked
-    /// out of that directory. A bin entry is not statted: Homebrew's
-    /// `/opt/homebrew/bin` name is often a link into Cellar or
-    /// `lib/node_modules`, and the bin directory is what makes it an install.
-    /// Statting every executable would block on a hung network volume.
-    private static func isTrustedInstallPath(_ entry: String) -> Bool {
-        let standardized = (entry as NSString).standardizingPath
-        if isGlobalNodeModulesPath(standardized) { return true }
-        let parent = (standardized as NSString).deletingLastPathComponent.lowercased()
-        return installedCommandDirectories.contains(parent)
-    }
-
-    /// Homebrew, `/usr/local`, npm's global prefix, Bun's global install, and
-    /// the npx cache. The home is this user's: another account's `~/.npm/_npx`
-    /// is not this machine's cache. `entry` may still contain symlinks; this
-    /// follows them, then folds case.
-    private static func isGlobalNodeModulesPath(_ entry: String) -> Bool {
-        guard entry.split(separator: "/").contains("node_modules") else { return false }
-        let path = (entry as NSString).resolvingSymlinksInPath.lowercased()
-        return globalNodeModuleRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
-    }
-
-    private static var globalNodeModuleRoots: [String] {
-        let home = NSHomeDirectory().lowercased()
-        return [
-            "/opt/homebrew/lib/node_modules",
-            "/usr/local/lib/node_modules",
-            home + "/.npm-global/lib/node_modules",
-            home + "/.bun/install/global/node_modules",
-            home + "/.npm/_npx",
-        ]
     }
 
     /// Bounces the Dock icon as the program asked, replacing any earlier
@@ -348,5 +300,59 @@ final class PaneAgents {
         status?.kind = nil
         status?.progress = nil; progress = nil
         AgentDirectory.refresh()
+    }
+}
+
+extension PaneAgents {
+    struct InstallPaths {
+        static let standard = InstallPaths(home: NSHomeDirectory(), homebrew: "/opt/homebrew")
+        // A parent named bin or node_modules alone does not indicate an install.
+        private let installedCommandDirectories: Set<String>
+        private let globalNodeModuleRoots: [String]
+
+        init(home: String, homebrew: String) {
+            let home = home.lowercased()
+            let homebrew = homebrew.lowercased()
+            installedCommandDirectories = [
+                homebrew + "/bin",
+                "/usr/local/bin",
+                home + "/.local/bin",
+                home + "/.npm-global/bin",
+                home + "/.bun/bin",
+            ]
+            globalNodeModuleRoots = [
+                homebrew + "/lib/node_modules",
+                "/usr/local/lib/node_modules",
+                home + "/.npm-global/lib/node_modules",
+                home + "/.bun/install/global/node_modules",
+                home + "/.npm/_npx",
+            ]
+        }
+
+        /// A known `bin`, or a `node_modules` path under `globalNodeModuleRoots`.
+        /// A project checkout's `node_modules` is not an install.
+        ///
+        /// `.` and `..` are collapsed for every path. Symlinks are followed only
+        /// when the path contains `node_modules`, so a prefix cannot be walked
+        /// out of that directory. A bin entry is not statted: Homebrew's
+        /// `/opt/homebrew/bin` name is often a link into Cellar or
+        /// `lib/node_modules`, and the bin directory is what makes it an install.
+        /// Statting every executable would block on a hung network volume.
+        func isTrustedInstallPath(_ entry: String) -> Bool {
+            let standardized = (entry as NSString).standardizingPath
+            if isGlobalNodeModulesPath(standardized) { return true }
+            let parent = (standardized as NSString).deletingLastPathComponent.lowercased()
+            return installedCommandDirectories.contains(parent)
+        }
+
+        /// Homebrew, `/usr/local`, npm's global prefix, Bun's global install, and
+        /// the npx cache. The home is this user's: another account's `~/.npm/_npx`
+        /// is not this machine's cache. `entry` may still contain symlinks; this
+        /// follows them, then folds case.
+        private func isGlobalNodeModulesPath(_ entry: String) -> Bool {
+            guard entry.split(separator: "/").contains("node_modules") else { return false }
+            let path = (entry as NSString).resolvingSymlinksInPath.lowercased()
+            return globalNodeModuleRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
+        }
     }
 }

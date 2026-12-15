@@ -158,8 +158,19 @@ nonisolated struct Configuration: Equatable, Sendable {
     /// default because it is not silent: the pane shows a toast
     /// (`TerminalView.showToast`).
     var copyOnSelect: Bool = true
+    var copyOnSelectLocalOnly = false
     /// Content warnings also apply when the child enabled bracketed paste.
     var pasteWarning: PasteWarning = .dangerous
+
+    /// Both enabled spellings share one picker item. Preserve the file's spelling
+    /// until the user actually switches protection off.
+    var warnsOnPaste: Bool {
+        get { pasteWarning != .off }
+        set {
+            if newValue != warnsOnPaste { pasteWarning = newValue ? .dangerous : .off }
+        }
+    }
+
     /// See `LinkActivation`.
     var linkActivation: LinkActivation = .command
     enum MouseOverrideModifier: String, CaseIterable, Sendable {

@@ -206,7 +206,11 @@ its tab.
   it brings its own CJK characters — such a family draws letters and
   symbols in its CJK design too, a raised `~` for example. `font-family`
   in the config file is the same setting. `font-size` is 13 pt by default,
-  10–24 pt in whole points. The page previews the font, colors and cursor.
+  10–24 pt in whole points. The preview places Latin letters, Chinese,
+  Japanese, Korean and emoji on the terminal grid. Change the font, weight,
+  line spacing, fallback or emoji setting to see how they fit together.
+  The theme editor uses the same text settings with its draft colors.
+  Appearance also previews the cursor shape and blinking.
 - **Weight and line spacing.** Weight is Light, Regular (the default) or
   Medium; a font without that weight uses its Regular, and bold text is
   always the font's own bold. Line spacing is 1.0–1.4 times the font size,
@@ -393,7 +397,11 @@ own error text is under **Details**.
 - **Scrolling.** The trackpad or wheel, or ⇧PageUp / ⇧PageDown, ⇧Home /
   ⇧End. Each session keeps `scrollback-lines` of history (10,000).
 - **Search.** ⌘F opens the search bar over the scrollback; ⌘G and ⇧⌘G go
-  to the next and previous match. **Match Case** and **`*`** (regular
+  to the next and previous match. A new query selects the newest match.
+  As output arrives, the highlight stays on the same occurrence, even
+  when a line contains several matches. If that occurrence disappears,
+  search selects the nearest remaining match without scrolling.
+  **Match Case** and **`*`** (regular
   expression) toggle there, and remember their state in the config file
   (`search-case-sensitive`, `search-regex`). The bar sits at the top right
   of the pane and moves to the bottom while the cursor or the current match
@@ -410,7 +418,11 @@ own error text is under **Details**.
   text.
 - **Selecting.** Drag to select, double-click for a word, triple-click for
   a line. A finished selection is copied at once (`copy-on-select`); ⌘C
-  copies too. A copy is confirmed by a band of light sweeping once along the
+  copies too. In **Settings ▸ Privacy & Security**, turn on **Keep automatic
+  copies on this Mac only** to exclude automatic copies from Universal Clipboard.
+  Local apps may still read them. ⌘C and the Copy menu item work as before.
+  Terminal programs need separate permission to write via OSC 52.
+  A copy is confirmed by a band of light sweeping once along the
   copied text (a single soft flash with Reduce Motion), or a toast when the
   text is scrolled out of view. Inside a program that uses the mouse — `vim`, `htop` — hold
   ⌥ while you start dragging to select text anyway
@@ -425,9 +437,9 @@ own error text is under **Details**.
   paste enabled. Review the risk sentences and text preview before choosing
   **Paste** or **Cancel**; hidden characters appear as `⟦U+202E⟧` codes.
   **Don’t warn again for this pane** lasts until that pane closes.
-  **Settings ▸ Keyboard & Mouse ▸ Paste warning**, or
-  `paste-warning = always`, warns on every multiline paste; `off`/Never disables
-  these dialogs.
+  **Settings ▸ Keyboard & Mouse ▸ Paste warning** defaults to
+  **Multiline or high-risk text (recommended)**. Both `dangerous` and the legacy
+  value `always` select it. With `off`, commands may run without warning.
   These are conservative patterns, not a shell
   parser or a guarantee that other text is safe. A large
   paste the shell is still working through can be cancelled with ⌃C: the
@@ -446,6 +458,14 @@ own error text is under **Details**.
   you open the field in that pane, until the pane closes; it is never written
   to disk. The field opens only when you choose it, and typing into the pane
   is unchanged while it is closed.
+
+  If you cancel the paste warning or the session cannot queue the paste,
+  reopen **Edit ▸ Compose Text…** in the same pane to recover the text and
+  selection. If you started a new draft meanwhile, choose **Append Unsent
+  Text** to add the earlier text after it. Check the destination and press
+  **⌘Return** yourself to retry. Corta never retries automatically, even if
+  the session changes. Once the paste is queued, Corta clears the draft.
+  The program may still exit or stop reading before it receives the text.
 
   Sending is a paste into that pane and nothing more: the same sanitising,
   bracketed paste and paste warning as ⌘V, and no Return after it — you
@@ -747,10 +767,19 @@ Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
   browser closes. Drag a file out to Finder to download it; the download starts
   when you drop, not while you hover, with a row under Transfers. Transfers are under
   the toolbar's arrows button, with speed, time left and Show in Finder.
+  For folder transfers, expand the row to see why items were skipped or
+  left in place. Counts cover the whole folder, with up to three examples
+  per group. Results stay in Transfers through refreshes until you clear
+  finished transfers or close the browser.
   Directories with more than 2,000 visible items are split into pages. Use
-  the arrows or the page number at the bottom to jump between pages. Sorting
-  applies to the whole directory. Selection and Select All apply to the
-  current page.
+  the arrows or the page number at the bottom to jump between pages. A
+  refresh keeps your page and any selected items still visible on it.
+  Choose **⋯ ▸ Filter this directory** (⌘F) to match part of a name,
+  ignoring case. Corta filters the whole loaded directory before sorting
+  and paging, without contacting the server. Hidden files follow ⇧⌘.
+  The status line counts all matches. Selection and Select All apply to
+  the current page. Clear the text or press Escape in the field to return
+  to your previous page. Opening another folder resets the filter.
 - **Editing a remote file.** **Edit** in the browser — or ⌘-clicking a
   `path:line` in a remote pane — downloads a copy and opens it in your
   editor. Set **Settings ▸ Terminal ▸ Open File Command** first, using an
@@ -764,10 +793,23 @@ Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
   changes is a separate, explicit step, and Corta
   checks first whether the remote file changed meanwhile. Files over 64 MiB
   are not copied this way; download them from the browser, which shows
-  progress and can cancel. A copy that still matches its approved content
-  becomes eligible for bounded background cleanup after 30 days without an
-  open or change. Undecided edits stay. Edit restarts an interrupted managed
-  download from the beginning.
+  progress and can cancel. Edit restarts an interrupted managed download
+  from the beginning.
+- **Review local copies.** Open **Privacy & Security ▸ Local Data** in Settings.
+  **Refresh** (⌘R) counts temporary drops and tracked remote edit copies.
+  **Show in Finder** locates each kind. Drop usage counts staging folders
+  and allocated bytes. Remote usage counts local file sizes. A failed
+  measurement shows **Unknown**. Pending review includes changed files,
+  dismissed edits that still differ, conflicts and unverified content.
+  Expand the pending count to see the hosts and paths.
+  **Clean up safe copies** previews the remote edit copies eligible for
+  local removal, their estimated size and how many are excluded. Confirm
+  to recheck them and see how many were removed or skipped. Only unused
+  copies matching the last download or upload qualify. Corta protects
+  copies launched in an editor for the rest of this run. Cleanup makes
+  no connection and leaves the server untouched. Background cleanup uses
+  the same checks after 30 days without an open or change, subject to
+  [work limits](SECURITY.md).
 - **Names.** A remote name holding control, right-to-left or zero-width
   characters shows them as `�`, and a download saves them as `_`, so a name
   cannot pass for another one.
@@ -1034,11 +1076,19 @@ Use **Shell ▸ Commands and Output ▸ Send Selection to Agent Pane** or
 **Send Last Command Output to Agent Pane** to share terminal text, including
 from an SSH pane. Both commands also appear in the command palette. Corta
 finds agents by their foreground process in the current window, including
-other tabs, and asks which pane to use when several are running. The compose
-field opens with the keyboard and appends the text after any existing draft.
-The header includes the source pane and any available command details.
-Long output keeps up to the first 8 KiB and last 24 KiB at line boundaries
-and marks what was omitted. Review or edit the draft, then press **⌘Return**
+other tabs, and asks which pane to use when several are running.
+
+Review the text before adding it, even when there is only one agent.
+**Include source** is selected each time. Its header names the source pane
+and shows the host, directory, command and exit status when available.
+Choose **Body only** to remove that header. Anything already in the output,
+including paths and commands, stays in the preview. Both options keep the
+code fence and mark omissions in long output, retaining up to the first
+8 KiB and last 24 KiB at line boundaries.
+
+Press **Esc** to cancel or **Return** to **Add to Draft**. The agent pane’s
+compose field opens with the text appended after any existing draft.
+Review or edit the draft, then press **⌘Return**
 to paste it into the agent’s input. Submit it from the agent’s own prompt.
 
 **Claude Code is the CLI Corta's task-state support was developed against.**

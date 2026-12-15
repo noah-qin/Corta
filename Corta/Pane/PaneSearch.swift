@@ -29,6 +29,8 @@ protocol PaneSearchHost: AnyObject {
     var topInset: CGFloat { get }
     /// Rows above the live bottom; a match scrolls it.
     var scrollOffset: Int { get set }
+    /// Identifies the session whose output is being searched.
+    var searchSessionID: UUID? { get }
     /// The grid now, or nil without a session.
     func snapshot() -> Grid?
     /// `Scrollback.totalPushed` now, without taking the grid.
@@ -70,8 +72,10 @@ final class PaneSearch: NSObject {
     private(set) var highlights: [TerminalSelection] = []
     var currentMatchIndex: Int?
 
-    /// Absolute row (totalPushed + row), stable while output scrolls.
-    var currentMatchAnchor: Int?
+    /// Absolute row (totalPushed + row) and starting grid column.
+    var currentMatchAnchor: SelectionPoint?
+    /// Width changes move cells but preserve the order of complete matches.
+    var reflowMatch: (index: Int, count: Int)?
 
     var status: SweepOutcome.Status = .complete
     var matchesTruncated = false
@@ -169,10 +173,16 @@ final class PaneSearch: NSObject {
         }
     }
 
-    /// Debounce before a sweep: a typing burst becomes one scan. The field
-    /// reports every keystroke (`sendsSearchStringImmediately`) so the
-    /// coalescing, and the cancelling, happens here.
-    private static let debounceMilliseconds = 150
+    var lastOutput: ContinuousClock.Instant?
+
+    /// Total pushed is a conservative upper bound on retained history.
+    /// Avoid retaining a grid during typing just to choose the delay.
+    var queryDelay: Duration {
+        guard !regex, let pushed = host?.liveTotalPushed(), pushed <= 10_000,
+            lastOutput.map({ $0.duration(to: .now) >= Self.refreshPacing }) ?? true
+        else { return .milliseconds(150) }
+        return .milliseconds(40)
+    }
 
     // MARK: - Key routing
 
@@ -358,19 +368,17 @@ final class PaneSearch: NSObject {
             NSEvent.removeMonitor(searchKeyMonitor)
             keyMonitor = nil
         }
+        reflowMatch = nil
         setMatches([], totalPushed: 0)
         matchesTruncated = false
         currentMatchIndex = nil
+        currentMatchAnchor = nil
         // Cancel, so `Search.find` stops burning CPU; the generation bump drops a
         // result already past its cancellation checks.
-        task?.cancel()
-        task = nil
-        pacingWake?.cancel()
-        pacingWake = nil
-        needsRefresh = false
+        cancelPendingSearch()
+        lastOutput = nil
         clearOlderSearch()
         continuedSweep = false
-        generation &+= 1
         if let beforeSearch = previousScrollOffset, let host {
             if beforeSearch == 0 {
                 // Zero means "follow the live bottom", so it stays zero.
@@ -400,53 +408,60 @@ extension PaneSearch {
     /// Re-runs the query off the main thread, recomputing rather than patching.
     /// `scrollsToMatch` jumps a fresh query to the newest match; a refresh
     /// keeps the user's place.
-    ///
-    /// A detached task holds the debounce and the scan, both cancellable, so
-    /// fast typing pays only for the newest query; the generation counter
-    /// discards a result that slipped past cancellation.
     func updateResults(scrollsToMatch: Bool) {
-        guard bar != nil, let searchField = field, let grid = host?.snapshot() else { return }
-        // Any typed query supersedes an older slice, including emptying the
-        // field: the offer goes with the sweep it belonged to.
+        reflowMatch = nil
+        cancelPendingSearch()
         clearOlderSearch()
         continuedSweep = false
         plainSearchHistory = nil
-        generation &+= 1
-        let generation = self.generation
-        task?.cancel()
-        task = nil
-        let query = searchField.stringValue
-        // Clear synchronously, so highlights vanish with the last character.
+        guard bar != nil, let field, !isComposingText else { return }
+        let query = field.stringValue
         guard !query.isEmpty else {
             setMatches([], totalPushed: 0)
             matchesTruncated = false
             currentMatchIndex = nil
-            // Moot without a query; left set, output would trigger empty sweeps.
-            needsRefresh = false
+            currentMatchAnchor = nil
+            status = .complete
             updateCountLabel()
             host?.invalidateDisplay()
             return
         }
-        let caseSensitive = self.caseSensitive
-        let regex = self.regex
-        let timeBudget = regexTimeBudget
-        // Copy-on-write: a few retains, not a copy.
-        let totalPushed = grid.scrollback.totalPushed
-        needsRefresh = false
-        task = Task.detached(priority: .userInitiated) { [weak self] in
-            // A cancelled sleep throws, so a superseded query never scans.
-            do {
-                try await Task.sleep(for: .milliseconds(Self.debounceMilliseconds))
-            } catch { return }
-            let outcome = Self.sweep(
-                query, in: grid, caseSensitive: caseSensitive, regex: regex,
-                timeBudget: timeBudget)
-            await MainActor.run {
-                self?.applyResults(
-                    outcome, generation: generation, scrollsToMatch: scrollsToMatch,
-                    totalPushed: totalPushed)
+        guard let sessionID = host?.searchSessionID else { return }
+        let generation = self.generation
+        let delay = queryDelay
+        task = Task(priority: .userInitiated) { [weak self, weak field] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, self.generation == generation else { return }
+            guard !Task.isCancelled, self.bar != nil, let field, field === self.field,
+                !self.isComposingText, field.stringValue == query,
+                self.host?.searchSessionID == sessionID, let grid = self.host?.snapshot()
+            else {
+                self.task = nil
+                return
             }
+            // This snapshot includes every batch received during the delay.
+            // Only later output should owe another paced sweep.
+            self.needsRefresh = false
+            let outcome = await Self.scanQuery(
+                query, in: grid, caseSensitive: self.caseSensitive, regex: self.regex,
+                timeBudget: self.regexTimeBudget, gate: self.sweepGate)
+            guard !Task.isCancelled, self.generation == generation else { return }
+            guard field === self.field, field.stringValue == query, self.host?.searchSessionID == sessionID else {
+                self.task = nil
+                return
+            }
+            self.applyResults(outcome, generation: generation, scrollsToMatch: scrollsToMatch,
+                totalPushed: grid.scrollback.totalPushed)
         }
+    }
+
+    func cancelPendingSearch() {
+        task?.cancel()
+        task = nil
+        pacingWake?.cancel()
+        pacingWake = nil
+        needsRefresh = false
+        generation &+= 1
     }
 
     /// Applies a sweep only if it is still current; a newer query or a
@@ -455,10 +470,12 @@ extension PaneSearch {
         _ outcome: SweepOutcome, generation: Int, scrollsToMatch: Bool, totalPushed: Int
     ) {
         guard generation == self.generation, bar != nil else { return }
+        task = nil
+        guard !isComposingText else { return }
+        let reflow = reflowMatch
+        reflowMatch = nil
         status = outcome.status
         plainSearchHistory = outcome.plainHistory
-        // The generation matched, so `task` is this finished task.
-        task = nil
         lastSweepLanded = .now
         setMatches(outcome.matches, totalPushed: totalPushed)
         noteOlderSearch(outcome, totalPushed: totalPushed)
@@ -466,15 +483,19 @@ extension PaneSearch {
         if matches.isEmpty {
             currentMatchIndex = nil
             currentMatchAnchor = nil
-        } else if scrollsToMatch || currentMatchAnchor == nil {
+        } else if scrollsToMatch {
             currentMatchIndex = matches.count - 1
             noteCurrentMatchAnchor(totalPushed: totalPushed)
             scrollToCurrentMatch()
         } else {
-            // Keep the current match's text, not its index: output shifts indices,
-            // and following the number jumped to different text on every print.
-            currentMatchIndex = Self.index(
-                closestTo: currentMatchAnchor, in: matches, totalPushed: totalPushed)
+            // An ordinary output refresh can shift indices. Only reuse the
+            // ordinal across reflow when both sweeps cover the same number of hits.
+            if let reflow, reflow.count == matches.count, case .complete = status {
+                currentMatchIndex = reflow.index
+            } else {
+                currentMatchIndex = Self.index(
+                    closestTo: currentMatchAnchor, in: matches, totalPushed: totalPushed)
+            }
             noteCurrentMatchAnchor(totalPushed: totalPushed)
         }
         updateCountLabel()
@@ -492,8 +513,10 @@ extension PaneSearch {
             currentMatchAnchor = nil
             return
         }
-        currentMatchAnchor = ScrollbackCoordinates.absoluteRow(
-            matches[index].start.row, totalPushed: totalPushed)
+        let start = matches[index].start
+        currentMatchAnchor = SelectionPoint(
+            row: ScrollbackCoordinates.absoluteRow(start.row, totalPushed: totalPushed),
+            column: start.column)
     }
 
     func showNextMatch() {

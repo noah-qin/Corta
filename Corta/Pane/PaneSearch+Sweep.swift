@@ -29,8 +29,18 @@ extension PaneSearch {
         let matches: [SelectionRange]
     }
 
-    /// One sweep in either mode, pure and `nonisolated` so both detached
-    /// tasks share it. `timeBudget` is `Search.regexTimeBudget` except for a
+    /// Leave the main actor without losing the typing task's cancellation.
+    @concurrent
+    static func scanQuery(
+        _ query: String, in grid: Grid, caseSensitive: Bool, regex: Bool,
+        timeBudget: Duration, gate: (@Sendable () -> Void)? = nil
+    ) async -> SweepOutcome {
+        gate?()
+        return sweep(query, in: grid, caseSensitive: caseSensitive, regex: regex, timeBudget: timeBudget)
+    }
+
+    /// One sweep in either mode, pure and `nonisolated` for all
+    /// search tasks. `timeBudget` is `Search.regexTimeBudget` except for a
     /// test that needs a deterministic timeout.
     nonisolated static func sweep(
         _ query: String, in grid: Grid, caseSensitive: Bool, regex: Bool,
@@ -110,18 +120,19 @@ extension PaneSearch {
         return outcome
     }
 
-    /// The match nearest a remembered absolute row: the exact line may be
-    /// evicted or rewritten, and a neighbour beats losing the place.
+    /// Prefer the same cell, then the nearest row and column. Equal distances
+    /// keep the first match in document order.
     nonisolated static func index(
-        closestTo anchor: Int?, in matches: [SelectionRange], totalPushed: Int
+        closestTo anchor: SelectionPoint?, in matches: [SelectionRange], totalPushed: Int
     ) -> Int? {
         guard !matches.isEmpty else { return nil }
         guard let anchor else { return matches.count - 1 }
         var best = 0
-        var bestDistance = Int.max
+        var bestDistance = (Int.max, Int.max)
         for (index, match) in matches.enumerated() {
-            let distance = abs(
-                ScrollbackCoordinates.absoluteRow(match.start.row, totalPushed: totalPushed) - anchor)
+            let row = ScrollbackCoordinates.absoluteRow(match.start.row, totalPushed: totalPushed)
+            let distance = (abs(row - anchor.row), abs(match.start.column - anchor.column))
+            if distance == (0, 0) { return index }
             if distance < bestDistance {
                 bestDistance = distance
                 best = index

@@ -47,7 +47,7 @@ final class CommandsTestHost: PaneCommandsHost {
         host: self, pasteboard: pasteboard, buildSelectionText: buildSelectionText)
 
     init(
-        pasteboard: NSPasteboard = .general,
+        pasteboard: NSPasteboard = AppPasteboard.clipboard,
         buildSelectionText: @escaping @Sendable (SelectionRange, Grid) -> String =
             Selection.text(of:in:)
     ) {

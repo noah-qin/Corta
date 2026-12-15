@@ -24,6 +24,8 @@ import Testing
 struct SettingsDesignTests {
     @Test("settings search finds the page containing a setting, including command titles")
     func searchFindsSettings() {
+        #expect(SettingsView.Category.keyboardMouse.matches("paste-warning"))
+        #expect(SettingsView.Category.general.matches("restore-ssh-destinations"))
         let examples: [(SettingsView.Category, String)] = [
             (.general, "settings.label.restoreWindows"), (.appearance, "settings.label.cjkFont"),
             (.appearance, "settings.search.fontSize"), (.appearance, "settings.search.textSize"),
@@ -42,17 +44,63 @@ struct SettingsDesignTests {
         }
     }
 
+    @Test("the preview follows the terminal grid and caches layout at the display scale")
+    func previewLayout() {
+        let font = TerminalFont.primary(ofSize: 16)
+        let preview = FontPreview(font: font, options: TextOptions(lineSpacing: 1.4))
+        let layout = preview.layout(scale: 2)
+        #expect(preview.layout(scale: 2) === layout)
+        #expect(preview.layout(scale: 1) !== layout)
+        let metrics = CellMetrics(font: font, scale: 2, lineSpacing: 1.4)
+        #expect(layout.metrics.cellWidth == metrics.cellWidth)
+        #expect(layout.metrics.cellHeight == metrics.cellHeight)
+        #expect(layout.metrics.baselineOffset == metrics.baselineOffset)
+        let mixed = layout.cells.filter { $0.row == 2 }
+        #expect(mixed.prefix(3).map(\.column) == [0, 1, 3])
+        #expect(mixed.prefix(3).map(\.wide) == [false, true, false])
+        #expect(mixed.suffix(2).map(\.wide) == [true, true])
+        #expect(layout.cells.filter { $0.row == 1 }.compactMap(\.ansi) == [2, 2, 1, 1, 1, 1, 1, 1])
+        #expect(layout.cells.filter { $0.row == 0 }.last?.column == FontPreview.prompt.count - 1)
+    }
+
+    @Test("CJK and emoji runs respect the same fallback switches as the terminal")
+    func previewFallback() throws {
+        let font = TerminalFont.primary(ofSize: 16, family: "Menlo")
+        func mixed(_ options: TextOptions) -> [FontPreview.SampleCell] {
+            FontPreview(font: font, options: options).layout(scale: 2).cells.filter { $0.row == 2 }
+        }
+        let color = mixed(TextOptions())
+        let disabled = mixed(TextOptions(fallback: false))
+        let mono = mixed(TextOptions(monochromeEmoji: true))
+        for family in ["PingFang SC", "Hiragino Sans"] {
+            let chosen = mixed(TextOptions(cjkFamily: family))
+            let han = try #require(chosen[1].runs.first)
+            #expect(CTFontCopyFamilyName(han.font) as String == family)
+        }
+        #expect(!color[1].runs.isEmpty)
+        #expect(disabled[1].runs.isEmpty)
+        #expect(!disabled[0].runs.isEmpty)
+        #expect(color.last?.runs.first?.isColor == true)
+        #expect(mono.last?.runs.first?.isColor == false)
+        #expect(color.map(\.column) == mono.map(\.column))
+        #expect(color.map(\.column) == disabled.map(\.column))
+    }
+
     /// Opt-in offscreen rendering exercises the real SwiftUI views and native
     /// controls without opening or interacting with any user window.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_RENDER_SETTINGS"] == "1"))
     func renderSettingsPages() async throws {
-        let directory = URL(fileURLWithPath: "/tmp/corta-settings-previews", isDirectory: true)
+        let path = ProcessInfo.processInfo.environment["CORTA_SETTINGS_PREVIEW_DIR"]
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        print("Settings previews: \(path)")
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for dark in [false, true] {
             for category in SettingsView.Category.allCases {
                 try await render(category, dark: dark, width: 940, directory: directory)
             }
         }
+        try await render(.appearance, dark: true, width: 760, directory: directory)
         for category in [
             SettingsView.Category.appearance, .themes, .keyboardMouse, .connections,
         ] {
