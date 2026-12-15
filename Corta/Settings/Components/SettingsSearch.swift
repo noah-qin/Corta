@@ -98,6 +98,7 @@ extension SettingsView.Category {
                 "settings.label.directoryHistoryClear",
                 "settings.label.recentHosts",
                 "settings.section.localData", "settings.label.droppedCopies",
+                "settings.label.remoteCopies", "settings.copies.clean", "settings.copies.help",
             ]
         }
     }

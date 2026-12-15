@@ -21,7 +21,7 @@ import SwiftUI
 struct SettingsView: View {
     @State var shortcutSearch = ""
     @State var themeEditor: ThemeEditorModel?
-    @State var confirmingCleanDroppedCopies = false
+
     @Bindable var model: SettingsModel
     let navigation: SettingsNavigation
 
@@ -279,7 +279,8 @@ extension SettingsView {
             historySection
             localDataSection
         }
-        .onAppear { model.refreshDroppedCopiesStatus() }
+        .onAppear { model.refreshLocalData() }
+        .onDisappear { model.cancelLocalData() }
     }
 
     // MARK: - General

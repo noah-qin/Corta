@@ -1,0 +1,196 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import SwiftUI
+
+extension SettingsModel {
+    func refreshDroppedCopiesStatus(clean: Bool = false) {
+        droppedTask?.cancel()
+        droppedCopiesStatus = RowStatus(message: L10n.text("settings.status.droppedCopiesMeasuring"))
+        droppedTask = Task(priority: .utility) { [weak self, dropRoots] in
+            let usage = await Self.measureDrops(dropRoots, clean: clean)
+            guard !Task.isCancelled, let self else { return }
+            guard let usage else {
+                droppedCopiesStatus = RowStatus(kind: .failed, message: L10n.text("settings.copies.unknown"))
+                return
+            }
+            droppedCopiesStatus = RowStatus(
+                message: Self.usage(usage.count, bytes: usage.bytes),
+                actionTitle: usage.count > 0 ? L10n.text("settings.action.cleanNow") : nil)
+        }
+    }
+
+    @concurrent
+    private static func measureDrops(_ roots: [URL], clean: Bool) async -> FileDropStorage.Usage? {
+        if clean { FileDropStorage.removeUnpinned(in: roots) }
+        return FileDropStorage.measure(in: roots)
+    }
+
+    func cleanDroppedCopies() {
+        refreshDroppedCopiesStatus(clean: true)
+    }
+
+    func cancelLocalData() {
+        droppedTask?.cancel()
+        if !remoteCleaning { remoteTask?.cancel() }
+    }
+
+    func refreshLocalData() {
+        refreshDroppedCopiesStatus()
+        if !remoteCleaning { measureRemote() }
+    }
+
+    func measureRemote(clean preview: RemoteEditStore.Inventory? = nil) {
+        guard !remoteCleaning else { return }
+        remoteTask?.cancel()
+        remoteInventory = nil
+        remoteResult = nil
+        remoteMeasuring = true
+        remoteCleaning = preview != nil
+        remoteTask = Task(priority: .utility) { [weak self, remoteStore] in
+            let store = remoteStore ?? RemoteEditStore.shared
+            if let preview { self?.remoteResult = await store.clean(preview) }
+            let inventory = await store.inventory()
+            guard !Task.isCancelled, let self else { return }
+            remoteInventory = inventory
+            remoteMeasuring = false
+            remoteCleaning = false
+        }
+    }
+
+    static func usage(_ count: Int, bytes: Int64?) -> String {
+        let size = bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+        return L10n.format("settings.copies.count", count) + " · " + (size ?? L10n.text("settings.copies.unknown"))
+    }
+
+    var remoteSummary: String {
+        if remoteMeasuring { return L10n.text("settings.status.droppedCopiesMeasuring") }
+        guard let item = remoteInventory else { return L10n.text("settings.copies.unknown") }
+        return Self.usage(item.count, bytes: item.bytes)
+    }
+}
+
+struct LocalDataSection: View {
+    let model: SettingsModel
+    @State private var confirmDrops = false
+    @State private var preview: RemoteEditStore.Inventory?
+
+    var body: some View {
+        SettingsSection(L10n.text("settings.section.localData")) {
+            dropped
+            remote
+            Button {
+                model.refreshLocalData()
+            } label: {
+                Label(L10n.text("sftp.action.refresh"), systemImage: "arrow.clockwise")
+            }
+            .keyboardShortcut("r")
+            .disabled(model.remoteCleaning)
+            .accessibilityIdentifier("local-data-refresh")
+        }
+    }
+
+    private func reveal(_ urls: [URL], identifier: String) -> some View {
+        Button(L10n.text("sftp.transfer.showInFinder")) {
+            let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+            NSWorkspace.shared.activateFileViewerSelecting(
+                existing.isEmpty ? [urls[0].deletingLastPathComponent()] : existing)
+        }
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var dropped: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.text("settings.label.droppedCopies")).fontWeight(.medium)
+            Text(model.droppedCopiesStatus.message)
+            Text(L10n.text("settings.help.droppedCopies")).foregroundStyle(.secondary)
+            HStack {
+                reveal(model.dropRoots, identifier: "dropped-copies-reveal")
+                if let action = model.droppedCopiesStatus.actionTitle {
+                    Button(action) { confirmDrops = true }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dropped-copies")
+        .alert(L10n.text("settings.droppedCopies.confirmTitle"), isPresented: $confirmDrops) {
+            Button(L10n.text("settings.droppedCopies.confirmAction"), role: .destructive) {
+                model.cleanDroppedCopies()
+            }
+            Button(L10n.text("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("settings.droppedCopies.confirmMessage"))
+        }
+    }
+
+    private var remote: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.text("settings.label.remoteCopies")).fontWeight(.medium)
+            Text(model.remoteSummary).accessibilityIdentifier("remote-copies-status")
+            if let inventory = model.remoteInventory {
+                review(inventory)
+            }
+            Text(L10n.text("settings.copies.help")).foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack { remoteActions }
+                VStack(alignment: .leading) { remoteActions }
+            }
+            if let result = model.remoteResult {
+                Text(L10n.format("settings.copies.removed", SettingsModel.usage(result.count, bytes: result.bytes))
+                    + " · " + L10n.format("settings.copies.skipped", result.skipped))
+                    .accessibilityIdentifier("remote-copies-result")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("remote-copies")
+        .alert(L10n.text("settings.copies.clean"), isPresented: Binding(
+            get: { preview != nil }, set: { if !$0 { preview = nil } }), presenting: preview
+        ) { item in
+            Button(L10n.text("settings.copies.clean"), role: .destructive) { model.measureRemote(clean: item) }
+            Button(L10n.text("common.cancel"), role: .cancel) {}
+        } message: { item in
+            let estimate = SettingsModel.usage(item.eligible.count, bytes: item.estimated)
+            Text(L10n.format("settings.copies.estimate", estimate) + "\n"
+                + L10n.format("settings.copies.excluded", item.count - item.eligible.count) + "\n"
+                + L10n.text("settings.copies.help"))
+        }
+    }
+
+    @ViewBuilder private func review(_ inventory: RemoteEditStore.Inventory) -> some View {
+        let title = L10n.format("settings.copies.pending", inventory.pending)
+        if inventory.review.isEmpty {
+            Text(title).foregroundStyle(.secondary)
+        } else {
+            DisclosureGroup(title) {
+                LazyVStack(alignment: .leading) {
+                    ForEach(inventory.review) { copy in
+                        let host = SSHTarget.displayName(forKey: copy.host)
+                        Text(verbatim: SFTPBrowserModel.peerText(host + ":" + copy.remotePath))
+                            .font(.callout.monospaced()).textSelection(.enabled)
+                    }
+                }
+            }
+            .accessibilityIdentifier("remote-copies-pending")
+        }
+    }
+
+    @ViewBuilder private var remoteActions: some View {
+        reveal([model.remoteStore?.rootURL ?? RemoteEditStore.defaultRootURL], identifier: "remote-copies-reveal")
+        Button(L10n.text("settings.copies.clean")) { preview = model.remoteInventory }
+            .disabled(model.remoteInventory?.eligible.isEmpty != false)
+            .accessibilityIdentifier("remote-copies-clean")
+    }
+}
