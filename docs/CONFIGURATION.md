@@ -858,7 +858,7 @@ managed remote-edit copies. Their contents are not configuration keys.
 | `DirectoryHistoryStore` | `directory-history.json` | Ranked recent directories | **Temporary interaction history** — gated by `directory-history`; clear it in Privacy & Security ▸ History |
 | `RecentHostsStore` | `recent-hosts.json` | Recently connected SSH/SFTP hosts | **Connection history** — clear it in Privacy & Security ▸ Recent hosts |
 | `FileDropStorage` | `DroppedFiles/` and `SFTPDragStaging/` | Temporary copies of files dropped from other apps and of SFTP rows being dragged out | **Temporary copies** — no setting; removed with their pane or at quit, and shown with **Clean Now…** in Privacy & Security ▸ Local Data |
-| `RemoteEditStore` | `RemoteEdit/manifest.json` and managed copies beneath `RemoteEdit/` | Remote baselines, local edits and approved-upload snapshots | **Managed editing state** — unchanged, approved copies become eligible for bounded cleanup after 30 days. Preserve undecided edits before deleting app data. |
+| `RemoteEditStore` | `RemoteEdit/manifest.json` and managed copies beneath `RemoteEdit/` | Remote baselines, local edits and approved-upload snapshots | **Managed editing state** — review local copies in **Privacy & Security ▸ Local Data**. Only unused copies matching the last transfer and approval qualify for removal. Automatic cleanup also requires 30 days of inactivity and has a work budget. Preserve unuploaded edits before deleting app data. |
 
 Why separate stores: `Configuration` is line-oriented text
 specifically so a person can open it in `$EDITOR`, diff it, and understand

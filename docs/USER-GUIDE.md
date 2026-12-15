@@ -764,10 +764,23 @@ Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
   changes is a separate, explicit step, and Corta
   checks first whether the remote file changed meanwhile. Files over 64 MiB
   are not copied this way; download them from the browser, which shows
-  progress and can cancel. A copy that still matches its approved content
-  becomes eligible for bounded background cleanup after 30 days without an
-  open or change. Undecided edits stay. Edit restarts an interrupted managed
-  download from the beginning.
+  progress and can cancel. Edit restarts an interrupted managed download
+  from the beginning.
+- **Review local copies.** Open **Privacy & Security ▸ Local Data** in Settings.
+  **Refresh** (⌘R) counts temporary drops and tracked remote edit copies.
+  **Show in Finder** locates each kind. Drop usage counts staging folders
+  and allocated bytes. Remote usage counts local file sizes. A failed
+  measurement shows **Unknown**. Pending review includes changed files,
+  dismissed edits that still differ, conflicts and unverified content.
+  Expand the pending count to see the hosts and paths.
+  **Clean up safe copies** previews the remote edit copies eligible for
+  local removal, their estimated size and how many are excluded. Confirm
+  to recheck them and see how many were removed or skipped. Only unused
+  copies matching the last download or upload qualify. Corta protects
+  copies launched in an editor for the rest of this run. Cleanup makes
+  no connection and leaves the server untouched. Background cleanup uses
+  the same checks after 30 days without an open or change, subject to
+  [work limits](SECURITY.md).
 - **Names.** A remote name holding control, right-to-left or zero-width
   characters shows them as `�`, and a download saves them as `_`, so a name
   cannot pass for another one.
