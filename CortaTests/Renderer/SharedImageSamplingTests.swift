@@ -95,7 +95,6 @@ struct SharedImageSamplingTests {
             let samples = timings[name]!.sorted()
             report += "\(name): p50=\(samples[30]) p95=\(samples[57]) p99=\(samples[59]) ms\n"
         }
-        try report.write(
-            toFile: "/tmp/corta-linear-sampling.txt", atomically: true, encoding: .utf8)
+        Attachment.record(Array(report.utf8), named: "corta-linear-sampling.txt")
     }
 }

@@ -90,7 +90,9 @@ struct SettingsDesignTests {
     /// controls without opening or interacting with any user window.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_RENDER_SETTINGS"] == "1"))
     func renderSettingsPages() async throws {
-        let path = ProcessInfo.processInfo.environment["CORTA_SETTINGS_PREVIEW_DIR"] ?? "/tmp/corta-settings-previews"
+        let path = ProcessInfo.processInfo.environment["CORTA_SETTINGS_PREVIEW_DIR"]
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        print("Settings previews: \(path)")
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for dark in [false, true] {

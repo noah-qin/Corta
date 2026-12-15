@@ -201,7 +201,7 @@ import Testing
                         + "\(Int64(footprint()) - Int64(beforeFootprint)), decode/upload \(elapsedMilliseconds) ms\n"
             }
         }
-        try report.write(toFile: "/tmp/corta-kitty-storage.txt", atomically: true, encoding: .utf8)
+        Attachment.record(Array(report.utf8), named: "corta-kitty-storage.txt")
     }
 
 }

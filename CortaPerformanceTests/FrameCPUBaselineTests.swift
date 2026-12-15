@@ -77,7 +77,7 @@ extension PerformanceSuites {
                     "\(full ? "full rebuild" : "one row dirty"): p50 \(durations[30]) ms, p95 "
                         + "\(durations[57]) ms, p99 \(durations[59]) ms, max \(durations[59]) ms\n"
             }
-            try report.write(toFile: "/tmp/corta-large-grid-gate.txt", atomically: true, encoding: .utf8)
+            Attachment.record(Array(report.utf8), named: "corta-large-grid-gate.txt")
         }
 
         /// What presenting by copy costs a full-screen frame (#285): the same
@@ -126,10 +126,10 @@ extension PerformanceSuites {
                     byCopy ? "by copy" : "direct ", average, sorted[sorted.count / 2],
                     sorted[Int(Double(sorted.count) * 0.95)], sorted.last!, sorted.count)
             }
-            let outputPath =
-                ProcessInfo.processInfo.environment["CORTA_PRESENT_BY_COPY_OUTPUT"]
-                ?? "/tmp/corta-present-by-copy.txt"
-            try report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+            Attachment.record(Array(report.utf8), named: "corta-present-by-copy.txt")
+            if let outputPath = ProcessInfo.processInfo.environment["CORTA_PRESENT_BY_COPY_OUTPUT"] {
+                try report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+            }
         }
 
         /// A screen of SGR-varied text — the worst case for instance buffer
@@ -193,10 +193,10 @@ extension PerformanceSuites {
                     + "avg \(String(format: "%.3f", average)) ms, p50 \(String(format: "%.3f", p50)) "
                     + "ms, p95 \(String(format: "%.3f", p95)) ms, p99 \(String(format: "%.3f", p99)) "
                     + "ms, max \(String(format: "%.3f", maximum)) ms, over \(iterations) iterations\n"
-            let outputPath =
-                ProcessInfo.processInfo.environment["CORTA_BASELINE_OUTPUT"]
-                ?? "/tmp/corta-frame-cpu-baseline.txt"
-            try? report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+            Attachment.record(Array(report.utf8), named: "corta-frame-cpu-baseline.txt")
+            if let outputPath = ProcessInfo.processInfo.environment["CORTA_BASELINE_OUTPUT"] {
+                try report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+            }
             #expect(average >= 0)  // always true; the measurement is the point
         }
     }

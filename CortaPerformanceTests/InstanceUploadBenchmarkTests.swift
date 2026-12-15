@@ -95,10 +95,10 @@ extension PerformanceSuites {
                 ("history scroll by third   ", historyThird),
                 ("flood while scrolled back ", anchoredFlood),
             ])
-            let outputPath =
-                ProcessInfo.processInfo.environment["CORTA_UPLOAD_OUTPUT"]
-                ?? "/tmp/corta-instance-upload.txt"
-            try? report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+            Attachment.record(Array(report.utf8), named: "corta-instance-upload.txt")
+            if let outputPath = ProcessInfo.processInfo.environment["CORTA_UPLOAD_OUTPUT"] {
+                try report.write(toFile: outputPath, atomically: true, encoding: .utf8)
+            }
             #expect(!typing.isEmpty)  // always true; the measurement is the point
         }
     }
