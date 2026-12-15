@@ -78,8 +78,10 @@ Ist eine installierte Integration veraltet, wähle „Aktualisieren“ und öffn
 | :--- | :--- |
 | **Native Mac-Eingabe** | CJK-Eingabe und IME-Komposition, Core-Text-Schriftersatz, VoiceOver, Sichere Tastatureingabe, Dienste und Kurzbefehle-Aktionen – über AppKit, nicht an AppKit vorbei. |
 | **Schnell, mit Belegen** | 2,3-facher Kerndurchsatz gegenüber 1.1, ein Frame weniger Eingabelatenz im Vollbild und 11 MiB statt 185 MiB für 100.000 Zeilen Verlauf. Jede Zahl wird mit ihrer Methode und ihren Lücken veröffentlicht (siehe unten). |
-| **Remote-Arbeit eingebaut** | Das OpenSSH des Systems mit deiner `~/.ssh/config`, ein Finder-ähnlicher SFTP-Browser mit Drag-and-drop und entfernte Dateien, die in deinem lokalen Editor geöffnet werden – mit Konfliktprüfung vor dem Hochladen. |
-| **Eine Einstellungsdatei** | Das native Einstellungsfenster und `~/.config/corta/config` bearbeiten denselben Speicher; automatische Prüfungen halten die dokumentierten Schlüssel und Kurzbefehle mit dem Code in Einklang. |
+| **Remote-Arbeit eingebaut** | Das OpenSSH des Systems mit deiner `~/.ssh/config`, ein Finder-ähnlicher SFTP-Browser mit Drag-and-drop und entfernte Dateien, die in deinem lokalen Editor geöffnet werden – mit Konfliktprüfung vor dem Hochladen. Mit ⌘F filterst du alle geladenen Dateinamen im SFTP-Verzeichnis. Nach der Übertragung kannst du übersprungene Dateien prüfen. |
+| **Einstellungen finden** | Suche nach einem Konfigurationsschlüssel oder Kurzbefehl und springe zum passenden Eintrag. Die Einstellungen und `~/.config/corta/config` verwenden dieselben Werte. |
+| **Entwürfe für Agenten** | Prüfe die Auswahl oder Befehlsausgabe, wähle den Zielbereich und entscheide vor dem Bearbeiten des Entwurfs, ob du die Quelle angeben möchtest. |
+| **Lokale Kopien verwalten** | Beschränke automatische Kopien auf diesen Mac. Prüfe ausstehende Änderungen an entfernten Dateien und sieh nach, welche Kopien du sicher löschen kannst. |
 | **Kleiner Kern, ernsthafte Schutzmaßnahmen** | Ein Terminal-Kern in Swift ohne Abhängigkeiten von Drittanbietern, Ressourcengrenzen für nicht vertrauenswürdige Ausgaben und ein Bilddecoder in einer Sandbox; die App ergänzt nur [Sparkle](https://sparkle-project.org) für Updates. Lesen der Zwischenablage und Titelabfragen fehlen bewusst ([Sicherheitsmodell](../../SECURITY.md), Englisch). |
 
 Geteilte Bereiche, Suche im Verlauf, Echtfarben, OSC-8-Links, die Kitty-Tastatur- und -Grafikprotokolle,
@@ -93,6 +95,8 @@ allgemeine Protokollunterstützung und Prozesserkennung, aber keine eigenen Stat
 interaktiver Status über OSC 7501 und ausdrückliche Kanalwahl für Claudes Nachrichtentext. Für tmux, Claudes Hintergrundsitzungen
 und abgeschaltete Meldung des Terminaltitels gelten eigene Einschränkungen; dass der Parser ein Protokoll abdeckt, heißt nicht,
 dass der vollständige Lebenszyklus live abgenommen ist.
+Im Test meldete Codex 0.166.0 seinen Zustand über den allgemeinen Parser.
+
 Dass Corta nur macOS unterstützt und keinen tmux-Steuermodus, keine eingebaute KI und keine Skript-Engine hat, sind
 [getroffene Entscheidungen](../../DECISIONS.md) (Englisch); gewöhnliche tmux-Sitzungen laufen als Terminalprogramme in Corta.
 

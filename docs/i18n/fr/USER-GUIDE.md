@@ -569,6 +569,8 @@ n’a pas sa propre implémentation de SSH.
   masqués. Cliquez sur un titre de colonne pour trier. Faites un clic droit sur une ligne pour ses actions ;
   double-cliquez sur un dossier pour l’ouvrir. Déposez des fichiers du Finder sur la liste — ou sur une ligne de dossier — pour les envoyer ; pendant le glissement, la liste (ou la ligne) est encadrée et indique la destination. Faites glisser un fichier vers le Finder pour le télécharger. Les transferts sont sous le bouton
   flèches de la barre d’outils, avec la vitesse, le temps restant et Afficher dans le Finder.
+  ⌘F filtre les noms dans tout le dossier SFTP chargé. Après le transfert, consultez les fichiers ignorés.
+  Échap dans le champ de filtre rétablit la page précédente sans interroger le serveur. Tout sélectionner se limite à la page courante. Pour un dossier, le bilan distingue les fichiers transférés, déjà présents et ignorés et donne des exemples de motifs.
 - **Modifier un fichier distant.** **Modifier** dans le navigateur — ou un ⌘-clic sur un `path:line` dans un volet
   distant — télécharge une copie et l’ouvre dans votre éditeur. Réglez d’abord
   **Réglages ▸ Terminal ▸ Ouvrir le fichier avec**, avec le chemin absolu d’un exécutable d’éditeur et les marqueurs
@@ -689,6 +691,8 @@ quoi vous attendre.
 
 ## Réglages et fichier de configuration
 
+Dans Réglages, recherchez une clé, un raccourci ou un libellé en anglais ou en chinois simplifié. Sélectionnez le résultat pour accéder au réglage. Comme `dangerous`, l’ancien réglage `paste-warning = always` avertit en cas de collage multiligne ou risqué.
+
 Tous les réglages se trouvent dans un seul fichier texte, `~/.config/corta/config`. **Corta ▸ Réglages…** (⌘,) modifie
 ce même fichier, et le modifier à la main est tout aussi pris en charge :
 
@@ -792,12 +796,17 @@ téléchargement que macOS refuse d’ouvrir, une police refusée, un raccourci 
 
 ## État des agents de code et notifications des programmes
 
+Dans le menu Shell, envoyez la sélection ou la dernière sortie de commande au volet de l’agent. « Body only » retire l’en-tête de source ajouté par défaut. Les chemins dans le texte restent visibles. Appuyez sur Retour pour ajouter le texte au brouillon, puis sur ⌘Retour pour le coller dans la saisie de l’agent. Validez ensuite dans l’agent.
+
+Si vous annulez le collage ou si la file le refuse, rouvrez le champ de rédaction dans le même volet. Ajoutez le texte non envoyé à la fin du nouveau brouillon éventuel et vérifiez-le avant de réessayer avec ⌘Retour.
+
 **Claude Code est actuellement le seul outil en ligne de commande doté d’une intégration dédiée de l’état des tâches.** Il a
 été développé et validé avec **Claude Code 2.1.310** installé sur macOS arm64 ; ce n’est pas une garantie de compatibilité
 pour toutes les versions de Claude. Codex, Gemini CLI, pi, Kimi, Grok Build, Qwen Code, OpenCode et Aider n’ont pas
 d’adaptateur dédié dans Corta. Les protocoles génériques de notification et de progression restent ouverts à tout programme ;
 la détection de processus n’est pas une intégration complète d’agent. Voir le
 [périmètre de compatibilité et les limites de vérification](../../CONFORMANCE.md#cli-signal-compatibility) (anglais).
+Nous avons vérifié que Codex 0.166.0 signale son état via l’analyseur générique.
 
 Par défaut, les volets d’agents distinguent sur leur onglet En cours (couleur d’accent), Attend votre intervention
 (orange), Terminé (vert), Échec (rouge), Inactif (gris) et État inconnu (un point gris creux). Inactif signifie qu’aucun tour

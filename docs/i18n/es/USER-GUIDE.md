@@ -559,6 +559,8 @@ una implementación propia de SSH.
   título de una columna para ordenar. Haz clic derecho en una fila para ver sus acciones; doble clic en una carpeta para
   abrirla. Suelta archivos desde el Finder sobre la lista — o sobre una fila de carpeta — para subirlos; mientras arrastras, la lista (o la fila) se enmarca e indica adónde irán. Arrastra un archivo al Finder para descargarlo. Las transferencias están bajo el botón de flechas de la barra de herramientas, con
   la velocidad, el tiempo restante y Mostrar en el Finder.
+  Con ⌘F puedes filtrar los nombres de todo el directorio SFTP cargado. Tras la transferencia puedes revisar los archivos omitidos.
+  Pulsa Esc en el filtro para volver a la página anterior sin consultar al servidor. Seleccionar todo solo abarca la página actual. Al transferir carpetas verás cuántos archivos se transfirieron, cuántos ya existían y cuántos se omitieron, con ejemplos de los motivos.
 - **Editar un archivo remoto.** **Editar** en el explorador — o un ⌘-clic en un `path:line` de un panel remoto — descarga
   una copia y la abre en tu editor. Configura primero **Ajustes ▸ Terminal ▸ Abrir archivo con**, con la ruta absoluta de
   un ejecutable de editor y los marcadores `{file}`, `{line}`, `{column}`
@@ -675,6 +677,8 @@ Corta hace por su cuenta lo que es rápido; nada aquí necesita un ajuste. Esto 
 
 ## Ajustes y archivo de configuración
 
+En Ajustes busca una clave, un atajo o una etiqueta en inglés o chino simplificado. Elige un resultado para ir al control. Al igual que `dangerous`, la opción anterior `paste-warning = always` avisa al pegar varias líneas o texto de riesgo.
+
 Todos los ajustes están en un único archivo de texto, `~/.config/corta/config`. **Corta ▸ Ajustes…** (⌘,) edita ese mismo
 archivo, y editarlo a mano está igual de soportado:
 
@@ -775,12 +779,17 @@ enumera lo que Corta todavía no hace. Informa de cualquier otra cosa en
 
 ## Estado de los agentes de código y notificaciones de programas
 
+En el menú Shell, envía la selección o la salida del último comando al panel del agente. «Body only» quita la cabecera de origen que se añade por defecto. Las rutas del texto se conservan. Pulsa Retorno para añadir el texto al borrador y ⌘Retorno para pegarlo en la entrada del agente. Confirma el envío en el agente.
+
+Si cancelas el pegado o la cola lo rechaza, vuelve a abrir el campo de redacción en el mismo panel. Si ya hay otro borrador, añade el texto pendiente al final y revísalo antes de volver a pulsar ⌘Retorno.
+
 **Hoy Claude Code es la única herramienta de línea de comandos con una integración dedicada del estado de las tareas.** Se
 desarrolló y validó con **Claude Code 2.1.310** instalado en macOS arm64; no es una garantía de compatibilidad para todas
 las versiones de Claude. Codex, Gemini CLI, pi, Kimi, Grok Build, Qwen Code, OpenCode y Aider no tienen un adaptador dedicado
 en Corta. Los protocolos genéricos de notificación y progreso están disponibles para cualquier programa; la detección de
 procesos no es una integración completa de agentes. Consulta el
 [alcance de compatibilidad y los límites de la verificación](../../CONFORMANCE.md#cli-signal-compatibility) (inglés).
+En las pruebas, Codex 0.166.0 comunicó su estado mediante el analizador genérico.
 
 Por defecto, los paneles de agentes distinguen en su pestaña Trabajando (color de acento), Esperando tu respuesta
 (naranja), Completado (verde), Error (rojo), Inactivo (gris) y Estado desconocido (un punto gris hueco). Inactivo significa que

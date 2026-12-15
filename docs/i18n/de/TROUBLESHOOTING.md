@@ -158,6 +158,10 @@ Dateien, die nur eine andere App liefern kann, etwa aus Fotos oder Mail-Anhänge
 
 Ist Corta abgestürzt oder deinstalliert und wird nicht mehr geöffnet, räumt nichts mehr auf. Nach dem Beenden von Corta kannst du diese Ordner von Hand löschen: `~/Library/Application Support/Corta/DroppedFiles/` und `~/Library/Application Support/Corta/SFTPDragStaging/`. Entwicklungs-Builds verwenden `~/Library/Application Support/Corta Dev/ApplicationSupport/` statt des Ordners `Corta`.
 
+### Eine lokale Kopie bleibt nach dem Aufräumen erhalten
+
+Aktualisiere die lokalen Daten unter Datenschutz und Sicherheit mit ⌘R. Klappe ausstehende Änderungen auf, um Hosts und Pfade zu prüfen. Die Vorschau zeigt ungenutzte Kopien, die der letzten Übertragung entsprechen. Das Löschen betrifft nur lokale Dateien.
+
 <a id="typing-and-rendering"></a>
 
 ## Tippen und Darstellung
@@ -252,6 +256,8 @@ Standardmäßige lokale zsh-Sitzungen mit den automatischen Hooks erhalten die m
 
 `copy-on-select` ist standardmäßig an und bestätigt mit einer Beschriftung in der Ecke des Bereichs. Setze es auf `false`,
 um nur mit ⌘C zu kopieren.
+
+Mit `copy-on-select-local-only = true` bleiben automatische Kopien von der geräteübergreifenden Zwischenablage ausgeschlossen. ⌘C und OSC 52 bleiben unverändert.
 
 ### Ein Programm sagte, es habe in meine Zwischenablage kopiert, und nichts wurde kopiert
 

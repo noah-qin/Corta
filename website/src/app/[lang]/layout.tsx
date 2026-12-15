@@ -35,7 +35,10 @@ export default async function Layout({
   return (
     <html lang={lang}>
       <head>
-        <meta httpEquiv="Content-Security-Policy" content={contentSecurityPolicy} />
+        <meta
+          httpEquiv="Content-Security-Policy"
+          content={contentSecurityPolicy}
+        />
         <meta name="referrer" content="strict-origin" />
       </head>
       <body>{children}</body>

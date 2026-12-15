@@ -308,6 +308,14 @@ Output changed the text under the pointer after the tooltip appeared. A click
 opens only what the tooltip names, so the tooltip was brought up to date
 instead. Read it and click again.
 
+### My draft did not reach the agent
+
+If you cancelled the warning or the session rejected the paste, reopen
+**Edit ▸ Compose Text…** in the same pane. Use **Append Unsent Text** if
+you already started another draft. Check the destination and text before
+pressing ⌘Return again. Once the paste enters the queue, Corta clears
+the draft. Check the agent’s input before retrying to avoid duplicates.
+
 ### A paste says "Not pasted — that's more than 4 MiB"
 
 The limit is fixed, and nothing was sent. Write the text to a file and have the
@@ -437,6 +445,22 @@ volume that has stopped answering counts as missing, so the pane opens in
 the home folder rather than freezing Corta. The same limit applies to
 ⌘-clicking or hovering a `path:line` reference there: it is not offered as
 a link. Reconnect the volume, then `cd` to it or open a new pane there.
+
+### A remote edit copy remains after cleanup
+
+In **Settings ▸ Privacy & Security ▸ Local Data**, press ⌘R and expand the
+pending count to check the host and path. Review changes or conflicts before
+removing anything. Corta protects files opened in an editor until you quit
+Corta, even if you already closed the editor. After relaunching, preview
+cleanup again. Only unused copies matching the last transfer qualify.
+[Review local copies](USER-GUIDE.md#remote-work-ssh-and-sftp) explains the checks.
+
+### An SFTP file seems to be missing
+
+Press Esc in the name filter to restore the previous page. Check ⇧⌘. for
+hidden files and press ⌘R to fetch a fresh listing. Filtering searches the
+loaded directory across pages, while Select All covers only the visible page.
+For a folder transfer, expand its row to check skipped paths and reasons.
 
 ### Remote editing asks again after an upload prompt
 

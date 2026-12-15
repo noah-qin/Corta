@@ -15,8 +15,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Footer, Header } from "@/components/chrome";
-import { content } from "@/generated/registry";
 import { ProductDemo } from "@/components/product-demo";
+import { content } from "@/generated/registry";
 import { dictionary, interactionDemoCopy } from "@/lib/i18n";
 import {
   asset,
@@ -103,14 +103,18 @@ export default async function Home({
         <aside className="wrap notice feature-status">
           <p>
             {d.development}{" "}
-            <a href={href(lang, "changelog")}>{d.changelog} →</a>
+            <a href={`${href(lang, "changelog")}#unreleased`}>
+              {d.changelog} →
+            </a>
           </p>
         </aside>
         <section className="wrap features">
           <div className="section-title">
             <span className="eyebrow">01 / CORTA</span>
             <h2>{home.section}</h2>
-            <p>{d.features}</p>
+            <a className="text-link" href={href(lang, "features")}>
+              {d.features} <span aria-hidden="true">→</span>
+            </a>
           </div>
           <div className="feature-copy prose" lang={home.contentLang}>
             <Features />
@@ -127,6 +131,7 @@ export default async function Home({
               "configuration",
               "troubleshooting",
               "performance",
+              "security",
             ].map((slug, i) => (
               <a key={slug} href={href(lang, slug)}>
                 <span>0{i + 1}</span>
@@ -151,7 +156,9 @@ export default async function Home({
           <span aria-hidden="true">ⓘ</span>
           <p>
             {d.development}{" "}
-            <a href={href(lang, "changelog")}>{d.changelog} →</a>
+            <a href={`${href(lang, "changelog")}#unreleased`}>
+              {d.changelog} →
+            </a>
             <br />
             <a href={href(lang, "performance")}>{d.evidence} →</a>
           </p>

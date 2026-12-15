@@ -75,7 +75,6 @@ Versioning for compatibility changes.
 - Focus rings tolerate temporarily empty pane frames during moves.
 - Release retries refresh draft notes and verify both uploaded files before
   publishing, keeping the displayed checksum aligned with the disk image.
-
 - A paste succeeds only when the session write queue accepts the entire
   payload. If the queue rejects a file drop, Corta cleans up its copies
   only once, even if the paste warning outlives the pane.

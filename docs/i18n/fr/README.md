@@ -78,8 +78,10 @@ Consultez le [guide de l’intégration du shell](USER-GUIDE.md#shell-integratio
 | :--- | :--- |
 | **Saisie native sur Mac** | Saisie CJK et composition IME, police de secours Core Text, VoiceOver, Saisie clavier sécurisée, Services, le Terminal rapide et des actions Raccourcis — en passant par AppKit, pas en le contournant. |
 | **Rapide, preuves à l’appui** | 2,3 × le débit du cœur de la 1.1, une image de moins de latence de saisie en plein écran, et 11 Mio au lieu de 185 Mio pour 100 000 lignes d’historique. Chaque chiffre est publié avec sa méthode et ses limites (ci-dessous). |
-| **Travail à distance intégré** | L’OpenSSH du système avec votre `~/.ssh/config`, un navigateur SFTP à la Finder avec glisser-déposer, et des fichiers distants ouverts dans votre éditeur local avec vérification des conflits avant l’envoi. |
-| **Un seul fichier de réglages** | La fenêtre Réglages native et `~/.config/corta/config` modifient la même configuration ; des vérifications automatiques gardent les clés et raccourcis documentés alignés sur le code. |
+| **Travail à distance intégré** | L’OpenSSH du système avec votre `~/.ssh/config`, un navigateur SFTP à la Finder avec glisser-déposer, et des fichiers distants ouverts dans votre éditeur local avec vérification des conflits avant l’envoi. ⌘F filtre les noms dans tout le dossier SFTP chargé. Après le transfert, consultez les fichiers ignorés. |
+| **Retrouver un réglage** | Recherchez une clé ou un raccourci pour accéder au réglage correspondant. Les réglages et `~/.config/corta/config` partagent les mêmes valeurs. |
+| **Brouillons pour les agents** | Vérifiez la sélection ou la sortie de commande, choisissez le volet cible et décidez si le brouillon doit inclure la source. |
+| **Gérer les copies locales** | Limitez les copies automatiques à ce Mac. Examinez les modifications en attente et les copies locales que vous pouvez supprimer sans risque. |
 | **Petit cœur, garde-fous sérieux** | Un cœur de terminal en Swift sans dépendance tierce, des limites de ressources pour les sorties non fiables et un décodeur d’images en bac à sable ; l’app n’ajoute que [Sparkle](https://sparkle-project.org) pour les mises à jour. La lecture du presse-papiers et les requêtes de titre sont volontairement absentes ([modèle de sécurité](../../SECURITY.md), en anglais). |
 
 Volets partagés, recherche dans l’historique, couleurs vraies, liens OSC 8, protocoles clavier et graphique de Kitty,
@@ -93,6 +95,8 @@ ont une prise en charge générique des protocoles et une détection de processu
 état OSC 7501 en session interactive, avec choix explicite du canal pour le texte des messages de Claude. tmux, les sessions
 d’arrière-plan de Claude et la désactivation des rapports de titre du terminal ont leurs propres restrictions ; la couverture de
 l’analyseur n’implique pas une validation complète du cycle de vie en conditions réelles.
+Nous avons vérifié que Codex 0.166.0 signale son état via l’analyseur générique.
+
 Le périmètre limité à macOS et l’absence de mode de contrôle tmux, d’IA intégrée et de moteur de scripts sont des
 [décisions arrêtées](../../DECISIONS.md) (en anglais) ; les sessions tmux ordinaires tournent dans Corta comme des
 programmes de terminal.

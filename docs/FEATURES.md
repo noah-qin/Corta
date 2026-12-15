@@ -95,7 +95,9 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   whose prompt has scrolled into history are left intact.
 - A command palette (⇧⌘P), configurable shortcuts, themes and a native
   Settings window — a sidebar of eight categories, System Settings style —
-  backed by `~/.config/corta/config`.
+  backed by `~/.config/corta/config`. Search by configuration key, shortcut
+  name or label in English or Simplified Chinese. Choose a match to reveal
+  the control or filter the shortcut list.
 - Rounded glass surfaces for the command palette, connection form, command
   history, directory candidates and centered stopped/failed pane panels.
   Connect to Host scrolls in small windows; About and Command History open
@@ -108,8 +110,10 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
 
 - Add a terminal selection or a completed command’s output to the compose
   draft of an agent running in the same window, including another tab. The
-  source can be an SSH pane. Corta includes source details in the draft,
-  and ⌘Return pastes the reviewed text into the agent’s input for submission.
+  source can be an SSH pane. Preview the text and choose the destination.
+  **Body only** removes the generated source header. Paths and commands
+  in the text remain visible. Return appends to the draft, ⌘Return pastes
+  into the agent’s input and the agent handles submission.
 
 - Task state was developed against Claude Code. Development and real
   acceptance used Claude Code 2.1.310; other versions need independent
@@ -144,6 +148,8 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
 - OSC 133 shell integration: prompt marks (an empty Return draws none),
   command history, command-output
   copy/export, navigation between commands and long-task notifications.
+  When available, the notification includes the foreground program name
+  without its arguments.
   Standard local zsh sessions load the bundled hooks automatically with
   `directory-completion = true` or `history-suggestions = true`. For explicit startup-file installation in
   zsh, bash or fish, use **Settings ▸ Terminal ▸ Shell Integration**.
@@ -188,7 +194,10 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
   breadcrumb path, sortable columns, hidden files on request, a row menu, drag
   and drop to upload (the listing or folder row outlined, naming the
   destination) and to Finder, and transfers in a toolbar popover with
-  speed and time left. The first connection to a host in a run requires
+  speed and time left. Filter names with ⌘F across the loaded directory.
+  Selection stays on the current page. Folder transfers count transferred,
+  existing and skipped files separately and show sample reasons for skips.
+  The first connection to a host in a run requires
   confirmation; a remote report alone cannot open it. Passwords, key
   passphrases, one-time codes and new host keys are asked in a dialog
   through OpenSSH's `SSH_ASKPASS` and never saved; cancelling a password
@@ -197,7 +206,12 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
 - Temporary copies of files dropped from other apps, removed with their pane or at
   quit, and at the next launch after a crash, with their size and Clean Now in
   Settings ▸ Privacy & Security ▸ Local Data. Files dropped from Finder are used
-  where they are.
+  where they are. Local Data also lists remote edits awaiting review and
+  previews unused copies that still match the last transfer. Cleaning these
+  copies leaves the server untouched.
+- Automatic selection copies can stay on this Mac with
+  `copy-on-select-local-only = true`. Manual Copy and OSC 52 writes are
+  independent.
 - Optional OSC 52 clipboard writes, disabled by default. Clipboard reads from
   terminal output are not implemented.
 
