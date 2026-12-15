@@ -30,6 +30,7 @@ struct PresetSettingsView: View {
                 } label: {
                     Label(L10n.text("ui.ssh.title"), systemImage: "network")
                 }
+                .settingTarget(.ssh)
             }
             SettingsSection(L10n.text("ui.presets.title"), summary: L10n.text("ui.sftp.authHelp")) {
                 if model.presets.isEmpty {
@@ -66,6 +67,7 @@ struct PresetSettingsView: View {
                 } label: {
                     Label(L10n.text("ui.presets.add"), systemImage: "plus")
                 }
+                .settingTarget(.preset)
             }
         }
         .sheet(item: $editor) { draft in PresetEditor(model: model, draft: draft) }

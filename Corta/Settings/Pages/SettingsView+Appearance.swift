@@ -36,6 +36,7 @@ extension SettingsView {
                         .accessibilityIdentifier("appearance-\(appearance.rawValue)")
                     }
                 }
+                .settingTarget(.appearance)
                 Button {
                     navigation.go(to: .themes)
                 } label: {
@@ -74,6 +75,7 @@ extension SettingsView {
                             .accessibilityIdentifier("font-detail")
                     }
                 }
+                .settingTarget(.fontFamily)
                 if model.fontStatus.kind != .none {
                     LabeledContent(L10n.text("settings.label.fontStatus")) {
                         StatusRowView(
@@ -101,11 +103,13 @@ extension SettingsView {
                             .accessibilityIdentifier("cjk-font-notice")
                     }
                 }
+                .settingTarget(.fontFamilyCJK)
                 LabeledContent(L10n.text("settings.label.size")) {
                     Stepper(value: bind(model.fontSize, model.setFontSize), in: Configuration.fontSizeRange) {
                         Text(model.fontSize, format: .number)
                     }
                 }
+                .settingTarget(.fontSize)
                 Picker(L10n.text("settings.label.fontWeight"), selection: bind(\.fontWeight)) {
                     ForEach(Configuration.FontWeight.allCases, id: \.self) { weight in
                         Text(L10n.text("settings.fontWeight.\(weight.rawValue)")).tag(weight)
@@ -113,6 +117,7 @@ extension SettingsView {
                 }
                 .accessibilityIdentifier("font-weight")
                 .help(L10n.text("settings.help.fontWeight"))
+                .settingTarget(.fontWeight)
                 LabeledContent(L10n.text("settings.label.lineSpacing")) {
                     Stepper(
                         value: bind(model.lineSpacing, model.setLineSpacing),
@@ -123,14 +128,17 @@ extension SettingsView {
                     }
                 }
                 .accessibilityIdentifier("line-spacing")
+                .settingTarget(.lineSpacing)
                 Toggle(L10n.text("settings.label.fontFallback"), isOn: bind(\.fontFallback))
                     .accessibilityIdentifier("font-fallback")
+                    .settingTarget(.fontFallback)
                 Picker(L10n.text("settings.label.emojiRendering"), selection: bind(\.emojiRendering)) {
                     ForEach(Configuration.EmojiRendering.allCases, id: \.self) { mode in
                         Text(L10n.text("settings.emojiRendering.\(mode.rawValue)")).tag(mode)
                     }
                 }
                 .accessibilityIdentifier("emoji-rendering")
+                .settingTarget(.emojiRendering)
             }
             SettingsSection(L10n.text("settings.section.cursor")) {
                 HStack(alignment: .top, spacing: 18) {
@@ -143,9 +151,11 @@ extension SettingsView {
                         ).accessibilityIdentifier("cursor-shape-\(shape.rawValue)")
                     }
                 }
+                .settingTarget(.cursorShape)
                 Toggle(L10n.text("settings.label.cursorBlink"), isOn: bind(\.cursorBlink))
                     .accessibilityIdentifier("cursor-blink")
                     .help(L10n.text("settings.help.cursor"))
+                    .settingTarget(.cursorBlink)
             }
             statusBarSections
         }
@@ -157,6 +167,7 @@ extension SettingsView {
         SettingsSection(L10n.text("status.settings")) {
             Toggle(L10n.text("status.enable"), isOn: bind(\.statusBar))
                 .accessibilityIdentifier("status-bar-enable")
+                .settingTarget(.statusBar)
             Button {
                 navigation.showHostDetails = true
             } label: {
@@ -167,6 +178,7 @@ extension SettingsView {
                 }.contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityIdentifier("host-details")
+            .settingTarget(.host)
         }
         SettingsSection(L10n.text("settings.status.items"), summary: L10n.text("status.settings.help")) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28), count: 2), spacing: 20) {
@@ -178,9 +190,12 @@ extension SettingsView {
                             set: { model.setStatusItem(item, enabled: $0) })
                     )
                     .accessibilityIdentifier("status-item-\(item.rawValue)")
+                    .searchTarget(.metric(item))
                 }
             }.padding(.vertical, 4)
+            .settingTarget(.statusItems)
             StatusNetworkInterfaceField(model: model)
+                .settingTarget(.statusNetworkInterface)
         }.disabled(!model.statusBar)
     }
 }

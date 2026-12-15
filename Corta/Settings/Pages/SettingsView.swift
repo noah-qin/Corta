@@ -19,7 +19,6 @@ import SwiftUI
 /// Settings share a sidebar, page header and grouped content surfaces. Every
 /// control still writes through SettingsModel, including external config reloads.
 struct SettingsView: View {
-    @State var shortcutSearch = ""
     @State var themeEditor: ThemeEditorModel?
     @State var confirmingCleanDroppedCopies = false
     @Bindable var model: SettingsModel
@@ -30,16 +29,18 @@ struct SettingsView: View {
         case connections, privacy
         var id: String { rawValue }
 
-        var title: String {
+        var title: String { L10n.text(titleKey) }
+
+        var titleKey: String {
             switch self {
-            case .general: L10n.text("settings.tab.general")
-            case .appearance: L10n.text("settings.tab.appearance")
-            case .themes: L10n.text("settings.tab.themes")
-            case .terminal: L10n.text("settings.tab.terminal")
-            case .keyboardMouse: L10n.text("settings.tab.keyboardMouse")
-            case .shortcuts: L10n.text("settings.tab.shortcuts")
-            case .connections: L10n.text("ui.category.connections")
-            case .privacy: L10n.text("settings.tab.privacy")
+            case .general: "settings.tab.general"
+            case .appearance: "settings.tab.appearance"
+            case .themes: "settings.tab.themes"
+            case .terminal: "settings.tab.terminal"
+            case .keyboardMouse: "settings.tab.keyboardMouse"
+            case .shortcuts: "settings.tab.shortcuts"
+            case .connections: "ui.category.connections"
+            case .privacy: "settings.tab.privacy"
             }
         }
 
@@ -78,6 +79,7 @@ struct SettingsView: View {
         // page kept its scroll position too.
         page(category)
             .id(category)
+            .environment(navigation)
             .safeAreaInset(edge: .top, spacing: 0) { saveBanner }
             .buttonBorderShape(.capsule)
             .frame(minWidth: 480, minHeight: 400)
@@ -146,10 +148,12 @@ extension SettingsView {
                     numberField(bind(model.scrollbackLines, model.setScrollbackLines), width: 92)
                 }
                 .help(L10n.text("settings.help.scrollback"))
+                .settingTarget(.scrollbackLines)
                 LabeledContent(L10n.text("ui.history.commands")) {
                     numberField(bind(model.commandHistoryLimit, model.setCommandHistoryLimit), width: 92)
                 }
                 .help(L10n.text("ui.history.newSessions"))
+                .settingTarget(.commandHistoryLimit)
                 Picker(L10n.text("settings.label.ambiguousWidth"), selection: bind(\.ambiguousWidth)) {
                     ForEach(Configuration.AmbiguousWidth.allCases, id: \.self) { width in
                         Text(L10n.text("settings.ambiguousWidth.\(width.rawValue)")).tag(width)
@@ -157,32 +161,41 @@ extension SettingsView {
                 }
                 .accessibilityIdentifier("ambiguous-width")
                 .help(L10n.text("settings.help.ambiguousWidth"))
+                .settingTarget(.ambiguousWidth)
                 Picker(L10n.text("settings.label.bell"), selection: bind(\.bell)) {
                     ForEach(SettingsModel.bellModes, id: \.self) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
+                .settingTarget(.bell)
             }
             SettingsSection(L10n.text("ui.section.search")) {
                 Toggle(L10n.text("ui.search.case"), isOn: bind(\.searchCaseSensitive))
+                    .settingTarget(.searchCaseSensitive)
                 Toggle(L10n.text("ui.search.regex"), isOn: bind(\.searchRegex))
+                    .settingTarget(.searchRegex)
             }
             SettingsSection(L10n.text("settings.section.shell")) {
                 Toggle(L10n.text("settings.label.historySuggestions"), isOn: bind(\.historySuggestions))
                     .help(L10n.text("settings.help.historySuggestions"))
+                    .settingTarget(.historySuggestions)
                 Toggle(L10n.text("settings.label.directoryCompletion"), isOn: bind(\.directoryCompletion))
                     .help(L10n.text("settings.help.directoryCompletion"))
+                    .settingTarget(.directoryCompletion)
                 Toggle(L10n.text("settings.label.commandStatusMarks"), isOn: bind(\.commandStatusMarks))
+                    .settingTarget(.commandStatusMarks)
                 LabeledContent(L10n.text("settings.label.openFileCommand")) {
                     OpenFileCommandField(model: model).frame(maxWidth: 240)
                 }
                 .help(L10n.text("settings.help.openFileCommand"))
+                .settingTarget(.openFileCommand)
                 LabeledContent(L10n.text("settings.label.shellIntegration")) {
                     StatusRowView(
                         status: model.shellIntegrationStatus, action: model.toggleShellIntegration,
                         secondaryAction: model.removeShellIntegration)
                 }
                 .help(L10n.text("settings.help.shellIntegration"))
+                .settingTarget(.shellIntegration)
             }
         }
     }
@@ -199,6 +212,7 @@ extension SettingsView {
                 }
                 .accessibilityIdentifier("input-source-indicator-mode")
                 .help(L10n.text("inputSource.settings.help"))
+                .settingTarget(.inputSourceIndicator)
                 Picker(
                     L10n.text("inputSource.settings.position"),
                     selection: bind(\.inputSourceIndicatorPosition)
@@ -208,8 +222,11 @@ extension SettingsView {
                     }
                 }
                 .accessibilityIdentifier("input-source-indicator-position")
+                .settingTarget(.inputSourceIndicatorPosition)
                 InputSourceColorField(value: model.inputSourceDirectColor, direct: true, model: model)
+                    .settingTarget(.inputSourceDirectColor)
                 InputSourceColorField(value: model.inputSourceIMEColor, direct: false, model: model)
+                    .settingTarget(.inputSourceIMEColor)
             }
             SettingsSection(L10n.text("settings.section.keyboard")) {
                 Toggle(
@@ -217,6 +234,7 @@ extension SettingsView {
                     isOn: bind(\.optionAsMeta)
                 )
                 .help(L10n.text("settings.help.optionAsMeta"))
+                .settingTarget(.optionAsMeta)
                 Picker(L10n.text("settings.label.pasteWarning"), selection: bind(\.pasteWarning)) {
                     ForEach(Configuration.PasteWarning.allCases, id: \.self) { mode in
                         Text(L10n.text("settings.pasteWarning.\(mode.rawValue)")).tag(mode)
@@ -224,6 +242,7 @@ extension SettingsView {
                 }
                 .accessibilityIdentifier("paste-warning")
                 .help(L10n.text("settings.help.pasteWarning"))
+                .settingTarget(.pasteWarning)
             }
             SettingsSection(L10n.text("settings.section.mouse")) {
                 Picker(
@@ -234,6 +253,7 @@ extension SettingsView {
                     Text(L10n.text("settings.linkActivation.click"))
                         .tag(Configuration.LinkActivation.click)
                 }
+                .settingTarget(.linkActivation)
                 Picker(L10n.text("ui.mouse.override"), selection: bind(\.mouseOverrideModifier)) {
                     ForEach(Configuration.MouseOverrideModifier.allCases, id: \.self) { value in
                         Text(
@@ -242,12 +262,15 @@ extension SettingsView {
                         .tag(value)
                     }
                 }
+                .settingTarget(.mouseOverrideModifier)
                 Toggle(
                     L10n.text("settings.label.copyOnSelect"),
                     isOn: bind(\.copyOnSelect))
+                .settingTarget(.copyOnSelect)
                 Toggle(L10n.text("settings.label.focusFollowsMouse"), isOn: bind(\.focusFollowsMouse))
                     .accessibilityIdentifier("focus-follows-mouse")
                     .help(L10n.text("settings.help.focusFollowsMouse"))
+                    .settingTarget(.focusFollowsMouse)
             }
         }
     }
@@ -266,6 +289,7 @@ extension SettingsView {
                     isOn: bind(\.allowClipboardWrite)
                 )
                 .help(L10n.text("settings.help.allowClipboardCopy"))
+                .settingTarget(.allowClipboardWrite)
             }
             SettingsSection(
                 L10n.text("settings.section.keyboard"), summary: L10n.text("settings.help.secureKeyboardEntry")
@@ -275,6 +299,7 @@ extension SettingsView {
                     isOn: bind(\.secureKeyboardEntry)
                 )
                 .help(L10n.text("settings.help.secureKeyboardEntry"))
+                .settingTarget(.secureKeyboardEntry)
             }
             historySection
             localDataSection
@@ -293,20 +318,25 @@ extension SettingsView {
                     isOn: bind(\.confirmClose)
                 )
                 .help(L10n.text("settings.help.confirmClose"))
+                .settingTarget(.confirmClose)
             }
             SettingsSection(L10n.text("settings.section.panes")) {
                 Toggle(L10n.text("settings.label.autoBalancePanes"), isOn: bind(\.autoBalancePanes))
                     .accessibilityIdentifier("auto-balance-panes")
                     .help(L10n.text("settings.help.autoBalancePanes"))
+                    .settingTarget(.autoBalancePanes)
                 Toggle(L10n.text("settings.label.bestFitSplit"), isOn: bind(\.bestFitSplit))
                     .accessibilityIdentifier("best-fit-split")
                     .help(L10n.text("settings.help.bestFitSplit"))
+                    .settingTarget(.bestFitSplit)
             }
             notificationsSection
             if UpdateController.isAvailable {
                 SettingsSection(L10n.text("ui.section.updates")) {
                     Toggle(L10n.text("ui.update.auto"), isOn: bind(\.updateAutoCheck))
+                        .settingTarget(.updateAutoCheck)
                     Toggle(L10n.text("ui.update.applications"), isOn: bind(\.suggestApplicationsFolder))
+                        .settingTarget(.suggestApplicationsFolder)
                 }
             }
             configurationSection
@@ -372,6 +402,7 @@ extension SettingsView {
                 Spacer(minLength: 12)
                 Button(L10n.text("settings.footer.reveal")) { model.revealConfigFile() }
             }
+            .settingTarget(.config)
         }
     }
 }

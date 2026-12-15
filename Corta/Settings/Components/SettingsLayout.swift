@@ -145,3 +145,70 @@ struct SettingsChoice<Content: View>: View {
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
+
+extension View {
+    func settingTarget(_ setting: Setting) -> some View {
+        searchTarget(.control(setting))
+    }
+
+    func searchTarget(_ destination: SettingsDestination) -> some View {
+        background { SettingsHighlight(destination: destination) }
+    }
+}
+
+private struct SettingsHighlight: View {
+    @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+    let destination: SettingsDestination
+    @State private var visible = false
+
+    var body: some View {
+        if let navigation, navigation.destination == destination {
+            Color.clear
+                .background {
+                    if visible {
+                        SettingsReveal(request: navigation.request)
+                            .padding(-5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .task(id: navigation.request) {
+                    visible = true
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    if !Task.isCancelled { visible = false }
+                }
+        }
+    }
+}
+
+/// SettingsSection flattens rows into indexed subviews. Reveal the laid-out
+/// control itself, independent of section indices and conditional rows.
+private struct SettingsReveal: NSViewRepresentable {
+    let request: Int
+
+    func makeNSView(context: Context) -> SettingsHighlightView { SettingsHighlightView() }
+
+    func updateNSView(_ view: SettingsHighlightView, context: Context) {
+        guard view.request != request else { return }
+        view.request = request
+        DispatchQueue.main.async { [weak view] in
+            guard let view, view.request == request else { return }
+            view.window?.contentView?.layoutSubtreeIfNeeded()
+            view.scrollToVisible(view.bounds.insetBy(dx: 0, dy: -16))
+        }
+    }
+}
+
+final class SettingsHighlightView: NSView {
+    var request: Int?
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6)
+        NSColor.controlAccentColor.withAlphaComponent(0.19).setFill()
+        path.fill()
+        NSColor.controlAccentColor.setStroke()
+        path.lineWidth = 2
+        path.stroke()
+    }
+}
