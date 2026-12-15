@@ -291,7 +291,9 @@ final class CommandPaletteModel {
         }
         return targets.isEmpty ? [] : [.header(heading)] + targets.map { .paneMoveTarget($0) }
     }
+}
 
+extension CommandPaletteModel {
     /// With no query: what was used recently, then every command under its
     /// group heading. Recents first because the single most likely next
     /// command is one of the last few — and it is the only ordering that

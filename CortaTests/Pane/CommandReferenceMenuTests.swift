@@ -38,8 +38,8 @@ struct CommandReferenceMenuTests {
         lookup: PanePointer.ReferenceLookup? = nil
     ) -> Bool {
         PaneShellIntegration.commandReferenceItemEnabled(
-            isOperable: operable, hasHost: host, hasOutput: output, probe: probe,
-            commandID: commandID, endRow: endRow, lookup: lookup)
+            available: operable && host, hasOutput: output, probe: probe,
+            key: .init(commandID: commandID, endRow: endRow), lookup: lookup)
     }
 
     @Test func anUnscannedCommandStaysEnabledWithoutReadingItsOutput() {
