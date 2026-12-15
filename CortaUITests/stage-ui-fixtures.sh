@@ -66,13 +66,17 @@ exit((status & 0x7F) == 0 ? (status >> 8) & 0xFF : 128 + (status & 0x7F))
 SWIFT
 swiftc -module-cache-path "$root/module-cache" "$root/corta-agent.swift" -o "$root/corta-agent"
 
+stage remote-bootstrap 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
+stage settings-menu 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
+stage split-window 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 stage measurement 'columns = 120\nrows = 40\nfont-size = 14\nrestore-windows = false\ncursor-blink = false\nstatus-bar = false\ninput-source-indicator = off\nsecure-keyboard-entry = false\nconfirm-close = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 cat > "$root/measurement/kitty-shell" <<'SH'
 #!/bin/sh
 sleep 2
-printf '%s\n' "$PPID" > "/tmp/corta-kitty-parent-${KITTY_CASE_LABEL}.txt"
+case "$KITTY_CASE_LABEL" in *[!a-zA-Z0-9_-]*|'') exit 2 ;; esac
+printf '%s\n' "$PPID" > "${0%/*}/corta-kitty-parent-${KITTY_CASE_LABEL}.txt"
 sleep 2
-/opt/homebrew/bin/kitten icat --transfer-mode=stream --passthrough=none --stdin=no --use-window-size=120,40,8192,8192 --place=60x20@0x0 /tmp/corta-4096.png
+/opt/homebrew/bin/kitten icat --transfer-mode=stream --passthrough=none --stdin=no --use-window-size=120,40,8192,8192 --place=60x20@0x0 "${0%/*}/corta-4096.png"
 printf '\nkitten-complete\n'
 exec /bin/sh
 SH
@@ -80,7 +84,7 @@ chmod 700 "$root/measurement/kitty-shell"
 for workload in flood idle; do
   cat > "$root/measurement/energy-$workload-shell" <<SH
 #!/bin/sh
-printf '%s\\n' "\$PPID" > "/tmp/corta-energy-$workload-parent.txt"
+printf '%s\\n' "\$PPID" > "$root/measurement/corta-energy-$workload-parent.txt"
 SH
   if [[ "$workload" == flood ]]; then
     printf 'sleep 3\nexec /usr/bin/yes\n' >> "$root/measurement/energy-$workload-shell"

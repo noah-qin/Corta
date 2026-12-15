@@ -31,7 +31,7 @@ final class SettingsUITests: XCTestCase {
 
     @MainActor
     func testSettingsPageOpensFromTheAppMenu() throws {
-        let app = XCUIApplication()
+        let app = UIFixtures.app(stage: try UIFixtures.stage("settings-menu"), runner: Self.self, usingTestTarget: true)
         // Session restore would otherwise carry the previous
         // test's windows into this one; the suite asserts window counts.
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
@@ -94,7 +94,7 @@ final class SettingsUITests: XCTestCase {
     /// puts in the app menu.
     @MainActor
     func testThemeAndAppearanceAreListedUnderView() throws {
-        let app = XCUIApplication()
+        let app = UIFixtures.app(stage: try UIFixtures.stage("settings-menu"), runner: Self.self, usingTestTarget: true)
         // Session restore would otherwise carry the previous
         // test's windows into this one; the suite asserts window counts.
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"

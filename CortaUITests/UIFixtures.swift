@@ -59,13 +59,23 @@ enum UIFixtures {
         // XCTest owns the target path in its run configuration. The default
         // target avoids explicit-URL launch failures on measurement runners.
         let app = usingTestTarget ? XCUIApplication() : XCUIApplication(url: applicationURL)
-        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launchArguments = ["-AppleLanguages", "(en)", "-CortaFixturePasteboard", UUID().uuidString]
         app.launchEnvironment["HOME"] = stage.path
         app.launchEnvironment["CORTA_STAGE_DIR"] = stage.path
         app.launchEnvironment["ZDOTDIR"] = stage.path
         app.launchEnvironment["SHELL"] = "/bin/zsh"
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
         return app
+    }
+
+    /// Both processes use a fresh, named pasteboard. Never save or replace
+    /// the user's clipboard, including when a test fails during launch.
+    @MainActor static func clipboard(for app: XCUIApplication) throws -> NSPasteboard {
+        let arguments = app.launchArguments
+        let index = try XCTUnwrap(arguments.firstIndex(of: "-CortaFixturePasteboard"))
+        let name = try XCTUnwrap(arguments.dropFirst(index + 1).first)
+        let id = try XCTUnwrap(UUID(uuidString: name))
+        return NSPasteboard(name: .init("dev.noahqin.Corta.tests." + id.uuidString))
     }
 
     /// Fails as a *setup* failure unless the pane shows the stage's prompt:

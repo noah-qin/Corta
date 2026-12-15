@@ -34,12 +34,11 @@ import XCTest
 /// content, so the assertions are on window titles, menus, the browser's
 /// controls, and files on disk.
 final class RemoteWorkflowUITests: XCTestCase {
-    /// Fixed, because the UI-test runner is sandboxed: it may *read* all of
-    /// `/` but write only its own container, which the app in turn cannot
-    /// read (another app's container). So the app itself builds the stage
-    /// — a first launch runs the staging script through its shell — and
-    /// the last step removes it through the same terminal.
-    private static let stage = URL(fileURLWithPath: "/private/tmp/corta-remote-ui", isDirectory: true)
+    /// The sandboxed runner can read a stage made by the app’s shell.
+    /// Each test reserves its own name and refuses to reuse an existing path.
+    private var stage: URL {
+        URL(fileURLWithPath: "/private/tmp/corta-remote-ui-\(UUID().uuidString)", isDirectory: true)
+    }
 
     /// The input source the machine had before the test, restored in
     /// `tearDown` (`LatinInputSource`).
@@ -75,7 +74,7 @@ final class RemoteWorkflowUITests: XCTestCase {
         // Typed commands must not go through a Pinyin or Kana input method.
         let previous = LatinInputSource.select()
         addTeardownBlock { LatinInputSource.restore(previous) }
-        let stage = Self.stage
+        let stage = self.stage
         let app = try launchOnStage(stage)
         let window = app.windows.firstMatch
 
@@ -125,10 +124,22 @@ final class RemoteWorkflowUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).click()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        app.typeText("rm -rf \(stage.path)\n")
+        removeStage(stage, in: app)
         XCTAssertTrue(
             waitUntil(timeout: 10) { !FileManager.default.fileExists(atPath: stage.path) },
             "the stage must be gone")
+    }
+
+    @MainActor private func removeStage(_ stage: URL, in app: XCUIApplication) {
+        let nonce = String(stage.lastPathComponent.suffix(36))
+        guard UUID(uuidString: nonce) != nil, stage.path == "/private/tmp/corta-remote-ui-\(nonce)" else {
+            XCTFail("Unexpected remote fixture path")
+            return
+        }
+        guard let script = Bundle(for: Self.self).url(forResource: "stage-remote-ui", withExtension: "sh")
+        else { return XCTFail("Missing staging script") }
+        let quoted = script.path.replacingOccurrences(of: "'", with: "'\\''")
+        app.typeText("/bin/sh '\(quoted)' '\(stage.path)' \(nonce) cleanup\n")
     }
 
     /// Stages the fixture through a first, plain-shell launch (the runner
@@ -138,9 +149,13 @@ final class RemoteWorkflowUITests: XCTestCase {
     private func launchOnStage(_ stage: URL) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["CORTA_RESTORE_WINDOWS"] = "0"
+        app.launchArguments = ["-CortaFixturePasteboard", UUID().uuidString]
         // `/bin/sh`, not the login shell: no rc files, so the prompt is up
         // at once and nothing swallows the typed line.
         app.launchEnvironment["SHELL"] = "/bin/sh"
+        let bootstrap = try UIFixtures.stage("remote-bootstrap")
+        app.launchEnvironment["CORTA_STAGE_DIR"] = bootstrap.path
+        app.launchEnvironment["HOME"] = bootstrap.path
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
@@ -152,8 +167,9 @@ final class RemoteWorkflowUITests: XCTestCase {
             Bundle(for: Self.self).url(forResource: "stage-remote-ui", withExtension: "sh"))
         // A nonce, so a stage left by an earlier run that failed before its
         // own cleanup is never mistaken for this one.
-        let nonce = UUID().uuidString
-        app.typeText("/bin/sh '\(script.path)' '\(stage.path)' \(nonce)\n")
+        let nonce = String(stage.lastPathComponent.suffix(36))
+        let quoted = script.path.replacingOccurrences(of: "'", with: "'\\''")
+        app.typeText("/bin/sh '\(quoted)' '\(stage.path)' \(nonce)\n")
         XCTAssertTrue(
             waitUntil(timeout: 20) {
                 FileManager.default.fileExists(atPath: stage.appendingPathComponent("ready-\(nonce)").path)
@@ -162,6 +178,7 @@ final class RemoteWorkflowUITests: XCTestCase {
         app.terminate()
 
         app.launchEnvironment["CORTA_STAGE_DIR"] = stage.path
+        app.launchEnvironment["HOME"] = stage.path
         app.launchEnvironment["CORTA_SFTP_SSH"] = stage.appendingPathComponent("bin/sftp-ssh").path
         app.launchEnvironment["SHELL"] = stage.appendingPathComponent("bin/ssh").path
         app.launch()
@@ -349,7 +366,7 @@ extension RemoteWorkflowUITests {
     /// its main thread waited on Corta and nothing here could reach it.
     @MainActor
     func testFileRowHeldOverFinderDownloadsOnlyWhenDropped() throws {
-        let stage = Self.stage
+        let stage = self.stage
         let app = try launchOnStage(stage)
         defer { app.terminate() }
         let terminal = app.windows.firstMatch
@@ -362,10 +379,10 @@ extension RemoteWorkflowUITests {
             .withOffset(CGVector(dx: 0, dy: 12))
         title.click(forDuration: 0.1, thenDragTo: title.withOffset(CGVector(dx: 20 - browser.frame.minX, dy: 0)))
 
-        let downloads = stage.appendingPathComponent("downloads")
+        let downloads = stage.appendingPathComponent("downloads-" + stage.lastPathComponent.suffix(36))
         XCTAssertTrue(NSWorkspace.shared.open(downloads))
         let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
-        let destination = finder.windows["downloads"]
+        let destination = finder.windows[downloads.lastPathComponent]
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
         defer { if destination.exists { destination.buttons[XCUIIdentifierCloseWindow].click() } }
         let finderTitle = destination.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
@@ -386,7 +403,7 @@ extension RemoteWorkflowUITests {
         XCTAssertTrue(browser.exists)
         browser.buttons[XCUIIdentifierCloseWindow].click()
         terminal.click()
-        app.typeText("rm -rf '\(stage.path)'\n")
+        removeStage(stage, in: app)
         XCTAssertTrue(waitUntil(timeout: 10) { !FileManager.default.fileExists(atPath: stage.path) },
             "left in the stage: \((try? FileManager.default.subpathsOfDirectory(atPath: stage.path)) ?? [])")
     }
