@@ -230,8 +230,13 @@ struct KittyGraphicsDeferredDecodeTests {
         var inline = Terminal(rows: 10, columns: 40)
         inline.feed(stream)
 
+        // Keep the emulator reply out of the PTY line discipline. An echo of
+        // the image acknowledgement would advance the cursor after after-END.
+        var seams = TerminalSession.Seams()
+        seams.writerSink = { _ in }
         let session = try TerminalSession(
-            executable: "/bin/cat", arguments: [file.path], size: TerminalSize(rows: 10, columns: 40))
+            executable: "/bin/cat", arguments: [file.path],
+            size: TerminalSize(rows: 10, columns: 40), seams: seams)
         defer { session.stop() }
         session.start()
         let deadline = SuspendingClock.now + testTimeout(10)
