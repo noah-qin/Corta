@@ -58,11 +58,11 @@ permissions:
   contents: read
 
 env:
-  SPARKLE_VERSION: "2.10.1"
-  # `shasum -a 256 Sparkle-2.10.1.tar.xz` from the sparkle-project/Sparkle
+  SPARKLE_VERSION: "2.11.0"
+  # `shasum -a 256 Sparkle-2.11.0.tar.xz` from the sparkle-project/Sparkle
   # release of that version, recorded 2026-10-29. Package.resolved pins
   # the same version for the app; bump both together.
-  SPARKLE_TARBALL_SHA256: "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
+  SPARKLE_TARBALL_SHA256: "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e"
 
 jobs:
   sign:
