@@ -25,8 +25,9 @@ repository root.
 | `social-preview.png`        | GitHub social preview card, 1280 × 640                            |
 
 The scripts that make these images live in `scripts/brand/`:
-`compose-screenshot.swift` adds the shadow, margin and poster type to a
-window capture, and `social-preview.swift` renders the social preview card.
+`compose-screenshot.swift` clips a window capture to the window's continuous
+corner, then adds the shadow and margin on a transparent canvas, and
+`social-preview.swift` renders the social preview card.
 
 ## The mascot animation
 
@@ -76,10 +77,13 @@ touched:
 - **Public content only** — a local clone of this repository for `git log`,
   the mascot for `kitten icat`, a demo table for wide characters.
 - **`screencapture -o -l <window id>`** for the window without its shadow,
-  found by the process id; the shadow and the margin are added afterwards,
-  so every image matches. A popover and an attached sheet are child
-  windows and come with their window; the command palette is a window of
-  its own, laid on with `compose-screenshot.swift overlay`.
+  found by the process id. The capture is rectangular, so the desktop
+  stays in the square corners. `compose-screenshot.swift plain` clips
+  those to the window's continuous 16 pt corner — the file's pixel scale
+  supplies the points — and paints the shadow on a transparent canvas, so
+  every image matches and none sits on a white card. A popover and an
+  attached sheet are child windows and come with their window; the command
+  palette is a window of its own, laid on with `compose-screenshot.swift overlay`.
 - **The SFTP browser** connects through `CORTA_SFTP_SSH` to a stand-in
   `ssh` that runs `/usr/libexec/sftp-server -d <scratch tree>`, so the
   listing and the upload are real and no server is involved. Move the
