@@ -138,7 +138,7 @@ The feed workflow checks the checksum, mounts read-only with cleanup on
 success or failure, and generates/signs from the same DMG with the key on
 stdin. `verify-appcast.swift` accepts historical ZIP URLs through 1.1.8
 and requires DMG afterwards; nightly verifies the bytes of both formats.
-Sparkle 2.9.6 and pinned 2.10.1 support DMG with pre-extraction verification
+Sparkle 2.9.6 and pinned 2.11.0 support DMG with pre-extraction verification
 and a signed feed with zero grace period; neither security setting changes.
 
 After a packaging change merges on main, run the signed/notarised dry run
@@ -326,8 +326,8 @@ Platform settings can change independently from this repository; recheck
 them when diagnosing a blocked workflow. Never download secret values to
 verify their presence.
 
-Sparkle 2.10.1 is pinned to revision
-ab7d71291238df6e0492143b120c9b696a35f603 (`Package.resolved`;
+Sparkle 2.11.0 is pinned to revision
+bef2743ccad93e1c04e70c44cd80252d90d2637f (`Package.resolved`;
 `scripts/tests/test_appcast_workflow.py` holds this paragraph to it). The source
 review below was made at 2.10.0, eef1a539a373c1f1a320624b1130fc5de7b2e100, and
 has not been repeated since. It covered

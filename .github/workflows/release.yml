@@ -51,8 +51,8 @@ env:
   TEAM_ID: 646VSJ9K5F
   # Same pinned signing tool as appcast.yml; a rehearsal signs the feed
   # against its own archive without publishing either one.
-  SPARKLE_VERSION: "2.10.1"
-  SPARKLE_TARBALL_SHA256: "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
+  SPARKLE_VERSION: "2.11.0"
+  SPARKLE_TARBALL_SHA256: "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e"
 
 jobs:
   prepare:
