@@ -730,14 +730,15 @@ Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
   sheet with a **Terminal / Files (SFTP)** switch: a terminal over SSH, or
   the file browser. Type the host — a name, an address, `user@host` or an
   SSH alias. The host field, mode switch, suggestions and buttons use rounded
-  glass surfaces. In a small window the sheet scrolls to keep all fields and
-  actions reachable. **Advanced** holds the user, the port and a private key;
-  leave them empty and your `~/.ssh/config` and OpenSSH's defaults decide
-  them. A chosen key is offered first, and other keys in `ssh-agent` are
-  not tried. The sheet lists the connections you made recently — with the
-  port, key and when you last used them — and the `Host` names in your
-  `~/.ssh/config`. Hosts that only take git (`github.com`, or a `Host`
-  with `User git`) are left out, and the list says which. Type to narrow
+  glass surfaces. Only the host list scrolls. In a small window it gets
+  shorter when you expand **Advanced** to enter a user, port or private key.
+  Leave these fields empty to use your `~/.ssh/config` and OpenSSH's
+  defaults. A chosen key is offered first, and other keys in `ssh-agent` are
+  not tried. The sheet lists recent connections and the `Host` names in
+  your `~/.ssh/config`. Each recent shows the destination, including any
+  user and port you entered, with the key name and last use when available.
+  Hover over a row to see the defaults. The list identifies and leaves out
+  hosts that only take git (`github.com` or a `Host` with `User git`). Type to narrow
   the list, click one (or use ↑ and ↓ from the host field) to fill the
   fields, double-click or press Return to connect. A terminal connection
   joins the recent list once it is established — a host that refuses you,

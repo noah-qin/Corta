@@ -34,6 +34,8 @@ struct RemoteConnectForm: View {
     var error: String?
     var focusGeneration = 0
     var sheetSize: CGSize?
+    /// A view test can supply aliases without reading the user's SSH config.
+    var loadAliases = SSHConfigHosts.loadSuggestions
     var onCancel: (() -> Void)?
     let onConnect: () -> Void
 
@@ -42,7 +44,8 @@ struct RemoteConnectForm: View {
     @State private var hiddenGitHosts: [String] = []
     @State private var recents: [SSHTarget] = []
     @State private var picked: Suggestion?
-    @State private var showsAdvanced = false
+    @State var showsAdvanced = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The text a problem is shown as.
     static func message(_ problem: SSHTarget.Problem) -> String {
@@ -56,12 +59,11 @@ struct RemoteConnectForm: View {
         }
     }
 
-    private var isCompact: Bool {
-        guard let sheetSize else { return false }
-        return sheetSize.height < 520 || sheetSize.width < 460
-    }
+    private var isCompact: Bool { (sheetSize?.height ?? .infinity) < 520 || !hasRoomForPort }
 
-    private var contentSpacing: CGFloat { isCompact ? 10 : 16 }
+    private var contentSpacing: CGFloat {
+        isCompact ? 10 : (sheetSize?.height ?? .infinity) < 560 ? 12 : 16
+    }
     private var horizontalInset: CGFloat { isCompact ? 18 : 24 }
     private var verticalInset: CGFloat { isCompact ? 14 : 24 }
 
@@ -70,18 +72,15 @@ struct RemoteConnectForm: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if sheetSize != nil {
-                ScrollView { fieldsWithGlass }
-                    .scrollBounceBehavior(.basedOnSize).clipped()
-                actions.background(.background).zIndex(1)
-            } else {
-                fieldsWithGlass
+        RemoteConnectLayout(availableHeight: sheetSize?.height) {
+            VStack(spacing: 0) {
+                GlassEffectContainer(spacing: contentSpacing) { formFields }
                 actions
             }
         }
-        .frame(maxHeight: sheetSize?.height)
-        .fixedSize(horizontal: false, vertical: sheetSize != nil)
+        // AppKit resizes the panel a frame after its preferred height changes.
+        // Anchor the form at the top during that frame.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .onAppear { hostFocused = true }
         .onChange(of: focusGeneration) {
             hostFocused = true
@@ -98,15 +97,11 @@ struct RemoteConnectForm: View {
         .task(id: focusGeneration) {
             recents = RecentHostsStore.shared.targets
             // A file read, off the main actor; small, bounded, read-only.
-            let found = await SSHConfigHosts.loadSuggestions()
+            let found = await loadAliases()
             guard !Task.isCancelled else { return }
             aliases = found.hosts
             hiddenGitHosts = found.hiddenGitHosts
         }
-    }
-
-    private var fieldsWithGlass: some View {
-        GlassEffectContainer(spacing: contentSpacing) { formFields }
     }
 
     private var formFields: some View {
@@ -152,6 +147,7 @@ struct RemoteConnectForm: View {
                     recents: shown.recents, aliases: shown.aliases, hiddenGitHosts: hiddenGitHosts,
                     picked: pickedIsCurrent ? picked : nil, onPick: pick, onConnect: submit,
                     onForget: forget)
+                    .layoutPriority(-1)
             }
         }
         .padding(.horizontal, horizontalInset)
@@ -285,7 +281,7 @@ extension RemoteConnectForm {
     private var advanced: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.snappy(duration: 0.25)) { showsAdvanced.toggle() }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { showsAdvanced.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "slider.horizontal.3")
@@ -293,12 +289,12 @@ extension RemoteConnectForm {
                         .frame(width: 20)
                     Text(L10n.text("ui.connect.advanced"))
                     Spacer(minLength: 12)
-                    if !showsAdvanced {
-                        Text(advancedSummary)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
+                    Text(advancedSummary)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .opacity(showsAdvanced ? 0 : 1)
+                        .accessibilityHidden(true)
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -311,21 +307,26 @@ extension RemoteConnectForm {
             .buttonStyle(.plain)
             .accessibilityValue(showsAdvanced ? "" : advancedSummary)
             .accessibilityIdentifier("connect-advanced")
-            if showsAdvanced {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+            RemoteConnectDisclosure(progress: showsAdvanced ? 1 : 0) {
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow {
                         Text(L10n.text("ui.connect.user")).gridColumnAlignment(.trailing)
-                        advancedField(
-                            L10n.text("ui.connect.user"), text: $fields.user,
-                            prompt: L10n.text("ui.connect.fromConfig"))
-                            .accessibilityIdentifier("connect-user")
+                        HStack(spacing: 10) {
+                            advancedField(
+                                L10n.text("ui.connect.user"), text: $fields.user,
+                                prompt: L10n.text("ui.connect.fromConfig"))
+                                .accessibilityIdentifier("connect-user")
+                            if hasRoomForPort {
+                                Text(L10n.text("ui.ssh.port")).fixedSize()
+                                portField
+                            }
+                        }
                     }
-                    GridRow {
-                        Text(L10n.text("ui.ssh.port"))
-                        advancedField(L10n.text("ui.ssh.port"), text: $fields.port, prompt: "22")
-                            .frame(width: 100)
-                            .help(L10n.text("ui.ssh.portDefault"))
-                            .accessibilityIdentifier("connect-port")
+                    if !hasRoomForPort {
+                        GridRow {
+                            Text(L10n.text("ui.ssh.port"))
+                            portField
+                        }
                     }
                     if fields.hasInvalidPort {
                         GridRow {
@@ -341,12 +342,19 @@ extension RemoteConnectForm {
                 }
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 14)
-                .padding(.top, 2)
-                .padding(.bottom, 14)
-                .transition(.opacity)
+                .padding(.bottom, 10)
             }
         }
         .glassEffect(.regular, in: .rect(cornerRadius: Self.cardRadius))
+    }
+
+    private var hasRoomForPort: Bool { (sheetSize?.width ?? 500) >= 460 }
+
+    private var portField: some View {
+        advancedField(L10n.text("ui.ssh.port"), text: $fields.port, prompt: "22")
+            .frame(width: 80)
+            .help(L10n.text("ui.ssh.portDefault"))
+            .accessibilityIdentifier("connect-port")
     }
 
     /// A small capsule field inside the Advanced card.
@@ -464,11 +472,6 @@ extension RemoteConnectForm {
             ?? (delta > 0 ? 0 : suggestions.count - 1)
         pick(suggestions[next])
         return .handled
-    }
-
-    static func matching(_ suggestions: [Suggestion], _ filter: String) -> [Suggestion] {
-        guard !filter.isEmpty else { return suggestions }
-        return suggestions.filter { $0.name.localizedCaseInsensitiveContains(filter) }
     }
 
     private func forget(_ target: SSHTarget) {

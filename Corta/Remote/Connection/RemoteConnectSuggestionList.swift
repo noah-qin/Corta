@@ -20,8 +20,8 @@ import SwiftUI
 /// The hosts the connect form suggests — recent connections and
 /// `~/.ssh/config` aliases — in a card of glass: a click fills the fields
 /// and highlights the row, a double-click connects; a recent host is
-/// forgotten from its ✕ or its menu. Exactly what there is, up to about
-/// five rows; then it scrolls.
+/// forgotten from its ✕ or its menu. The list fills the space left by
+/// the fields, up to about five rows.
 struct RemoteConnectSuggestionList: View {
     typealias Suggestion = RemoteConnectForm.Suggestion
 
@@ -36,67 +36,110 @@ struct RemoteConnectSuggestionList: View {
     let onForget: (SSHTarget) -> Void
 
     @State private var hovered: Suggestion?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                suggestionSection(L10n.text("ui.connect.recent"), recents, symbol: "clock")
-                suggestionSection(
-                    L10n.text("ui.connect.sshConfig"), aliases, symbol: "doc.text",
-                    trailing: hiddenGitHosts.isEmpty
-                        ? nil : L10n.format("ui.connect.gitHostsHidden", hiddenGitHosts.joined(separator: ", ")))
-            }
-            .padding(6)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(height: height)
-        .clipShape(.rect(cornerRadius: RemoteConnectForm.cardRadius))
-        .glassEffect(.regular, in: .rect(cornerRadius: RemoteConnectForm.cardRadius))
-    }
-
-    @ViewBuilder
-    private func suggestionSection(
-        _ title: String, _ suggestions: [Suggestion], symbol: String, trailing: String? = nil
-    ) -> some View {
-        if !suggestions.isEmpty {
-            HStack {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if let trailing {
-                    Text(trailing)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(trailing)
+        let card = RoundedRectangle(cornerRadius: RemoteConnectForm.cardRadius)
+        let border = Color(nsColor: contrast == .increased ? .labelColor : .separatorColor)
+        VStack(spacing: 0) {
+            heading
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(recents, id: \.self) { suggestionRow($0, symbol: "clock") }
+                    ForEach(aliases, id: \.self) { suggestionRow($0, symbol: "doc.text") }
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: Self.headerHeight, alignment: .bottom)
-            ForEach(suggestions, id: \.self) { suggestion in
-                suggestionRow(suggestion, symbol: symbol)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollTargetBehavior(WholeRows())
+            .clipped()
+        }
+        .frame(minHeight: min(height, 4 * Self.rowHeight), idealHeight: height, maxHeight: height)
+        .clipShape(card)
+        .cortaGlass(in: card, opaque: reduceTransparency)
+        .overlay {
+            card.strokeBorder(border, lineWidth: 1).allowsHitTesting(false)
+        }
+    }
+
+    // A glass surface can show rows through a pinned section header.
+    // Reserve a separate, fixed band above the scroll view for the sources.
+    private var heading: some View {
+        HStack(spacing: 16) {
+            if !recents.isEmpty {
+                sourceLabel(L10n.text("ui.connect.recent"), symbol: "clock", count: recents.count)
+            }
+            if !aliases.isEmpty {
+                sourceLabel(L10n.text("ui.connect.sshConfig"), symbol: "doc.text", count: aliases.count)
+            }
+            Spacer(minLength: 0)
+            if !aliases.isEmpty, !hiddenGitHosts.isEmpty {
+                let hidden = L10n.format("ui.connect.gitHostsHidden", hiddenGitHosts.joined(separator: ", "))
+                Text(hidden)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(hidden)
             }
         }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16)
+        .frame(height: Self.rowHeight)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.separator).frame(height: 0.5).padding(.horizontal, 16)
+        }
+    }
+
+    private func sourceLabel(_ title: String, symbol: String, count: Int) -> some View {
+        HStack(spacing: 6) {
+            Label(title, systemImage: symbol)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+            Text(count, format: .number)
+                .font(.caption.monospacedDigit())
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(.fill.tertiary, in: .capsule)
+        }
+        .layoutPriority(1)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func suggestionRow(_ suggestion: Suggestion, symbol: String) -> some View {
         let isPicked = picked == suggestion
         let isHovered = hovered == suggestion
+        let details = details(for: suggestion)
         return Button {
             onPick(suggestion)
         } label: {
-            suggestionLabel(suggestion, symbol: symbol, isPicked: isPicked, isHovered: isHovered)
+            HStack(spacing: 8) {
+                destination(suggestion.name, symbol: symbol)
+                Spacer(minLength: 0)
+                if !details.summary.isEmpty {
+                    Text(details.summary)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                rowAccessory(suggestion, isPicked: isPicked, isHovered: isHovered)
+                    .frame(width: 18)
+            }
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+            .frame(height: Self.rowHeight - 4)
             .background(
                 isPicked ? AnyShapeStyle(Color.accentColor.opacity(0.16))
                     : isHovered ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear),
-                in: .rect(cornerRadius: RemoteConnectForm.cardRadius))
-            .contentShape(.rect(cornerRadius: RemoteConnectForm.cardRadius))
+                in: .rect(cornerRadius: 10))
+            .padding(.vertical, 2)
+            .contentShape(.rect)
         }
+        .padding(.horizontal, 6)
         .buttonStyle(.plain)
+        .help(details.full.isEmpty ? suggestion.name : suggestion.name + "\n" + details.full)
+        .accessibilityLabel(suggestion.name)
+        .accessibilityValue(details.full)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .onHover { inside in
             if inside { hovered = suggestion } else if isHovered { hovered = nil }
@@ -112,66 +155,61 @@ struct RemoteConnectSuggestionList: View {
         }
     }
 
-    /// The row's symbol, name and detail, and at its end either Forget (a
-    /// hovered recent host) or the picked mark.
-    private func suggestionLabel(
-        _ suggestion: Suggestion, symbol: String, isPicked: Bool, isHovered: Bool
-    ) -> some View {
-        let detail = detail(for: suggestion)
-        return HStack(spacing: 10) {
+    @ViewBuilder
+    private func destination(_ name: String, symbol: String) -> some View {
+        if !recents.isEmpty, !aliases.isEmpty {
             Image(systemName: symbol)
-                .foregroundStyle(isPicked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(suggestion.name).lineLimit(1).truncationMode(.middle)
-                if let detail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+        }
+        Text(name)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .layoutPriority(1)
+    }
+
+    // Reserve the same space for Forget and the checkmark, so hovering a
+    // long host name never moves the text or changes its truncation.
+    @ViewBuilder
+    private func rowAccessory(_ suggestion: Suggestion, isPicked: Bool, isHovered: Bool) -> some View {
+        if case .recent(let target) = suggestion, isHovered {
+            Button {
+                onForget(target)
+            } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
             }
-            Spacer(minLength: 8)
-            if case .recent(let target) = suggestion, isHovered {
-                Button {
-                    onForget(target)
-                } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-                .help(L10n.text("ui.connect.removeRecent"))
-                .accessibilityLabel(L10n.text("ui.connect.removeRecent"))
-            } else if isPicked {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.tint)
-                    .accessibilityHidden(true)
-            }
+            .buttonStyle(.plain)
+            .help(L10n.text("ui.connect.removeRecent"))
+            .accessibilityLabel(L10n.text("ui.connect.removeRecent"))
+        } else if isPicked {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+        } else {
+            Color.clear.accessibilityHidden(true)
         }
     }
 
-    /// A recent's port, key and when it was last used.
-    private func detail(for suggestion: Suggestion) -> String? {
-        switch suggestion {
-        case .alias:
-            // The section's heading already says where it came from.
-            return nil
-        case .recent(let target):
-            return Self.recentDetail(
-                target, lastUsed: RecentHostsStore.shared.lastUsed(target), now: Date())
-        }
+    private func details(for suggestion: Suggestion) -> (summary: String, full: String) {
+        guard case .recent(let target) = suggestion else { return ("", "") }
+        let lastUsed = RecentHostsStore.shared.lastUsed(target)
+        return Self.recentDetails(target, lastUsed: lastUsed, now: Date())
     }
 
-    /// "Port 2222 · id_ed25519 · 2 hours ago", leaving out what is unset.
-    static func recentDetail(_ target: SSHTarget, lastUsed: Date?, now: Date) -> String {
-        var parts: [String] = []
-        if target.user == nil { parts.append(L10n.text("ui.connect.userFromConfig")) }
-        if let port = target.port { parts.append(L10n.format("ui.connect.portValue", String(port))) }
-        parts.append(target.identityFile.map { ($0 as NSString).lastPathComponent }
-            ?? L10n.text("ui.connect.identityDefault"))
-        if let lastUsed {
-            parts.append(relativeTime.localizedString(for: lastUsed, relativeTo: now))
-        }
-        return parts.joined(separator: " · ")
+    /// The destination already includes the user and port. Keep the full
+    /// configuration in the tooltip and VoiceOver description.
+    static func recentDetails(
+        _ target: SSHTarget, lastUsed: Date?, now: Date
+    ) -> (summary: String, full: String) {
+        let key = target.identityFile.map { ($0 as NSString).lastPathComponent }
+        let time = lastUsed.map { relativeTime.localizedString(for: $0, relativeTo: now) }
+        let summary = [key, time].compactMap { $0 }.joined(separator: " · ")
+        let user = target.user == nil ? L10n.text("ui.connect.userFromConfig") : nil
+        let port = target.port.map { L10n.format("ui.connect.portValue", String($0)) }
+        let full = [user, port, key ?? L10n.text("ui.connect.identityDefault"), time]
+            .compactMap { $0 }.joined(separator: " · ")
+        return (summary, full)
     }
 
     /// One for every row: the list is rebuilt on each keystroke.
@@ -181,18 +219,27 @@ struct RemoteConnectSuggestionList: View {
         return formatter
     }()
 
-    private static let rowHeight: CGFloat = 42
-    private static let headerHeight: CGFloat = 22
+    private static let rowHeight: CGFloat = 36
 
     private var height: CGFloat {
-        let rows = recents.count + aliases.count
-        let headers = (recents.isEmpty ? 0 : 1) + (aliases.isEmpty ? 0 : 1)
-        let content = CGFloat(rows) * (Self.rowHeight + 2) + CGFloat(headers) * (Self.headerHeight + 2) + 12
-        return min(240, content)
+        CGFloat(1 + min(5, recents.count + aliases.count)) * Self.rowHeight
+    }
+
+    /// Settle at a row boundary after a flick through the list.
+    private struct WholeRows: ScrollTargetBehavior {
+        func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+            let step = RemoteConnectSuggestionList.rowHeight
+            target.rect.origin.y = (target.rect.minY / step).rounded() * step
+        }
     }
 }
 
 extension RemoteConnectForm {
+    static func matching(_ suggestions: [Suggestion], _ filter: String) -> [Suggestion] {
+        guard !filter.isEmpty else { return suggestions }
+        return suggestions.filter { $0.name.localizedCaseInsensitiveContains(filter) }
+    }
+
     /// A row in the suggestion well: a recent connection fills every
     /// field it was made with; an alias only the host, leaving the rest to
     /// its `~/.ssh/config` entry.

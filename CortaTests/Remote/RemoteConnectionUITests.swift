@@ -135,14 +135,21 @@ struct RecentHostTimeTests {
     @Test("a recent's detail says what was set and when, leaving out what was not")
     func recentDetail() throws {
         let plain = try SSHTarget.parse(host: "box", user: "", port: "").get()
-        #expect(RemoteConnectSuggestionList.recentDetail(plain, lastUsed: nil, now: Date())
+        let defaults = RemoteConnectSuggestionList.recentDetails(plain, lastUsed: nil, now: Date())
+        #expect(defaults.summary.isEmpty)
+        #expect(defaults.full
             == [L10n.text("ui.connect.userFromConfig"), L10n.text("ui.connect.identityDefault")]
                 .joined(separator: " · "))
         let full = try SSHTarget.parse(host: "box", user: "deploy", port: "2222").get()
-        let detail = RemoteConnectSuggestionList.recentDetail(
+        let detail = RemoteConnectSuggestionList.recentDetails(
             full, lastUsed: Date(timeIntervalSinceNow: -7200), now: Date())
-        #expect(detail.hasPrefix(L10n.format("ui.connect.portValue", "2222")))
-        #expect(detail.split(separator: "·").count == 3)
+        #expect(detail.full.hasPrefix(L10n.format("ui.connect.portValue", "2222")))
+        #expect(detail.full.split(separator: "·").count == 3)
+        #expect(full.displayName == "deploy@box:2222")
+        #expect(!detail.summary.isEmpty && !detail.summary.contains("2222"))
+        let keyed = SSHTarget(host: "box", user: "deploy", port: 2222, identityFile: "/tmp/deploy_key")
+        let key = RemoteConnectSuggestionList.recentDetails(keyed, lastUsed: nil, now: Date())
+        #expect(key.summary == "deploy_key")
     }
 }
 

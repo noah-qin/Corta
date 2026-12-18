@@ -28,6 +28,10 @@ Versioning for compatibility changes.
   padding focuses the field. Sidebar highlights now line up with both
   edges of the search field
   ([#675](https://github.com/noah-qin/Corta/issues/675)).
+- In Connect, only the host list scrolls. Recent connections now fit on
+  one line each, under a fixed heading. Expanding Advanced keeps the host
+  field steady and the list's rounded bottom edge visible above the buttons
+  ([#677](https://github.com/noah-qin/Corta/issues/677)).
 
 ## [1.9.0] — Efficiency & Control - 2026-12-15
 

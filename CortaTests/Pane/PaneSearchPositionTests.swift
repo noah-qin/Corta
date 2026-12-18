@@ -32,7 +32,9 @@ extension PaneSearchTests {
         search.regex = regex
         try #require(search.field).stringValue = regex ? "err.r" : "error"
         search.updateResults(scrollsToMatch: true)
-        try #require(await waitUpTo(5) { search.task == nil })
+        let initialSearch = try #require(search.task)
+        await initialSearch.value
+        try #require(search.task == nil)
         #expect(search.barModel.countText == "3/3")
         search.showPreviousMatch()
         try #require(search.barModel.countText == "2/3")
@@ -99,7 +101,12 @@ extension PaneSearchTests {
         #expect(search.pacingWake == nil)
         #expect(!search.needsRefresh)
 
+        // Clearing must cancel a paced refresh. The main actor may resume
+        // this test after the real pacing interval has already elapsed.
+        try #require(search.lastSweepLanded != nil)
+        search.lastSweepLanded = .now
         search.scheduleBackgroundRefresh()
+        try #require(search.pacingWake != nil)
         host.searchSessionID = nil
         field.stringValue = ""
         search.updateResults(scrollsToMatch: true)
