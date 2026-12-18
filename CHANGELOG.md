@@ -15,6 +15,11 @@ Versioning for compatibility changes.
 - README and user-guide screenshots show the window's own rounded
   silhouette and shadow, without a white card or square corners outside
   the frame.
+- Settings search now shows one focus ring around the entire search field,
+  including the magnifying glass and clear button. Clicking the icon or
+  padding focuses the field. Sidebar highlights now line up with both
+  edges of the search field
+  ([#675](https://github.com/noah-qin/Corta/issues/675)).
 
 ## [1.9.0] — Efficiency & Control - 2026-12-15
 

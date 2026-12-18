@@ -24,6 +24,94 @@ import Testing
 @MainActor
 @Suite(.serialized, .configurationSerialized)
 struct SettingsSearchTests {
+    // The unit host can be inactive. Keep key status local to this window
+    // while letting AppKit do the real shared-editor hand-off.
+    private final class FocusWindow: NSWindow {
+        private var key = false
+        override var isKeyWindow: Bool { key }
+
+        func setKey(_ value: Bool) {
+            key = value
+            NotificationCenter.default.post(
+                name: key ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, object: self)
+        }
+    }
+
+    @Test func capsuleFollowsTheSearchEditorAndKeyWindowBeforeTyping() async throws {
+        let controller = SettingsWindowController()
+        let window = FocusWindow(contentViewController: try #require(controller.window?.contentViewController))
+        defer { window.close() }
+        let root = try #require(window.contentView)
+        root.layoutSubtreeIfNeeded()
+        try await settle()
+        let field = try #require(views(root).compactMap { $0 as? SettingsSearchTextField }.first)
+        #expect(field.focusRingType == .none)
+        try #require(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor())
+        #expect(window.firstResponder === editor)
+        window.setKey(true)
+        #expect(field.showsFocus)
+        window.setKey(false)
+        #expect(!field.showsFocus)
+        window.setKey(true)
+        #expect(field.showsFocus)
+
+        let detail = try #require(views(root).compactMap { $0 as? NSTextField }.first {
+            $0 !== field && $0.isEditable
+        })
+        try #require(window.makeFirstResponder(detail))
+        try await settle()
+        #expect(detail.currentEditor() != nil)
+        #expect(!field.showsFocus)
+        window.setKey(false)
+        window.setKey(true)
+        #expect(!field.showsFocus)
+        try #require(window.makeFirstResponder(field))
+        try await settle()
+        #expect(field.showsFocus)
+        window.setKey(false)
+    }
+
+    @Test func compositionKeepsNavigationKeysUntilCommitThenAnnouncesResults() async throws {
+        let navigation = SettingsNavigation()
+        var announcements = [String]()
+        let sidebar = SettingsSidebar(navigation: navigation, announce: { announcements.append($0) })
+        let window = NSWindow(contentViewController: NSHostingController(rootView: sidebar))
+        defer { window.close() }
+        let root = try #require(window.contentView)
+        root.layoutSubtreeIfNeeded()
+        try await settle()
+        let field = try #require(views(root).compactMap { $0 as? SettingsSearchTextField }.first)
+        try #require(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.setMarkedText("ziti", selectedRange: NSRange(location: 4, length: 0),
+                             replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await settle()
+        try #require(editor.hasMarkedText())
+        for command in [#selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)),
+                        #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.cancelOperation(_:))] {
+            #expect(field.delegate?.control?(field, textView: editor, doCommandBy: command) == false)
+        }
+        #expect(announcements.isEmpty)
+        #expect(navigation.destination == .page(.general))
+        editor.insertText("字体", replacementRange: editor.markedRange())
+        try await settle()
+        #expect(!editor.hasMarkedText())
+        #expect(navigation.search == "字体")
+        let results = SettingsSearch.results("字体")
+        try #require(results.count >= 2)
+        try await key("\u{f701}", 125, in: editor)
+        try await key("\u{f701}", 125, in: editor)
+        try await key("\u{f700}", 126, in: editor)
+        #expect(announcements == [results[0].label, results[1].label, results[0].label])
+        try await key("\r", 36, in: editor)
+        #expect(navigation.destination == results[0])
+        try await key("\u{1b}", 53, in: editor)
+        #expect(navigation.search.isEmpty)
+    }
+}
+
+extension SettingsSearchTests {
     @Test func labelsAndKeysResolveToRows() {
         for query in ["paste-warning", " PASTE   warning ", "粘贴前警告", "Paste warning"] {
             #expect(SettingsSearch.results(query).first == .control(.pasteWarning))

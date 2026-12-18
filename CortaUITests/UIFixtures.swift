@@ -39,8 +39,7 @@ enum UIFixtures {
         let config = stage.appendingPathComponent("config")
         guard root.wholeMatch(of: /\/private\/tmp\/corta-ui-fixtures\.[A-Za-z0-9]{6}/) != nil,
             name.wholeMatch(of: /[A-Za-z0-9_-]+/) != nil,
-            config.resolvingSymlinksInPath().path == config.path,
-            FileManager.default.fileExists(atPath: config.path)
+            isCanonicalPath(config.path)
         else {
             throw NSError(
                 domain: "CortaUITests.Setup", code: 2, userInfo: [
@@ -48,6 +47,14 @@ enum UIFixtures {
                 ])
         }
         return stage
+    }
+
+    // Foundation may shorten /private/tmp to /tmp when resolving URLs.
+    // Compare the physical path so a symlink anywhere in the fixture still fails.
+    private static func isCanonicalPath(_ path: String) -> Bool {
+        guard let resolved = realpath(path, nil) else { return false }
+        defer { free(resolved) }
+        return String(cString: resolved) == path
     }
 
     /// The development app built beside this runner — not Launch Services'
