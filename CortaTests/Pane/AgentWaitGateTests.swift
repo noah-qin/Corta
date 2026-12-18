@@ -16,6 +16,7 @@
 
 import AppKit
 import CortaTerminal
+import Synchronization
 import Testing
 @testable import Corta
 
@@ -42,13 +43,22 @@ struct AgentWaitGateTests {
         return pane
     }
     private func send(_ payload: String, to pane: TerminalPaneViewController) async throws {
+        let session = try #require(pane.session)
         let marker = UUID().uuidString
-        pane.session.write(Array((payload + "\u{1B}]2;" + marker + "\u{1B}\\\n").utf8))
-        let deadline = SuspendingClock.now + .seconds(5)
-        while pane.session.windowTitle != marker, SuspendingClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
+        // The title is visible before the reader stamps the wait with its
+        // foreground program. The pane reads on the following output callback.
+        let delivered = Mutex(false)
+        session.onOutput = { [weak session] in
+            if session?.windowTitle == marker { delivered.withLock { $0 = true } }
         }
-        #expect(pane.session.windowTitle == marker)
+        defer { session.onOutput = nil }
+        session.write(Array((payload + "\u{1B}]2;" + marker + "\u{1B}\\\n").utf8))
+        let deadline = SuspendingClock.now + .seconds(5) * testTimeoutScale
+        while !delivered.withLock({ $0 }), SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(delivered.withLock { $0 })
+        #expect(session.windowTitle == marker)
         pane.agents.readOutput()
     }
     private func osc(_ payload: String) -> String { "\u{1B}]" + payload + "\u{1B}\\" }
