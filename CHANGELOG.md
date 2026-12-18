@@ -10,6 +10,8 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+## [1.9.1] — Clearer Layout - 2026-12-18
+
 ### Changed
 
 - The optional local status bar centers the readings below the terminal
@@ -3194,7 +3196,8 @@ M1–M10.
   same-conditions end-to-end re-measurement against the 45.5 ms baseline
   is still open.
 
-[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.9.0...main
+[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.9.1...main
+[1.9.1]: https://github.com/noah-qin/Corta/releases/tag/v1.9.1
 [1.9.0]: https://github.com/noah-qin/Corta/releases/tag/v1.9.0
 [1.8.2]: https://github.com/noah-qin/Corta/releases/tag/v1.8.2
 [1.8.1]: https://github.com/noah-qin/Corta/releases/tag/v1.8.1
