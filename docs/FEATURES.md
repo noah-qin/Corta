@@ -100,8 +100,8 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   the control or filter the shortcut list.
 - Rounded glass surfaces for the command palette, connection form, command
   history, directory candidates and centered stopped/failed pane panels.
-  Connect to Host scrolls in small windows; About and Command History open
-  centered over the invoking window, within its display's usable bounds.
+  Only the host list scrolls in Connect to Host. About and Command History
+  open centered over the invoking window, within its display's usable bounds.
 - Working-directory commands (reveal, copy, `cd` to the parent or project
   root, open a pane there), shell/directory/environment presets, and local
   `path:line:column` references that can open in an editor.
