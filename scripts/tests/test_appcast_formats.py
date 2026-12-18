@@ -40,12 +40,20 @@ if defect == "tampered-archive" { archive[0] ^= 1 }
 if defect == "truncated-archive" { archive.removeLast() }
 try archive.write(to: directory.appendingPathComponent(name))
 let signature = try key.signature(for: bytes).base64EncodedString()
+var channelBundle = ""
+if defect == "bundle-id" { channelBundle = "<sparkle:bundleIdentifier>dev.noahqin.Corta</sparkle:bundleIdentifier>" }
+if defect == "wrong-bundle-id" { channelBundle = "<sparkle:bundleIdentifier>dev.noahqin.Corta.dev</sparkle:bundleIdentifier>" }
+if defect == "two-bundle-ids" {
+    channelBundle = "<sparkle:bundleIdentifier>dev.noahqin.Corta</sparkle:bundleIdentifier><sparkle:bundleIdentifier>dev.noahqin.Other</sparkle:bundleIdentifier>"
+}
+let itemBundle = defect == "item-bundle-id" ? "<sparkle:bundleIdentifier>dev.noahqin.Corta</sparkle:bundleIdentifier>" : ""
 let xml = """
 <?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>\(channelBundle)<item>
 <sparkle:version>11</sparkle:version><sparkle:shortVersionString>\(version)</sparkle:shortVersionString>
 <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
 \(defect == "notes" ? "<description>Untrusted prose</description>" : "")
+\(itemBundle)
 <enclosure url="https://github.com/noah-qin/Corta/releases/download/v\(version)/\(name)" length="\(defect == "wrong-length" ? bytes.count + 1 : bytes.count)" type="application/octet-stream" sparkle:edSignature="\(signature)"/>
 </item></channel></rss>
 
@@ -133,3 +141,17 @@ class AppcastFormatTests(unittest.TestCase):
 
     def test_an_archive_with_changed_bytes_is_rejected(self):
         self.assert_rejected("tampered-archive", "does NOT verify")
+
+    def test_the_shipping_bundle_identifier_is_admitted_once(self):
+        result = self.verify("1.9.1", "dmg", "bundle-id")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("the feed names dev.noahqin.Corta", result.stdout)
+
+    def test_another_bundle_identifier_is_rejected(self):
+        self.assert_rejected("wrong-bundle-id", "dev.noahqin.Corta.dev", "expected dev.noahqin.Corta")
+
+    def test_a_second_bundle_identifier_is_rejected(self):
+        self.assert_rejected("two-bundle-ids", "2 bundle identifiers")
+
+    def test_a_bundle_identifier_on_an_item_is_rejected(self):
+        self.assert_rejected("item-bundle-id", "item 1.2.0: <sparkle:bundleIdentifier>")

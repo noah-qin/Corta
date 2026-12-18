@@ -239,6 +239,14 @@ if Set(shortVersions).count != shortVersions.count {
 // do not check the feed's own signature, so one edit to this file on
 // `main` would reach them. The feed publishes none of these; a change that
 // wants one adds it here, deliberately, in the same pull request.
+//
+// Sparkle 2.11's `generate_appcast` inserts one channel-level
+// `sparkle:bundleIdentifier` while signing. Older clients ignore it.
+// `SURequireFeedBundleIdentifier` stays off until a feed that already
+// carries this element is live: the key rejects a feed without it, and the
+// element is written only when that release is signed. The text is pinned
+// to the shipping app, so a later opt-in can be satisfied only by that id.
+let shippingBundleIdentifier = "dev.noahqin.Corta"
 let channelChildren: Set<String> = ["title", "link", "description", "language", "item"]
 let itemChildren: Set<String> = [
     "title", "pubDate", "sparkle:version", "sparkle:shortVersionString",
@@ -246,10 +254,21 @@ let itemChildren: Set<String> = [
 ]
 let enclosureAttributes: Set<String> = ["url", "length", "type", "sparkle:edSignature"]
 func names(_ nodes: [XMLNode]?) -> [String] { (nodes ?? []).compactMap(\.name) }
+func isFeedBundleIdentifier(_ node: XMLNode) -> Bool {
+    if node.name == "sparkle:bundleIdentifier" { return true }
+    return node.localName == "bundleIdentifier" && node.uri == sparkleNamespace
+}
+var bundleIdentifiers: [String] = []
 var unexpected: [String] = []
 for channel in (try? document.nodes(forXPath: "/rss/channel")) as? [XMLElement] ?? [] {
-    let extra = names(channel.children?.filter { $0.kind == .element }).filter { !channelChildren.contains($0) }
-    unexpected += extra.map { "channel: <\($0)>" }
+    for child in channel.children ?? [] where child.kind == .element {
+        if isFeedBundleIdentifier(child) {
+            bundleIdentifiers.append(
+                child.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        } else if let name = child.name, !channelChildren.contains(name) {
+            unexpected.append("channel: <\(name)>")
+        }
+    }
 }
 for element in itemElements {
     let short = sparkleText(element, "shortVersionString") ?? "?"
@@ -266,6 +285,16 @@ if unexpected.isEmpty {
     for entry in unexpected {
         fail("\(entry) is not something this feed publishes unsigned")
     }
+}
+if bundleIdentifiers.count > 1 {
+    fail(
+        "the feed names \(bundleIdentifiers.count) bundle identifiers; "
+            + "it may name \(shippingBundleIdentifier) once")
+} else if let value = bundleIdentifiers.first, value != shippingBundleIdentifier {
+    let shown = value.isEmpty ? "empty" : value
+    fail("the feed's bundle identifier is \(shown), expected \(shippingBundleIdentifier)")
+} else if bundleIdentifiers.first == shippingBundleIdentifier {
+    pass("the feed names \(shippingBundleIdentifier)")
 }
 
 // MARK: - The feed's own signature

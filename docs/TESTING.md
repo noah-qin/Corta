@@ -1123,7 +1123,9 @@ swift scripts/verify-appcast.swift --download            # every item, against t
   since Sparkle offers whichever item has the highest one; and nothing in
   an item beyond those fields — no release notes, link, critical or
   informational flag, channel or rollout tag, which Sparkle acts on and
-  the enclosure's signature does not cover. A `sparkle-signatures` block,
+  the enclosure's signature does not cover. A channel-level
+  `sparkle:bundleIdentifier`, when Sparkle 2.11's signer writes one, must
+  be the single value `dev.noahqin.Corta`. A `sparkle-signatures` block,
   once the feed carries one (D20, amended 2026-10-08), must verify over
   every byte before it; from build 11 on the feed must carry one.
 - The **archive** layer is what `corta-release-check check --archive`
@@ -1150,7 +1152,8 @@ with the app.
 Exit status is the number of failed checks, as `corta-release-check` reports.
 `scripts/tests/test_appcast_formats.py` holds the rejections to fixtures: a
 feed changed after signing or stripped of its signature, another key, a wrong
-length, an archive shortened or changed. `test_appcast_workflow.py` reads
+length, an archive shortened or changed, and a bundle identifier other than
+the shipping app's or named more than once. `test_appcast_workflow.py` reads
 `appcast.yml` for what its signing job may run; it does not replace `actionlint`
 or a rehearsal.
 

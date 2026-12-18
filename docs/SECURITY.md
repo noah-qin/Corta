@@ -627,6 +627,14 @@ preview cannot be inserted into the feed under the current policy. Older
 clients authenticate the enclosure without verifying the entire feed.
 Keep the item allowlist in `verify-appcast.swift` and never patch signed XML.
 
+Sparkle 2.11's `generate_appcast` writes one channel-level
+`sparkle:bundleIdentifier` while signing. The check admits that element
+only when its text is `dev.noahqin.Corta`, once. The app leaves
+`SURequireFeedBundleIdentifier` unset. That key rejects a feed which lacks
+the element, and the element appears when the release's feed is signed.
+Clients ignore it until a later release requires it, after a feed that
+already carries it is live.
+
 The feed item is then held to `corta-release-check --appcast
 --require-notarized` — build number, enclosure URL, exact length,
 signature, Developer ID, staple, Gatekeeper — before a pull request
