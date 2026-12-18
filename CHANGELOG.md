@@ -10,6 +10,12 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- README and user-guide screenshots show the window's own rounded
+  silhouette and shadow, without a white card or square corners outside
+  the frame.
+
 ## [1.9.0] — Efficiency & Control - 2026-12-15
 
 ### Added
