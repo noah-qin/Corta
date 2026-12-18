@@ -250,7 +250,7 @@ style discret par défaut.
 
 ### État du système local (facultatif)
 
-Ouvrez Réglages (⌘,) → Terminal, activez Afficher l’état du système sous Barre d’état inférieure, puis choisissez les indicateurs à afficher :
+Ouvrez Réglages (⌘,) → Apparence, activez Afficher l’état du système sous Barre d’état inférieure, puis choisissez les indicateurs à afficher :
 utilisation du CPU, charge du système, utilisation de la mémoire, débits réseau, espace disque libre et état thermique.
 Elle est désactivée par défaut ; chaque indicateur a son propre interrupteur. Cliquez sur la barre pour voir le nom de
 l’hôte local, la version de macOS, la puce, le nombre de cœurs et la mémoire totale. La barre indique Local même dans un
@@ -261,8 +261,11 @@ s’ajoute pas au trafic physique. Saisissez un nom d’interface précis dans l
 s’arrête tant que toutes les barres activées sont masquées. L’état thermique est un rapport de macOS en quatre niveaux,
 pas une température.
 
-La barre utilise des libellés compacts, un seul espace comme séparateur et des unités d’octets courtes ; les noms complets
-et la précision se trouvent dans son infobulle, sa valeur d’accessibilité et la fenêtre contextuelle des détails de l’hôte.
+Les mesures sont centrées sous le terminal. Les débits descendant et montant ont chacun leur colonne. Quand la fenêtre
+rétrécit, la barre masque dans l’ordre la charge, l’espace libre, les deux débits ensemble, la mémoire, le CPU
+et l’état thermique. « Local » reste visible. Les jauges du CPU et de la mémoire sont grises en dessous de 75 %,
+orange à partir de 75 % et rouges à partir de 90 %. L’infobulle, VoiceOver et les détails de l’hôte donnent
+toutes les mesures sélectionnées.
 
 <a id="creating-and-editing-themes"></a>
 

@@ -120,6 +120,7 @@ stage cursor-idle-block 'appearance = light\ncolumns = 90\nrows = 24\nrestore-wi
 for name in system-status-bar system-theme-editor system-menu-preview; do
   stage "$name" 'appearance = light\nrestore-windows = false\ninput-source-indicator = off\n'
 done
+stage system-status-narrow 'appearance = dark\nstatus-bar = true\ncolumns = 50\nrows = 24\nrestore-windows = false\ninput-source-indicator = off\n'
 for language in en zh-Hans zh-Hant ja ko de fr es pt-BR; do
   stage "system-language-$language" 'appearance = light\nstatus-bar = true\nrestore-windows = false\ninput-source-indicator = off\n'
 done

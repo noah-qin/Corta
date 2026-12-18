@@ -328,13 +328,19 @@ so VPN traffic is not added to physical traffic. Enter a specific interface
 name in Settings to measure it instead. Sampling stops while every enabled
 bar is hidden. Thermal state is a four-level macOS report, not degrees.
 
-The bar uses compact labels, one evenly spaced column per metric and
-short byte units. CPU and memory have a small meter that turns orange from
-75% and red from 90%; load is the one-minute figure, network shows only its two rates, and the
-thermal state appears only when it is not Normal (orange for Serious, red
-for Critical). Full names, all three load averages, the interface and
-precision are in its tooltip, its accessibility value and the
-host-details popover.
+The readings are centered together in the space below the terminal. The
+gaps widen with the window up to 32 points. Download and upload have separate
+columns so a change in one rate leaves the other in place. CPU and memory
+meters are neutral below 75%, orange from 75% and red from 90%. The bar
+shows one-minute load and omits Normal thermal state. Serious appears in
+orange and Critical in red.
+
+As the window narrows, the bar hides load first because CPU already shows
+activity, then free space because it changes slowly. The two network rates
+disappear together, followed by memory, CPU and finally thermal state.
+Local stays visible. The tooltip, VoiceOver and the host-details popover
+keep every selected reading, including all three load averages and the
+network interface.
 
 ### Creating and editing themes
 

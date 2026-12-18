@@ -366,7 +366,9 @@ final class SplitViewController: NSViewController {
         if systemStatusBar.superview == nil {
             systemStatusBar.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(systemStatusBar)
-            let height = systemStatusBar.heightAnchor.constraint(equalToConstant: statusBarHeight)
+            // The bottom margin belongs to the visible band too. Only the
+            // extra statusBarHeight changes the terminal's window size.
+            let height = systemStatusBar.heightAnchor.constraint(equalToConstant: contentMargin + statusBarHeight)
             statusBarHeightConstraint = height
             NSLayoutConstraint.activate([
                 systemStatusBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -382,14 +384,15 @@ final class SplitViewController: NSViewController {
             root.topAnchor.constraint(
                 equalTo: view.safeAreaLayoutGuide.topAnchor,
                 constant: contentMargin - TerminalLayout.titlebarOverlap),
-            root.bottomAnchor.constraint(equalTo: systemStatusBar.topAnchor, constant: -contentMargin),
+            root.bottomAnchor.constraint(equalTo: systemStatusBar.topAnchor),
         ])
         updateDirectPresentation()
     }
 
     private func updateStatusBarLayout() {
-        let delta = statusBarHeight - (statusBarHeightConstraint?.constant ?? 0)
-        statusBarHeightConstraint?.constant = statusBarHeight
+        let height = contentMargin + statusBarHeight
+        let delta = height - (statusBarHeightConstraint?.constant ?? contentMargin)
+        statusBarHeightConstraint?.constant = height
         updateWindowMinSize()
         // The window grows or gives back the bar's height, so the panes keep
         // theirs: no grid resize, no redraw of what a program has on screen,
