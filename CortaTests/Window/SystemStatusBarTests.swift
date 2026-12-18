@@ -50,35 +50,168 @@ struct SystemStatusBarTests {
         }
     }
 
-    @Test("a normal thermal state says nothing; a serious one is coloured")
-    func thermalShowsOnlyWhenItMatters() {
-        var metrics = SystemMetrics()
-        metrics.thermal = .nominal
-        #expect(SystemStatusFormat.compact(.thermal, metrics: metrics) == nil)
-        metrics.thermal = .serious
-        #expect(SystemStatusFormat.compact(.thermal, metrics: metrics)?.warning == .systemOrange)
+    @Test("meters stay neutral until 75% and turn red at 90%")
+    func meterThresholds() {
+        let normal = SystemStatusFormat.meterColor(0.749)
+        #expect(normal == SystemStatusFormat.meterColor(0))
+        #expect(normal != .controlAccentColor)
+        #expect(normal.alphaComponent < NSColor.labelColor.alphaComponent)
+        #expect(SystemStatusFormat.meterColor(0.75) == .systemOrange)
+        #expect(SystemStatusFormat.meterColor(0.899) == .systemOrange)
+        #expect(SystemStatusFormat.meterColor(0.9) == .systemRed)
     }
 
-    @Test("a value gaining digits leaves the columns after it where they were")
-    func columnsHoldTheirPlace() {
-        func stops(cpu: Double, rate: Double, width: CGFloat) -> [CGFloat] {
-            var metrics = SystemMetrics()
-            metrics.cpuPercent = cpu
-            metrics.memoryUsed = 1 << 30
-            metrics.downloadRate = rate
-            metrics.uploadRate = rate
-            let line = SystemStatusFormat.compactLine(
-                [.cpu, .load, .memory, .network, .disk], metrics: metrics, width: width)
-            let style = line.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-            return style?.tabStops.map(\.location) ?? []
+    @Test("the same sampled labels and meter follow the canvas at draw time")
+    func colorsFollowDrawingAppearance() throws {
+        let line = SystemStatusFormat.compactLine([.cpu], metrics: SystemMetrics(cpuPercent: 20), width: 440)
+        let label = try #require(line.attribute(.foregroundColor, at: line.length - 1, effectiveRange: nil) as? NSColor)
+        let meter = SystemStatusFormat.meterColor(0.2)
+        let local = try #require(line.attribute(.foregroundColor, at: 2, effectiveRange: nil) as? NSColor)
+        let index = (line.string as NSString).range(of: L10n.text("status.short.cpu")).location
+        try #require(index != NSNotFound)
+        let cpu = try #require(line.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor)
+        for dark in [false, true] {
+            let appearance = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
+            appearance.performAsCurrentDrawingAppearance {
+                for color in [local, cpu, label, meter] {
+                    let rgb = color.usingColorSpace(.sRGB)
+                    #expect(rgb != nil)
+                    #expect(((rgb?.redComponent ?? 0) > 0.5) == dark)
+                    #expect(rgb?.redComponent == rgb?.blueComponent)
+                    #expect(rgb?.redComponent == rgb?.greenComponent)
+                }
+            }
         }
-        // At the narrowest and at a real bar's width, where the gaps spread.
-        for width in [0, 900] as [CGFloat] {
-            let quiet = stops(cpu: 3, rate: 900, width: width)
-            #expect(quiet.count == 5)
-            let busy = stops(cpu: 100, rate: 900 * 1024, width: width)
-            #expect(quiet == busy, "\(quiet) vs \(busy)")
+    }
+
+    @Test("thermal state is quiet when nominal and coloured at both warning levels")
+    func thermalShowsOnlyWhenItMatters() {
+        let local = SystemStatusFormat.compactLine([], metrics: SystemMetrics(), width: 440)
+        for state in [ProcessInfo.ThermalState.nominal, .fair, .serious, .critical] {
+            let metrics = SystemMetrics(thermal: state)
+            let line = SystemStatusFormat.compactLine([.thermal], metrics: metrics, width: 440)
+            if state == .nominal {
+                #expect(line.string == local.string)
+                continue
+            }
+            let value = SystemStatusFormat.thermal(state)
+            #expect(line.string.hasSuffix(value))
+            let color = line.attribute(.foregroundColor, at: line.length - 1, effectiveRange: nil) as? NSColor
+            let expected: NSColor = state == .critical ? .systemRed : state == .serious ? .systemOrange : .labelColor
+            #expect(color == expected)
         }
+    }
+
+    private func stops(_ line: NSAttributedString) throws -> [CGFloat] {
+        let style = try #require(line.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        #expect(style.lineBreakMode == .byClipping)
+        #expect(style.tabStops.allSatisfy { $0.alignment == .left })
+        return style.tabStops.map(\.location)
+    }
+
+    /// A stop alone does not tell us where an arrow inside a column was drawn.
+    private func positions(_ line: NSAttributedString, of strings: [String]) throws -> [CGFloat] {
+        let storage = NSTextStorage(attributedString: line)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 1600, height: 50))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        layout.ensureLayout(for: container)
+        return try strings.map { string in
+            let index = (line.string as NSString).range(of: string).location
+            try #require(index != NSNotFound)
+            return layout.location(forGlyphAt: layout.glyphIndexForCharacter(at: index)).x
+        }
+    }
+
+    @Test("either rate can change units without moving either arrow, disk or heat")
+    func networkColumnsHoldTheirPlace() throws {
+        let items: [SystemMetrics.Item] = [.network, .disk, .thermal]
+        let labels = ["↓", "↑", L10n.text("status.short.disk"), L10n.text("status.short.thermal")]
+        var metrics = SystemMetrics(thermal: .serious)
+        let rates: [Double] = [0, 94.2 * 1024, 12.8 * 1_048_576, 1023.9 * 1_048_576]
+        for width: CGFloat in [900, 1560] {
+            let initial = SystemStatusFormat.compactLine(items, metrics: metrics, width: width)
+            let expected = try stops(initial)
+            #expect(expected.count == 4)
+            for rate in rates {
+                for download in [true, false] {
+                    metrics.downloadRate = download ? rate : 812 * 1024
+                    metrics.uploadRate = download ? 812 * 1024 : rate
+                    let line = SystemStatusFormat.compactLine(items, metrics: metrics, width: width)
+                    #expect(try stops(line) == expected)
+                    #expect(try positions(line, of: labels) == expected)
+                }
+            }
+        }
+    }
+
+    @Test("metric gaps expand only to 32 points while the two rate columns stay together")
+    func cappedSpacing() throws {
+        let metrics = SystemMetrics(memoryTotal: 24 << 30, thermal: .fair)
+        func tabs(_ width: CGFloat) throws -> [CGFloat] {
+            try stops(SystemStatusFormat.compactLine(SystemMetrics.Item.allCases, metrics: metrics, width: width))
+        }
+        let compact = try tabs(820)
+        let wide = try tabs(1200)
+        let local = SystemStatusFormat.compactLine([], metrics: metrics, width: 440)
+        try #require(compact.count == 7 && wide.count == 7)
+        #expect(compact[0] < wide[0])
+        let line = SystemStatusFormat.compactLine(SystemMetrics.Item.allCases, metrics: metrics, width: 1200)
+        let style = try #require(line.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        #expect(wide[0] == style.firstLineHeadIndent + ceil(local.size().width) + 32)
+        #expect(compact[4] - compact[3] == wide[4] - wide[3])
+        #expect(try tabs(1560) == wide.map { $0 + 180 })
+    }
+
+    @Test("the host icon and the last reading share the width left after centering")
+    func rowIsCenteredWithoutFollowingTheLastSample() throws {
+        var metrics = SystemMetrics(cpuPercent: 21, memoryUsed: 20 << 30, memoryTotal: 32 << 30,
+                                    downloadRate: 600_000, uploadRate: 33_000, diskAvailable: 458 << 30)
+        let items = SystemMetrics.Item.allCases
+        for width: CGFloat in [880, 1526] {
+            metrics.diskAvailable = 458 << 30
+            let line = SystemStatusFormat.compactLine(items, metrics: metrics, width: width)
+            let style = try #require(line.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+            let leading = style.firstLineHeadIndent
+            #expect(leading > 0)
+            #expect(abs(leading - (width - 4 - line.size().width)) <= 2)
+            metrics.diskAvailable = 1
+            let short = SystemStatusFormat.compactLine(items, metrics: metrics, width: width)
+            #expect(try stops(short) == stops(line))
+        }
+    }
+
+    @Test("narrowing removes whole groups in priority order, independent of the sampled digits")
+    func wholeMetricsFit() throws {
+        let items = SystemMetrics.Item.allCases
+        let idle = SystemMetrics(cpuPercent: 4, load: [0.5], memoryUsed: 1 << 30, memoryTotal: 24 << 30,
+                                 downloadRate: 0, uploadRate: 0, diskAvailable: 1, thermal: .serious)
+        let busy = SystemMetrics(cpuPercent: 100, load: [1234.56], memoryUsed: 23 << 30, memoryTotal: 24 << 30,
+                                 downloadRate: 1023.9 * 1024, uploadRate: 12.8 * 1_048_576,
+                                 diskAvailable: 1_073_600_000, thermal: .critical)
+        let local = SystemStatusFormat.compactLine([], metrics: idle, width: 100)
+        #expect(local.string.contains(L10n.text("status.local")))
+        #expect(local.attribute(.attachment, at: 0, effectiveRange: nil) != nil)
+        var remaining = items
+        let order: [SystemMetrics.Item] = [.load, .disk, .network, .memory, .cpu, .thermal]
+        var expected = [SystemStatusFormat.compactLine(items, metrics: idle, width: 900).string]
+        for item in order {
+            remaining.removeAll { $0 == item }
+            expected.append(SystemStatusFormat.compactLine(remaining, metrics: idle, width: 900).string)
+        }
+        var seen = [String]()
+        for width in stride(from: CGFloat(900), through: 100, by: -8) {
+            let line = SystemStatusFormat.compactLine(items, metrics: idle, width: width)
+            let peak = SystemStatusFormat.compactLine(items, metrics: busy, width: width)
+            #expect(try stops(line) == stops(peak))
+            #expect(line.size().width <= width - 4)
+            #expect(peak.size().width <= width - 4)
+            if seen.last != line.string { seen.append(line.string) }
+        }
+        #expect(seen == expected)
+        #expect(seen.last == local.string)
     }
 
     /// Every bar redraws on the notification; an unchanged sample used to

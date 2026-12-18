@@ -251,7 +251,7 @@ Kindprogramm scrollen. Farben für direkte Eingabe und IME akzeptieren Hex-Werte
 
 ### Optionaler lokaler Systemstatus
 
-Öffne Einstellungen (⌘,) → Terminal, aktiviere unter Untere Statusleiste die Option Systemstatus anzeigen und wähle die Messwerte, die du sehen willst:
+Öffne Einstellungen (⌘,) → Erscheinungsbild, aktiviere unter Untere Statusleiste die Option Systemstatus anzeigen und wähle die Messwerte, die du sehen willst:
 CPU-Auslastung, Systemlast, Speichernutzung, Netzwerkraten, freier Speicherplatz und Wärmezustand. Sie ist standardmäßig
 aus; jeder Messwert hat einen eigenen Schalter. Klicke auf die Leiste, um Namen, macOS-Version, Chip, Kernanzahl und
 Gesamtspeicher des lokalen Hosts zu sehen. Die Leiste zeigt auch in einem SSH-Bereich „Lokal“; sie überwacht keinen
@@ -262,8 +262,10 @@ nicht zum physischen Verkehr addiert wird. Gib in den Einstellungen einen bestim
 stattdessen diesen zu messen. Die Abtastung stoppt, solange jede aktivierte Leiste verborgen ist. Der Wärmezustand ist
 eine vierstufige Meldung von macOS, keine Gradzahl.
 
-Die Leiste verwendet kompakte Beschriftungen, ein einzelnes Leerzeichen als Trenner und kurze Byte-Einheiten; vollständige
-Namen und Genauigkeit stehen im Tooltip, im Bedienungshilfen-Wert und im Popover mit den Hostdetails.
+Die Werte stehen als Gruppe mittig unter dem Terminal, Download und Upload in getrennten Spalten. Bei Platzmangel verschwinden der Reihe nach
+Last, freier Speicherplatz, beide Netzwerkraten zusammen, Speicher, CPU und Wärmezustand. „Lokal“ bleibt sichtbar.
+Die Anzeigen für CPU und Speicher sind unter 75 % grau, ab 75 % orange und ab 90 % rot. Der Tooltip, VoiceOver
+und die Hostdetails enthalten alle ausgewählten Messwerte.
 
 <a id="creating-and-editing-themes"></a>
 

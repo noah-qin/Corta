@@ -10,6 +10,14 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Changed
+
+- The optional local status bar centers the readings below the terminal
+  and keeps download and upload in separate columns. CPU and memory
+  meters stay neutral below 75%. Narrow windows hide whole readings.
+  Click the bar to see every selected metric
+  ([#678](https://github.com/noah-qin/Corta/issues/678)).
+
 ### Fixed
 
 - README and user-guide screenshots show the window's own rounded

@@ -246,7 +246,7 @@ valores hexadecimales; vacía un campo para el estilo discreto predeterminado.
 
 ### Estado del sistema local (opcional)
 
-Abre Ajustes (⌘,) → Terminal, activa Mostrar estado del sistema en Barra de estado inferior y elige las métricas que quieres ver: uso de CPU, carga
+Abre Ajustes (⌘,) → Apariencia, activa Mostrar estado del sistema en Barra de estado inferior y elige las métricas que quieres ver: uso de CPU, carga
 del sistema, uso de memoria, velocidades de red, espacio libre en disco y estado térmico. Está desactivada por defecto;
 cada métrica tiene su propio interruptor. Haz clic en la barra para ver el nombre del equipo local, la versión de macOS,
 el chip, el número de núcleos y la memoria total. La barra dice Local incluso en un panel SSH; no supervisa un servidor
@@ -256,8 +256,11 @@ La interfaz de red es automática por defecto. Mide una interfaz principal, de m
 tráfico físico. Escribe en Ajustes el nombre de una interfaz concreta para medir esa. El muestreo se detiene mientras
 todas las barras activadas están ocultas. El estado térmico es un informe de macOS de cuatro niveles, no grados.
 
-La barra usa etiquetas compactas, un solo espacio como separador y unidades de bytes cortas; los nombres completos y la
-precisión están en su descripción emergente, en su valor de accesibilidad y en la ventana emergente de detalles del equipo.
+Las métricas se centran en grupo bajo el terminal, con columnas separadas para descarga y subida. Al estrechar la ventana,
+se ocultan en orden la carga, el espacio libre, ambas velocidades de red juntas, la memoria, la CPU y el estado
+térmico. «Local» sigue visible. Los indicadores de CPU y memoria son grises por debajo del 75 %, naranjas a partir
+del 75 % y rojos a partir del 90 %. La descripción emergente, VoiceOver y los detalles del equipo conservan todas
+las métricas seleccionadas.
 
 <a id="creating-and-editing-themes"></a>
 

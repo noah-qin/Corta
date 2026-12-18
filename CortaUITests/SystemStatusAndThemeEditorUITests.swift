@@ -64,6 +64,26 @@ final class SystemStatusAndThemeEditorUITests: XCTestCase {
         XCTAssertFalse(config.contains("status-items = cpu,load,memory,network"))
     }
 
+    @MainActor func testNarrowBarExposesHiddenReadingsThroughAccessibilityAndClick() throws {
+        continueAfterFailure = false
+        let app = makeApp(try UIFixtures.stage("system-status-narrow"))
+        app.launch()
+        defer { app.terminate() }
+        let bar = app.buttons["system-status-bar"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        XCTAssertLessThan(bar.frame.width, 500)
+        let value = try XCTUnwrap(bar.value as? String)
+        XCTAssertTrue(value.hasPrefix("Local"))
+        let readings = ["CPU", "Load", "Memory", "Network", "Disk free", "Thermal state"]
+        for name in readings { XCTAssertTrue(value.contains(name), name) }
+        bar.click()
+        XCTAssertTrue(app.staticTexts["Local host details"].waitForExistence(timeout: 3))
+        for name in readings {
+            let row = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@", name + " ")).firstMatch
+            XCTAssertTrue(row.exists, name)
+        }
+    }
+
     @MainActor func testGraphicalThemeEditorSavesColorsAndCancelPreservesConfig() throws {
         continueAfterFailure = false
         let previous = LatinInputSource.select()
