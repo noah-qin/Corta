@@ -550,11 +550,12 @@ n’a pas sa propre implémentation de SSH.
 - **Connexion.** Le bouton globe de la barre d’outils ouvre **Se connecter à un hôte**, une feuille avec un sélecteur
   **Terminal / Fichiers (SFTP)** : un terminal par SSH, ou le navigateur de fichiers. Tapez l’hôte — un nom, une adresse,
   `user@host` ou un alias SSH. Le champ d’hôte, le sélecteur de mode, les suggestions et les boutons utilisent des
-  surfaces de verre arrondies ; dans une petite fenêtre, la feuille défile pour garder tous les champs et actions
-  accessibles. **Options avancées** contient l’utilisateur, le port et une clé privée ; laissés vides, ce
+  surfaces de verre arrondies. Seule la liste des hôtes défile. Dans une petite fenêtre, elle se raccourcit quand vous
+  développez **Options avancées** pour saisir un utilisateur, un port ou une clé privée. Laissés vides, ce
   sont votre `~/.ssh/config` et les valeurs par défaut d’OpenSSH qui décident. Une clé choisie est proposée en premier, et
-  les autres clés de `ssh-agent` ne sont pas essayées. La feuille liste les connexions récentes — avec le port, la clé et
-  leur dernière utilisation — et les noms `Host` de votre `~/.ssh/config`. Les hôtes qui n’acceptent que git
+  les autres clés de `ssh-agent` ne sont pas essayées. La feuille liste les connexions récentes et les noms `Host` de votre
+  `~/.ssh/config`. Chaque connexion récente montre la destination, y compris l’utilisateur et le port saisis, ainsi que le
+  nom de la clé et la dernière utilisation lorsqu’ils existent. Survolez une ligne pour voir les valeurs par défaut. Les hôtes qui n’acceptent que git
   (`github.com`, ou un `Host` avec `User git`) n’y figurent pas, et la liste dit lesquels. Tapez pour filtrer la liste,
   cliquez sur une entrée (ou utilisez ↑ et ↓ depuis le champ hôte) pour remplir les champs, double-cliquez ou appuyez sur
   Retour pour vous connecter. Une connexion de terminal rejoint la liste récente une fois établie — un hôte qui vous refuse
