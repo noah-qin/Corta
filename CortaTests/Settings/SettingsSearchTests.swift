@@ -38,9 +38,15 @@ struct SettingsSearchTests {
     }
 
     @Test func capsuleFollowsTheSearchEditorAndKeyWindowBeforeTyping() async throws {
-        let controller = SettingsWindowController()
-        let window = FocusWindow(contentViewController: try #require(controller.window?.contentViewController))
+        // Keep the second editor owner stable across SwiftUI updates. The
+        // first editable field on the General page can change during layout.
+        let sidebar = NSHostingView(rootView: SettingsSidebar(navigation: SettingsNavigation()))
+        let detail = NSTextField(string: "")
+        let controller = NSViewController()
+        controller.view = NSStackView(views: [sidebar, detail])
+        let window = FocusWindow(contentViewController: controller)
         defer { window.close() }
+        window.setContentSize(NSSize(width: 480, height: 640))
         let root = try #require(window.contentView)
         root.layoutSubtreeIfNeeded()
         try await settle()
@@ -56,18 +62,17 @@ struct SettingsSearchTests {
         window.setKey(true)
         #expect(field.showsFocus)
 
-        let detail = try #require(views(root).compactMap { $0 as? NSTextField }.first {
-            $0 !== field && $0.isEditable
-        })
         try #require(window.makeFirstResponder(detail))
         try await settle()
-        #expect(detail.currentEditor() != nil)
+        #expect(detail.currentEditor() === editor)
+        #expect(window.firstResponder === editor)
         #expect(!field.showsFocus)
         window.setKey(false)
         window.setKey(true)
         #expect(!field.showsFocus)
         try #require(window.makeFirstResponder(field))
         try await settle()
+        #expect(field.currentEditor() === editor)
         #expect(field.showsFocus)
         window.setKey(false)
     }
