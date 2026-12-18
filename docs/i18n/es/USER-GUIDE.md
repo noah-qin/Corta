@@ -540,11 +540,12 @@ una implementación propia de SSH.
 - **Conectar.** El botón de globo de la barra de herramientas abre **Conectar con un host**, una hoja con un selector
   **Terminal / Archivos (SFTP)**: un terminal por SSH o el explorador de archivos. Escribe el host — un nombre, una
   dirección, `user@host` o un alias de SSH. El campo de host, el selector de modo, las sugerencias y los botones usan superficies
-  de cristal redondeadas; en una ventana pequeña la hoja se desplaza para que todos los campos y acciones queden a mano.
-  **Avanzado** contiene el usuario, el puerto y una clave privada; vacíos, los
+  de cristal redondeadas. Solo se desplaza la lista de hosts. En una ventana pequeña se acorta al expandir **Avanzado**
+  para escribir un usuario, un puerto o una clave privada. Vacíos, los
   deciden tu `~/.ssh/config` y los valores predeterminados de OpenSSH. Una clave elegida se ofrece primero, y no se prueban
-  otras claves de `ssh-agent`. La hoja muestra las conexiones recientes — con el puerto, la clave y cuándo las usaste por
-  última vez — y los nombres `Host` de tu `~/.ssh/config`. Los hosts que solo aceptan git (`github.com`, o un `Host` con
+  otras claves de `ssh-agent`. La hoja muestra las conexiones recientes y los nombres `Host` de tu `~/.ssh/config`. Cada
+  conexión reciente muestra el destino, incluido el usuario y el puerto que escribiste, y cuando existen el nombre de la
+  clave y el último uso. Pasa el puntero sobre una fila para ver los valores predeterminados. Los hosts que solo aceptan git (`github.com`, o un `Host` con
   `User git`) no aparecen, y la lista indica cuáles. Escribe para acotar la lista, haz clic en uno (o usa ↑ y ↓ desde el
   campo del host) para rellenar los campos, y haz doble clic o pulsa Retorno para conectar. Una conexión de terminal entra
   en la lista reciente cuando se establece — un host que te rechaza o no tiene shell, no. Pasa el puntero sobre un host

@@ -545,11 +545,13 @@ keine eigene SSH-Implementierung.
   Verbindung noch einmal aus.
 - **Verbinden.** Die Globustaste der Symbolleiste öffnet **Mit Host verbinden**, einen Dialog mit einem Umschalter
   **Terminal / Dateien (SFTP)**: ein Terminal über SSH oder der Datei-Browser. Tippe den Host – einen Namen, eine Adresse,
-  `user@host` oder einen SSH-Alias. Hostfeld, Modusschalter, Vorschläge und Tasten nutzen abgerundete Glasflächen; in
-  einem kleinen Fenster scrollt das Blatt, damit alle Felder und Aktionen erreichbar bleiben. **Erweitert** enthält Benutzer, Port und privaten Schlüssel; leer entscheiden deine
+  `user@host` oder einen SSH-Alias. Hostfeld, Modusschalter, Vorschläge und Tasten nutzen abgerundete Glasflächen. Nur die
+  Hostliste scrollt. In einem kleinen Fenster wird sie kürzer, wenn du **Erweitert** öffnest, um Benutzer, Port oder einen privaten
+  Schlüssel einzutragen. Leer entscheiden deine
   `~/.ssh/config` und die Standardwerte von OpenSSH. Ein gewählter Schlüssel wird zuerst angeboten, und andere Schlüssel
-  im `ssh-agent` werden nicht versucht. Der Dialog listet deine jüngsten Verbindungen – mit Port, Schlüssel und wann du
-  sie zuletzt genutzt hast – und die `Host`-Namen aus deiner `~/.ssh/config`. Hosts, die nur Git annehmen (`github.com`
+  im `ssh-agent` werden nicht versucht. Der Dialog listet jüngste Verbindungen und die `Host`-Namen aus deiner `~/.ssh/config`.
+  Jede jüngste Verbindung zeigt das Ziel samt eingegebenem Benutzer und Port, und wenn vorhanden den Schlüsselnamen und die letzte
+  Nutzung. Fahre über eine Zeile, um die Standardwerte zu sehen. Hosts, die nur Git annehmen (`github.com`
   oder ein `Host` mit `User git`), fehlen, und die Liste sagt, welche. Tippe, um die Liste einzugrenzen, klicke auf einen
   Eintrag (oder nutze ↑ und ↓ im Host-Feld), um die Felder zu füllen, und doppelklicke oder drücke Return, um zu
   verbinden. Eine Terminalverbindung kommt erst in die Liste, wenn sie steht – ein Host, der dich abweist oder keine
