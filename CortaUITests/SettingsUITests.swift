@@ -19,14 +19,87 @@ import XCTest
 /// Settings, against the live app: the settings page opens from
 /// the menu bar, and the theme and appearance lists are where a user would
 /// look for them.
-///
-/// The ⌘, shortcut is verified by the menu item carrying it (visible in the
-/// app menu) rather than by typing it: XCUITest's `typeKey` does not deliver
-/// a punctuation key equivalent, and a test that cannot press the key cannot
-/// tell a broken shortcut from a broken harness.
 final class SettingsUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
+    }
+
+    @MainActor
+    func testSettingsSearchFocus() throws {
+        let previous = LatinInputSource.select()
+        addTeardownBlock { LatinInputSource.restore(previous) }
+        let app = UIFixtures.app(stage: try UIFixtures.stage("settings-menu"), runner: Self.self, usingTestTarget: true)
+        app.launch()
+        defer { app.terminate() }
+        UIFixtures.requireFixturePrompt(in: app)
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["Corta.Settings"]
+        let search = settings.textFields["settings-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        expectFocus(search)
+        keep(settings, "initial-search")
+        settings.typeText("font")
+        XCTAssertEqual(search.value as? String, "font")
+        XCTAssertTrue(settings.outlines.buttons["Appearance › Font"].waitForExistence(timeout: 3))
+        keep(settings, "search-with-clear")
+        // Double-click the word and replace the selection through the editor.
+        search.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 10, dy: 0)).doubleClick()
+        settings.typeText("size")
+        XCTAssertEqual(search.value as? String, "size")
+        settings.buttons["Clear search"].click()
+        XCTAssertEqual(search.value as? String, "")
+
+        checkFocusTransfers(in: settings, search: search)
+        settings.typeText("font")
+        settings.typeKey(.downArrow, modifierFlags: [])
+        settings.typeKey(.upArrow, modifierFlags: [])
+        settings.typeKey(.return, modifierFlags: [])
+        expectation(for: NSPredicate(format: "title == 'Appearance'"), evaluatedWith: settings)
+        waitForExpectations(timeout: 3)
+        settings.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(search.value as? String, "")
+    }
+
+    @MainActor
+    private func checkFocusTransfers(in settings: XCUIElement, search: XCUIElement) {
+        settings.settingsCategory("Shortcuts").click()
+        expectFocus(search, false)
+        let detail = settings.textFields["shortcuts-search"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 3))
+        detail.click()
+        expectFocus(detail)
+        keep(settings, "detail-focus")
+        // The magnifier is outside the text field's accessibility frame.
+        search.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: -14, dy: 0)).click()
+        expectFocus(search)
+        settings.typeKey(.tab, modifierFlags: [])
+        expectFocus(search, false)
+        settings.typeKey(.tab, modifierFlags: .shift)
+        expectFocus(search)
+        keep(settings, "backtab-search")
+        detail.click()
+        search.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: 5, dy: 0)).click()
+        expectFocus(search)
+        detail.click()
+        search.click()
+        expectFocus(search)
+    }
+
+    @MainActor
+    private func expectFocus(_ field: XCUIElement, _ focused: Bool = true) {
+        expectation(for: NSPredicate(format: "hasKeyboardFocus == %@", NSNumber(value: focused)), evaluatedWith: field)
+        waitForExpectations(timeout: 3)
+    }
+
+    @MainActor
+    private func keep(_ window: XCUIElement, _ name: String) {
+        let shot = XCTAttachment(screenshot: window.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     @MainActor

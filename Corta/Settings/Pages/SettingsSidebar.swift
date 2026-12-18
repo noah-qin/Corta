@@ -94,10 +94,13 @@ final class SettingsNavigation {
 /// `NavigationSplitView` inside a hosting controller drew a flush, opaque one.
 struct SettingsSidebar: View {
     @Bindable var navigation: SettingsNavigation
+    var announce: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
 
+    @State private var searchField = SettingsSearchTextField()
     @State private var highlighted: SettingsDestination?
     @FocusState private var listFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let results = SettingsSearch.results(navigation.search)
@@ -106,9 +109,10 @@ struct SettingsSidebar: View {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(colorScheme == .dark ? Color(white: 0.65) : Color(white: 0.45))
+                    .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 SettingsSearchField(
-                    text: navigation.search, edit: navigation.editSearch,
+                    field: searchField, text: navigation.search, edit: navigation.editSearch,
                     move: { delta in
                         guard searching, !results.isEmpty else { return }
                         if let highlighted, let index = results.firstIndex(of: highlighted) {
@@ -116,9 +120,7 @@ struct SettingsSidebar: View {
                         } else {
                             highlighted = delta > 0 ? results.first : results.last
                         }
-                        if let highlighted {
-                            AccessibilityNotification.Announcement(highlighted.label).post()
-                        }
+                        if let highlighted { announce(highlighted.label) }
                     },
                     submit: {
                         guard searching, let result = highlighted ?? results.first,
@@ -135,7 +137,24 @@ struct SettingsSidebar: View {
                     .accessibilityLabel(L10n.text("settings.search.clear"))
                 }
             }
-            .padding(.horizontal, 10).frame(height: 30).background(Color.primary.opacity(0.055), in: .capsule)
+            .padding(.horizontal, 10).frame(height: 30)
+            .background {
+                // Only the icon and padding forward clicks. The editor and
+                // clear button keep their own selection and tracking.
+                Capsule().fill(Color.primary.opacity(0.055))
+                    .contentShape(.capsule)
+                    .onTapGesture { searchField.window?.makeFirstResponder(searchField) }
+                    .accessibilityHidden(true)
+            }
+            .overlay {
+                if searchField.showsFocus {
+                    Capsule()
+                        .strokeBorder(contrast == .increased ? Color.primary : Color.accentColor.opacity(0.7),
+                                      lineWidth: contrast == .increased ? 3 : 2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .padding(.horizontal, 12).padding(.top, 6)
             if results.isEmpty {
                 Text(L10n.text("settings.search.empty")).foregroundStyle(.secondary).padding()
@@ -211,9 +230,42 @@ struct SettingsSidebar: View {
     }
 }
 
+/// The window shares its field editor between the sidebar and detail page.
+/// Follow the responder even before typing, and only draw for the key window.
+@Observable
+final class SettingsSearchTextField: NSTextField {
+    private(set) var showsFocus = false
+    @ObservationIgnored private var responderObservation: NSKeyValueObservation?
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        let center = NotificationCenter.default
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            if let window { center.removeObserver(self, name: name, object: window) }
+            if let newWindow {
+                center.addObserver(self, selector: #selector(updateFocus(_:)), name: name, object: newWindow)
+            }
+        }
+        super.viewWillMove(toWindow: newWindow)
+        responderObservation = newWindow?.observe(\.firstResponder, options: [.initial]) { [weak self] _, _ in
+            // Check ownership after AppKit finishes handing off the editor.
+            Task { @MainActor in self?.updateFocus() }
+        }
+        if newWindow == nil { showsFocus = false }
+    }
+
+    @objc private func updateFocus(_ notification: Notification? = nil) {
+        guard let window, window.isKeyWindow, let responder = window.firstResponder else {
+            showsFocus = false
+            return
+        }
+        showsFocus = responder === self || responder === currentEditor()
+    }
+}
+
 /// Intercept editing commands in the field editor so arrows, Return and Escape
 /// work without moving focus or interfering with marked text.
 private struct SettingsSearchField: NSViewRepresentable {
+    let field: NSTextField
     let text: String
     let edit: (String) -> Void
     let move: (Int) -> Void
@@ -222,9 +274,9 @@ private struct SettingsSearchField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
         field.isBordered = false
         field.drawsBackground = false
+        field.focusRingType = .none
         field.lineBreakMode = .byTruncatingTail
         field.usesSingleLineMode = true
         field.placeholderString = L10n.text("settings.search.placeholder")
