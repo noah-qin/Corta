@@ -20,7 +20,10 @@ import Testing
 
 @testable import Corta
 
+// Each case hosts and renders several panels on the main actor. Keep
+// only one case in flight so other suites can service their UI tasks.
 @MainActor
+@Suite(.serialized)
 struct RemoteConnectLayoutTests {
     @Test("the host viewport starts below the heading at every scroll offset", arguments: [0, 3, 6])
     func headingOutsideScrollView(recentCount: Int) throws {
