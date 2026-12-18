@@ -25,6 +25,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <link>https://raw.githubusercontent.com/noah-qin/Corta/main/appcast.xml</link>
         <description>Corta release updates.</description>
         <language>en</language>
+        <sparkle:bundleIdentifier>dev.noahqin.Corta</sparkle:bundleIdentifier>
+        <item>
+            <title>1.9.1</title>
+            <pubDate>Fri, 18 Dec 2026 13:59:44 +0000</pubDate>
+            <sparkle:version>32</sparkle:version>
+            <sparkle:shortVersionString>1.9.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/noah-qin/Corta/releases/download/v1.9.1/Corta-1.9.1.dmg" length="7392981" type="application/octet-stream" sparkle:edSignature="fSBeGS8poXftHNI8M0bibM5bHjdjzo4377395dsxwtIgwrT4IaRaVEYNXOpx+UIoj7MKZpZvlZgJAZiqP4qcDg=="/>
+        </item>
         <item>
             <title>1.9.0</title>
             <pubDate>Tue, 15 Dec 2026 15:31:23 +0000</pubDate>
@@ -42,15 +52,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <enclosure url="https://github.com/noah-qin/Corta/releases/download/v1.8.2/Corta-1.8.2.dmg" length="7253030" type="application/octet-stream" sparkle:edSignature="2Jp7DfxHm120dQv1gR5gqpfup3KAxBvdbAWzFlbudEcOPpRcvEiOyzYDaC3JeB4dNw17AG0iNxCLIyXSHCFgCQ=="/>
-        </item>
-        <item>
-            <title>1.8.1</title>
-            <pubDate>Sun, 29 Nov 2026 09:17:32 +0000</pubDate>
-            <sparkle:version>29</sparkle:version>
-            <sparkle:shortVersionString>1.8.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/noah-qin/Corta/releases/download/v1.8.1/Corta-1.8.1.dmg" length="7196825" type="application/octet-stream" sparkle:edSignature="ytP7TxUkqQrsWxPb6F1tYZXX2b2r/0zZOcLi+V2Q00VPhfkdsbEe20Q06J+2xmCivZErVIOkz5ujZxFWiC3HAg=="/>
         </item>
         <item>
             <title>1.0.1</title>
@@ -79,6 +80,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: i+AvG312jwwC6N6nEdUJorYHffd+967OUrR++5TJiy9hC6MIX5AmooZNx4sWo+qii863enqHiCUktHh+UjDyDA==
-length: 5375
+edSignature: emiRJh+7GkZhM0zgo4+E5iA5FbPhYFpm2UnV/zbY1k0CXBfZqImMbt1g0mPYinDTFURUaoIFLElAntvlMteWAw==
+length: 5454
 -->
