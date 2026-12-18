@@ -63,7 +63,13 @@ final class SettingsUITests: XCTestCase {
 
     @MainActor
     private func checkFocusTransfers(in settings: XCUIElement, search: XCUIElement) {
-        settings.settingsCategory("Shortcuts").click()
+        let shortcuts = settings.settingsCategory("Shortcuts")
+        XCTAssertEqual(shortcuts.frame.minX - settings.frame.minX, 12, accuracy: 1)
+        // With the query cleared, the text field ends at the capsule's 10 pt padding.
+        XCTAssertEqual(shortcuts.frame.maxX - search.frame.maxX, 10, accuracy: 1)
+        // The new outer strip must participate in clicks as well as highlighting.
+        shortcuts.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 2, dy: 0)).click()
         expectFocus(search, false)
         let detail = settings.textFields["shortcuts-search"]
         XCTAssertTrue(detail.waitForExistence(timeout: 3))

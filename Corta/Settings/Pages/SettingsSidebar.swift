@@ -96,6 +96,11 @@ struct SettingsSidebar: View {
     @Bindable var navigation: SettingsNavigation
     var announce: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
 
+    private static let horizontalInset: CGFloat = 12
+    // A macOS sidebar cell starts 16 pt inside its list. Widen the list
+    // so the whole button stays inside the cell's hit area.
+    private static let listExpansion = 16 - horizontalInset
+
     @State private var searchField = SettingsSearchTextField()
     @State private var highlighted: SettingsDestination?
     @FocusState private var listFocused: Bool
@@ -155,7 +160,7 @@ struct SettingsSidebar: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 12).padding(.top, 6)
+            .padding(.horizontal, Self.horizontalInset).padding(.top, 6)
             if results.isEmpty {
                 Text(L10n.text("settings.search.empty")).foregroundStyle(.secondary).padding()
             }
@@ -173,6 +178,8 @@ struct SettingsSidebar: View {
                 }
                 .listStyle(.sidebar)
                 .scrollContentBackground(.hidden)
+                .contentMargins(.horizontal, Self.listExpansion, for: .scrollIndicators)
+                .padding(.horizontal, -Self.listExpansion)
                 .focusable()
                 .focused($listFocused)
                 .focusEffectDisabled()
@@ -226,7 +233,7 @@ struct SettingsSidebar: View {
         )
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityLabel(result.label)
-        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+        .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
     }
 }
 
