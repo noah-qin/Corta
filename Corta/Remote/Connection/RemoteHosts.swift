@@ -112,9 +112,7 @@ nonisolated enum SSHConfigHosts {
         // The names the current `Host` line declared; a `Match` ends them.
         var block: [String] = []
         for rawLine in text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
-            var line = Substring(rawLine)
-            if let hash = line.firstIndex(of: "#") { line = line[..<hash] }
-            let tokens = tokenize(line)
+            let tokens = tokenize(rawLine)
             guard let keyword = tokens.first else { continue }
             let arguments = tokens.dropFirst()
             switch keyword.lowercased() {
@@ -140,23 +138,24 @@ nonisolated enum SSHConfigHosts {
     /// it: whitespace or one `=` between keyword and arguments, and double
     /// quotes around an argument that holds spaces.
     private static func tokenize(_ line: Substring) -> [String] {
-        var tokens: [String] = []
+        let line = line.drop(while: { $0.isWhitespace })
+        let keyword = line.prefix { !$0.isWhitespace && $0 != "=" && $0 != "#" }
+        guard !keyword.isEmpty else { return [] }
+        // Host=box, Host =box and Host = box all have the same argument.
+        // An equals sign inside an Include filename belongs to the path.
+        var arguments = line[keyword.endIndex...].drop(while: { $0.isWhitespace })
+        if arguments.first == "=" { arguments = arguments.dropFirst() }
+        var tokens = [String(keyword)]
         var current = ""
         var quoted = false
-        var sawKeyword = false
-        for character in line {
+        for character in arguments {
+            if !quoted && character == "#" { break }
             if character == "\"" {
                 quoted.toggle()
-                continue
-            }
-            let separates =
-                !quoted && (character.isWhitespace || (character == "=" && !sawKeyword))
-            if separates {
-                if !current.isEmpty {
-                    tokens.append(current)
-                    current = ""
-                    sawKeyword = true
-                }
+            } else if !quoted && character.isWhitespace {
+                if current.isEmpty { continue }
+                tokens.append(current)
+                current = ""
             } else {
                 current.append(character)
             }
@@ -178,20 +177,18 @@ nonisolated enum SSHConfigHosts {
             self.sshDirectory = sshDirectory
         }
 
+        private var canRead: Bool {
+            !Task.isCancelled && visitedFiles.count < SSHConfigHosts.maximumFiles
+        }
+
         mutating func read(_ file: URL, depth: Int) {
-            guard !Task.isCancelled else { return }
+            guard canRead else { return }
             // Followed, because dotfile managers (stow, home-manager, chezmoi)
             // make `~/.ssh/config` a link; the checks below apply to the
             // file it points at.
             let path = file.resolvingSymlinksInPath().standardizedFileURL.path
-            guard depth <= SSHConfigHosts.maximumDepth,
-                visitedFiles.count < SSHConfigHosts.maximumFiles,
-                visitedFiles.insert(path).inserted,
-                let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-                attributes[.type] as? FileAttributeType == .typeRegular,
-                let size = attributes[.size] as? Int, size <= SSHConfigHosts.maximumFileSize,
-                let data = FileManager.default.contents(atPath: path),
-                let text = String(data: data, encoding: .utf8)
+            guard visitedFiles.insert(path).inserted,
+                case .text(let text) = UserFile.readText(at: file, maximumBytes: SSHConfigHosts.maximumFileSize)
             else { return }
             let parsed = SSHConfigHosts.parse(text)
             gitHosts.formUnion(parsed.gitHosts)
@@ -201,14 +198,16 @@ nonisolated enum SSHConfigHosts {
             {
                 aliases.append(host)
             }
+            guard depth < SSHConfigHosts.maximumDepth else { return }
             for pattern in parsed.includes {
-                for match in expand(pattern) { read(match, depth: depth + 1) }
+                guard canRead else { return }
+                readMatches(pattern, depth: depth + 1)
             }
         }
 
         /// `Include`'s path rules: `~/` is the home directory, a relative
         /// path is relative to `~/.ssh`, and wildcards are globbed.
-        private func expand(_ pattern: String) -> [URL] {
+        private mutating func readMatches(_ pattern: String, depth: Int) {
             let absolute: String
             if pattern.hasPrefix("~/") {
                 absolute = home.appendingPathComponent(String(pattern.dropFirst(2))).path
@@ -219,9 +218,12 @@ nonisolated enum SSHConfigHosts {
             }
             var result = glob_t()
             defer { globfree(&result) }
-            guard glob(absolute, 0, nil, &result) == 0 else { return [] }
-            return (0..<Int(result.gl_pathc)).compactMap { index in
-                result.gl_pathv[index].map { URL(fileURLWithPath: String(cString: $0)) }
+            guard glob(absolute, 0, nil, &result) == 0 else { return }
+            for index in 0..<Int(result.gl_pathc) {
+                guard canRead else { return }
+                if let path = result.gl_pathv[index] {
+                    read(URL(fileURLWithPath: String(cString: path)), depth: depth)
+                }
             }
         }
     }

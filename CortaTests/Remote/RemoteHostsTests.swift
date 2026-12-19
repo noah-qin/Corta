@@ -51,6 +51,40 @@ struct SSHConfigHostsTests {
         #expect(parsed.includes == ["conf.d/*"])
     }
 
+    @Test("spaces around the optional equals and quoted include paths preserve aliases")
+    func includeWithEquals() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let ssh = home.appendingPathComponent(".ssh")
+        try FileManager.default.createDirectory(at: ssh, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try """
+            Host =build
+            Host repository
+                User = git
+            Include = "team #1=dev.conf" # shared hosts
+            """.write(to: ssh.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+        try "Host deploy".write(
+            to: ssh.appendingPathComponent("team #1=dev.conf"), atomically: true, encoding: .utf8)
+        let suggestions = SSHConfigHosts.suggestions(home: home)
+        #expect(suggestions.hosts == ["build", "deploy"])
+        #expect(suggestions.hiddenGitHosts == ["repository"])
+    }
+
+    @Test("a wildcard includes only the remaining file budget, in order")
+    func includeBudget() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let ssh = home.appendingPathComponent(".ssh")
+        try FileManager.default.createDirectory(at: ssh, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try "Include *.conf".write(to: ssh.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+        let names = (0...SSHConfigHosts.maximumFiles).map { String(format: "server-%02d", $0) }
+        for name in names {
+            try "Host \(name)".write(
+                to: ssh.appendingPathComponent(name + ".conf"), atomically: true, encoding: .utf8)
+        }
+        #expect(SSHConfigHosts.aliases(home: home) == Array(names.prefix(SSHConfigHosts.maximumFiles - 1)))
+    }
+
     @Test("Include is followed, relative to ~/.ssh, bounded, and names are checked")
     func aliasesFromFiles() throws {
         let home = FileManager.default.temporaryDirectory
