@@ -78,4 +78,23 @@ struct PowerlineGeometryTests {
         #expect(try covers(0xE0B0, x: 0.5, y: 0.5), "right triangle keeps its left base")
         #expect(try covers(0xE0B0, x: 0.5, y: height - 0.5), "right triangle keeps its left base")
     }
+
+    /// Maple Mono's folder and clock are wider than the cell, so they shrink.
+    /// Scaling toward the baseline dropped them; the fitted quad keeps the
+    /// unscaled centre.
+    @Test func fittedIconsKeepTheirUnscaledVerticalCentre() {
+        let info = GlyphAtlas.GlyphInfo(
+            uvRect: .zero, atlasIndex: 0,
+            size: SIMD2<Float>(26, 23),
+            bearing: SIMD2<Float>(-1, -3))
+        let baseline: Float = 27
+        let fit: Float = 0.6
+        let placed = TerminalRenderer.fittedGlyphPlacement(
+            info, cellOrigin: .zero, boxWidth: 15, baseline: baseline, fit: fit)
+        let unscaledCenter = baseline - info.bearing.y - info.size.y / 2
+        let fittedCenter = placed.origin.y + placed.size.y / 2
+        #expect(abs(fittedCenter - unscaledCenter) < 0.01)
+        #expect(placed.size.x == info.size.x * fit)
+        #expect(placed.origin.x == (15 - placed.size.x) / 2)
+    }
 }

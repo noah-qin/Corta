@@ -363,11 +363,10 @@ nonisolated extension TerminalRenderer {
             let inkWidth = max(1, ink)
             let inkHeight = max(1, info.size.y - 2 * pad)
             let fit = min(1, boxWidth / inkWidth, cell.y / inkHeight)
-            glyphSize = info.size * fit
-            glyphOrigin = SIMD2<Float>(
-                origin.x + (boxWidth - glyphSize.x) / 2,
-                origin.y + baseline - (info.bearing.y + info.size.y) * fit
-            )
+            let placed = Self.fittedGlyphPlacement(
+                info, cellOrigin: origin, boxWidth: boxWidth, baseline: baseline, fit: fit)
+            glyphOrigin = placed.origin
+            glyphSize = placed.size
         } else {
             // Pixel-aligned: sampling at a fractional origin filters Core Text's
             // antialiasing twice and softens 12pt text.
@@ -375,6 +374,23 @@ nonisolated extension TerminalRenderer {
             glyphOrigin.y = glyphOrigin.y.rounded()
         }
         return QuadInstance(origin: glyphOrigin, size: glyphSize, rgba: rgba, atlasIndex: info.atlasIndex)
+    }
+
+    /// Shrink an overwide glyph in place: keep the unscaled vertical centre
+    /// so a Nerd Font icon that sat on the line does not drop toward the
+    /// baseline when it is fitted to the cell.
+    static func fittedGlyphPlacement(
+        _ info: GlyphAtlas.GlyphInfo, cellOrigin: SIMD2<Float>, boxWidth: Float,
+        baseline: Float, fit: Float
+    ) -> (origin: SIMD2<Float>, size: SIMD2<Float>) {
+        let size = info.size * fit
+        let unscaledCenterY = baseline - info.bearing.y - info.size.y / 2
+        return (
+            SIMD2<Float>(
+                cellOrigin.x + (boxWidth - size.x) / 2,
+                cellOrigin.y + unscaledCenterY - size.y / 2),
+            size
+        )
     }
 
     /// Where a color glyph's quad goes in its box. The atlas drew it to fit
