@@ -33,11 +33,12 @@ struct PowerlineRenderTests {
         let font = CTFontCreateWithName("Menlo" as CFString, 13, nil)
         for scale: CGFloat in [1, 2] {
             let renderer = try TerminalRenderer(device: device, font: font, scale: scale)
-            var terminal = Terminal(rows: 1, columns: 4)
-            terminal.feed(Array("\u{1B}[38;2;232;145;160m\u{E0B6}\u{E0B0}\u{E0B4}".utf8))
+            var terminal = Terminal(rows: 1, columns: 7)
+            let prompt = "\u{1B}[38;2;232;145;160m\u{E0B6}\u{E0B0}\u{E0B4}\u{E0B1}\u{E0B5}\u{E0B8}"
+            terminal.feed(Array(prompt.utf8))
             let cellWidth = Int(renderer.metrics.cellWidth)
             let cellHeight = Int(renderer.metrics.cellHeight)
-            let width = 4 * cellWidth
+            let width = 7 * cellWidth
             let height = cellHeight
             let texture = MetalRenderTarget.make(device: device, width: width, height: height)
             renderer.renderAndWait(
@@ -46,6 +47,16 @@ struct PowerlineRenderTests {
                     texture: texture, rect: CGRect(x: 0, y: 0, width: width, height: height),
                     drawableSize: CGSize(width: width, height: height)))
             let midY = cellHeight / 2
+            let background = MetalRenderTarget.pixel(of: texture, x: 6 * cellWidth, y: midY)
+            for column in [3, 4] {
+                let flat = MetalRenderTarget.pixel(of: texture, x: column * cellWidth, y: midY)
+                let tip = MetalRenderTarget.pixel(of: texture, x: (column + 1) * cellWidth - 1, y: midY)
+                #expect(flat == background)
+                #expect(tip != background)
+            }
+            let center = 5 * cellWidth + cellWidth / 2
+            #expect(MetalRenderTarget.pixel(of: texture, x: center, y: cellHeight / 4) == background)
+            #expect(MetalRenderTarget.pixel(of: texture, x: center, y: 3 * cellHeight / 4) != background)
             // Left cap fills the right edge of its cell; the triangle does too.
             let leftCap = MetalRenderTarget.pixel(of: texture, x: cellWidth - 1, y: midY)
             let triangle = MetalRenderTarget.pixel(of: texture, x: 2 * cellWidth - 1, y: midY)

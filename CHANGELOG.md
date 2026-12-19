@@ -19,6 +19,13 @@ Versioning for compatibility changes.
   prompt. Overwide Nerd Font icons such as the folder and clock are
   shrunk in place, so they stay on the same line as the text
   ([#697](https://github.com/noah-qin/Corta/issues/697)).
+- Powerline corner triangles face the correct way. Thin arrows, curves
+  and diagonal lines stay open and reach the bottom even at large font sizes.
+- Connect recognises SSH aliases with spaces around `=` and quoted
+  `Include` paths containing `#`. It checks the size of each open file
+  and stops following includes at the file and nesting limits.
+- Covering or uncovering a window no longer refreshes the local status
+  bar in every other window.
 
 ## [1.9.1] — Clearer Layout - 2026-12-18
 

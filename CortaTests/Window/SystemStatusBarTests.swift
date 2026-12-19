@@ -26,11 +26,11 @@ import Testing
 struct SystemStatusBarTests {
     /// A refresh puts `isHidden` back to what the configuration says, and
     /// reports the change; setting the opposite state makes a refresh observable.
-    private func refreshes(_ bar: SystemStatusBar, on name: Notification.Name) -> Bool {
+    private func refreshes(_ bar: SystemStatusBar, on name: Notification.Name, object: NSWindow? = nil) -> Bool {
         var reported = false
         bar.onVisibilityChange = { reported = true }
         bar.isHidden = ConfigurationStore.shared.configuration.statusBar
-        NotificationCenter.default.post(name: name, object: nil)
+        NotificationCenter.default.post(name: name, object: object)
         bar.onVisibilityChange = nil
         return reported
     }
@@ -48,6 +48,18 @@ struct SystemStatusBarTests {
         ] {
             #expect(!refreshes(bar, on: name), "still observing \(name.rawValue) after stop")
         }
+    }
+
+    @Test("occlusion changes refresh only the bar in the affected window")
+    func ignoresUnrelatedWindows() {
+        let bar = SystemStatusBar(frame: NSRect(x: 0, y: 0, width: 400, height: SystemStatusBar.height))
+        let owner = NSWindow(contentRect: bar.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let other = NSWindow(contentRect: bar.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        owner.contentView = bar
+        defer { bar.stop() }
+        let name = NSWindow.didChangeOcclusionStateNotification
+        #expect(!refreshes(bar, on: name, object: other))
+        #expect(refreshes(bar, on: name, object: owner))
     }
 
     @Test("meters stay neutral until 75% and turn red at 90%")

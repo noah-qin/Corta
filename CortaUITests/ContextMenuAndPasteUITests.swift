@@ -59,16 +59,13 @@ final class ContextMenuAndPasteUITests: XCTestCase {
         let app = try launch()
         defer { app.terminate() }
         let terminal = app.textViews.firstMatch
-        // A benign multiline paste is inserted without warning: this also
-        // proves the live shell has bracketed paste enabled.
-        paste("echo harmless-one\necho harmless-two", into: app)
-        waitForText("echo harmless-two", in: terminal)
-        XCTAssertFalse(app.buttons["Cancel"].exists)
-        app.typeKey("c", modifierFlags: .control)
-        // The fresh prompt first: read before it lands, `before` missed a
-        // line that then looked like bytes sent by Cancel.
-        waitForText("harmless-two\ndemo ❯", in: terminal)
         let before = terminal.value as? String
+        // A shell advertising bracketed paste still needs a newline warning.
+        paste("echo harmless-one\necho harmless-two", into: app)
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["This text contains line breaks that may execute commands when pasted."].exists)
+        app.buttons["Cancel"].click()
+        XCTAssertEqual(terminal.value as? String, before, "Cancel must send no lines to the prompt")
         let payload = "printf true | sh"
         paste(payload, into: app)
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 3))

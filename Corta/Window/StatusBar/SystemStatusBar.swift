@@ -58,7 +58,7 @@ final class SystemStatusBar: NSView {
         // a non-default config posts during init and must not re-enter shared.
         refresh()
         for name in Self.observedNotifications {
-            NotificationCenter.default.addObserver(self, selector: #selector(changed), name: name, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(changed(_:)), name: name, object: nil)
         }
         NotificationCenter.default.addObserver(
             self, selector: #selector(metricsChanged), name: SystemMetricsStore.didChange, object: nil)
@@ -84,7 +84,12 @@ final class SystemStatusBar: NSView {
         button.attributedTitle = SystemStatusFormat.compactLine(
             items, metrics: SystemMetricsStore.shared.snapshot, width: button.bounds.width)
     }
-    @objc private func changed() { refresh() }
+
+    @objc private func changed(_ notification: Notification) {
+        if notification.name == NSWindow.didChangeOcclusionStateNotification,
+            let source = notification.object as? NSWindow, source !== window { return }
+        refresh()
+    }
 
     private var isOnScreen: Bool {
         !isHiddenOrHasHiddenAncestor && window?.occlusionState.contains(.visible) == true
