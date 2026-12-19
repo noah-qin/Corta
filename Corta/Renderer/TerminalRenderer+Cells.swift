@@ -249,9 +249,9 @@ nonisolated extension TerminalRenderer {
         return pieces
     }
 
-    /// Box drawing and block elements as geometry, not glyphs: glyphs fall
-    /// short of rounded-up cells and leave a grid of gaps between them
-    /// (`BlockElements`). False for any other scalar.
+    /// Box drawing, block elements and Powerline separators as geometry, not
+    /// glyphs: glyphs fall short of the snapped cell and leave gaps
+    /// (`BlockElements`, `Powerline`). False for any other scalar.
     ///
     /// A wide one (`ambiguous-width = wide`) spans both its cells, as CJK
     /// terminals draw it; the width is widened only here, off the common path.
@@ -278,6 +278,18 @@ nonisolated extension TerminalRenderer {
                 background.append(QuadInstance(
                     origin: .init(origin.x + piece.x, origin.y + piece.y),
                     size: .init(piece.z, piece.w), color: stroke))
+            }
+            return true
+        }
+        if scalar >= 0xE0B0, scalar <= 0xE0BF {
+            let cell = wide ? SIMD2<Float>(narrow.x * 2, narrow.y) : narrow
+            guard let pieces = Powerline.pieces(
+                for: scalar, width: cell.x, height: cell.y, scale: Float(scaleValue))
+            else { return false }
+            for piece in pieces {
+                background.append(QuadInstance(
+                    origin: .init(origin.x + piece.x, origin.y + piece.y),
+                    size: .init(piece.z, piece.w), color: textColor))
             }
             return true
         }
@@ -337,15 +349,20 @@ nonisolated extension TerminalRenderer {
         // shade wider, or a font monospaced for letters only, spills into the
         // next column and nothing clips it. One device pixel of tolerance keeps
         // ordinary text on the fast path.
-        let ink = info.size.x - 2 * GlyphAtlas.bitmapPadding
+        let pad = GlyphAtlas.bitmapPadding
+        let ink = info.size.x - 2 * pad
         if info.isColor {
             let placed = Self.colorGlyphPlacement(
                 info, cellOrigin: origin, boxWidth: boxWidth, cellHeight: cell.y)
             glyphOrigin = placed.origin
             glyphSize = placed.size
         } else if wide || ink > boxWidth + 1 {
-            // Down, never up; centred; the baseline keeps it on the line.
-            let fit = min(1, boxWidth / info.size.x, cell.y / info.size.y)
+            // Fit the ink, not the padded bitmap. The atlas adds a one-texel
+            // transparent border against bleed; counting it in the ratio
+            // shrank glyphs that were already a pixel over the cell.
+            let inkWidth = max(1, ink)
+            let inkHeight = max(1, info.size.y - 2 * pad)
+            let fit = min(1, boxWidth / inkWidth, cell.y / inkHeight)
             glyphSize = info.size * fit
             glyphOrigin = SIMD2<Float>(
                 origin.x + (boxWidth - glyphSize.x) / 2,
