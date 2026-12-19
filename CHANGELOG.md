@@ -10,6 +10,16 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Powerline separators in a Starship prompt now fill the cell and join
+  their neighbouring segments. Maple Mono NF CN at 13 pt snapped to a
+  15×35 px cell, the separator ink ran wider than that cell, and the
+  renderer shrank the padded atlas bitmap to fit — leaving gaps in the
+  prompt. Overwide Nerd Font icons such as the folder and clock are
+  shrunk in place, so they stay on the same line as the text
+  ([#697](https://github.com/noah-qin/Corta/issues/697)).
+
 ## [1.9.1] — Clearer Layout - 2026-12-18
 
 ### Changed
