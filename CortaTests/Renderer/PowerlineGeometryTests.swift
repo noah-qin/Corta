@@ -58,6 +58,45 @@ struct PowerlineGeometryTests {
         }
     }
 
+    @Test func filledCornersMatchPowerlineExtraSymbols() throws {
+        for scalar: UInt32 in [0xE0B8, 0xE0BA, 0xE0BC, 0xE0BE] {
+            let pieces = try #require(Powerline.pieces(for: scalar, width: 15, height: 35, scale: 2))
+            func covers(_ x: Float, _ y: Float) -> Bool {
+                pieces.contains { x >= $0.x && x < $0.x + $0.z && y >= $0.y && y < $0.y + $0.w }
+            }
+            let left = scalar == 0xE0B8 || scalar == 0xE0BC
+            let bottom = scalar == 0xE0B8 || scalar == 0xE0BA
+            #expect(covers(3, 17) == left)
+            #expect(covers(12, 17) != left)
+            #expect(covers(7, 8) != bottom)
+            #expect(covers(7, 26) == bottom)
+        }
+    }
+
+    @Test func thinSeparatorsHaveOnlyTheOpenStroke() throws {
+        for scalar in stride(from: UInt32(0xE0B1), through: 0xE0BF, by: 2) {
+            for height: Float in [35, 96, 259] {
+                let pieces = try #require(Powerline.pieces(for: scalar, width: 15, height: height, scale: 2))
+                #expect(pieces.first?.y == 0)
+                let last = try #require(pieces.last)
+                #expect(last.y + last.w == height)
+                for (upper, lower) in zip(pieces, pieces.dropFirst()) {
+                    #expect(upper.y + upper.w == lower.y)
+                    #expect(upper.x <= lower.x + lower.z && lower.x <= upper.x + upper.z)
+                }
+                let middle = try #require(pieces.first { $0.y + $0.w > height / 2 })
+                switch scalar {
+                case 0xE0B1, 0xE0B5: #expect(middle.x > 10)
+                case 0xE0B3, 0xE0B7: #expect(middle.x + middle.z < 5)
+                default:
+                    #expect(middle.x > 3 && middle.x + middle.z < 12)
+                    let first = try #require(pieces.first)
+                    #expect((first.x < last.x) == (scalar == 0xE0B9 || scalar == 0xE0BF))
+                }
+            }
+        }
+    }
+
     /// A filled right triangle has to reach the right edge at mid-cell, or
     /// the next segment's colour shows as a gap.
     @Test func filledSeparatorsReachTheJoiningEdge() throws {
