@@ -10,6 +10,8 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+## [1.9.2] — Powerline Prompts - 2026-12-19
+
 ### Fixed
 
 - Powerline separators in a Starship prompt now fill the cell and join
@@ -3213,7 +3215,8 @@ M1–M10.
   same-conditions end-to-end re-measurement against the 45.5 ms baseline
   is still open.
 
-[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.9.1...main
+[Unreleased]: https://github.com/noah-qin/Corta/compare/v1.9.2...main
+[1.9.2]: https://github.com/noah-qin/Corta/releases/tag/v1.9.2
 [1.9.1]: https://github.com/noah-qin/Corta/releases/tag/v1.9.1
 [1.9.0]: https://github.com/noah-qin/Corta/releases/tag/v1.9.0
 [1.8.2]: https://github.com/noah-qin/Corta/releases/tag/v1.8.2
