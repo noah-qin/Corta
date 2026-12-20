@@ -42,7 +42,9 @@ public struct CommandRecord: Sendable, Equatable, Identifiable {
     public var promptEndColumn: Int?
 
     public var isRunning: Bool { endedAt == nil }
-    public var didFail: Bool { exitStatus.map { $0 != 0 } ?? false }
+    /// A reported nonzero status other than 130. Interruptions and a
+    /// missing status are not failures.
+    public var didFail: Bool { exitStatus.map { $0 != 0 && $0 != 130 } ?? false }
 }
 
 /// The bounded, append-only command history.

@@ -269,9 +269,17 @@ final class TaskNotifier {
     private func post(elapsed: TimeInterval, exitStatus: Int?, commandID: Int?) {
         let content = UNMutableNotificationContent()
         content.title = title()
-        let outcome =
-            exitStatus.map { $0 == 0 ? L10n.text("notification.finished") : L10n.format("notification.failed", $0) }
-            ?? L10n.text("notification.finished")
+        let outcome: String
+        if let exitStatus {
+            outcome = exitStatus == 0
+                ? L10n.text("notification.finished")
+                : L10n.format("notification.failed", exitStatus)
+        } else if commandID != nil {
+            // OSC 133 finished the command without a usable status.
+            outcome = L10n.text("failure.unknownExit")
+        } else {
+            outcome = L10n.text("notification.finished")
+        }
         let summary = L10n.format("notification.body", outcome, Self.duration(elapsed))
         content.body = taskName.map { "\($0) — \(summary)" } ?? summary
         content.sound = nil

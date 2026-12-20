@@ -43,6 +43,8 @@ struct RecentCommandsTests {
         let missing = try #require(terminal.commandRecords.records.first(where: { $0.id == 3 }))
         #expect(missing.exitStatus == nil)
         #expect(!missing.didFail && !missing.isRunning)
+        let interrupted = try #require(terminal.commandRecords.records.first(where: { $0.id == 2 }))
+        #expect(interrupted.exitStatus == 130 && !interrupted.didFail)
         terminal.feed(Array(mark("C").utf8))
         #expect(terminal.recentCommands.running)
         #expect(terminal.recentCommands.unknown == 3)
@@ -156,6 +158,17 @@ struct RecentCommandsTests {
         #expect(offset > 0)
         let row = terminal.grid.scrollback.totalPushed - offset
         #expect(terminal.grid.line(atAbsoluteRow: row)?.mark == .promptFailed)
+    }
+
+    @Test func clearingHistoryDoesNotMarkACompleteSnapshotLimited() throws {
+        var terminal = Terminal()
+        terminal.feed(command("D;1"))
+        terminal.clearCommandRecords()
+        terminal.feed(command("D;1"))
+        let summary = terminal.recentCommands
+        #expect(summary.failures.count == 1)
+        #expect(!summary.limited)
+        #expect(summary.hasHistory)
     }
 
     @Test func honorsAnExplicitSummaryLimitForLargeHistories() {

@@ -53,7 +53,7 @@ final class PaneOutputAnnouncements {
     /// (`PERFORMANCE.md` §2). An announcement is speech in the user's ear,
     /// so a background tab, another window and a pane scrolled into history
     /// leave it out.
-    func noteFinishedCommand(exitStatus: Int, commandID: Int) {
+    func noteFinishedCommand(commandID: Int) {
         guard NSWorkspace.shared.isVoiceOverEnabled,
             let host,
             host.holdsWindowFocus,
@@ -65,7 +65,7 @@ final class PaneOutputAnnouncements {
         let grid = session.snapshot()
         guard
             let text = policy.announcement(
-                grid: grid, record: record, exitStatus: exitStatus,
+                grid: grid, record: record, exitStatus: record.exitStatus,
                 isAlternateScreen: session.isAlternateScreenActive, now: CACurrentMediaTime())
         else { return }
         NSAccessibility.post(

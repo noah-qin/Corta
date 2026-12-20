@@ -50,6 +50,7 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
     weak var statusSession: TerminalSession?
     var statusRevision: UInt64 = 0
     var statusByRow: [Int: Int] = [:]
+    var unknownStatusRows: Set<Int> = []
     /// The command store's `statusRevision` and running flag as the last
     /// output batch found them (`noteCommandState`): they change only with
     /// output, so a frame need not lock the session to read them again.
@@ -152,10 +153,10 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
     /// A cross-pane result is valid only while its recorded prompt
     /// still exists. The caller checks the pane and session first.
     func focusFailure(_ target: RecentCommands.Failure) -> Bool {
-        guard isOperable, let offset = session.failureOffset(for: target) else { return false }
-        scrollOffset = offset
-        selectedCommandID = target.id
-        invalidateDisplay()
+        guard isOperable, session.failureOffset(for: target) != nil,
+            let record = session.commandRecords.records.first(where: { $0.id == target.id })
+        else { return false }
+        land(on: record, in: session.snapshot())
         return true
     }
 

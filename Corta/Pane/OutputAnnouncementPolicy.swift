@@ -49,7 +49,7 @@ nonisolated struct OutputAnnouncementPolicy {
 
     /// What to speak for one finished command, or nil to stay silent.
     mutating func announcement(
-        grid: Grid, record: CommandRecord, exitStatus: Int, isAlternateScreen: Bool,
+        grid: Grid, record: CommandRecord, exitStatus: Int?, isAlternateScreen: Bool,
         now: TimeInterval
     ) -> String? {
         // A full-screen program is not a stream of appended lines; its
@@ -69,14 +69,14 @@ nonisolated struct OutputAnnouncementPolicy {
     /// The text alone, without the rate limit; nil means silence. Separate
     /// so a test can check the wording with a fresh policy each time.
     static func text(
-        grid: Grid, record: CommandRecord, exitStatus: Int,
+        grid: Grid, record: CommandRecord, exitStatus: Int?,
         maximumRows: Int = 8, maximumCharacters: Int = 400
     ) -> String? {
         guard let range = PaneShellIntegration.commandOutputRange(grid: grid, record: record)
         else {
             // A command that printed nothing: a success has nothing to say,
-            // a failure has its status.
-            return exitStatus == 0 ? nil : failure(exitStatus)
+            // a failure has its status, a missing status stays unknown.
+            return silent(exitStatus)
         }
         // Counted before the text is built, so a flood costs one comparison
         // rather than a copy into a string that would be thrown away.
@@ -84,17 +84,26 @@ nonisolated struct OutputAnnouncementPolicy {
         if rows > maximumRows { return summary(exitStatus) }
         let output = Selection.text(of: range, in: grid)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !output.isEmpty else { return exitStatus == 0 ? nil : failure(exitStatus) }
+        guard !output.isEmpty else { return silent(exitStatus) }
         if output.count > maximumCharacters { return summary(exitStatus) }
-        return exitStatus == 0 ? output : output + "\n" + failure(exitStatus)
+        guard let exitStatus, exitStatus != 0 else {
+            return exitStatus == nil ? output + "\n" + L10n.text("failure.unknownExit") : output
+        }
+        return output + "\n" + failure(exitStatus)
+    }
+
+    private static func silent(_ exitStatus: Int?) -> String? {
+        guard let exitStatus else { return L10n.text("failure.unknownExit") }
+        return exitStatus == 0 ? nil : failure(exitStatus)
     }
 
     private static func failure(_ exitStatus: Int) -> String {
         L10n.format("a11y.command.failed", Int(exitStatus))
     }
 
-    private static func summary(_ exitStatus: Int) -> String {
+    private static func summary(_ exitStatus: Int?) -> String {
         let summary = L10n.text("a11y.command.outputTooLong")
+        guard let exitStatus else { return summary + "\n" + L10n.text("failure.unknownExit") }
         return exitStatus == 0 ? summary : summary + "\n" + failure(exitStatus)
     }
 }

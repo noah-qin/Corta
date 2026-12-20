@@ -167,4 +167,15 @@ struct RecentFailuresTests {
         history.exitFilter = .failed
         #expect(history.rows.isEmpty)
     }
+
+    @Test func interruptedCommandsStayOutOfTheFailedHistoryFilter() {
+        var terminal = Terminal()
+        terminal.feed(Array("\u{1b}]133;A\u{7}run\r\n\u{1b}]133;D;130\u{7}".utf8))
+        let history = CommandHistoryModel()
+        history.refresh(records: terminal.commandRecords.records, grid: terminal.grid, directory: nil)
+        #expect(history.rows.first?.statusDescription == L10n.text("commandHistory.statusInterrupted"))
+        history.exitFilter = .failed
+        #expect(history.rows.isEmpty)
+        #expect(terminal.commandRecords.last?.didFail == false)
+    }
 }

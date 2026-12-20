@@ -42,7 +42,9 @@ public struct RecentCommands: Sendable {
         self.running = running
         let recent = history.recordsInOrder.suffix(Self.limit)
         hasHistory = integrated && !recent.isEmpty
-        limited = (recent.first?.id ?? 0) > 0 || history.historyGeneration != 0
+        // Clearing starts a new sequence; it does not by itself hide
+        // older records that are still inside this snapshot.
+        limited = history.recordsInOrder.count > recent.count || (recent.first?.id ?? 0) > 0
         for record in recent.reversed() {
             guard let ended = record.endedAt else {
                 // A fresh prompt can also be preceded by an incomplete
