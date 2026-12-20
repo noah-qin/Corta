@@ -677,6 +677,20 @@ With the hooks loaded, automatically or through startup-file installation:
   **Send Last Command Output to Agent Pane** to add the copied range to an
   agent’s compose draft. Right-click an earlier command’s output and choose
   **Send Command Output to Agent Pane** to use that command instead.
+- **Find in Workspace.** In an open workspace, choose **Window ▸ Find
+  in Workspace…**. Type a literal phrase and press Return. The search
+  ignores case and follows soft wraps. It works even when the shell did
+  not report an exit status. The row number distinguishes identical
+  lines in one pane. Each matching line appears once. Click it or use
+  ↑, ↓ and Return to select its last match. Esc closes the panel.
+
+  Each page shows up to 100 lines from live terminals in this workspace.
+  **Search Older** continues where the previous page stopped. Click
+  **Find** to start over. A pane waiting to start or using an alternate
+  screen is skipped. The panel also reports skipped long lines. If the
+  original text has changed or expired, search again. No search history
+  is saved.
+
 - **Recent Failures.** Choose **Window ▸ Recent Failures…** or search
   for the action in the command palette. A row shows the workspace (if
   any), tab, pane, reported exit status and time. When two tabs share

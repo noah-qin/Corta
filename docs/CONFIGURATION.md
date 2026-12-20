@@ -579,7 +579,6 @@ the key against both rows, which is how you spot it.
 | `update-workspace` | Update Workspace Layout… | *(none)* |
 | `save-workspace-as` | Save Current Layout As… | *(none)* |
 | `manage-workspaces` | Manage Workspaces… | *(none)* |
-| `recent-failures` | Recent Failures… | *(none)* |
 | `previous-tab` | Previous Tab | `shift+cmd+[` |
 | `next-tab` | Next Tab | `shift+cmd+]` |
 | `rename-tab` | Rename Tab… | *(none)* |
@@ -599,6 +598,8 @@ the key against both rows, which is how you spot it.
 | `focus-right` | Move Focus Right | `alt+cmd+right` |
 | `focus-up` | Move Focus Up | `alt+cmd+up` |
 | `focus-down` | Move Focus Down | `alt+cmd+down` |
+| `recent-failures` | Recent Failures… | *(none)* |
+| `find-in-workspace` | Find in Workspace… | *(none)* |
 | `next-waiting-pane` | Jump to Next Waiting Pane | `alt+cmd+j` |
 | `grow-pane-horizontally` | Grow Pane Horizontally | `ctrl+cmd+right` |
 | `shrink-pane-horizontally` | Shrink Pane Horizontally | `ctrl+cmd+left` |
@@ -666,6 +667,11 @@ closed or awaiting close confirmation. The remaining workspace commands
 can be assigned shortcuts with `bind.<command>` in the same way. In the
 switcher, ⌘I shows the saved layout and full paths, ⌘R opens Rename and
 ⌘Delete asks before removal.
+
+`find-in-workspace` opens a literal text search for the active saved
+workspace. Press Return to search. This works without shell integration
+and uses only the text each live pane still holds in its primary screen
+and scrollback. The command has no default shortcut.
 
 `recent-failures` opens an on-demand list of up to 100 failed commands
 across open windows. It reads up to the last 512 retained OSC 133 records

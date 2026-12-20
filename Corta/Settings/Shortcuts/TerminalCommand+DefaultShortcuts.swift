@@ -105,7 +105,7 @@ nonisolated extension TerminalCommand {
         case .changeDirectoryToProjectRoot: return nil
         case .openParentDirectoryInNewPane: return nil
         case .openProjectRootInNewPane: return nil
-        case .recentFailures, .searchCommandHistory: return nil
+        case .recentFailures, .findInWorkspace, .searchCommandHistory: return nil
         // ⇧⌘S, the save-as of an app that has no document to save.
         case .exportText: return Shortcut("s", [.command, .shift])
         case .clearScreen: return Shortcut("k", .command)

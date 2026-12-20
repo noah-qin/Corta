@@ -1,0 +1,222 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import CortaTerminal
+import Foundation
+import Observation
+
+/// A search is tied to the window that opened it. A missing list invalidates
+/// the operation, whereas an empty list is a workspace with no live terminals.
+@MainActor
+protocol WorkspaceSearchScope: AnyObject {
+    var sources: [WorkspaceSearch.Source]? { get }
+    func snapshot(_ source: WorkspaceSearch.Source) -> Grid?
+    func breadcrumb(_ source: WorkspaceSearch.Source) -> String
+    func reveal(_ row: WorkspaceSearch.Row, query: String) -> Bool
+}
+
+@Observable
+final class WorkspaceSearch {
+    struct Source: Equatable {
+        let tab: String
+        let pane: UUID
+        let session: UUID?
+        let generation: Int
+    }
+
+    struct Row: Identifiable {
+        let id = UUID()
+        let source: Source
+        let hit: Search.LineHit
+        let breadcrumb: String
+    }
+
+    private struct Visit {
+        let source: Source
+        var cursor: Search.LineCursor?
+    }
+
+    private let scope: any WorkspaceSearchScope
+    private var original: [Source]?
+    private var pending: [Visit] = []
+    private var unavailable = 0
+    private var skippedLines = false
+    private var searched = false
+    private var expired = false
+    private(set) var rows: [Row] = []
+    private(set) var selected: UUID?
+    private(set) var running = false
+    var query = "" {
+        didSet { if query != oldValue { reset() } }
+    }
+
+    /// A replacement search waits for the cancelled worker to release its
+    /// snapshot. This includes closing and immediately opening a new panel.
+    private static var previous: Task<Void, Never>?
+    @ObservationIgnored private(set) var task: Task<Void, Never>?
+    @ObservationIgnored var scanGate: (@Sendable () -> Void)?
+
+    init(scope: any WorkspaceSearchScope) { self.scope = scope }
+
+    var current: Row? { rows.first { $0.id == selected } }
+    var hasOlder: Bool { !running && !pending.isEmpty }
+    var canSearch: Bool {
+        !running && !query.isEmpty && query.utf8.count <= Search.pageQueryByteLimit
+    }
+
+    var status: String {
+        if query.utf8.count > Search.pageQueryByteLimit { return L10n.text("workspaceFind.tooLong") }
+        if running { return L10n.text("workspaceFind.running") }
+        if expired { return L10n.text("workspaceFind.expired") }
+        guard searched else { return L10n.text("workspaceFind.hint") }
+        var parts = [L10n.format("workspaceFind.matches", rows.count)]
+        if hasOlder { parts.append(L10n.text("workspaceFind.partial")) }
+        if unavailable > 0 { parts.append(L10n.format("workspaceFind.unavailable", unavailable)) }
+        if skippedLines { parts.append(L10n.text("workspaceFind.skipped")) }
+        return parts.joined(separator: "  ")
+    }
+
+    func start() {
+        reset()
+        guard canSearch else { return }
+        guard let sources = scope.sources else { return invalidate() }
+        original = sources
+        pending = sources.filter { $0.session != nil }.map { Visit(source: $0) }
+        unavailable = sources.count - pending.count
+        nextPage()
+    }
+
+    func nextPage() {
+        guard canSearch, let original, !searched || !pending.isEmpty else { return }
+        guard original == scope.sources else { return invalidate() }
+        running = true
+        rows.removeAll()
+        selected = nil
+        let previous = Self.previous
+        let task = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
+            await self.searchPage()
+        }
+        self.task = task
+        Self.previous = task
+    }
+
+    func reset() {
+        task?.cancel()
+        task = nil
+        original = nil
+        pending.removeAll()
+        rows.removeAll()
+        selected = nil
+        unavailable = 0
+        running = false
+        searched = false
+        expired = false
+        skippedLines = false
+    }
+
+    func checkScope() {
+        if let original, scope.sources != original { invalidate() }
+    }
+
+    private func invalidate() {
+        reset()
+        expired = true
+    }
+
+    func move(_ step: Int) {
+        guard !rows.isEmpty else { return }
+        let index = rows.firstIndex(where: { $0.id == selected }) ?? (step > 0 ? -1 : rows.count)
+        selected = rows[min(rows.count - 1, max(0, index + step))].id
+    }
+
+    func reveal(_ id: UUID) -> Bool {
+        guard !running, let row = rows.first(where: { $0.id == id }) else { return false }
+        guard let original, original == scope.sources, scope.reveal(row, query: query) else {
+            invalidate()
+            return false
+        }
+        return true
+    }
+
+    /// If an entire slice has no matches, continue without asking the user
+    /// to step through empty pages. A single explicit action gets at most
+    /// four slices, even with a continuously growing history.
+    private func searchPage() async {
+        for index in 0..<4 {
+            guard !Task.isCancelled else { return }
+            let deadline = ContinuousClock.now + Search.regexTimeBudget
+            guard let found = await visitPanes(until: deadline), !Task.isCancelled else { return }
+            guard let original, original == scope.sources else { return invalidate() }
+            if found.isEmpty, !pending.isEmpty, index < 3 { continue }
+            rows = found
+            selected = found.first?.id
+            searched = true
+            running = false
+            task = nil
+            return
+        }
+    }
+
+    /// Share this slice's time and space across panes. Put any unfinished
+    /// visits behind the ones that have not had a turn yet.
+    private func visitPanes(until deadline: ContinuousClock.Instant) async -> [Row]? {
+        var found: [Row] = []
+        for remaining in stride(from: pending.count, through: 1, by: -1) {
+            guard !Task.isCancelled else { return nil }
+            guard found.count < Search.pageMatchLimit, ContinuousClock.now < deadline else { break }
+            guard let original, original == scope.sources else {
+                invalidate()
+                return nil
+            }
+            var visit = pending.removeFirst()
+            let room = max(1, (Search.pageMatchLimit - found.count) / remaining)
+            let now = ContinuousClock.now
+            let slice = min(deadline, now + max(.milliseconds(5), now.duration(to: deadline) / remaining))
+            let page = await read(visit, limit: room, deadline: slice)
+            guard !Task.isCancelled else { return nil }
+            guard original == scope.sources, let page, !page.expired else {
+                invalidate()
+                return nil
+            }
+            let location = scope.breadcrumb(visit.source)
+            found += page.hits.map { Row(source: visit.source, hit: $0, breadcrumb: location) }
+            skippedLines = skippedLines || page.skippedLongLines
+            if let cursor = page.older {
+                visit.cursor = cursor
+                pending.append(visit)
+            }
+        }
+        return found
+    }
+
+    private func read(_ visit: Visit, limit: Int, deadline: ContinuousClock.Instant) async -> Search.LinePage? {
+        guard let grid = scope.snapshot(visit.source), !grid.isAlternateScreenActive else { return nil }
+        return await Self.scan(query, in: grid, from: visit.cursor, budget: (limit, deadline), gate: scanGate)
+    }
+
+    @concurrent
+    private static func scan(
+        _ query: String, in grid: Grid, from cursor: Search.LineCursor?,
+        budget: (limit: Int, deadline: ContinuousClock.Instant), gate: (@Sendable () -> Void)?
+    ) async -> Search.LinePage {
+        gate?()
+        return Search.linePage(query, in: grid, from: cursor, limit: budget.limit) {
+            Task.isCancelled || ContinuousClock.now >= budget.deadline
+        }
+    }
+}

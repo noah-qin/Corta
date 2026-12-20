@@ -40,8 +40,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var windowControllers: [NSWindowController] = []
     let workspaces = WorkspaceCoordinator()
     var workspaceBrowser: WorkspaceBrowser?
-    var failuresPanel: RecentFailuresPanel?
     weak var workspaceMenu: NSMenu?
+    var failuresPanel: RecentFailuresPanel?
+    var workspaceSearchPanel: WorkspaceSearchPanel?
     /// The terminal windows, in opening order.
     var terminalWindowControllers: [TerminalWindowController] {
         windowControllers.compactMap { $0 as? TerminalWindowController }

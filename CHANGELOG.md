@@ -12,10 +12,6 @@ Versioning for compatibility changes.
 
 ### Added
 
-- Find recently failed commands across live windows from **Window ▸
-  Recent Failures…**. See the workspace, tab, pane and reported status.
-  Jump back to the original prompt without typing or running anything
-  ([#686](https://github.com/noah-qin/Corta/issues/686)).
 - Save a project window as a workspace with its tabs, split proportions,
   focused panes and local start folders. Workspace names must contain
   visible text and are unique regardless of case. Reopening a closed workspace
@@ -35,6 +31,14 @@ Versioning for compatibility changes.
   Press Tab to reach a pane and Space to review its start options.
   Save As preserves the old layout and keeps the window running
   ([#682](https://github.com/noah-qin/Corta/issues/682)).
+- Search terminal text across the current workspace from **Window ▸
+  Find in Workspace…**. Select a matching line to reveal it in the
+  original pane. Use **Search Older** to continue through retained output
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
+- Find recently failed commands across live windows from **Window ▸
+  Recent Failures…**. See the workspace, tab, pane and reported status.
+  Jump back to the original prompt without typing or running anything
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
 - Workspace windows check that every saved tab fits before opening.
   When several tabs need more space, scroll through their names and
   minimum sizes with Retry and Cancel always in reach.

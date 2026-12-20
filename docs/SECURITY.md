@@ -198,6 +198,16 @@ Drops never append Return. Corta's own drags, including SFTP rows, are refused
 by panes; remote paths are not exported as terminal input. The SFTP listing
 retains its external-source-only gate to avoid uploading its own download drag.
 
+**Find in Workspace** reads live terminal text only after a user submits
+a query. Results may contain sensitive output. The panel keeps at most
+100 matching lines with short excerpts in memory, releases them on close
+and does not write queries or excerpts to a layout, index or search history.
+Opening the command palette never triggers a search. The search visits
+one pane snapshot at a time in the original workspace. A jump rechecks
+the window binding, pane, session, retained line and match before selecting
+text. It sends no input to the child and does not copy the selection to
+the clipboard. No search interface is available to agents.
+
 **Recent Failures** reads reported completion metadata only when the
 user opens or refreshes the list. OSC 133 can be forged. A result can
 only navigate to the live pane, session and command that reported it.

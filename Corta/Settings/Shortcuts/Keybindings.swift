@@ -170,7 +170,6 @@ nonisolated enum TerminalCommand: String, CaseIterable, Sendable {
     case updateWorkspace = "update-workspace"
     case saveWorkspaceAs = "save-workspace-as"
     case manageWorkspaces = "manage-workspaces"
-    case recentFailures = "recent-failures"
     case previousTab = "previous-tab"
     case nextTab = "next-tab"
     case renameTab = "rename-tab"
@@ -186,6 +185,8 @@ nonisolated enum TerminalCommand: String, CaseIterable, Sendable {
     case focusRight = "focus-right"
     case focusUp = "focus-up"
     case focusDown = "focus-down"
+    case recentFailures = "recent-failures"
+    case findInWorkspace = "find-in-workspace"
     case nextWaitingPane = "next-waiting-pane"
     case growPaneHorizontally = "grow-pane-horizontally"
     case shrinkPaneHorizontally = "shrink-pane-horizontally"
@@ -314,6 +315,7 @@ nonisolated extension TerminalCommand {
         case .focusUp: return #selector(SplitViewController.moveFocusUp(_:))
         case .focusDown: return #selector(SplitViewController.moveFocusDown(_:))
         case .recentFailures: return #selector(AppDelegate.recentFailures(_:))
+        case .findInWorkspace: return #selector(AppDelegate.findInWorkspace(_:))
         case .nextWaitingPane: return #selector(AppDelegate.nextWaitingPane(_:))
         case .growPaneHorizontally:
             return #selector(SplitViewController.growPaneHorizontally(_:))
