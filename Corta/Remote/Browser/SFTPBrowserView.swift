@@ -293,6 +293,11 @@ extension SFTPBrowserView {
             ToolbarItem(placement: .primaryAction) {
                 moreMenu
             }
+        } else {
+            // Keep a toolbar from the first layout. Installing one as the
+            // table appears makes AppKit resize the title bar mid-layout.
+            // No file actions are available until the connection is ready.
+            ToolbarSpacer(.flexible, placement: .primaryAction)
         }
     }
 
