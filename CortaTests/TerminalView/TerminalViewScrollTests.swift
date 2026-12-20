@@ -34,6 +34,8 @@ struct TerminalViewScrollTests {
         let cgEvent = CGEvent(
             scrollWheelEvent2Source: nil, units: units, wheelCount: 1,
             wheel1: deltaY, wheel2: 0, wheel3: 0)!
+        // AppKit turns a Shift-modified wheel notch into horizontal motion.
+        cgEvent.flags = []
         if let phase {
             cgEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
         }

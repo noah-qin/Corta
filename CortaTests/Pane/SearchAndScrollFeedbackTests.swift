@@ -187,6 +187,8 @@ struct ScrollIndicatorIntegrationTests {
         let cgEvent = CGEvent(
             scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
             wheel1: lines, wheel2: 0, wheel3: 0)!
+        // AppKit turns a Shift-modified wheel notch into horizontal motion.
+        cgEvent.flags = []
         return NSEvent(cgEvent: cgEvent)!
     }
 
