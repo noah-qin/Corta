@@ -65,8 +65,14 @@ extension AppDelegate {
             return .terminateCancel
         }
         isAskingToTerminate = true
+        if let terminal = window.windowController as? TerminalWindowController {
+            terminal.isConfirmingWorkspaceClose = true
+        }
         presenter.confirmClose(of: running, scope: L10n.text("close.scope.app"), in: window) { [weak self] confirmed in
             self?.isAskingToTerminate = false
+            if let terminal = window.windowController as? TerminalWindowController {
+                terminal.isConfirmingWorkspaceClose = false
+            }
             if confirmed { self?.beginTerminationSave() }
             NSApp.reply(toApplicationShouldTerminate: confirmed)
         }

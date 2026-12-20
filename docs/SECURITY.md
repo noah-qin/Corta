@@ -777,7 +777,9 @@ of a pane the connect sheet opened over SSH (host, user, port, and the identity
 file's path; never the key's contents) is written only when
 `restore-ssh-destinations` is on. Pending workspace slots never store
 preset names or SSH destinations. Setting `restore-windows = false` disables
-restoration, and writes no destination: the state file is cleared instead. The file is
+restoration, and writes no destination: the state file is cleared instead. A file
+this build cannot read in full is copied to `state.unread.json` before later
+saves resume. The file is
 owner-only (`0600`), as are `directory-history.json` and `recent-hosts.json`.
 Saved directories and host/preset metadata may themselves be sensitive.
 

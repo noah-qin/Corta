@@ -105,6 +105,7 @@ struct WorkspaceRestoreTests {
             let panes = split.panesInLayoutOrder
             #expect(panes.compactMap(\.pendingWorkspaceStart) == record.panes.map(\.start))
             #expect(panes.allSatisfy { $0.session == nil && $0.preset == nil && !$0.startsWorkspaceShell })
+            #expect(panes.allSatisfy { $0.keyboardTarget != nil })
             #expect(controller.workspaceID == (round == 1 ? record.id : nil))
             if round == 1 { split.zoomFocusedPane() }
             store.save(controller.restorableStates)
@@ -183,6 +184,25 @@ struct WorkspaceRestoreTests {
         coordinator.finishStartup()
         #expect(coordinator.owner(record.id) === windows[0])
         #expect(!coordinator.isOpening(record.id))
+    }
+
+    @Test func startupQueueWaitsThenHonoursARemovedWorkspace() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = example()
+        let coordinator = WorkspaceCoordinator()
+        var requests: [WorkspaceCoordinator.Request] = []
+        coordinator.present = { _, token in requests.append(token) }
+        coordinator.request(record.id)
+        #expect(requests.isEmpty && coordinator.isOpening(record.id))
+        coordinator.install(.failed(.timeout))
+        coordinator.finishStartup()
+        #expect(requests.isEmpty)
+        coordinator.install(try library(record))
+        coordinator.request(record.id)
+        #expect(requests.count == 1)
+        coordinator.install(.init())
+        coordinator.request(record.id)
+        #expect(requests.count == 1)
     }
 
     @Test func unreadableStoreKeepsAUniqueRestoredClaim() throws {
