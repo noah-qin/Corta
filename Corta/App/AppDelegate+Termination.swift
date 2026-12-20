@@ -33,7 +33,10 @@ extension AppDelegate {
             .flatMap(\.panes).filter(\.hasSessionRequiringCloseConfirmation)
         guard let split = windowControllers.first?.window?.terminalSplit,
             split.needsCloseConfirmation(for: running)
-        else { return .terminateNow }
+        else {
+            beginTerminationSave()
+            return .terminateNow
+        }
         // Already asking: that sheet answers this quit too.
         guard !isAskingToTerminate else { return .terminateCancel }
         // A window is already asking whether to close what runs in it: a
@@ -55,12 +58,17 @@ extension AppDelegate {
             let presenter = window.terminalSplit
         else {
             let alert = split.closeAlert(for: running, scope: L10n.text("close.scope.app"))
-            return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+            if alert.runModal() == .alertFirstButtonReturn {
+                beginTerminationSave()
+                return .terminateNow
+            }
+            return .terminateCancel
         }
         isAskingToTerminate = true
-        presenter.confirmClose(of: running, scope: L10n.text("close.scope.app"), in: window) { [weak self] in
+        presenter.confirmClose(of: running, scope: L10n.text("close.scope.app"), in: window) { [weak self] confirmed in
             self?.isAskingToTerminate = false
-            NSApp.reply(toApplicationShouldTerminate: $0)
+            if confirmed { self?.beginTerminationSave() }
+            NSApp.reply(toApplicationShouldTerminate: confirmed)
         }
         return .terminateLater
     }
@@ -87,5 +95,13 @@ extension AppDelegate {
         let waitDeadline = max(deadline, DispatchTime.now() + Self.quitFlushDeadline)
         FileDropStorage.removeThisRun(into: writes, deadline: waitDeadline)
         if writes.wait(timeout: waitDeadline) == .success { AppPaths.removeTestStage() }
+    }
+
+    /// Marks quit and writes the live arrangement while workspace identity
+    /// is still on the windows. A later close must not save an empty file
+    /// or a window whose binding was already cleared.
+    private func beginTerminationSave() {
+        isTerminating = true
+        saveWindowStates()
     }
 }

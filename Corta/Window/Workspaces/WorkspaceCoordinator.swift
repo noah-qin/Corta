@@ -50,6 +50,16 @@ final class WorkspaceCoordinator {
         return controller
     }
 
+    /// Bind needs a readable record. An unread store still has to keep the
+    /// restored claim so the next save does not erase it.
+    func keepUnverifiedClaim(_ id: UUID, on controller: TerminalWindowController) {
+        guard !snapshot.canRejectMissingClaims, snapshot[id] == nil else { return }
+        owners[id] = Owner(controller: controller)
+        controller.workspaceCoordinator = self
+        controller.workspaceID = id
+        if controller.window?.isKeyWindow == true { activate(controller) }
+    }
+
     func isOpening(_ id: UUID) -> Bool { opening[id] != nil || queued.contains(id) }
 
     func install(_ updated: WorkspaceStore.Snapshot) {

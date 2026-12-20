@@ -70,6 +70,12 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
 - Split panes, pane zoom, font zoom and restoration of window arrangements
   and working directories. Reopening a closed pane restores its arrangement,
   not the terminated process.
+- Saved workspace layouts keep tabs, splits and confirmed local directories.
+  Opening a layout checks every tab against the current display first. A
+  missing folder, remote slot or custom preset waits in its own pane for
+  Retry, a folder, Connect, a preset or a local terminal. Those choices do
+  not rewrite the saved layout. A layout that cannot fit is refused before
+  any shell starts.
 - Moving and swapping a running pane within its tab, and moving it to a new or
   existing tab of the same window, from the keyboard, the Shell menu and the
   command palette. Dragging a pane's header does the same, with a

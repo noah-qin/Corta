@@ -184,4 +184,32 @@ struct WorkspaceRestoreTests {
         #expect(coordinator.owner(record.id) === windows[0])
         #expect(!coordinator.isOpening(record.id))
     }
+
+    @Test func unreadableStoreKeepsAUniqueRestoredClaim() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = example()
+        let claimed = pending(record)
+        let unread = WorkspaceStore.Snapshot.failed(.unreadable)
+        let kept = WorkspaceRestore.resolve([[claimed]], in: unread, live: [])
+        #expect(kept.first?.workspaceID == record.id)
+        #expect(kept.first?.states.first?.workspaceTabID == record.tabs[0].id)
+        #expect(kept.first?.states.first?.layout.workspacePaneIDs.isEmpty == false)
+        #expect(kept.first?.states.first?.layout.firstWorkspaceSlot?.pending == .localDirectory("/tmp"))
+
+        let deleted = WorkspaceRestore.resolve([[claimed]], in: .init(), live: [])
+        #expect(deleted.first?.workspaceID == nil)
+        #expect(deleted.first?.states.first?.workspaceTabID == nil)
+        #expect(deleted.first?.states.first?.layout.workspacePaneIDs.isEmpty == true)
+        #expect(deleted.first?.states.first?.layout.firstWorkspaceSlot?.pending == .localDirectory("/tmp"))
+    }
+
+    @Test func missingDirectoryRepairKeepsPendingWorkspaceIntent() {
+        let slot = WorkspaceSlot(id: UUID(), pending: .localDirectory("/no/such/workspace-dir"))
+        let layout = PaneLayout.pane(
+            directory: "/no/such/workspace-dir", workspace: slot)
+        let repaired = layout.validated().droppingMissingDirectories()
+        #expect(repaired.firstDirectory == nil)
+        #expect(repaired.firstWorkspaceSlot?.pending == .localDirectory("/no/such/workspace-dir"))
+        #expect(repaired.firstWorkspaceSlot?.id == slot.id)
+    }
 }
