@@ -130,9 +130,14 @@ final class RemoteConnectController: NSWindowController {
 
     /// This sheet resolves a pending pane. It cannot offer Files or New
     /// Window, and never consults whichever pane happens to have focus.
-    func chooseConnection(in parent: NSWindow, selection: @escaping (Preset) -> Void) {
-        guard let window, !window.isVisible, window.sheetParent == nil,
-            parent.attachedSheet == nil, parent.isVisible else { return }
+    @discardableResult
+    func chooseConnection(in parent: NSWindow, selection: @escaping (Preset) -> Void) -> Bool {
+        guard let window else { return false }
+        if window.isVisible {
+            (window.sheetParent ?? window).makeKeyAndOrderFront(nil)
+            return false
+        }
+        guard window.sheetParent == nil, parent.attachedSheet == nil, parent.isVisible else { return false }
         draft.reset(mode: .ssh)
         draft.isPaneChoice = true
         sourceWindow = parent
@@ -140,6 +145,7 @@ final class RemoteConnectController: NSWindowController {
         window.title = L10n.text("workspace.connect")
         updateSheetSize(for: parent)
         parent.beginSheet(window)
+        return true
     }
 
     @objc private func sheetParentDidResize(_ notification: Notification) {

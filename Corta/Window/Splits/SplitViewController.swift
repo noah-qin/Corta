@@ -298,6 +298,8 @@ final class SplitViewController: NSViewController {
         // creation, so no focus change applies one, and a child that says
         // nothing at first — an ssh still connecting — left "Corta" there.
         applyWindowTitle()
+        placeInputSourceIndicator(
+            from: pane, configuration: ConfigurationStore.shared.configuration)
         // Ask for the first frame at the final size before the window shows;
         // until it lands the layer shows the theme's background.
         view.layoutSubtreeIfNeeded()

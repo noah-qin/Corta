@@ -208,7 +208,8 @@ struct WorkspaceDirectoryTests {
         #expect(ran.map(\.id) == [item.id, other.id])
         model.query = ""
         #expect(model.selectedCommand != nil)
-        #expect(item.label(unavailable: true).contains(L10n.text("workspace.checkFolder")))
+        let row = try #require(manager.items(from: nil).first { $0.id == item.id })
+        #expect(row.label(unavailable: true).contains(L10n.text("workspace.checkFolder")))
     }
 
     @Test func uncheckedFoldersDoNotRaiseAMissingStartHint() {

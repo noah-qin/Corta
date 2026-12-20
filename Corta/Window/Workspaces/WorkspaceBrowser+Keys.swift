@@ -21,6 +21,7 @@ import AppKit
 enum WorkspaceKeys {
     private static var monitor: Any?
 
+    // periphery:ignore - the workspace switcher reads this for IME-safe keys
     static func handles(_ code: UInt16) -> Bool {
         [36, 76, 53, 125, 126].contains(code)
     }
@@ -30,7 +31,7 @@ enum WorkspaceKeys {
     static func isComposing(_ responder: NSResponder?) -> Bool {
         if let text = responder as? NSTextView { return text.hasMarkedText() }
         if let client = responder as? NSTextInputClient { return client.hasMarkedText() }
-        return responder?.inputContext?.client.hasMarkedText() == true
+        return (responder as? NSView)?.inputContext?.client.hasMarkedText() == true
     }
 
     static func consumeUntilRelease(_ event: NSEvent) {

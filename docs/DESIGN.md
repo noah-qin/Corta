@@ -247,6 +247,7 @@ Xcode filesystem-synchronized groups; SwiftPM discovers sources recursively.
 | `Corta/Window/Splits/` | Split tree, split controller, pane dragging and drop planning |
 | `Corta/Window/Tabs/` | Tabs, tab strip, tab icons and waiting-pane queue |
 | `Corta/Window/CommandPalette/`, `CommandHistory/`, `StatusBar/` | Palette and agent directory, history UI, system metrics and status UI |
+| `Corta/Window/Workspaces/` | Manual workspace records, store, and pane start slots. `WorkspaceStore.replace` is synchronous disk I/O and belongs off the main thread |
 | `Corta/Window/` | Window controller, content composition, restore and shared window UI |
 | `Corta/Remote/Connection/`, `Authentication/` | Host selection, connection consent, SSH targets and askpass |
 | `Corta/Remote/Browser/`, `Transfers/`, `Editing/` | SFTP browser, transfer queue and managed remote-file editing |

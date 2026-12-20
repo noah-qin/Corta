@@ -17,6 +17,7 @@
 import AppKit
 
 extension TerminalCommand {
+    static let workspaceSaveCommands: [Self] = [.saveWorkspace, .updateWorkspace, .saveWorkspaceAs]
     static let workspaceCommands: [Self] = [
         .switchWorkspace, .previousWorkspace, .saveWorkspace, .updateWorkspace, .saveWorkspaceAs, .manageWorkspaces,
     ]
@@ -87,7 +88,7 @@ extension AppDelegate {
 
     func hideWorkspaceFileItems(in menu: NSMenu) {
         for item in menu.items {
-            guard [.saveWorkspace, .updateWorkspace, .saveWorkspaceAs].contains(where: { item.action == $0.action })
+            guard TerminalCommand.workspaceSaveCommands.contains(where: { item.action == $0.action })
             else { continue }
             item.isHidden = workspaceAvailability(item.action, in: NSApp.keyWindow) != true
         }
