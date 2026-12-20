@@ -170,6 +170,7 @@ nonisolated enum TerminalCommand: String, CaseIterable, Sendable {
     case updateWorkspace = "update-workspace"
     case saveWorkspaceAs = "save-workspace-as"
     case manageWorkspaces = "manage-workspaces"
+    case recentFailures = "recent-failures"
     case previousTab = "previous-tab"
     case nextTab = "next-tab"
     case renameTab = "rename-tab"
@@ -312,6 +313,7 @@ nonisolated extension TerminalCommand {
         case .focusRight: return #selector(SplitViewController.moveFocusRight(_:))
         case .focusUp: return #selector(SplitViewController.moveFocusUp(_:))
         case .focusDown: return #selector(SplitViewController.moveFocusDown(_:))
+        case .recentFailures: return #selector(AppDelegate.recentFailures(_:))
         case .nextWaitingPane: return #selector(AppDelegate.nextWaitingPane(_:))
         case .growPaneHorizontally:
             return #selector(SplitViewController.growPaneHorizontally(_:))

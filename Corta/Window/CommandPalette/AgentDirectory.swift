@@ -63,14 +63,14 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
     /// Build labels from user-assigned names and spatial indices only.
     /// The pane UUID remains the sole target of a jump, even when all
     /// three visible names match. No terminal screen reads are needed.
-    static func breadcrumb(for pane: TerminalPaneViewController) -> String {
+    static func breadcrumb(for pane: TerminalPaneViewController, includeFolder: Bool = true) -> String {
         guard let split = pane.splitController, let tab = split.tab, let controller = tab.controller,
             let tabIndex = controller.tabs.firstIndex(where: { $0 === tab }),
             let paneIndex = split.panesInLayoutOrder.firstIndex(where: { $0 === pane })
-        else { return pane.windowTitle.notificationTitle }
+        else { return includeFolder ? pane.windowTitle.notificationTitle : L10n.text("workspace.thisWindow") }
         let tabName = tab.customTitle ?? L10n.format("workspace.tab", tabIndex + 1)
         var paneName = L10n.format("workspace.pane", paneIndex + 1)
-        if tab.customTitle == nil {
+        if includeFolder && tab.customTitle == nil {
             let folder = pane.windowTitle.notificationTitle
             if folder != "Corta" { paneName += " · " + folder }
         }

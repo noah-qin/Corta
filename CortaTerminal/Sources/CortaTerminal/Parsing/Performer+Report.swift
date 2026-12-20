@@ -99,8 +99,16 @@ struct PerformerState: Sendable {
     /// once per command, not once per frame.
     var finishedCommandExitStatus: Int?
     var commandExitStatus: Int?
-    /// An alternate-screen `D`'s exit status, applied only by the shell's next `A`.
-    var pendingAlternateScreenFinish: Int?
+    /// A finish without a status still ends a command. The shell's
+    /// compatibility default for marks and notifications stays separate
+    /// from the evidence kept in the command history.
+    struct Finish: Sendable {
+        let reported: Int?
+        var status: Int { reported ?? 0 }
+    }
+
+    /// Applied only by the shell's next `A`.
+    var pendingAlternateScreenFinish: Finish?
     var commandRecords = CommandRecordStore()
     /// OSC 52 writes only. The read form would hand the clipboard to the
     /// child and stays unimplemented (`SECURITY.md` §6).

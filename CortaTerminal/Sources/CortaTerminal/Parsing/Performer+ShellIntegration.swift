@@ -34,13 +34,13 @@ extension Performer {
             // only held until the shell's own next prompt `A` confirms it:
             // every integration script sends `D` then `A` from its prompt hook.
             if kind == 0x44, state.isCommandRunning, state.commandExitStatus == nil {
-                state.pendingAlternateScreenFinish = Self.exitStatus(payload)
+                state.pendingAlternateScreenFinish = Self.finish(payload)
             } else if kind == 0x41, let pending = state.pendingAlternateScreenFinish,
                state.isCommandRunning, state.commandExitStatus == nil,
                let main = grid.suspendedMain?.grid {
                 state.pendingAlternateScreenFinish = nil
                 state.historySuggestion = nil
-                let status = pending
+                let status = pending.status
                 state.isCommandRunning = false
                 state.promptAwaitsRepaint = false
                 state.commandExitStatus = status
@@ -48,7 +48,7 @@ extension Performer {
                 state.bracketedPasteEnabled = false
                 state.keyboardProtocol = KeyboardProtocolStack()
                 state.programSignals.endCommand(exitStatus: status)
-                state.commandRecords.finish(exitStatus: status,
+                state.commandRecords.finish(exitStatus: pending.reported,
                     endRow: main.absoluteRow(ofScreenRow: main.cursor.row), at: Date())
             }
             return
@@ -163,7 +163,8 @@ extension Performer {
         }
         state.isCommandRunning = false
         state.promptAwaitsRepaint = false
-        let status = Self.exitStatus(payload)
+        let finish = Self.finish(payload)
+        let status = finish.status
         state.programSignals.endCommand(exitStatus: status)
         state.commandExitStatus = status
         state.finishedCommandExitStatus = status
@@ -174,7 +175,7 @@ extension Performer {
                 status == 0 ? .promptSucceeded : status == 130 ? .promptInterrupted : .promptFailed, atAbsoluteRow: row)
         }
         let endRow = grid.absoluteRow(ofScreenRow: grid.cursor.row)
-        state.commandRecords.finish(exitStatus: status, endRow: endRow, at: Date())
+        state.commandRecords.finish(exitStatus: finish.reported, endRow: endRow, at: Date())
     }
 
     /// Nothing has run at the current prompt: no `C`, no `D` since its `A`.
@@ -220,17 +221,17 @@ extension Performer {
             host: verifiesCommandDirectories ? prior?.host : state.remoteContext?.host, at: Date())
     }
 
-    /// A missing status is 0: "finished", not "failed".
-    private static func exitStatus(_ payload: ArraySlice<UInt8>) -> Int {
-        guard let separator = payload.firstIndex(of: 0x3B) else { return 0 }  // ';'
+    private static func finish(_ payload: ArraySlice<UInt8>) -> PerformerState.Finish {
+        guard payload.dropFirst().first == 0x3B else { return .init(reported: nil) }
         var status = 0
         var sawDigit = false
-        for byte in payload[payload.index(after: separator)...] {
-            guard byte >= 0x30, byte <= 0x39 else { break }
+        for byte in payload.dropFirst(2) {
+            if byte == 0x3B { break }
+            guard byte >= 0x30, byte <= 0x39 else { return .init(reported: nil) }
             sawDigit = true
             status = status * 10 + Int(byte - 0x30)
-            if status > 255 { return 255 }
+            if status > 255 { return .init(reported: 255) }
         }
-        return sawDigit ? status : 0
+        return .init(reported: sawDigit ? status : nil)
     }
 }

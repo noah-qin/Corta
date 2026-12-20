@@ -579,6 +579,7 @@ the key against both rows, which is how you spot it.
 | `update-workspace` | Update Workspace Layout… | *(none)* |
 | `save-workspace-as` | Save Current Layout As… | *(none)* |
 | `manage-workspaces` | Manage Workspaces… | *(none)* |
+| `recent-failures` | Recent Failures… | *(none)* |
 | `previous-tab` | Previous Tab | `shift+cmd+[` |
 | `next-tab` | Next Tab | `shift+cmd+]` |
 | `rename-tab` | Rename Tab… | *(none)* |
@@ -665,6 +666,11 @@ closed or awaiting close confirmation. The remaining workspace commands
 can be assigned shortcuts with `bind.<command>` in the same way. In the
 switcher, ⌘I shows the saved layout and full paths, ⌘R opens Rename and
 ⌘Delete asks before removal.
+
+`recent-failures` opens an on-demand list of up to 100 failed commands
+across open windows. It reads up to the last 512 retained OSC 133 records
+per live pane. Setting `command-history-limit` to zero disables recording
+for new sessions. Use ⌘R in the list to refresh the snapshot.
 
 `next-waiting-pane` (Window menu and command palette) cycles through blocked
 panes across tabs and windows, in the order they entered waiting. Each pane

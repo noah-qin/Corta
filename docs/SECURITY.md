@@ -198,6 +198,14 @@ Drops never append Return. Corta's own drags, including SFTP rows, are refused
 by panes; remote paths are not exported as terminal input. The SFTP listing
 retains its external-source-only gate to avoid uploading its own download drag.
 
+**Recent Failures** reads reported completion metadata only when the
+user opens or refreshes the list. OSC 133 can be forged. A result can
+only navigate to the live pane, session and command that reported it.
+The lookup checks for a retained prompt at activation. Clearing history,
+resetting or replacing a session invalidates earlier results, even if
+command numbers repeat. The list has no command execution or insertion
+actions and stores no terminal text. It exposes no new agent interface.
+
 Command History's **Fill** and **Run** send a command read back from the
 grid, between OSC 133 marks that any output can forge. Fill only types it;
 Run also sends Return, so it does so only for text the user saw whole: one

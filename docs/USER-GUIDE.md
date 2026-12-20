@@ -677,6 +677,22 @@ With the hooks loaded, automatically or through startup-file installation:
   **Send Last Command Output to Agent Pane** to add the copied range to an
   agent’s compose draft. Right-click an earlier command’s output and choose
   **Send Command Output to Agent Pane** to use that command instead.
+- **Recent Failures.** Choose **Window ▸ Recent Failures…** or search
+  for the action in the command palette. A row shows the workspace (if
+  any), tab, pane, reported exit status and time. Click a row or use ↑,
+  ↓ and Return to reveal the original command in its current tab. The
+  command stays in the scrollback. Corta sends no text or Return to the
+  shell. Press ⌘R to refresh or Esc to close the list.
+
+  This view checks the latest 512 retained records per live pane, up
+  to the configured history limit, and lists the newest 100 failures.
+  Exit status 130 counts as interrupted. A missing status is unknown.
+  The summary counts the most recent running commands separately and
+  flags panes without history. An empty list can mean that the shell
+  reported no statuses. Entries can expire after a clear, a session
+  restart or a scrollback eviction. An alternate screen must be closed
+  before you can return to a prompt behind it. ⌥⌘J still goes to the
+  next waiting pane.
 - **Command History.** **Search Command History…** lists every command
   with its time, exit status and directory; **Fill** puts one back at the
   prompt and **Run** runs it again (`command-history-limit`). A command the
