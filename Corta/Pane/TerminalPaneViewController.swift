@@ -577,7 +577,14 @@ extension TerminalPaneViewController {
                 workspaceRecovery.show()
                 return
             }
-            startWorkspaceShell(in: path)
+            // A renderer failure never started the saved directory. Keep the
+            // automatic local start so Try Again retries that path, not a card
+            // that claims the folder is unavailable.
+            if !startWorkspaceSession(path: path, chosen: nil),
+                self.pendingWorkspaceStart != nil, session == nil, failureView != nil
+            {
+                startsWorkspaceShell = true
+            }
             return
         }
         let restore = RestoredRemoteAction.forRestore(restoredRemote, strictRespawn: strictRespawn)
@@ -614,11 +621,13 @@ extension TerminalPaneViewController {
 
     /// No terminal view or input queue until this exact target succeeds.
     /// The unresolved intent remains the source of truth throughout startup.
-    func startWorkspaceShell(in path: String) {
+    @discardableResult
+    func startWorkspaceShell(in path: String) -> Bool {
         startWorkspaceSession(path: path, chosen: nil)
     }
 
-    func startWorkspacePreset(_ preset: Preset) {
+    @discardableResult
+    func startWorkspacePreset(_ preset: Preset) -> Bool {
         startWorkspaceSession(path: nil, chosen: preset)
     }
 
@@ -627,11 +636,12 @@ extension TerminalPaneViewController {
         restoredShellSpawn = nil
     }
 
-    private func startWorkspaceSession(path: String?, chosen: Preset?) {
-        guard !didTeardown, session == nil, pendingWorkspaceStart != nil else { return }
+    @discardableResult
+    private func startWorkspaceSession(path: String?, chosen: Preset?) -> Bool {
+        guard !didTeardown, session == nil, pendingWorkspaceStart != nil else { return false }
         let configuration = ConfigurationStore.shared.configuration
         fontStyle = FontStyle(configuration)
-        guard terminalRenderer != nil || prepareRenderer() else { return }
+        guard terminalRenderer != nil || prepareRenderer(takesFocus: holdsWindowFocus) else { return false }
         cancelWorkspaceStart()
         let target = workspaceRecovery.target()
         workspaceRecovery.show(starting: true)
@@ -653,6 +663,7 @@ extension TerminalPaneViewController {
                 self.workspaceRecovery.failed(path: path, error: error)
             }
         }
+        return true
     }
 
     private func adoptWorkspace(
@@ -734,11 +745,11 @@ extension TerminalPaneViewController {
 
     /// A Metal 4 device and a renderer for it, or the failure view saying
     /// why not.
-    private func prepareRenderer() -> Bool {
+    private func prepareRenderer(takesFocus: Bool = true) -> Bool {
         guard let device = self.device ?? MTLCreateSystemDefaultDevice() else {
             presentFailure(
                 title: L10n.text("failure.title.metal"),
-                detail: L10n.text("failure.detail.metal"), canRetry: false)
+                detail: L10n.text("failure.detail.metal"), canRetry: false, takesFocus: takesFocus)
             return false
         }
         // Metal 4 is the only renderer (D21). A GPU without it — a virtual
@@ -746,7 +757,7 @@ extension TerminalPaneViewController {
         guard Metal4Backend.isSupported(by: device) else {
             presentFailure(
                 title: L10n.text("failure.title.metal4"),
-                detail: L10n.text("failure.detail.metal4"), canRetry: false)
+                detail: L10n.text("failure.detail.metal4"), canRetry: false, takesFocus: takesFocus)
             return false
         }
         self.device = device
@@ -757,7 +768,7 @@ extension TerminalPaneViewController {
         } catch {
             presentFailure(
                 title: L10n.text("failure.title.renderer"),
-                detail: PaneSpawn.describe(error), canRetry: true)
+                detail: PaneSpawn.describe(error), canRetry: true, takesFocus: takesFocus)
             return false
         }
     }
@@ -1498,6 +1509,7 @@ extension TerminalPaneViewController {
     /// for a restored connection that never built one (`#519`) — the primary
     /// action of its panel, as a failure's card does.
     var keyboardTarget: NSResponder? {
+        if let failureView { return failureView.primaryAction }
         if pendingWorkspaceStart != nil { return workspaceRecovery.card?.primary }
         return terminalView ?? sessionEndedPanel?.panel.buttons.last
     }

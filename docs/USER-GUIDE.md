@@ -151,6 +151,15 @@ its tab.
   eligible windows' tabs into the front one, with a
   [review for workspaces](#move-tabs-and-manage-saved-layouts). Dragging a tab to either end of a strip
   that scrolls carries the row along with it.
+- **Workspace layouts.** A saved layout reopens its tabs and splits at the
+  saved size when every tab fits the current display. If a tab needs more
+  room, Corta names the tabs and waits: Retry after a larger display or a
+  smaller font, or Cancel. No window or shell starts from a refused layout.
+  A pane whose saved folder is missing shows the path and offers Retry,
+  Choose Folder or Use Home Once. A remote or preset slot does not connect
+  or run a preset until you choose Connect or Choose Preset; Open Local
+  Terminal starts a local shell for this window only. Expanding the path
+  shows the full folder. These choices do not change the saved layout.
 - **Zoom Pane** is temporary: nothing closes and no process is disturbed.
 - **Moving a pane** keeps it running: the same process, scrollback and search,
   and the keyboard stays with it. Move Pane steps it one place: out of a stack

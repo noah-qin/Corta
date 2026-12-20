@@ -43,6 +43,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     weak var workspaceMenu: NSMenu?
     var failuresPanel: RecentFailuresPanel?
     var workspaceSearchPanel: WorkspaceSearchPanel?
+    weak var fileMenu: NSMenu?
     /// The terminal windows, in opening order.
     var terminalWindowControllers: [TerminalWindowController] {
         windowControllers.compactMap { $0 as? TerminalWindowController }
@@ -161,7 +162,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Window closes bypass `SplitViewController.closePane`, so tear the
         // sessions and observers down here.
         if windowControllers.contains(where: { $0.window === window }) {
-            if let controller = window.windowController as? TerminalWindowController { workspaces.detach(controller) }
+            // Quit saves after this close on some paths. Clearing identity
+            // here would write the restored window back as unbound.
+            if !isTerminating, let controller = window.windowController as? TerminalWindowController {
+                workspaces.detach(controller)
+            }
             for split in window.terminalSplits { split.teardown() }
         }
         windowControllers.removeAll { $0.window === window }
@@ -216,7 +221,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Ticks the live theme and appearance as the menu opens.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if let available = workspaceAvailability(menuItem.action, in: NSApp.keyWindow) { return available }
+        if let available = workspaceAvailability(menuItem.action, in: NSApp.keyWindow) {
+            if TerminalCommand.workspaceSaveCommands.contains(where: { menuItem.action == $0.action }) {
+                menuItem.isHidden = !available
+            }
+            return available
+        }
         let configuration = ConfigurationStore.shared.configuration
         switch menuItem.action {
         case #selector(nextWaitingPane(_:)):
@@ -320,7 +330,10 @@ extension AppDelegate {
         // A bounded, independent read also lets us reject deleted claims.
         let templates = workspaces.store
         PathProbe.run { [weak self] in
-            let snapshot = templates.load()
+            let snapshot =
+                PathProbe.answer(timeout: SessionRestore.directoryCheckTimeout) {
+                    templates.load()
+                } ?? .failed(.timeout)
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.workspaces.install(snapshot)
@@ -373,6 +386,9 @@ extension AppDelegate {
                 }
             }
         case .nothingToRestore:
+            if store.holdsNewerState() {
+                layoutWrites.async { try? store.preserveUnreadState() }
+            }
             openFreshInitialWindow()
         case .restore(let saved):
             PathProbe.directories(
@@ -382,6 +398,7 @@ extension AppDelegate {
                 guard let self else { return }
                 let states = SessionRestore.droppingMissingDirectories(saved, existing: existing)
                 self.layoutWrites.async { [weak self] in
+                    if store.holdsNewerState() { try? store.preserveUnreadState() }
                     store.beginRestore()
                     Task { @MainActor [weak self] in
                         guard let self else { return }
@@ -410,6 +427,10 @@ extension AppDelegate {
     private func finishOpeningInitialWindows() {
         initialWindowsOpened = true
         isWaitingForRestore = false
+        workspaces.reload()
+        for controller in terminalWindowControllers {
+            if let id = controller.workspaceID { _ = workspaces.bind(id, to: controller) }
+        }
         workspaces.finishStartup()
         openFoldersAwaitingLaunch()
         #if DEBUG
@@ -455,7 +476,11 @@ extension AppDelegate {
                 restore: first, directoriesChecked: true, deferRestoredShellSpawn: true))
             controller.restoreTabs(ordered.dropFirst(), selectedIndex: ordered.firstIndex(where: \.isSelectedTab))
             if let id = group.workspaceID, !workspaces.bind(id, to: controller) {
-                for tab in controller.tabs { tab.clearWorkspaceIdentity() }
+                if workspaces.snapshot.canRejectMissingClaims || workspaces.snapshot[id] != nil {
+                    for tab in controller.tabs { tab.clearWorkspaceIdentity() }
+                } else {
+                    workspaces.keepUnverifiedClaim(id, on: controller)
+                }
             }
             controller.showWindow(nil)
             controller.window?.makeKeyAndOrderFront(nil)
@@ -496,6 +521,9 @@ extension AppDelegate {
             return
         }
         let states = terminalWindowControllers.flatMap(\.restorableStates)
+        // A quit that already closed every window must not replace the
+        // arrangement flushed a moment earlier with an empty file.
+        if isTerminating, states.isEmpty { return }
         layoutWrites.async(group: completion) { store.save(states) }
     }
 

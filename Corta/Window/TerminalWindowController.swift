@@ -261,8 +261,10 @@ extension TerminalWindowController {
             return
         }
         if selectedTab !== tab { selectTab(tab) }
+        isConfirmingWorkspaceClose = true
         let scope = L10n.text("close.scope.tab")
         tab.split.confirmClose(of: running, scope: scope, in: window) { [weak self, weak tab] confirmed in
+            self?.isConfirmingWorkspaceClose = false
             guard confirmed, let self, let tab else { return }
             self.closeTab(tab)
         }
@@ -356,7 +358,9 @@ extension TerminalWindowController {
             return
         }
         if selectedTab !== keep { selectTab(keep) }
-        keep.split.confirmClose(of: running, scope: L10n.text("close.scope.otherTabs"), in: window) { confirmed in
+        isConfirmingWorkspaceClose = true
+        keep.split.confirmClose(of: running, scope: L10n.text("close.scope.otherTabs"), in: window) { [weak self] confirmed in
+            self?.isConfirmingWorkspaceClose = false
             if confirmed { closeAll() }
         }
     }
@@ -473,6 +477,18 @@ extension TerminalWindowController {
             isFullScreen: true, paneCount: splitController?.panes.count ?? 0)
         guard active.contains(.toolbar) else { return proposedOptions }
         return proposedOptions.union([.fullScreen, .autoHideToolbar, .autoHideMenuBar])
+    }
+
+    override func showWindow(_ sender: Any?) {
+        let opening = window?.isVisible == false
+        super.showWindow(sender)
+        // AppKit can replace the responder chosen before the restored
+        // split and its card buttons joined the visible window.
+        if opening, let pane = selectedTab?.split.focusedPane,
+            pane.pendingWorkspaceStart != nil, let target = pane.keyboardTarget
+        {
+            window?.makeFirstResponder(target)
+        }
     }
 
     /// The lock shows on the key window only. Moving between two terminal

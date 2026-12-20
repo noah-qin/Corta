@@ -17,6 +17,7 @@
 import AppKit
 
 extension TerminalCommand {
+    static let workspaceSaveCommands: [Self] = [.saveWorkspace, .updateWorkspace, .saveWorkspaceAs]
     static let workspaceCommands: [Self] = [
         .switchWorkspace, .previousWorkspace, .saveWorkspace, .updateWorkspace, .saveWorkspaceAs, .manageWorkspaces,
     ]
@@ -34,7 +35,7 @@ extension AppDelegate {
     @objc func previousWorkspace(_ sender: Any?) {
         let current = NSApp.keyWindow?.windowController as? TerminalWindowController
         guard let id = workspaces.previous(from: current) else { return }
-        workspaces.request(id)
+        workspaces.focusOpen(id)
     }
 
     @objc func saveWorkspace(_ sender: Any?) { reviewWorkspace(.save) }
@@ -86,5 +87,13 @@ extension AppDelegate {
         guard let row = sender.representedObject as? WorkspaceItem, row.action.isLive else { return }
         let source = NSApp.keyWindow?.windowController as? TerminalWindowController
         workspaces.choose(row, from: source)
+    }
+
+    func hideWorkspaceFileItems(in menu: NSMenu) {
+        for item in menu.items {
+            guard TerminalCommand.workspaceSaveCommands.contains(where: { item.action == $0.action })
+            else { continue }
+            item.isHidden = workspaceAvailability(item.action, in: NSApp.keyWindow) != true
+        }
     }
 }

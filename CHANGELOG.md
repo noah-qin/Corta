@@ -68,10 +68,25 @@ Versioning for compatibility changes.
   out-of-range OSC 133 status as unknown, instead of listing the
   interrupt as a failure or inventing a status code
   ([#686](https://github.com/noah-qin/Corta/issues/686)).
+- Saving a workspace now stops if the selected tab or focused pane
+  changed, reports a name that another layout already took, and does
+  not call the save finished unless the window is bound to the record
+  just written. A live shell with no confirmed folder asks for a
+  start instead of guessing. Review Next moves keyboard focus to that
+  pane, and an open start menu keeps Return and Tab
+  ([#682](https://github.com/noah-qin/Corta/issues/682)).
 - Moving a pane across a zoomed split no longer requests a redraw
   at an invalid size while the split is collapsed.
 - The SFTP browser keeps the same title bar height when a connection
-  opens, so the file list can appear without resizing the toolbar.
+  opens, so the file list can appear without changing the window chrome.
+- Quitting or failing to read saved workspaces no longer drops a
+  restored window’s workspace identity, so the next launch can bind
+  that window again.
+- A restored pane that is still waiting for a directory, connection
+  or preset choice now shows that wait and can take the keyboard,
+  without starting a shell.
+- A `state.json` that cannot be read in full is kept aside so later
+  saves are not frozen.
 - Changing tabs or restoring a layout in one window no longer changes
   another window’s input-source indicator or risks a crash while the
   toolbar is updating.
@@ -81,6 +96,13 @@ Versioning for compatibility changes.
 - Returning from workspace details puts the keyboard back in the
   search field and keeps the current filter. The switcher exposes
   only the highlighted project as selected to accessibility clients.
+- A workspace local pane whose renderer failed retries the saved
+  directory instead of showing a missing-folder card. Opening a
+  layout that changed on disk says the layout changed. Connect on a
+  recovery card beeps if the sheet cannot open.
+- A remote or preset pane whose local fallback folder is missing
+  still offers Connect or Choose Preset beside Retry. A refused or
+  failed workspace open says so instead of failing silently.
 - Moving a restored pane into a smaller split keeps the terminal at
   the size of its pane, even when the input-source indicator appears
   before the shell starts.

@@ -46,6 +46,38 @@ struct ReleaseCheckTests {
         #expect(ReleaseCheck.projectSetting("CURRENT_PROJECT_VERSION", in: split) == ["12", "13"])
     }
 
+    @Test("a declared application category must match the built app")
+    func applicationCategory() {
+        #expect(
+            ReleaseCheck.applicationCategoryProblems(
+                artifact: [:], projectValues: []
+            ).isEmpty)
+        #expect(
+            ReleaseCheck.applicationCategoryProblems(
+                artifact: ["LSApplicationCategoryType": "public.app-category.developer-tools"],
+                projectValues: ["public.app-category.developer-tools"]
+            ).isEmpty)
+        #expect(
+            ReleaseCheck.applicationCategoryProblems(
+                artifact: [:],
+                projectValues: ["public.app-category.developer-tools"]
+            ) == ["LSApplicationCategoryType is missing from the app"])
+        #expect(
+            ReleaseCheck.applicationCategoryProblems(
+                artifact: ["LSApplicationCategoryType": "public.app-category.utilities"],
+                projectValues: ["public.app-category.developer-tools"]
+            ) == [
+                "LSApplicationCategoryType 'public.app-category.utilities' != 'public.app-category.developer-tools'"
+            ])
+        #expect(
+            !ReleaseCheck.applicationCategoryProblems(
+                artifact: ["LSApplicationCategoryType": "public.app-category.developer-tools"],
+                projectValues: [
+                    "public.app-category.developer-tools", "public.app-category.utilities",
+                ]
+            ).isEmpty)
+    }
+
     @Test("only a plain integer is a build number Sparkle can compare")
     func integerBuilds() {
         #expect(ReleaseCheck.isIntegerBuild("12"))
