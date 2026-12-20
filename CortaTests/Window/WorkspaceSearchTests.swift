@@ -28,6 +28,8 @@ final class TestWorkspaceSearchScope: WorkspaceSearchScope {
     var generation = 1
     var opened: UUID?
     private let ids: [UUID]
+    private let clock = Mutex(ContinuousClock.now)
+    var timePerVisit: Duration = .zero
 
     init(_ hosts: SearchTestHost...) {
         panes = hosts
@@ -46,7 +48,15 @@ final class TestWorkspaceSearchScope: WorkspaceSearchScope {
         return panes[index].snapshot()
     }
 
-    func breadcrumb(_ source: WorkspaceSearch.Source) -> String { "Dev › Build › 1" }
+    func makeSearch() -> WorkspaceSearch {
+        WorkspaceSearch(scope: self, now: { self.clock.withLock { $0 } })
+    }
+
+    func breadcrumb(_ source: WorkspaceSearch.Source) -> String {
+        // The scan has returned. Model time spent before the next pane gets a turn.
+        clock.withLock { $0 += timePerVisit }
+        return "Dev › Build › 1"
+    }
 
     func reveal(_ row: WorkspaceSearch.Row, query: String) -> Bool {
         guard let grid = snapshot(row.source), row.hit.resolve(query, in: grid) != nil else { return false }
@@ -88,24 +98,34 @@ struct WorkspaceSearchTests {
         #expect(search.status.contains(L10n.format("workspaceFind.unavailable", 1)))
     }
 
-    @Test func oneBusyPaneCannotStarveAnotherOrGrowThePage() async throws {
+    @Test(arguments: [false, true])
+    func oneBusyPaneCannotStarveAnotherOrGrowThePage(sliceExpires: Bool) async throws {
         let noisy = SearchTestHost()
         noisy.print(String(repeating: "error\n", count: 180))
         let quiet = SearchTestHost()
         quiet.print("single error")
         let scope = TestWorkspaceSearchScope(noisy, quiet)
-        let search = WorkspaceSearch(scope: scope)
+        if sliceExpires { scope.timePerVisit = Search.regexTimeBudget }
+        let search = scope.makeSearch()
         search.query = "error"
         search.start()
         await search.task?.value
-        #expect(search.rows.count <= Search.pageMatchLimit)
         #expect(search.hasOlder)
-        #expect(search.rows.last?.hit.excerpt == "single error")
+        #expect(search.rows.count == Search.pageMatchLimit / 2 + (sliceExpires ? 0 : 1))
+        if sliceExpires {
+            #expect(quiet.snapshots == 0)
+        } else {
+            #expect(search.rows.last?.hit.excerpt == "single error")
+        }
         let old = try #require(search.rows.first?.id)
         var hits = search.rows.count
-        for _ in 0..<8 where search.hasOlder {
+        for page in 0..<8 where search.hasOlder {
             search.nextPage()
             await search.task?.value
+            if sliceExpires && page == 0 {
+                #expect(search.rows.first?.hit.excerpt == "single error")
+            }
+            #expect(search.rows.count <= Search.pageMatchLimit)
             hits += search.rows.count
             #expect(!search.reveal(old))
         }
@@ -141,7 +161,7 @@ extension PaneSearchTests {
         let outside = SearchTestHost()
         for host in [left, right, outside] { host.print("identical error\n") }
         let scope = TestWorkspaceSearchScope(left, right)
-        let search = WorkspaceSearch(scope: scope)
+        let search = scope.makeSearch()
         search.query = "ERROR"
         #expect(left.snapshots == 0 && right.snapshots == 0)
         search.start()

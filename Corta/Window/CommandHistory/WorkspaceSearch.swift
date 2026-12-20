@@ -50,6 +50,7 @@ final class WorkspaceSearch {
     }
 
     private let scope: any WorkspaceSearchScope
+    private let now: @Sendable () -> ContinuousClock.Instant
     private var original: [Source]?
     private var pending: [Visit] = []
     private var unavailable = 0
@@ -69,7 +70,10 @@ final class WorkspaceSearch {
     @ObservationIgnored private(set) var task: Task<Void, Never>?
     @ObservationIgnored var scanGate: (@Sendable () -> Void)?
 
-    init(scope: any WorkspaceSearchScope) { self.scope = scope }
+    init(scope: any WorkspaceSearchScope, now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) {
+        self.scope = scope
+        self.now = now
+    }
 
     var current: Row? { rows.first { $0.id == selected } }
     var hasOlder: Bool { !running && !pending.isEmpty }
@@ -159,7 +163,7 @@ final class WorkspaceSearch {
     private func searchPage() async {
         for index in 0..<4 {
             guard !Task.isCancelled else { return }
-            let deadline = ContinuousClock.now + Search.regexTimeBudget
+            let deadline = now() + Search.regexTimeBudget
             guard let found = await visitPanes(until: deadline), !Task.isCancelled else { return }
             guard let original, original == scope.sources else { return invalidate() }
             if found.isEmpty, !pending.isEmpty, index < 3 { continue }
@@ -178,14 +182,14 @@ final class WorkspaceSearch {
         var found: [Row] = []
         for remaining in stride(from: pending.count, through: 1, by: -1) {
             guard !Task.isCancelled else { return nil }
-            guard found.count < Search.pageMatchLimit, ContinuousClock.now < deadline else { break }
+            guard found.count < Search.pageMatchLimit, now() < deadline else { break }
             guard let original, original == scope.sources else {
                 invalidate()
                 return nil
             }
             var visit = pending.removeFirst()
             let room = max(1, (Search.pageMatchLimit - found.count) / remaining)
-            let now = ContinuousClock.now
+            let now = self.now()
             let slice = min(deadline, now + max(.milliseconds(5), now.duration(to: deadline) / remaining))
             let page = await read(visit, limit: room, deadline: slice)
             guard !Task.isCancelled else { return nil }
@@ -206,17 +210,19 @@ final class WorkspaceSearch {
 
     private func read(_ visit: Visit, limit: Int, deadline: ContinuousClock.Instant) async -> Search.LinePage? {
         guard let grid = scope.snapshot(visit.source), !grid.isAlternateScreenActive else { return nil }
-        return await Self.scan(query, in: grid, from: visit.cursor, budget: (limit, deadline), gate: scanGate)
+        return await Self.scan(query, in: grid, from: visit.cursor,
+                               budget: (limit, deadline), now: now, gate: scanGate)
     }
 
     @concurrent
     private static func scan(
         _ query: String, in grid: Grid, from cursor: Search.LineCursor?,
-        budget: (limit: Int, deadline: ContinuousClock.Instant), gate: (@Sendable () -> Void)?
+        budget: (limit: Int, deadline: ContinuousClock.Instant),
+        now: @Sendable () -> ContinuousClock.Instant, gate: (@Sendable () -> Void)?
     ) async -> Search.LinePage {
         gate?()
         return Search.linePage(query, in: grid, from: cursor, limit: budget.limit) {
-            Task.isCancelled || ContinuousClock.now >= budget.deadline
+            Task.isCancelled || now() >= budget.deadline
         }
     }
 }
