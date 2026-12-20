@@ -77,7 +77,7 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
     var didClose: (() -> Void)?
 
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 574, height: 448),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 574, height: 338),
                    styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         delegate = self
         isReleasedWhenClosed = false
@@ -93,7 +93,7 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
         content.sizingOptions = []
         contentViewController = content
         contentMinSize = NSSize(width: 426, height: 320)
-        setContentSize(NSSize(width: 574, height: 448))
+        setContentSize(NSSize(width: 574, height: 338))
     }
 
     func present() {

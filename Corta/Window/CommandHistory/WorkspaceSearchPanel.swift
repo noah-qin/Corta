@@ -144,6 +144,8 @@ private struct WorkspaceSearchView: View {
     @Bindable var search: WorkspaceSearch
     let reveal: (UUID) -> Void
     @FocusState private var editing: Bool
+    @Environment(\.controlActiveState) private var activeState
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(spacing: 0) {
@@ -151,11 +153,20 @@ private struct WorkspaceSearchView: View {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField(L10n.text("workspaceFind.placeholder"), text: $search.query)
-                        .textFieldStyle(.plain).focused($editing)
+                        .textFieldStyle(.plain).focused($editing).focusEffectDisabled()
                         .autocorrectionDisabled().accessibilityIdentifier("workspaceFind.field")
                 }
-                .padding(.horizontal, 12).frame(height: 32)
+                .padding(.horizontal, 10).frame(height: 30)
                 .glassEffect(.regular, in: Capsule())
+                .contentShape(.capsule)
+                .onTapGesture { editing = true }
+                .overlay {
+                    if editing && activeState != .inactive {
+                        Capsule().strokeBorder(contrast == .increased ? Color.primary : Color.accentColor.opacity(0.7),
+                                               lineWidth: contrast == .increased ? 3 : 2)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
                 if search.running {
                     Button(L10n.text("common.cancel")) { search.reset() }.buttonStyle(.glass)
                 } else {

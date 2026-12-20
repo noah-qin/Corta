@@ -23,15 +23,26 @@ struct RecentFailuresView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(verbatim: selection.summary.counts)
-                    .font(.headline).monospacedDigit()
+            DisclosureGroup {
                 Text(verbatim: selection.summary.coverage)
                     .font(.callout).foregroundStyle(.secondary)
+            } label: {
+                Text(verbatim: selection.summary.counts)
+                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 18).padding(.vertical, 14)
+            if let notice = selection.notice {
+                Label(notice, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.primary)
+                    .font(.callout.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .background(.orange.opacity(0.12), in: .rect(cornerRadius: 10))
+                    .padding(.horizontal, 16).padding(.bottom, 10)
+                    .accessibilityIdentifier("failures.notice")
+            }
             Divider()
             if selection.summary.rows.isEmpty {
                 empty
@@ -39,23 +50,17 @@ struct RecentFailuresView: View {
                 results
             }
             Divider()
-            if let notice = selection.notice {
-                Label(notice, systemImage: "exclamationmark.triangle")
-                    .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16).padding(.top, 10)
-                    .accessibilityIdentifier("failures.notice")
-            }
             HStack {
                 Button(action: refresh) {
                     Label(L10n.text("failure.refresh"), systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(.glass)
                 .keyboardShortcut("r").accessibilityIdentifier("failures.refresh")
                 Spacer()
                 Button(L10n.text("failure.jump")) {
                     if let target = selection.current?.id { jump(target) }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .disabled(selection.current == nil)
                 .accessibilityIdentifier("failures.jump")
             }
