@@ -212,7 +212,10 @@ final class WorkspaceSearch {
         guard let grid = scope.snapshot(visit.source) else { return nil }
         // An alternate screen is skipped for this visit. The pane can be
         // searched again after the shell returns to the primary screen.
-        guard !grid.isAlternateScreenActive else { return Search.LinePage() }
+        guard !grid.isAlternateScreenActive else {
+            unavailable += 1
+            return Search.LinePage()
+        }
         return await Self.scan(query, in: grid, from: visit.cursor,
                                budget: (limit, deadline), now: now, gate: scanGate)
     }
