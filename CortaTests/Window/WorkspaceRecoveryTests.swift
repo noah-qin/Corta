@@ -146,6 +146,8 @@ struct WorkspaceRecoveryTests {
         #expect(again.workspacePaneID == card.workspacePaneID && again.session == nil && again.terminalView == nil)
         #expect(!closing.accepts(again))
         #expect(again.keyboardTarget === again.workspaceRecovery.card?.primary)
+        #expect(L10n.text("workspace.layoutChanged") != L10n.text("workspace.changed"))
+        #expect(!L10n.text("workspace.layoutChanged").isEmpty)
     }
 
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement),

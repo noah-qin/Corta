@@ -175,9 +175,12 @@ final class WorkspaceRecovery {
     private func connect() {
         guard let window = pane?.view.window, window.attachedSheet == nil else { return }
         let target = target()
-        RemoteConnectController.shared.chooseConnection(in: window) { [weak pane] preset in
+        guard RemoteConnectController.shared.chooseConnection(in: window, selection: { [weak pane] preset in
             guard let pane, target.accepts(pane) else { return }
             pane.startWorkspacePreset(preset)
+        }) else {
+            NSSound.beep()
+            return
         }
     }
 

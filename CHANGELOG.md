@@ -39,6 +39,10 @@ Versioning for compatibility changes.
 - Tab and Shift-Tab move between actions on a workspace recovery
   card. Holding Return or keypad Enter to start a shell no longer
   sends repeated newlines to the new terminal.
+- A workspace local pane whose renderer failed retries the saved
+  directory instead of showing a missing-folder card. Opening a
+  layout that changed on disk says the layout changed. Connect on a
+  recovery card beeps if the sheet cannot open.
 - Moving a restored pane into a smaller split keeps the terminal at
   the size of its pane, even when the input-source indicator appears
   before the shell starts.

@@ -136,7 +136,8 @@ extension AppDelegate {
                     let alert = NSAlert()
                     alert.messageText = L10n.format("workspace.cannotOpen", WorkspaceAlert.inlineName(record.name))
                     WorkspaceAlert.showFullNameIfNeeded(record.name, in: alert)
-                    alert.informativeText = L10n.text(latest.isWritable ? "workspace.changed" : "workspace.readOnly")
+                    alert.informativeText = L10n.text(
+                        latest.isWritable ? "workspace.layoutChanged" : "workspace.readOnly")
                     alert.present(for: NSApp.keyWindow) { _ in }
                     return
                 }
