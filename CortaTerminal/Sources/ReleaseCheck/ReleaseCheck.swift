@@ -84,6 +84,27 @@ public enum ReleaseCheck {
         return values
     }
 
+    /// When the project declares `INFOPLIST_KEY_LSApplicationCategoryType`,
+    /// the built app must carry that same `LSApplicationCategoryType`. An
+    /// older tree with no such key is left alone, so verifying a published
+    /// archive from before the key existed still passes.
+    public static func applicationCategoryProblems(
+        artifact: [String: Any], projectValues: [String]
+    ) -> [String] {
+        guard !projectValues.isEmpty else { return [] }
+        if projectValues.count != 1 {
+            return [
+                "LSApplicationCategoryType has \(projectValues.count) values in project.pbxproj: "
+                    + projectValues.joined(separator: " ")
+            ]
+        }
+        let wanted = projectValues[0]
+        let built = artifact["LSApplicationCategoryType"] as? String ?? ""
+        if built == wanted { return [] }
+        if built.isEmpty { return ["LSApplicationCategoryType is missing from the app"] }
+        return ["LSApplicationCategoryType '\(built)' != '\(wanted)'"]
+    }
+
     /// Sparkle orders updates by build number, so one that is not a plain
     /// integer makes an update invisible to everyone on the previous release.
     public static func isIntegerBuild(_ build: String) -> Bool {

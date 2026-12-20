@@ -114,16 +114,16 @@ final class WorkspaceRecovery {
         if starting {
             card.update(
                 .init(symbol: "hourglass", tint: .secondaryLabelColor, title: L10n.text("workspace.starting"),
-                      body: "", details: nil),
+                      body: L10n.text("workspace.waiting"), details: nil),
                 actions: [.init(title: L10n.text("common.cancel"), identifier: "cancelStart") { [weak self] in
                     self?.invalidate()
                 }])
         } else if let failedPath {
-            directoryCard(card, path: failedPath)
+            directoryCard(card, path: failedPath, intent: intent)
         } else {
             switch intent.kind {
             case .local:
-                if let path = intent.directory { directoryCard(card, path: path) } else { folderChoice(card) }
+                if let path = intent.directory { directoryCard(card, path: path, intent: intent) } else { folderChoice(card) }
             case .remote: manualCard(card, remote: true, fallback: intent.directory)
             case .preset: manualCard(card, remote: false, fallback: intent.directory)
             case .chooseDirectory: folderChoice(card)
@@ -143,22 +143,38 @@ final class WorkspaceRecovery {
             ])
     }
 
-    private func directoryCard(_ card: WorkspacePaneCard, path: String) {
+    private func directoryCard(_ card: WorkspacePaneCard, path: String, intent: WorkspacePaneStart) {
         let description = notice ?? L10n.text("workspace.retryNote")
+        var actions: [WorkspacePaneCard.Action] = [
+            .init(title: L10n.text("workspace.retry"), identifier: "retry") { [weak pane] in
+                pane?.startWorkspaceShell(in: path)
+            },
+            .init(title: L10n.text("workspace.chooseFolder"), identifier: "chooseFolder") { [weak self] in
+                self?.chooseFolder()
+            },
+            .init(title: L10n.text("workspace.homeOnce"), identifier: "homeOnce") { [weak pane] in
+                pane?.startWorkspaceShell(in: NSHomeDirectory())
+            },
+        ]
+        // A remote or preset slot whose local fallback failed still has to
+        // offer the original choice. The directory card is the recovery
+        // path, not a replacement for Connect or Choose Preset.
+        switch intent.kind {
+        case .remote:
+            actions.append(.init(title: L10n.text("workspace.connect"), identifier: "connect") { [weak self] in
+                self?.connect()
+            })
+        case .preset:
+            actions.append(.init(title: L10n.text("workspace.choosePreset"), identifier: "preset") { [weak self] in
+                self?.choosePreset()
+            })
+        case .local, .chooseDirectory:
+            break
+        }
         card.update(
             .init(symbol: "folder.badge.questionmark", tint: .secondaryLabelColor,
                   title: L10n.text("workspace.unavailable"), body: description, details: path),
-            actions: [
-                .init(title: L10n.text("workspace.retry"), identifier: "retry") { [weak pane] in
-                    pane?.startWorkspaceShell(in: path)
-                },
-                .init(title: L10n.text("workspace.chooseFolder"), identifier: "chooseFolder") { [weak self] in
-                    self?.chooseFolder()
-                },
-                .init(title: L10n.text("workspace.homeOnce"), identifier: "homeOnce") { [weak pane] in
-                    pane?.startWorkspaceShell(in: NSHomeDirectory())
-                },
-            ])
+            actions: actions)
     }
 
     private func manualCard(_ card: WorkspacePaneCard, remote: Bool, fallback: String?) {
@@ -183,7 +199,10 @@ final class WorkspaceRecovery {
     }
 
     private func chooseFolder() {
-        guard let window = pane?.view.window, window.attachedSheet == nil else { return }
+        guard let window = pane?.view.window, window.attachedSheet == nil else {
+            NSSound.beep()
+            return
+        }
         let target = target()
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -196,16 +215,25 @@ final class WorkspaceRecovery {
     }
 
     private func connect() {
-        guard let window = pane?.view.window, window.attachedSheet == nil else { return }
+        guard let window = pane?.view.window, window.attachedSheet == nil else {
+            NSSound.beep()
+            return
+        }
         let target = target()
-        RemoteConnectController.shared.chooseConnection(in: window) { [weak pane] preset in
+        guard RemoteConnectController.shared.chooseConnection(in: window, selection: { [weak pane] preset in
             guard let pane, target.accepts(pane) else { return }
             pane.startWorkspacePreset(preset)
+        }) else {
+            NSSound.beep()
+            return
         }
     }
 
     private func choosePreset() {
-        guard let window = pane?.view.window, window.attachedSheet == nil else { return }
+        guard let window = pane?.view.window, window.attachedSheet == nil else {
+            NSSound.beep()
+            return
+        }
         let options = ConfigurationStore.shared.configuration.presets.filter(\.isUsable)
         let target = target()
         let alert = NSAlert()

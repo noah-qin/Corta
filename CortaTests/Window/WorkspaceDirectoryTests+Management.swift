@@ -30,7 +30,12 @@ extension WorkspaceDirectoryTests {
         let saved = manager.snapshot
         let row = try #require(manager.items(from: nil).first { $0.id == first.id })
         source.showWindow(nil)
-        #expect(AgentDirectory.breadcrumb(for: pane).hasPrefix("Dev › Build › "))
+        #expect(AgentDirectory.breadcrumb(for: pane) == "Dev › Build › \(L10n.format("workspace.pane", 1))")
+        tab.customTitle = nil
+        #expect(
+            AgentDirectory.breadcrumb(for: pane)
+                == "Dev › \(L10n.format("workspace.tab", 1)) › \(L10n.format("workspace.pane", 1))")
+        tab.customTitle = "Build"
         manager.didInstall = { [weak source] in source?.updateWorkspaceToolbar(hasRecords: $0) }
         try await manager.apply(.rename(first.id, "  Corta tools  "), reviewing: saved)
         #expect(manager.snapshot[first.id]?.name == "Corta tools" && store.load() == manager.snapshot)

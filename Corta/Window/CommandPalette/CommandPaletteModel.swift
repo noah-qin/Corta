@@ -123,6 +123,7 @@ final class CommandPaletteModel {
     var onAgent: ((UUID) -> Void)?
     var onWorkspace: ((WorkspaceItem) -> Void)?
     var workspaces: [WorkspaceItem] = []
+    var unavailable = Set<UUID>()
     private var invalidWorkspaceSelection = false
     var onMovePane: ((String) -> Void)?
     var onDismiss: (() -> Void)?

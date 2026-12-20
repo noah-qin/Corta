@@ -74,7 +74,7 @@ struct WorkspaceStoreTests {
             invalid.size.width = width
             #expect(throws: WorkspaceStore.Failure.invalid) { try store.replace([invalid], reviewing: saved) }
         }
-        for path in ["", "relative", "~/source", "/tmp\0dir", "/tmp/\u{202e}foo"] {
+        for path in ["", "relative", "~/source", "/tmp\0dir", "/tmp/\u{202e}foo", "/tmp/../etc", "/tmp/./x"] {
             invalid = example()
             invalid.tabs[0].layout = .pane(.init(isFocused: true, start: .localDirectory(path)))
             #expect(throws: WorkspaceStore.Failure.invalid) { try store.replace([invalid], reviewing: saved) }

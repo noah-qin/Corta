@@ -67,7 +67,13 @@ nonisolated enum WorkspacePaneStart: Equatable, Sendable {
     }
 
     static func validPath(_ path: String) -> Bool {
-        path.hasPrefix("/") && path.utf8.count <= 1_024 && Workspace.isPlainText(path)
+        guard path.hasPrefix("/"), path.utf8.count <= 1_024, Workspace.isPlainText(path) else {
+            return false
+        }
+        // A confirmed start folder is already absolute; `.` and `..` would
+        // still chdir somewhere the saved path does not name.
+        return !path.split(separator: "/", omittingEmptySubsequences: false)
+            .contains { $0 == "." || $0 == ".." }
     }
 }
 

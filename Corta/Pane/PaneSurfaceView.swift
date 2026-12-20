@@ -18,6 +18,10 @@ import AppKit
 
 /// Every terminal is an inset island, including a tab containing only one pane.
 final class PaneSurfaceView: NSView {
+    /// A pending workspace pane has no terminal view yet; the surface still
+    /// has to accept first responder so ⌘V and the other menu actions land.
+    override var acceptsFirstResponder: Bool { true }
+
     static let margin: CGFloat = 7
     static let gap: CGFloat = 8
     /// Concentric with the window's corner: its radius less the margin.

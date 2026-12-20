@@ -180,6 +180,20 @@ struct WorkspaceReviewTests {
         source.moveTab(from: 0, to: 1)
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await first.commit(to: store) }
         #expect(source.workspaceID == nil && store.load().records.isEmpty)
+        // Moving the selected tab also moved the split layout to index 1.
+        // Restore the original order before testing selection alone.
+        source.moveTab(from: 1, to: 0)
+        let focused = try await review(source, .save)
+        source.selectTab(source.tabs[1])
+        await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await focused.commit(to: store) }
+        #expect(source.workspaceID == nil && store.load().records.isEmpty)
+        source.selectTab(source.tabs[0])
+        let paneFocus = try await review(source, .save)
+        let split = source.tabs[0].split
+        let other = try #require(split.panesInLayoutOrder.first { $0 !== split.focusedPane })
+        split.takeFocus(other)
+        await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await paneFocus.commit(to: store) }
+        #expect(source.workspaceID == nil && store.load().records.isEmpty)
         let closed = try await review(source, .save)
         close(source)
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await closed.commit(to: store) }
@@ -219,5 +233,7 @@ struct WorkspaceReviewTests {
         let latest = try store.replace(external, reviewing: store.load())
         await #expect(throws: WorkspaceStore.Failure.stale) { try await edit.commit(to: store) }
         #expect(store.load() == latest && source.workspaceID == result.id)
+        edit.explain(WorkspaceStore.Failure.duplicateName)
+        #expect(edit.errorMessage == L10n.text("workspace.duplicateName"))
     }
 }

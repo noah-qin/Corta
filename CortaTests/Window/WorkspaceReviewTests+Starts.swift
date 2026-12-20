@@ -157,4 +157,14 @@ extension WorkspaceReviewTests {
             #expect(proposal.kind == .local && proposal.start == nil)
         }
     }
+
+    @Test func diagramFramesPutTheFirstRowPaneOnTop() {
+        let rows = WorkspaceShape.split(false, 0.5, .leaf, .leaf)
+        let frames = rows.frames(in: CGRect(x: 0, y: 0, width: 100, height: 100))
+        #expect(frames.count == 2)
+        #expect(frames[0].minY == 0 && frames[1].minY == 50)
+        let columns = WorkspaceShape.split(true, 0.5, .leaf, .leaf)
+        let sides = columns.frames(in: CGRect(x: 0, y: 0, width: 100, height: 100))
+        #expect(sides[0].minX == 0 && sides[1].minX == 50)
+    }
 }

@@ -376,6 +376,7 @@ nonisolated struct SessionRestore: Sendable {
 
     var fileURL: URL { directory.appendingPathComponent("state.json") }
     var failedRestoreURL: URL { directory.appendingPathComponent("state.failed-restore.json") }
+    var unreadRestoreURL: URL { directory.appendingPathComponent("state.unread.json") }
 
     /// How long a launch waits for the saved directories to answer; one that
     /// has not is restored as the home directory.
@@ -522,5 +523,16 @@ nonisolated struct SessionRestore: Sendable {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         endRestore()
+    }
+
+    /// Keep a file this build could not read in full, then rewrite the live
+    /// file with the windows it could restore so later saves are not frozen.
+    func preserveUnreadState() throws {
+        guard holdsNewerState() else { return }
+        let data = try PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)
+        try PrivateFile.write(data, to: unreadRestoreURL)
+        let readable = loadUnchecked()
+        let encoded = try JSONEncoder().encode(readable)
+        try PrivateFile.write(encoded, to: fileURL)
     }
 }

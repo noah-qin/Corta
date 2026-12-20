@@ -9,7 +9,7 @@
 > Wurde die englische Fassung seitdem geändert oder weichen die beiden ab, gilt die englische.
 > Namen in der Oberfläche folgen Cortas deutscher Oberfläche; Konfigurationsschlüssel, Befehle und Code bleiben im Original.
 > Die Änderungen zu Einfügen, Links und Fernzugriff wurden mit diesem englischen Commit abgeglichen: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
-> Der Abschnitt [Arbeitsbereiche](../../USER-GUIDE.md#workspaces) entspricht dem englischen Stand von Commit `9df0c359`.
+> Der Abschnitt [Arbeitsbereiche](../../USER-GUIDE.md#workspaces) entspricht dem englischen Stand von Commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
 
 Alles, was Corta kann, und wie du es erreichst. Jeder Abschnitt sagt, wo die Funktion zu finden ist – ein Menü, ein
 Kurzbefehl, eine Einstellung – und verweist auf die Referenz mit den Details. Die Kurzbefehle sind die Standardwerte,

@@ -9,7 +9,7 @@
 > Si la version anglaise a changé depuis, ou si les deux diffèrent, la version anglaise fait foi.
 > Les noms d’interface suivent l’interface française de Corta ; clés de configuration, commandes et code restent en version originale.
 > Les modifications concernant le collage, les liens et le travail distant suivent ce commit anglais : [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
-> La section [Espaces de travail](../../USER-GUIDE.md#workspaces) suit le texte anglais du commit `9df0c359`.
+> La section [Espaces de travail](../../USER-GUIDE.md#workspaces) suit le texte anglais du commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
 
 Tout ce que fait Corta, et comment y accéder. Chaque section indique où se trouve la fonctionnalité — un menu, un
 raccourci, un réglage — et renvoie à la référence qui donne les détails. Les raccourcis sont ceux par défaut, et tous

@@ -19,8 +19,23 @@ import SwiftUI
 
 extension AppDelegate {
     func browseWorkspaces(over host: NSWindow?, managing: Bool = false) {
-        if let browser = workspaceBrowser, browser.isVisible || browser.attachedSheet != nil {
-            (browser.attachedSheet ?? browser).makeKeyAndOrderFront(nil)
+        if let browser = workspaceBrowser,
+            browser.isVisible || browser.attachedSheet != nil || browser.sheetParent != nil {
+            if let sheet = browser.attachedSheet {
+                sheet.makeKeyAndOrderFront(nil)
+                return
+            }
+            if browser.managing == managing {
+                browser.makeKeyAndOrderFront(nil)
+                return
+            }
+            // A sheet finishes on the next turn. Re-enter after it is gone
+            // so the other browser is not blocked by the host's attached sheet.
+            let origin = host
+            browser.dismiss()
+            DispatchQueue.main.async { [weak self] in
+                self?.browseWorkspaces(over: origin, managing: managing)
+            }
             return
         }
         guard host?.attachedSheet == nil else { host?.attachedSheet?.makeKeyAndOrderFront(nil); return }
@@ -193,17 +208,15 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         selection.unavailable = []
         let paths = Set(starts.values.joined())
         guard !paths.isEmpty else { return }
-        let check = Task.detached(priority: .utility) { WorkspaceReview.verify(paths) }
+        let check = Task.detached(priority: .utility) { WorkspaceReview.probe(paths) }
         pathCheck = Task { [weak self, starts] in
-            let found = await withTaskCancellationHandler {
+            let probe = await withTaskCancellationHandler {
                 await check.value
             } onCancel: {
                 check.cancel()
             }
             guard !Task.isCancelled else { return }
-            self?.selection.unavailable = Set(starts.compactMap { id, folders in
-                folders.contains { !found.contains($0) } ? id : nil
-            })
+            self?.selection.unavailable = WorkspaceReview.unavailableIDs(starts: starts, probe: probe)
         }
     }
 

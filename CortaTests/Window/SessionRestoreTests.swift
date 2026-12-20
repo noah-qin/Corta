@@ -108,6 +108,15 @@ struct SessionRestoreTests {
         #expect(isFocused)
     }
 
+    @Test("directory repair keeps a pending workspace choice and its pane id")
+    func droppingDirectoryPreservesPendingWorkspace() {
+        let slot = WorkspaceSlot(id: UUID(), pending: .manualRemote(fallbackDirectory: "/tmp"))
+        let layout = PaneLayout.pane(directory: "/no/such/directory", workspace: slot)
+        let repaired = layout.validated().droppingMissingDirectories().omittingSSHDestinations()
+        #expect(repaired.firstDirectory == nil)
+        #expect(repaired.firstWorkspaceSlot == slot)
+    }
+
     @Test("a dropped directory keeps its preset name and focus flag")
     func droppingDirectoryPreservesPresetAndFocus() {
         let layout = PaneLayout.pane(
@@ -121,6 +130,19 @@ struct SessionRestoreTests {
         #expect(directory == nil)
         #expect(presetName == "work")
         #expect(isFocused)
+    }
+
+    @Test("repair keeps an unresolved workspace slot instead of turning it into a shell")
+    func repairPreservesWorkspaceSlot() {
+        let slot = WorkspaceSlot(
+            id: UUID(), pending: .manualRemote(fallbackDirectory: "/tmp"), startsLocalShell: false)
+        var layout = PaneLayout.pane(directory: "/tmp", workspace: slot)
+        for _ in 0..<40 {
+            layout = .split(
+                vertical: true, position: 0.5, first: layout, second: .pane(directory: nil))
+        }
+        #expect(layout.validated().firstWorkspaceSlot?.pending == slot.pending)
+        #expect(layout.validated().firstWorkspaceSlot?.id == slot.id)
     }
 
     @Test("old JSON with no presetName or isFocused decodes with honest defaults")

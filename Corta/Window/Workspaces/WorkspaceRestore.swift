@@ -35,6 +35,11 @@ nonisolated enum WorkspaceRestore {
             if ids.count == 1, let id = ids.first, counts[id]?.count == 1, !live.contains(id),
                 states.allSatisfy({ $0.workspaceID == id }) {
                 record = library[id]
+                if record == nil, !library.canRejectMissingClaims {
+                    return Group(
+                        states: resolved(states, against: nil, keepUnknownIDs: true),
+                        workspaceID: id)
+                }
             } else {
                 record = nil
             }
@@ -42,20 +47,26 @@ nonisolated enum WorkspaceRestore {
         }
     }
 
-    private static func resolved(_ states: [WindowState], against record: Workspace?) -> [WindowState] {
+    private static func resolved(
+        _ states: [WindowState], against record: Workspace?, keepUnknownIDs: Bool = false
+    ) -> [WindowState] {
         let tabs = Set(record?.tabs.map(\.id) ?? [])
         let panes = Set(record?.panes.map(\.id) ?? [])
         let tabCounts = Dictionary(grouping: states.compactMap(\.workspaceTabID), by: { $0 })
         let paneCounts = Dictionary(grouping: states.flatMap { $0.layout.workspacePaneIDs }, by: { $0 })
         return states.map { saved in
             var state = saved
-            state.workspaceID = record?.id
-            if let id = state.workspaceTabID, !tabs.contains(id) || tabCounts[id]?.count != 1 {
+            state.workspaceID = record?.id ?? (keepUnknownIDs ? saved.workspaceID : nil)
+            if let id = state.workspaceTabID, tabCounts[id]?.count != 1
+                || (!keepUnknownIDs && !tabs.contains(id))
+            {
                 state.workspaceTabID = nil
             }
             state.layout = saved.layout.mapPanes { leaf in
                 guard case .pane(let path, let preset, let focused, let remote, var slot) = leaf else { return leaf }
-                if let id = slot?.id, !panes.contains(id) || paneCounts[id]?.count != 1 { slot?.id = nil }
+                if let id = slot?.id, paneCounts[id]?.count != 1 || (!keepUnknownIDs && !panes.contains(id)) {
+                    slot?.id = nil
+                }
                 if slot?.id == nil { slot?.localOverride = false }
                 if slot?.id == nil, slot?.pending == nil, slot?.imported != true { slot = nil }
                 return .pane(

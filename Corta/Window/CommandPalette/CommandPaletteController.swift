@@ -36,6 +36,8 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     private weak var invokingWindow: NSWindow?
     private var waitingPreviewRefresh: Task<Void, Never>?
     private var previewNeedsRefresh = false
+    private var pathCheck: Task<Void, Never>?
+    private var checkedStarts = [UUID: [String]]()
 
     private init() {
         let panel = NSPanel(
@@ -102,6 +104,7 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         let source = invokingWindow?.windowController as? TerminalWindowController
         model.workspaces = (NSApp.delegate as? AppDelegate)?.workspaces.items(from: source) ?? []
         model.reset()
+        checkWorkspaceStarts(model.workspaces)
         present(sender)
     }
 
@@ -147,6 +150,10 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         waitingPreviewRefresh?.cancel()
         waitingPreviewRefresh = nil
         previewNeedsRefresh = false
+        pathCheck?.cancel()
+        pathCheck = nil
+        checkedStarts = [:]
+        model.unavailable = []
     }
 
     /// Something else took the keyboard — a click in another window, another
@@ -160,6 +167,10 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         waitingPreviewRefresh?.cancel()
         waitingPreviewRefresh = nil
         previewNeedsRefresh = false
+        pathCheck?.cancel()
+        pathCheck = nil
+        checkedStarts = [:]
+        model.unavailable = []
     }
 
     private func connectWorkspaces() {
@@ -180,7 +191,32 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     @objc private func workspacesChanged(_ notification: Notification) {
         guard window?.isVisible == true, let registry = (NSApp.delegate as? AppDelegate)?.workspaces,
             notification.object as? WorkspaceCoordinator === registry else { return }
-        model.workspacesChanged(registry.items(from: invokingWindow?.windowController as? TerminalWindowController))
+        let items = registry.items(from: invokingWindow?.windowController as? TerminalWindowController)
+        model.workspacesChanged(items)
+        checkWorkspaceStarts(items)
+    }
+
+    private func checkWorkspaceStarts(_ items: [WorkspaceItem]) {
+        var starts = [UUID: [String]]()
+        for item in items where item.action == .open {
+            starts[item.id] = item.record.panes.compactMap { $0.start.kind == .local ? $0.start.directory : nil }
+        }
+        guard checkedStarts != starts else { return }
+        checkedStarts = starts
+        pathCheck?.cancel()
+        model.unavailable = []
+        let paths = Set(starts.values.joined())
+        guard !paths.isEmpty else { return }
+        let check = Task.detached(priority: .utility) { WorkspaceReview.probe(paths) }
+        pathCheck = Task { [weak self, starts] in
+            let probe = await withTaskCancellationHandler {
+                await check.value
+            } onCancel: {
+                check.cancel()
+            }
+            guard !Task.isCancelled else { return }
+            self?.model.unavailable = WorkspaceReview.unavailableIDs(starts: starts, probe: probe)
+        }
     }
 
     @objc private func agentsDidChange(_ notification: Notification) {
