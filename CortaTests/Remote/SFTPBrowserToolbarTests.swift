@@ -16,6 +16,7 @@
 
 #if DEBUG
 import AppKit
+import CortaSFTP
 import SwiftUI
 import Testing
 
@@ -41,15 +42,8 @@ struct SFTPBrowserToolbarTests {
             model.disconnect()
         }
 
-        await waitUntil("the connecting toolbar") {
-            window.layoutIfNeeded()
-            window.contentView?.layoutSubtreeIfNeeded()
-            return window.toolbar?.isVisible == true
-        }
-        let toolbar = try #require(window.toolbar)
+        let before = try await Self.chrome(of: window, waitingFor: "the connecting toolbar")
         #expect(window.toolbarStyle == .unified)
-        let frameHeight = window.frame.height
-        let titleHeight = window.frame.height - window.contentLayoutRect.height
 
         model.connect()
         await waitUntil("preview connection") { model.connectionState == .connected }
@@ -58,9 +52,7 @@ struct SFTPBrowserToolbarTests {
             return window.contentView.flatMap { Self.table(in: $0) } != nil
         }
 
-        #expect(window.toolbar === toolbar)
-        #expect(abs(window.frame.height - frameHeight) < 1)
-        #expect(abs(window.frame.height - window.contentLayoutRect.height - titleHeight) < 1)
+        try Self.expectSameChrome(window, before)
     }
 
     @Test("a browser waiting for a host already has its unified toolbar")
@@ -69,14 +61,70 @@ struct SFTPBrowserToolbarTests {
         let window = Self.showBrowser(model: model, appearance: .aqua)
         defer { window.close() }
 
-        await waitUntil("the host-entry toolbar") {
+        let chrome = try await Self.chrome(of: window, waitingFor: "the host-entry toolbar")
+        #expect(window.toolbarStyle == .unified)
+        #expect(model.connectionState == .needsHost)
+        #expect(chrome.toolbar.isVisible)
+    }
+
+    @Test("a failed connection keeps the same title bar height")
+    func failedConnectionKeepsTitleBar() async throws {
+        let fake = FakeSFTPClient()
+        fake.connectError = .transport(.hostUnreachable(diagnostics: "no route"))
+        let model = SFTPBrowserModel(host: "files.example.invalid", startDirectory: "/home/demo") { _ in
+            fake
+        }
+        let window = Self.showBrowser(model: model, appearance: .aqua)
+        defer {
+            window.close()
+            model.disconnect()
+        }
+
+        let before = try await Self.chrome(of: window, waitingFor: "the connecting toolbar")
+        model.connect()
+        await waitUntil("the failed connection") {
+            if case .failed = model.connectionState { return true }
+            return false
+        }
+        try Self.expectSameChrome(window, before)
+    }
+
+    @Test("cancelling a connection keeps the same title bar height")
+    func cancelledConnectionKeepsTitleBar() async throws {
+        let fake = FakeSFTPClient()
+        fake.connectHangs = true
+        let model = SFTPBrowserModel(host: "files.example.invalid", startDirectory: "/home/demo") { _ in
+            fake
+        }
+        let window = Self.showBrowser(model: model, appearance: .aqua)
+        defer {
+            window.close()
+            model.disconnect()
+        }
+
+        let before = try await Self.chrome(of: window, waitingFor: "the connecting toolbar")
+        model.connect()
+        await waitUntil("the hanging connection") { model.connectionState == .connecting }
+        model.cancelConnect()
+        await waitUntil("the host field") { model.connectionState == .needsHost }
+        try Self.expectSameChrome(window, before)
+    }
+
+    @Test("the development preview window keeps its unified toolbar")
+    func previewControllerKeepsToolbar() async throws {
+        SFTPBrowserController.showDevelopmentPreview()
+        let window = try #require(
+            NSApp.windows.first {
+                $0.identifier?.rawValue == "Corta.SFTPBrowser" && $0.isVisible
+            })
+        defer { window.close() }
+
+        await waitUntil("the preview listing") {
             window.layoutIfNeeded()
-            window.contentView?.layoutSubtreeIfNeeded()
-            return window.toolbar?.isVisible == true
+            return window.contentView.flatMap { Self.table(in: $0) } != nil
         }
         #expect(window.toolbarStyle == .unified)
         #expect(window.toolbar?.isVisible == true)
-        #expect(model.connectionState == .needsHost)
     }
 
     /// The production browser window, ordered on screen so AppKit lays
@@ -96,6 +144,35 @@ struct SFTPBrowserToolbarTests {
     private static func table(in view: NSView) -> NSOutlineView? {
         if let table = view as? NSOutlineView { return table }
         return view.subviews.lazy.compactMap { table(in: $0) }.first
+    }
+
+    private struct Chrome {
+        let toolbar: NSToolbar
+        let frameHeight: CGFloat
+        let titleHeight: CGFloat
+    }
+
+    private static func chrome(of window: NSWindow, waitingFor description: String) async throws
+        -> Chrome
+    {
+        await waitUntil(description) {
+            window.layoutIfNeeded()
+            window.contentView?.layoutSubtreeIfNeeded()
+            return window.toolbar?.isVisible == true
+        }
+        let toolbar = try #require(window.toolbar)
+        return Chrome(
+            toolbar: toolbar,
+            frameHeight: window.frame.height,
+            titleHeight: window.frame.height - window.contentLayoutRect.height)
+    }
+
+    private static func expectSameChrome(_ window: NSWindow, _ before: Chrome) throws {
+        window.layoutIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(window.toolbar === before.toolbar)
+        #expect(abs(window.frame.height - before.frameHeight) < 1)
+        #expect(abs(window.frame.height - window.contentLayoutRect.height - before.titleHeight) < 1)
     }
 }
 #endif
