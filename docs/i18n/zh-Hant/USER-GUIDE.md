@@ -519,6 +519,8 @@ Corta 使用 zsh 記憶體中的歷史，從不讀取 `HISTFILE`，也從不記�
 
 Corta 使用系統的 OpenSSH——你的 `~/.ssh/config`、金鑰、代理程式和 `ProxyJump` 全都適用——它自己沒有 SSH 實作。
 
+<a id="link-a-remote-project"></a>
+
 ### 關聯遠端專案
 
 1. 選擇**視窗 ▸ 遠端專案…**，也可以從已儲存工作區旁的選單進入。先核對工作區名稱。展開**這台 Mac 上的啟動資料夾**可以查看佈局裡的本機路徑。

@@ -606,6 +606,8 @@ salva o texto sugerido. Restos com mais de 128 caracteres Unicode são omitidos.
 O Corta usa o OpenSSH do sistema — seu `~/.ssh/config`, suas chaves, seu agente e o `ProxyJump` valem todos — e não tem
 implementação própria de SSH.
 
+<a id="link-a-remote-project"></a>
+
 ### Vincular um projeto remoto
 
 1. Escolha **Janela ▸ Projetos remotos…** ou o menu ao lado de um espaço de trabalho salvo. Confira o nome. **Pastas iniciais neste Mac** mostra os caminhos locais do layout salvo.

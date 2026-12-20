@@ -528,6 +528,8 @@ Corta 使用系统的 OpenSSH——你的 `~/.ssh/config`、密钥、代理和 `
 
 - [关联远程项目](#link-a-remote-project)
 
+<a id="link-a-remote-project"></a>
+
 ### 关联远程项目
 
 1. 选择**窗口 ▸ 远程项目…**，也可以从已保存工作区旁的菜单进入。先核对工作区名称。

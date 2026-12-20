@@ -617,6 +617,8 @@ registra ni guarda el texto sugerido. Se omiten los restos de más de 128 caract
 Corta usa el OpenSSH del sistema — tu `~/.ssh/config`, tus claves, tu agente y `ProxyJump` se aplican todos — y no tiene
 una implementación propia de SSH.
 
+<a id="link-a-remote-project"></a>
+
 ### Vincular un proyecto remoto
 
 1. Elige **Ventana ▸ Proyectos remotos…** o el menú junto a un espacio de trabajo guardado. Comprueba el nombre. **Carpetas de inicio en este Mac** muestra las rutas locales del diseño guardado.

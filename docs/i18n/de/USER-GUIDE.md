@@ -633,6 +633,8 @@ oder speichert vorgeschlagenen Text nie. Reste mit mehr als 128 Unicode-Zeichen 
 Corta verwendet das OpenSSH des Systems – deine `~/.ssh/config`, Schlüssel, Agent und `ProxyJump` gelten alle – und hat
 keine eigene SSH-Implementierung.
 
+<a id="link-a-remote-project"></a>
+
 ### Ein entferntes Projekt verknüpfen
 
 1. Wähle **Fenster ▸ Entfernte Projekte…** oder das Menü neben einem gespeicherten Arbeitsbereich. Prüfe den Namen. **Startordner auf diesem Mac** zeigt die lokalen Pfade im gespeicherten Layout.

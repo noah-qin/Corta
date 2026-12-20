@@ -633,6 +633,8 @@ sont omises.
 Corta utilise l’OpenSSH du système — votre `~/.ssh/config`, vos clés, votre agent et `ProxyJump` s’appliquent tous — et
 n’a pas sa propre implémentation de SSH.
 
+<a id="link-a-remote-project"></a>
+
 ### Lier un projet distant
 
 1. Choisissez **Fenêtre ▸ Projets distants…** ou le menu à côté d’un espace de travail enregistré. Vérifiez le nom. **Dossiers de départ sur ce Mac** affiche les chemins locaux de la disposition enregistrée.
