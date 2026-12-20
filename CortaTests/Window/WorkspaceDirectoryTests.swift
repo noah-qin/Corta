@@ -161,6 +161,7 @@ struct WorkspaceDirectoryTests {
         manager.activate(dev)
         manager.activate(search)
         #expect(manager.previous(from: search) == first.id)
+        #expect(manager.focusOpen(first.id))
         manager.activate(dev)
         #expect(manager.previous(from: dev) == second.id)
         manager.activate(search)
@@ -174,6 +175,7 @@ struct WorkspaceDirectoryTests {
         #expect(manager.previous(from: search) == nil)
         manager.detach(search)
         #expect(manager.previous(from: nil) == nil && manager.recent.isEmpty)
+        #expect(!manager.focusOpen(first.id) && !manager.focusOpen(second.id))
     }
 
     @Test func paletteMatchesPathsKeepsAgentRowsAndRejectsAStaleClick() throws {
@@ -206,5 +208,42 @@ struct WorkspaceDirectoryTests {
         #expect(ran.map(\.id) == [item.id, other.id])
         model.query = ""
         #expect(model.selectedCommand != nil)
+        #expect(item.label(unavailable: true).contains(L10n.text("workspace.checkFolder")))
+    }
+
+    @Test func uncheckedFoldersDoNotRaiseAMissingStartHint() {
+        let id = first.id
+        let starts = [id: ["/scratch/synthetic-timeout/Corta"]]
+        let incomplete = WorkspaceReview.StartProbe(available: [], checked: [])
+        #expect(WorkspaceReview.unavailableIDs(starts: starts, probe: incomplete).isEmpty)
+        let missing = WorkspaceReview.StartProbe(available: [], checked: ["/scratch/synthetic-timeout/Corta"])
+        #expect(WorkspaceReview.unavailableIDs(starts: starts, probe: missing) == [id])
+    }
+
+    @Test func markedTextOnAnyInputClientOwnsSwitcherAndPaletteKeys() {
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 120, height: 24))
+        text.setMarkedText(
+            "kaifa", selectedRange: NSRange(location: 5, length: 0),
+            replacementRange: NSRange(location: 0, length: 0))
+        #expect(text.hasMarkedText())
+        #expect(WorkspaceKeys.isComposing(text))
+        #expect(!WorkspaceKeys.isComposing(nil))
+    }
+
+    @Test func fileMenuHidesSaveActionsThatDoNotApply() throws {
+        let app = try #require(NSApp.delegate as? AppDelegate)
+        let menu = try #require(app.fileMenu)
+        app.hideWorkspaceFileItems(in: menu)
+        let save = try #require(menu.items.first { $0.action == TerminalCommand.saveWorkspace.action })
+        let update = try #require(menu.items.first { $0.action == TerminalCommand.updateWorkspace.action })
+        let saveAs = try #require(menu.items.first { $0.action == TerminalCommand.saveWorkspaceAs.action })
+        let source = NSApp.keyWindow?.windowController as? TerminalWindowController
+        if source == nil {
+            #expect(save.isHidden && update.isHidden && saveAs.isHidden)
+        } else if source?.workspaceID == nil {
+            #expect(!save.isHidden && update.isHidden && saveAs.isHidden)
+        } else {
+            #expect(save.isHidden && !update.isHidden && !saveAs.isHidden)
+        }
     }
 }

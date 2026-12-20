@@ -41,6 +41,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let workspaces = WorkspaceCoordinator()
     var workspaceBrowser: WorkspaceBrowser?
     weak var workspaceMenu: NSMenu?
+    weak var fileMenu: NSMenu?
     /// The terminal windows, in opening order.
     var terminalWindowControllers: [TerminalWindowController] {
         windowControllers.compactMap { $0 as? TerminalWindowController }
@@ -214,7 +215,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Ticks the live theme and appearance as the menu opens.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if let available = workspaceAvailability(menuItem.action, in: NSApp.keyWindow) { return available }
+        if let available = workspaceAvailability(menuItem.action, in: NSApp.keyWindow) {
+            if [.saveWorkspace, .updateWorkspace, .saveWorkspaceAs].contains(where: { menuItem.action == $0.action }) {
+                menuItem.isHidden = !available
+            }
+            return available
+        }
         let configuration = ConfigurationStore.shared.configuration
         switch menuItem.action {
         case #selector(nextWaitingPane(_:)):

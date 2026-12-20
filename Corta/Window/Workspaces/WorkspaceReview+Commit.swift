@@ -34,6 +34,36 @@ extension WorkspaceReview {
         return result
     }
 
+    /// A switcher hint is only for a folder the probe actually answered.
+    /// A timeout or a skipped check is not evidence that the folder is gone.
+    struct StartProbe: Equatable, Sendable {
+        var available: Set<String>
+        var checked: Set<String>
+    }
+
+    nonisolated static func probe(_ paths: Set<String>) -> StartProbe {
+        let deadline = DispatchTime.now() + .seconds(2)
+        var available = Set<String>()
+        var checked = Set<String>()
+        for path in paths {
+            let now = DispatchTime.now()
+            guard now < deadline, !Task.isCancelled else { break }
+            let nanos = min(500_000_000, Int(deadline.uptimeNanoseconds - now.uptimeNanoseconds))
+            guard let exists = PathProbe.answer(
+                timeout: .nanoseconds(nanos), { PaneSpawn.directoryError(path) == 0 })
+            else { continue }
+            checked.insert(path)
+            if exists { available.insert(path) }
+        }
+        return StartProbe(available: available, checked: checked)
+    }
+
+    static func unavailableIDs(starts: [UUID: [String]], probe: StartProbe) -> Set<UUID> {
+        Set(starts.compactMap { id, folders in
+            folders.contains { probe.checked.contains($0) && !probe.available.contains($0) } ? id : nil
+        })
+    }
+
     func checkDirectories() async {
         guard !obsolete else { return }
         isChecking = true

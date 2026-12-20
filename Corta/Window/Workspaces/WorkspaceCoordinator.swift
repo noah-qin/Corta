@@ -158,6 +158,15 @@ final class WorkspaceCoordinator {
         }
     }
 
+    /// Previous Workspace must never cold-open a layout that closed after
+    /// the history lookup. Focusing is the whole action.
+    @discardableResult
+    func focusOpen(_ id: UUID) -> Bool {
+        guard let controller = owner(id) else { return false }
+        focus(controller)
+        return true
+    }
+
     private func focus(_ controller: TerminalWindowController) {
         guard let window = controller.window else { return }
         if window.isMiniaturized { window.deminiaturize(nil) }
