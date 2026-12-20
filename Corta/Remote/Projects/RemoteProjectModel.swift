@@ -21,7 +21,7 @@ import Observation
 /// a connection, save the draft, or affect the workspace's start policy.
 @MainActor @Observable
 final class RemoteProjectModel {
-    struct Draft {
+    struct Draft: Equatable {
         var fields = SSHTargetFields()
         var directory = ""
         var alias: String?

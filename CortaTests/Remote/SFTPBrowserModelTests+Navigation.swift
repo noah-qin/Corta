@@ -396,6 +396,7 @@ extension SFTPBrowserModelTests {
         fake.listings["/srv/My Project"] = [makeEntry("readme")]
         let model = SFTPBrowserModel(host: "build-box", startDirectory: "/from-osc") { _ in fake }
         defer { model.disconnect() }
+        model.projectAliases = { ["build-box"] }
         let project = RemoteProject(
             workspaceID: UUID(), target: SSHTarget(host: "build-box"),
             directory: "/srv/My Project", usesAlias: true)

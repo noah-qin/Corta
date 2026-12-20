@@ -172,7 +172,8 @@ struct SFTPBrowserView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     failureDetails(failure.details)
                     HStack(spacing: 10) {
-                        Button(L10n.text(model.projectSelection == nil ? "sftp.failure.edit" : "project.editDestination")) {
+                        let edit = model.projectSelection == nil ? "sftp.failure.edit" : "project.editDestination"
+                        Button(L10n.text(edit)) {
                             model.editConnection()
                         }
                         Button(L10n.text("failure.button.retry")) { model.retry() }
@@ -242,12 +243,22 @@ extension SFTPBrowserView {
             }
             if let listingError = model.listingError {
                 Divider()
-                Label(listingError, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .firstTextBaseline) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    if let summary = model.projectListingSummary, model.receptionError == nil,
+                       summary != listingError {
+                        DisclosureGroup {
+                            Text(verbatim: listingError).textSelection(.enabled)
+                        } label: {
+                            Text(verbatim: summary)
+                        }
+                        .id(listingError)
+                    } else {
+                        Text(verbatim: listingError).textSelection(.enabled)
+                    }
+                }
+                .font(.callout).padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider()
             statusBar

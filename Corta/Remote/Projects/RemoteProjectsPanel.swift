@@ -60,7 +60,7 @@ final class RemoteProjectsPanel: NSPanel, NSWindowDelegate {
 
     init(model: RemoteProjectModel) {
         self.model = model
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 590, height: 565),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 590, height: 620),
                    styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         delegate = self
         isReleasedWhenClosed = false
@@ -76,7 +76,7 @@ final class RemoteProjectsPanel: NSPanel, NSWindowDelegate {
         contentMinSize = NSSize(width: 430, height: 330)
         // Installing a hosting controller with automatic sizing disabled
         // can replace the original content rect with a zero-sized view.
-        setContentSize(NSSize(width: 590, height: 565))
+        setContentSize(NSSize(width: 590, height: 620))
     }
 
     func present(_ id: UUID?, editing project: RemoteProject? = nil) {
@@ -111,11 +111,11 @@ final class RemoteProjectsPanel: NSPanel, NSWindowDelegate {
         alert.messageText = title
         let name = model.selected?.name ?? project.id.uuidString
         let details = [
-            L10n.text("workspace.name") + "\n" + name,
-            L10n.text("ui.ssh.host") + "\n" + project.target.displayName,
-            L10n.text("project.folder") + "\n" + project.directory,
+            L10n.text("workspace.name") + "    " + name,
+            L10n.text("ui.ssh.host") + "    " + project.target.displayName,
+            L10n.text("project.folder") + "    " + project.directory,
         ].joined(separator: "\n")
-        alert.accessoryView = WorkspaceAlert.list(details, label: title, height: 142)
+        alert.accessoryView = WorkspaceAlert.list(details, label: title, height: 108)
         let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
         let action = alert.addButton(withTitle: title)
         action.hasDestructiveAction = operation == .remove

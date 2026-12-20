@@ -118,30 +118,30 @@ struct LocalDataSection: View {
 
     private var workspaces: some View {
         let app = NSApp.delegate as? AppDelegate
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.text("workspace.savedLayouts")).fontWeight(.medium)
-            Text(L10n.format("workspace.savedCount", savedLayouts.records.count))
-                .accessibilityIdentifier("workspace.savedCount")
+        return VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    workspaceSummary.fixedSize()
+                    Spacer(minLength: 12)
+                    workspaceActions.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    workspaceSummary
+                    workspaceActions
+                }
+            }
             if !savedLayouts.isWritable {
                 Text(L10n.text("workspace.readOnly")).foregroundStyle(.secondary)
             }
             HStack {
-                Button(L10n.text("workspace.manageShort")) {
-                    app?.browseWorkspaces(over: NSApp.keyWindow, managing: true)
-                }
-                .accessibilityIdentifier("workspace.manage")
-                Button(L10n.text("workspace.clearAction")) {
-                    guard let app, let window = NSApp.keyWindow else { return }
-                    WorkspaceManagement.clear(using: app.workspaces, in: window)
-                }
-                .disabled(!savedLayouts.isWritable || savedLayouts.records.isEmpty)
-                .accessibilityIdentifier("workspace.clear")
+                Text(L10n.text("project.localDataHelp")).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 12)
+                Button(L10n.text("project.command")) { app?.showRemoteProjects(for: nil) }
+                    .fixedSize().accessibilityIdentifier("project.manage")
             }
-            Button(L10n.text("project.command")) { app?.showRemoteProjects(for: nil) }
-                .help(L10n.text("project.localDataHelp"))
-                .accessibilityIdentifier("project.manage")
-            Text(L10n.text("project.localDataHelp")).font(.callout).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workspace.localData")
         .onAppear { if let app { savedLayouts = app.workspaces.snapshot } }
@@ -149,6 +149,31 @@ struct LocalDataSection: View {
             guard let app, note.object as? WorkspaceCoordinator === app.workspaces else { return }
             if app.workspaces.snapshot != savedLayouts { savedLayouts = app.workspaces.snapshot }
         }
+    }
+
+    private var workspaceSummary: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(L10n.text("workspace.savedLayouts")).fontWeight(.medium)
+            Text(L10n.format("workspace.savedCount", savedLayouts.records.count))
+                .foregroundStyle(.secondary).accessibilityIdentifier("workspace.savedCount")
+        }
+    }
+
+    private var workspaceActions: some View {
+        let app = NSApp.delegate as? AppDelegate
+        return HStack {
+            Button(L10n.text("workspace.manageShort")) {
+                app?.browseWorkspaces(over: NSApp.keyWindow, managing: true)
+            }
+            .accessibilityIdentifier("workspace.manage")
+            Button(L10n.text("workspace.clearAction"), role: .destructive) {
+                guard let app, let window = NSApp.keyWindow else { return }
+                WorkspaceManagement.clear(using: app.workspaces, in: window)
+            }
+            .disabled(!savedLayouts.isWritable || savedLayouts.records.isEmpty)
+            .accessibilityIdentifier("workspace.clear")
+        }
+        .buttonStyle(.glass)
     }
 
     private func reveal(_ urls: [URL], identifier: String) -> some View {

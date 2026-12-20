@@ -20,6 +20,8 @@ struct RemoteProjectsView: View {
     @Bindable var model: RemoteProjectModel
     let confirm: (RemoteProjectModel.Operation) -> Void
 
+    @State private var expanded = true
+
     var body: some View {
         VStack(spacing: 0) {
             header.padding(.horizontal, 20).padding(.vertical, 14)
@@ -34,21 +36,36 @@ struct RemoteProjectsView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        if let record = model.selected {
-                            local(record)
-                            if model.canEdit { destination } else { Text(L10n.text("workspace.readOnly")) }
-                        } else if let saved = model.saved {
-                            orphan(saved)
-                        }
-                        association
-                        if let message = model.message {
-                            Label(message, systemImage: model.isError ? "exclamationmark.triangle" : "checkmark.circle")
-                                .foregroundStyle(model.isError ? Color.primary : Color.secondary)
-                                .accessibilityIdentifier("project.message")
-                        }
-                        if model.canEdit {
-                            Divider()
+                        if let record = model.selected, model.canEdit {
+                            DisclosureGroup(isExpanded: $expanded) {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    destination
+                                    association
+                                    local(record)
+                                }
+                                .padding(.top, 8)
+                            } label: {
+                                HStack {
+                                    Label(L10n.text("project.remote"), systemImage: "network").font(.headline)
+                                    Spacer()
+                                    if !expanded {
+                                        Text(verbatim: model.draft.fields.host + " · " + model.draft.directory)
+                                            .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .padding(14)
+                            .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 16))
                             review
+                        } else {
+                            if let record = model.selected {
+                                local(record)
+                                Text(L10n.text("workspace.readOnly"))
+                            } else if let saved = model.saved {
+                                orphan(saved)
+                            }
+                            association
+                            feedback
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -59,6 +76,12 @@ struct RemoteProjectsView: View {
                     actions.padding(.horizontal, 20).padding(.vertical, 14)
                 }
             }
+        }
+        .onChange(of: model.copies?.isEmpty) { _, empty in
+            expanded = empty != false
+        }
+        .onChange(of: model.message) { _, message in
+            if message != nil && model.isError { expanded = true }
         }
         .accessibilityIdentifier("project.panel")
     }
@@ -114,10 +137,9 @@ struct RemoteProjectsView: View {
 
     private var destination: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label(L10n.text("project.remote"), systemImage: "network").font(.headline)
-                Spacer()
-                if !model.aliases.isEmpty {
+            if !model.aliases.isEmpty {
+                HStack {
+                    Spacer()
                     Menu(L10n.text("project.alias")) {
                         ForEach(model.aliases, id: \.self) { alias in
                             Button { model.pick(alias) } label: { Text(verbatim: alias) }
@@ -125,6 +147,7 @@ struct RemoteProjectsView: View {
                     }.fixedSize().accessibilityIdentifier("project.alias")
                 }
             }
+            if model.isError { feedback }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 GridRow {
                     Text(L10n.text("ui.ssh.host")).gridColumnAlignment(.trailing)
@@ -161,6 +184,7 @@ struct RemoteProjectsView: View {
                 }
             }
             .textFieldStyle(.roundedBorder)
+            .controlSize(.large)
             .autocorrectionDisabled()
             Text(L10n.text("project.manual")).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -176,6 +200,19 @@ struct RemoteProjectsView: View {
         }
     }
 
+    @ViewBuilder private var feedback: some View {
+        if let message = model.message {
+            Label {
+                Text(verbatim: message)
+            } icon: {
+                Image(systemName: model.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(model.isError ? Color.orange : Color.green)
+            }
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("project.message")
+        }
+    }
+
     private var association: some View {
         HStack {
             if model.saved != nil {
@@ -183,11 +220,13 @@ struct RemoteProjectsView: View {
                     .accessibilityIdentifier("project.remove")
             }
             Spacer()
+            if model.canEdit && !model.isError { feedback }
             if model.canEdit {
                 Button(L10n.text("project.save")) { model.save() }
                     .accessibilityIdentifier("project.save")
+                    .disabled(model.saved != nil && model.draft == RemoteProjectModel.Draft(model.saved))
             }
-        }.disabled(model.activity != nil)
+        }.buttonStyle(.glass).disabled(model.activity != nil)
     }
 
     private var actions: some View {
@@ -198,6 +237,7 @@ struct RemoteProjectsView: View {
             Button(L10n.text("project.sftpAction")) { confirm(.sftp) }
                 .accessibilityIdentifier("project.sftp")
         }
+        .buttonStyle(.glass).controlSize(.large)
         .disabled(model.activity != nil)
     }
 
@@ -214,21 +254,49 @@ struct RemoteProjectsView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let copies = model.copies {
                 if copies.isEmpty { Text(L10n.text("project.noCopies")) }
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(copies) { copy in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: SFTPBrowserModel.peerText(copy.path, limit: 4_096))
-                                .font(.callout.monospaced()).textSelection(.enabled)
-                            Label(copy.status, systemImage: copy.needsReview ? "exclamationmark.circle" : "checkmark")
-                                .fontWeight(.medium)
-                            if !copy.detail.isEmpty { Text(verbatim: copy.detail).foregroundStyle(.secondary) }
-                        }
-                        .accessibilityElement(children: .combine)
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(copies.sorted { $0.priority < $1.priority }) { copy in
+                        copyRow(copy)
                         Divider()
                     }
                 }
                 .accessibilityIdentifier("project.copies")
             }
         }
+    }
+}
+
+private extension RemoteProjectsView {
+    func copyRow(_ copy: RemoteProjectCopy) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: copy.symbol)
+                .foregroundStyle(copy.conflict ? Color.red : copy.needsReview ? Color.orange : Color.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: SFTPBrowserModel.peerText(copy.path, limit: 4_096))
+                    .font(.callout.monospaced()).textSelection(.enabled)
+                if !copy.detail.isEmpty {
+                    Text(verbatim: copy.detail).fontWeight(.semibold)
+                        .foregroundStyle(copy.conflict ? Color.red : Color.primary)
+                }
+                Text(verbatim: copy.status).font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private extension RemoteProjectCopy {
+    var priority: Int {
+        if conflict { return 0 }
+        if awaitingApproval || content == .unverified { return 1 }
+        return needsReview ? 2 : 3
+    }
+
+    var symbol: String {
+        if conflict { return "exclamationmark.triangle.fill" }
+        if transferring { return "arrow.up.circle" }
+        return needsReview ? "exclamationmark.circle.fill" : "checkmark.circle"
     }
 }

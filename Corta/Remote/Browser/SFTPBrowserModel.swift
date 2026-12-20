@@ -214,12 +214,14 @@ final class SFTPBrowserModel {
     /// A failed listing/mkdir/rename/delete: shown inline, leaving the
     /// current directory's contents in place.
     private var directoryError: String?
+    var projectListingSummary: String?
     var receptionError: String?
     var listingError: String? {
         get { receptionError ?? directoryError }
         set {
             receptionError = nil
             directoryError = newValue
+            projectListingSummary = nil
         }
     }
     var volumeStatus: VolumeStatus = .unknown

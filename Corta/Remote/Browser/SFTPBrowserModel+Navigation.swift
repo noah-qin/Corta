@@ -19,6 +19,20 @@ import CortaTerminal
 import Foundation
 
 extension SFTPBrowserModel {
+    private func reportProjectFailure(_ destination: String, reason: String) {
+        func shortFolder(_ path: String) -> String {
+            let parts = path.split(separator: "/")
+            guard parts.count > 2 else { return Self.peerText(path) }
+            return Self.peerText("…/" + parts.suffix(2).joined(separator: "/"))
+        }
+        listingError = L10n.format(
+            "project.listingFailure", Self.peerText(destination), Self.peerText(currentPath), reason)
+        if shortFolder(destination) != shortFolder(currentPath) {
+            projectListingSummary = L10n.format(
+                "project.listingFailure", shortFolder(destination), shortFolder(currentPath), reason)
+        }
+    }
+
     // MARK: - Navigation
 
     /// The path field's commit. Absolute paths only — relative input is
@@ -158,8 +172,7 @@ extension SFTPBrowserModel {
                 default:
                     let reason = Self.errorMessage(failure, host: host ?? "")
                     if let projectDirectory, projectDirectory == destination {
-                        listingError = L10n.format(
-                            "project.listingFailure", Self.peerText(destination), Self.peerText(currentPath), reason)
+                        reportProjectFailure(destination, reason: reason)
                     } else {
                         listingError = reason
                     }
