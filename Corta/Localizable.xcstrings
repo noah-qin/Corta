@@ -25281,7 +25281,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "在工作区中查找…"
           }
         },
@@ -25340,7 +25340,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "查找终端文本"
           }
         },
@@ -25399,7 +25399,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "按回车键查找此工作区内正在运行的终端。每个匹配行显示一次。"
           }
         },
@@ -25458,7 +25458,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "请缩短查找内容，最多 512 个 UTF-8 字节。"
           }
         },
@@ -25517,7 +25517,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "正在搜索此工作区…"
           }
         },
@@ -25576,7 +25576,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "工作区或终端内容已更改，请重新查找。"
           }
         },
@@ -25635,7 +25635,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "本页匹配 %lld 行"
           }
         },
@@ -25694,7 +25694,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "还有记录未搜索。"
           }
         },
@@ -25753,7 +25753,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "跳过的窗格数为 %lld"
           }
         },
@@ -25812,7 +25812,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已跳过超长行。"
           }
         },
@@ -25871,7 +25871,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "搜索更早内容"
           }
         },
@@ -25930,7 +25930,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "在工作区中查找"
           }
         },
@@ -25989,7 +25989,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "第 %lld 行"
           }
         },
@@ -26048,7 +26048,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "没有已记录的失败"
           }
         },
@@ -26107,7 +26107,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "只有 shell 集成上报了退出码，才能识别失败。缺少状态的命令也可能失败。"
           }
         },
@@ -26166,7 +26166,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "刷新"
           }
         },
@@ -26225,7 +26225,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "定位到命令"
           }
         },
@@ -26284,7 +26284,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "这条命令或对应的提示行已不可用。请刷新列表。"
           }
         },
@@ -26343,7 +26343,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "请先处理目标窗口的对话框，再重试。"
           }
         },
@@ -26402,7 +26402,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "该窗格正在使用备用屏幕。请先回到其中的 shell，再重试。"
           }
         },
@@ -26461,7 +26461,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "最近失败的命令…"
           }
         },
@@ -26520,7 +26520,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "最近失败的命令"
           }
         },
@@ -26579,7 +26579,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "退出状态未知"
           }
         },
@@ -26638,7 +26638,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "失败 %lld  ·  中断 %lld  ·  成功 %lld  ·  运行中 %lld  ·  未知 %lld"
           }
         },
@@ -26697,7 +26697,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "共 %lld 个运行中的窗格，每个最多检查最近 %lld 条记录。"
           }
         },
@@ -26756,7 +26756,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "有 %lld 个窗格没有可用记录。"
           }
         },
@@ -26815,7 +26815,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "部分早期记录已不可用。"
           }
         },
@@ -26874,7 +26874,7 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "只列出最近 %lld 次失败。"
           }
         },

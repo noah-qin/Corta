@@ -668,10 +668,12 @@ can be assigned shortcuts with `bind.<command>` in the same way. In the
 switcher, ⌘I shows the saved layout and full paths, ⌘R opens Rename and
 ⌘Delete asks before removal.
 
-`find-in-workspace` opens a literal text search for the active saved
-workspace. Press Return to search. This works without shell integration
-and uses only the text each live pane still holds in its primary screen
-and scrollback. The command has no default shortcut.
+`find-in-workspace` opens a literal text search for the current terminal
+window. A saved workspace searches that workspace’s live panes; an
+ordinary window searches its own tabs. Press Return to search. This works
+without shell integration and uses only the text each live pane still
+holds in its primary screen and scrollback. The command has no default
+shortcut.
 
 `recent-failures` opens an on-demand list of up to 100 failed commands
 across open windows. It reads up to the last 512 retained OSC 133 records

@@ -130,4 +130,13 @@ struct SearchPageTests {
         #expect(Search.linePage("", in: terminal.grid).hits.isEmpty)
         #expect(Search.linePage("test", in: terminal.grid, limit: 0).hits.isEmpty)
     }
+
+    @Test func longMatchStaysInsideTheExcerpt() throws {
+        var terminal = Terminal(rows: 4, columns: 80)
+        let query = String(repeating: "Q", count: 80)
+        terminal.feed(Array(("lead " + query + " tail").utf8))
+        let excerpt = try #require(Search.linePage(query, in: terminal.grid).hits.first?.excerpt)
+        #expect(excerpt.contains(query) || excerpt.contains(String(query.prefix(60))))
+        #expect(excerpt.utf8.count <= 259)
+    }
 }

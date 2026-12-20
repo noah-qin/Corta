@@ -157,9 +157,10 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
 
 ## Shell and remote work
 
-- Find in Workspace searches text in the current workspace’s live
-  terminal panes on demand. Matching lines link to their original
-  positions, including text that wraps across rows.
+- Find in Workspace searches text in the current window’s live
+  terminal panes on demand. A saved workspace includes every live pane
+  in that workspace. Matching lines link to their original positions,
+  including text that wraps across rows.
 - Recent Failures lists the newest reported errors across live panes
   and jumps to the matching command. Interrupted commands and missing
   exit statuses are counted separately. Waiting agents retain their

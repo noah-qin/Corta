@@ -203,7 +203,7 @@ a query. Results may contain sensitive output. The panel keeps at most
 100 matching lines with short excerpts in memory, releases them on close
 and does not write queries or excerpts to a layout, index or search history.
 Opening the command palette never triggers a search. The search visits
-one pane snapshot at a time in the original workspace. A jump rechecks
+one pane snapshot at a time in the original window. A jump rechecks
 the window binding, pane, session, retained line and match before selecting
 text. It sends no input to the child and does not copy the selection to
 the clipboard. No search interface is available to agents.

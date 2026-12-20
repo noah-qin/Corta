@@ -50,7 +50,7 @@ final class WorkspaceSearch {
     }
 
     private let scope: any WorkspaceSearchScope
-    private let now: @Sendable () -> ContinuousClock.Instant
+    private let now: @Sendable () -> SuspendingClock.Instant
     private var original: [Source]?
     private var pending: [Visit] = []
     private var unavailable = 0
@@ -70,7 +70,7 @@ final class WorkspaceSearch {
     @ObservationIgnored private(set) var task: Task<Void, Never>?
     @ObservationIgnored var scanGate: (@Sendable () -> Void)?
 
-    init(scope: any WorkspaceSearchScope, now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) {
+    init(scope: any WorkspaceSearchScope, now: @escaping @Sendable () -> SuspendingClock.Instant = { .now }) {
         self.scope = scope
         self.now = now
     }
@@ -178,7 +178,7 @@ final class WorkspaceSearch {
 
     /// Share this slice's time and space across panes. Put any unfinished
     /// visits behind the ones that have not had a turn yet.
-    private func visitPanes(until deadline: ContinuousClock.Instant) async -> [Row]? {
+    private func visitPanes(until deadline: SuspendingClock.Instant) async -> [Row]? {
         var found: [Row] = []
         for remaining in stride(from: pending.count, through: 1, by: -1) {
             guard !Task.isCancelled else { return nil }
@@ -208,8 +208,11 @@ final class WorkspaceSearch {
         return found
     }
 
-    private func read(_ visit: Visit, limit: Int, deadline: ContinuousClock.Instant) async -> Search.LinePage? {
-        guard let grid = scope.snapshot(visit.source), !grid.isAlternateScreenActive else { return nil }
+    private func read(_ visit: Visit, limit: Int, deadline: SuspendingClock.Instant) async -> Search.LinePage? {
+        guard let grid = scope.snapshot(visit.source) else { return nil }
+        // An alternate screen is skipped for this visit. The pane can be
+        // searched again after the shell returns to the primary screen.
+        guard !grid.isAlternateScreenActive else { return Search.LinePage() }
         return await Self.scan(query, in: grid, from: visit.cursor,
                                budget: (limit, deadline), now: now, gate: scanGate)
     }
@@ -217,8 +220,8 @@ final class WorkspaceSearch {
     @concurrent
     private static func scan(
         _ query: String, in grid: Grid, from cursor: Search.LineCursor?,
-        budget: (limit: Int, deadline: ContinuousClock.Instant),
-        now: @Sendable () -> ContinuousClock.Instant, gate: (@Sendable () -> Void)?
+        budget: (limit: Int, deadline: SuspendingClock.Instant),
+        now: @Sendable () -> SuspendingClock.Instant, gate: (@Sendable () -> Void)?
     ) async -> Search.LinePage {
         gate?()
         return Search.linePage(query, in: grid, from: cursor, limit: budget.limit) {

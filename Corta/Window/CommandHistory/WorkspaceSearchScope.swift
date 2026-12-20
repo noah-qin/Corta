@@ -22,18 +22,24 @@ import CortaTerminal
 final class LiveWorkspaceSearch: WorkspaceSearchScope {
     typealias Source = WorkspaceSearch.Source
     private weak var host: TerminalWindowController?
-    private let workspace: UUID
+    private let workspace: UUID?
 
     init?(_ controller: TerminalWindowController) {
-        guard let id = controller.workspaceID, controller.workspaceCoordinator?.owner(id) === controller,
-              controller.window?.isVisible == true, !controller.busyForMerge else { return nil }
+        guard controller.window?.isVisible == true, !controller.busyForMerge else { return nil }
+        if let id = controller.workspaceID {
+            guard controller.workspaceCoordinator?.owner(id) === controller else { return nil }
+        }
         host = controller
-        workspace = id
+        workspace = controller.workspaceID
     }
 
     private var owner: TerminalWindowController? {
-        guard let host, host.workspaceCoordinator?.owner(workspace) === host, !host.busyForMerge,
-              host.window?.isVisible == true else { return nil }
+        guard let host, !host.busyForMerge, host.window?.isVisible == true else { return nil }
+        if let workspace {
+            guard host.workspaceCoordinator?.owner(workspace) === host else { return nil }
+        } else if host.workspaceID != nil {
+            return nil
+        }
         return host
     }
 
@@ -45,7 +51,6 @@ final class LiveWorkspaceSearch: WorkspaceSearchScope {
 
     private func source(for pane: TerminalPaneViewController, in tab: TerminalTab) -> Source {
         let live = !pane.didTeardown && pane.isOperable && pane.sessionEndedPanel == nil
-            && pane.session?.isAlternateScreenActive == false
         return Source(tab: tab.id, pane: pane.taskNotifier.paneID, session: live ? pane.session?.id : nil,
                       generation: pane.taskNotifier.sessionGeneration)
     }

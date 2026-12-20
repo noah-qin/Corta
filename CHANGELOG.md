@@ -31,9 +31,10 @@ Versioning for compatibility changes.
   Press Tab to reach a pane and Space to review its start options.
   Save As preserves the old layout and keeps the window running
   ([#682](https://github.com/noah-qin/Corta/issues/682)).
-- Search terminal text across the current workspace from **Window ▸
-  Find in Workspace…**. Select a matching line to reveal it in the
-  original pane. Use **Search Older** to continue through retained output
+- Search terminal text from **Window ▸ Find in Workspace…**. A saved
+  workspace searches its live panes; an ordinary window searches its own
+  tabs. Select a matching line to reveal it in the original pane. Use
+  **Search Older** to replace the page with older retained output
   ([#686](https://github.com/noah-qin/Corta/issues/686)).
 - Find recently failed commands across live windows from **Window ▸
   Recent Failures…**. See the workspace, tab, pane and reported status.
@@ -62,6 +63,11 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Command history, failed-command jumps, status tooltips, VoiceOver
+  and long-task notices treat exit 130 as interrupted and a missing or
+  out-of-range OSC 133 status as unknown, instead of listing the
+  interrupt as a failure or inventing a status code
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
 - Moving a pane across a zoomed split no longer requests a redraw
   at an invalid size while the split is collapsed.
 - The SFTP browser keeps the same title bar height when a connection

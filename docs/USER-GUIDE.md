@@ -669,7 +669,7 @@ With the hooks loaded, automatically or through startup-file installation:
   and creates no completed command-history entry.
 - **Jumping.** ⌘↑ / ⌘↓ move between commands, and also stop at marks a
   program sets with iTerm2's `OSC 1337;SetMark`; ⇧⌘↑ / ⇧⌘↓ move between
-  the ones that failed.
+  the ones that failed. Exit status 130 is interrupted, not failed.
 - **A command's output.** From the command palette: **Copy Last Command
   Output**, **Snapshot Running Command's Output** (what a build has printed
   so far), **Export Command Output…** to a file, and **Open File Reference
@@ -677,19 +677,20 @@ With the hooks loaded, automatically or through startup-file installation:
   **Send Last Command Output to Agent Pane** to add the copied range to an
   agent’s compose draft. Right-click an earlier command’s output and choose
   **Send Command Output to Agent Pane** to use that command instead.
-- **Find in Workspace.** In an open workspace, choose **Window ▸ Find
-  in Workspace…**. Type a literal phrase and press Return. The search
-  ignores case and follows soft wraps. It works even when the shell did
-  not report an exit status. The row number distinguishes identical
-  lines in one pane. Each matching line appears once. Click it or use
-  ↑, ↓ and Return to select its last match. Esc closes the panel.
+- **Find in Workspace.** In a terminal window, choose **Window ▸ Find
+  in Workspace…**. A saved workspace searches that workspace’s live
+  panes; an ordinary window searches its own tabs. Type a literal phrase
+  and press Return. The search ignores case and follows soft wraps. It
+  works even when the shell did not report an exit status. The row number
+  distinguishes identical lines in one pane. Each matching line appears
+  once. Click it or use ↑, ↓ and Return to select its last match. Esc
+  closes the panel.
 
-  Each page shows up to 100 lines from live terminals in this workspace.
-  **Search Older** continues where the previous page stopped. Click
-  **Find** to start over. A pane waiting to start or using an alternate
-  screen is skipped. The panel also reports skipped long lines. If the
-  original text has changed or expired, search again. No search history
-  is saved.
+  Each page shows up to 100 lines. **Search Older** replaces the current
+  page with the next older matches. Click **Find** to start over. A pane
+  waiting to start or using an alternate screen is skipped. The panel
+  also reports skipped long lines. If the original text has changed or
+  expired, search again. No search history is saved.
 
 - **Recent Failures.** Choose **Window ▸ Recent Failures…** or search
   for the action in the command palette. A row shows the workspace (if

@@ -56,7 +56,7 @@ extension Search {
                   let span = Search.boundedSpan(endingAt: row, in: grid),
                   let match = Search.lastMatch(query, endingAt: row, in: grid),
                   match == range.reanchored(from: totalPushed, to: grid.scrollback.totalPushed),
-                  grid.logicalLine(firstRow: span.lowerBound, lastRow: row).text.hashValue == lineHash
+                  Search.fingerprint(grid.logicalLine(firstRow: span.lowerBound, lastRow: row).text) == lineHash
             else { return nil }
             return match
         }
@@ -67,6 +67,8 @@ extension Search {
         public fileprivate(set) var older: LineCursor?
         public fileprivate(set) var skippedLongLines = false
         public fileprivate(set) var expired = false
+
+        public init() {}
     }
 
     public static let pageQueryByteLimit = 512
@@ -127,7 +129,18 @@ extension Search {
 
     private static func hit(_ match: SelectionRange, on line: LogicalLine, in grid: Grid) -> LineHit {
         LineHit(cursor: LineCursor(grid, row: line.lastRow), range: match, totalPushed: grid.scrollback.totalPushed,
-                lineHash: line.text.hashValue, excerpt: excerpt(line, at: match.start))
+                lineHash: fingerprint(line.text), excerpt: excerpt(line, at: match.start))
+    }
+
+    /// FNV-1a over UTF-8. `String.hashValue` is seeded per process and is
+    /// the wrong identity for a hit that must survive only as a rewrite check.
+    private static func fingerprint(_ text: String) -> Int {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x0000_0100_0000_01b3
+        }
+        return Int(truncatingIfNeeded: hash)
     }
 
     /// Feed adjacent single-row lines to one matcher, sharing its query
@@ -159,7 +172,13 @@ extension Search {
         while let cell = line.position(at: index), (cell.row, cell.column) < (start.row, start.column) {
             index += 1
         }
-        let offset = max(0, index - 20)
+        var offset = max(0, index - 20)
+        // Keep the match in view when the leading context would crowd a
+        // long query out of the 256-byte excerpt.
+        if index - offset > 0 {
+            let matchBytes = line.text.dropFirst(index).utf8.prefix(256).count
+            if matchBytes == 256 { offset = index }
+        }
         var result = offset == 0 ? "" : "…"
         // Limit scalars, too: a grapheme can contain many combining marks.
         for scalar in line.text.dropFirst(offset).unicodeScalars {

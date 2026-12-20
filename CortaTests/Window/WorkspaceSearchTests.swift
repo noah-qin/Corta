@@ -28,7 +28,7 @@ final class TestWorkspaceSearchScope: WorkspaceSearchScope {
     var generation = 1
     var opened: UUID?
     private let ids: [UUID]
-    private let clock = Mutex(ContinuousClock.now)
+    private let clock = Mutex(SuspendingClock.now)
     var timePerVisit: Duration = .zero
 
     init(_ hosts: SearchTestHost...) {
@@ -82,6 +82,13 @@ struct WorkspaceSearchTests {
         #expect(model.selectedCommand == .findInWorkspace)
         let delegate = try #require(NSApp.delegate as? AppDelegate)
         #expect(delegate.workspaceAvailability(command.action, in: nil) == false)
+        let ordinary = TerminalWindowController(setup: .init())
+        ordinary.showWindow(nil)
+        ordinary.window?.makeKey()
+        #expect(LiveWorkspaceSearch(ordinary) != nil)
+        #expect(delegate.workspaceAvailability(command.action, in: ordinary.window) == true)
+        ordinary.window?.close()
+        for tab in ordinary.tabs { tab.split.teardown() }
     }
 
     @Test func invalidQueryOrUnavailableSessionDoesNotReadASnapshot() async {
