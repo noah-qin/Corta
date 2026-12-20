@@ -200,6 +200,43 @@ struct WorkspaceMappingTests {
         #expect(throws: Mapping.Problem.changed) { try view.result(temporary: false) }
     }
 
+    @Test func aliasesOfTheSameFoldersStillMapInsideTheTrees() throws {
+        try prepare()
+        defer { cleanup() }
+        let sourceAlias = path("source-alias")
+        let targetAlias = path("target-alias")
+        try link(sourceAlias, to: source)
+        try link(targetAlias, to: target)
+        let saved = folders([source, source + "/docs", sourceAlias, sourceAlias + "/docs", other])
+        let view = try Mapping.inspect(saved, from: sourceAlias, to: targetAlias)
+        #expect(view.rows.map(\.assessment) == [
+            .verified, .verified, .verified, .verified, .outsideSource,
+        ])
+        #expect(view.rows.prefix(4).allSatisfy(\.isReady))
+        #expect(view.rows[4].assessment == .outsideSource && !view.rows[4].isReady)
+        var decided = view
+        decided.rows[4].choice = .original
+        #expect(try decided.result(temporary: false).panes.map(\.start) == [
+            .mapped(.local, target), .mapped(.local, target + "/docs"),
+            .mapped(.local, target), .mapped(.local, target + "/docs"),
+            .mapped(.local, other),
+        ])
+    }
+
+    @Test func savingAStartedMappedPaneKeepsTheGuardedPath() throws {
+        try prepare()
+        defer { cleanup() }
+        let mapped = WorkspacePaneStart.mapped(.local, target)
+        #expect(
+            WorkspaceCapture.Proposal.liveLocal(directory: target, guarded: mapped).start == mapped)
+        #expect(
+            WorkspaceCapture.Proposal.liveLocal(directory: target + "/docs", guarded: mapped).start
+                == .localDirectory(target + "/docs"))
+        #expect(
+            WorkspaceCapture.Proposal.liveLocal(directory: target, guarded: nil).start
+                == .localDirectory(target))
+    }
+
     @Test func noGuessForInaccessibleOrImplicitRoots() throws {
         try prepare()
         defer { cleanup() }

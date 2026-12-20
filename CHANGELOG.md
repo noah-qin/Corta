@@ -10,6 +10,13 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mapping a saved layout now treats aliases of the same folder as the
+  same tree, keeps a reviewed start guarded after the pane launches, and
+  reports a slow folder scan as a timeout
+  ([#685](https://github.com/noah-qin/Corta/issues/685)).
+
 ### Added
 
 - Reuse the last saved layout in another existing directory. Preview

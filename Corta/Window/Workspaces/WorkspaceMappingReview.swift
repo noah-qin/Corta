@@ -173,8 +173,10 @@ final class WorkspaceMappingReview {
         switch error {
         case WorkspaceMapping.Problem.invalidRoot:
             problem = L10n.text("workspace.needRoots")
-        case WorkspaceMapping.Problem.unavailableTarget, WorkspaceMapping.Problem.timedOut:
+        case WorkspaceMapping.Problem.unavailableTarget:
             problem = L10n.text("workspace.unavailableTarget")
+        case WorkspaceMapping.Problem.timedOut:
+            problem = L10n.text("workspace.timeout")
         case WorkspaceMapping.Problem.incomplete:
             problem = L10n.text("workspace.reviewMappings")
         case WorkspaceMapping.Problem.cannotFit:

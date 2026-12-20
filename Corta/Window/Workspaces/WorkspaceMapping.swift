@@ -99,6 +99,17 @@ nonisolated struct WorkspaceMapping: Equatable, Sendable {
         return Array(leaf.dropFirst(parents.count))
     }
 
+    /// Prefer the saved path's own components so a symlink name is kept.
+    /// If those strings differ only by an alias such as `/tmp` and
+    /// `/private/tmp`, use the resolved directories instead.
+    private static func relativeParts(
+        saved path: String, original: Folder?, typedRoot: String, canonicalRoot: Folder?
+    ) -> [String]? {
+        if let parts = suffix(path, below: typedRoot) { return parts }
+        guard let original, let canonicalRoot else { return nil }
+        return suffix(original.path, below: canonicalRoot.path)
+    }
+
     private static func append(_ parts: [String], to root: String) -> String {
         let base = root == "/" ? "" : root
         return parts.isEmpty ? root : base + "/" + parts.joined(separator: "/")
@@ -138,7 +149,9 @@ nonisolated struct WorkspaceMapping: Equatable, Sendable {
                     suggested: suggestion, destination: destination, assessment: status,
                     choice: status == .verified ? .mapped : nil)
             }
-            guard let parts = suffix(path, below: from) else { return row(.outsideSource) }
+            guard let parts = relativeParts(
+                saved: path, original: original, typedRoot: from, canonicalRoot: source)
+            else { return row(.outsideSource) }
             var verified = false
             if let source {
                 let check = walk(parts, from: from, inside: source, resolve: resolve)

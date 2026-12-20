@@ -181,6 +181,7 @@ extension TerminalTab {
             if imported { pane.invalidateWorkspaceChoice() }
             pane.workspacePaneID = nil
             pane.workspaceLocalOverride = false
+            pane.workspaceMappedStart = nil
             pane.isWorkspaceImport = imported
         }
     }

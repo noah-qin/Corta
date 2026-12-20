@@ -146,6 +146,10 @@ extension WorkspaceMappingTests {
         #expect(reads.withLock { $0 } == 2)
         form.explain(WorkspaceStore.Failure.stale)
         #expect(form.stale && !form.canCheck && !form.canSubmit && form.problem != nil)
+        form.explain(Mapping.Problem.timedOut)
+        #expect(form.problem == L10n.text("workspace.timeout"))
+        form.explain(Mapping.Problem.unavailableTarget)
+        #expect(form.problem == L10n.text("workspace.unavailableTarget"))
         #expect(store.load() == before)
     }
 
