@@ -475,6 +475,18 @@ extension TerminalWindowController {
         return proposedOptions.union([.fullScreen, .autoHideToolbar, .autoHideMenuBar])
     }
 
+    override func showWindow(_ sender: Any?) {
+        let opening = window?.isVisible == false
+        super.showWindow(sender)
+        // AppKit can replace the responder chosen before the restored
+        // split and its card buttons joined the visible window.
+        if opening, let pane = selectedTab?.split.focusedPane,
+            pane.pendingWorkspaceStart != nil, let target = pane.keyboardTarget
+        {
+            window?.makeFirstResponder(target)
+        }
+    }
+
     /// The lock shows on the key window only. Moving between two terminal
     /// windows leaves secure input engaged, so `SecureInput.didChange` never
     /// posts and the window losing key kept its lock; each window follows

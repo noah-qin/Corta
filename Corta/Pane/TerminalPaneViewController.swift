@@ -581,7 +581,7 @@ extension TerminalPaneViewController {
             // automatic local start so Try Again retries that path, not a card
             // that claims the folder is unavailable.
             if !startWorkspaceSession(path: path, chosen: nil),
-                pendingWorkspaceStart != nil, session == nil, failureView != nil
+                self.pendingWorkspaceStart != nil, session == nil, failureView != nil
             {
                 startsWorkspaceShell = true
             }
