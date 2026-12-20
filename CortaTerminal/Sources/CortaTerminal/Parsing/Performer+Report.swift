@@ -104,7 +104,14 @@ struct PerformerState: Sendable {
     /// from the evidence kept in the command history.
     struct Finish: Sendable {
         let reported: Int?
-        var status: Int { reported ?? 0 }
+        let status: Int
+
+        init(reported value: Int?) {
+            // A clipped status is meaningful to the old mark renderer,
+            // but was never reported as that exact number by the shell.
+            reported = value.flatMap { $0 <= 255 ? $0 : nil }
+            status = min(value ?? 0, 255)
+        }
     }
 
     /// Applied only by the shell's next `A`.

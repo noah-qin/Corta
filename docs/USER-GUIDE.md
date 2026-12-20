@@ -679,8 +679,9 @@ With the hooks loaded, automatically or through startup-file installation:
   **Send Command Output to Agent Pane** to use that command instead.
 - **Recent Failures.** Choose **Window ▸ Recent Failures…** or search
   for the action in the command palette. A row shows the workspace (if
-  any), tab, pane, reported exit status and time. Click a row or use ↑,
-  ↓ and Return to reveal the original command in its current tab. The
+  any), tab, pane, reported exit status and time. When two tabs share
+  a title in one window, the tab number tells them apart. Click a row
+  or use ↑, ↓ and Return to reveal the command in its current tab. The
   command stays in the scrollback. Corta sends no text or Return to the
   shell. Press ⌘R to refresh or Esc to close the list.
 
@@ -693,6 +694,9 @@ With the hooks loaded, automatically or through startup-file installation:
   restart or a scrollback eviction. An alternate screen must be closed
   before you can return to a prompt behind it. ⌥⌘J still goes to the
   next waiting pane.
+
+  ![Two failed commands in separate workspaces with tabs called Build](brand/recent-failures.png)
+
 - **Command History.** **Search Command History…** lists every command
   with its time, exit status and directory; **Fill** puts one back at the
   prompt and **Run** runs it again (`command-history-limit`). A command the

@@ -76,7 +76,7 @@ struct RecentFailures {
         for pane in live {
             guard let source = Self.source(pane), let session = pane.session else { continue }
             include(session.recentCommands, source: source, breadcrumb: AgentDirectory.breadcrumb(
-                for: pane, includeFolder: false))
+                for: pane, forFailure: true))
         }
     }
 

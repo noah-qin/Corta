@@ -48,6 +48,18 @@ struct RecentCommandsTests {
         #expect(terminal.recentCommands.unknown == 3)
     }
 
+    @Test func malformedAndOutOfRangeReportsNeverInventFailure255() {
+        var terminal = Terminal()
+        for status in ["D;255", "D;256", "D;999invalid", "D;0x10", "D;" + String(repeating: "9", count: 512)] {
+            terminal.feed(command(status))
+        }
+        let summary = terminal.recentCommands
+        #expect(summary.failures.map(\.id) == [0])
+        #expect(summary.failures.first?.status == 255)
+        #expect(summary.unknown == 4)
+        #expect(summary.succeeded == 0)
+    }
+
     @Test func absentIntegrationOrHistoryIsNotSuccess() {
         var terminal = Terminal(commandHistoryLimit: 0)
         terminal.feed(Array("error: failed\r\n".utf8))

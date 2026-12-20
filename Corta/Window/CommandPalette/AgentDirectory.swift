@@ -63,14 +63,24 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
     /// Build labels from user-assigned names and spatial indices only.
     /// The pane UUID remains the sole target of a jump, even when all
     /// three visible names match. No terminal screen reads are needed.
-    static func breadcrumb(for pane: TerminalPaneViewController, includeFolder: Bool = true) -> String {
+    static func breadcrumb(for pane: TerminalPaneViewController, forFailure: Bool = false) -> String {
         guard let split = pane.splitController, let tab = split.tab, let controller = tab.controller,
             let tabIndex = controller.tabs.firstIndex(where: { $0 === tab }),
             let paneIndex = split.panesInLayoutOrder.firstIndex(where: { $0 === pane })
-        else { return includeFolder ? pane.windowTitle.notificationTitle : L10n.text("workspace.thisWindow") }
-        let tabName = tab.customTitle ?? L10n.format("workspace.tab", tabIndex + 1)
+        else { return forFailure ? L10n.text("workspace.thisWindow") : pane.windowTitle.notificationTitle }
+        let ordinal = L10n.format("workspace.tab", tabIndex + 1)
+        var tabName = tab.customTitle ?? ordinal
+        // A moved tab may now share both a title and a pane number
+        // with one in the destination. Keep the agent labels unchanged.
+        if forFailure, let title = tab.customTitle,
+            controller.tabs.enumerated().contains(where: { index, other in
+                index != tabIndex && title == (other.customTitle ?? L10n.format("workspace.tab", index + 1))
+            })
+        {
+            tabName += " · " + ordinal
+        }
         var paneName = L10n.format("workspace.pane", paneIndex + 1)
-        if includeFolder && tab.customTitle == nil {
+        if !forFailure && tab.customTitle == nil {
             let folder = pane.windowTitle.notificationTitle
             if folder != "Corta" { paneName += " · " + folder }
         }

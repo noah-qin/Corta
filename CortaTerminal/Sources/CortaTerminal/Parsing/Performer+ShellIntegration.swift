@@ -229,8 +229,9 @@ extension Performer {
             if byte == 0x3B { break }
             guard byte >= 0x30, byte <= 0x39 else { return .init(reported: nil) }
             sawDigit = true
-            status = status * 10 + Int(byte - 0x30)
-            if status > 255 { return .init(reported: 255) }
+            // Saturate outside the valid range. An arbitrarily long
+            // status cannot overflow or be mistaken for a reported 255.
+            status = min(256, status * 10 + Int(byte - 0x30))
         }
         return .init(reported: sawDigit ? status : nil)
     }
