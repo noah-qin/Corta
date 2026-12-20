@@ -9,7 +9,7 @@
 > Si la versión en inglés ha cambiado desde entonces, o si ambas difieren, prevalece la versión en inglés.
 > Los nombres de la interfaz siguen la interfaz en español de Corta; las claves de configuración, los comandos y el código se mantienen en el original.
 > Los cambios de pegado, enlaces y trabajo remoto se han actualizado según este commit inglés: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
-> La sección [Espacios de trabajo](../../USER-GUIDE.md#workspaces) sigue la versión inglesa del commit `9df0c359`.
+> La sección [Espacios de trabajo](../../USER-GUIDE.md#workspaces) sigue la versión inglesa del commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
 
 Todo lo que hace Corta y cómo llegar a ello. Cada sección dice dónde está la función — un menú, un atajo, un ajuste — y
 enlaza con la referencia que tiene los detalles. Los atajos son los predeterminados, y todos salvo Buscar siguiente y

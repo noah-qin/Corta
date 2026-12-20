@@ -66,7 +66,7 @@ struct CommandPaletteView: View {
         }
     }
 
-    private var composing: Bool { (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true }
+    private var composing: Bool { WorkspaceKeys.isComposing(NSApp.keyWindow?.firstResponder) }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -117,7 +117,8 @@ struct CommandPaletteView: View {
                             ForEach(model.rows) { row in
                                 let isSelected = row.id == model.selectedRowID
                                 VStack(alignment: .leading, spacing: 4) {
-                                    CommandPaletteRowView(row: row, isSelected: isSelected)
+                                    CommandPaletteRowView(
+                                        row: row, isSelected: isSelected, unavailable: model.unavailable)
                                         .onTapGesture {
                                             model.run(row)
                                         }
@@ -174,6 +175,7 @@ private struct AgentScreenPreviewView: View {
 private struct CommandPaletteRowView: View {
     let row: CommandPaletteModel.Row
     let isSelected: Bool
+    var unavailable = Set<UUID>()
 
     static let rowShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
 
@@ -195,9 +197,14 @@ private struct CommandPaletteRowView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title)
         case .workspace(let item):
+            let missing = unavailable.contains(item.id) && item.action == .open
             HStack {
                 Image(systemName: item.action.isLive ? "macwindow" : "square.grid.2x2")
                 Text(verbatim: item.record.name).fontWeight(.medium)
+                if missing {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange).help(L10n.text("workspace.checkFolder"))
+                }
                 Text(verbatim: item.subtitle).foregroundStyle(.secondary).truncationMode(.middle)
                 Spacer()
                 Text(verbatim: item.action.title).foregroundStyle(.secondary).layoutPriority(1)
@@ -207,7 +214,7 @@ private struct CommandPaletteRowView: View {
             .background(Self.highlight(isSelected), in: Self.rowShape)
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(item.label(unavailable: false))
+            .accessibilityLabel(item.label(unavailable: missing))
             .accessibilityIdentifier("workspace-palette-" + item.id.uuidString)
             .accessibilityAddTraits(.isButton)
         case .agent(let entry):

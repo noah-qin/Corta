@@ -105,7 +105,8 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
     }
 
     #if DEBUG
-    static func showDevelopmentPreview() {
+    @discardableResult
+    static func showDevelopmentPreview() -> NSWindow? {
         let model = SFTPBrowserModel(host: "demo.invalid", startDirectory: "/home/demo") { _ in
             SFTPPreviewClient()
         }
@@ -114,6 +115,7 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         let controller = SFTPBrowserController(host: nil, startDirectory: nil, previewModel: model)
         unconnected[ObjectIdentifier(controller)] = controller
         controller.present()
+        return controller.window
     }
     #endif
 

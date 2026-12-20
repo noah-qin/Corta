@@ -112,13 +112,12 @@ struct SFTPBrowserToolbarTests {
 
     @Test("the development preview window keeps its unified toolbar")
     func previewControllerKeepsToolbar() async throws {
-        SFTPBrowserController.showDevelopmentPreview()
-        let window = try #require(
-            NSApp.windows.first {
-                $0.identifier?.rawValue == "Corta.SFTPBrowser" && $0.isVisible
-            })
+        // Other tests can have a visible browser with the same identifier.
+        let window = try #require(SFTPBrowserController.showDevelopmentPreview())
         defer { window.close() }
 
+        #expect(window.isVisible)
+        #expect(window.identifier?.rawValue == "Corta.SFTPBrowser")
         await waitUntil("the preview listing") {
             window.layoutIfNeeded()
             return window.contentView.flatMap { Self.table(in: $0) } != nil
