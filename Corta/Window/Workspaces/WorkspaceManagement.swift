@@ -65,11 +65,11 @@ enum WorkspaceManagement {
         let alert = NSAlert()
         alert.messageText = L10n.text("workspace.renameTitle")
         let field = NSTextField(string: row.record.name)
-        field.frame.size = NSSize(width: 288, height: 24)
+        field.font = .systemFont(ofSize: 13)
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingMiddle
         field.setAccessibilityLabel(L10n.text("workspace.name"))
-        alert.accessoryView = field
+        alert.accessoryView = WorkspaceFieldContainer(field)
         alert.window.initialFirstResponder = field
         alert.addButton(withTitle: L10n.text("workspace.rename"))
         alert.addButton(withTitle: L10n.text("common.cancel"))

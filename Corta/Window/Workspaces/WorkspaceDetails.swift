@@ -29,6 +29,7 @@ struct WorkspaceDetails: View {
                 Button { act(.back) } label: {
                     Label(L10n.text("settings.toolbar.back"), systemImage: "chevron.left").labelStyle(.iconOnly)
                 }
+                .buttonStyle(.glass)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: item.record.name).font(.headline)
                         .lineLimit(1).truncationMode(.middle).help(item.record.name)
@@ -41,20 +42,21 @@ struct WorkspaceDetails: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(item.record.tabs.indices, id: \.self) { index in
-                        if index != 0 { Divider() }
                         let tab = item.record.tabs[index]
                         HStack(alignment: .top, spacing: 18) {
                             WorkspaceDiagram(
                                 title: tab.displayName(index: index), selected: index == item.record.selectedTabIndex,
                                 shape: WorkspaceShape(tab.layout),
                                 focus: tab.layout.panes.firstIndex(where: \.isFocused) ?? 0)
-                            VStack(alignment: .leading, spacing: 11) {
+                            VStack(alignment: .leading, spacing: 14) {
                                 ForEach(tab.layout.panes.indices, id: \.self) { index in
                                     start(tab.layout.panes[index], index: index)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .padding(14)
+                        .background(.background.opacity(0.6), in: .rect(cornerRadius: 14))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,6 +70,7 @@ struct WorkspaceDetails: View {
                 Button(L10n.text("workspace.renameAction")) { act(.rename(item)) }.disabled(readOnly)
                 Button(L10n.text("common.close")) { act(.dismiss) }
             }
+            .buttonStyle(.glass)
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
     }

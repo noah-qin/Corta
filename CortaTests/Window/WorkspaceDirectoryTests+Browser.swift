@@ -55,6 +55,9 @@ extension WorkspaceDirectoryTests {
         defer { browser.dismiss() }
         await waitUntil("workspace search field editor") { browser.search?.currentEditor() != nil }
         let editor = try #require(browser.search?.currentEditor() as? NSTextView)
+        let field = try #require(browser.search)
+        #expect(field.focusRingType == .none)
+        #expect(field.superview is WorkspaceFieldContainer)
         let enter = try key(36, text: "\r", in: browser)
         let down = try key(125, text: "\u{f701}", in: browser)
         let escape = try key(53, text: "\u{1b}", in: browser)
