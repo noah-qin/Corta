@@ -563,9 +563,7 @@ extension TerminalPaneViewController {
             fontSize = Configuration.fontSizeRange.clamped(ConfigurationStore.shared.configuration.fontSize)
         }
         if let pendingWorkspaceStart {
-            let start = startsWorkspaceShell
-            startsWorkspaceShell = false
-            guard start, case .localDirectory(let path) = pendingWorkspaceStart else {
+            guard startsWorkspaceShell, case .localDirectory(let path) = pendingWorkspaceStart else {
                 sessionEnd.presentPendingWorkspace()
                 return
             }
@@ -611,6 +609,8 @@ extension TerminalPaneViewController {
         let configuration = ConfigurationStore.shared.configuration
         fontStyle = FontStyle(configuration)
         guard terminalRenderer != nil || prepareRenderer() else { return }
+        failureView?.removeFromSuperview()
+        failureView = nil
         restoredShellSpawn?.cancel()
         workspaceStartError = nil
         restoredShellSpawn = Task { [weak self] in
@@ -636,6 +636,7 @@ extension TerminalPaneViewController {
                 if self.holdsWindowFocus { self.view.window?.makeFirstResponder(self.terminalView) }
             case .failure(let error):
                 self.workspaceStartError = error
+                self.presentSpawnFailure(error, takesFocus: self.holdsWindowFocus)
             }
         }
     }
@@ -1358,6 +1359,9 @@ extension TerminalPaneViewController {
     /// Clear the old spawn record so strict startup uses the new preset.
     func connect(using preset: Preset) {
         guard !didTeardown else { return }
+        // An unresolved workspace slot must not become an SSH session: Connect
+        // would otherwise rebuild this pane through the ordinary preset path.
+        guard pendingWorkspaceStart == nil else { return }
         remote.cancelPendingOpens()
         remote.stopWatchingConnection()
         search.close()
@@ -1452,14 +1456,19 @@ extension TerminalPaneViewController {
     /// for a restored connection that never built one (`#519`) — the primary
     /// action of its panel, as a failure's card does.
     var keyboardTarget: NSResponder? {
-        terminalView ?? sessionEndedPanel?.panel.buttons.last
+        if let terminalView { return terminalView }
+        if let button = sessionEndedPanel?.panel.buttons.last { return button }
+        if let button = failureView?.primaryAction { return button }
+        // An unresolved workspace slot has no terminal yet; the pane view
+        // still has to take the keyboard so menu actions are not dead.
+        return pendingWorkspaceStart != nil ? view : nil
     }
 
     /// A restored connection's panel: a local shell in the saved directory,
     /// with the saved ssh preset dropped so New Session cannot run it.
     /// Reconnect is the panel's other action, and reuses that preset.
     func startLocalSession() {
-        guard !didTeardown else { return }
+        guard !didTeardown, pendingWorkspaceStart == nil else { return }
         remote.cancelPendingOpens()
         remote.stopWatchingConnection()
         search.close()

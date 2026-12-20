@@ -132,6 +132,19 @@ struct SessionRestoreTests {
         #expect(isFocused)
     }
 
+    @Test("repair keeps an unresolved workspace slot instead of turning it into a shell")
+    func repairPreservesWorkspaceSlot() {
+        let slot = WorkspaceSlot(
+            id: UUID(), pending: .manualRemote(fallbackDirectory: "/tmp"), startsLocalShell: false)
+        var layout = PaneLayout.pane(directory: "/tmp", workspace: slot)
+        for _ in 0..<40 {
+            layout = .split(
+                vertical: true, position: 0.5, first: layout, second: .pane(directory: nil))
+        }
+        #expect(layout.validated().firstWorkspaceSlot?.pending == slot.pending)
+        #expect(layout.validated().firstWorkspaceSlot?.id == slot.id)
+    }
+
     @Test("old JSON with no presetName or isFocused decodes with honest defaults")
     func oldPaneJSONDecodesWithDefaults() throws {
         let json = Data(#"{"pane": {"directory": "/tmp"}}"#.utf8)

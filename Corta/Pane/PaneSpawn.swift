@@ -91,7 +91,12 @@ nonisolated enum PaneSpawn {
         if strictDirectory {
             guard WorkspacePaneStart.validPath(preferred) else { throw .spawnFailed(code: EINVAL) }
             if !checked {
-                let code = PathProbe.answer(timeout: timeout) { probe(preferred) } ?? ETIMEDOUT
+                var budgetExhausted = false
+                let probed = PathProbe.answer(
+                    timeout: timeout, onBudgetExhausted: { budgetExhausted = true }
+                ) { probe(preferred) }
+                // A skipped probe is unverified, not a timeout and not a miss.
+                let code = budgetExhausted ? EBUSY : (probed ?? ETIMEDOUT)
                 guard code == 0 else { throw .spawnFailed(code: code) }
             }
             return [
@@ -133,6 +138,7 @@ nonisolated enum PaneSpawn {
         commandHistoryLimit: Int = CommandRecordStore.defaultCapacity, preset: Preset? = nil,
         configuredShell: String? = nil, directoryCompletion: Bool = true, historySuggestions: Bool = true,
         directoryCheckTimeout: DispatchTimeInterval = .milliseconds(500), strictDirectory: Bool = false,
+        // Test seams: production callers leave the defaults in place.
         probe: @escaping @Sendable (String) -> Int32 = directoryError,
         beforeSpawn: ((Attempt) throws(PTYError) -> Void)? = nil
     ) throws(PTYError) -> Started {
