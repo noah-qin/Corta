@@ -31,7 +31,8 @@ import ReleaseCheck
 //                                   [--require-notarized] [--rehearsal]
 //
 // `check`, always: the app's Info.plist agrees with project.pbxproj on the
-// marketing version, the build number and the deployment target; the
+// marketing version, the build number, the deployment target and, when the
+// project declares one, the application category; the
 // build number is an integer; every file carries its license header;
 // CHANGELOG.md has a heading for the version; README.md documents the release
 // download and the minimum macOS for it; the app's executable and
@@ -229,6 +230,22 @@ if !bundleTarget.isEmpty, bundleTarget == projectTarget {
     pass("LSMinimumSystemVersion \(bundleTarget) matches MACOSX_DEPLOYMENT_TARGET")
 } else {
     fail("LSMinimumSystemVersion '\(bundleTarget)' != MACOSX_DEPLOYMENT_TARGET '\(projectTarget)'")
+}
+let categoryProblems = ReleaseCheck.applicationCategoryProblems(
+    artifact: plist,
+    projectValues: ReleaseCheck.projectSetting(
+        "INFOPLIST_KEY_LSApplicationCategoryType", in: pbxproj))
+if categoryProblems.isEmpty {
+    let declared = ReleaseCheck.projectSetting(
+        "INFOPLIST_KEY_LSApplicationCategoryType", in: pbxproj)
+    if declared.isEmpty {
+        pass("the project declares no application category")
+    } else {
+        pass("LSApplicationCategoryType \(declared[0]) matches the project")
+    }
+} else {
+    fail("the app's application category is not the project's:")
+    for problem in categoryProblems { print("      \(problem)") }
 }
 
 // --- The updater's settings
