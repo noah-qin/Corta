@@ -58,6 +58,9 @@ extension RemoteEditStoreTests {
         #expect(after.count == before.count && after.pending == before.pending)
         #expect(try Data(contentsOf: store.manifestURL) == manifest)
         #expect(try Data(contentsOf: store.localURL(for: first)) == Data("changed".utf8))
+        let slashed = try stageProjectCopy(store, "/srv/app/notes/")
+        #expect(await store.reviewProject(rootProject)?.contains { $0.id == slashed.id } == true)
+        #expect(await store.reviewProject(rootProject, limit: 2)?.allSatisfy { $0.content == .unverified } == true)
     }
 
     @Test func dismissedDiffersFromAnUnknownBaselineOrAnOpenCleanCopy() async throws {

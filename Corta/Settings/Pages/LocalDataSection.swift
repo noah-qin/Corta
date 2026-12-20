@@ -138,7 +138,9 @@ struct LocalDataSection: View {
                 .accessibilityIdentifier("workspace.clear")
             }
             Button(L10n.text("project.command")) { app?.showRemoteProjects(for: nil) }
+                .help(L10n.text("project.localDataHelp"))
                 .accessibilityIdentifier("project.manage")
+            Text(L10n.text("project.localDataHelp")).font(.callout).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workspace.localData")

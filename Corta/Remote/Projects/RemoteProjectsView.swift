@@ -135,6 +135,7 @@ struct RemoteProjectsView: View {
                             model.draft.fields.host = host
                         }
                     ), prompt: Text(L10n.text("ui.connect.hostPrompt")))
+                    .accessibilityLabel(L10n.text("ui.ssh.host"))
                     .accessibilityIdentifier("project.host")
                 }
                 GridRow {
@@ -142,10 +143,13 @@ struct RemoteProjectsView: View {
                     HStack {
                         TextField(L10n.text("ui.connect.user"), text: $model.draft.fields.user,
                                   prompt: Text(L10n.text("ui.connect.userFromConfig")))
+                            .accessibilityLabel(L10n.text("ui.connect.user"))
                             .accessibilityIdentifier("project.user")
                         Text(L10n.text("ui.ssh.port")).fixedSize()
                         TextField(L10n.text("ui.ssh.port"), text: $model.draft.fields.port)
-                            .frame(width: 72).accessibilityIdentifier("project.port")
+                            .frame(width: 72)
+                            .accessibilityLabel(L10n.text("ui.ssh.port"))
+                            .accessibilityIdentifier("project.port")
                     }
                 }
                 GridRow {

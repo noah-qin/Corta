@@ -127,6 +127,9 @@ final class RemoteProjectModel {
         // the user is still editing for the same record.
         if let previousID, selection == previousID, layouts[previousID] != nil {
             draft = previousDraft
+            if let alias = draft.alias, !aliases.contains(alias) {
+                report("project.aliasUnavailable")
+            }
         }
     }
 

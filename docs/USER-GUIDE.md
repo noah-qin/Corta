@@ -813,17 +813,18 @@ Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
 1. Choose **Window ▸ Remote Projects…** or use the menu beside a saved
    workspace. Check the workspace name. **Start folders on this Mac**
    shows the local paths in its saved layout.
-2. Enter a host or choose an SSH alias. Leave the user and port empty to
-   use your SSH configuration. Enter an absolute **Remote folder**, such
-   as `/srv/My Project`. **Save Link** stores these details on this Mac.
-   Reopening the workspace still leaves connections manual.
+2. Enter a host or choose an SSH alias. A typed name that is still in
+   your SSH configuration is treated as that alias. Leave the user and
+   port empty to use your SSH configuration. Enter an absolute **Remote
+   folder**, such as `/srv/My Project`. **Save Link** stores these details
+   on this Mac. Reopening the workspace still leaves connections manual.
 3. Choose **Open SFTP…** or **Open SSH…**, then check the destination.
    Cancel to edit the fields or choose a different host. You can try
    another destination without saving it. If an alias has been renamed,
    reload the list and select its replacement.
 4. SFTP opens the requested folder and can reuse an existing connection.
    Check the displayed path if a folder moved or access was denied.
-   Choose **Remote Projects…** on the failure screen to correct the
+   Choose **Edit Destination…** on the failure screen to correct the
    folder and try again. SSH opens a separate terminal. Sign in and
    change directories yourself.
 

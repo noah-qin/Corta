@@ -104,17 +104,23 @@ extension RemoteEditStore {
         await inspectCopies(project: nil, afterInspection: afterInspection)?.inventory
     }
 
+    /// Same ceiling as retention hashing: a larger copy stays unverified
+    /// instead of reading the whole file on the review path.
+    static let reviewByteLimit = 256 * 1024 * 1024
+
     /// Only inspect this host and project. Return no cleanup candidates
     /// to the review UI. Unknown inventory must never read as zero copies.
     func reviewProject(
-        _ project: RemoteProject, afterInspection: (() async -> Void)? = nil
+        _ project: RemoteProject, afterInspection: (() async -> Void)? = nil,
+        limit: Int = RemoteEditStore.reviewByteLimit
     ) async -> [RemoteProjectCopy]? {
         guard (try? project.checked()) != nil else { return nil }
-        return await inspectCopies(project: project, afterInspection: afterInspection)?.items
+        return await inspectCopies(
+            project: project, afterInspection: afterInspection, limit: limit)?.items
     }
 
     private func inspectCopies(
-        project: RemoteProject?, afterInspection: (() async -> Void)?
+        project: RemoteProject?, afterInspection: (() async -> Void)?, limit: Int = .max
     ) async -> (inventory: Inventory, items: [RemoteProjectCopy])? {
         await finishMaintenance()
         await finishManifestWrites()
@@ -127,7 +133,9 @@ extension RemoteEditStore {
         for copy in copies.values {
             guard !Task.isCancelled, start == revision else { return nil }
             if let project, !project.contains(host: copy.host, path: copy.remotePath) { continue }
-            let scan = await Self.inspect(copy, root: rootURL, compareContent: project != nil)
+            let scan = await Self.inspect(
+                copy, root: rootURL, limit: project == nil ? .max : limit,
+                compareContent: project != nil)
             await afterInspection?()
             if scan.missing { continue }
             if project != nil {
@@ -217,7 +225,7 @@ extension RemoteEditStore {
         guard let stamp = result.stamp, contains(url, in: root) else { return result }
         if compareContent {
             result.inUse = !unused(url)
-            result.content = projectStatus(copy, url: url, stamp: stamp)
+            result.content = projectStatus(copy, url: url, stamp: stamp, limit: limit)
             return result
         }
         if let now, now.timeIntervalSince(max(copy.lastOpenedAt, Date(timeIntervalSince1970: Double(stamp.modified))))
@@ -234,11 +242,12 @@ extension RemoteEditStore {
     }
 
     nonisolated private static func projectStatus(
-        _ copy: RemoteCopy, url: URL, stamp: CopyStamp
+        _ copy: RemoteCopy, url: URL, stamp: CopyStamp, limit: Int
     ) -> RemoteProjectCopy.Content {
-        guard !Task.isCancelled, let baseline = copy.remoteDigest, baseline.utf8.count == 64,
+        guard !Task.isCancelled, stamp.bytes <= limit, let baseline = copy.remoteDigest,
+            baseline.utf8.count == 64,
             baseline.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
-            let local = digestFile(url, stamp: stamp, limit: .max)?.digest, CopyStamp(url) == stamp
+            let local = digestFile(url, stamp: stamp, limit: limit)?.digest, CopyStamp(url) == stamp
         else { return .unverified }
         if local == baseline { return .unchanged }
         return local == copy.approvedDigest ? .dismissedChanges : .localChanges

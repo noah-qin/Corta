@@ -606,6 +606,19 @@ salva o texto sugerido. Restos com mais de 128 caracteres Unicode são omitidos.
 O Corta usa o OpenSSH do sistema — seu `~/.ssh/config`, suas chaves, seu agente e o `ProxyJump` valem todos — e não tem
 implementação própria de SSH.
 
+### Vincular um projeto remoto
+
+1. Escolha **Janela ▸ Projetos remotos…** ou o menu ao lado de um espaço de trabalho salvo. Confira o nome. **Pastas iniciais neste Mac** mostra os caminhos locais do layout salvo.
+2. Digite um host ou escolha um alias SSH. Um nome digitado que ainda está na configuração SSH é tratado como esse alias. Deixe usuário e porta vazios para usar sua configuração SSH. Digite uma **pasta remota** absoluta, como `/srv/My Project`. **Salvar vínculo** guarda esses dados neste Mac. Reabrir o espaço de trabalho mantém a conexão manual.
+3. Escolha **Abrir SFTP…** ou **Abrir SSH…** e confira o destino. Cancelar permite editar os campos ou escolher outro host. Você pode testar um destino antes de salvá-lo. Se um alias foi renomeado, recarregue a lista e escolha o substituto.
+4. O SFTP abre a pasta pedida e pode reutilizar uma conexão existente. Confira o caminho mostrado se uma pasta foi movida ou o acesso foi negado. Escolha **Editar destino…** na tela de falha para corrigir a pasta. O SSH abre um terminal separado. Entre e mude de diretório você mesmo.
+
+![Um espaço de trabalho local vinculado a uma pasta de projeto remoto](../../brand/remote-projects.png)
+
+**Revisar cópias** compara os arquivos locais com as últimas versões remotas conhecidas. Funciona offline, então não detecta uma edição mais nova no servidor. Uma cópia cujo envio foi ignorado ainda pode ter alterações locais. Um arquivo em uso pode já coincidir com o último download. A lista distingue cópias não verificadas, conflitos e transferências. Use os avisos habituais da edição remota para decidir o que enviar. Revise de novo depois de fazer alterações.
+
+**Remover vínculo…** esquece só esta associação. Os vínculos são independentes dos layouts salvos, então você ainda pode remover um depois de apagar o espaço de trabalho. Eles também estão em **Ajustes ▸ Privacidade e Segurança ▸ Dados locais ▸ Projetos remotos…**.
+
 - **A insígnia do host.** Um painel conectado a outra máquina mostra *Remoto:* no começo do título da janela. Ela nomeia o
   host e a pasta quando o shell remoto os informa (com a integração com o shell instalada lá), e o destino que você digitou
   quando a conexão veio da folha de conexão; caso contrário, diz que o painel é remoto sem saber qual host.

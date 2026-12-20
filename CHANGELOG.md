@@ -62,7 +62,8 @@ Versioning for compatibility changes.
 - Remote Projects treats a typed SSH alias like a picked one, restores
   the folder after a failed SFTP open even if the panel is already
   showing that workspace, and keeps an unsaved destination when another
-  layout changes
+  layout changes. Review skips hashing a copy larger than 256 MiB and
+  marks it unverified
   ([#687](https://github.com/noah-qin/Corta/issues/687)).
 - Moving a pane across a zoomed split no longer requests a redraw
   at an invalid size while the split is collapsed.

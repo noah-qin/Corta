@@ -59,6 +59,8 @@ struct RemoteProjectTests {
         }
         #expect(project("/").contains(host: "build-box", path: "/srv/another/path"))
         #expect(!project("/é").contains(host: "build-box", path: "/e\u{301}/notes"))
+        #expect(item.contains(host: item.target.key, path: "/srv/app/docs/"))
+        #expect(!item.contains(host: item.target.key, path: "/srv/app-old/"))
     }
 
     @Test func separateOwnerOnlyFileContainsNoAuthenticationOrTerminalData() throws {

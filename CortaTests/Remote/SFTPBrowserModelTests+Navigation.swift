@@ -390,6 +390,23 @@ extension SFTPBrowserModelTests {
         #expect(model.listingError == nil)
     }
 
+    @Test("a remote project lists the chosen folder instead of the reported start")
+    func projectFolderBeatsReportedStart() async {
+        let fake = FakeSFTPClient()
+        fake.listings["/srv/My Project"] = [makeEntry("readme")]
+        let model = SFTPBrowserModel(host: "build-box", startDirectory: "/from-osc") { _ in fake }
+        defer { model.disconnect() }
+        let project = RemoteProject(
+            workspaceID: UUID(), target: SSHTarget(host: "build-box"),
+            directory: "/srv/My Project", usesAlias: true)
+        #expect(model.selectProject(project))
+        model.connect()
+        await waitUntil("project folder listed") { model.connectionState == .connected }
+        #expect(model.currentPath == "/srv/My Project")
+        #expect(fake.listingCalls == ["/srv/My Project"])
+        #expect(fake.transferCalls.isEmpty)
+    }
+
     @Test("a conflict names the destination cleaned")
     func conflictPathIsCleaned() async throws {
         let directory = try makeTempDirectory()

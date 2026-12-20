@@ -56,9 +56,22 @@ nonisolated struct RemoteProject: Codable, Equatable, Sendable, Identifiable {
     /// path components. Two spellings that look alike on a Mac can be
     /// separate directory names on the server.
     func contains(host: String, path: String) -> Bool {
+        let path = Self.normalizedCopyPath(path)
         guard target.key.utf8.elementsEqual(host.utf8), Self.validPath(path), Self.validPath(directory)
         else { return false }
         if directory == "/" { return true }
         return path.utf8.elementsEqual(directory.utf8) || path.utf8.starts(with: (directory + "/").utf8)
+    }
+
+    /// Copy records may keep a trailing slash from an older listing. Match
+    /// the same folder the browser would show, without accepting `.` or `..`.
+    static func normalizedCopyPath(_ path: String) -> String {
+        var end = path.endIndex
+        while end > path.startIndex {
+            let previous = path.index(before: end)
+            guard previous > path.startIndex, path[previous] == "/" else { break }
+            end = previous
+        }
+        return String(path[..<end])
     }
 }
