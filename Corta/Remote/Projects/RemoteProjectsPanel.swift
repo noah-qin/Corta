@@ -25,8 +25,13 @@ extension AppDelegate {
 
     func showRemoteProjects(for id: UUID?, editing project: RemoteProject? = nil) {
         if let panel = projectsPanel {
-            if panel.attachedSheet == nil, panel.model.activity == nil,
-                let id, id != panel.model.selection { panel.model.select(id, editing: project) }
+            if panel.attachedSheet == nil {
+                if let project {
+                    panel.model.select(project.id, editing: project)
+                } else if panel.model.activity == nil, let id, id != panel.model.selection {
+                    panel.model.select(id)
+                }
+            }
             (panel.attachedSheet ?? panel).makeKeyAndOrderFront(nil)
             return
         }

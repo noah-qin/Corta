@@ -109,8 +109,12 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
     static func openProject(_ project: RemoteProject) {
         guard (try? project.checked()) != nil else { return }
         let key = project.target.key
-        let controller = byHost[key] ?? SFTPBrowserController(host: key, startDirectory: nil)
-        guard controller.model.selectProject(project) else { return }
+        let existing = byHost[key]
+        let controller = existing ?? SFTPBrowserController(host: key, startDirectory: nil)
+        guard controller.model.selectProject(project) else {
+            if existing == nil { controller.close() }
+            return
+        }
         RemoteHostConsent.confirm(key)
         byHost[key] = controller
         controller.present()

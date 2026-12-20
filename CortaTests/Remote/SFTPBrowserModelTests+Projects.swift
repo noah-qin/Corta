@@ -130,6 +130,25 @@ extension SFTPBrowserModelTests {
         #expect(fake.connectedHosts.count == 3 && fake.transferCalls.isEmpty)
     }
 
+    @Test func retryRefusesATypedAliasThatLeftTheConfig() async {
+        let fake = FakeSFTPClient()
+        let model = projectModel(fake)
+        defer { model.disconnect() }
+        let project = RemoteProject(
+            workspaceID: UUID(), target: SSHTarget(host: "build-box"),
+            directory: "/srv/app", usesAlias: false)
+        fake.connectError = .transport(.closed)
+        #expect(model.selectProject(project))
+        model.connect()
+        await waitUntil("initial connection failed") { model.isFailed }
+        fake.connectError = nil
+        model.projectAliases = { ["renamed-box"] }
+        model.retry()
+        await waitUntil("retry noticed the missing alias") { model.isFailed }
+        #expect(fake.listingCalls.isEmpty)
+        #expect(model.connectFailure?.body == L10n.text("project.aliasUnavailable"))
+    }
+
     @Test func retryValidatesAnAliasAgainAndEditReturnsTheExactProject() async {
         let fake = FakeSFTPClient()
         let model = projectModel(fake)

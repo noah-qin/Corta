@@ -837,8 +837,8 @@ or prompt answers. Removing a workspace leaves this independent record
 available for removal under **Local Data ▸ Remote Projects…**. A new
 workspace with the same name cannot claim it.
 
-Selecting an alias reads the host list from SSH configuration. Corta
-checks a selected alias again when saving or connecting. This checks
+Selecting or typing an alias reads the host list from SSH configuration.
+Corta checks that alias again when saving or connecting. This checks
 the name, and OpenSSH resolves the actual destination and checks host
 keys at connection time. Each launch asks for confirmation. SFTP passes
 the directory as a listing path. The SSH terminal receives the normal

@@ -526,6 +526,8 @@ Corta 使用 zsh 内存中的历史，从不读取 `HISTFILE`，也从不记录�
 
 Corta 使用系统的 OpenSSH——你的 `~/.ssh/config`、密钥、代理和 `ProxyJump` 全都适用——它自己没有 SSH 实现。
 
+- [关联远程项目](#link-a-remote-project)
+
 ### 关联远程项目
 
 1. 选择**窗口 ▸ 远程项目…**，也可以从已保存工作区旁的菜单进入。先核对工作区名称。

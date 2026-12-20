@@ -172,7 +172,37 @@ struct RemoteProjectModelTests {
         #expect(model.saved == nil && model.selected?.id == other.id)
         model.select(dev.id, editing: tried)
         #expect(model.draft.directory.isEmpty && model.draft.fields.isEmpty)
+        model.draft.directory = "/srv/stale"
+        model.select(other.id, editing: tried)
+        #expect(model.draft.directory == "/srv/renamed")
         #expect(!FileManager.default.fileExists(atPath: model.store.fileURL.path))
+    }
+
+    @Test func typedAliasIsRecheckedAndLayoutChangesKeepTheDraft() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        var connections: [RemoteProject] = []
+        model.open = { _, project in connections.append(project) }
+        model.draft.fields.host = "test-box"
+        model.draft.directory = "/srv/app"
+        model.save()
+        await waitUntil("typed alias saved") { model.activity == nil }
+        #expect(model.saved?.usesAlias == true)
+        let proposal = try #require(model.propose(.sftp))
+        model.loadAliases = { ["new-box"] }
+        model.approve(proposal)
+        await waitUntil("typed alias rechecked") { model.activity == nil }
+        #expect(connections.isEmpty)
+        #expect(model.message == L10n.text("project.aliasUnavailable"))
+        model.draft.directory = "/srv/keep"
+        let renamed = Workspace(
+            id: dev.id, name: "Dev renamed", size: dev.size, tabs: dev.tabs,
+            selectedTabIndex: dev.selectedTabIndex)
+        let manager = model.coordinator
+        manager.install(try manager.store.replace([renamed, other], reviewing: manager.snapshot))
+        model.layoutsChanged()
+        #expect(model.draft.directory == "/srv/keep")
+        #expect(model.selected?.name == "Dev renamed")
     }
 
     @Test func missingInventoryAndEmptyInventoryHaveDifferentResults() async throws {

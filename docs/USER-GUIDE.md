@@ -806,6 +806,8 @@ Unicode characters are omitted.
 Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
 `ProxyJump` all apply — and has no SSH implementation of its own.
 
+- [Link a remote project](#link-a-remote-project)
+
 ### Link a remote project
 
 1. Choose **Window ▸ Remote Projects…** or use the menu beside a saved

@@ -107,12 +107,19 @@ extension SFTPBrowserModel {
     ) async {
         defer { if generation == connectionGeneration { connectDeadline?.cancel() } }
         guard generation == connectionGeneration else { return }
-        if let selected = projectSelection, selected.usesAlias {
+        if var selected = projectSelection {
             let aliases = await projectAliases()
             guard generation == connectionGeneration else { return }
             // Retry is a new connection too. If an alias vanished, do
             // not let ssh interpret its old spelling as a bare hostname.
-            if projectSelection?.usesAlias == true, !aliases.contains(selected.target.host) {
+            // A typed Host that is still in the config is an alias too.
+            if aliases.contains(selected.target.host) {
+                selected = RemoteProject(
+                    workspaceID: selected.workspaceID, target: selected.target,
+                    directory: selected.directory, usesAlias: true)
+                projectSelection = selected
+            }
+            if selected.usesAlias, !aliases.contains(selected.target.host) {
                 let message = L10n.text("project.aliasUnavailable")
                 connectFailure = ConnectFailure(
                     symbol: "network.slash",
@@ -167,7 +174,11 @@ extension SFTPBrowserModel {
                 pathField = currentPath
                 connectionState = .connected
             }
-            if connectionState == .connected || request == directoryGeneration { return }
+            if connectionState == .connected { return }
+            // The listing arrived, so the connect deadline is already
+            // cancelled. If sorting dropped the rows and no newer folder
+            // replaced this request, fail instead of sitting in connecting.
+            guard request != directoryGeneration else { throw SFTPError.cancelled }
         }
     }
 

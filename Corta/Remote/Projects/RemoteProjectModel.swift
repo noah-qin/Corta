@@ -33,10 +33,14 @@ final class RemoteProjectModel {
             alias = project.usesAlias ? fields.host : nil
         }
 
-        func checked(for id: UUID) throws -> RemoteProject {
+        func checked(for id: UUID, aliases: [String]) throws -> RemoteProject {
             let target = try fields.target.get()
+            // A typed Host name that is currently an SSH alias is still an
+            // alias: OpenSSH will resolve it through the config, and a later
+            // rename must not fall through as a bare hostname.
+            let usesAlias = alias == target.host || aliases.contains(target.host)
             return try RemoteProject(workspaceID: id, target: target, directory: directory,
-                                     usesAlias: alias == target.host).checked()
+                                     usesAlias: usesAlias).checked()
         }
     }
 
@@ -114,9 +118,16 @@ final class RemoteProjectModel {
 
     func layoutsChanged() {
         guard layouts != coordinator.snapshot else { return }
+        let previousID = selection
+        let previousDraft = draft
         layouts = coordinator.snapshot
         guard activity != .loading else { return }
         select(selection)
+        // A rename or another workspace save must not wipe a destination
+        // the user is still editing for the same record.
+        if let previousID, selection == previousID, layouts[previousID] != nil {
+            draft = previousDraft
+        }
     }
 
     func select(_ id: UUID?, editing project: RemoteProject? = nil) {
@@ -127,6 +138,7 @@ final class RemoteProjectModel {
         } else {
             draft = Draft(saved)
         }
+        if aliases.contains(draft.fields.host) { draft.alias = draft.fields.host }
         if let alias = draft.alias, !aliases.contains(alias) { report("project.aliasUnavailable") }
     }
 
@@ -178,7 +190,7 @@ final class RemoteProjectModel {
             report("project.stale")
             return nil
         }
-        do { return try draft.checked(for: selection) } catch { problem(error); return nil }
+        do { return try draft.checked(for: selection, aliases: aliases) } catch { problem(error); return nil }
     }
 
     func review() {
@@ -219,8 +231,8 @@ final class RemoteProjectModel {
         let request = begin(.connecting)
         task = Task {
             do {
-                guard try await recheck(project, request: request) else { return }
-                open?(proposal.operation, project)
+                guard let ready = try await recheck(project, request: request) else { return }
+                open?(proposal.operation, ready)
             } catch {
                 if valid(request) { problem(error) }
             }
@@ -228,14 +240,20 @@ final class RemoteProjectModel {
         }
     }
 
-    private func recheck(_ project: RemoteProject, request: UInt64) async throws -> Bool {
-        let hosts = project.usesAlias ? await loadAliases() : aliases
-        guard valid(request) else { return false }
+    private func recheck(_ project: RemoteProject, request: UInt64) async throws -> RemoteProject? {
+        let hosts = await loadAliases()
+        guard valid(request) else { return nil }
         aliases = hosts
-        _ = try project.verified(aliases: hosts)
+        var checked = project
+        if hosts.contains(project.target.host) {
+            checked = RemoteProject(
+                workspaceID: project.workspaceID, target: project.target,
+                directory: project.directory, usesAlias: true)
+        }
+        _ = try checked.verified(aliases: hosts)
         guard canEdit, let selected, selected.id == project.id, coordinator.snapshot[project.id] == selected
         else { throw RemoteProject.Problem.stale }
-        return true
+        return checked
     }
 
     private func update(_ project: RemoteProject, removing: Bool) {
@@ -245,11 +263,13 @@ final class RemoteProjectModel {
         task = Task { [store] in
             defer { if valid(request) { activity = nil } }
             do {
+                var ready = project
                 if !removing {
-                    guard try await recheck(project, request: request) else { return }
+                    guard let checked = try await recheck(project, request: request) else { return }
+                    ready = checked
                 }
                 guard valid(request) else { return }
-                let pending = before.projects.filter { $0.id != project.id } + (removing ? [] : [project])
+                let pending = before.projects.filter { $0.id != ready.id } + (removing ? [] : [ready])
                 let next = try await Task.detached(priority: .userInitiated) { [self] in
                     try store.replace(pending, reviewing: before, shouldCommit: {
                         DispatchQueue.main.sync {
