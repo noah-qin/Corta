@@ -31,7 +31,7 @@ struct WorkspaceMappingSheet: View {
     private func content(_ scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
                     header
                     roots
                     if !review.relocating { saveOption }
@@ -98,7 +98,8 @@ struct WorkspaceMappingSheet: View {
 
     private func pathField(_ key: String, text: Binding<String>) -> some View {
         TextField(L10n.text("workspace.absolutePath"), text: text)
-            .textFieldStyle(.roundedBorder).accessibilityLabel(L10n.text(key)).accessibilityIdentifier(key)
+            .textFieldStyle(.roundedBorder).controlSize(.large)
+            .accessibilityLabel(L10n.text(key)).accessibilityIdentifier(key)
     }
 
     private func browse(_ picker: WorkspaceMappingPanel.Picker, label: String) -> some View {
@@ -115,7 +116,7 @@ struct WorkspaceMappingSheet: View {
                 .accessibilityIdentifier("workspace.copyLayout")
             if review.saveCopy {
                 TextField(L10n.text("workspace.name"), text: $review.name)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.roundedBorder).controlSize(.large)
                     .accessibilityIdentifier("workspace.copyName")
                 if let error = review.nameError, !review.name.isEmpty {
                     Text(verbatim: error).foregroundStyle(.red).font(.callout)
@@ -160,8 +161,10 @@ struct WorkspaceMappingSheet: View {
             }
             Spacer(minLength: 4)
             Button(L10n.text("common.cancel"), action: close)
+                .buttonStyle(.glass)
                 .keyboardShortcut(.cancelAction).disabled(review.submitting)
             Button(primary, action: accept)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(review.mapping == nil ? !review.canCheck : !review.canSubmit)
                 .accessibilityIdentifier("workspace.applyMapping")
@@ -179,10 +182,15 @@ private struct WorkspaceMappingLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(verbatim: L10n.format("workspace.affectedPanes", row.count))
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: (row.path as NSString).lastPathComponent)
+                        .font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: L10n.format("workspace.affectedPanes", row.count))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
                 menu
+                    .tint(row.isReady ? Color.secondary : Color.accentColor)
             }
             folder(row.path, symbol: "folder")
             if let resolved = row.original?.path, resolved != row.path, row.canKeepOriginal {
@@ -194,8 +202,12 @@ private struct WorkspaceMappingLine: View {
                 folder(path, symbol: row.isReady ? "arrow.right.circle.fill" : "questionmark.circle")
             }
             if let reason {
-                Label(reason, systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.secondary)
+                Label {
+                    Text(verbatim: reason)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                    .font(.callout.weight(.medium))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -205,6 +217,7 @@ private struct WorkspaceMappingLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
             Text(verbatim: path).font(.system(.callout, design: .monospaced))
+                .foregroundStyle(symbol == "folder" ? Color.secondary : Color.primary)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
     }
