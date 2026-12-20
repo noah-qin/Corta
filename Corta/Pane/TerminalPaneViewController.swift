@@ -565,7 +565,10 @@ extension TerminalPaneViewController {
         if let pendingWorkspaceStart {
             let start = startsWorkspaceShell
             startsWorkspaceShell = false
-            guard start, case .localDirectory(let path) = pendingWorkspaceStart else { return }
+            guard start, case .localDirectory(let path) = pendingWorkspaceStart else {
+                sessionEnd.presentPendingWorkspace()
+                return
+            }
             startWorkspaceShell(in: path)
             return
         }
@@ -623,6 +626,7 @@ extension TerminalPaneViewController {
             switch result {
             case .success(let started):
                 self.pendingWorkspaceStart = nil
+                self.sessionEnd.dismiss()
                 self.inheritedWorkingDirectory = path
                 self.adopt(started, size: size)
                 self.installPaneViews(sizingView: false)

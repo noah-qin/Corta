@@ -23,6 +23,11 @@ Versioning for compatibility changes.
 - Quitting or failing to read saved workspaces no longer drops a
   restored window’s workspace identity, so the next launch can bind
   that window again.
+- A restored pane that is still waiting for a directory, connection
+  or preset choice now shows that wait and can take the keyboard,
+  without starting a shell.
+- A `state.json` that cannot be read in full is kept aside so later
+  saves are not frozen.
 - Changing tabs or restoring a layout in one window no longer changes
   another window’s input-source indicator or risks a crash while the
   toolbar is updating.

@@ -108,6 +108,15 @@ struct SessionRestoreTests {
         #expect(isFocused)
     }
 
+    @Test("directory repair keeps a pending workspace choice and its pane id")
+    func droppingDirectoryPreservesPendingWorkspace() {
+        let slot = WorkspaceSlot(id: UUID(), pending: .manualRemote(fallbackDirectory: "/tmp"))
+        let layout = PaneLayout.pane(directory: "/no/such/directory", workspace: slot)
+        let repaired = layout.validated().droppingMissingDirectories().omittingSSHDestinations()
+        #expect(repaired.firstDirectory == nil)
+        #expect(repaired.firstWorkspaceSlot == slot)
+    }
+
     @Test("a dropped directory keeps its preset name and focus flag")
     func droppingDirectoryPreservesPresetAndFocus() {
         let layout = PaneLayout.pane(

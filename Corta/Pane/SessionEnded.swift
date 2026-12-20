@@ -91,6 +91,16 @@ enum SessionEnded {
             note: L10n.text("session.ended.restored.note"))
     }
 
+    /// A restored workspace pane that is still waiting for a directory,
+    /// connection or preset choice. Nothing starts until that choice.
+    static func pendingWorkspace() -> PaneStatusPanel.Content {
+        .init(
+            symbol: "pause.circle", tint: .systemOrange,
+            title: L10n.text("workspace.pending.title"),
+            body: L10n.text("workspace.pending.body"),
+            note: L10n.text("workspace.pending.note"))
+    }
+
     /// `SIGTERM`, `SIGKILL`, …; the number alone for one without a name.
     nonisolated static func signalName(_ signal: Int32) -> String {
         let names: [Int32: String] = [

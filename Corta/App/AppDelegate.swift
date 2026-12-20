@@ -370,6 +370,9 @@ extension AppDelegate {
                 }
             }
         case .nothingToRestore:
+            if store.holdsNewerState() {
+                layoutWrites.async { try? store.preserveUnreadState() }
+            }
             openFreshInitialWindow()
         case .restore(let saved):
             PathProbe.directories(
@@ -379,6 +382,7 @@ extension AppDelegate {
                 guard let self else { return }
                 let states = SessionRestore.droppingMissingDirectories(saved, existing: existing)
                 self.layoutWrites.async { [weak self] in
+                    if store.holdsNewerState() { try? store.preserveUnreadState() }
                     store.beginRestore()
                     Task { @MainActor [weak self] in
                         guard let self else { return }
@@ -407,6 +411,10 @@ extension AppDelegate {
     private func finishOpeningInitialWindows() {
         initialWindowsOpened = true
         isWaitingForRestore = false
+        workspaces.reload()
+        for controller in terminalWindowControllers {
+            if let id = controller.workspaceID { _ = workspaces.bind(id, to: controller) }
+        }
         workspaces.finishStartup()
         openFoldersAwaitingLaunch()
         #if DEBUG

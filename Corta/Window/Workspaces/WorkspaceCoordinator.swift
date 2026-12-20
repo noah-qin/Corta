@@ -59,6 +59,10 @@ final class WorkspaceCoordinator {
 
     func isOpening(_ id: UUID) -> Bool { opening[id] != nil || queued.contains(id) }
 
+    func reload(_ store: WorkspaceStore = WorkspaceStore()) {
+        install(store.load())
+    }
+
     func install(_ updated: WorkspaceStore.Snapshot) {
         snapshot = updated
         for id in Array(opening.keys) where updated[id] == nil { cancel(id) }
