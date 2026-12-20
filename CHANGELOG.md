@@ -12,6 +12,12 @@ Versioning for compatibility changes.
 
 ### Added
 
+- Review every tab, split, start folder and initial focus when saving
+  a workspace. Updates call out moved, changed, imported and removed
+  panes. Keep saved folders by default or select individual changes.
+  Press Tab to reach a pane and Space to review its start options.
+  Save As preserves the old layout and keeps the window running
+  ([#682](https://github.com/noah-qin/Corta/issues/682)).
 - Workspace windows check that every saved tab fits before opening.
   When several tabs need more space, scroll through their names and
   minimum sizes with Retry and Cancel always in reach.

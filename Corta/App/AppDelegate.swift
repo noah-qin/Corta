@@ -310,8 +310,9 @@ extension AppDelegate {
         isWaitingForRestore = true
         // Manual layouts are available even with automatic restore off.
         // A bounded, independent read also lets us reject deleted claims.
+        let templates = workspaces.store
         PathProbe.run { [weak self] in
-            let snapshot = WorkspaceStore().load()
+            let snapshot = templates.load()
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.workspaces.install(snapshot)
