@@ -103,5 +103,11 @@ struct WorkspaceCompatibilityTests {
         #expect(store.holdsNewerState())
         store.save([])
         #expect(try PrivateFile.read(store.fileURL) == raw)
+        try store.preserveUnreadState()
+        #expect(try PrivateFile.read(store.unreadRestoreURL) == raw)
+        #expect(!store.holdsNewerState())
+        store.save([])
+        #expect(store.loadUnchecked().isEmpty)
+        #expect(try PrivateFile.read(store.unreadRestoreURL) == raw)
     }
 }

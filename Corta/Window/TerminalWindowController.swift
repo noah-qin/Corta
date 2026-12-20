@@ -259,8 +259,10 @@ extension TerminalWindowController {
             return
         }
         if selectedTab !== tab { selectTab(tab) }
+        isConfirmingWorkspaceClose = true
         let scope = L10n.text("close.scope.tab")
         tab.split.confirmClose(of: running, scope: scope, in: window) { [weak self, weak tab] confirmed in
+            self?.isConfirmingWorkspaceClose = false
             guard confirmed, let self, let tab else { return }
             self.closeTab(tab)
         }
@@ -354,7 +356,9 @@ extension TerminalWindowController {
             return
         }
         if selectedTab !== keep { selectTab(keep) }
-        keep.split.confirmClose(of: running, scope: L10n.text("close.scope.otherTabs"), in: window) { confirmed in
+        isConfirmingWorkspaceClose = true
+        keep.split.confirmClose(of: running, scope: L10n.text("close.scope.otherTabs"), in: window) { [weak self] confirmed in
+            self?.isConfirmingWorkspaceClose = false
             if confirmed { closeAll() }
         }
     }
