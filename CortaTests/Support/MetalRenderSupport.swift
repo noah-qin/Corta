@@ -82,14 +82,17 @@ enum MetalRenderTarget {
         return Pixel(r: bytes[2], g: bytes[1], b: bytes[0], a: bytes[3])
     }
 
-    static func make(device: MTLDevice, width: Int, height: Int) -> MTLTexture {
+    static func make(
+        device: MTLDevice, width: Int, height: Int,
+        reportInvalidSize: (Comment) -> Void = { Issue.record($0) }
+    ) -> MTLTexture {
         // A 1x1 stand-in, not a clamp. Clamping an absurd request down to
         // the maximum would still allocate a 16384-wide texture to satisfy a
         // test that has already been told it asked for the wrong thing — and
         // on a device that refuses that allocation it would end the process,
         // which is the failure mode this type exists to remove.
         if !isValid(width) || !isValid(height) {
-            Issue.record(
+            reportInvalidSize(
                 """
                 invalid render target \(width)x\(height): dimensions must be \
                 between 1 and \(maximumDimension). Continuing on a 1x1 target \
@@ -286,14 +289,20 @@ struct RenderFixture {
             Issue.record("No Metal device available in this environment")
             return
         }
-        for (width, height) in [(0, 10), (10, 0), (-4, 10), (MetalRenderTarget.maximumDimension + 1, 10)] {
-            withKnownIssue("the size is reported, and the run continues") {
-                let texture = MetalRenderTarget.make(device: device, width: width, height: height)
-                // A stand-in, not a clamp: an absurd request must not turn
-                // into an enormous allocation.
-                #expect(texture.width == 1)
-                #expect(texture.height == 1)
+        let limit = MetalRenderTarget.maximumDimension
+        for (width, height) in [(0, 10), (10, 0), (-4, 10), (10, -4), (limit + 1, 10), (10, limit + 1)] {
+            var reports: [String] = []
+            let texture = MetalRenderTarget.make(device: device, width: width, height: height) {
+                reports.append($0.rawValue)
             }
+            // Only capture the size diagnostic. A bad fallback must fail this test.
+            #expect(reports.count == 1)
+            let report = try #require(reports.first)
+            #expect(report.contains("invalid render target \(width)x\(height):"))
+            #expect(report.contains("between 1 and \(limit)"))
+            #expect(texture.width == 1)
+            #expect(texture.height == 1)
+            #expect(texture.pixelFormat == QuadPipelineCache.pixelFormat)
         }
     }
 
