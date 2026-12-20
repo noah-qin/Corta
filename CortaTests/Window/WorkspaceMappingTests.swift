@@ -212,7 +212,7 @@ struct WorkspaceMappingTests {
         #expect(view.rows.map(\.assessment) == [
             .verified, .verified, .verified, .verified, .outsideSource,
         ])
-        #expect(view.rows.prefix(4).allSatisfy(\.isReady))
+        #expect(view.rows.prefix(4).allSatisfy { $0.isReady })
         #expect(view.rows[4].assessment == .outsideSource && !view.rows[4].isReady)
         var decided = view
         decided.rows[4].choice = .original
@@ -235,6 +235,11 @@ struct WorkspaceMappingTests {
         #expect(
             WorkspaceCapture.Proposal.liveLocal(directory: target, guarded: nil).start
                 == .localDirectory(target))
+        let alias = path("live-alias")
+        try link(alias, to: target)
+        #expect(WorkspaceCapture.Proposal.sameDirectory(alias, target))
+        #expect(
+            WorkspaceCapture.Proposal.liveLocal(directory: alias, guarded: mapped).start == mapped)
     }
 
     @Test func noGuessForInaccessibleOrImplicitRoots() throws {

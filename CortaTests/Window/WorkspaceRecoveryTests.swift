@@ -253,7 +253,8 @@ extension WorkspaceRecoveryTests {
         let card = try #require(controller.selectedTab?.split.focusedPane?.workspaceRecovery.card)
         var identifiers: [String] = []
         func collect(_ view: NSView) {
-            if let identifier = view.accessibilityIdentifier() { identifiers.append(identifier) }
+            let identifier = view.accessibilityIdentifier()
+            if !identifier.isEmpty { identifiers.append(identifier) }
             view.subviews.forEach(collect)
         }
         collect(card)

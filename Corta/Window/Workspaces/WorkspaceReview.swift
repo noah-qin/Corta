@@ -71,7 +71,10 @@ final class WorkspaceReview {
         var typeChanged: Bool { saved.map { $0.kind != current.kind } ?? false }
         var directoryChanged: Bool {
             guard let saved, saved.kind == .local, current.kind == .local else { return false }
-            return current.directory != saved.directory
+            guard let currentDirectory = current.directory, let savedDirectory = saved.directory else {
+                return current.directory != saved.directory
+            }
+            return !WorkspaceCapture.Proposal.sameDirectory(currentDirectory, savedDirectory)
         }
         var focusedDifferently: Bool { previous.map { $0.pane.isFocused != pane.focused } ?? false }
         var needsConfirmation: Bool { choice == nil || (unavailable != nil && !keepOffline) }
