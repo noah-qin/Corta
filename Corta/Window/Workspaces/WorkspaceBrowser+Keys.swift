@@ -21,6 +21,7 @@ import AppKit
 enum WorkspaceKeys {
     private static var monitor: Any?
 
+    // periphery:ignore - the workspace switcher reads this for IME-safe keys
     static func handles(_ code: UInt16) -> Bool {
         [36, 76, 53, 125, 126].contains(code)
     }

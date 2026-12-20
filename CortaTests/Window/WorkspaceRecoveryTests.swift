@@ -71,6 +71,33 @@ struct WorkspaceRecoveryTests {
             example, visible: frame.insetBy(dx: -200, dy: -200), cell: large, chrome: 42, statusBar: 20)
         #expect(moved.problems.isEmpty)
         #expect(example.size.width == 3_000 && example.tabs.count == 2)
+        var fitting = record(leaf)
+        fitting.size = .init(width: 900, height: 600)
+        let opened = WorkspaceGeometry(
+            fitting, visible: CGRect(x: 0, y: 0, width: 1_400, height: 900),
+            cell: .init(width: 9, height: 18), chrome: 42, statusBar: 0)
+        #expect(opened.problems.isEmpty)
+        #expect(opened.frame.size == CGSize(width: 900, height: 600))
+    }
+
+    @Test func cancellingAnOpenRequestLeavesNoWindowClaim() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("workspace-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let example = record(pane(remote, focus: true))
+        let store = WorkspaceStore(directory: directory)
+        let snapshot = try store.replace([example], reviewing: store.load())
+        let coordinator = WorkspaceCoordinator()
+        coordinator.install(snapshot)
+        coordinator.finishStartup()
+        var presented = 0
+        coordinator.present = { _, _ in presented += 1 }
+        coordinator.request(example.id)
+        #expect(presented == 1 && coordinator.isOpening(example.id))
+        coordinator.cancel(example.id)
+        #expect(!coordinator.isOpening(example.id) && coordinator.owner(example.id) == nil)
+        coordinator.request(example.id)
+        #expect(presented == 2)
+        #expect(example.tabs.count == 1 && example.size.width == frame.width)
     }
 
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
@@ -337,7 +364,8 @@ extension WorkspaceRecoveryTests {
         #expect(labels.contains { $0.stringValue == pane.workspaceLocation })
         #expect(!labels.contains { $0.stringValue.contains(path) })
         let actions = document.subviews.compactMap { $0 as? NSButton }
-        #expect(actions.count == 4)
+        #expect(actions.count == 5)
+        #expect(actions.contains { $0.accessibilityIdentifier() == "workspace.connect" })
         let retry = try #require(card.primary)
         checkPrimaryGlass(retry)
         #expect(actions.filter { $0 !== retry }.allSatisfy { $0.bezelColor == nil })
