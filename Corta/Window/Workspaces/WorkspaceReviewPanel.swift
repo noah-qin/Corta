@@ -65,6 +65,7 @@ final class WorkspaceReviewPanel: NSPanel {
         let sheet = WorkspaceReviewSheet(
             review: review, fieldReady: { [weak self] field in self?.makeInitialField(field) },
             choose: { [weak self] index, kind in self?.chooseFolder(row: index, kind: kind) },
+            focusStart: { [weak self] id in self?.focusStart(for: id) },
             cancel: { [weak self] in self?.dismissReview() }, save: { [weak self] in self?.save() })
         let host = NSHostingController(rootView: sheet)
         host.sizingOptions = []
@@ -83,6 +84,7 @@ final class WorkspaceReviewPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if popUpMenuIsOpen { return super.sendEvent(event) }
         if handleReturn(event) { return }
         if event.type == .keyDown, event.keyCode == 48,
             event.modifierFlags.isDisjoint(with: [.command, .option, .control]),
@@ -102,6 +104,7 @@ final class WorkspaceReviewPanel: NSPanel {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if popUpMenuIsOpen { return super.performKeyEquivalent(with: event) }
         if event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 53 {
             if (firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
             if event.isARepeat { return true }
@@ -109,12 +112,18 @@ final class WorkspaceReviewPanel: NSPanel {
         return handleReturn(event) || super.performKeyEquivalent(with: event)
     }
 
+    /// A pulled-down start menu owns Return and Tab until it closes.
+    private var popUpMenuIsOpen: Bool {
+        (firstResponder as? NSPopUpButton)?.cell?.isHighlighted == true
+    }
+
     // Return can activate the default button while a start menu has
     // focus too. Its repeats must never reach the running terminal.
     private func handleReturn(_ event: NSEvent) -> Bool {
         guard event.type == .keyDown, event.keyCode == 36 || event.keyCode == 76,
             event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
-            attachedSheet == nil, (firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
+            attachedSheet == nil, !popUpMenuIsOpen,
+            (firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
         if !event.isARepeat {
             WorkspaceKeys.consumeUntilRelease(event)
             save()
@@ -149,6 +158,21 @@ final class WorkspaceReviewPanel: NSPanel {
         }
     }
 
+    func focusStart(for id: UUID) {
+        guard let label = review.rows.first(where: { $0.id == id })?.place.label,
+            let root = contentView else { return }
+        let menus = Self.popUpButtons(in: root)
+        guard let menu = menus.first(where: {
+            $0.cell?.accessibilityLabel()?.contains(label) == true
+        }) else { return }
+        makeFirstResponder(menu)
+    }
+
+    private static func popUpButtons(in view: NSView) -> [NSPopUpButton] {
+        if let menu = view as? NSPopUpButton { return [menu] }
+        return view.subviews.flatMap { popUpButtons(in: $0) }
+    }
+
     private func chooseFolder(row: Int, kind: WorkspacePaneStart.Kind) {
         guard attachedSheet == nil, !review.isSaving, !review.obsolete else { return }
         let panel = NSOpenPanel()
@@ -159,6 +183,7 @@ final class WorkspaceReviewPanel: NSPanel {
             guard let self, response == .OK, let path = panel.url?.path,
                 !self.review.obsolete, self.sheetParent != nil else { return }
             self.review.useFolder(path, row: row, kind: kind)
+            Task { await self.review.checkDirectories() }
         }
     }
 }

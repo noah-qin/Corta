@@ -184,6 +184,13 @@ struct WorkspaceReviewTests {
         source.selectTab(source.tabs[1])
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await focused.commit(to: store) }
         #expect(source.workspaceID == nil && store.load().records.isEmpty)
+        source.selectTab(source.tabs[0])
+        let paneFocus = try await review(source, .save)
+        let split = source.tabs[0].split
+        let other = try #require(split.panesInLayoutOrder.first { $0 !== split.focusedPane })
+        split.takeFocus(other)
+        await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await paneFocus.commit(to: store) }
+        #expect(source.workspaceID == nil && store.load().records.isEmpty)
         let closed = try await review(source, .save)
         close(source)
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await closed.commit(to: store) }

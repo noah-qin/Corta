@@ -106,8 +106,15 @@ struct WorkspaceStartRow: View {
         }
         .padding(.vertical, 11)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(row.place.label)
+        .accessibilityLabel(accessibilityName)
         .accessibilityIdentifier("workspace.startRow")
+    }
+
+    private var accessibilityName: String {
+        var parts = [row.place.label]
+        if row.pane.focused { parts.append(L10n.text("workspace.initial")) }
+        if !changes.isEmpty { parts.append(changes) }
+        return parts.joined(separator: ", ")
     }
 
     private var showsCurrent: Bool {

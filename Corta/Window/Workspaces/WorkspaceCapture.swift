@@ -59,7 +59,8 @@ struct WorkspaceCapture {
             !pane.didTeardown && ObjectIdentifier(pane) == live
                 && pane.session.map(ObjectIdentifier.init) == session
                 && pane.workspacePaneID == priorID && pane.isWorkspaceImport == imported
-                && pane.pendingWorkspaceStart == pending && self.focused == focused
+                && pane.pendingWorkspaceStart == pending && pane.workspaceLocalOverride == localOverride
+                && self.focused == focused
         }
     }
 
@@ -182,10 +183,14 @@ extension TerminalPaneViewController {
                          ? .manualPreset(fallbackDirectory: nil) : .manualRemote(fallbackDirectory: nil))
         }
         if restorableRemote != nil { return .init(.manualRemote(fallbackDirectory: nil)) }
-        let path = session?.workingDirectory
-            ?? session?.pty.confirmedWorkingDirectory(launchDirectory ?? "/")
-            ?? launchDirectory
-        return .init(local: path)
+        // A live shell proposes only a kernel-confirmed directory. The
+        // launch directory is a spawn record for a pane that has no session.
+        if let session {
+            let path = session.workingDirectory
+                ?? launchDirectory.flatMap { session.pty.confirmedWorkingDirectory($0) }
+            return .init(local: path)
+        }
+        return .init(local: launchDirectory)
     }
 }
 
