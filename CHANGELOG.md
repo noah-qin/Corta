@@ -57,7 +57,7 @@ Versioning for compatibility changes.
 - Moving a pane across a zoomed split no longer requests a redraw
   at an invalid size while the split is collapsed.
 - The SFTP browser keeps the same title bar height when a connection
-  opens, so the file list can appear without resizing the toolbar.
+  opens, so the file list can appear without changing the window chrome.
 - Changing tabs or restoring a layout in one window no longer changes
   another window’s input-source indicator or risks a crash while the
   toolbar is updating.
