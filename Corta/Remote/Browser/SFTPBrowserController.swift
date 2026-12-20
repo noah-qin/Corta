@@ -140,7 +140,9 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         installFileCallbacks()
     }
 
-    private static func makeWindow() -> NSWindow {
+    /// The browser window. Internal so tests host the same chrome the
+    /// user sees: unified toolbar, miniaturizable, and the minimum size.
+    static func makeWindow() -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 720, height: 460),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],

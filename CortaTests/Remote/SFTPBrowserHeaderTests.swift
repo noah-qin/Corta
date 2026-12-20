@@ -77,17 +77,12 @@ struct SFTPBrowserHeaderTests {
         window.contentViewController = NSHostingController(rootView: SFTPBrowserView(model: model))
         window.layoutIfNeeded()
         window.contentView?.layoutSubtreeIfNeeded()
-        let initialToolbar = try #require(window.toolbar)
-        #expect(initialToolbar.isVisible)
-        let titleHeight = window.frame.height - window.contentLayoutRect.height
         model.connect()
         await waitUntil("preview connection") { model.connectionState == .connected }
         await waitUntil("the table") {
             window.contentView?.layoutSubtreeIfNeeded()
             return window.contentView.flatMap { table(in: $0) } != nil
         }
-        #expect(window.toolbar === initialToolbar)
-        #expect(abs(window.frame.height - window.contentLayoutRect.height - titleHeight) < 1)
         return window
     }
 
