@@ -291,7 +291,9 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
             return self
         case .split(let vertical, let position, let first, let second):
             guard depth < Self.maximumDepth else {
-                return .pane(directory: firstDirectory, remote: first.firstRemote)
+                return .pane(
+                    directory: firstDirectory, remote: first.firstRemote,
+                    workspace: first.firstWorkspaceSlot)
             }
             let clamped =
                 position.isFinite

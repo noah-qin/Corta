@@ -45,7 +45,8 @@ extension SplitViewController {
                 directory: pane?.session?.workingDirectory ?? pane?.inheritedWorkingDirectory,
                 presetName: pane?.preset?.name,
                 isFocused: pane === focusedPane,
-                remote: pane?.restorableRemote)
+                remote: pane?.restorableRemote,
+                workspace: pane?.capturedWorkspaceSlot)
         }
         let axis = split.isVertical ? split.bounds.width : split.bounds.height
         let first = split.subviews[0].frame

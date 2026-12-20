@@ -42,6 +42,12 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var pendingWorkspaceStart: WorkspacePaneStart?
     var startsWorkspaceShell = false
     var workspaceStartError: PTYError?
+    /// In-memory only: `PaneLayout` drops this on encode until WindowState v3.
+    var capturedWorkspaceSlot: WorkspaceSlot? {
+        guard workspacePaneID != nil || pendingWorkspaceStart != nil else { return nil }
+        return WorkspaceSlot(
+            id: workspacePaneID, pending: pendingWorkspaceStart, startsLocalShell: false)
+    }
     private(set) var launchDirectory: String?
     var defersInitialShellSpawn = false
     private var restoredShellSpawn: Task<Void, Never>?
@@ -562,9 +568,12 @@ extension TerminalPaneViewController {
             fontSize = Configuration.fontSizeRange.clamped(ConfigurationStore.shared.configuration.fontSize)
         }
         if let pendingWorkspaceStart {
-            let start = startsWorkspaceShell
-            startsWorkspaceShell = false
-            guard start, case .localDirectory(let path) = pendingWorkspaceStart else { return }
+            // Keep the start flag: a renderer retry rebuilds this pane, and
+            // clearing it here left a blank view with no session and no card.
+            fontStyle = FontStyle(ConfigurationStore.shared.configuration)
+            guard terminalRenderer != nil || prepareRenderer() else { return }
+            guard startsWorkspaceShell, case .localDirectory(let path) = pendingWorkspaceStart
+            else { return }
             startWorkspaceShell(in: path)
             return
         }
@@ -607,6 +616,8 @@ extension TerminalPaneViewController {
         let configuration = ConfigurationStore.shared.configuration
         fontStyle = FontStyle(configuration)
         guard terminalRenderer != nil || prepareRenderer() else { return }
+        failureView?.removeFromSuperview()
+        failureView = nil
         restoredShellSpawn?.cancel()
         workspaceStartError = nil
         restoredShellSpawn = Task { [weak self] in
@@ -631,6 +642,7 @@ extension TerminalPaneViewController {
                 if self.holdsWindowFocus { self.view.window?.makeFirstResponder(self.terminalView) }
             case .failure(let error):
                 self.workspaceStartError = error
+                self.presentSpawnFailure(error, takesFocus: self.holdsWindowFocus)
             }
         }
     }
@@ -1351,6 +1363,9 @@ extension TerminalPaneViewController {
     /// Clear the old spawn record so strict startup uses the new preset.
     func connect(using preset: Preset) {
         guard !didTeardown else { return }
+        // An unresolved workspace slot must not become an SSH session: Connect
+        // would otherwise rebuild this pane through the ordinary preset path.
+        guard pendingWorkspaceStart == nil else { return }
         remote.cancelPendingOpens()
         remote.stopWatchingConnection()
         search.close()
