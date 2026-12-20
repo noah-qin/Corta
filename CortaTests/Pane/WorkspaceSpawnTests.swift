@@ -133,6 +133,46 @@ struct WorkspaceSpawnTests {
         #expect(started.session.pty.confirmedWorkingDirectory(directory.path) == directory.path)
     }
 
+    @Test(arguments: [true, false])
+    func workspaceSlotsDoNotInheritDirectoryOrPreset(localFirst: Bool) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try PrivateFile.createDirectory(at: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let local = WorkspaceLayout.pane(.init(isFocused: true, start: .localDirectory(folder.path)))
+        let cards = WorkspaceLayout.split(
+            vertical: false, position: 0.5,
+            first: .pane(.init(isFocused: false, start: .manualRemote(fallbackDirectory: folder.path))),
+            second: .pane(.init(isFocused: false, start: .manualPreset(fallbackDirectory: nil))))
+        let template = WorkspaceLayout.split(
+            vertical: true, position: 0.5, first: localFirst ? local : cards, second: localFirst ? cards : local)
+        var sentinel = Preset(name: "never")
+        sentinel.shell = "/usr/bin/false"
+        let state = WindowState(
+            frame: .init(NSRect(x: 0, y: 0, width: 980, height: 680)), layout: template.manualLayout)
+        let controller = TerminalWindowController(setup: .init(
+            restore: state, directoriesChecked: true, deferRestoredShellSpawn: true,
+            preset: sentinel, workingDirectory: "/"))
+        defer {
+            for tab in controller.tabs { tab.split.teardown() }
+            controller.window?.close()
+        }
+        controller.showWindow(nil)
+        let split = try #require(controller.selectedTab?.split)
+        split.applyPendingRestore()
+        #expect(split.panes.count == 3)
+        #expect(controller.restorableStates.isEmpty)
+        for pane in split.panes {
+            #expect(pane.preset == nil)
+            #expect(pane.inheritedWorkingDirectory != "/")
+            #expect(pane.workspacePaneID != nil)
+            if let start = pane.pendingWorkspaceStart {
+                #expect(pane.session == nil && pane.launchedCommand == nil)
+                #expect(pane.inheritedWorkingDirectory == nil)
+                #expect(pane.startsWorkspaceShell == (start.kind == .local))
+            }
+        }
+    }
+
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement),
           arguments: [true, false])
     func isolatedRootAndSplitChild(localFirst: Bool) async throws {

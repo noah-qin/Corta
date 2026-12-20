@@ -500,6 +500,8 @@ extension TerminalWindowController {
         let group = tabs.count > 1 ? (tabs.first?.id ?? UUID().uuidString) : nil
         return tabs.enumerated().compactMap { index, tab in
             var state = tab.split.windowState(frame: window.frame)
+            // v2 restore would spawn a home shell where a workspace slot waited.
+            guard state?.layout.containsWorkspaceSlot != true else { return nil }
             state?.id = tab.id
             state?.customTabTitle = tab.customTitle
             state?.tabGroupID = group

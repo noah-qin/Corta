@@ -134,6 +134,8 @@ struct SessionRestoreTests {
         }
         #expect(layout.validated().firstWorkspaceSlot?.pending == slot.pending)
         #expect(layout.validated().firstWorkspaceSlot?.id == slot.id)
+        #expect(layout.containsWorkspaceSlot)
+        #expect(!PaneLayout.pane(directory: "/tmp").containsWorkspaceSlot)
     }
 
     @Test("old JSON with no presetName or isFocused decodes with honest defaults")

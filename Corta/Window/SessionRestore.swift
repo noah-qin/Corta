@@ -334,6 +334,16 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
         case .split(_, _, let first, let second): return first.directories + second.directories
         }
     }
+
+    /// WindowState v2 cannot carry a workspace slot. Saving one would restore
+    /// the pane as an ordinary shell in home; leave it out until `#680`.
+    var containsWorkspaceSlot: Bool {
+        switch self {
+        case .pane(_, _, _, _, let workspace): workspace != nil
+        case .split(_, _, let first, let second):
+            first.containsWorkspaceSlot || second.containsWorkspaceSlot
+        }
+    }
 }
 
 nonisolated extension PaneLayout: Codable {

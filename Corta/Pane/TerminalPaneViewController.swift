@@ -1460,14 +1460,19 @@ extension TerminalPaneViewController {
     /// for a restored connection that never built one (`#519`) — the primary
     /// action of its panel, as a failure's card does.
     var keyboardTarget: NSResponder? {
-        terminalView ?? sessionEndedPanel?.panel.buttons.last
+        if let terminalView { return terminalView }
+        if let button = sessionEndedPanel?.panel.buttons.last { return button }
+        if let button = failureView?.primaryAction { return button }
+        // An unresolved workspace slot has no terminal yet; the pane view
+        // still has to take the keyboard so menu actions are not dead.
+        return pendingWorkspaceStart != nil ? view : nil
     }
 
     /// A restored connection's panel: a local shell in the saved directory,
     /// with the saved ssh preset dropped so New Session cannot run it.
     /// Reconnect is the panel's other action, and reuses that preset.
     func startLocalSession() {
-        guard !didTeardown else { return }
+        guard !didTeardown, pendingWorkspaceStart == nil else { return }
         remote.cancelPendingOpens()
         remote.stopWatchingConnection()
         search.close()
