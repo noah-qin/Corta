@@ -73,6 +73,10 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   ⌥⌘B, or search by name or folder from ⇧⌘P. Open a closed layout to
   start fresh shells. Unavailable folders, SSH connections and presets
   wait for an explicit choice in their own panes.
+- [Reuse a saved layout](USER-GUIDE.md#reuse-a-layout-in-another-folder)
+  in a different folder or existing Git worktree. Review path changes
+  before opening a temporary window, saving a new workspace or relocating
+  start folders after a move.
 - Drag tabs between projects or merge windows while keeping their tasks
   running. Review imported tabs before updating a saved layout. Rename
   or remove layouts from the switcher, or review all saved layouts in

@@ -39,6 +39,7 @@ extension AppDelegate {
 final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
     enum Intent {
         case select(WorkspaceItem), inspect(WorkspaceItem), rename(WorkspaceItem), remove(WorkspaceItem)
+        case reuse(WorkspaceItem), relocate(WorkspaceItem)
         case review, manage, back, dismiss
     }
 
@@ -218,6 +219,8 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
             guard coordinator.snapshot[row.id] == row.record else { refresh(); return }
             selection.highlight(row.id)
             selection.inspecting = row.id
+        case .reuse(let row): presentMapping(row, relocating: false)
+        case .relocate(let row): presentMapping(row, relocating: true)
         case .rename(let row):
             WorkspaceManagement.rename(row, using: coordinator, in: self)
         case .remove(let row):

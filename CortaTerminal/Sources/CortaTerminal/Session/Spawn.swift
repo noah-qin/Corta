@@ -32,6 +32,7 @@ enum Spawn {
         var environment: [String: String]
         /// Absolute, or `nil` to inherit ours.
         var workingDirectory: String?
+        var resolvedDirectory: ResolvedDirectory?
     }
 
     /// - Parameters:
@@ -103,13 +104,23 @@ enum Spawn {
         var fileActions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&fileActions)
         defer { posix_spawn_file_actions_destroy(&fileActions) }
+        let directory = command.resolvedDirectory
+        defer { withExtendedLifetime(directory) {} }
+        // Do this before assigning standard I/O, even if a caller had
+        // closed one of 0, 1, or 2 before opening the directory.
+        if let directory {
+            guard command.workingDirectory == directory.path else { throw .spawnFailed(code: EINVAL) }
+            try directory.validate()
+            let result = posix_spawn_file_actions_addfchdir(&fileActions, directory.descriptor)
+            guard result == 0 else { throw .spawnFailed(code: result) }
+        }
         posix_spawn_file_actions_addopen(&fileActions, 0, replicaPath, O_RDWR, 0)
         posix_spawn_file_actions_adddup2(&fileActions, 0, 1)
         posix_spawn_file_actions_adddup2(&fileActions, 0, 2)
         posix_spawn_file_actions_addinherit_np(&fileActions, writeEnd)
         // The spawn fails with the `chdir` errno when the directory is gone,
         // as it did when `corta-exec` changed directory itself.
-        if let workingDirectory = command.workingDirectory {
+        if directory == nil, let workingDirectory = command.workingDirectory {
             let result = posix_spawn_file_actions_addchdir(&fileActions, workingDirectory)
             guard result == 0 else { throw .spawnFailed(code: result) }
         }

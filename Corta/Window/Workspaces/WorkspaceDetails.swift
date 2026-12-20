@@ -65,6 +65,15 @@ struct WorkspaceDetails: View {
                 Button(L10n.text("workspace.removeAction"), role: .destructive) { act(.remove(item)) }
                     .disabled(readOnly)
                 Spacer()
+                Menu {
+                    WorkspaceMappingActions(item: item, readOnly: readOnly, act: act)
+                } label: {
+                    Image(systemName: "arrow.triangle.branch")
+                }
+                .fixedSize()
+                .accessibilityLabel(L10n.text("workspace.mappingActions"))
+                .help(L10n.text("workspace.mappingActions"))
+                .disabled(readOnly || item.paths.isEmpty)
                 Button(L10n.text("workspace.renameAction")) { act(.rename(item)) }.disabled(readOnly)
                 Button(L10n.text("common.close")) { act(.dismiss) }
             }
@@ -76,10 +85,10 @@ struct WorkspaceDetails: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(verbatim: L10n.format("workspace.pane", index + 1))
-                Text(verbatim: kind(pane.start)).foregroundStyle(.secondary)
+                Text(verbatim: pane.start.kind.workspaceLabel).foregroundStyle(.secondary)
             }
             .font(.subheadline.weight(.medium))
-            if pane.start.kind != .local {
+            if pane.start.kind.isManual {
                 Text(verbatim: L10n.text(pane.start.directory == nil ? "workspace.noFallback" : "workspace.fallback"))
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -89,13 +98,5 @@ struct WorkspaceDetails: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private func kind(_ choice: WorkspacePaneStart) -> String {
-        switch choice.kind {
-        case .local: L10n.text("workspace.local")
-        case .remote: L10n.text("workspace.remoteKind")
-        case .preset: L10n.text("workspace.presetKind")
-        }
     }
 }

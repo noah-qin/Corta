@@ -174,7 +174,7 @@ extension WorkspaceReview {
             return
         }
         switch kind {
-        case .local: rows[row].select(.localDirectory(path))
+        case .local, .chooseDirectory: rows[row].select(.localDirectory(path))
         case .remote: rows[row].select(.manualRemote(fallbackDirectory: path))
         case .preset: rows[row].select(.manualPreset(fallbackDirectory: path))
         }

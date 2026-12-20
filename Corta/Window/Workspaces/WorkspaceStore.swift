@@ -21,7 +21,10 @@ import Foundation
 /// for a partially readable file so no subsequent edit can erase the rest.
 /// Disk work, including the last check just before rename, belongs off-main.
 nonisolated struct WorkspaceStore: Sendable {
-    static let version = 1
+    /// Keep the original format whenever every record can be represented
+    /// in it. Version 1 readers reject a version 2 library before decoding
+    /// any paths and refuse to overwrite an unsupported revision.
+    static let version = 2
     static let maximumBytes = 1 << 20
     static let maximumRecords = 256
 
@@ -78,7 +81,8 @@ nonisolated struct WorkspaceStore: Sendable {
 
     private func decode(_ data: Data) throws -> Snapshot {
         let decoder = JSONDecoder()
-        guard try decoder.decode(Header.self, from: data).version == Self.version else { throw Failure.unsupported }
+        let version = try decoder.decode(Header.self, from: data).version
+        guard (1...Self.version).contains(version) else { throw Failure.unsupported }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
             object.count == 2, let entries = object["workspaces"] as? [Any]
         else { throw Failure.invalid }
@@ -88,15 +92,7 @@ nonisolated struct WorkspaceStore: Sendable {
         var indexed: [(Int, Workspace)] = []
         for (index, entry) in entries.enumerated() {
             do {
-                guard entry is [String: Any] else { throw Failure.invalid }
-                let bytes = try JSONSerialization.data(withJSONObject: entry)
-                let record = try decoder.decode(Workspace.self, from: bytes)
-                // Never discard fields that another writer might rely on.
-                let encoded = try JSONEncoder().encode(record)
-                guard let known = try JSONSerialization.jsonObject(with: encoded) as? NSDictionary,
-                    known.isEqual(entry)
-                else { throw Failure.invalid }
-                indexed.append((index, try record.checked()))
+                indexed.append((index, try checkedRecord(entry, version: version, decoder: decoder)))
             } catch {
                 result.problems.append(Problem(index: index, failure: .invalid))
             }
@@ -115,26 +111,47 @@ nonisolated struct WorkspaceStore: Sendable {
         return result
     }
 
+    private func checkedRecord(_ entry: Any, version: Int, decoder: JSONDecoder) throws -> Workspace {
+        guard entry is [String: Any] else { throw Failure.invalid }
+        let bytes = try JSONSerialization.data(withJSONObject: entry)
+        let record = try decoder.decode(Workspace.self, from: bytes)
+        // Never discard fields that another writer might rely on.
+        let encoded = try JSONEncoder().encode(record)
+        guard let known = try JSONSerialization.jsonObject(with: encoded) as? NSDictionary,
+            known.isEqual(entry) else { throw Failure.invalid }
+        let checked = try record.checked()
+        if version == 1, checked.panes.contains(where: { $0.start.requiresMappingFormat }) {
+            throw Failure.invalid
+        }
+        return checked
+    }
+
     /// Encode one validated record at a time so a rejected save cannot
     /// allocate the product of the per-record and whole-library limits.
     private func encode(_ records: [Workspace]) throws -> Snapshot {
         guard records.count <= Self.maximumRecords else { throw Failure.tooLarge }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        var data = Data(#"{"version":\#(Self.version),"workspaces":["#.utf8)
+        func header(_ version: Int) -> Data { Data(#"{"version":\#(version),"workspaces":["#.utf8) }
+        let room = Self.maximumBytes - header(Self.version).count - 2
+        var entries = Data()
+        var version = 1
         var snapshot = Snapshot()
         var ids = Set<UUID>()
         var names = Set<String>()
         for record in records {
             let checked = try record.checked()
+            if checked.panes.contains(where: { $0.start.requiresMappingFormat }) { version = Self.version }
             guard ids.insert(record.id).inserted else { throw Failure.invalid }
             guard names.insert(Workspace.nameKey(checked.name)).inserted else { throw Failure.duplicateName }
-            if !snapshot.records.isEmpty { data.append(44) }
+            if !snapshot.records.isEmpty { entries.append(44) }
             let item = try encoder.encode(checked)
-            guard data.count + item.count + 2 <= Self.maximumBytes else { throw Failure.tooLarge }
-            data.append(item)
+            guard entries.count + item.count <= room else { throw Failure.tooLarge }
+            entries.append(item)
             snapshot.records.append(checked)
         }
+        var data = header(version)
+        data.append(entries)
         data.append(contentsOf: "]}".utf8)
         snapshot.revision = data
         return snapshot

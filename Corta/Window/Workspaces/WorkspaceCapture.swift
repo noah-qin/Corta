@@ -24,10 +24,12 @@ struct WorkspaceCapture {
     struct Proposal: Equatable {
         var kind: WorkspacePaneStart.Kind
         var directory: String?
+        var mapped = false
 
         init(_ start: WorkspacePaneStart) {
             kind = start.kind
             directory = start.directory
+            mapped = start.isMapped
         }
 
         init(local path: String?) {
@@ -36,7 +38,9 @@ struct WorkspaceCapture {
         }
 
         var start: WorkspacePaneStart? {
-            switch kind {
+            if mapped, let directory { return .mapped(kind, directory) }
+            return switch kind {
+            case .chooseDirectory: .chooseDirectory
             case .local: directory.map(WorkspacePaneStart.localDirectory)
             case .remote: .manualRemote(fallbackDirectory: directory)
             case .preset: .manualPreset(fallbackDirectory: directory)

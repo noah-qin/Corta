@@ -20,6 +20,7 @@ extension WorkspacePaneStart.Kind {
     var workspaceLabel: String {
         switch self {
         case .local: L10n.text("workspace.local")
+        case .chooseDirectory: L10n.text("workspace.waitForFolder")
         case .remote: L10n.text("workspace.remoteKind")
         case .preset: L10n.text("workspace.presetKind")
         }
@@ -28,6 +29,7 @@ extension WorkspacePaneStart.Kind {
     var symbol: String {
         switch self {
         case .local: "folder"
+        case .chooseDirectory: "folder.badge.questionmark"
         case .remote: "network"
         case .preset: "terminal"
         }
@@ -97,7 +99,7 @@ struct WorkspaceStartRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.secondary)
             }
-            if row.current.kind != .local || row.choice.map({ $0.kind != .local }) == true {
+            if row.current.kind.isManual || row.choice?.kind.isManual == true {
                 Text(L10n.text("workspace.manualPrivacy"))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -231,7 +233,7 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
                 : L10n.format("workspace.confirmType", current.kind.workspaceLabel)
             button.append(title) { row.select(current) }
         }
-        if row.current.kind == .local || row.saved?.kind == .local {
+        if !row.current.kind.isManual || row.saved?.kind.isManual == false {
             if button.numberOfItems > 1 { button.menu?.addItem(.separator()) }
             button.append(L10n.text("workspace.chooseFolder")) { chooseFolder(.local) }
             button.append(L10n.text("workspace.home")) { row.select(.localDirectory(NSHomeDirectory())) }
@@ -247,8 +249,8 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
     }
 
     private var manualKind: WorkspacePaneStart.Kind? {
-        if row.current.kind != .local { return row.current.kind }
-        if let saved = row.saved?.kind, saved != .local { return saved }
+        if row.current.kind.isManual { return row.current.kind }
+        if let saved = row.saved?.kind, saved.isManual { return saved }
         return nil
     }
 }

@@ -56,9 +56,10 @@ final class WorkspaceReview {
         var id: UUID { pane.id }
         var saved: WorkspacePaneStart? { previous?.pane.start }
         var current: WorkspaceCapture.Proposal {
-            if saved == nil, pane.imported || updating, pane.proposal.kind != .local {
+            if saved == nil, pane.imported || updating, pane.proposal.kind.isManual {
                 var manual = pane.proposal
                 manual.directory = nil
+                manual.mapped = false
                 return manual
             }
             return pane.proposal

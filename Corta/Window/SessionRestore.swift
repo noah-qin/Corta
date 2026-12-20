@@ -31,6 +31,13 @@ nonisolated struct WindowState: Equatable, Sendable {
     /// 3 retains the outer pane/split shape. Older builds can decode the
     /// array, skip these windows, and preserve a file carrying new intent.
     static let currentVersion = 3
+    /// Only a pending guarded or pathless local start needs v4. A v3
+    /// reader skips that tab and retains the original state file.
+    static let mappingVersion = 4
+
+    private static func requiredVersion(_ layout: PaneLayout) -> Int {
+        layout.requiresMappingFormat ? mappingVersion : currentVersion
+    }
 
     var version: Int
     /// `TerminalTab.id`, so a tab's identity survives a relaunch; nil in
@@ -53,7 +60,7 @@ nonisolated struct WindowState: Equatable, Sendable {
         frame: Frame, layout: PaneLayout, tabGroupID: String? = nil, tabIndex: Int? = nil,
         isSelectedTab: Bool = true
     ) {
-        self.version = Self.currentVersion
+        self.version = Self.requiredVersion(layout)
         self.frame = frame
         self.layout = layout
         self.tabGroupID = tabGroupID
@@ -137,6 +144,7 @@ nonisolated extension WindowState: Codable {
         customTabTitle = try container.decodeIfPresent(String.self, forKey: .customTabTitle)
         frame = try container.decode(Frame.self, forKey: .frame)
         layout = try container.decode(PaneLayout.self, forKey: .layout)
+        if version < Self.mappingVersion, layout.requiresMappingFormat { throw WorkspaceStore.Failure.invalid }
         if version >= 3 {
             workspaceID = try container.decodeIfPresent(UUID.self, forKey: .workspaceID)
             workspaceTabID = try container.decodeIfPresent(UUID.self, forKey: .workspaceTabID)
@@ -151,7 +159,7 @@ nonisolated extension WindowState: Codable {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(Self.currentVersion, forKey: .version)
+        try container.encode(Self.requiredVersion(layout), forKey: .version)
         try container.encodeIfPresent(id, forKey: .id)
         try container.encodeIfPresent(workspaceID, forKey: .workspaceID)
         try container.encodeIfPresent(workspaceTabID, forKey: .workspaceTabID)

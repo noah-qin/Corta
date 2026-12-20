@@ -75,6 +75,8 @@ public final class PTY: @unchecked Sendable {
     ///   - environment: sanitised by default (`ChildEnvironment`).
     ///   - size: applied before the child starts, so it never sees 0×0.
     ///   - workingDirectory: where the child starts; nil inherits Corta's.
+    ///   - resolvedDirectory: use this open directory for an approved path.
+    ///     Its path must match workingDirectory.
     ///   - terminationHandler: once, off the main thread, when reaped.
     public static func spawn(
         executable: String,
@@ -82,6 +84,7 @@ public final class PTY: @unchecked Sendable {
         environment: [String: String] = ChildEnvironment.default(),
         size: TerminalSize = TerminalSize(),
         workingDirectory: String? = nil,
+        resolvedDirectory: ResolvedDirectory? = nil,
         terminationHandler: (@Sendable (ProcessExit) -> Void)? = nil
     ) throws(PTYError) -> PTY {
         let pair = try openPair()
@@ -101,7 +104,7 @@ public final class PTY: @unchecked Sendable {
             pid = try Spawn.child(
                 Spawn.Command(
                     executable: executable, arguments: arguments, environment: environment,
-                    workingDirectory: workingDirectory),
+                    workingDirectory: workingDirectory, resolvedDirectory: resolvedDirectory),
                 replicaPath: path, parentReplica: replica)
         } catch {
             Darwin.close(primary)

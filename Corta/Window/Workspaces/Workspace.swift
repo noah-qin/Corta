@@ -23,13 +23,37 @@ nonisolated enum WorkspacePaneStart: Equatable, Sendable {
     case manualRemote(fallbackDirectory: String?)
     case manualPreset(fallbackDirectory: String?)
 
-    enum Kind: String, Codable, Sendable { case local, remote, preset }
+    /// A deliberate non-executable choice. No previous or guessed path
+    /// is kept, even if an offline folder later appears on this Mac.
+    case chooseDirectory
+    /// Only a canonical destination the user reviewed. Recheck the
+    /// directory on every launch, including explicit local alternatives.
+    case mapped(Kind, String)
+
+    enum Kind: String, Codable, Sendable {
+        case local, remote, preset, chooseDirectory
+        var isManual: Bool { self == .remote || self == .preset }
+    }
+
+    var requiresMappingFormat: Bool {
+        switch self {
+        case .mapped, .chooseDirectory: true
+        default: false
+        }
+    }
+
+    var isMapped: Bool {
+        if case .mapped = self { return true }
+        return false
+    }
 
     var kind: Kind {
         switch self {
         case .localDirectory: .local
         case .manualRemote: .remote
         case .manualPreset: .preset
+        case .chooseDirectory: .chooseDirectory
+        case .mapped(let kind, _): kind
         }
     }
 
@@ -37,6 +61,8 @@ nonisolated enum WorkspacePaneStart: Equatable, Sendable {
         switch self {
         case .localDirectory(let path): path
         case .manualRemote(let path), .manualPreset(let path): path
+        case .chooseDirectory: nil
+        case .mapped(_, let path): path
         }
     }
 
@@ -46,13 +72,22 @@ nonisolated enum WorkspacePaneStart: Equatable, Sendable {
 }
 
 nonisolated extension WorkspacePaneStart: Codable {
-    private enum CodingKeys: CodingKey { case kind, directory }
+    private enum CodingKeys: CodingKey { case kind, directory, mapped }
 
     init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         let path = try fields.decodeIfPresent(String.self, forKey: .directory)
         if let path, !Self.validPath(path) { throw WorkspaceStore.Failure.invalid }
-        switch try fields.decode(Kind.self, forKey: .kind) {
+        let kind = try fields.decode(Kind.self, forKey: .kind)
+        if try fields.decodeIfPresent(Bool.self, forKey: .mapped) == true {
+            guard let path, kind != .chooseDirectory else { throw WorkspaceStore.Failure.invalid }
+            self = .mapped(kind, path)
+            return
+        }
+        switch kind {
+        case .chooseDirectory:
+            guard path == nil else { throw WorkspaceStore.Failure.invalid }
+            self = .chooseDirectory
         case .local:
             guard let path else { throw WorkspaceStore.Failure.invalid }
             self = .localDirectory(path)
@@ -64,6 +99,7 @@ nonisolated extension WorkspacePaneStart: Codable {
     func encode(to encoder: Encoder) throws {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(kind, forKey: .kind)
+        if isMapped { try fields.encode(true, forKey: .mapped) }
         try fields.encodeIfPresent(directory, forKey: .directory)
     }
 }
@@ -90,6 +126,9 @@ nonisolated indirect enum WorkspaceLayout: Codable, Equatable, Sendable {
     func checked(depth: Int = 0) throws -> Self {
         switch self {
         case .pane(let pane):
+            guard !pane.start.isMapped || pane.start.kind != .chooseDirectory else {
+                throw WorkspaceStore.Failure.invalid
+            }
             if let path = pane.start.directory, !WorkspacePaneStart.validPath(path) {
                 throw WorkspaceStore.Failure.invalid
             }

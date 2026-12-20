@@ -12,6 +12,11 @@ Versioning for compatibility changes.
 
 ### Added
 
+- Reuse the last saved layout in another existing directory. Preview
+  each affected folder, open a temporary window, save a separate copy,
+  or update the saved paths after moving a project. Unresolved slots
+  can wait for a folder without starting a shell
+  ([#685](https://github.com/noah-qin/Corta/issues/685)).
 - Save a project window as a workspace with its tabs, split proportions,
   focused panes and local start folders. Workspace names must contain
   visible text and are unique regardless of case. Reopening a closed workspace

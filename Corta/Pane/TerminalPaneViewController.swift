@@ -573,7 +573,7 @@ extension TerminalPaneViewController {
         if let pendingWorkspaceStart {
             let start = startsWorkspaceShell
             startsWorkspaceShell = false
-            guard start, case .localDirectory(let path) = pendingWorkspaceStart else {
+            guard start, pendingWorkspaceStart.kind == .local, let path = pendingWorkspaceStart.directory else {
                 workspaceRecovery.show()
                 return
             }
