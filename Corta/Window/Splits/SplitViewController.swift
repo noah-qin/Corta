@@ -31,6 +31,7 @@ final class SplitViewController: NSViewController {
     /// zoomed, and what the dividers are restored from — AppKit re-halves a
     /// split that loses a subview.
     private(set) var layoutBeforeZoom: PaneLayout?
+    private(set) var panesBeforeZoom: [TerminalPaneViewController]?
     /// Where the zoomed pane's view came from, so unzoom restores its slot.
     private var zoomOrigin: (superview: NSView, index: Int)?
     /// Where the last closed pane was, for reopening; one deep
@@ -421,11 +422,6 @@ final class SplitViewController: NSViewController {
 // MARK: - Zoom
 
 extension SplitViewController {
-    /// The split tree, never whatever is on screen.
-    var layoutRoot: NSView? { tree?.root }
-
-    var isPaneZoomed: Bool { zoomedPane != nil }
-
     @objc func toggleZoomPane(_: Any?) {
         if zoomedPane != nil {
             unzoomPane()
@@ -444,6 +440,7 @@ extension SplitViewController {
         notePanesRearranged()
         zoomedPane = pane
         zoomOrigin = (superview, index)
+        panesBeforeZoom = panesInLayoutOrder
         layoutBeforeZoom = windowState(frame: view.window?.frame ?? view.frame)?.layout
         // Detach first, so AppKit never holds the view in two places.
         pane.view.removeFromSuperview()
@@ -474,6 +471,7 @@ extension SplitViewController {
         installRoot()
         if let layout = layoutBeforeZoom { reapplyDividerPositions(layout) }
         layoutBeforeZoom = nil
+        panesBeforeZoom = nil
         view.layoutSubtreeIfNeeded()
         resizeAllPanes()
         applyFocusAppearance(to: pane)

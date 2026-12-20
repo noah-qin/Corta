@@ -25,6 +25,8 @@ final class TerminalTab {
     let split: SplitViewController
     /// Survives a relaunch (`WindowState.id`); never derived from a title.
     var id = UUID().uuidString
+    var workspaceTabID: UUID?
+    var isWorkspaceImport = false
     weak var controller: TerminalWindowController?
 
     /// User-owned; terminal output never overwrites it. Part of the saved

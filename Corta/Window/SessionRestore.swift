@@ -28,7 +28,9 @@ nonisolated struct WindowState: Equatable, Sendable {
     /// know it would restore a connection as a silent local shell, so these
     /// windows are skipped rather than restored wrongly; older state still
     /// decodes, because every new field is optional.
-    static let currentVersion = 2
+    /// 3 retains the outer pane/split shape. Older builds can decode the
+    /// array, skip these windows, and preserve a file carrying new intent.
+    static let currentVersion = 3
 
     var version: Int
     /// `TerminalTab.id`, so a tab's identity survives a relaunch; nil in
@@ -43,6 +45,9 @@ nonisolated struct WindowState: Equatable, Sendable {
     /// Frontmost in its group; decodes `true` for untabbed or older data.
     var isSelectedTab: Bool
     var customTabTitle: String?
+    var workspaceID: UUID?
+    var workspaceTabID: UUID?
+    var workspaceImport: Bool?
 
     init(
         frame: Frame, layout: PaneLayout, tabGroupID: String? = nil, tabIndex: Int? = nil,
@@ -122,6 +127,7 @@ nonisolated struct WindowState: Equatable, Sendable {
 nonisolated extension WindowState: Codable {
     private enum CodingKeys: String, CodingKey {
         case version, id, frame, layout, tabGroupID, tabIndex, isSelectedTab, customTabTitle
+        case workspaceID, workspaceTabID, workspaceImport
     }
 
     init(from decoder: Decoder) throws {
@@ -131,6 +137,13 @@ nonisolated extension WindowState: Codable {
         customTabTitle = try container.decodeIfPresent(String.self, forKey: .customTabTitle)
         frame = try container.decode(Frame.self, forKey: .frame)
         layout = try container.decode(PaneLayout.self, forKey: .layout)
+        if version >= 3 {
+            workspaceID = try container.decodeIfPresent(UUID.self, forKey: .workspaceID)
+            workspaceTabID = try container.decodeIfPresent(UUID.self, forKey: .workspaceTabID)
+            workspaceImport = try container.decodeIfPresent(Bool.self, forKey: .workspaceImport)
+        } else {
+            layout = layout.withoutWorkspace
+        }
         tabGroupID = try container.decodeIfPresent(String.self, forKey: .tabGroupID)
         tabIndex = try container.decodeIfPresent(Int.self, forKey: .tabIndex)
         isSelectedTab = try container.decodeIfPresent(Bool.self, forKey: .isSelectedTab) ?? true
@@ -140,6 +153,9 @@ nonisolated extension WindowState: Codable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(Self.currentVersion, forKey: .version)
         try container.encodeIfPresent(id, forKey: .id)
+        try container.encodeIfPresent(workspaceID, forKey: .workspaceID)
+        try container.encodeIfPresent(workspaceTabID, forKey: .workspaceTabID)
+        try container.encodeIfPresent(workspaceImport, forKey: .workspaceImport)
         try container.encodeIfPresent(customTabTitle, forKey: .customTabTitle)
         try container.encode(frame, forKey: .frame)
         try container.encode(layout, forKey: .layout)
@@ -291,7 +307,7 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
             return self
         case .split(let vertical, let position, let first, let second):
             guard depth < Self.maximumDepth else {
-                return .pane(directory: firstDirectory, remote: first.firstRemote)
+                return .pane(directory: firstDirectory, remote: first.firstRemote, workspace: firstWorkspaceSlot)
             }
             let clamped =
                 position.isFinite
@@ -330,60 +346,6 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
         switch self {
         case .pane(let directory, _, _, _, _): return directory.map { [$0] } ?? []
         case .split(_, _, let first, let second): return first.directories + second.directories
-        }
-    }
-}
-
-nonisolated extension PaneLayout: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case pane, split
-    }
-
-    /// Matches the JSON Swift's synthesis used to produce, so older state
-    /// still decodes; newer keys are optional.
-    private struct PanePayload: Codable {
-        var directory: String?
-        var presetName: String?
-        var isFocused: Bool?
-        /// Absent before `#519`, and in state a newer build wrote; both
-        /// restore as they always did.
-        var remote: PaneRemoteRestore?
-    }
-
-    private struct SplitPayload: Codable {
-        var vertical: Bool
-        var position: Double
-        var first: PaneLayout
-        var second: PaneLayout
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        if let pane = try container.decodeIfPresent(PanePayload.self, forKey: .pane) {
-            self = .pane(
-                directory: pane.directory, presetName: pane.presetName,
-                isFocused: pane.isFocused ?? false, remote: pane.remote)
-        } else {
-            let split = try container.decode(SplitPayload.self, forKey: .split)
-            self = .split(
-                vertical: split.vertical, position: split.position, first: split.first,
-                second: split.second)
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        switch self {
-        case .pane(let directory, let presetName, let isFocused, let remote, _):
-            try container.encode(
-                PanePayload(
-                    directory: directory, presetName: presetName, isFocused: isFocused,
-                    remote: remote),
-                forKey: .pane)
-        case .split(let vertical, let position, let first, let second):
-            try container.encode(
-                SplitPayload(vertical: vertical, position: position, first: first, second: second),
-                forKey: .split)
         }
     }
 }
@@ -436,9 +398,8 @@ nonisolated struct SessionRestore: Sendable {
         } catch let error as POSIXError where error.code == .ENOENT {
             return []
         }
-        guard let states = try? JSONDecoder().decode([WindowState].self, from: data) else { return [] }
-        // Skip windows from a newer format rather than guess.
-        return forPersistence(states.filter { $0.version <= WindowState.currentVersion })
+        let archive = try? JSONDecoder().decode(RestoreArchive.self, from: data)
+        return forPersistence(archive?.states ?? [])
     }
 
     private func forPersistence(_ states: [WindowState]) -> [WindowState] {
@@ -510,6 +471,7 @@ nonisolated struct SessionRestore: Sendable {
         guard !holdsNewerState() else { return }
         do {
             let data = try JSONEncoder().encode(forPersistence(states))
+            guard data.count <= Self.maximumStateBytes else { return }
             // Owner-only, as `recent-hosts.json`: directories say where you work.
             try PrivateFile.write(data, to: url)
         } catch {
@@ -525,16 +487,15 @@ nonisolated struct SessionRestore: Sendable {
     /// is — no link followed, bounded in time and size — and a file that
     /// cannot be read counts as one: it is not written over unseen.
     func holdsNewerState() -> Bool {
-        struct VersionProbe: Decodable { var version: Int? }
         let data: Data?
         do {
             data = try PrivateFile.readBounded(fileURL, maximumBytes: Self.maximumStateBytes)
         } catch {
             return true
         }
-        guard let data, let probes = try? JSONDecoder().decode([VersionProbe].self, from: data)
-        else { return false }
-        return probes.contains { ($0.version ?? 0) > WindowState.currentVersion }
+        guard let data else { return false }
+        guard let archive = try? JSONDecoder().decode(RestoreArchive.self, from: data) else { return true }
+        return archive.hasUnsupportedState
     }
 
     /// Restore turned off: the arrangement and the mid-restore marker both

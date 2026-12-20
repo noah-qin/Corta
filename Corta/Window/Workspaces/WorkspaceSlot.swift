@@ -21,6 +21,7 @@ import Foundation
 nonisolated struct WorkspaceSlot: Equatable, Sendable {
     var id: UUID?
     var pending: WorkspacePaneStart?
+    var imported = false
     var startsLocalShell = false
 }
 

@@ -38,6 +38,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Nothing else retains a window controller, and dropping one takes its
     /// window and session down.
     var windowControllers: [NSWindowController] = []
+    let workspaces = WorkspaceCoordinator()
     /// The terminal windows, in opening order.
     var terminalWindowControllers: [TerminalWindowController] {
         windowControllers.compactMap { $0 as? TerminalWindowController }
@@ -153,6 +154,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Window closes bypass `SplitViewController.closePane`, so tear the
         // sessions and observers down here.
         if windowControllers.contains(where: { $0.window === window }) {
+            if let controller = window.windowController as? TerminalWindowController { workspaces.detach(controller) }
             for split in window.terminalSplits { split.teardown() }
         }
         windowControllers.removeAll { $0.window === window }
@@ -304,13 +306,27 @@ extension AppDelegate {
     /// stopped answering held the whole launch. Local ones answer before the
     /// next pass of the run loop.
     func openInitialWindows() {
+        isWaitingForRestore = true
+        // Manual layouts are available even with automatic restore off.
+        // A bounded, independent read also lets us reject deleted claims.
+        PathProbe.run { [weak self] in
+            let snapshot = WorkspaceStore().load()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.workspaces.install(snapshot)
+                self.beginAutomaticRestore()
+            }
+        }
+    }
+
+    private func beginAutomaticRestore() {
         guard Self.isRestoreEnabled else {
+            isWaitingForRestore = false
             if !launchedForFolder { openWindow(workingDirectory: nil) }
             finishOpeningInitialWindows()
             return
         }
         let store = SessionRestore.standard
-        isWaitingForRestore = true
         PathProbe.run { [weak self] in
             let decision = PathProbe.answer(timeout: SessionRestore.directoryCheckTimeout) {
                 try? store.readRestoreDecision()
@@ -359,7 +375,6 @@ extension AppDelegate {
                     store.beginRestore()
                     Task { @MainActor [weak self] in
                         guard let self else { return }
-                        self.isWaitingForRestore = false
                         if !self.restoreWindows(states), !self.launchedForFolder {
                             self.openWindow(workingDirectory: nil)
                         }
@@ -384,6 +399,8 @@ extension AppDelegate {
     /// What a launch does once its first windows are up.
     private func finishOpeningInitialWindows() {
         initialWindowsOpened = true
+        isWaitingForRestore = false
+        workspaces.finishStartup()
         openFoldersAwaitingLaunch()
         #if DEBUG
         if CommandLine.arguments.contains("--sftp-preview") { SFTPBrowserController.showDevelopmentPreview() }
@@ -418,11 +435,18 @@ extension AppDelegate {
     /// directories have been checked, so no pane checks one again at its spawn.
     private func restoreWindows(_ states: [WindowState]) -> Bool {
         var opened = 0
-        for ordered in Self.restoredWindows(states) {
+        let groups = WorkspaceRestore.resolve(
+            Self.restoredWindows(states), in: workspaces.snapshot,
+            live: Set(terminalWindowControllers.compactMap(\.workspaceID)))
+        for group in groups {
+            let ordered = group.states
             guard let first = ordered.first else { continue }
             let controller = makeWindowController(setup: SplitViewController.Setup(
                 restore: first, directoriesChecked: true, deferRestoredShellSpawn: true))
             controller.restoreTabs(ordered.dropFirst(), selectedIndex: ordered.firstIndex(where: \.isSelectedTab))
+            if let id = group.workspaceID, !workspaces.bind(id, to: controller) {
+                for tab in controller.tabs { tab.clearWorkspaceIdentity() }
+            }
             controller.showWindow(nil)
             controller.window?.makeKeyAndOrderFront(nil)
             opened += 1

@@ -32,6 +32,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private(set) var tabs: [TerminalTab] = []
     private(set) weak var selectedTab: TerminalTab?
     var isRestoringTabs = false
+    var workspaceID: UUID?
+    weak var workspaceCoordinator: WorkspaceCoordinator?
+    var isConfirmingWorkspaceClose = false {
+        didSet { workspaceCoordinator?.changed() }
+    }
     let container = TabContainerViewController()
     let tabStrip = TabStripView(frame: NSRect(x: 0, y: 0, width: 400, height: TabStripView.height))
     /// The toolbar's input-source slot; the selected tab's focused pane
@@ -122,6 +127,8 @@ extension TerminalWindowController {
         adopt(tab)
         if let restore = setup.restore {
             if let id = restore.id { tab.id = id }
+            tab.workspaceTabID = restore.workspaceTabID
+            tab.isWorkspaceImport = restore.workspaceImport == true
             tab.customTitle = restore.customTabTitle
         }
         container.add(split, hidden: hidden)
@@ -161,7 +168,8 @@ extension TerminalWindowController {
             // The tab in front stays drawn until the new shell's first output
             // is on the canvas, so the switch never shows an empty one.
             let previous = window?.isVisible == true ? selectedTab?.split : nil
-            if let previous, let pane = tab.split.focusedPane, !pane.drewFirstOutput {
+            if let previous, let pane = tab.split.focusedPane, !pane.drewFirstOutput,
+                pane.pendingWorkspaceStart == nil {
                 pane.onFirstOutputFrame = { [weak container, weak previous] in
                     // The frame being prepared presents within a vsync or so.
                     DispatchQueue.main.asyncAfter(deadline: .now() + TabContainerViewController.firstFrameDelay) {
@@ -195,7 +203,7 @@ extension TerminalWindowController {
         // terminal.
         let responderInTab = (window.firstResponder as? NSView)?.isDescendant(of: tab.split.view) == true
         if changed || ((window.isKeyWindow || !window.isVisible) && !responderInTab) {
-            window.makeFirstResponder(tab.split.focusedPane?.terminalView)
+            window.makeFirstResponder(tab.split.focusedPane?.keyboardTarget)
         }
         tab.split.applyWindowTitle()
         refreshTabStrip()
@@ -264,6 +272,7 @@ extension TerminalWindowController {
     func release(_ tab: TerminalTab) -> Bool {
         guard tabs.count > 1, let index = tabs.firstIndex(where: { $0 === tab }) else { return false }
         tabs.remove(at: index)
+        tab.clearWorkspaceIdentity(imported: true)
         container.remove(tab.split)
         if selectedTab === tab {
             selectTab(tabs[min(index, tabs.count - 1)])
@@ -279,7 +288,10 @@ extension TerminalWindowController {
     /// it still holds (`AppDelegate.windowWillClose`).
     func releaseAllTabs() -> [TerminalTab] {
         let released = tabs
-        for tab in released { container.remove(tab.split) }
+        for tab in released {
+            tab.clearWorkspaceIdentity(imported: true)
+            container.remove(tab.split)
+        }
         tabs.removeAll()
         selectedTab = nil
         return released
@@ -463,6 +475,7 @@ extension TerminalWindowController {
     /// posts and the window losing key kept its lock; each window follows
     /// its own key state too.
     func windowDidBecomeKey(_ notification: Notification) {
+        workspaceCoordinator?.activate(self)
         updateSecureInputIndicator()
     }
 
@@ -479,34 +492,21 @@ extension TerminalWindowController {
         guard splitController.needsCloseConfirmation(for: running) else { return true }
         // A second ⌘W while the sheet is up: the sheet already asks.
         if sender.attachedSheet != nil, sender.isVisible { return false }
+        isConfirmingWorkspaceClose = true
         // A minimised window has nowhere to show a sheet: ask now and answer
         // now, rather than close it from inside this call.
         guard NSAlert.canPresentSheet(on: sender) else {
+            defer { isConfirmingWorkspaceClose = false }
             let alert = splitController.closeAlert(for: running, scope: L10n.text("close.scope.window"))
             return alert.runModal() == .alertFirstButtonReturn
         }
         splitController.confirmClose(
             of: running, scope: L10n.text("close.scope.window"), in: sender
-        ) { [weak sender] confirmed in if confirmed { sender?.close() } }
-        return false
-    }
-}
-
-extension TerminalWindowController {
-    /// Read at quit and on every window close: one state per tab, grouped
-    /// by a window identity when there is more than one.
-    var restorableStates: [WindowState] {
-        guard let window else { return [] }
-        let group = tabs.count > 1 ? (tabs.first?.id ?? UUID().uuidString) : nil
-        return tabs.enumerated().compactMap { index, tab in
-            var state = tab.split.windowState(frame: window.frame)
-            state?.id = tab.id
-            state?.customTabTitle = tab.customTitle
-            state?.tabGroupID = group
-            state?.tabIndex = group == nil ? nil : index
-            state?.isSelectedTab = tab === selectedTab
-            return state
+        ) { [weak self, weak sender] confirmed in
+            self?.isConfirmingWorkspaceClose = false
+            if confirmed { sender?.close() }
         }
+        return false
     }
 }
 

@@ -39,6 +39,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var terminalRenderer: TerminalRenderer!
     var session: TerminalSession!
     var workspacePaneID: UUID?
+    var isWorkspaceImport = false
     var pendingWorkspaceStart: WorkspacePaneStart?
     var startsWorkspaceShell = false
     var workspaceStartError: PTYError?
@@ -900,7 +901,9 @@ extension TerminalPaneViewController {
 
     private func installInputSourceIndicator(on view: TerminalView) {
         view.addSubview(view.shellOverlay)
-        view.addSubview(inputSourceIndicator.view)
+        // The split owns placement. A restored shell can start after its
+        // badge is already in the toolbar. Moving it onto the grid here
+        // would also bring the toolbar's flexible width and height.
         inputSourceIndicator.onChange = { [weak self] in self?.invalidateDisplay() }
         view.onInputContextChange = { [weak self, weak view] in
             guard let self, let view else { return }
