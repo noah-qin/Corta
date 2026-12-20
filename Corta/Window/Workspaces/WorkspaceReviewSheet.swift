@@ -39,6 +39,8 @@ struct WorkspaceReviewSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         WorkspaceDiagrams(review: review)
+                            .padding(10)
+                            .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))
                         startList(scroll)
                         if review.mode == .update { removed }
                         Text(L10n.text("workspace.privacy"))
@@ -93,7 +95,7 @@ struct WorkspaceReviewSheet: View {
                         }
                         .fixedSize()
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.glass)
                     .accessibilityIdentifier("workspace.nextChoice")
                 }
             }
@@ -216,7 +218,7 @@ struct WorkspaceReviewSheet: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(review.isSaving)
                 Button(L10n.text(review.mode == .update ? "workspace.update" : "ui.common.save"), action: save)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!review.canSave)
                     .accessibilityIdentifier("workspace.save")

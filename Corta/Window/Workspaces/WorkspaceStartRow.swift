@@ -81,14 +81,16 @@ struct WorkspaceStartRow: View {
                 Text(verbatim: old.place.label + " → " + row.place.label).font(.caption).foregroundStyle(.secondary)
             }
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
-                if let saved = row.saved {
+                if let saved = row.saved, saved != row.choice {
                     target("workspace.before", WorkspaceCapture.Proposal(saved))
                 }
                 if showsCurrent {
                     target("workspace.current", row.current)
                 }
                 if let choice = row.choice {
-                    target(row.updating ? "workspace.next" : "workspace.startAt", WorkspaceCapture.Proposal(choice))
+                    let same = row.updating && choice == row.saved
+                    target(row.updating ? "workspace.next" : "workspace.startAt",
+                           WorkspaceCapture.Proposal(choice), kept: same)
                 }
             }
             .font(.callout)
@@ -104,7 +106,10 @@ struct WorkspaceStartRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 11)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 10)
+        .background(row.needsConfirmation ? Color.accentColor.opacity(0.09) : .clear,
+                    in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityName)
         .accessibilityIdentifier("workspace.startRow")
@@ -118,7 +123,7 @@ struct WorkspaceStartRow: View {
     }
 
     private var showsCurrent: Bool {
-        row.updating || row.choice != row.current.start || row.choice == nil
+        row.choice != row.current.start || row.choice == nil
     }
 
     private var changes: String {
@@ -138,9 +143,10 @@ struct WorkspaceStartRow: View {
         return values.joined(separator: " · ")
     }
 
-    private func target(_ key: String, _ value: WorkspaceCapture.Proposal) -> some View {
+    private func target(_ key: String, _ value: WorkspaceCapture.Proposal, kept: Bool = false) -> some View {
         GridRow(alignment: .firstTextBaseline) {
-            Text(verbatim: L10n.text(key)).foregroundStyle(.secondary)
+            Text(verbatim: kept ? L10n.text("workspace.before") + " · " + L10n.text(key) : L10n.text(key))
+                .foregroundStyle(.secondary)
             Text(verbatim: value.description)
                 .font(value.kind == .local ? .system(.callout, design: .monospaced) : .callout)
                 .fixedSize(horizontal: false, vertical: true)
@@ -215,7 +221,7 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Button {
         let button = Button(frame: .zero, pullsDown: true)
-        button.isBordered = false
+        button.bezelStyle = .glass
         button.imagePosition = .imageLeading
         // AppKit exposes the cell as the menu button to VoiceOver.
         button.cell?.setAccessibilityIdentifier("workspace.chooseStart")
@@ -224,6 +230,8 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
 
     func updateNSView(_ button: Button, context: Context) {
         button.reveal = reveal
+        button.isBordered = row.needsConfirmation
+        button.contentTintColor = row.needsConfirmation ? .controlAccentColor : nil
         button.isEnabled = context.environment.isEnabled
         button.reset(symbol: row.needsConfirmation ? "exclamationmark.circle" : "pencil")
         button.cell?.setAccessibilityLabel(L10n.text("workspace.choose") + " · " + row.place.label)
