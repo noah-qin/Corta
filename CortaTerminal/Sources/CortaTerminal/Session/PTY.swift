@@ -38,6 +38,10 @@ public final class PTY: @unchecked Sendable {
     /// that a wait that should be indefinite does not wake repeatedly.
     var readinessPollCount: Int { closeWakeup.withLock { $0?.pollCount ?? 0 } }
 
+    /// Current readiness waits holding the close pipe. Unlike a call on
+    /// the primary, a wait here excludes successful partial writes. For tests.
+    var readinessWaiters: Int { closeWakeup.withLock { $0?.readEnd.callsInFlight ?? 0 } }
+
     /// Every system call on the primary goes through this, so a `close()` on
     /// another thread can never hand an in-flight call a recycled number.
     private let descriptor: GuardedDescriptor

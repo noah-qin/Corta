@@ -299,11 +299,12 @@ import Testing
     }
 
     /// Queues 64 KiB — more than the kernel's terminal input buffer — and
-    /// waits for the writer to park on it, with the reader's own readiness
-    /// wait as the other system call in flight.
+    /// waits for both reader and writer to park on the close pipe. Counting
+    /// calls on the primary could catch a partial write before it ever parks.
     private func awaitParkedWriter(_ session: TerminalSession) -> Bool {
-        session.write([UInt8](repeating: UInt8(ascii: "x"), count: 64 * 1024))
-        return waitUntil({ session.pty.callsInFlight >= 2 }, timeout: testTimeout(10))
+        let bytes = [UInt8](repeating: UInt8(ascii: "x"), count: 64 * 1024)
+        guard session.write(bytes) == .accepted else { return false }
+        return waitUntil({ session.pty.readinessWaiters == 2 }, timeout: testTimeout(10))
     }
 
     /// The job that owns the terminal, once job control has handed it over.
@@ -324,7 +325,8 @@ import Testing
     private func awaitReport(at url: URL) -> String? {
         let deadline = SuspendingClock.now + testTimeout(5)
         while SuspendingClock.now < deadline {
-            if let report = try? String(contentsOf: url, encoding: .utf8) { return report }
+            // The shell can create the file just before printf writes the status.
+            if let report = try? String(contentsOf: url, encoding: .utf8), !report.isEmpty { return report }
             Thread.sleep(forTimeInterval: 0.01)
         }
         return nil
@@ -334,7 +336,8 @@ import Testing
     /// `SuspendingClock`, which a closed lid cannot spend.
     private func waitUntil(_ condition: () -> Bool, timeout: Duration) -> Bool {
         let deadline = SuspendingClock.now + timeout
-        while !condition(), SuspendingClock.now < deadline {
+        while SuspendingClock.now < deadline {
+            if condition() { return true }
             Thread.sleep(forTimeInterval: 0.005)
         }
         return condition()
