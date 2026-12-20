@@ -20,6 +20,9 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Quitting or failing to read saved workspaces no longer drops a
+  restored window’s workspace identity, so the next launch can bind
+  that window again.
 - Changing tabs or restoring a layout in one window no longer changes
   another window’s input-source indicator or risks a crash while the
   toolbar is updating.
