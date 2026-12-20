@@ -180,6 +180,9 @@ struct WorkspaceReviewTests {
         source.moveTab(from: 0, to: 1)
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await first.commit(to: store) }
         #expect(source.workspaceID == nil && store.load().records.isEmpty)
+        // Moving the selected tab also moved the split layout to index 1.
+        // Restore the original order before testing selection alone.
+        source.moveTab(from: 1, to: 0)
         let focused = try await review(source, .save)
         source.selectTab(source.tabs[1])
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await focused.commit(to: store) }

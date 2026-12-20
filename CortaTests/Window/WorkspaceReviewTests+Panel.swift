@@ -105,6 +105,8 @@ extension WorkspaceReviewTests {
         await waitUntil("saved and returned to the running session") {
             window.attachedSheet == nil && source.workspaceID != nil && window.firstResponder === terminal
         }
+        // NSApp routes synthetic key events to the current key window.
+        window.makeKeyAndOrderFront(nil)
         var bytes: [UInt8] = []
         terminal.onKeyBytes = { bytes += $0 }
         for _ in 0..<3 { NSApp.sendEvent(try press(window, repeatKey: true)) }
