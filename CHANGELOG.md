@@ -25,6 +25,11 @@ Versioning for compatibility changes.
 - Review, rename and remove saved layouts from the switcher. Manage
   or clear them in Settings ▸ Privacy & Security ▸ Local Data
   ([#683](https://github.com/noah-qin/Corta/issues/683)).
+- Link a workspace to a host and remote folder in **Window ▸ Remote
+  Projects…**. Confirm before opening SSH or browsing the folder in
+  SFTP. Review local copies, skipped uploads and conflicts offline.
+  Opening the workspace leaves the connection manual
+  ([#687](https://github.com/noah-qin/Corta/issues/687)).
 - Review every tab, split, start folder and initial focus when saving
   a workspace. Updates call out moved, changed, imported and removed
   panes. Keep saved folders by default or select individual changes.

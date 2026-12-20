@@ -104,6 +104,18 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         controller.present()
     }
 
+    /// A second project on the same connection must still navigate to
+    /// its folder. Only the user's Open SFTP action calls this.
+    static func openProject(_ project: RemoteProject) {
+        guard (try? project.checked()) != nil else { return }
+        let key = project.target.key
+        let controller = byHost[key] ?? SFTPBrowserController(host: key, startDirectory: nil)
+        guard controller.model.selectProject(project) else { return }
+        RemoteHostConsent.confirm(key)
+        byHost[key] = controller
+        controller.present()
+    }
+
     #if DEBUG
     static func showDevelopmentPreview() {
         let model = SFTPBrowserModel(host: "demo.invalid", startDirectory: "/home/demo") { _ in
@@ -170,6 +182,9 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
             MainActor.assumeIsolated {
                 if let host { self?.model.passwordRefused(host: host) }
             }
+        }
+        model.onEditProject = { project in
+            (NSApp.delegate as? AppDelegate)?.showRemoteProjects(for: project.id, editing: project)
         }
         model.shouldStartConnection = { [weak self] host in
             guard let self else { return false }

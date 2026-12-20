@@ -579,6 +579,7 @@ the key against both rows, which is how you spot it.
 | `update-workspace` | Update Workspace Layout… | *(none)* |
 | `save-workspace-as` | Save Current Layout As… | *(none)* |
 | `manage-workspaces` | Manage Workspaces… | *(none)* |
+| `remote-projects` | Remote Projects… | *(none)* |
 | `previous-tab` | Previous Tab | `shift+cmd+[` |
 | `next-tab` | Next Tab | `shift+cmd+]` |
 | `rename-tab` | Rename Tab… | *(none)* |

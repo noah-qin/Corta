@@ -37,6 +37,7 @@ nonisolated extension TerminalCommand {
         case .updateWorkspace: return "workspace.updateCommand"
         case .saveWorkspaceAs: return "workspace.saveAsTitle"
         case .manageWorkspaces: return "workspace.manageAction"
+        case .remoteProjects: return "project.command"
         case .previousTab: return "command.previousTab"
         case .nextTab: return "command.nextTab"
         case .renameTab: return "command.renameTab"

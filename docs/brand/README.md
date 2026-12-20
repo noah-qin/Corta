@@ -12,6 +12,7 @@ repository root.
 | `corta-pangolin-mascot.png` | Transparent mascot master, 1254 × 1254                           |
 | `corta-pangolin-loop.gif`   | Looping mascot animation, 360 × 360                              |
 | `session-ended.png` | Ended session: the centered glass status panel over dimmed, retained output, from an isolated local-zsh UI fixture |
+| `remote-projects.png` | A saved host alias and a remote folder, captured in an isolated development build using synthetic test data |
 | `workspace-switcher.png` | Open and closed workspaces with saved folder suffixes, from a staged development build |
 | `native-tab-icon.png` | The tab strip in the titlebar row, with single-pane and split-pane program icons, from an isolated development build |
 | `screenshot.png` | README hero screenshot — original 2484 × 1524 PNG, light theme |

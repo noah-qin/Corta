@@ -101,6 +101,21 @@ extension RemoteEditStore {
 
     /// A nil answer is unavailable or invalidated, never an empty store.
     func inventory(afterInspection: (() async -> Void)? = nil) async -> Inventory? {
+        await inspectCopies(project: nil, afterInspection: afterInspection)?.inventory
+    }
+
+    /// Only inspect this host and project. Return no cleanup candidates
+    /// to the review UI. Unknown inventory must never read as zero copies.
+    func reviewProject(
+        _ project: RemoteProject, afterInspection: (() async -> Void)? = nil
+    ) async -> [RemoteProjectCopy]? {
+        guard (try? project.checked()) != nil else { return nil }
+        return await inspectCopies(project: project, afterInspection: afterInspection)?.items
+    }
+
+    private func inspectCopies(
+        project: RemoteProject?, afterInspection: (() async -> Void)?
+    ) async -> (inventory: Inventory, items: [RemoteProjectCopy])? {
         await finishMaintenance()
         await finishManifestWrites()
         let start = revision
@@ -108,24 +123,38 @@ extension RemoteEditStore {
         guard !cleaning, !preservesNewerManifest, manifestReadError == nil, manifestWriteError == nil,
             await Self.matches(manifestURL, records: copies) else { return nil }
         var result = Inventory()
+        var reviewed: [(RemoteCopy, Inspection)] = []
         for copy in copies.values {
             guard !Task.isCancelled, start == revision else { return nil }
-            let scan = await Self.inspect(copy, root: rootURL)
+            if let project, !project.contains(host: copy.host, path: copy.remotePath) { continue }
+            let scan = await Self.inspect(copy, root: rootURL, compareContent: project != nil)
             await afterInspection?()
             if scan.missing { continue }
-            result.count += 1
-            if let stamp = scan.stamp {
-                result.bytes? += stamp.bytes
-            } else {
-                result.bytes = nil
+            if project != nil {
+                reviewed.append((copy, scan))
+                continue
             }
-            if !scan.matches || coordinator?.hasDecision(copy.id) == true { result.review.append(copy) }
-            if let candidate = scan.candidate, idle(copy) { result.eligible.append(candidate) }
+            include(copy, scan: scan, in: &result)
         }
         guard start == revision, !cleaning, !Task.isCancelled, manifest == CopyStamp(manifestURL)
         else { return nil }
         result.eligible.removeAll { !idle($0.copy) }
-        return result
+        let items = reviewed.map { projectCopy($0.0, scan: $0.1) }
+        return (result, items.sorted {
+            if $0.needsReview != $1.needsReview { return $0.needsReview }
+            return $0.path.localizedStandardCompare($1.path) == .orderedAscending
+        })
+    }
+
+    private func include(_ copy: RemoteCopy, scan: Inspection, in result: inout Inventory) {
+        result.count += 1
+        if let stamp = scan.stamp {
+            result.bytes? += stamp.bytes
+        } else {
+            result.bytes = nil
+        }
+        if !scan.matches || coordinator?.hasDecision(copy.id) == true { result.review.append(copy) }
+        if let candidate = scan.candidate, idle(copy) { result.eligible.append(candidate) }
     }
 
     func clean(_ preview: Inventory) async -> Removed {
@@ -170,13 +199,15 @@ extension RemoteEditStore {
         var missing = false
         var stamp: CopyStamp?
         var matches = false
+        var content = RemoteProjectCopy.Content.unverified
+        var inUse = false
         var read = 0
         var candidate: Candidate?
     }
 
     @concurrent
     private static func inspect(
-        _ copy: RemoteCopy, root: URL, now: Date? = nil, limit: Int = .max
+        _ copy: RemoteCopy, root: URL, now: Date? = nil, limit: Int = .max, compareContent: Bool = false
     ) async -> Inspection {
         let url = root.appendingPathComponent(copy.localFile)
         var result = Inspection()
@@ -184,16 +215,33 @@ extension RemoteEditStore {
             CopyStamp.directory(root) else { return result }
         result = metadata(url)
         guard let stamp = result.stamp, contains(url, in: root) else { return result }
+        if compareContent {
+            result.inUse = !unused(url)
+            result.content = projectStatus(copy, url: url, stamp: stamp)
+            return result
+        }
         if let now, now.timeIntervalSince(max(copy.lastOpenedAt, Date(timeIntervalSince1970: Double(stamp.modified))))
             <= retention { return result }
         guard let digest = copy.remoteDigest, digest == copy.approvedDigest, stamp.bytes <= limit,
             !Task.isCancelled else { return result }
         guard let hash = digestFile(url, stamp: stamp, limit: limit) else { return result }
         result.read = hash.bytesRead
-        guard hash.digest == digest, CopyStamp(url) == stamp else { return result }
+        guard let local = hash.digest, CopyStamp(url) == stamp else { return result }
+        guard local == digest else { return result }
         result.matches = true
         if stamp.writable, unused(url) { result.candidate = Candidate(copy: copy, stamp: stamp) }
         return result
+    }
+
+    nonisolated private static func projectStatus(
+        _ copy: RemoteCopy, url: URL, stamp: CopyStamp
+    ) -> RemoteProjectCopy.Content {
+        guard !Task.isCancelled, let baseline = copy.remoteDigest, baseline.utf8.count == 64,
+            baseline.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+            let local = digestFile(url, stamp: stamp, limit: .max)?.digest, CopyStamp(url) == stamp
+        else { return .unverified }
+        if local == baseline { return .unchanged }
+        return local == copy.approvedDigest ? .dismissedChanges : .localChanges
     }
 
     nonisolated private static func metadata(_ url: URL) -> Inspection {

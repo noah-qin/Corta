@@ -172,7 +172,9 @@ struct SFTPBrowserView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     failureDetails(failure.details)
                     HStack(spacing: 10) {
-                        Button(L10n.text("sftp.failure.edit")) { model.cancelConnect() }
+                        Button(L10n.text(model.projectSelection == nil ? "sftp.failure.edit" : "project.command")) {
+                            model.editConnection()
+                        }
                         Button(L10n.text("failure.button.retry")) { model.retry() }
                             .keyboardShortcut(.defaultAction)
                     }

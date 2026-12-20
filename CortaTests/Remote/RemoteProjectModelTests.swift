@@ -1,0 +1,215 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import Testing
+
+@testable import Corta
+
+@MainActor
+struct RemoteProjectModelTests {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("Corta-project-\(UUID())")
+    let dev = WorkspaceDirectoryTests.workspace("Dev", paths: ["/tmp/My Project"])
+    let other = WorkspaceDirectoryTests.workspace("Search")
+
+    func fresh() async throws -> RemoteProjectModel {
+        let store = WorkspaceStore(directory: root)
+        let manager = WorkspaceCoordinator(store: store)
+        manager.install(try store.replace([dev, other], reviewing: store.load()))
+        manager.finishStartup()
+        let model = RemoteProjectModel(coordinator: manager, store: RemoteProjectStore(directory: root))
+        model.loadAliases = { ["test-box", "other-box"] }
+        model.load(prefer: dev.id)
+        await waitUntil("project list loaded") { model.activity == nil }
+        return model
+    }
+
+    private func finish() { try? FileManager.default.removeItem(at: root) }
+
+    @Test func onlyExplicitActionsSaveOrConnect() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        let manual = try Data(contentsOf: model.coordinator.store.fileURL)
+        var connections: [(RemoteProjectModel.Operation, RemoteProject)] = []
+        model.open = { connections.append(($0, $1)) }
+        #expect(model.selection == dev.id)
+        #expect(model.selected?.startPaths == ["/tmp/My Project"])
+        #expect(model.draft.fields.isEmpty && model.draft.directory.isEmpty)
+        model.pick("test-box")
+        model.draft.directory = "/srv/My Project"
+        #expect(model.propose(.sftp)?.project.usesAlias == true)
+        #expect(model.propose(.ssh) != nil)
+        #expect(!FileManager.default.fileExists(atPath: model.store.fileURL.path))
+        #expect(connections.isEmpty)
+        model.save()
+        await waitUntil("linked") { model.activity == nil }
+        let saved = try #require(model.saved)
+        #expect(saved.directory == "/srv/My Project")
+        #expect(saved.target == SSHTarget(host: "test-box") && saved.usesAlias)
+        #expect(try model.store.load().projects == [saved])
+        #expect(connections.isEmpty)
+        model.select(other.id)
+        #expect(model.draft.fields.isEmpty && model.saved == nil)
+        model.select(dev.id)
+        let pending = try #require(model.propose(.sftp))
+        model.draft.directory = "/srv/New Folder"
+        model.approve(pending)
+        #expect(connections.isEmpty)
+        model.approve(try #require(model.propose(.ssh)))
+        await waitUntil("deliberate SSH") { model.activity == nil }
+        #expect(connections.map(\.0) == [.ssh])
+        #expect(connections.first?.1.directory == "/srv/New Folder")
+        #expect(try model.store.load()[dev.id] == saved)
+        #expect(try Data(contentsOf: model.coordinator.store.fileURL) == manual)
+        #expect(model.coordinator.owner(dev.id) == nil)
+    }
+
+    @Test func selectionChangesAndClosedPanelsInvalidateLateAnswers() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        var calls = 0
+        model.open = { _, _ in calls += 1 }
+        model.pick("test-box")
+        model.draft.directory = "/srv/app"
+        var release: CheckedContinuation<[String], Never>?
+        model.loadAliases = { await withCheckedContinuation { release = $0 } }
+        model.approve(try #require(model.propose(.sftp)))
+        await waitUntil("checking host again") { release != nil }
+        model.select(other.id)
+        release?.resume(returning: ["test-box"])
+        release = nil
+        await Task.yield()
+        #expect(calls == 0)
+        #expect(model.selected?.id == other.id)
+        model.pick("test-box")
+        model.draft.directory = "/tmp/project"
+        model.approve(try #require(model.propose(.ssh)))
+        await waitUntil("late check") { release != nil }
+        model.invalidate()
+        release?.resume(returning: ["test-box"])
+        await Task.yield()
+        #expect(calls == 0 && model.activity == nil)
+    }
+
+    @Test func removedAliasRequiresADeliberateReplacement() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        var connections: [RemoteProject] = []
+        model.open = { _, project in connections.append(project) }
+        model.pick("test-box")
+        model.draft.directory = "/srv/app"
+        model.save()
+        await waitUntil("saved destination") { model.activity == nil }
+        let proposal = try #require(model.propose(.sftp))
+        model.loadAliases = { ["new-box"] }
+        model.approve(proposal)
+        await waitUntil("alias rechecked") { model.activity == nil }
+        #expect(connections.isEmpty)
+        #expect(model.message == L10n.text("project.aliasUnavailable"))
+        #expect(model.aliases == ["new-box"])
+        model.save()
+        await waitUntil("saving a removed alias refused") { model.activity == nil }
+        #expect(model.isError && model.saved?.target.host == "test-box")
+        model.pick("new-box")
+        model.approve(try #require(model.propose(.sftp)))
+        await waitUntil("confirmed replacement") { model.activity == nil }
+        #expect(connections.map(\.target.host) == ["new-box"])
+        #expect(model.saved?.target.host == "test-box")
+    }
+
+    @Test func explicitEntryDoesNotPersistSecretsOrImplicitlyAdoptAnotherWorkspace() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        model.draft.fields = SSHTargetFields(host: "tester@box", port: "2222")
+        model.draft.directory = "/srv/app"
+        model.save()
+        await waitUntil("explicit destination written") { model.activity == nil }
+        let project = try #require(model.saved)
+        #expect(!project.usesAlias && project.target.key == "tester@box:2222")
+        let action = try #require(model.propose(.ssh))
+        let replacement = WorkspaceDirectoryTests.workspace(dev.name)
+        let manager = model.coordinator
+        let updated = try manager.store.replace([replacement], reviewing: manager.snapshot)
+        manager.install(updated)
+        model.layoutsChanged()
+        var launches = 0
+        model.open = { _, _ in launches += 1 }
+        model.approve(action)
+        #expect(launches == 0)
+        #expect(model.selected == nil && model.saved == project)
+        #expect(model.propose(.ssh) == nil)
+        model.select(replacement.id)
+        #expect(model.saved == nil && model.draft.fields.host.isEmpty)
+        model.select(dev.id)
+        model.approve(try #require(model.propose(.remove)))
+        await waitUntil("orphan link removed") { model.activity == nil }
+        #expect(try model.store.load().projects.isEmpty)
+        #expect(manager.store.load() == updated)
+        #expect(launches == 0)
+    }
+
+    @Test func returningFromTheFailedBrowserRestoresTheTriedFolderAsAnUnsavedDraft() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        let tried = RemoteProject(workspaceID: other.id, target: SSHTarget(host: "test-box"),
+                                  directory: "/srv/renamed", usesAlias: true)
+        model.load(prefer: other.id, editing: tried)
+        await waitUntil("editing a failed connection") { model.activity == nil }
+        #expect(model.propose(.sftp)?.project == tried)
+        #expect(model.saved == nil && model.selected?.id == other.id)
+        model.select(dev.id, editing: tried)
+        #expect(model.draft.directory.isEmpty && model.draft.fields.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: model.store.fileURL.path))
+    }
+
+    @Test func missingInventoryAndEmptyInventoryHaveDifferentResults() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        model.draft.fields = SSHTargetFields(host: "test-box")
+        model.draft.directory = "/srv/app"
+        model.inspect = { _ in nil }
+        model.review()
+        await waitUntil("inventory unavailable") { model.activity == nil }
+        #expect(model.copies == nil && model.message == L10n.text("project.unknown"))
+        model.inspect = { _ in [] }
+        model.review()
+        await waitUntil("empty inventory") { model.activity == nil }
+        #expect(model.copies == [] && model.message == nil)
+        model.draft.directory = "/srv/app-old"
+        #expect(model.copies == nil && model.message == nil)
+        #expect(!FileManager.default.fileExists(atPath: model.store.fileURL.path))
+    }
+
+    @Test func aFreshPanelShowsTheFormBeforeOrAfterItsAsyncLoad() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        let panel = RemoteProjectsPanel(model: model)
+        defer { panel.close() }
+        let bounds = try #require(panel.contentView?.bounds)
+        #expect(bounds.width >= panel.contentMinSize.width)
+        #expect(bounds.height >= panel.contentMinSize.height)
+    }
+
+    @Test func commandAndPaletteAreUnboundByDefault() {
+        let command = TerminalCommand.remoteProjects
+        #expect(command.rawValue == "remote-projects")
+        #expect(command.defaultShortcut == nil)
+        #expect(command.action == #selector(AppDelegate.remoteProjects(_:)))
+        let palette = CommandPaletteModel(agents: { [] })
+        palette.query = command.title
+        #expect(palette.selectedCommand == command)
+    }
+}

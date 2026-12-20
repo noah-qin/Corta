@@ -270,6 +270,7 @@ extension AppDelegate {
         workspaces.addItem(item(for: .manageWorkspaces))
         menu.addSubmenu(workspaces)
         workspaceMenu = workspaces
+        menu.addItem(item(for: .remoteProjects))
         let agents = NSMenuItem(title: L10n.text("agent.list"), action: nil, keyEquivalent: "")
         agents.submenu = AgentDirectory.menu()
         menu.addItem(agents)

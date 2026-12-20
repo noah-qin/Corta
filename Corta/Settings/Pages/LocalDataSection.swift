@@ -137,6 +137,8 @@ struct LocalDataSection: View {
                 .disabled(!savedLayouts.isWritable || savedLayouts.records.isEmpty)
                 .accessibilityIdentifier("workspace.clear")
             }
+            Button(L10n.text("project.command")) { app?.showRemoteProjects(for: nil) }
+                .accessibilityIdentifier("project.manage")
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workspace.localData")

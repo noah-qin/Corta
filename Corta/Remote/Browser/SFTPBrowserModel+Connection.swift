@@ -20,6 +20,23 @@ import Foundation
 extension SFTPBrowserModel {
     // MARK: - Connect
 
+    /// A live connection navigates in place. During sign-in, replace
+    /// only the listing request and leave authentication alone.
+    @discardableResult
+    func selectProject(_ project: RemoteProject) -> Bool {
+        guard let host, project.target.key.utf8.elementsEqual(host.utf8), (try? project.checked()) != nil
+        else { return false }
+        startDirectory = nil
+        projectSelection = project
+        projectDirectory = project.directory
+        if connectionState == .connected {
+            navigate(to: project.directory)
+        } else {
+            directoryGeneration &+= 1
+        }
+        return true
+    }
+
     /// Starts (or retries, after a failure) the connection. With no host
     /// yet, the typed one is adopted; an empty field is a no-op. The guard
     /// is the client, not the state: a fresh model with a known host
@@ -89,29 +106,29 @@ extension SFTPBrowserModel {
         client: any SFTPClient, host name: String, generation: Int, resumePath: String? = nil
     ) async {
         defer { if generation == connectionGeneration { connectDeadline?.cancel() } }
+        guard generation == connectionGeneration else { return }
+        if let selected = projectSelection, selected.usesAlias {
+            let aliases = await projectAliases()
+            guard generation == connectionGeneration else { return }
+            // Retry is a new connection too. If an alias vanished, do
+            // not let ssh interpret its old spelling as a bare hostname.
+            if projectSelection?.usesAlias == true, !aliases.contains(selected.target.host) {
+                let message = L10n.text("project.aliasUnavailable")
+                connectFailure = ConnectFailure(
+                    symbol: "network.slash",
+                    title: L10n.format("sftp.failure.unopened.title", selected.target.displayName),
+                    body: message, details: selected.target.displayName)
+                failConnection(message, client: client, host: name)
+                updateTitle()
+                return
+            }
+        }
         do {
             armConnectDeadline(client: client, host: name, generation: generation)
             _ = try await client.connect()
-            let opened = try await firstListing(
-                client: client, host: name, generation: generation, resumePath: resumePath)
-            let (path, listing) = (opened.path, opened.listing)
-            guard generation == connectionGeneration else {
-                client.close()
-                return
-            }
-            connectDeadline?.cancel()
-            let keepsHistory = opened.resumed
-            await applyEntries(listing) {
-                // Publish the directory and its rows together.
-                if !keepsHistory {
-                    backStack.removeAll()
-                    forwardStack.removeAll()
-                }
-                currentPath = Self.normalized(path: path)
-                pathField = currentPath
-                connectionState = .connected
-            }
-            guard generation == connectionGeneration else { return }
+            guard generation == connectionGeneration else { client.close(); return }
+            try await openFirstDirectory(client: client, host: name, generation: generation, resumePath: resumePath)
+            guard generation == connectionGeneration, connectionState == .connected else { return }
             onConnected?(name)
             await refreshVolume()
         } catch {
@@ -121,6 +138,39 @@ extension SFTPBrowserModel {
         updateTitle()
     }
 
+    /// A different project may be chosen during the server request or
+    /// background sorting. The new intent invalidates the directory and
+    /// its rows, including a late path error from the first choice.
+    private func openFirstDirectory(
+        client: any SFTPClient, host name: String, generation: Int, resumePath: String?
+    ) async throws {
+        while generation == connectionGeneration && !Task.isCancelled {
+            let request = directoryGeneration
+            let opened: FirstListing
+            do {
+                opened = try await firstListing(
+                    client: client, host: name, generation: generation, resumePath: resumePath)
+            } catch {
+                guard generation == connectionGeneration else { return }
+                if request != directoryGeneration, case .server = Self.sftpError(error) { continue }
+                throw error
+            }
+            guard generation == connectionGeneration else { return }
+            guard request == directoryGeneration else { continue }
+            connectDeadline?.cancel()
+            await applyEntries(opened.listing) {
+                if !opened.resumed {
+                    backStack.removeAll()
+                    forwardStack.removeAll()
+                }
+                currentPath = Self.normalized(path: opened.path)
+                pathField = currentPath
+                connectionState = .connected
+            }
+            if connectionState == .connected || request == directoryGeneration { return }
+        }
+    }
+
     /// The folder a connection opens on, listed: back where the failure left
     /// the user when that folder is still there (`resumed`); else the pane's
     /// reported directory when there is one; otherwise the session's own
@@ -128,6 +178,11 @@ extension SFTPBrowserModel {
     private func firstListing(
         client: any SFTPClient, host name: String, generation: Int, resumePath: String?
     ) async throws -> FirstListing {
+        if let projectDirectory {
+            armConnectDeadline(client: client, host: name, generation: generation)
+            let listing = try await client.listDirectory(path: projectDirectory)
+            return FirstListing(path: projectDirectory, listing: listing, resumed: resumePath == projectDirectory)
+        }
         if let resumePath {
             armConnectDeadline(client: client, host: name, generation: generation)
             do {
@@ -137,7 +192,7 @@ extension SFTPBrowserModel {
                 // Only the server saying no — gone, or no longer allowed —
                 // means start somewhere else; a broken connection fails the
                 // retry as any other connection failure does.
-                guard case .server = Self.sftpError(error) else { throw error }
+                guard generation == connectionGeneration, case .server = Self.sftpError(error) else { throw error }
             }
         }
         let path: String
@@ -147,6 +202,7 @@ extension SFTPBrowserModel {
             armConnectDeadline(client: client, host: name, generation: generation)
             path = try await client.realPath(path: ".")
         }
+        guard generation == connectionGeneration else { throw SFTPError.cancelled }
         armConnectDeadline(client: client, host: name, generation: generation)
         return FirstListing(path: path, listing: try await client.listDirectory(path: path), resumed: false)
     }
@@ -203,8 +259,20 @@ extension SFTPBrowserModel {
     }
 
     private func connectionFailed(_ error: SFTPError, client: any SFTPClient, host name: String) {
-        connectFailure = Self.connectFailure(error, host: name)
-        connectionState = .failed(message: Self.errorMessage(error, host: name))
+        if let projectDirectory, case .server = error {
+            connectFailure = ConnectFailure(
+                symbol: "folder.badge.questionmark",
+                title: L10n.format("project.pathFailure", SSHTarget.displayName(forKey: name)),
+                body: L10n.format("project.checkPath", Self.peerText(projectDirectory)),
+                details: Self.errorMessage(error, host: name))
+        } else {
+            connectFailure = Self.connectFailure(error, host: name)
+        }
+        failConnection(Self.errorMessage(error, host: name), client: client, host: name)
+    }
+
+    private func failConnection(_ message: String, client: any SFTPClient, host name: String) {
+        connectionState = .failed(message: message)
         // Left in the fields, so the destination that failed can be
         // corrected.
         fill(from: name)
@@ -241,6 +309,12 @@ extension SFTPBrowserModel {
 
     func changeHost() {
         disconnect()
+        projectSelection = nil
+        if projectDirectory != nil {
+            projectDirectory = nil
+            currentPath = "/"
+            pathField = "/"
+        }
         backStack.removeAll()
         forwardStack.removeAll()
         if let host {
@@ -268,6 +342,13 @@ extension SFTPBrowserModel {
         }
         // The same connection again: back to the folder that was open.
         connect(resumingAt: currentPath.isEmpty ? nil : currentPath)
+    }
+
+    /// A project can correct its folder as well as its host. Return to
+    /// the form with the original selection. Do not start another channel.
+    func editConnection() {
+        guard isFailed else { return }
+        if let projectSelection, let onEditProject { onEditProject(projectSelection) } else { cancelConnect() }
     }
 
     /// Cancel while connecting, or Edit after a failure: back to the host

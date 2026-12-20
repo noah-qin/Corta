@@ -114,6 +114,7 @@ extension SFTPBrowserModel {
             }
         }
         currentPath = destination
+        if projectDirectory != nil { projectDirectory = destination }
         if history != .none, pathField == originalField { pathField = currentPath }
     }
 
@@ -155,7 +156,13 @@ extension SFTPBrowserModel {
                     lostConnection(failure, client: client)
                     return
                 default:
-                    listingError = Self.errorMessage(failure, host: host ?? "")
+                    let reason = Self.errorMessage(failure, host: host ?? "")
+                    if let projectDirectory, projectDirectory == destination {
+                        listingError = L10n.format(
+                            "project.listingFailure", Self.peerText(destination), Self.peerText(currentPath), reason)
+                    } else {
+                        listingError = reason
+                    }
                 }
                 // A step that no longer opens (deleted, or its permissions
                 // changed) is dropped, so Back and Forward do not stick on it

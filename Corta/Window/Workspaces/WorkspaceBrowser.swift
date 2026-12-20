@@ -38,6 +38,7 @@ extension AppDelegate {
 /// snapshots, search field and row actions, even with no terminal open.
 final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
     enum Intent {
+        case project(WorkspaceItem)
         case select(WorkspaceItem), inspect(WorkspaceItem), rename(WorkspaceItem), remove(WorkspaceItem)
         case review, manage, back, dismiss
     }
@@ -214,6 +215,10 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
             if managing { perform(.inspect(row)); return }
             dismiss()
             coordinator.choose(row, from: source)
+        case .project(let row):
+            guard coordinator.snapshot[row.id] == row.record else { refresh(); return }
+            dismiss()
+            (NSApp.delegate as? AppDelegate)?.showRemoteProjects(for: row.id)
         case .inspect(let row):
             guard coordinator.snapshot[row.id] == row.record else { refresh(); return }
             selection.highlight(row.id)

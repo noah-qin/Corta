@@ -827,6 +827,32 @@ program notice and cancels pending delivery and expiry.
 at `~/.config/corta/config` with no credential-shaped field, and nothing
 from the terminal stream is ever written into it.
 
+**Remote project links are separate local plaintext records.** Saving a
+link writes the workspace UUID, host or SSH alias, optional username and
+port, alias selection flag and absolute remote directory to
+`remote-projects.json` in Application Support (mode `0600`). The user
+enters these or picks an alias. No pane report, window title or pending
+card supplies a destination. The file contains no key paths, passwords
+or prompt answers. Removing a workspace leaves this independent record
+available for removal under **Local Data ▸ Remote Projects…**. A new
+workspace with the same name cannot claim it.
+
+Selecting an alias reads the host list from SSH configuration. Corta
+checks a selected alias again when saving or connecting. This checks
+the name, and OpenSSH resolves the actual destination and checks host
+keys at connection time. Each launch asks for confirmation. SFTP passes
+the directory as a listing path. The SSH terminal receives the normal
+connection arguments only. Corta sends no directory change to a prompt.
+The existing SSH and SFTP consent and credential handling still apply.
+
+A project review matches Corta’s full connection key, including any
+explicit user and port, and exact remote path components. It reads
+local copies and the last known manifest without requesting a connection
+or starting the retention pass. It cannot tell whether the remote file
+changed since that observation. Reviewing copies cannot approve, replace
+or discard a file. The existing remote-edit decision and conflict checks
+still apply.
+
 **Remote editing deliberately creates local files.** Managed copies and
 approval snapshots live under Application Support/RemoteEdit. Directories
 are restricted to mode 0700 and files to 0600; reused copies are tightened

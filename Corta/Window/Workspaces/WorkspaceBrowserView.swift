@@ -261,6 +261,8 @@ private struct WorkspaceBrowserRow: View {
         Button(L10n.text("workspace.inspect")) { act(.inspect(item)) }
         Button(L10n.text("workspace.renameAction")) { act(.rename(item)) }.disabled(readOnly)
         Divider()
+        Button(L10n.text("project.command")) { act(.project(item)) }
+        Divider()
         Button(L10n.text("workspace.removeAction"), role: .destructive) { act(.remove(item)) }.disabled(readOnly)
     }
 }
