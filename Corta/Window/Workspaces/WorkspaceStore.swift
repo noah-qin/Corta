@@ -1,0 +1,180 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import CortaPOSIX
+import Foundation
+
+/// The complete file is the revision a review was based on. Keep it even
+/// for a partially readable file so no subsequent edit can erase the rest.
+/// Disk work, including the last check just before rename, belongs off-main.
+nonisolated struct WorkspaceStore: Sendable {
+    static let version = 1
+    static let maximumBytes = 1 << 20
+    static let maximumRecords = 256
+
+    enum Failure: Error, Equatable, Sendable {
+        case invalid, duplicateName, unsupported, tooLarge, unreadable, timeout, stale, writeFailed
+    }
+
+    struct Problem: Equatable, Sendable {
+        var index: Int?
+        var failure: Failure
+    }
+
+    struct Snapshot: Equatable, Sendable {
+        fileprivate var revision: Data?
+        fileprivate(set) var records: [Workspace] = []
+        fileprivate(set) var problems: [Problem] = []
+
+        var isWritable: Bool { problems.isEmpty }
+
+        subscript(id: UUID) -> Workspace? { records.first { $0.id == id } }
+
+        func nameAvailable(_ name: String, except id: UUID? = nil) -> Bool {
+            let key = Workspace.nameKey(name)
+            return !records.contains { $0.id != id && Workspace.nameKey($0.name) == key }
+        }
+    }
+
+    var directory = AppPaths.applicationSupportDirectory
+    var fileURL: URL { directory.appendingPathComponent("workspaces.json") }
+
+    /// Injectable at the two I/O boundaries. Failure cannot be mistaken
+    /// for an empty set of workspaces.
+    var read: @Sendable (URL, Int) throws -> Data? = { try PrivateFile.readBounded($0, maximumBytes: $1) }
+    var prepare: @Sendable (Int32) -> Int32 = { makeOwnerOnly(descriptor: $0) }
+
+    func load() -> Snapshot {
+        do {
+            guard let data = try read(fileURL, Self.maximumBytes) else { return Snapshot() }
+            return try decode(data)
+        } catch let error as POSIXError {
+            let failure: Failure
+            switch error.code {
+            case .ETIMEDOUT: failure = .timeout
+            case .EFBIG: failure = .tooLarge
+            default: failure = .unreadable
+            }
+            return Snapshot(problems: [Problem(failure: failure)])
+        } catch {
+            return Snapshot(problems: [Problem(failure: (error as? Failure) ?? .invalid)])
+        }
+    }
+
+    private struct Header: Decodable { var version: Int }
+
+    private func decode(_ data: Data) throws -> Snapshot {
+        let decoder = JSONDecoder()
+        guard try decoder.decode(Header.self, from: data).version == Self.version else { throw Failure.unsupported }
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            object.count == 2, let entries = object["workspaces"] as? [Any]
+        else { throw Failure.invalid }
+        guard entries.count <= Self.maximumRecords else { throw Failure.tooLarge }
+
+        var result = Snapshot(revision: data)
+        var indexed: [(Int, Workspace)] = []
+        for (index, entry) in entries.enumerated() {
+            do {
+                guard entry is [String: Any] else { throw Failure.invalid }
+                let bytes = try JSONSerialization.data(withJSONObject: entry)
+                let record = try decoder.decode(Workspace.self, from: bytes)
+                // Never discard fields that another writer might rely on.
+                let encoded = try JSONEncoder().encode(record)
+                guard let known = try JSONSerialization.jsonObject(with: encoded) as? NSDictionary,
+                    known.isEqual(entry)
+                else { throw Failure.invalid }
+                indexed.append((index, try record.checked()))
+            } catch {
+                result.problems.append(Problem(index: index, failure: .invalid))
+            }
+        }
+        let ids = Dictionary(grouping: indexed, by: { $0.1.id })
+        let names = Dictionary(grouping: indexed, by: { Workspace.nameKey($0.1.name) })
+        for (index, record) in indexed {
+            if ids[record.id]?.count != 1 {
+                result.problems.append(Problem(index: index, failure: .invalid))
+            } else if names[Workspace.nameKey(record.name)]?.count != 1 {
+                result.problems.append(Problem(index: index, failure: .duplicateName))
+            } else {
+                result.records.append(record)
+            }
+        }
+        return result
+    }
+
+    /// Encode one validated record at a time so a rejected save cannot
+    /// allocate the product of the per-record and whole-library limits.
+    private func encode(_ records: [Workspace]) throws -> Snapshot {
+        guard records.count <= Self.maximumRecords else { throw Failure.tooLarge }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var data = Data(#"{"version":\#(Self.version),"workspaces":["#.utf8)
+        var snapshot = Snapshot()
+        var ids = Set<UUID>()
+        var names = Set<String>()
+        for record in records {
+            let checked = try record.checked()
+            guard ids.insert(record.id).inserted else { throw Failure.invalid }
+            guard names.insert(Workspace.nameKey(checked.name)).inserted else { throw Failure.duplicateName }
+            if !snapshot.records.isEmpty { data.append(44) }
+            let item = try encoder.encode(checked)
+            guard data.count + item.count + 2 <= Self.maximumBytes else { throw Failure.tooLarge }
+            data.append(item)
+            snapshot.records.append(checked)
+        }
+        data.append(contentsOf: "]}".utf8)
+        snapshot.revision = data
+        return snapshot
+    }
+
+    /// Called only for an explicit save, update, rename, removal or clear.
+    /// Serialize cooperating writers across processes on the stable parent
+    /// descriptor. Locking the replaced inode would leave a race after rename.
+    func replace(
+        _ records: [Workspace], reviewing previous: Snapshot, shouldCommit: () -> Bool = { true }
+    ) throws -> Snapshot {
+        guard previous.isWritable else { throw Failure.unreadable }
+        let next = try encode(records)
+        guard let data = next.revision else { throw Failure.invalid }
+        do {
+            try PrivateFile.createDirectory(at: directory)
+            AppPaths.makeOwnerOnly(directory: directory)
+            let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard descriptor >= 0 else { throw Failure.writeFailed }
+            defer { close(descriptor) }
+            // A child can momentarily share a description until exec
+            // closes its inherited descriptors. Explicitly unlock before
+            // close so an immediate retry sees the result of this write.
+            var result: Int32
+            repeat { result = flock(descriptor, LOCK_EX | LOCK_NB) } while result < 0 && errno == EINTR
+            guard result == 0 else { throw errno == EWOULDBLOCK ? Failure.stale : Failure.writeFailed }
+            defer { flock(descriptor, LOCK_UN) }
+            try PrivateFile.replace(at: fileURL, with: data, shouldCommit: {
+                do {
+                    guard try read(fileURL, Self.maximumBytes) == previous.revision else { return false }
+                    return shouldCommit()
+                } catch { return false }
+            }, prepare: prepare)
+            return next
+        } catch let error as POSIXError where error.code == .ECANCELED {
+            throw Failure.stale
+        } catch let error as Failure {
+            throw error
+        } catch {
+            throw Failure.writeFailed
+        }
+    }
+}

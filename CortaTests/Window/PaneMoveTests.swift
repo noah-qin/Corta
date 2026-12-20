@@ -247,8 +247,8 @@ struct PaneMoveTests {
             return
         }
         #expect(!vertical)
-        guard case .pane(_, _, let firstFocused, _) = first,
-            case .pane(_, _, let secondFocused, _) = second
+        guard case .pane(_, _, let firstFocused, _, _) = first,
+            case .pane(_, _, let secondFocused, _, _) = second
         else {
             Issue.record("expected two panes")
             return

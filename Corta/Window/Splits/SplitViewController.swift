@@ -147,9 +147,8 @@ final class SplitViewController: NSViewController {
         // Resolved by name against the current config, so a restored window gets
         // its preset's shell and environment back; a preset renamed since degrades
         // to directory-only.
-        let restoredPreset = pendingRestore?.layout.firstPresetName.flatMap { name in
-            ConfigurationStore.shared.configuration.presets.first { $0.name == name }
-        }
+        let slot = pendingRestore?.layout.firstWorkspaceSlot
+        let restoredPreset = slot?.pending == nil ? resolvedPreset(named: pendingRestore?.layout.firstPresetName) : nil
         let pane: TerminalPaneViewController
         if let adopted = setup.adopting {
             addChild(adopted)
@@ -159,7 +158,7 @@ final class SplitViewController: NSViewController {
             pane = makePane(
                 workingDirectory: pendingRestore?.layout.firstDirectory ?? setup.workingDirectory,
                 initialGridSize: nil, preset: pendingPreset ?? restoredPreset,
-                remote: pendingRestore?.layout.firstRemote)
+                remote: pendingRestore?.layout.firstRemote, workspace: slot)
         }
         // A checked folder was the root pane's alone: a split opens where the
         // user is, which nobody has checked. A restore keeps it for its

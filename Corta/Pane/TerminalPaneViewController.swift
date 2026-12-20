@@ -38,6 +38,11 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var terminalView: TerminalView!
     var terminalRenderer: TerminalRenderer!
     var session: TerminalSession!
+    var workspacePaneID: UUID?
+    var pendingWorkspaceStart: WorkspacePaneStart?
+    var startsWorkspaceShell = false
+    var workspaceStartError: PTYError?
+    private(set) var launchDirectory: String?
     var defersInitialShellSpawn = false
     private var restoredShellSpawn: Task<Void, Never>?
     private var restoredInput: [UInt8] = []
@@ -553,11 +558,18 @@ extension TerminalPaneViewController {
     /// A rebuild keeps the pane's grid and font size: the new child is born
     /// at the size it is shown at, and the window does not move.
     private func setUpPane(strictRespawn: Bool = false, keeping grid: TerminalSize? = nil) {
-        let restore = RestoredRemoteAction.forRestore(restoredRemote, strictRespawn: strictRespawn)
-        restoredRemote = nil
         if grid == nil || !isFontSizeZoomed {
             fontSize = Configuration.fontSizeRange.clamped(ConfigurationStore.shared.configuration.fontSize)
         }
+        if let pendingWorkspaceStart {
+            let start = startsWorkspaceShell
+            startsWorkspaceShell = false
+            guard start, case .localDirectory(let path) = pendingWorkspaceStart else { return }
+            startWorkspaceShell(in: path)
+            return
+        }
+        let restore = RestoredRemoteAction.forRestore(restoredRemote, strictRespawn: strictRespawn)
+        restoredRemote = nil
         if case .connectionPanel(let target) = restore {
             // Nothing is spawned for a restored connection: a launch may not
             // connect on its own, nor put a local shell where a remote
@@ -588,6 +600,41 @@ extension TerminalPaneViewController {
         startReader(configuration: configuration, restore: restore)
     }
 
+    /// No terminal view or input queue until this exact target succeeds.
+    /// The unresolved intent remains the source of truth throughout startup.
+    func startWorkspaceShell(in path: String) {
+        guard !didTeardown, session == nil, pendingWorkspaceStart != nil else { return }
+        let configuration = ConfigurationStore.shared.configuration
+        fontStyle = FontStyle(configuration)
+        guard terminalRenderer != nil || prepareRenderer() else { return }
+        restoredShellSpawn?.cancel()
+        workspaceStartError = nil
+        restoredShellSpawn = Task { [weak self] in
+            guard !Task.isCancelled, let size = self?.restoredGridSize() else { return }
+            guard let result = await PaneSpawn.startRestored(
+                size: size, directory: path, directoryChecked: false, configuration: configuration,
+                preset: nil, strictDirectory: true) else { return }
+            guard !Task.isCancelled, let self, !self.didTeardown else {
+                if case .success(let started) = result { started.discard() }
+                return
+            }
+            self.restoredShellSpawn = nil
+            switch result {
+            case .success(let started):
+                self.pendingWorkspaceStart = nil
+                self.inheritedWorkingDirectory = path
+                self.adopt(started, size: size)
+                self.installPaneViews(sizingView: false)
+                self.startReader(configuration: configuration, restore: .spawn)
+                self.updateReaderPriority()
+                self.resizeSessionToFitView(coalesce: false)
+                if self.holdsWindowFocus { self.view.window?.makeFirstResponder(self.terminalView) }
+            case .failure(let error):
+                self.workspaceStartError = error
+            }
+        }
+    }
+
     private func startRestoredShell(configuration: Configuration, restore: RestoredRemoteAction) {
         let directory = inheritedWorkingDirectory
         let checked = inheritedDirectoryChecked
@@ -601,8 +648,7 @@ extension TerminalPaneViewController {
                 configuration: configuration, preset: preset) else { return }
             guard !Task.isCancelled, let self, !self.didTeardown else {
                 if case .success(let started) = result {
-                    started.session.stop()
-                    if let folder = started.bootstrapFolder { ZshBootstrap.remove(folder) }
+                    started.discard()
                 }
                 return
             }
@@ -722,6 +768,7 @@ extension TerminalPaneViewController {
     /// Makes `started` this pane's session, coloured by the current theme.
     private func adopt(_ started: PaneSpawn.Started, size: TerminalSize) {
         session = started.session
+        launchDirectory = started.directory
         removeBootstrapFolder()
         bootstrapFolder = started.bootstrapFolder
         launchedCommand = (started.executable, started.arguments)
