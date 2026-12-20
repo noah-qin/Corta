@@ -49,6 +49,7 @@ extension WorkspaceCoordinator {
 final class WorkspaceReviewPanel: NSPanel {
     let review: WorkspaceReview
     weak var nameField: NSTextField?
+    private var isCommitting = false
 
     init(review: WorkspaceReview, parent: NSWindow) {
         self.review = review
@@ -129,10 +130,13 @@ final class WorkspaceReviewPanel: NSPanel {
     }
 
     func save() {
-        guard review.canSave, attachedSheet == nil, sheetParent != nil,
+        guard !isCommitting, review.canSave, attachedSheet == nil, sheetParent != nil,
             (firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
+        isCommitting = true
         Task { [weak self] in
-            guard let self, self.review.canSave else { return }
+            guard let self else { return }
+            defer { self.isCommitting = false }
+            guard self.review.canSave else { return }
             // Disabling a focused menu during a view update moves focus
             // recursively. Finish editing before the controls disable.
             if self.firstResponder is NSPopUpButton { self.makeFirstResponder(nil) }

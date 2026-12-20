@@ -37,6 +37,11 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Saving a workspace now stops if the selected tab or focused pane
+  changed, reports a name that another layout already took, and does
+  not call the save finished unless the window is bound to the record
+  just written
+  ([#682](https://github.com/noah-qin/Corta/issues/682)).
 - Moving a pane across a zoomed split no longer requests a redraw
   at an invalid size while the split is collapsed.
 - Changing tabs or restoring a layout in one window no longer changes

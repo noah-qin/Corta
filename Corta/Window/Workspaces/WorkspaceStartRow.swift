@@ -66,6 +66,7 @@ struct WorkspaceStartRow: View {
                     Label(L10n.text("workspace.initial"), systemImage: "scope")
                         .labelStyle(.iconOnly).foregroundStyle(Color.accentColor)
                         .help(L10n.text("workspace.initial"))
+                        .accessibilityLabel(L10n.text("workspace.initial"))
                 }
                 Spacer(minLength: 4)
                 choices

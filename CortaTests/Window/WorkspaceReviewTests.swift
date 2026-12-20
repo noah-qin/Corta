@@ -180,6 +180,10 @@ struct WorkspaceReviewTests {
         source.moveTab(from: 0, to: 1)
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await first.commit(to: store) }
         #expect(source.workspaceID == nil && store.load().records.isEmpty)
+        let focused = try await review(source, .save)
+        source.selectTab(source.tabs[1])
+        await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await focused.commit(to: store) }
+        #expect(source.workspaceID == nil && store.load().records.isEmpty)
         let closed = try await review(source, .save)
         close(source)
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await closed.commit(to: store) }
@@ -219,5 +223,7 @@ struct WorkspaceReviewTests {
         let latest = try store.replace(external, reviewing: store.load())
         await #expect(throws: WorkspaceStore.Failure.stale) { try await edit.commit(to: store) }
         #expect(store.load() == latest && source.workspaceID == result.id)
+        edit.explain(WorkspaceStore.Failure.duplicateName)
+        #expect(edit.errorMessage == L10n.text("workspace.duplicateName"))
     }
 }
