@@ -370,6 +370,7 @@ extension TerminalWindowController {
         let selected = tabs.firstIndex { $0 === selectedTab } ?? 0
         guard force || items != tabStrip.items || selected != tabStrip.selectedIndex else { return }
         tabStrip.update(items: items, selectedIndex: selected)
+        refreshWorkspaceCards()
     }
 
     /// For output, which asks once a frame while a program streams: building

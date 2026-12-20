@@ -89,6 +89,7 @@ extension SplitViewController {
         // The saved focused pane, else the first.
         takeFocus(focusTarget ?? root)
         for pane in panes {
+            if pane.pendingWorkspaceStart != nil { pane.workspaceRecovery.card?.refreshLocation() }
             pane.focus.applyAppearance()
             pane.paneHeader.refresh()
         }

@@ -153,6 +153,7 @@ final class WorkspaceCoordinator {
     }
 
     func changed() {
+        for entry in owners.values { entry.controller?.refreshWorkspaceCards() }
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 }
@@ -165,6 +166,7 @@ extension TerminalTab {
         isWorkspaceImport = imported
         split.lastClosedPane?.workspacePaneID = nil
         for pane in split.panes {
+            if imported { pane.invalidateWorkspaceChoice() }
             pane.workspacePaneID = nil
             pane.isWorkspaceImport = imported
         }

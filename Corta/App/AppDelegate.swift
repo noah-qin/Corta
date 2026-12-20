@@ -306,6 +306,7 @@ extension AppDelegate {
     /// stopped answering held the whole launch. Local ones answer before the
     /// next pass of the run loop.
     func openInitialWindows() {
+        configureWorkspaceOpen()
         isWaitingForRestore = true
         // Manual layouts are available even with automatic restore off.
         // A bounded, independent read also lets us reject deleted claims.

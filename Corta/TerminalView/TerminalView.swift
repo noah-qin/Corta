@@ -520,6 +520,9 @@ extension TerminalView {
     private func updateDrawableSize() {
         let scale = window?.backingScaleFactor ?? 1
         let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        // AppKit can collapse a split to zero during a pane move. Keep the
+        // last usable drawable until Metal can allocate at least one pixel.
+        guard size.width.isFinite, size.height.isFinite, size.width >= 1, size.height >= 1 else { return }
         guard metalLayer.contentsScale != scale || metalLayer.drawableSize != size else { return }
         metalLayer.contentsScale = scale
         metalLayer.drawableSize = size

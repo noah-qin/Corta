@@ -10,6 +10,17 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Added
+
+- Workspace windows check that every saved tab fits before opening.
+  When several tabs need more space, scroll through their names and
+  minimum sizes with Retry and Cancel always in reach.
+  A missing directory, remote connection or custom preset waits for
+  your choice in its own pane. Expand the folder path to inspect or
+  copy it. Retry, pick a folder or use a local terminal once without
+  changing the saved layout
+  ([#681](https://github.com/noah-qin/Corta/issues/681)).
+
 ### Changed
 
 - Window restoration keeps workspace associations and unfinished pane
@@ -20,9 +31,14 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Moving a pane across a zoomed split no longer requests a redraw
+  at an invalid size while the split is collapsed.
 - Changing tabs or restoring a layout in one window no longer changes
   another window’s input-source indicator or risks a crash while the
   toolbar is updating.
+- Tab and Shift-Tab move between actions on a workspace recovery
+  card. Holding Return or keypad Enter to start a shell no longer
+  sends repeated newlines to the new terminal.
 - Moving a restored pane into a smaller split keeps the terminal at
   the size of its pane, even when the input-source indicator appears
   before the shell starts.

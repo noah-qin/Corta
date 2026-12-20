@@ -139,6 +139,32 @@ struct RemoteConnectLayoutTests {
         }
     }
 
+    @Test("Terminal and Files share the same fitting size without suggestions",
+          arguments: [340, 400, 520], [false, true])
+    func modeSwitchSize(width: Int, expanded: Bool) {
+        let size = CGSize(width: width, height: 660)
+        func measure(_ mode: RemoteConnectMode) -> CGSize {
+            let form = RemoteConnectForm(
+                mode: mode, modeSelection: .constant(mode), fields: .constant(SSHTargetFields()),
+                inNewWindow: .constant(true), sheetSize: size, loadAliases: { ([], []) },
+                onCancel: {}, onConnect: {}, showsAdvanced: expanded)
+            return NSHostingView(rootView: form.frame(width: size.width).fixedSize()).fittingSize
+        }
+        let terminal = measure(.ssh)
+        let files = measure(.sftp)
+        #expect(terminal.height > 0 && terminal.height < size.height)
+        #expect(terminal == files)
+    }
+
+    @Test("switching mode keeps the host viewport and actions in place",
+          arguments: [400, 520], [false, true])
+    func modeSwitchLayout(width: Int, expanded: Bool) async throws {
+        let terminal = try await layout(height: 660, count: 6, mode: .ssh, expanded: expanded, width: width)
+        let files = try await layout(height: 660, count: 6, mode: .sftp, expanded: expanded, width: width)
+        #expect(terminal.height == files.height)
+        #expect(terminal.card == files.card)
+    }
+
     @Test("a short sheet leaves room for the port error, three suggestions and the buttons")
     func portError() async throws {
         let open = try await layout(height: 365, count: 6, mode: .ssh, expanded: true)

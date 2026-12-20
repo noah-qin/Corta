@@ -43,6 +43,8 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var pendingWorkspaceStart: WorkspacePaneStart?
     var startsWorkspaceShell = false
     var workspaceStartError: PTYError?
+    lazy var workspaceRecovery = WorkspaceRecovery(self)
+    var workspaceLocalOverride = false
     private(set) var launchDirectory: String?
     var defersInitialShellSpawn = false
     private var restoredShellSpawn: Task<Void, Never>?
@@ -245,8 +247,8 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         )
     }
 
-    let minimumColumns = 20
-    let minimumRows = 5
+    private static let minimumColumns = 20
+    private static let minimumRows = 5
 
     var minimumContentSize: CGSize { minimumContentSize(showingHeader: showsHeader) }
 
@@ -293,6 +295,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     func teardown() {
         guard !didTeardown else { return }
         didTeardown = true
+        if pendingWorkspaceStart != nil { workspaceRecovery.dismiss() }
         restoredShellSpawn?.cancel()
         restoredShellSpawn = nil
         restoredInput.removeAll()
@@ -335,6 +338,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         resizeSessionToFitView()
         focus.updateLayout()
         paneHeader.place()
+        if pendingWorkspaceStart != nil { workspaceRecovery.card?.needsLayout = true }
         search.placeClearOfContent()
         composer.place()
     }
@@ -523,10 +527,14 @@ extension TerminalPaneViewController {
     /// split of this pane shows one.
     func minimumContentSize(showingHeader: Bool) -> CGSize {
         let metrics = cellMetrics
-        return CGSize(
-            width: max(230, CGFloat(minimumColumns) * metrics.cellWidth + TerminalLayout.insetWidth),
-            height: CGFloat(minimumRows) * metrics.cellHeight + TerminalLayout.insetHeight
-                + headerHeight(showingHeader: showingHeader))
+        return Self.minimumSize(
+            cell: CGSize(width: metrics.cellWidth, height: metrics.cellHeight), header: showingHeader)
+    }
+
+    static func minimumSize(cell: CGSize, header: Bool) -> CGSize {
+        CGSize(
+            width: max(230, CGFloat(minimumColumns) * cell.width + TerminalLayout.insetWidth),
+            height: CGFloat(minimumRows) * cell.height + TerminalLayout.insetHeight + (header ? PaneHeader.height : 0))
     }
 
     /// How a split predicts the new pane's winsize before layout settles it.
@@ -565,7 +573,10 @@ extension TerminalPaneViewController {
         if let pendingWorkspaceStart {
             let start = startsWorkspaceShell
             startsWorkspaceShell = false
-            guard start, case .localDirectory(let path) = pendingWorkspaceStart else { return }
+            guard start, case .localDirectory(let path) = pendingWorkspaceStart else {
+                workspaceRecovery.show()
+                return
+            }
             startWorkspaceShell(in: path)
             return
         }
@@ -604,36 +615,65 @@ extension TerminalPaneViewController {
     /// No terminal view or input queue until this exact target succeeds.
     /// The unresolved intent remains the source of truth throughout startup.
     func startWorkspaceShell(in path: String) {
+        startWorkspaceSession(path: path, chosen: nil)
+    }
+
+    func startWorkspacePreset(_ preset: Preset) {
+        startWorkspaceSession(path: nil, chosen: preset)
+    }
+
+    func cancelWorkspaceStart() {
+        restoredShellSpawn?.cancel()
+        restoredShellSpawn = nil
+    }
+
+    private func startWorkspaceSession(path: String?, chosen: Preset?) {
         guard !didTeardown, session == nil, pendingWorkspaceStart != nil else { return }
         let configuration = ConfigurationStore.shared.configuration
         fontStyle = FontStyle(configuration)
         guard terminalRenderer != nil || prepareRenderer() else { return }
-        restoredShellSpawn?.cancel()
+        cancelWorkspaceStart()
+        let target = workspaceRecovery.target()
+        workspaceRecovery.show(starting: true)
         workspaceStartError = nil
+        let start = workspaceRecovery.start
         restoredShellSpawn = Task { [weak self] in
             guard !Task.isCancelled, let size = self?.restoredGridSize() else { return }
-            guard let result = await PaneSpawn.startRestored(
-                size: size, directory: path, directoryChecked: false, configuration: configuration,
-                preset: nil, strictDirectory: true) else { return }
-            guard !Task.isCancelled, let self, !self.didTeardown else {
+            guard let result = await start(size, path, chosen, configuration) else { return }
+            guard !Task.isCancelled, let self, target.accepts(self) else {
                 if case .success(let started) = result { started.discard() }
                 return
             }
             self.restoredShellSpawn = nil
             switch result {
             case .success(let started):
-                self.pendingWorkspaceStart = nil
-                self.inheritedWorkingDirectory = path
-                self.adopt(started, size: size)
-                self.installPaneViews(sizingView: false)
-                self.startReader(configuration: configuration, restore: .spawn)
-                self.updateReaderPriority()
-                self.resizeSessionToFitView(coalesce: false)
-                if self.holdsWindowFocus { self.view.window?.makeFirstResponder(self.terminalView) }
+                self.adoptWorkspace(started, preset: chosen, size: size, configuration: configuration)
             case .failure(let error):
                 self.workspaceStartError = error
+                self.workspaceRecovery.failed(path: path, error: error)
             }
         }
+    }
+
+    private func adoptWorkspace(
+        _ started: PaneSpawn.Started, preset: Preset?, size: TerminalSize, configuration: Configuration
+    ) {
+        let window = view.window
+        let focused = holdsWindowFocus && (workspaceRecovery.card?.containsResponder == true
+            || window?.firstResponder == nil || window?.firstResponder === window)
+        workspaceLocalOverride = preset == nil && pendingWorkspaceStart?.kind != .local
+        pendingWorkspaceStart = nil
+        workspaceRecovery.dismiss()
+        self.preset = preset
+        inheritedWorkingDirectory = started.directory
+        adopt(started, size: size)
+        installPaneViews(sizingView: false)
+        startReader(configuration: configuration, restore: .spawn)
+        updateReaderPriority()
+        resizeSessionToFitView(coalesce: false)
+        splitController?.noteLayoutChanged()
+        splitController?.updateWindowMinSize()
+        if focused { window?.makeFirstResponder(terminalView) }
     }
 
     private func startRestoredShell(configuration: Configuration, restore: RestoredRemoteAction) {
@@ -1354,6 +1394,11 @@ extension TerminalPaneViewController {
     /// Clear the old spawn record so strict startup uses the new preset.
     func connect(using preset: Preset) {
         guard !didTeardown else { return }
+        if pendingWorkspaceStart != nil {
+            startWorkspacePreset(preset)
+            return
+        }
+        workspaceLocalOverride = false
         remote.cancelPendingOpens()
         remote.stopWatchingConnection()
         search.close()
@@ -1448,7 +1493,8 @@ extension TerminalPaneViewController {
     /// for a restored connection that never built one (`#519`) — the primary
     /// action of its panel, as a failure's card does.
     var keyboardTarget: NSResponder? {
-        terminalView ?? sessionEndedPanel?.panel.buttons.last
+        if pendingWorkspaceStart != nil { return workspaceRecovery.card?.primary }
+        return terminalView ?? sessionEndedPanel?.panel.buttons.last
     }
 
     /// A restored connection's panel: a local shell in the saved directory,

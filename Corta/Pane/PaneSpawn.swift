@@ -134,7 +134,7 @@ nonisolated enum PaneSpawn {
         configuredShell: String? = nil, directoryCompletion: Bool = true, historySuggestions: Bool = true,
         directoryCheckTimeout: DispatchTimeInterval = .milliseconds(500), strictDirectory: Bool = false,
         probe: @escaping @Sendable (String) -> Int32 = directoryError,
-        beforeSpawn: ((Attempt) throws(PTYError) -> Void)? = nil
+        beforeSpawn: ((Attempt) throws(PTYError) -> Void)? = nil, exactPreset: Bool = false
     ) throws(PTYError) -> Started {
         guard !strictDirectory || (directory != nil && preset == nil) else { throw .spawnFailed(code: EINVAL) }
         // An uninstalled preset shell degrades to a working terminal.
@@ -146,11 +146,11 @@ nonisolated enum PaneSpawn {
         // From Finder the app's cwd is "/"; start where a login shell would.
         let preferred = preset?.directory ?? directory ?? home
         let attempts = try attempts(
-            configured: configured, preferred: preferred, home: home, strictDirectory: strictDirectory,
+            configured: configured, preferred: preferred, home: home, strictDirectory: strictDirectory || exactPreset,
             checked: directoryChecked && preset?.directory == nil, timeout: directoryCheckTimeout, probe: probe)
         var attempted = Set<String>()
         var lastError = PTYError.spawnFailed(code: ENOENT)
-        for attempt in attempts {
+        for attempt in attempts.prefix(exactPreset ? 1 : attempts.count) {
             // Identical rungs only delay the failure view.
             guard attempted.insert("\(attempt.shell)\u{0}\(attempt.directory)").inserted
             else { continue }
@@ -193,7 +193,7 @@ nonisolated enum PaneSpawn {
     /// wrapper writes and PTY creation run on bounded workers.
     static func startRestored(
         size: TerminalSize, directory: String?, directoryChecked: Bool,
-        configuration: Configuration, preset: Preset?, strictDirectory: Bool = false
+        configuration: Configuration, preset: Preset?, strictDirectory: Bool = false, exactPreset: Bool = false
     ) async -> Result<Started, PTYError>? {
         let cancelled = Atomic(false)
         return await withTaskCancellationHandler {
@@ -209,7 +209,10 @@ nonisolated enum PaneSpawn {
                             scrollbackLimit: configuration.scrollbackLines,
                             commandHistoryLimit: configuration.commandHistoryLimit, preset: preset,
                             directoryCompletion: configuration.directoryCompletion,
-                            historySuggestions: configuration.historySuggestions, strictDirectory: strictDirectory)
+                            historySuggestions: configuration.historySuggestions, strictDirectory: strictDirectory,
+                            beforeSpawn: { (_) throws(PTYError) in
+                                if cancelled.load(ordering: .relaxed) { throw .spawnFailed(code: ECANCELED) }
+                            }, exactPreset: exactPreset)
                     }
                     continuation.resume(returning: result)
                 }

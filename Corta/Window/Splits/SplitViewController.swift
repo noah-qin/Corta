@@ -415,6 +415,7 @@ final class SplitViewController: NSViewController {
     /// Divider drags arrive through the window's resize notification.
     func noteLayoutChanged() {
         notePanesRearranged()
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 }

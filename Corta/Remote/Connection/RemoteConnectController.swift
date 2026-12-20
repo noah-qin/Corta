@@ -77,6 +77,7 @@ final class RemoteConnectController: NSWindowController {
     static let shared = RemoteConnectController()
     private let draft = RemoteConnectDraft()
     private(set) weak var sourceWindow: NSWindow?
+    private var selectPreset: ((Preset) -> Void)?
 
     private init() {
         let window = NSPanel(
@@ -127,6 +128,20 @@ final class RemoteConnectController: NSWindowController {
         NSApp.activate()
     }
 
+    /// This sheet resolves a pending pane. It cannot offer Files or New
+    /// Window, and never consults whichever pane happens to have focus.
+    func chooseConnection(in parent: NSWindow, selection: @escaping (Preset) -> Void) {
+        guard let window, !window.isVisible, window.sheetParent == nil,
+            parent.attachedSheet == nil, parent.isVisible else { return }
+        draft.reset(mode: .ssh)
+        draft.isPaneChoice = true
+        sourceWindow = parent
+        selectPreset = selection
+        window.title = L10n.text("workspace.connect")
+        updateSheetSize(for: parent)
+        parent.beginSheet(window)
+    }
+
     @objc private func sheetParentDidResize(_ notification: Notification) {
         guard let parent = notification.object as? NSWindow, parent === window?.sheetParent else { return }
         updateSheetSize(for: parent)
@@ -146,6 +161,7 @@ final class RemoteConnectController: NSWindowController {
     }
 
     override func close() {
+        selectPreset = nil
         if let window, let parent = window.sheetParent {
             parent.endSheet(window)
         } else {
@@ -165,6 +181,12 @@ final class RemoteConnectController: NSWindowController {
         switch fields.target {
         case .success(let value): target = value
         case .failure(let problem): return problem
+        }
+        if draft.isPaneChoice {
+            let selection = selectPreset
+            close()
+            selection?(SSHDestination.preset(for: target))
+            return nil
         }
         close()
         switch mode {
@@ -188,6 +210,7 @@ final class RemoteConnectDraft {
     var mode: RemoteConnectMode = .ssh
     var fields = SSHTargetFields()
     var inNewWindow = false
+    var isPaneChoice = false
     var problem: SSHTarget.Problem?
     var paneFiles: RemoteConnectPaneFiles?
     /// The room available below the parent window's toolbar, if attached.
@@ -199,6 +222,7 @@ final class RemoteConnectDraft {
         self.mode = mode
         self.paneFiles = paneFiles
         inNewWindow = false
+        isPaneChoice = false
         fields = SSHTargetFields()
         problem = nil
         generation += 1
@@ -213,8 +237,8 @@ private struct RemoteConnectSheet: View {
 
     var body: some View {
         RemoteConnectForm(
-            mode: draft.mode, modeSelection: $draft.mode, fields: $draft.fields,
-            paneFiles: draft.paneFiles, inNewWindow: $draft.inNewWindow,
+            mode: draft.mode, modeSelection: draft.isPaneChoice ? nil : $draft.mode, fields: $draft.fields,
+            paneFiles: draft.paneFiles, inNewWindow: draft.isPaneChoice ? nil : $draft.inNewWindow,
             error: draft.problem.map(RemoteConnectForm.message),
             focusGeneration: draft.generation, sheetSize: draft.sheetSize,
             onCancel: { RemoteConnectController.shared.close() },
