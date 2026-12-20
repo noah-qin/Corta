@@ -222,6 +222,22 @@ Ersatzordner startet eine lokale Shell. Auch auf der Karte wählst du mit **Tab*
 eine Aktion und bestätigst mit der Eingabetaste. Die Wahl gilt nur diesmal. Offene Entscheidungen
 bleiben beim Wiederherstellen des Fensters erhalten.
 
+<a id="reuse-a-layout-in-another-folder"></a>
+
+### Layout in einem anderen Ordner verwenden
+
+Wähle im Menü **…** des Arbeitsbereichs **Layout in anderem Ordner verwenden…**. Gib den bisherigen Ordner und einen
+bereits vorhandenen Zielordner an. Mit **Änderungen ansehen** prüfst du, wo die einzelnen
+Bereiche starten. Die Vorschau verwendet das zuletzt gespeicherte Layout. Zusätzliche Tabs im
+laufenden Fenster bleiben dort.
+
+**Vorübergehend öffnen** öffnet ein gewöhnliches Fenster. **Als neuen Arbeitsbereich sichern**
+legt eine separate Kopie an. Ist das Projekt umgezogen, wähle **Arbeitsbereichspfade ändern…**
+und bestätige die neuen Pfade mit **Startordner aktualisieren**.
+
+Prüfe besonders Verknüpfungen und Pfade außerhalb des Projekts. Fehlt ein Ziel, wähle einen
+anderen Ordner oder **Später auswählen**. Corta verschiebt keine Dateien.
+
 <a id="move-tabs-and-manage-saved-layouts"></a>
 
 ### Tabs verschieben und Layouts verwalten

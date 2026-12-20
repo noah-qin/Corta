@@ -218,6 +218,22 @@ votre choix. Le dossier de secours ouvre un shell local. Sur chaque fiche, chois
 **Tab** ou **⇧Tab** et validez avec Retour. Ces choix ponctuels laissent la disposition intacte.
 Les volets en attente le restent après restauration.
 
+<a id="reuse-a-layout-in-another-folder"></a>
+
+### Réutiliser une disposition dans un autre dossier
+
+Dans le menu **…** de l’espace de travail, choisissez **Réutiliser la disposition dans un autre dossier…**. Indiquez le
+dossier source et un dossier de destination existant. Cliquez sur **Aperçu des modifications**
+pour vérifier le dossier de démarrage de chaque volet. L’aperçu reprend la dernière
+disposition enregistrée. Les onglets ajoutés depuis restent dans la fenêtre ouverte.
+
+**Ouvrir temporairement** ouvre une fenêtre ordinaire. **Enregistrer comme nouvel espace** crée une copie
+indépendante. Si vous avez déplacé le projet, choisissez **Modifier les chemins de l’espace de travail…** puis
+**Mettre à jour les dossiers de démarrage**.
+
+Vérifiez les liens et les chemins qui sortent du projet. S’il manque un dossier, choisissez
+un autre emplacement ou **Laisser en attente**. Corta ne déplace aucun fichier.
+
 <a id="move-tabs-and-manage-saved-layouts"></a>
 
 ### Déplacer des onglets et gérer les dispositions

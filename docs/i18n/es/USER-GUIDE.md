@@ -213,6 +213,22 @@ Una carpeta alternativa abre un intérprete local. En cada tarjeta, usa **Tab** 
 Las decisiones puntuales conservan la disposición guardada. Al restaurar la ventana, los paneles pendientes
 siguen esperando.
 
+<a id="reuse-a-layout-in-another-folder"></a>
+
+### Reutilizar una disposición en otra carpeta
+
+En el menú **…** del espacio de trabajo, elige **Reutilizar disposición en otra carpeta…**. Selecciona la carpeta
+de origen y una carpeta de destino que ya exista. Pulsa **Previsualizar cambios** para
+revisar la carpeta inicial de cada panel. La vista previa usa la última disposición guardada.
+Las pestañas que añadiste después se quedan en la ventana abierta.
+
+**Abrir temporalmente** abre una ventana normal. **Guardar como nuevo espacio de trabajo** crea una copia
+independiente. Si has movido el proyecto, elige **Cambiar rutas del espacio de trabajo…** y confirma con
+**Actualizar directorios de inicio**.
+
+Revisa los enlaces y las rutas que salen del proyecto. Si falta una carpeta, elige otra
+o selecciona **Dejar pendiente**. Corta no mueve archivos.
+
 <a id="move-tabs-and-manage-saved-layouts"></a>
 
 ### Mover pestañas y gestionar disposiciones
