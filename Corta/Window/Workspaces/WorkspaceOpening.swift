@@ -46,7 +46,8 @@ struct WorkspaceGeometry {
             }
         }
         self.problems = problems
-        // The full-size content view includes the unified toolbar.
+        // Saved size is the window's full-size content view, which includes
+        // the unified toolbar. That is the same rectangle as the window frame.
         let width = min(visible.width, max(required.width, record.size.width))
         let height = min(visible.height, max(required.height, record.size.height))
         frame = CGRect(
@@ -76,7 +77,10 @@ struct WorkspaceGeometry {
             chrome: Self.toolbarHeight, statusBar: config.statusBar ? SystemStatusBar.height : 0)
     }
 
+    private static var cachedToolbarHeight: CGFloat?
+
     private static var toolbarHeight: CGFloat {
+        if let cachedToolbarHeight { return cachedToolbarHeight }
         // Measure the same compact toolbar even with no terminal window, no
         // key window or a full-screen source whose toolbar is hidden.
         let probe = NSWindow(
@@ -88,7 +92,9 @@ struct WorkspaceGeometry {
         probe.toolbar = NSToolbar()
         probe.toolbar?.displayMode = .iconOnly
         probe.contentView?.layoutSubtreeIfNeeded()
-        return max(TerminalLayout.titlebarHeight, probe.frame.height - probe.contentLayoutRect.height)
+        let height = max(TerminalLayout.titlebarHeight, probe.frame.height - probe.contentLayoutRect.height)
+        cachedToolbarHeight = height
+        return height
     }
 }
 
@@ -142,7 +148,8 @@ extension AppDelegate {
                     let alert = NSAlert()
                     alert.messageText = L10n.format("workspace.cannotOpen", WorkspaceAlert.inlineName(record.name))
                     WorkspaceAlert.showFullNameIfNeeded(record.name, in: alert)
-                    alert.informativeText = L10n.text(latest.isWritable ? "workspace.changed" : "workspace.readOnly")
+                    alert.informativeText = L10n.text(
+                        latest.isWritable ? "workspace.layoutChanged" : "workspace.readOnly")
                     alert.present(for: NSApp.keyWindow) { _ in }
                     return
                 }
@@ -152,8 +159,13 @@ extension AppDelegate {
     }
 
     func openWorkspace(_ record: Workspace, request: WorkspaceCoordinator.Request) {
-        guard workspaces.isCurrent(request), let screen = NSApp.keyWindow?.screen ?? NSScreen.main else {
+        guard workspaces.isCurrent(request) else {
             workspaces.complete(request, with: nil)
+            return
+        }
+        guard let screen = NSApp.keyWindow?.screen ?? NSScreen.main else {
+            workspaces.complete(request, with: nil)
+            presentOpenFailure(record)
             return
         }
         let geometry = WorkspaceGeometry(record, on: screen)
@@ -164,6 +176,7 @@ extension AppDelegate {
         let states = record.manualStates(frame: geometry.frame)
         guard let first = states.first else {
             workspaces.complete(request, with: nil)
+            presentOpenFailure(record)
             return
         }
         let controller = makeWindowController(setup: .init(restore: first, deferRestoredShellSpawn: true))
@@ -176,6 +189,14 @@ extension AppDelegate {
         controller.showWindow(nil)
         controller.window?.makeKeyAndOrderFront(nil)
         noteLayoutChanged()
+    }
+
+    private func presentOpenFailure(_ record: Workspace) {
+        let alert = NSAlert()
+        alert.messageText = L10n.format("workspace.cannotOpen", WorkspaceAlert.inlineName(record.name))
+        WorkspaceAlert.showFullNameIfNeeded(record.name, in: alert)
+        alert.informativeText = L10n.text("workspace.openFailed")
+        alert.present(for: NSApp.keyWindow) { _ in }
     }
 
     private func presentTooLarge(

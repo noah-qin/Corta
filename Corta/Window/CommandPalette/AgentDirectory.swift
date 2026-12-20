@@ -69,11 +69,7 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
             let paneIndex = split.panesInLayoutOrder.firstIndex(where: { $0 === pane })
         else { return pane.windowTitle.notificationTitle }
         let tabName = tab.customTitle ?? L10n.format("workspace.tab", tabIndex + 1)
-        var paneName = L10n.format("workspace.pane", paneIndex + 1)
-        if tab.customTitle == nil {
-            let folder = pane.windowTitle.notificationTitle
-            if folder != "Corta" { paneName += " · " + folder }
-        }
+        let paneName = L10n.format("workspace.pane", paneIndex + 1)
         return [controller.workspaceName, tabName, paneName].compactMap { $0 }.joined(separator: " › ")
     }
 

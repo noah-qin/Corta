@@ -121,7 +121,8 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
     }
 
     #if DEBUG
-    static func showDevelopmentPreview() {
+    @discardableResult
+    static func showDevelopmentPreview() -> NSWindow? {
         let model = SFTPBrowserModel(host: "demo.invalid", startDirectory: "/home/demo") { _ in
             SFTPPreviewClient()
         }
@@ -130,6 +131,7 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         let controller = SFTPBrowserController(host: nil, startDirectory: nil, previewModel: model)
         unconnected[ObjectIdentifier(controller)] = controller
         controller.present()
+        return controller.window
     }
     #endif
 
@@ -156,7 +158,9 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         installFileCallbacks()
     }
 
-    private static func makeWindow() -> NSWindow {
+    /// The browser window. Internal so tests host the same chrome the
+    /// user sees: unified toolbar, miniaturizable, and the minimum size.
+    static func makeWindow() -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 720, height: 460),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],

@@ -257,51 +257,52 @@ extension SFTPBrowserView {
     }
 
     @ToolbarContentBuilder private var browserToolbar: some ToolbarContent {
-        if model.connectionState == .connected {
-            ToolbarItemGroup(placement: .navigation) {
-                Button { model.navigateBack() } label: {
-                    Label(L10n.text("sftp.action.back"), systemImage: "chevron.left")
-                }
-                .help(L10n.text("sftp.action.back"))
-                .disabled(!model.canGoBack || model.isNavigating)
-                Button { model.navigateForward() } label: {
-                    Label(L10n.text("sftp.action.forward"), systemImage: "chevron.right")
-                }
-                .help(L10n.text("sftp.action.forward"))
-                .disabled(!model.canGoForward || model.isNavigating)
+        // Keep the same items from the first layout. Installing the toolbar
+        // only when the listing appears makes AppKit resize the title bar
+        // mid-layout. File actions stay disabled until the connection is ready.
+        ToolbarItemGroup(placement: .navigation) {
+            Button { model.navigateBack() } label: {
+                Label(L10n.text("sftp.action.back"), systemImage: "chevron.left")
             }
-            ToolbarItem(placement: .principal) {
-                SFTPPathBar(model: model, editing: $editingPath)
+            .help(L10n.text("sftp.action.back"))
+            .disabled(!connectionReady || !model.canGoBack || model.isNavigating)
+            Button { model.navigateForward() } label: {
+                Label(L10n.text("sftp.action.forward"), systemImage: "chevron.right")
             }
-            // Icons only, the way a toolbar's items are; the labels stay for
-            // VoiceOver and the tooltips. Upload and download are arrows into
-            // and out of the server — the box-and-arrow glyph means Share.
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button { model.requestUpload() } label: {
-                    Label(L10n.text("sftp.action.upload"), systemImage: "arrow.up.circle")
-                }
-                .help(L10n.text("sftp.action.upload"))
-                Button { model.requestDownload() } label: {
-                    Label(L10n.text("sftp.action.download"), systemImage: "arrow.down.circle")
-                }
-                .help(L10n.text("sftp.action.download"))
-                .disabled(!model.canDownloadSelection)
+            .help(L10n.text("sftp.action.forward"))
+            .disabled(!connectionReady || !model.canGoForward || model.isNavigating)
+        }
+        ToolbarItem(placement: .principal) {
+            SFTPPathBar(model: model, editing: $editingPath)
+                .disabled(!connectionReady)
+        }
+        // Icons only, the way a toolbar's items are; the labels stay for
+        // VoiceOver and the tooltips. Upload and download are arrows into
+        // and out of the server — the box-and-arrow glyph means Share.
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button { model.requestUpload() } label: {
+                Label(L10n.text("sftp.action.upload"), systemImage: "arrow.up.circle")
             }
-            if !model.transfers.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    SFTPTransfersButton(model: model, isPresented: $showTransfers)
-                }
+            .help(L10n.text("sftp.action.upload"))
+            .disabled(!connectionReady)
+            Button { model.requestDownload() } label: {
+                Label(L10n.text("sftp.action.download"), systemImage: "arrow.down.circle")
             }
+            .help(L10n.text("sftp.action.download"))
+            .disabled(!connectionReady || !model.canDownloadSelection)
+        }
+        if connectionReady && !model.transfers.isEmpty {
             ToolbarItem(placement: .primaryAction) {
-                moreMenu
+                SFTPTransfersButton(model: model, isPresented: $showTransfers)
             }
-        } else {
-            // Keep a toolbar from the first layout. Installing one as the
-            // table appears makes AppKit resize the title bar mid-layout.
-            // No file actions are available until the connection is ready.
-            ToolbarSpacer(.flexible, placement: .primaryAction)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            moreMenu
+                .disabled(!connectionReady)
         }
     }
+
+    private var connectionReady: Bool { model.connectionState == .connected }
 
     private var moreMenu: some View {
         Menu {

@@ -21,8 +21,17 @@ import AppKit
 enum WorkspaceKeys {
     private static var monitor: Any?
 
+    // periphery:ignore - the workspace switcher reads this for IME-safe keys
     static func handles(_ code: UInt16) -> Bool {
         [36, 76, 53, 125, 126].contains(code)
+    }
+
+    /// SwiftUI fields and AppKit search fields both edit through a text
+    /// view, but the first responder is not always typed as `NSTextView`.
+    static func isComposing(_ responder: NSResponder?) -> Bool {
+        if let text = responder as? NSTextView { return text.hasMarkedText() }
+        if let client = responder as? NSTextInputClient { return client.hasMarkedText() }
+        return (responder as? NSView)?.inputContext?.client.hasMarkedText() == true
     }
 
     static func consumeUntilRelease(_ event: NSEvent) {
@@ -40,7 +49,7 @@ enum WorkspaceKeys {
 }
 
 extension WorkspaceBrowser {
-    var composing: Bool { (firstResponder as? NSTextView)?.hasMarkedText() == true }
+    var composing: Bool { WorkspaceKeys.isComposing(firstResponder) }
 
     func handle(_ event: NSEvent) -> Bool {
         guard event.type == .keyDown, attachedSheet == nil, !composing else { return false }

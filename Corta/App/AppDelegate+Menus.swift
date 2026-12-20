@@ -106,6 +106,8 @@ extension AppDelegate {
         let showTab = NSMenuItem(title: tabs.title, action: nil, keyEquivalent: "")
         showTab.submenu = tabs
         menu.addItem(showTab)
+        menu.delegate = self
+        fileMenu = menu
         return menu
     }
 
@@ -443,6 +445,10 @@ extension AppDelegate: NSMenuDelegate {
     public func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === workspaceMenu {
             rebuildOpenWorkspaces(menu)
+            return
+        }
+        if menu === fileMenu {
+            hideWorkspaceFileItems(in: menu)
             return
         }
         if menu === AppDelegate.editMenu {

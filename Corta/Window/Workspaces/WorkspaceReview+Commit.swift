@@ -17,11 +17,13 @@
 import AppKit
 
 extension WorkspaceReview {
-    /// The shared probe budget intentionally skips checks under pressure.
-    /// Work in small groups, still with one deadline for the whole form.
+    /// Use a budget of this form's own. The shared probe budget skips a
+    /// path when other checks are outstanding, and a skipped path would
+    /// look missing here. Work in small groups, still with one deadline.
     nonisolated static func verify(_ paths: Set<String>) -> Set<String> {
         let all = Array(paths)
         let deadline = DispatchTime.now() + .seconds(2)
+        let budget = PathProbe.Budget(limit: 8)
         var result = Set<String>()
         for i in stride(from: 0, to: all.count, by: 8) {
             let now = DispatchTime.now()
@@ -29,9 +31,39 @@ extension WorkspaceReview {
             let nanos = min(500_000_000, Int(deadline.uptimeNanoseconds - now.uptimeNanoseconds))
             result.formUnion(PathProbe.directories(
                 among: all[i..<min(i + 8, all.count)], timeout: .nanoseconds(nanos),
-                isDirectory: { PaneSpawn.directoryError($0) == 0 }))
+                isDirectory: { PaneSpawn.directoryError($0) == 0 }, budget: budget))
         }
         return result
+    }
+
+    /// A switcher hint is only for a folder the probe actually answered.
+    /// A timeout or a skipped check is not evidence that the folder is gone.
+    struct StartProbe: Equatable, Sendable {
+        var available: Set<String>
+        var checked: Set<String>
+    }
+
+    nonisolated static func probe(_ paths: Set<String>) -> StartProbe {
+        let deadline = DispatchTime.now() + .seconds(2)
+        var available = Set<String>()
+        var checked = Set<String>()
+        for path in paths {
+            let now = DispatchTime.now()
+            guard now < deadline, !Task.isCancelled else { break }
+            let nanos = min(500_000_000, Int(deadline.uptimeNanoseconds - now.uptimeNanoseconds))
+            guard let exists = PathProbe.answer(
+                timeout: .nanoseconds(nanos), { PaneSpawn.directoryError(path) == 0 })
+            else { continue }
+            checked.insert(path)
+            if exists { available.insert(path) }
+        }
+        return StartProbe(available: available, checked: checked)
+    }
+
+    static func unavailableIDs(starts: [UUID: [String]], probe: StartProbe) -> Set<UUID> {
+        Set(starts.compactMap { id, folders in
+            folders.contains { probe.checked.contains($0) && !probe.available.contains($0) } ? id : nil
+        })
     }
 
     func checkDirectories() async {
@@ -84,11 +116,13 @@ extension WorkspaceReview {
             })
         }.value
         coordinator.install(next)
-        if let source, capture.stillMatches(source), coordinator.bind(proposed.id, to: source) {
+        // Check the live window before bind: Save As clears pane IDs.
+        guard let source, capture.stillMatches(source),
+            coordinator.bind(proposed.id, to: source),
             capture.stamp(source, record: proposed)
-            source.refreshWorkspaceCards()
-            (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
-        }
+        else { throw Problem.sourceChanged }
+        source.refreshWorkspaceCards()
+        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
         return proposed
     }
 
@@ -101,6 +135,8 @@ extension WorkspaceReview {
             errorMessage = L10n.text("workspace.sourceChanged")
         case WorkspaceStore.Failure.tooLarge, WorkspaceStore.Failure.invalid:
             errorMessage = L10n.text("workspace.cannotSave")
+        case WorkspaceStore.Failure.duplicateName:
+            errorMessage = L10n.text("workspace.duplicateName")
         default:
             errorMessage = L10n.text("workspace.writeFailed")
         }

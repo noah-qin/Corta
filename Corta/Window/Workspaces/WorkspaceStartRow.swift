@@ -66,6 +66,7 @@ struct WorkspaceStartRow: View {
                     Label(L10n.text("workspace.initial"), systemImage: "scope")
                         .labelStyle(.iconOnly).foregroundStyle(Color.accentColor)
                         .help(L10n.text("workspace.initial"))
+                        .accessibilityLabel(L10n.text("workspace.initial"))
                 }
                 Spacer(minLength: 4)
                 choices
@@ -105,8 +106,15 @@ struct WorkspaceStartRow: View {
         }
         .padding(.vertical, 11)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(row.place.label)
+        .accessibilityLabel(accessibilityName)
         .accessibilityIdentifier("workspace.startRow")
+    }
+
+    private var accessibilityName: String {
+        var parts = [row.place.label]
+        if row.pane.focused { parts.append(L10n.text("workspace.initial")) }
+        if !changes.isEmpty { parts.append(changes) }
+        return parts.joined(separator: ", ")
     }
 
     private var showsCurrent: Bool {

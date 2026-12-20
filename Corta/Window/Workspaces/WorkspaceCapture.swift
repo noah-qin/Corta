@@ -55,11 +55,12 @@ struct WorkspaceCapture {
         let proposal: Proposal
         let focused: Bool
 
-        func stillMatches(_ pane: TerminalPaneViewController) -> Bool {
+        func stillMatches(_ pane: TerminalPaneViewController, focused: Bool) -> Bool {
             !pane.didTeardown && ObjectIdentifier(pane) == live
                 && pane.session.map(ObjectIdentifier.init) == session
                 && pane.workspacePaneID == priorID && pane.isWorkspaceImport == imported
-                && pane.pendingWorkspaceStart == pending
+                && pane.pendingWorkspaceStart == pending && pane.workspaceLocalOverride == localOverride
+                && self.focused == focused
         }
     }
 
@@ -78,7 +79,9 @@ struct WorkspaceCapture {
                 let layout = tab.split.windowState(frame: frame)?.layout, shape == WorkspaceShape(layout)
             else { return false }
             let current = tab.split.panesInLayoutOrder
-            return panes.count == current.count && zip(panes, current).allSatisfy { $0.stillMatches($1) }
+            return panes.count == current.count && zip(panes, current).allSatisfy {
+                $0.stillMatches($1, focused: $1 === tab.split.focusedPane)
+            }
         }
     }
 
@@ -136,18 +139,28 @@ struct WorkspaceCapture {
 
     func stillMatches(_ source: TerminalWindowController) -> Bool {
         guard let current = source.window, current.isVisible, ObjectIdentifier(current) == window,
-            source.workspaceID == workspaceID, source.tabs.count == tabs.count else { return false }
+            source.workspaceID == workspaceID, source.tabs.count == tabs.count,
+            source.tabs.firstIndex(where: { $0 === source.selectedTab }) == selected
+        else { return false }
         return zip(tabs, source.tabs).allSatisfy { $0.stillMatches($1, frame: current.frame) }
     }
 
-    func stamp(_ source: TerminalWindowController, record: Workspace) {
+    /// Bind the live window to the IDs just written. Call this after
+    /// `bind`, which clears the previous IDs on Save As. A partial stamp
+    /// would leave the next update matching the wrong panes.
+    @discardableResult
+    func stamp(_ source: TerminalWindowController, record: Workspace) -> Bool {
+        guard source.tabs.count == tabs.count else { return false }
         let local = Set(record.panes.filter { $0.start.kind == .local }.map(\.id))
-        for (tab, live) in zip(tabs, source.tabs) where tab.live == ObjectIdentifier(live) {
+        for (tab, live) in zip(tabs, source.tabs) {
+            guard tab.live == ObjectIdentifier(live),
+                tab.panes.count == live.split.panesInLayoutOrder.count
+            else { return false }
             live.workspaceTabID = tab.id
             live.isWorkspaceImport = false
             live.split.lastClosedPane?.workspacePaneID = nil
-            for (pane, child) in zip(tab.panes, live.split.panesInLayoutOrder)
-                where pane.live == ObjectIdentifier(child) {
+            for (pane, child) in zip(tab.panes, live.split.panesInLayoutOrder) {
+                guard pane.live == ObjectIdentifier(child) else { return false }
                 child.workspacePaneID = pane.id
                 child.isWorkspaceImport = false
                 if local.contains(pane.id) {
@@ -155,6 +168,7 @@ struct WorkspaceCapture {
                 }
             }
         }
+        return true
     }
 }
 
@@ -169,10 +183,14 @@ extension TerminalPaneViewController {
                          ? .manualPreset(fallbackDirectory: nil) : .manualRemote(fallbackDirectory: nil))
         }
         if restorableRemote != nil { return .init(.manualRemote(fallbackDirectory: nil)) }
-        let path = session?.workingDirectory
-            ?? session?.pty.confirmedWorkingDirectory(launchDirectory ?? "/")
-            ?? launchDirectory
-        return .init(local: path)
+        // A live shell proposes only a kernel-confirmed directory. The
+        // launch directory is a spawn record for a pane that has no session.
+        if let session {
+            let path = session.workingDirectory
+                ?? launchDirectory.flatMap { session.pty.confirmedWorkingDirectory($0) }
+            return .init(local: path)
+        }
+        return .init(local: launchDirectory)
     }
 }
 

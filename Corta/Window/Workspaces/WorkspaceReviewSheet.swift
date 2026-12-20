@@ -20,6 +20,7 @@ struct WorkspaceReviewSheet: View {
     @Bindable var review: WorkspaceReview
     let fieldReady: (NSTextField) -> Void
     let choose: (Int, WorkspacePaneStart.Kind) -> Void
+    let focusStart: (UUID) -> Void
     let cancel: () -> Void
     let save: () -> Void
     @State private var expanded = false
@@ -81,6 +82,7 @@ struct WorkspaceReviewSheet: View {
                     Button {
                         if let row = review.rows.first(where: \.needsConfirmation) {
                             scroll.scrollTo(row.id, anchor: .center)
+                            focusStart(row.id)
                         }
                     } label: {
                         VStack(alignment: .trailing, spacing: 3) {

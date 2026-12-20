@@ -105,6 +105,7 @@ struct WorkspaceRestoreTests {
             let panes = split.panesInLayoutOrder
             #expect(panes.compactMap(\.pendingWorkspaceStart) == record.panes.map(\.start))
             #expect(panes.allSatisfy { $0.session == nil && $0.preset == nil && !$0.startsWorkspaceShell })
+            #expect(panes.allSatisfy { $0.keyboardTarget != nil })
             #expect(controller.workspaceID == (round == 1 ? record.id : nil))
             if round == 1 { split.zoomFocusedPane() }
             store.save(controller.restorableStates)
@@ -183,5 +184,52 @@ struct WorkspaceRestoreTests {
         coordinator.finishStartup()
         #expect(coordinator.owner(record.id) === windows[0])
         #expect(!coordinator.isOpening(record.id))
+    }
+
+    @Test func startupQueueWaitsThenHonoursARemovedWorkspace() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = example()
+        let coordinator = WorkspaceCoordinator()
+        var requests: [WorkspaceCoordinator.Request] = []
+        coordinator.present = { _, token in requests.append(token) }
+        coordinator.request(record.id)
+        #expect(requests.isEmpty && coordinator.isOpening(record.id))
+        coordinator.install(.failed(.timeout))
+        coordinator.finishStartup()
+        #expect(requests.isEmpty)
+        coordinator.install(try library(record))
+        coordinator.request(record.id)
+        #expect(requests.count == 1)
+        coordinator.install(.init())
+        coordinator.request(record.id)
+        #expect(requests.count == 1)
+    }
+
+    @Test func unreadableStoreKeepsAUniqueRestoredClaim() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = example()
+        let claimed = pending(record)
+        let unread = WorkspaceStore.Snapshot.failed(.unreadable)
+        let kept = WorkspaceRestore.resolve([[claimed]], in: unread, live: [])
+        #expect(kept.first?.workspaceID == record.id)
+        #expect(kept.first?.states.first?.workspaceTabID == record.tabs[0].id)
+        #expect(kept.first?.states.first?.layout.workspacePaneIDs.isEmpty == false)
+        #expect(kept.first?.states.first?.layout.firstWorkspaceSlot?.pending == .localDirectory("/tmp"))
+
+        let deleted = WorkspaceRestore.resolve([[claimed]], in: .init(), live: [])
+        #expect(deleted.first?.workspaceID == nil)
+        #expect(deleted.first?.states.first?.workspaceTabID == nil)
+        #expect(deleted.first?.states.first?.layout.workspacePaneIDs.isEmpty == true)
+        #expect(deleted.first?.states.first?.layout.firstWorkspaceSlot?.pending == .localDirectory("/tmp"))
+    }
+
+    @Test func missingDirectoryRepairKeepsPendingWorkspaceIntent() {
+        let slot = WorkspaceSlot(id: UUID(), pending: .localDirectory("/no/such/workspace-dir"))
+        let layout = PaneLayout.pane(
+            directory: "/no/such/workspace-dir", workspace: slot)
+        let repaired = layout.validated().droppingMissingDirectories()
+        #expect(repaired.firstDirectory == nil)
+        #expect(repaired.firstWorkspaceSlot?.pending == .localDirectory("/no/such/workspace-dir"))
+        #expect(repaired.firstWorkspaceSlot?.id == slot.id)
     }
 }

@@ -1177,7 +1177,8 @@ and passes Developer ID, stapler and Gatekeeper checks. The feed verifier accept
 1.1.8 and requires DMG for later versions; nightly verifies both formats.
 
 `corta-release-check` is the one implementation of the release rules
-(`RELEASING.md`): versions and build number against `project.pbxproj`,
+(`RELEASING.md`): versions, build number and, when the project declares
+one, the application category against `project.pbxproj`,
 license headers, the CHANGELOG naming the version and README providing
 current download instructions (a versioned archive or a latest-release link
 with a `Corta-x.y.z.dmg.sha256` example), arm64-only
