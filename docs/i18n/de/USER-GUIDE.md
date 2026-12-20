@@ -9,6 +9,7 @@
 > Wurde die englische Fassung seitdem geändert oder weichen die beiden ab, gilt die englische.
 > Namen in der Oberfläche folgen Cortas deutscher Oberfläche; Konfigurationsschlüssel, Befehle und Code bleiben im Original.
 > Die Änderungen zu Einfügen, Links und Fernzugriff wurden mit diesem englischen Commit abgeglichen: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
+> Der Abschnitt [Arbeitsbereiche](../../USER-GUIDE.md#workspaces) entspricht dem englischen Stand von Commit `9df0c359`.
 
 Alles, was Corta kann, und wie du es erreichst. Jeder Abschnitt sagt, wo die Funktion zu finden ist – ein Menü, ein
 Kurzbefehl, eine Einstellung – und verweist auf die Referenz mit den Details. Die Kurzbefehle sind die Standardwerte,
@@ -17,6 +18,7 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 - [Installieren und aktualisieren](#install-and-update)
 - [Von einem anderen Terminal umsteigen](#coming-from-another-terminal)
 - [Fenster, Tabs und Bereiche](#windows-tabs-and-panes)
+- [Arbeitsbereiche](#workspaces)
 - [Text, Schriften und Themen](#text-fonts-and-themes)
 - [Das Terminal personalisieren](#personalizing-the-terminal)
 - [Wenn eine Sitzung endet](#when-a-session-ends)
@@ -146,6 +148,100 @@ wische darauf oder dreh das Mausrad darüber – und folgt dem Tab, den du ausw�
   in der Konfigurationsdatei. **Shell ▸ Neuer Bereich mit Voreinstellung** öffnet eine; halte ⌥ gedrückt, um sie in
   einem eigenen Fenster zu öffnen ([Presets](../../CONFIGURATION.md#4a-presets)).
 - Neue Fenster öffnen sich mit `columns` × `rows` Zellen (standardmäßig 120 × 30).
+
+<a id="workspaces"></a>
+
+## Arbeitsbereiche
+
+Ordne die Tabs und Bereiche eines Projekts in einem Fenster an. Wähle **Ablage ▸ Aktuelles Fenster als Arbeitsbereich sichern …**.
+Der Name muss sichtbare Zeichen enthalten. Groß- und Kleinschreibung spielen bei der
+Namensprüfung keine Rolle. Prüfe anhand der Nummern in der Skizze, in welchem Ordner
+jeder Bereich startet oder was du dort von Hand öffnen möchtest. Corta merkt sich auch
+eigene Tabnamen, die Aufteilung, die Fenstergröße, den ausgewählten Tab und den Bereich,
+der in jedem Tab zuerst den Fokus erhält. Normale Fenster kannst du parallel verwenden.
+
+<a id="switch-projects"></a>
+
+### Zwischen Projekten wechseln
+
+Drücke **⌥⌘P** oder wähle **Fenster ▸ Arbeitsbereiche**. Das Menü funktioniert auch, wenn
+alle Terminalfenster geschlossen sind. Sobald du das erste Layout sicherst, erscheint neben
+„Verbinden“ eine Taste für Arbeitsbereiche. In schmalen Fenstern siehst du den vollständigen
+Namen, wenn du den Zeiger auf die Taste bewegst.
+
+![Die Liste mit zwei geöffneten und drei geschlossenen Arbeitsbereichen](../../brand/workspace-switcher.png)
+
+- **Geöffnet** zeigt die zuletzt verwendeten Fenster zuerst und das aktuelle zuletzt.
+  Beim Wechsel bleiben Prozesse, Tab, Eingabefokus, Entwurf, Auswahl und Scrollposition
+  erhalten. **⌥⌘B** bringt dich zum vorigen Arbeitsbereich. Drücke den Kurzbefehl erneut,
+  um zwischen zwei Projekten zu wechseln. Aus einem normalen Fenster gelangst du zum
+  zuletzt benutzten Arbeitsbereich.
+- Unter **Geschlossen** stehen die Layouts nach Namen sortiert. Beim Öffnen starten neue
+  lokale Shells. Wartet ein Fenster noch auf die Bestätigung zum Schließen, kommst du
+  zu dieser Rückfrage zurück.
+- Suche nach dem Namen oder einem Teil des gesicherten Pfads. Bei gleichnamigen Ordnern
+  siehst du auch übergeordnete Ordner. `+3` bedeutet drei weitere Startordner. Mit ↑ und ↓
+  markierst du einen Eintrag, mit der Eingabetaste öffnest du ihn. Sind alle Arbeitsbereiche
+  geschlossen und ist das Suchfeld leer, wähle zuerst ein Layout. Auch die Befehlspalette
+  (**⇧⌘P**) findet Arbeitsbereiche.
+- Esc bricht zuerst die laufende Texteingabe der Eingabemethode ab, leert dann das Suchfeld
+  und schließt schließlich die Liste. Ein Klick außerhalb schließt sie ebenfalls. Dieser Klick
+  wird nicht ans Terminal weitergegeben.
+
+In der Befehlspalette siehst du, wo ein Agent läuft, etwa **Dev › Build › Bereich 2**.
+Bei normalen Fenstern beginnt die Angabe mit dem Tab. Mit **⌥⌘J** wechselst du in der
+Reihenfolge der Anfragen zu den Bereichen, die auf dich warten.
+
+<a id="update-or-reopen-a-layout"></a>
+
+### Layout aktualisieren oder wieder öffnen
+
+Du hast **Dev** mit zwei Tabs gesichert, später einen dritten Tab zum Debuggen geöffnet und
+in einem Bereich `cd build` ausgeführt.
+
+| Aktion | Was dich in Dev erwartet |
+| --- | --- |
+| Projekt wechseln und zurückkehren | Alle drei Tabs, der Ordner `build` und die laufenden Aufgaben bleiben erhalten. |
+| Das Fenster Dev schließen und den Arbeitsbereich erneut öffnen | Du beginnst mit den zwei gesicherten Tabs. |
+| Corta mit geöffnetem Dev beenden und neu starten | Mit `restore-windows = true` werden die drei Tabs mit neuen Prozessen wiederhergestellt. Das gesicherte Layout hat weiterhin zwei Tabs. |
+
+Um das Layout für das nächste Öffnen zu ändern, wähle unten in der Liste **Layout von „Dev“ aktualisieren …**.
+Der Befehl gilt für das Fenster, aus dem du die Liste geöffnet hast. Prüfe die geänderten,
+übernommenen und entfernten Bereiche. Bestehende Bereiche behalten standardmäßig ihren
+Startordner. Bestätige für jeden neuen Bereich, wie er starten soll. Mit **Tab** und **⇧Tab**
+wechselst du zwischen den Menüs. Öffne ein Menü mit der Leertaste, wähle mit den Pfeiltasten
+und bestätige mit der Eingabetaste. Mit **Ablage ▸ Aktuelles Layout sichern unter…** behältst du das bisherige Layout
+und ordnest das aktuelle Fenster einem neuen Arbeitsbereich zu.
+
+Vor dem Öffnen prüft Corta, ob alle Tabs auf den Bildschirm passen. Bei Platzmangel siehst du
+Nummer, Namen und Mindestgröße der betroffenen Tabs. Verkleinere die Schrift oder wechsle
+auf einen größeren Bildschirm und versuche es erneut. Fehlt ein Ordner, kannst du es im
+betroffenen Bereich erneut versuchen, einen anderen Ordner wählen oder einmalig den
+Benutzerordner verwenden. Verbindungen und Voreinstellungen wählst du selbst. In einem
+Ersatzordner startet eine lokale Shell. Auch auf der Karte wählst du mit **Tab** und **⇧Tab**
+eine Aktion und bestätigst mit der Eingabetaste. Die Wahl gilt nur diesmal. Offene Entscheidungen
+bleiben beim Wiederherstellen des Fensters erhalten.
+
+<a id="move-tabs-and-manage-saved-layouts"></a>
+
+### Tabs verschieben und Layouts verwalten
+
+Ziehst du einen von mehreren Tabs heraus, erhält er ein normales Fenster. Ziehst du den einzigen
+Tab ins Leere, verschiebst du das ganze Fenster. Beim Wechsel in ein anderes Fenster laufen die
+Aufgaben weiter. Verlässt der letzte Tab ein Fenster, schließt es sich. Beim nächsten Aktualisieren
+siehst du, welche Tabs du übernommen hast.
+
+**Fenster ▸ Alle Fenster zusammenführen** behält den aktuellen Tab ausgewählt und überspringt Fenster mit
+angehängten Dialogen. Sind Arbeitsbereiche beteiligt, prüfe das Zielfenster und die Liste der
+Arbeitsbereiche, die geschlossen werden. Sind beide Fensterarten offen, kannst du aus einem
+normalen Fenster **Nur normale Fenster zusammenführen** wählen. Die gesicherten Layouts bleiben erhalten.
+
+Über **…** in der Zeile oder **Fenster ▸ Arbeitsbereiche ▸ Arbeitsbereiche verwalten …** kannst du das Layout und die
+vollständigen Pfade prüfen (⌘I), den Arbeitsbereich umbenennen (⌘R) oder entfernen (⌘Delete).
+Unter **Einstellungen ▸ Datenschutz & Sicherheit ▸ Lokale Daten** kannst du die Anzahl und die Liste prüfen und alle
+Arbeitsbereiche löschen. Geöffnete Fenster laufen als normale Fenster weiter. Projektdateien,
+Fensterwiederherstellung, Verlauf und lokale Kopien von entfernten Dateien bleiben erhalten.
+Namen und bestätigte lokale Pfade stehen im Klartext in `workspaces.json`.
 
 <a id="text-fonts-and-themes"></a>
 
@@ -771,6 +867,8 @@ maßgebliche Liste:
 | Text exportieren … | ⇧⌘S |
 | Bildschirm löschen | ⌘K |
 | Einstellungen … | ⌘, |
+| Arbeitsbereich wechseln … | ⌥⌘P |
+| Zum vorherigen Arbeitsbereich wechseln | ⌥⌘B |
 | Befehlspalette … | ⇧⌘P |
 
 Jeder andere Befehl – Bereiche gleichmäßig aufteilen, Verlauf löschen, Terminal zurücksetzen, Entfernte Dateien

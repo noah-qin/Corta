@@ -42,6 +42,7 @@ final class WorkspaceCoordinator {
     /// A presenter can await a user choice. It must check isCurrent before
     /// constructing anything and finish the request on every exit.
     var present: ((Workspace, Request) -> Void)?
+    var didInstall: ((Bool) -> Void)?
 
     init(store: WorkspaceStore = WorkspaceStore()) { self.store = store }
 
@@ -58,6 +59,9 @@ final class WorkspaceCoordinator {
         for id in Array(owners.keys) where updated[id] == nil {
             if let controller = owner(id) { detach(controller) }
         }
+        didInstall?(!updated.records.isEmpty)
+        for entry in owners.values { entry.controller?.refreshWorkspaceCards() }
+        AgentDirectory.breadcrumbsChanged()
         changed()
     }
 
@@ -117,6 +121,9 @@ final class WorkspaceCoordinator {
         owners[id] = Owner(controller: controller)
         controller.workspaceCoordinator = self
         controller.workspaceID = id
+        controller.updateWorkspaceToolbar(hasRecords: true)
+        controller.refreshWorkspaceCards()
+        AgentDirectory.breadcrumbsChanged()
         if controller.window?.isKeyWindow == true { activate(controller) }
         changed()
         return true
@@ -131,6 +138,9 @@ final class WorkspaceCoordinator {
         controller.workspaceID = nil
         controller.workspaceCoordinator = nil
         for tab in controller.tabs { tab.clearWorkspaceIdentity() }
+        controller.updateWorkspaceToolbar(hasRecords: !snapshot.records.isEmpty)
+        controller.refreshWorkspaceCards()
+        AgentDirectory.breadcrumbsChanged()
         changed()
     }
 
@@ -156,7 +166,6 @@ final class WorkspaceCoordinator {
     }
 
     func changed() {
-        for entry in owners.values { entry.controller?.refreshWorkspaceCards() }
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 }

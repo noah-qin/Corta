@@ -33,6 +33,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private(set) weak var selectedTab: TerminalTab?
     var isRestoringTabs = false
     var workspaceID: UUID?
+    weak var workspaceButton: WorkspaceButton?
     weak var workspaceCoordinator: WorkspaceCoordinator?
     var isConfirmingWorkspaceClose = false {
         didSet { workspaceCoordinator?.changed() }
@@ -237,6 +238,7 @@ extension TerminalWindowController {
         else { return }
         tabs.insert(tabs.remove(at: source), at: destination)
         refreshTabStrip()
+        AgentDirectory.breadcrumbsChanged()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -299,13 +301,13 @@ extension TerminalWindowController {
 
     /// A running tab from another window, at `index` (after the last by
     /// default), brought to the front.
-    func receive(_ tab: TerminalTab, at index: Int? = nil) {
+    func receive(_ tab: TerminalTab, at index: Int? = nil, select: Bool = true) {
         guard let window, !tabs.contains(where: { $0 === tab }) else { return }
         tab.controller = self
         tabs.insert(tab, at: min(max(0, index ?? tabs.count), tabs.count))
         container.add(tab.split, hidden: true)
         tab.split.rejoinWindow(window)
-        selectTab(tab)
+        if select { selectTab(tab) } else { refreshTabStrip() }
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -369,8 +371,10 @@ extension TerminalWindowController {
         let items = TabStripItem.numberingDuplicates(tabs.map(TabIcon.item(for:)))
         let selected = tabs.firstIndex { $0 === selectedTab } ?? 0
         guard force || items != tabStrip.items || selected != tabStrip.selectedIndex else { return }
+        let countChanged = items.count != tabStrip.items.count
         tabStrip.update(items: items, selectedIndex: selected)
         refreshWorkspaceCards()
+        if countChanged { workspaceCoordinator?.changed() }
     }
 
     /// For output, which asks once a frame while a program streams: building

@@ -54,7 +54,7 @@ extension SplitViewController {
             return
         }
         guard let focusedPane else {
-            window.title = "Corta"
+            window.title = tab?.controller?.workspaceName ?? "Corta"
             window.representedURL = nil
             return
         }

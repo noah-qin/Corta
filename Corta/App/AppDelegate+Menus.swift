@@ -91,6 +91,10 @@ extension AppDelegate {
         menu.addItem(.separator())
         menu.addItem(item(for: .close))
         menu.addItem(.separator())
+        menu.addItem(item(for: .saveWorkspace))
+        menu.addItem(item(for: .updateWorkspace))
+        menu.addItem(item(for: .saveWorkspaceAs))
+        menu.addItem(.separator())
         menu.addItem(item(for: .exportText))
         menu.addItem(.separator())
         for command in [TerminalCommand.previousTab, .nextTab, .renameTab] {
@@ -258,6 +262,14 @@ extension AppDelegate {
         menu.addItem(withTitle: L10n.text("menu.mergeAllWindows"),
                      action: #selector(TerminalWindowController.mergeAllWindows(_:)))
         menu.addItem(.separator())
+        let workspaces = NSMenu(title: L10n.text("workspace.group"))
+        workspaces.delegate = self
+        workspaces.addItem(item(for: .switchWorkspace))
+        workspaces.addItem(item(for: .previousWorkspace))
+        workspaces.addItem(.separator())
+        workspaces.addItem(item(for: .manageWorkspaces))
+        menu.addSubmenu(workspaces)
+        workspaceMenu = workspaces
         let agents = NSMenuItem(title: L10n.text("agent.list"), action: nil, keyEquivalent: "")
         agents.submenu = AgentDirectory.menu()
         menu.addItem(agents)
@@ -428,6 +440,10 @@ extension AppDelegate {
 
 extension AppDelegate: NSMenuDelegate {
     public func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === workspaceMenu {
+            rebuildOpenWorkspaces(menu)
+            return
+        }
         if menu === AppDelegate.editMenu {
             pruneInjectedEditItems(menu)
             return

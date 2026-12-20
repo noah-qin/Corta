@@ -1,0 +1,153 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+
+extension WorkspaceCoordinator {
+    enum Edit: Equatable {
+        case rename(UUID, String)
+        case remove(UUID)
+        case clear(Set<UUID>)
+    }
+
+    /// Apply only the exact set the user reviewed. Never mutate owners,
+    /// labels or the live count speculatively. A failed write is a no-op.
+    func apply(_ edit: Edit, reviewing previous: WorkspaceStore.Snapshot) async throws {
+        guard snapshot == previous else { throw WorkspaceStore.Failure.stale }
+        var records = previous.records
+        switch edit {
+        case let .rename(id, name):
+            guard let index = records.firstIndex(where: { $0.id == id }) else { throw WorkspaceStore.Failure.stale }
+            records[index].name = Workspace.normalizedName(name)
+        case .remove(let id):
+            guard previous[id] != nil else { throw WorkspaceStore.Failure.stale }
+            records.removeAll { $0.id == id }
+        case .clear(let ids):
+            guard !ids.isEmpty, ids == Set(records.map(\.id)) else { throw WorkspaceStore.Failure.stale }
+            records.removeAll()
+        }
+        let pending = records
+        let next = try await Task.detached(priority: .userInitiated) { [self, store] in
+            try store.replace(pending, reviewing: previous, shouldCommit: {
+                DispatchQueue.main.sync { self.snapshot == previous }
+            })
+        }.value
+        install(next)
+        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
+    }
+
+    /// An external change may invalidate a selection. A read error must
+    /// never be interpreted as an instruction to detach every live window.
+    func refreshFromDisk() async {
+        let before = snapshot
+        let latest = await Task.detached(priority: .userInitiated) { [store] in store.load() }.value
+        if latest.isWritable, latest != before, snapshot == before { install(latest) }
+    }
+}
+
+enum WorkspaceManagement {
+    static func rename(_ row: WorkspaceItem, using coordinator: WorkspaceCoordinator, in parent: NSWindow) {
+        guard coordinator.snapshot[row.id] == row.record else { NSSound.beep(); return }
+        let previous = coordinator.snapshot
+        let alert = NSAlert()
+        alert.messageText = L10n.text("workspace.renameTitle")
+        let field = NSTextField(string: row.record.name)
+        field.frame.size = NSSize(width: 288, height: 24)
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingMiddle
+        field.setAccessibilityLabel(L10n.text("workspace.name"))
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.addButton(withTitle: L10n.text("workspace.rename"))
+        alert.addButton(withTitle: L10n.text("common.cancel"))
+        alert.present(for: parent) { [weak parent] response in
+            guard response == .alertFirstButtonReturn, let parent else { return }
+            let name = Workspace.normalizedName(field.stringValue)
+            guard name != row.record.name else { return }
+            commit(.rename(row.id, name), previous: previous, using: coordinator, in: parent)
+        }
+    }
+
+    static func remove(_ row: WorkspaceItem, using coordinator: WorkspaceCoordinator, in parent: NSWindow) {
+        guard coordinator.snapshot[row.id] == row.record else { NSSound.beep(); return }
+        let message = L10n.format("workspace.removeTitle", WorkspaceAlert.inlineName(row.record.name))
+        let alert = confirmation(title: message, detail: L10n.text("workspace.removeBody"), clear: false)
+        WorkspaceAlert.showFullNameIfNeeded(row.record.name, in: alert)
+        confirm(.remove(row.id), alert: alert, using: coordinator, in: parent)
+    }
+
+    static func clear(using coordinator: WorkspaceCoordinator, in parent: NSWindow) {
+        let records = coordinator.snapshot.records
+        guard !records.isEmpty else { return }
+        let title = L10n.format("workspace.clearTitle", records.count)
+        let alert = confirmation(title: title, detail: L10n.text("workspace.clearBody"), clear: true)
+        let sorted = records.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let lines = sorted.reduce(0) { $0 + max(1, ($1.count + 29) / 30) }
+        alert.accessoryView = WorkspaceAlert.list(
+            sorted.joined(separator: "\n"), label: L10n.text("workspace.savedLayouts"),
+            height: CGFloat(min(144, 16 * lines + 16)))
+        confirm(.clear(Set(records.map(\.id))), alert: alert, using: coordinator, in: parent)
+    }
+
+    static func confirmation(title: String, detail: String, clear: Bool) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
+        let remove = alert.addButton(withTitle: L10n.text(clear ? "settings.action.clear" : "settings.action.remove"))
+        remove.hasDestructiveAction = true
+        remove.keyEquivalent = ""
+        cancel.keyEquivalent = "\r"
+        alert.window.defaultButtonCell = cancel.cell as? NSButtonCell
+        alert.window.initialFirstResponder = cancel
+        return alert
+    }
+
+    private static func confirm(
+        _ edit: WorkspaceCoordinator.Edit, alert: NSAlert, using coordinator: WorkspaceCoordinator, in parent: NSWindow
+    ) {
+        let previous = coordinator.snapshot
+        alert.present(for: parent) { [weak parent] response in
+            guard response == .alertSecondButtonReturn, let parent else { return }
+            commit(edit, previous: previous, using: coordinator, in: parent)
+        }
+    }
+
+    private static func commit(
+        _ edit: WorkspaceCoordinator.Edit, previous: WorkspaceStore.Snapshot,
+        using coordinator: WorkspaceCoordinator, in parent: NSWindow
+    ) {
+        Task { [weak parent] in
+            do {
+                try await coordinator.apply(edit, reviewing: previous)
+            } catch {
+                let key: String
+                switch error {
+                case WorkspaceStore.Failure.duplicateName: key = "workspace.duplicateName"
+                case WorkspaceStore.Failure.invalid: key = "workspace.invalidName"
+                case WorkspaceStore.Failure.stale: key = "workspace.changed"
+                default: key = "workspace.writeFailed"
+                }
+                if let parent, parent.isVisible {
+                    let alert = NSAlert()
+                    alert.messageText = L10n.text(key)
+                    alert.present(for: parent) { _ in }
+                }
+                if key == "workspace.changed" { await coordinator.refreshFromDisk() }
+            }
+        }
+    }
+}

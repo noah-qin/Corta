@@ -94,7 +94,7 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | --- | --- | --- | --- |
 | `columns` | 20–500 | `120` | The grid a **new** window opens with, in cells. |
 | `rows` | 5–300 | `30` | As above. The window's size in pixels is this grid times the font's cell metrics plus the pane insets — so two terminals showing the same `columns × rows` are still different sizes on screen if their fonts differ. |
-| `restore-windows` | boolean | `true` | Reopen window frames, tabs, splits, divider proportions and working directories on the next launch. Starts fresh child processes; terminal text and running jobs are not restored. A pane the connect sheet opened over SSH comes back as an ended connection naming the host — no connection is made until **Reconnect** — only when `restore-ssh-destinations` is on. A hand-typed `ssh` pane comes back as a local shell that says it was remote. Off clears the saved arrangement instead. |
+| `restore-windows` | boolean | `true` | Reopen window frames, tabs, splits, divider proportions and working directories on the next launch. Starts fresh child processes; terminal text and running jobs are not restored. A pane the connect sheet opened over SSH comes back as an ended connection naming the host — no connection is made until **Reconnect** — only when `restore-ssh-destinations` is on. A hand-typed `ssh` pane comes back as a local shell that says it was remote. Off clears the saved arrangement. Explicit workspace layouts remain available with either setting. |
 | `restore-ssh-destinations` | boolean | `false` | With `restore-windows`, also save the host, user, port and identity-file path of a connection opened from the connect sheet. The private key is not saved. Off, that pane is restored as a local shell and the destination is not written. |
 | `confirm-close` | boolean | `true` | Ask before closing or replacing a session with a foreground job or a live SSH connection. Closing a tab, window or the app checks every affected pane. |
 | `auto-balance-panes` | boolean | `false` | Share the room equally as panes open and close. A divider you dragged or moved from the keyboard stays where you put it until Equalize Panes; a restored divider away from its balanced place counts as yours. Off, a new pane halves the focused one and a closed pane's room goes to its neighbours, as ever. |
@@ -573,6 +573,12 @@ the key against both rows, which is how you spot it.
 | --- | --- | --- |
 | `new-window` | New Window | `cmd+n` |
 | `new-tab` | New Tab | `cmd+t` |
+| `switch-workspace` | Switch Workspace… | `alt+cmd+p` |
+| `previous-workspace` | Switch to Previous Workspace | `alt+cmd+b` |
+| `save-workspace` | Save Current Window as Workspace… | *(none)* |
+| `update-workspace` | Update Workspace Layout… | *(none)* |
+| `save-workspace-as` | Save Current Layout As… | *(none)* |
+| `manage-workspaces` | Manage Workspaces… | *(none)* |
 | `previous-tab` | Previous Tab | `shift+cmd+[` |
 | `next-tab` | Next Tab | `shift+cmd+]` |
 | `rename-tab` | Rename Tab… | *(none)* |
@@ -651,6 +657,14 @@ the key against both rows, which is how you spot it.
 | `secure-keyboard-entry` | Secure Keyboard Entry | *(none)* |
 | `settings` | Settings… | `cmd+,` |
 | `command-palette` | Command Palette… | `shift+cmd+p` |
+
+`switch-workspace` opens the search field for saved projects. Use
+`previous-workspace` to alternate between live project windows. Ordinary
+windows leave this history intact. The command skips workspaces that are
+closed or awaiting close confirmation. The remaining workspace commands
+can be assigned shortcuts with `bind.<command>` in the same way. In the
+switcher, ⌘I shows the saved layout and full paths, ⌘R opens Rename and
+⌘Delete asks before removal.
 
 `next-waiting-pane` (Window menu and command palette) cycles through blocked
 panes across tabs and windows, in the order they entered waiting. Each pane
@@ -866,13 +880,27 @@ managed remote-edit copies. Their contents are not configuration keys.
 | `Configuration` | `~/.config/corta/config` (this file) | Appearance, terminal behaviour, notifications, shell integration and history *toggles*, updates | **Global preference** — applies to every window and pane until changed again |
 | `Configuration.columns`/`.rows` | same file | The grid a *new* window opens with | **Window-launch default** — read once, at the moment a window is created; changing it does nothing to windows already open |
 | `Configuration.presets` | same file | Named shell/directory/environment combinations | **Pane-launch configuration** — read once, at the moment a pane spawns from that preset; never re-applied afterwards (`docs/CONFIGURATION.md` §4a) |
-| `SessionRestore` | `state.json`, `state.failed-restore.json` after an interrupted restore | Window frames and split arrangement | **Window/session state** — the most recent failed arrangement is kept separately for recovery |
+| `WorkspaceStore` | `workspaces.json` | Named layouts, tab and pane identifiers, split geometry, selected tab, initial focus and confirmed starts | **Saved workspaces** — change only on explicit saves, updates, renames and removals. Review and clear in Privacy & Security ▸ Local Data. |
+| `SessionRestore` | `state.json`, `state.failed-restore.json` after an interrupted restore | Live window frames, tabs, split arrangement, any workspace association and unresolved pane choices | **Window/session state** — the most recent failed arrangement is kept separately for recovery |
 | `DirectoryHistoryStore` | `directory-history.json` | Ranked recent directories | **Temporary interaction history** — gated by `directory-history`; clear it in Privacy & Security ▸ History |
 | `RecentHostsStore` | `recent-hosts.json` | Recently connected SSH/SFTP hosts | **Connection history** — clear it in Privacy & Security ▸ Recent hosts |
 | `FileDropStorage` | `DroppedFiles/` and `SFTPDragStaging/` | Temporary copies of files dropped from other apps and of SFTP rows being dragged out | **Temporary copies** — no setting; removed with their pane or at quit, and shown with **Clean Now…** in Privacy & Security ▸ Local Data |
 | `RemoteEditStore` | `RemoteEdit/manifest.json` and managed copies beneath `RemoteEdit/` | Remote baselines, local edits and approved-upload snapshots | **Managed editing state** — review local copies in **Privacy & Security ▸ Local Data**. Only unused copies matching the last transfer and approval qualify for removal. Automatic cleanup also requires 30 days of inactivity and has a work budget. Preserve unuploaded edits before deleting app data. |
 
-Why separate stores: `Configuration` is line-oriented text
+A saved [workspace](USER-GUIDE.md#workspaces) is independent of
+`restore-windows` and `restore-ssh-destinations`. Version 1 of
+`workspaces.json` allows up to 256 layouts, with at most 64 tabs and 128
+panes per layout and a 1 MiB limit for the whole file. Saving a window
+does not make its future directory or divider changes permanent. Updates
+require review. A damaged or newer file is protected from replacement.
+
+Version 3 of `state.json` retains workspace IDs and pending actions for
+window restoration. Older arrangements open as ordinary windows. An
+unmatched or conflicting workspace ID leaves its window unbound.
+Removing a saved layout leaves window restoration and temporary
+arrangements intact. See [data at rest](SECURITY.md#5-data-at-rest).
+
+`Configuration` is line-oriented text
 specifically so a person can open it in `$EDITOR`, diff it, and understand
 every line; `state.json` and `directory-history.json` are JSON blobs a
 person never opens, rewritten wholesale on every change, with no comments

@@ -95,21 +95,55 @@ extension SettingsModel {
 
 struct LocalDataSection: View {
     let model: SettingsModel
+    @State private var savedLayouts = WorkspaceStore.Snapshot()
     @State private var confirmDrops = false
     @State private var preview: RemoteEditStore.Inventory?
 
     var body: some View {
         SettingsSection(L10n.text("settings.section.localData")) {
+            workspaces.settingTarget(.savedWorkspaces)
             dropped.settingTarget(.droppedCopies)
             remote.settingTarget(.remoteCopies)
             Button {
                 model.refreshLocalData()
+                Task { await (NSApp.delegate as? AppDelegate)?.workspaces.refreshFromDisk() }
             } label: {
                 Label(L10n.text("sftp.action.refresh"), systemImage: "arrow.clockwise")
             }
             .keyboardShortcut("r")
             .disabled(model.remoteCleaning)
             .accessibilityIdentifier("local-data-refresh")
+        }
+    }
+
+    private var workspaces: some View {
+        let app = NSApp.delegate as? AppDelegate
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.text("workspace.savedLayouts")).fontWeight(.medium)
+            Text(L10n.format("workspace.savedCount", savedLayouts.records.count))
+                .accessibilityIdentifier("workspace.savedCount")
+            if !savedLayouts.isWritable {
+                Text(L10n.text("workspace.readOnly")).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button(L10n.text("workspace.manageShort")) {
+                    app?.browseWorkspaces(over: NSApp.keyWindow, managing: true)
+                }
+                .accessibilityIdentifier("workspace.manage")
+                Button(L10n.text("workspace.clearAction")) {
+                    guard let app, let window = NSApp.keyWindow else { return }
+                    WorkspaceManagement.clear(using: app.workspaces, in: window)
+                }
+                .disabled(!savedLayouts.isWritable || savedLayouts.records.isEmpty)
+                .accessibilityIdentifier("workspace.clear")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("workspace.localData")
+        .onAppear { if let app { savedLayouts = app.workspaces.snapshot } }
+        .onReceive(NotificationCenter.default.publisher(for: WorkspaceCoordinator.didChange)) { note in
+            guard let app, note.object as? WorkspaceCoordinator === app.workspaces else { return }
+            if app.workspaces.snapshot != savedLayouts { savedLayouts = app.workspaces.snapshot }
         }
     }
 

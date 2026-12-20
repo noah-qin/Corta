@@ -115,6 +115,11 @@ extension Workspace {
 
 extension AppDelegate {
     func configureWorkspaceOpen() {
+        workspaces.didInstall = { [weak self] hasRecords in
+            for controller in self?.terminalWindowControllers ?? [] {
+                controller.updateWorkspaceToolbar(hasRecords: hasRecords)
+            }
+        }
         workspaces.present = { [weak self] record, request in
             self?.verifyWorkspace(record, request: request)
         }

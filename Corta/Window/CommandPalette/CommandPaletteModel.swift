@@ -42,12 +42,14 @@ final class CommandPaletteModel {
     enum Row: Identifiable, Equatable {
         case header(String)
         case agent(AgentDirectory.Entry)
+        case workspace(WorkspaceItem)
         case paneMoveTarget(PaneMoveTarget)
         case agentPaneTarget(AgentPaneTarget)
         case command(TerminalCommand, recent: Bool, shortcut: String, enabled: Bool)
 
         var id: String {
             switch self {
+            case .workspace(let item): "workspace-" + item.id.uuidString
             case .agent(let entry): "agent-" + entry.id.uuidString
             case .paneMoveTarget(let target): "move-pane-" + target.id
             case .agentPaneTarget(let target): "send-to-pane-" + target.id.uuidString
@@ -60,7 +62,7 @@ final class CommandPaletteModel {
         var selectable: Bool {
             switch self {
             case .header: false
-            case .agent, .paneMoveTarget, .agentPaneTarget: true
+            case .workspace, .agent, .paneMoveTarget, .agentPaneTarget: true
             case .command(_, _, _, let enabled): enabled
             }
         }
@@ -105,6 +107,7 @@ final class CommandPaletteModel {
             // A new query starts at its best match, and an emptied one at
             // the top — not wherever the last list's selection happens to
             // recur further down.
+            invalidWorkspaceSelection = false
             selectedRowID = nil
             rebuildRows()
         }
@@ -118,6 +121,9 @@ final class CommandPaletteModel {
     private(set) var agentPreview: [String] = []
     var onRun: ((TerminalCommand) -> Void)?
     var onAgent: ((UUID) -> Void)?
+    var onWorkspace: ((WorkspaceItem) -> Void)?
+    var workspaces: [WorkspaceItem] = []
+    private var invalidWorkspaceSelection = false
     var onMovePane: ((String) -> Void)?
     var onDismiss: (() -> Void)?
 
@@ -161,6 +167,7 @@ final class CommandPaletteModel {
     }
 
     func clearSelection() {
+        invalidWorkspaceSelection = false
         selectedRowID = nil
         refreshAgentPreview()
     }
@@ -190,6 +197,7 @@ final class CommandPaletteModel {
     /// underneath it), lands on the first command row instead of leaving the
     /// selection on nothing, or on a row that no longer exists.
     func selectFirstIfNeeded() {
+        guard !invalidWorkspaceSelection else { return }
         if let selectedRowID, rows.contains(where: { $0.id == selectedRowID && $0.selectable }) { return }
         // A command, never an agent, by default: Enter keeps meaning "run",
         // not "jump to whichever pane happens to have an agent".
@@ -209,6 +217,7 @@ final class CommandPaletteModel {
             refreshAgentPreview()
             return
         }
+        let selectedWorkspace = selectedRowID?.hasPrefix("workspace-") == true
         let shortcuts = ConfigurationStore.shared.configuration.keybindings
         func row(_ command: TerminalCommand, recent: Bool = false) -> Row {
             .command(command, recent: recent, shortcut: shortcuts[command]?.displayText ?? "",
@@ -217,6 +226,11 @@ final class CommandPaletteModel {
         rows =
             query.isEmpty
             ? browsingRows(row: row) : searchRows(matching: query.lowercased(), row: row)
+        insertWorkspaces()
+        if selectedWorkspace, !rows.contains(where: { $0.id == selectedRowID }) {
+            selectedRowID = nil
+            invalidWorkspaceSelection = true
+        }
         let agents = agentEntries().filter {
             query.isEmpty || Self.score($0.title.lowercased(), query: query.lowercased()) != nil
         }
@@ -229,6 +243,27 @@ final class CommandPaletteModel {
         rows += paneMoveRows()
         selectFirstIfNeeded()
         refreshAgentPreview(changedPane: changedPane)
+    }
+
+    private func insertWorkspaces() {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return }
+        let matches = workspaces.filter { $0.matches(term) }
+        guard !matches.isEmpty else { return }
+        let section = matches.map(Row.workspace)
+        rows += [.header(L10n.text("workspace.group"))] + section
+        if selectedRowID == nil, !invalidWorkspaceSelection,
+            let exact = matches.first(where: { $0.record.name.caseInsensitiveCompare(term) == .orderedSame }) {
+            selectedRowID = Row.workspace(exact).id
+        }
+    }
+
+    func workspacesChanged(_ items: [WorkspaceItem]) {
+        workspaces = items
+        for command in TerminalCommand.workspaceCommands {
+            cachedCommandAvailability?[command] = isCommandAvailable(command)
+        }
+        rebuildRows()
     }
 
     /// Replaces the agent rows and leaves every command row as it was.
@@ -399,19 +434,29 @@ extension CommandPaletteModel {
             remaining -= 1
         }
         guard index >= 0, index < rows.count, rows[index].selectable else { return }
+        invalidWorkspaceSelection = false
         selectedRowID = rows[index].id
         refreshAgentPreview()
     }
 
     func select(_ row: Row) {
         guard row.selectable else { return }
+        invalidWorkspaceSelection = false
         selectedRowID = row.id
         refreshAgentPreview()
+    }
+
+    func run(_ row: Row) {
+        guard row.selectable, rows.contains(row) else { return }
+        select(row)
+        runSelected()
     }
 
     func runSelected() {
         guard let row = rows.first(where: { $0.id == selectedRowID && $0.selectable }) else { return }
         switch row {
+        case .workspace(let item):
+            onWorkspace?(item)
         case .agent(let entry):
             onAgent?(entry.id)
         case .paneMoveTarget(let target):

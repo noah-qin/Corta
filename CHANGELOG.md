@@ -12,6 +12,19 @@ Versioning for compatibility changes.
 
 ### Added
 
+- Save a project window as a workspace with its tabs, split proportions,
+  focused panes and local start folders. Workspace names must contain
+  visible text and are unique regardless of case. Reopening a closed workspace
+  starts fresh shells in the saved folders. Move, resize or close the
+  window without changing that layout
+  ([#679](https://github.com/noah-qin/Corta/issues/679)).
+- Switch between project windows with ⌥⌘P or return to the previous
+  workspace with ⌥⌘B. Search saved names and folders from the command
+  palette. The title bar shows the current workspace, and the Agents
+  list shows the workspace, tab and pane for each task.
+- Review, rename and remove saved layouts from the switcher. Manage
+  or clear them in Settings ▸ Privacy & Security ▸ Local Data
+  ([#683](https://github.com/noah-qin/Corta/issues/683)).
 - Review every tab, split, start folder and initial focus when saving
   a workspace. Updates call out moved, changed, imported and removed
   panes. Keep saved folders by default or select individual changes.
@@ -29,6 +42,10 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Merge All Windows previews the destination, skipped windows and
+  workspaces that will close when projects are involved. Moved tabs
+  keep their running tasks and are marked for review on the next
+  explicit update ([#683](https://github.com/noah-qin/Corta/issues/683)).
 - Window restoration keeps workspace associations and unfinished pane
   choices across restarts. Older builds skip these version 3 windows
   and keep the saved file intact. A missing or removed workspace leaves
@@ -45,6 +62,9 @@ Versioning for compatibility changes.
 - Tab and Shift-Tab move between actions on a workspace recovery
   card. Holding Return or keypad Enter to start a shell no longer
   sends repeated newlines to the new terminal.
+- Returning from workspace details puts the keyboard back in the
+  search field and keeps the current filter. The switcher exposes
+  only the highlighted project as selected to accessibility clients.
 - Moving a restored pane into a smaller split keeps the terminal at
   the size of its pane, even when the input-source indicator appears
   before the shell starts.

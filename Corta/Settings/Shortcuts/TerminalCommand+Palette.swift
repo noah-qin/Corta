@@ -28,7 +28,8 @@ nonisolated extension TerminalCommand {
         switch self {
         case .newWindow, .newTab, .previousTab, .nextTab, .renameTab, .close, .selectTab1,
             .selectTab2, .selectTab3, .selectTab4, .selectTab5, .selectTab6, .selectTab7,
-            .selectTab8, .selectLastTab:
+            .selectTab8, .selectLastTab, .switchWorkspace, .previousWorkspace, .saveWorkspace,
+            .updateWorkspace, .saveWorkspaceAs, .manageWorkspaces:
             return .window
         case .splitRight, .splitDown, .focusLeft, .focusRight, .focusUp, .focusDown, .nextWaitingPane,
             .growPaneHorizontally, .shrinkPaneHorizontally, .growPaneVertically,
@@ -68,6 +69,12 @@ nonisolated extension TerminalCommand {
         case .newTab: return 0
         case .newWindow: return 1
         case .close: return 2
+        case .switchWorkspace: return 3
+        case .previousWorkspace: return 16
+        case .saveWorkspace: return 17
+        case .updateWorkspace: return 18
+        case .saveWorkspaceAs: return 19
+        case .manageWorkspaces: return 20
         case .previousTab: return 4
         case .nextTab: return 5
         case .renameTab: return 6

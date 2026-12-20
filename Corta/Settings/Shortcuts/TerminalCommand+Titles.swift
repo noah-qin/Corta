@@ -31,6 +31,12 @@ nonisolated extension TerminalCommand {
         switch self {
         case .newWindow: return "command.newWindow"
         case .newTab: return "command.newTab"
+        case .switchWorkspace: return "workspace.switchAction"
+        case .previousWorkspace: return "workspace.previousAction"
+        case .saveWorkspace: return "workspace.saveAction"
+        case .updateWorkspace: return "workspace.updateCommand"
+        case .saveWorkspaceAs: return "workspace.saveAsTitle"
+        case .manageWorkspaces: return "workspace.manageAction"
         case .previousTab: return "command.previousTab"
         case .nextTab: return "command.nextTab"
         case .renameTab: return "command.renameTab"

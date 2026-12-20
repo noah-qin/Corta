@@ -53,11 +53,32 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
         let listed = panes.compactMap { pane -> (entry: Entry, urgency: Int)? in
             guard let status = pane.agents.status else { return nil }
             let id = pane.taskNotifier.paneID
-            return (entry(id: id, paneName: pane.windowTitle.notificationTitle,
+            return (entry(id: id, paneName: breadcrumb(for: pane),
                 status: status, unverified: pane.agents.statusIsUnverified,
                 waitingSince: waiting.startedAt(for: id), now: now), status.urgency)
         }
         return ordered(listed, waiting: waiting.paneIDs)
+    }
+
+    /// Build labels from user-assigned names and spatial indices only.
+    /// The pane UUID remains the sole target of a jump, even when all
+    /// three visible names match. No terminal screen reads are needed.
+    static func breadcrumb(for pane: TerminalPaneViewController) -> String {
+        guard let split = pane.splitController, let tab = split.tab, let controller = tab.controller,
+            let tabIndex = controller.tabs.firstIndex(where: { $0 === tab }),
+            let paneIndex = split.panesInLayoutOrder.firstIndex(where: { $0 === pane })
+        else { return pane.windowTitle.notificationTitle }
+        let tabName = tab.customTitle ?? L10n.format("workspace.tab", tabIndex + 1)
+        var paneName = L10n.format("workspace.pane", paneIndex + 1)
+        if tab.customTitle == nil {
+            let folder = pane.windowTitle.notificationTitle
+            if folder != "Corta" { paneName += " · " + folder }
+        }
+        return [controller.workspaceName, tabName, paneName].compactMap { $0 }.joined(separator: " › ")
+    }
+
+    static func breadcrumbsChanged() {
+        NotificationCenter.default.post(name: didChange, object: nil)
     }
 
     /// Queued panes first, in the order they began waiting: the order the jump
@@ -118,11 +139,15 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
     static func waitingSession(for id: UUID) -> TerminalSession? {
         guard ConfigurationStore.shared.configuration.agentStatus,
               shared.waiting.startedAt(for: id) != nil else { return nil }
-        return panes.first { $0.taskNotifier.paneID == id }?.session
+        return pane(withID: id)?.session
+    }
+
+    static func pane(withID id: UUID) -> TerminalPaneViewController? {
+        panes.first { $0.taskNotifier.paneID == id }
     }
 
     static func focus(_ id: UUID) {
-        guard let pane = panes.first(where: { $0.taskNotifier.paneID == id }) else { return }
+        guard let pane = pane(withID: id) else { return }
         focus(pane)
     }
 
