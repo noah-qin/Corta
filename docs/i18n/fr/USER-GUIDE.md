@@ -232,7 +232,9 @@ indépendante. Si vous avez déplacé le projet, choisissez **Modifier les chemi
 **Mettre à jour les dossiers de démarrage**.
 
 Vérifiez les liens et les chemins qui sortent du projet. S’il manque un dossier, choisissez
-un autre emplacement ou **Laisser en attente**. Corta ne déplace aucun fichier.
+un autre emplacement ou **Laisser en attente**. Un volet local en attente propose seulement
+de choisir un dossier : il ne démarre pas dans le dossier personnel et ne conserve pas la
+destination non confirmée. Corta ne déplace aucun fichier.
 
 <a id="move-tabs-and-manage-saved-layouts"></a>
 

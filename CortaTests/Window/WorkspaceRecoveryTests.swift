@@ -247,6 +247,21 @@ extension WorkspaceRecoveryTests {
             characters: text, charactersIgnoringModifiers: text, isARepeat: repeated, keyCode: code))
     }
 
+    @Test func pendingFolderCardAsksOnlyForAFolder() throws {
+        let controller = open(record(pane(.chooseDirectory, focus: true)))
+        defer { close(controller) }
+        let card = try #require(controller.selectedTab?.split.focusedPane?.workspaceRecovery.card)
+        var identifiers: [String] = []
+        func collect(_ view: NSView) {
+            if let identifier = view.accessibilityIdentifier() { identifiers.append(identifier) }
+            view.subviews.forEach(collect)
+        }
+        collect(card)
+        #expect(identifiers.contains("workspace.chooseFolder"))
+        #expect(!identifiers.contains("workspace.homeOnce"))
+        #expect(card.primary?.accessibilityIdentifier() == "workspace.chooseFolder")
+    }
+
     @Test func cardNavigationSkipsTheInternalKeyLoopOfEachButton() throws {
         let controller = open(record(pane(remote, focus: true)))
         defer { close(controller) }

@@ -236,7 +236,8 @@ legt eine separate Kopie an. Ist das Projekt umgezogen, wähle **Arbeitsbereichs
 und bestätige die neuen Pfade mit **Startordner aktualisieren**.
 
 Prüfe besonders Verknüpfungen und Pfade außerhalb des Projekts. Fehlt ein Ziel, wähle einen
-anderen Ordner oder **Später auswählen**. Corta verschiebt keine Dateien.
+anderen Ordner oder **Später auswählen**. Ein wartender lokaler Bereich bietet nur die Ordnerwahl,
+startet nicht im Benutzerordner und behält das unbestätigte Ziel nicht. Corta verschiebt keine Dateien.
 
 <a id="move-tabs-and-manage-saved-layouts"></a>
 

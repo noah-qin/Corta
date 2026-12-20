@@ -20,7 +20,7 @@ extension WorkspacePaneStart.Kind {
     var workspaceLabel: String {
         switch self {
         case .local: L10n.text("workspace.local")
-        case .chooseDirectory: L10n.text("workspace.waitForFolder")
+        case .chooseDirectory: L10n.text("workspace.waitingForFolder")
         case .remote: L10n.text("workspace.remoteKind")
         case .preset: L10n.text("workspace.presetKind")
         }

@@ -68,7 +68,7 @@ struct WorkspaceDetails: View {
                 Menu {
                     WorkspaceMappingActions(item: item, readOnly: readOnly, act: act)
                 } label: {
-                    Image(systemName: "arrow.triangle.branch")
+                    Image(systemName: "square.grid.2x2")
                 }
                 .fixedSize()
                 .accessibilityLabel(L10n.text("workspace.mappingActions"))

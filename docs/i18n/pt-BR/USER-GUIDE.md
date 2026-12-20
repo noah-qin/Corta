@@ -224,7 +224,9 @@ continuam na janela aberta.
 Se você moveu o projeto, escolha **Alterar caminhos do espaço de trabalho…** e confirme com **Atualizar diretórios iniciais**.
 
 Confira os links e os caminhos que saem da pasta do projeto. Se uma pasta de destino
-não existir, escolha outra ou use **Deixar pendente**. O Corta não move arquivos.
+não existir, escolha outra ou use **Deixar pendente**. Um painel local pendente oferece só
+a escolha de pasta: não inicia na pasta pessoal e não guarda o destino não confirmado.
+O Corta não move arquivos.
 
 <a id="move-tabs-and-manage-saved-layouts"></a>
 

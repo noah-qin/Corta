@@ -14,7 +14,8 @@ Versioning for compatibility changes.
 
 - Mapping a saved layout now treats aliases of the same folder as the
   same tree, keeps a reviewed start guarded after the pane launches, and
-  reports a slow folder scan as a timeout
+  reports a slow folder scan as a timeout. A pending folder card asks
+  only for a folder and does not start in Home
   ([#685](https://github.com/noah-qin/Corta/issues/685)).
 
 ### Added

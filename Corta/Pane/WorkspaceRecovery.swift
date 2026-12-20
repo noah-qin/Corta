@@ -140,9 +140,6 @@ final class WorkspaceRecovery {
                 .init(title: L10n.text("workspace.chooseFolder"), identifier: "chooseFolder") { [weak self] in
                     self?.chooseFolder()
                 },
-                .init(title: L10n.text("workspace.homeOnce"), identifier: "homeOnce") { [weak pane] in
-                    pane?.startWorkspaceShell(in: NSHomeDirectory())
-                },
             ])
     }
 

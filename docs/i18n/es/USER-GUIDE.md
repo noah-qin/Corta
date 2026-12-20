@@ -227,7 +227,8 @@ independiente. Si has movido el proyecto, elige **Cambiar rutas del espacio de t
 **Actualizar directorios de inicio**.
 
 Revisa los enlaces y las rutas que salen del proyecto. Si falta una carpeta, elige otra
-o selecciona **Dejar pendiente**. Corta no mueve archivos.
+o selecciona **Dejar pendiente**. Un panel local pendiente solo ofrece elegir carpeta: no
+arranca en Inicio ni conserva el destino sin confirmar. Corta no mueve archivos.
 
 <a id="move-tabs-and-manage-saved-layouts"></a>
 

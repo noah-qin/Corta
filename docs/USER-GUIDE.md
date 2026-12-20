@@ -293,9 +293,11 @@ Check folders outside the source and links that lead outside either
 tree. The preview shows the resolved destination. Keep the original
 where offered, choose an existing replacement, or **Leave Pending**.
 A missing destination needs a replacement or a pending choice. A pending
-local pane waits for a folder every time the layout opens. A remote or
-preset slot still requires manual action and loses its local alternative
-if left pending. Corta creates no Git worktrees and moves no project files.
+local pane waits for a folder every time the layout opens. That card
+offers **Choose Folder…** only: it does not start in Home, and it does
+not keep the unconfirmed destination. A remote or preset slot still
+requires manual action and loses its local alternative if left pending.
+Corta creates no Git worktrees and moves no project files.
 
 ### Move tabs and manage saved layouts
 
