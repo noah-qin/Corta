@@ -271,9 +271,13 @@ final class TaskNotifier {
         content.title = title()
         let outcome: String
         if let exitStatus {
-            outcome = exitStatus == 0
-                ? L10n.text("notification.finished")
-                : L10n.format("notification.failed", exitStatus)
+            if exitStatus == 0 {
+                outcome = L10n.text("notification.finished")
+            } else if exitStatus == 130 {
+                outcome = L10n.text("commandHistory.statusInterrupted")
+            } else {
+                outcome = L10n.format("notification.failed", exitStatus)
+            }
         } else if commandID != nil {
             // OSC 133 finished the command without a usable status.
             outcome = L10n.text("failure.unknownExit")

@@ -36,6 +36,10 @@ struct RecentFailuresView: View {
                     .padding(.horizontal, 16).padding(.bottom, 10)
                     .accessibilityIdentifier("failures.notice")
             }
+            Text(verbatim: selection.summary.counts)
+                .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18).padding(.bottom, 8)
             Divider()
             if selection.summary.rows.isEmpty {
                 empty

@@ -100,7 +100,7 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
         refresh()
         if !isVisible {
             let shown = min(6, selection.summary.rows.count)
-            setContentSize(NSSize(width: 490, height: max(200, 80 + CGFloat(shown) * 58)))
+            setContentSize(NSSize(width: 490, height: max(220, 104 + CGFloat(shown) * 58)))
             let host = NSApp.keyWindow ?? NSApp.mainWindow
             if let screen = host?.screen ?? NSScreen.main {
                 let anchor = host?.frame ?? screen.visibleFrame

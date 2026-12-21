@@ -68,6 +68,10 @@ Versioning for compatibility changes.
   out-of-range OSC 133 status as unknown, instead of listing the
   interrupt as a failure or inventing a status code
   ([#686](https://github.com/noah-qin/Corta/issues/686)).
+- Find in Workspace keeps a pane that is on the alternate screen
+  pending, so Search Older can read it after the shell returns. Recent
+  Failures shows the outcome counts without opening Details
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
 - Saving a workspace now stops if the selected tab or focused pane
   changed, reports a name that another layout already took, and does
   not call the save finished unless the window is bound to the record
