@@ -40,6 +40,51 @@ extension WorkspaceMappingTests {
         try #require(form.mapping != nil)
     }
 
+    @Test func deferRemainingPreservesMatchesAndExplicitDecisionsUntilCommit() async throws {
+        try prepare()
+        defer { cleanup() }
+        let saved = folders([source, other, source + "/new-module", source + "/missing"])
+        let before = try store.replace([saved], reviewing: store.load())
+        let review = try openReview(saved)
+        try await preview(review)
+        review.choose(.original, for: other)
+        await review.replace(source + "/new-module", with: target + "/docs")
+        #expect(!review.canSubmit)
+        review.deferRemaining()
+        #expect(review.canSubmit && store.load() == before)
+        let once = review.mapping
+        review.deferRemaining()
+        #expect(review.mapping == once)
+        let result = try await review.commit()
+        #expect(result.panes.map(\.start) == [
+            .mapped(.local, target), .mapped(.local, other), .mapped(.local, target + "/docs"), .chooseDirectory,
+        ])
+        #expect(store.load() == before)
+        await review.replace(source + "/missing", with: target)
+        #expect(review.mapping?.rows.last?.confirmed?.path == target)
+        review.cancel()
+        review.deferRemaining()
+        #expect(!review.canSubmit && review.mapping == nil)
+    }
+
+    @Test func deferringFallbacksKeepsManualPanesManual() async throws {
+        try prepare()
+        defer { cleanup() }
+        let saved = layout()
+        let before = try store.replace([saved], reviewing: store.load())
+        let review = try openReview(saved, relocating: true)
+        review.source = other
+        review.target = target
+        await review.preview()
+        review.deferRemaining()
+        #expect(review.canSubmit && store.load() == before)
+        let result = try await review.commit()
+        #expect(result.panes.map(\.start) == [
+            .chooseDirectory, .manualRemote(fallbackDirectory: nil),
+            .manualPreset(fallbackDirectory: nil), .chooseDirectory,
+        ])
+    }
+
     @Test func temporaryByDefaultThenSaveAsWithASeparateNameAndIdentity() async throws {
         try prepare()
         defer { cleanup() }

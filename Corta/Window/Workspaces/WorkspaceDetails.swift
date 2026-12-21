@@ -16,8 +16,6 @@
 
 import SwiftUI
 
-/// Absolute paths are only drawn when the user explicitly inspects a
-/// saved layout. The switcher and command palette use compact suffixes.
 struct WorkspaceDetails: View {
     let item: WorkspaceItem
     let readOnly: Bool
@@ -29,12 +27,23 @@ struct WorkspaceDetails: View {
                 Button { act(.back) } label: {
                     Label(L10n.text("settings.toolbar.back"), systemImage: "chevron.left").labelStyle(.iconOnly)
                 }
+                .buttonStyle(.glass)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: item.record.name).font(.headline)
                         .lineLimit(1).truncationMode(.middle).help(item.record.name)
-                    Text(verbatim: item.countLabel).foregroundStyle(.secondary)
+                    Text(verbatim: L10n.format("workspace.counts", item.record.tabs.count, item.record.panes.count))
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Menu {
+                    WorkspaceEditActions(item: item, readOnly: readOnly, act: act)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize()
+                .accessibilityLabel(L10n.format("workspace.more", item.record.name))
+                .disabled(readOnly)
+                Button(L10n.text("common.close")) { act(.dismiss) }.buttonStyle(.glass)
             }
             .padding(16)
             Divider()
@@ -60,24 +69,6 @@ struct WorkspaceDetails: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
             }
-            Divider()
-            HStack {
-                Button(L10n.text("workspace.removeAction"), role: .destructive) { act(.remove(item)) }
-                    .disabled(readOnly)
-                Spacer()
-                Menu {
-                    WorkspaceMappingActions(item: item, readOnly: readOnly, act: act)
-                } label: {
-                    Image(systemName: "square.grid.2x2")
-                }
-                .fixedSize()
-                .accessibilityLabel(L10n.text("workspace.mappingActions"))
-                .help(L10n.text("workspace.mappingActions"))
-                .disabled(readOnly || item.paths.isEmpty)
-                Button(L10n.text("workspace.renameAction")) { act(.rename(item)) }.disabled(readOnly)
-                Button(L10n.text("common.close")) { act(.dismiss) }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 12)
         }
     }
 

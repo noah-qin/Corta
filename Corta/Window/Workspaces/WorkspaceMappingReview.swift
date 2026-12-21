@@ -108,6 +108,17 @@ final class WorkspaceMappingReview {
         problem = nil
     }
 
+    /// Only fill undecided rows. Nothing is opened or written until the normal
+    /// confirmation revalidates the other destinations.
+    func deferRemaining() {
+        guard !busy, !cancelled, !stale, var preview = mapping else { return }
+        for index in preview.rows.indices where preview.rows[index].choice == nil {
+            preview.rows[index].choice = .pending
+        }
+        mapping = preview
+        problem = nil
+    }
+
     func replace(_ id: String, with path: String) async {
         guard !busy, !cancelled, mapping?.rows.contains(where: { $0.id == id }) == true else { return }
         let token = generation

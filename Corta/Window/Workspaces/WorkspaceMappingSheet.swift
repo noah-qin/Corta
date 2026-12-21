@@ -21,6 +21,7 @@ struct WorkspaceMappingSheet: View {
     let pick: (WorkspaceMappingPanel.Picker) -> Void
     let close: () -> Void
     let accept: () -> Void
+    @State private var editRoots = false
 
     var body: some View {
         ScrollViewReader { scroll in
@@ -33,17 +34,19 @@ struct WorkspaceMappingSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     header
-                    roots
-                    if !review.relocating { saveOption }
                     if let mapping = review.mapping {
-                        Divider()
-                        ForEach(mapping.rows) { row in
-                            WorkspaceMappingLine(row: row, choose: { review.choose($0, for: row.id) },
-                                                 replace: { pick(.replacement(row.id)) })
-                                .id(row.id)
-                            Divider()
+                        Button { editRoots.toggle() } label: {
+                            rootSummary(mapping)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(editRoots ? L10n.text("menu.edit") : L10n.text("workspace.fullPath"))
                     }
+                    // Keep the field identity stable when the first edit invalidates the preview.
+                    if review.mapping == nil || editRoots {
+                        roots
+                        if !review.relocating { saveOption }
+                    }
+                    if let mapping = review.mapping { preview(mapping) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
@@ -53,6 +56,7 @@ struct WorkspaceMappingSheet: View {
             footer(scroll)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: review.mapping != nil) { editRoots = false }
     }
 
     private var header: some View {
@@ -66,10 +70,55 @@ struct WorkspaceMappingSheet: View {
                 Text(verbatim: L10n.format("workspace.counts", review.saved.tabs.count, review.saved.panes.count))
                     .foregroundStyle(.secondary)
             }
-            let key = review.relocating ? "workspace.relocateNote" : "workspace.reuseNote"
-            Text(verbatim: L10n.text(key)).fixedSize(horizontal: false, vertical: true)
-                .foregroundStyle(.secondary)
+            if review.mapping == nil {
+                let key = review.relocating ? "workspace.relocateNote" : "workspace.reuseNote"
+                Text(verbatim: L10n.text(key)).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(.secondary)
+            }
         }
+    }
+
+    @ViewBuilder
+    private func preview(_ mapping: WorkspaceMapping) -> some View {
+        let matched = mapping.rows.filter { $0.assessment == .verified && $0.choice == .mapped }
+        let visible = mapping.rows.filter { $0.assessment != .verified || $0.choice != .mapped }
+        if review.saveCopy, !review.relocating, !editRoots {
+            Text(verbatim: L10n.text("workspace.copyLayout") + " · " + review.name)
+            if let issue = review.nameError { Text(verbatim: issue).foregroundStyle(.red) }
+        }
+        Divider()
+        if visible.contains(where: { $0.choice == .pending }) {
+            Text(L10n.text("workspace.deferredNote"))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        ForEach(visible) { row in
+            line(row, in: mapping)
+            Divider()
+        }
+        if !matched.isEmpty {
+            DisclosureGroup(L10n.format("workspace.matched", matched.count)) {
+                ForEach(matched) { row in line(row, in: mapping) }
+            }
+        }
+    }
+
+    private func rootSummary(_ mapping: WorkspaceMapping) -> some View {
+        let paths = WorkspacePaths.subtitles([mapping.sourceRoot, mapping.targetRoot])
+        return HStack {
+            Image(systemName: editRoots ? "chevron.down" : "chevron.right").font(.caption)
+            Text(verbatim: paths[mapping.sourceRoot] ?? mapping.sourceRoot)
+            Image(systemName: "arrow.right")
+            Text(verbatim: paths[mapping.targetRoot] ?? mapping.targetRoot)
+        }
+        .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+        .help(mapping.sourceRoot + " → " + mapping.targetRoot)
+    }
+
+    private func line(_ row: WorkspaceMapping.Row, in mapping: WorkspaceMapping) -> some View {
+        WorkspaceMappingLine(row: row, root: mapping.sourceRoot, target: mapping.targetRoot,
+                             choose: { review.choose($0, for: row.id) },
+                             replace: { pick(.replacement(row.id)) })
+            .id(row.id)
     }
 
     private var roots: some View {
@@ -154,6 +203,9 @@ struct WorkspaceMappingSheet: View {
                     .buttonStyle(.link).font(.callout)
                     .help(L10n.text("workspace.jump"))
                     .accessibilityIdentifier("workspace.nextMapping")
+                    Button(L10n.text("workspace.deferRemaining")) { review.deferRemaining() }
+                        .buttonStyle(.glass)
+                        .accessibilityIdentifier("workspace.deferRemaining")
                 } else {
                     Text(verbatim: summary)
                         .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -176,41 +228,57 @@ struct WorkspaceMappingSheet: View {
 private struct WorkspaceMappingLine: View {
     typealias Mapping = WorkspaceMapping
     let row: Mapping.Row
+    let root: String
+    let target: String
     let choose: (Mapping.Choice) -> Void
     let replace: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: (row.path as NSString).lastPathComponent)
-                        .font(.headline).lineLimit(1).truncationMode(.middle)
+        HStack(alignment: .top, spacing: 12) {
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: L10n.format("workspace.affectedPanes", row.count))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.secondary)
+                    if row.choice == .pending {
+                        Text(L10n.text("workspace.pendingDirectory")).font(.callout)
+                    } else if row.assessment == .targetUnavailable && !row.isReady {
+                        Text(L10n.text("workspace.mapMissing")).font(.callout)
+                    }
+                    folder(row.path, symbol: "folder")
+                    if let resolved = row.original?.path, resolved != row.path {
+                        folder(resolved, symbol: "arrow.turn.down.right")
+                    }
+                    if let destination, row.choice != .pending {
+                        folder(destination, symbol: row.isReady ? "arrow.right.circle.fill" : "questionmark.circle")
+                    }
                 }
-                Spacer()
-                menu
-                    .tint(row.isReady ? Color.secondary : Color.accentColor)
-            }
-            folder(row.path, symbol: "folder")
-            if let resolved = row.original?.path, resolved != row.path, row.canKeepOriginal {
-                folder(resolved, symbol: "arrow.turn.down.right")
-            }
-            if row.choice == .pending {
-                Label(L10n.text("workspace.pendingDirectory"), systemImage: "pause.circle")
-            } else if let path = row.confirmed?.path ?? row.destination?.path ?? row.suggested {
-                folder(path, symbol: row.isReady ? "arrow.right.circle.fill" : "questionmark.circle")
-            }
-            if let reason {
-                Label {
-                    Text(verbatim: reason)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        if !row.isReady {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        }
+                        Text(verbatim: WorkspacePathLabel.short(row.path, under: root))
+                            .font(.headline).lineLimit(1).truncationMode(.middle).help(row.path)
+                    }
+                    if !row.isReady, let reason {
+                        Text(verbatim: reason).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if row.choice != .pending, let destination {
+                        Text(verbatim: "→ " + WorkspacePathLabel.short(destination, under: target))
+                            .font(.callout).foregroundStyle(.secondary).help(destination)
+                    }
                 }
-                    .font(.callout.weight(.medium))
-                    .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            menu
         }
+        .padding(.vertical, 2)
+    }
+
+    private var destination: String? {
+        row.confirmed?.path ?? row.destination?.path ?? row.suggested
     }
 
     private func folder(_ path: String, symbol: String) -> some View {
@@ -229,7 +297,7 @@ private struct WorkspaceMappingLine: View {
         case .sourceLink: L10n.text("workspace.mapSourceLink")
         case .targetLink: L10n.text("workspace.mapTargetLink")
         case .sourceUnverified: L10n.text("workspace.mapSourceUnknown")
-        case .targetUnavailable: L10n.text("workspace.mapMissing")
+        case .targetUnavailable: L10n.text("workspace.shortMissing")
         }
     }
 
@@ -238,7 +306,7 @@ private struct WorkspaceMappingLine: View {
         case .mapped: L10n.text("workspace.acceptMapping")
         case .original: L10n.text("workspace.keepOriginal")
         case .replacement: L10n.text("workspace.chosenFolder")
-        case .pending: L10n.text("workspace.leavePending")
+        case .pending: L10n.text("workspace.later")
         case nil: L10n.text("workspace.chooseDestination")
         }
     }
@@ -254,7 +322,7 @@ private struct WorkspaceMappingLine: View {
             Button(L10n.text("workspace.chooseOther"), action: replace)
             Button(L10n.text("workspace.leavePending")) { choose(.pending) }
         } label: {
-            Label(decision, systemImage: row.isReady ? "checkmark.circle" : "exclamationmark.circle")
+            Text(verbatim: decision)
         }
         .fixedSize()
         .accessibilityLabel(row.path + " · " + decision)

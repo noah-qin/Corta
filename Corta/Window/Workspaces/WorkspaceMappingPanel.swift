@@ -26,7 +26,6 @@ struct WorkspaceMappingActions: View {
         if !item.paths.isEmpty {
             Button(L10n.text("workspace.reuse")) { act(.reuse(item)) }.disabled(readOnly)
             Button(L10n.text("workspace.relocate")) { act(.relocate(item)) }.disabled(readOnly)
-            Divider()
         }
     }
 }
@@ -62,7 +61,7 @@ final class WorkspaceMappingPanel: NSPanel {
     init(review: WorkspaceMappingReview, parent: NSWindow) {
         self.review = review
         let available = parent.screen?.visibleFrame.size ?? NSSize(width: 800, height: 680)
-        let size = NSSize(width: min(660, available.width - 28), height: min(615, available.height - 62))
+        let size = NSSize(width: min(602, available.width - 28), height: min(478, available.height - 62))
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled],
                    backing: .buffered, defer: false)
         isReleasedWhenClosed = false
