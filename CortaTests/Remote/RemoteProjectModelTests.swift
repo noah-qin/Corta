@@ -214,13 +214,44 @@ struct RemoteProjectModelTests {
         model.review()
         await waitUntil("inventory unavailable") { model.activity == nil }
         #expect(model.copies == nil && model.message == L10n.text("project.unknown"))
+        #expect(model.copyCheckFailed && !model.showingCopies)
         model.inspect = { _ in [] }
         model.review()
         await waitUntil("empty inventory") { model.activity == nil }
         #expect(model.copies == [] && model.message == nil)
+        #expect(!model.copyCheckFailed && !model.showingCopies)
         model.draft.directory = "/srv/app-old"
         #expect(model.copies == nil && model.message == nil)
         #expect(!FileManager.default.fileExists(atPath: model.store.fileURL.path))
+    }
+
+    @Test func overviewAndCopyDetailsFollowTheSelectedProject() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        #expect(model.editingTarget)
+        model.pick("test-box")
+        model.draft.directory = "/srv/app"
+        model.save()
+        await waitUntil("saved target") { model.activity == nil }
+        let saved = try #require(model.saved)
+        #expect(!model.editingTarget && !model.showingCopies)
+        model.inspect = { _ in
+            [.init(id: "file", path: "/srv/app/file", content: .localChanges, conflict: true,
+                   awaitingApproval: false, inUse: false, transferring: false)]
+        }
+        model.review()
+        await waitUntil("copy results") { model.activity == nil }
+        #expect(model.showingCopies)
+        model.select(other.id)
+        #expect(!model.showingCopies && model.copies == nil && model.editingTarget)
+        model.select(dev.id, editing: saved)
+        #expect(model.editingTarget)
+        model.select(dev.id)
+        #expect(!model.editingTarget && model.draft == RemoteProjectModel.Draft(saved))
+        model.loadAliases = { ["replacement"] }
+        model.load()
+        await waitUntil("reloaded aliases") { model.activity == nil }
+        #expect(model.missingAlias && !model.editingTarget && model.saved == saved)
     }
 
     @Test func aFreshPanelShowsTheFormBeforeOrAfterItsAsyncLoad() async throws {

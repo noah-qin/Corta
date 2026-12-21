@@ -31,6 +31,35 @@ nonisolated struct RemoteProjectCopy: Identifiable, Equatable, Sendable {
     let inUse: Bool
     let transferring: Bool
 
+    /// Use only a file that was inspected, and recheck it before revealing
+    /// it. Accessing the shared store here would start retention on first use.
+    struct LocalFile: Equatable, Sendable {
+        let root: URL
+        let url: URL
+        let stamp: CopyStamp
+
+        var verifiedURL: URL? {
+            let parent = url.deletingLastPathComponent()
+            guard CopyStamp.directory(root), CopyStamp.directory(parent.deletingLastPathComponent()),
+                CopyStamp.directory(parent), CopyStamp(url) == stamp,
+                RemoteEditStore.contains(url, in: root) else { return nil }
+            return url
+        }
+    }
+
+    var file: LocalFile?
+
+    var guidance: String? {
+        if conflict { return L10n.text("project.helpConflict") }
+        if transferring { return L10n.text("project.helpTransfer") }
+        if awaitingApproval { return L10n.text("project.helpApproval") }
+        switch content {
+        case .unverified: return L10n.text("project.helpUnknown")
+        case .localChanges, .dismissedChanges: return L10n.text("project.helpLocal")
+        case .unchanged: return nil
+        }
+    }
+
     var needsReview: Bool {
         content != .unchanged || conflict || awaitingApproval
     }
@@ -65,6 +94,7 @@ extension RemoteEditStore {
         return RemoteProjectCopy(
             id: id, path: copy.remotePath, content: scan.content, conflict: conflict,
             awaitingApproval: !conflict && !uploading && coordinator?.hasDecision(id) == true,
-            inUse: active, transferring: uploading)
+            inUse: active, transferring: uploading,
+            file: scan.stamp.map { .init(root: rootURL, url: localURL(for: copy), stamp: $0) })
     }
 }

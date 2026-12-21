@@ -60,7 +60,7 @@ final class RemoteProjectsPanel: NSPanel, NSWindowDelegate {
 
     init(model: RemoteProjectModel) {
         self.model = model
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 590, height: 620),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 540, height: 372),
                    styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         delegate = self
         isReleasedWhenClosed = false
@@ -76,7 +76,7 @@ final class RemoteProjectsPanel: NSPanel, NSWindowDelegate {
         contentMinSize = NSSize(width: 430, height: 330)
         // Installing a hosting controller with automatic sizing disabled
         // can replace the original content rect with a zero-sized view.
-        setContentSize(NSSize(width: 590, height: 620))
+        setContentSize(NSSize(width: 540, height: 372))
     }
 
     func present(_ id: UUID?, editing project: RemoteProject? = nil) {

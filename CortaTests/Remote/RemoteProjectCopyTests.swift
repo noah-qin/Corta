@@ -37,6 +37,22 @@ extension RemoteEditStoreTests {
         return copy
     }
 
+    @Test func revealOnlyTargetsTheInspectedLocalFile() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = RemoteEditStore(rootURL: root, performMaintenance: false)
+        let change = try stageProjectCopy(store, "/srv/app/main.rs", content: "edited")
+        let file = try #require(await store.reviewProject(rootProject)?.first?.file)
+        let url = store.localURL(for: change)
+        #expect(file.verifiedURL == url)
+        try Data("new contents".utf8).write(to: url, options: .atomic)
+        #expect(file.verifiedURL == nil)
+        let refreshed = try #require(await store.reviewProject(rootProject)?.first?.file)
+        #expect(refreshed.verifiedURL == url)
+        try FileManager.default.removeItem(at: url)
+        #expect(refreshed.verifiedURL == nil)
+    }
+
     @Test func projectScopeUsesTheSSHIdentityAndDirectoryBoundary() async throws {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -129,16 +145,19 @@ extension RemoteEditCoordinatorTests {
         coordinator.pendingChecks[copy.id] = nil
         coordinator.uploadsInFlight.insert(copy.id)
         let moving = try #require(await store.reviewProject(project)?.first)
+        #expect(moving.guidance == L10n.text("project.helpTransfer"))
         #expect(moving.transferring && !moving.awaitingApproval && !moving.conflict)
         coordinator.uploadsInFlight.remove(copy.id)
         let data = Data("local v2".utf8)
         try data.write(to: fixture.localCopyURL)
         coordinator.pendingUploads = [.init(copy: copy, contentDigest: RemoteEditStore.sha256Hex(data))]
         let pending = try #require(await store.reviewProject(project)?.first)
+        #expect(pending.guidance == L10n.text("project.helpApproval"))
         #expect(pending.awaitingApproval && !pending.conflict && pending.content == .localChanges)
         coordinator.pendingConflicts = [.init(
             copy: copy, remoteDescription: "remote v2", atDownloadDescription: "remote v1", remoteDeleted: false)]
         let blocked = try #require(await store.reviewProject(project)?.first)
+        #expect(blocked.guidance == L10n.text("project.helpConflict"))
         #expect(blocked.conflict && !blocked.awaitingApproval && blocked.needsReview)
         #expect(await store.inventory()?.pending == 1)
         #expect(coordinator.pendingConflicts.count == 1 && coordinator.pendingUploads.count == 1)

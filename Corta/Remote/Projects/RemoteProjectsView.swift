@@ -20,7 +20,7 @@ struct RemoteProjectsView: View {
     @Bindable var model: RemoteProjectModel
     let confirm: (RemoteProjectModel.Operation) -> Void
 
-    @State private var expanded = true
+    @State private var advanced = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,29 +33,20 @@ struct RemoteProjectsView: View {
             } else if model.selection == nil {
                 empty(L10n.text(model.layouts.isWritable ? "project.empty" : "workspace.readOnly"),
                       icon: "square.grid.2x2")
+            } else if model.canEdit, model.showingCopies, let copies = model.copies {
+                RemoteProjectCopiesView(draft: model.draft, copies: copies)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 18) {
                         if let record = model.selected, model.canEdit {
-                            DisclosureGroup(isExpanded: $expanded) {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    destination
-                                    association
-                                    local(record)
-                                }
-                                .padding(.top, 8)
-                            } label: {
-                                HStack {
-                                    Label(L10n.text("project.remote"), systemImage: "network").font(.headline)
-                                    Spacer()
-                                    if !expanded {
-                                        Text(verbatim: model.draft.fields.host + " · " + model.draft.directory)
-                                            .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
-                                    }
-                                }
+                            if model.editingTarget {
+                                destination
+                                local(record)
+                                association
+                            } else if let saved = model.saved {
+                                overview(saved)
                             }
-                            .padding(14)
-                            .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 16))
+                            Divider()
                             review
                         } else {
                             if let record = model.selected {
@@ -77,16 +68,29 @@ struct RemoteProjectsView: View {
                 }
             }
         }
-        .onChange(of: model.copies?.isEmpty) { _, empty in
-            expanded = empty != false
-        }
-        .onChange(of: model.message) { _, message in
-            if message != nil && model.isError { expanded = true }
+        .onChange(of: model.selection) { advanced = false }
+        .onChange(of: model.editingTarget) {
+            advanced = !model.draft.fields.user.isEmpty || !model.draft.fields.port.isEmpty
         }
         .accessibilityIdentifier("project.panel")
     }
 
     private var header: some View {
+        HStack(spacing: 12) {
+            if model.canEdit && model.showingCopies {
+                Button { model.showingCopies = false } label: {
+                    Label(L10n.text("settings.toolbar.back"), systemImage: "chevron.left").labelStyle(.iconOnly)
+                }.buttonStyle(.glass)
+                Text(L10n.text("project.copies")).font(.headline)
+                Spacer()
+                check
+            } else {
+                workspacePicker
+            }
+        }
+    }
+
+    private var workspacePicker: some View {
         HStack(spacing: 12) {
             if let selection = model.selection {
                 Picker(L10n.text("workspace.name"), selection: Binding(
@@ -105,6 +109,7 @@ struct RemoteProjectsView: View {
             Button { model.load() } label: {
                 Image(systemName: "arrow.clockwise")
             }
+            .buttonStyle(.glass)
             .accessibilityLabel(L10n.text("project.reload")).help(L10n.text("project.reload"))
             .accessibilityIdentifier("project.reload")
             .disabled(model.activity != nil)
@@ -135,18 +140,63 @@ struct RemoteProjectsView: View {
         .accessibilityIdentifier("project.local")
     }
 
-    private var destination: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !model.aliases.isEmpty {
+    private func overview(_ project: RemoteProject) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "network").font(.title2).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: project.target.displayName).font(.title3.weight(.semibold))
+                        .textSelection(.enabled)
+                    Text(verbatim: project.directory).font(.callout.monospaced())
+                        .foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Spacer(minLength: 2)
+                Button(L10n.text("menu.edit")) { model.editingTarget = true }
+                    .buttonStyle(.glass).accessibilityIdentifier("project.edit")
+                Menu {
+                    Button(L10n.text("project.removeAction"), role: .destructive) { confirm(.remove) }
+                        .accessibilityIdentifier("project.remove")
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }.menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize()
+                    .accessibilityLabel(L10n.text("ui.common.more"))
+            }
+            .disabled(model.activity != nil)
+            if model.missingAlias {
                 HStack {
-                    Spacer()
-                    Menu(L10n.text("project.alias")) {
-                        ForEach(model.aliases, id: \.self) { alias in
-                            Button { model.pick(alias) } label: { Text(verbatim: alias) }
-                        }
-                    }.fixedSize().accessibilityIdentifier("project.alias")
+                    Label {
+                        Text(L10n.text("project.aliasUnavailable"))
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("project.message")
+                    Spacer(minLength: 0)
+                    aliases
                 }
             }
+            if !model.missingAlias || model.copyCheckFailed { feedback }
+        }
+    }
+}
+
+private extension RemoteProjectsView {
+    @ViewBuilder var aliases: some View {
+        if !model.aliases.isEmpty {
+            Menu(L10n.text("project.alias")) {
+                ForEach(model.aliases, id: \.self) { alias in
+                    Button {
+                        model.pick(alias)
+                        model.editingTarget = true
+                    } label: { Text(verbatim: alias) }
+                }
+            }.fixedSize().accessibilityIdentifier("project.alias")
+                .disabled(model.activity != nil)
+        }
+    }
+
+    var destination: some View {
+        VStack(alignment: .leading, spacing: 12) {
             if model.isError { feedback }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 GridRow {
@@ -160,25 +210,13 @@ struct RemoteProjectsView: View {
                     ), prompt: Text(L10n.text("ui.connect.hostPrompt")))
                     .accessibilityLabel(L10n.text("ui.ssh.host"))
                     .accessibilityIdentifier("project.host")
-                }
-                GridRow {
-                    Text(L10n.text("ui.connect.user"))
-                    HStack {
-                        TextField(L10n.text("ui.connect.user"), text: $model.draft.fields.user,
-                                  prompt: Text(L10n.text("ui.connect.userFromConfig")))
-                            .accessibilityLabel(L10n.text("ui.connect.user"))
-                            .accessibilityIdentifier("project.user")
-                        Text(L10n.text("ui.ssh.port")).fixedSize()
-                        TextField(L10n.text("ui.ssh.port"), text: $model.draft.fields.port)
-                            .frame(width: 72)
-                            .accessibilityLabel(L10n.text("ui.ssh.port"))
-                            .accessibilityIdentifier("project.port")
-                    }
+                    aliases
                 }
                 GridRow {
                     Text(L10n.text("project.folder"))
                     TextField(L10n.text("project.folder"), text: $model.draft.directory,
                               prompt: Text(verbatim: "/srv/app"))
+                        .gridCellColumns(2)
                         .accessibilityLabel(L10n.text("project.folder"))
                         .accessibilityIdentifier("project.folder")
                 }
@@ -186,13 +224,35 @@ struct RemoteProjectsView: View {
             .textFieldStyle(.roundedBorder)
             .controlSize(.large)
             .autocorrectionDisabled()
+            DisclosureGroup(isExpanded: $advanced) {
+                Grid(alignment: .leading, horizontalSpacing: 12) {
+                    GridRow {
+                        Text(L10n.text("ui.connect.user"))
+                        HStack {
+                            TextField(L10n.text("ui.connect.user"), text: $model.draft.fields.user,
+                                      prompt: Text(L10n.text("ui.connect.userFromConfig")))
+                                .accessibilityLabel(L10n.text("ui.connect.user"))
+                                .accessibilityIdentifier("project.user")
+                            Text(L10n.text("ui.ssh.port")).fixedSize()
+                            TextField(L10n.text("ui.ssh.port"), text: $model.draft.fields.port)
+                                .frame(width: 72)
+                                .accessibilityLabel(L10n.text("ui.ssh.port"))
+                                .accessibilityIdentifier("project.port")
+                        }
+                    }
+                }
+                .textFieldStyle(.roundedBorder).controlSize(.large).autocorrectionDisabled()
+                .padding(.top, 6)
+            } label: {
+                Text(L10n.text("ui.connect.advanced"))
+            }
             Text(L10n.text("project.manual")).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .disabled(model.activity == .saving)
     }
 
-    private func orphan(_ project: RemoteProject) -> some View {
+    func orphan(_ project: RemoteProject) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.text("project.detached"))
             Text(verbatim: project.target.displayName).fontWeight(.medium).textSelection(.enabled)
@@ -200,7 +260,7 @@ struct RemoteProjectsView: View {
         }
     }
 
-    @ViewBuilder private var feedback: some View {
+    @ViewBuilder var feedback: some View {
         if let message = model.message {
             Label {
                 Text(verbatim: message)
@@ -213,7 +273,7 @@ struct RemoteProjectsView: View {
         }
     }
 
-    private var association: some View {
+    var association: some View {
         HStack {
             if model.saved != nil {
                 Button(L10n.text("project.removeAction"), role: .destructive) { confirm(.remove) }
@@ -222,14 +282,18 @@ struct RemoteProjectsView: View {
             Spacer()
             if model.canEdit && !model.isError { feedback }
             if model.canEdit {
+                if model.saved != nil {
+                    Button(L10n.text("common.cancel")) { model.select(model.selection) }
+                }
                 Button(L10n.text("project.save")) { model.save() }
                     .accessibilityIdentifier("project.save")
-                    .disabled(model.saved != nil && model.draft == RemoteProjectModel.Draft(model.saved))
+                    .disabled(model.missingAlias ||
+                              (model.saved != nil && model.draft == RemoteProjectModel.Draft(model.saved)))
             }
         }.buttonStyle(.glass).disabled(model.activity != nil)
     }
 
-    private var actions: some View {
+    var actions: some View {
         HStack {
             Spacer()
             Button(L10n.text("project.sshAction")) { confirm(.ssh) }
@@ -238,65 +302,36 @@ struct RemoteProjectsView: View {
                 .accessibilityIdentifier("project.sftp")
         }
         .buttonStyle(.glass).controlSize(.large)
-        .disabled(model.activity != nil)
+        .disabled(model.activity != nil || model.missingAlias)
     }
 
-    private var review: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    var check: some View {
+        Button(L10n.text("project.check")) { model.review() }
+            .buttonStyle(.glass)
+            .accessibilityIdentifier("project.check")
+            .help(L10n.text("project.reviewNote"))
+            .disabled(model.activity != nil)
+    }
+
+    var review: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label(L10n.text("project.copies"), systemImage: "doc.on.doc").font(.headline)
                 Spacer()
-                Button(L10n.text("project.check")) { model.review() }
-                    .accessibilityIdentifier("project.check")
-                    .disabled(model.activity != nil)
+                check
             }
-            Text(L10n.text("project.reviewNote")).font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if let copies = model.copies {
-                if copies.isEmpty { Text(L10n.text("project.noCopies")) }
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(copies.sorted { $0.priority < $1.priority }) { copy in
-                        copyRow(copy)
-                        Divider()
-                    }
+                if copies.isEmpty {
+                    Text(L10n.text("project.noCopies")).foregroundStyle(.secondary)
+                } else {
+                    Button { model.showingCopies = true } label: {
+                        Label(L10n.text("panel.details") + " (\(copies.count))", systemImage: "chevron.right")
+                    }.buttonStyle(.link)
                 }
-                .accessibilityIdentifier("project.copies")
+            } else if model.activity != .reviewing && !model.copyCheckFailed {
+                Text(L10n.text("project.unchecked") + " · " + L10n.text("project.localCheck"))
+                    .foregroundStyle(.secondary).font(.callout)
             }
         }
-    }
-}
-
-private extension RemoteProjectsView {
-    func copyRow(_ copy: RemoteProjectCopy) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: copy.symbol)
-                .foregroundStyle(copy.conflict ? Color.red : copy.needsReview ? Color.orange : Color.secondary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: SFTPBrowserModel.peerText(copy.path, limit: 4_096))
-                    .font(.callout.monospaced()).textSelection(.enabled)
-                if !copy.detail.isEmpty {
-                    Text(verbatim: copy.detail).fontWeight(.semibold)
-                        .foregroundStyle(copy.conflict ? Color.red : Color.primary)
-                }
-                Text(verbatim: copy.status).font(.callout).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 9)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private extension RemoteProjectCopy {
-    var priority: Int {
-        if conflict { return 0 }
-        if awaitingApproval || content == .unverified { return 1 }
-        return needsReview ? 2 : 3
-    }
-
-    var symbol: String {
-        if conflict { return "exclamationmark.triangle.fill" }
-        if transferring { return "arrow.up.circle" }
-        return needsReview ? "exclamationmark.circle.fill" : "checkmark.circle"
     }
 }

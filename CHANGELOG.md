@@ -59,12 +59,6 @@ Versioning for compatibility changes.
 
 ### Fixed
 
-- Remote Projects treats a typed SSH alias like a picked one, restores
-  the folder after a failed SFTP open even if the panel is already
-  showing that workspace, and keeps an unsaved destination when another
-  layout changes. Review skips hashing a copy larger than 256 MiB and
-  marks it unverified
-  ([#687](https://github.com/noah-qin/Corta/issues/687)).
 - Saving a workspace now stops if the selected tab or focused pane
   changed, reports a name that another layout already took, and does
   not call the save finished unless the window is bound to the record
@@ -72,6 +66,12 @@ Versioning for compatibility changes.
   start instead of guessing. Review Next moves keyboard focus to that
   pane, and an open start menu keeps Return and Tab
   ([#682](https://github.com/noah-qin/Corta/issues/682)).
+- Remote Projects treats a typed SSH alias like a picked one, restores
+  the folder after a failed SFTP open even if the panel is already
+  showing that workspace, and keeps an unsaved destination when another
+  layout changes. Review skips hashing a copy larger than 256 MiB and
+  marks it unverified
+  ([#687](https://github.com/noah-qin/Corta/issues/687)).
 - Moving a pane across a zoomed split no longer requests a redraw
   at an invalid size while the split is collapsed.
 - The SFTP browser keeps the same title bar height when a connection

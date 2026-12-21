@@ -70,15 +70,21 @@ final class RemoteProjectModel {
     private(set) var aliases: [String] = []
     private(set) var activity: Activity?
     private(set) var message: String?
+    var editingTarget = false
+    var showingCopies = false
     private(set) var copies: [RemoteProjectCopy]?
     private(set) var isError = false
+    private(set) var copyCheckFailed = false
     @ObservationIgnored private var revision: UInt64 = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     var draft = Draft() {
         didSet {
             invalidate()
             copies = nil
+            showingCopies = false
             message = nil
+            isError = false
+            copyCheckFailed = false
         }
     }
 
@@ -91,6 +97,11 @@ final class RemoteProjectModel {
     var selected: Workspace? { selection.flatMap { layouts[$0] } }
     var saved: RemoteProject? { selection.flatMap { snapshot?[$0] } }
     var canEdit: Bool { selected != nil && layouts.isWritable && snapshot != nil }
+    var missingAlias: Bool {
+        guard let alias = draft.alias else { return false }
+        return !aliases.contains(alias)
+    }
+
     var choices: [Choice] {
         var rows = layouts.records.map { Choice(id: $0.id, title: $0.name) }
         for project in snapshot?.projects ?? [] where layouts[project.id] == nil {
@@ -120,6 +131,7 @@ final class RemoteProjectModel {
         guard layouts != coordinator.snapshot else { return }
         let previousID = selection
         let previousDraft = draft
+        let editing = editingTarget
         layouts = coordinator.snapshot
         guard activity != .loading else { return }
         select(selection)
@@ -127,6 +139,7 @@ final class RemoteProjectModel {
         // the user is still editing for the same record.
         if let previousID, selection == previousID, layouts[previousID] != nil {
             draft = previousDraft
+            editingTarget = editing
             if let alias = draft.alias, !aliases.contains(alias) {
                 report("project.aliasUnavailable")
             }
@@ -137,8 +150,10 @@ final class RemoteProjectModel {
         let options = choices
         selection = options.first { $0.id == id }?.id ?? options.first?.id
         if let project, project.id == selected?.id, canEdit {
+            editingTarget = true
             draft = Draft(project)
         } else {
+            editingTarget = saved == nil
             draft = Draft(saved)
         }
         if aliases.contains(draft.fields.host) { draft.alias = draft.fields.host }
@@ -162,6 +177,8 @@ final class RemoteProjectModel {
         invalidate()
         activity = action
         message = nil
+        isError = false
+        copyCheckFailed = false
         return revision
     }
 
@@ -196,17 +213,25 @@ final class RemoteProjectModel {
         do { return try draft.checked(for: selection, aliases: aliases) } catch { problem(error); return nil }
     }
 
+}
+
+extension RemoteProjectModel {
     func review() {
         guard activity == nil, let project = current() else { return }
         let request = begin(.reviewing)
         copies = nil
+        showingCopies = false
         task = Task {
             let rows = await inspect(project)
             guard valid(request) else { return }
             activity = nil
             guard selected == coordinator.snapshot[project.id] else { report("project.stale"); return }
             copies = rows
-            if rows == nil { report("project.unknown") }
+            showingCopies = rows?.isEmpty == false
+            if rows == nil {
+                copyCheckFailed = true
+                report("project.unknown")
+            }
         }
     }
 
