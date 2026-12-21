@@ -42,9 +42,10 @@ extension WorkspaceReviewTests {
         root.layoutSubtreeIfNeeded()
         let actions = try await expandedStartMenus(in: root, panel: panel, rows: rows)
         let addedRow = try #require(rows.first(where: \.needsConfirmation))
-        let added = try #require(actions.first {
+        let addedMenu = actions.first {
             $0.cell?.accessibilityLabel()?.contains(addedRow.place.label) == true
-        })
+        }
+        let added = try #require(addedMenu)
         try tab(to: added, in: panel)
         try tab(to: actions[1], in: panel)
         try tab(to: added, in: panel, backwards: true)
