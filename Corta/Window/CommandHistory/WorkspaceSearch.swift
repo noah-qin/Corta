@@ -54,6 +54,7 @@ final class WorkspaceSearch {
     private var original: [Source]?
     private var pending: [Visit] = []
     private var unavailable = 0
+    private var skippedAlt = Set<UUID>()
     private var skippedLines = false
     private var searched = false
     private var expired = false
@@ -88,7 +89,8 @@ final class WorkspaceSearch {
         guard searched else { return L10n.text("workspaceFind.hint") }
         var parts = [L10n.format("workspaceFind.matches", rows.count)]
         if hasOlder { parts.append(L10n.text("workspaceFind.partial")) }
-        if unavailable > 0 { parts.append(L10n.format("workspaceFind.unavailable", unavailable)) }
+        let skipped = unavailable + skippedAlt.count
+        if skipped > 0 { parts.append(L10n.format("workspaceFind.unavailable", skipped)) }
         if skippedLines { parts.append(L10n.text("workspaceFind.skipped")) }
         return parts.joined(separator: "  ")
     }
@@ -127,6 +129,7 @@ final class WorkspaceSearch {
         rows.removeAll()
         selected = nil
         unavailable = 0
+        skippedAlt.removeAll()
         running = false
         searched = false
         expired = false
@@ -197,6 +200,12 @@ final class WorkspaceSearch {
                 invalidate()
                 return nil
             }
+            if page.skippedAlternate {
+                skippedAlt.insert(visit.source.pane)
+                pending.append(visit)
+                continue
+            }
+            skippedAlt.remove(visit.source.pane)
             let location = scope.breadcrumb(visit.source)
             found += page.hits.map { Row(source: visit.source, hit: $0, breadcrumb: location) }
             skippedLines = skippedLines || page.skippedLongLines
@@ -213,8 +222,9 @@ final class WorkspaceSearch {
         // An alternate screen is skipped for this visit. The pane can be
         // searched again after the shell returns to the primary screen.
         guard !grid.isAlternateScreenActive else {
-            unavailable += 1
-            return Search.LinePage()
+            var skipped = Search.LinePage()
+            skipped.skippedAlternate = true
+            return skipped
         }
         return await Self.scan(query, in: grid, from: visit.cursor,
                                budget: (limit, deadline), now: now, gate: scanGate)

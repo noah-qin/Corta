@@ -105,18 +105,18 @@ struct WorkspaceSearchTests {
         #expect(search.status.contains(L10n.format("workspaceFind.unavailable", 1)))
     }
 
-    @Test func alternateScreenCountsAsSkippedUntilTheNextSearch() async {
+    @Test func alternateScreenStaysPendingUntilTheShellReturns() async {
         let host = SearchTestHost()
         host.print("error\u{1b}[?1049herror")
         let search = TestWorkspaceSearchScope(host).makeSearch()
         search.query = "error"
         search.start()
         await search.task?.value
-        #expect(search.rows.isEmpty && !search.hasOlder)
+        #expect(search.rows.isEmpty && search.hasOlder)
         #expect(search.status.contains(L10n.format("workspaceFind.unavailable", 1)))
 
         host.print("\u{1b}[?1049l")
-        search.start()
+        search.nextPage()
         await search.task?.value
         #expect(search.rows.count == 1)
         #expect(!search.status.contains(L10n.format("workspaceFind.unavailable", 1)))

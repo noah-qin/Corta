@@ -25512,13 +25512,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Press Return to search live terminals in this workspace. Each matching line appears once."
+            "value": "Press Return to search live terminals in this window. Each matching line appears once."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按回车键查找此工作区内正在运行的终端。每个匹配行显示一次。"
+            "value": "按回车键查找此窗口内正在运行的终端。每个匹配行显示一次。"
           }
         },
         "zh-Hant": {
@@ -25630,13 +25630,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Searching this workspace…"
+            "value": "Searching this window…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在搜索此工作区…"
+            "value": "正在搜索此窗口…"
           }
         },
         "zh-Hant": {

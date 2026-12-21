@@ -697,9 +697,10 @@ With the hooks loaded, automatically or through startup-file installation:
 
   Each page shows up to 100 lines. **Search Older** replaces the current
   page with the next older matches. Click **Find** to start over. A pane
-  waiting to start or using an alternate screen is skipped. The panel
-  also reports skipped long lines. If the original text has changed or
-  expired, search again. No search history is saved.
+  waiting to start is skipped. A pane on the alternate screen stays
+  pending, and **Search Older** tries it again after the shell returns.
+  The panel also reports skipped long lines. If the original text has
+  changed or expired, search again. No search history is saved.
 
 - **Recent Failures.** Choose **Window ▸ Recent Failures…** or search
   for the action in the command palette. A row shows the workspace (if

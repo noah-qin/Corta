@@ -67,6 +67,7 @@ extension Search {
         public fileprivate(set) var older: LineCursor?
         public fileprivate(set) var skippedLongLines = false
         public fileprivate(set) var expired = false
+        public var skippedAlternate = false
 
         public init() {}
     }
