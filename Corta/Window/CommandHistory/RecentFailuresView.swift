@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import CortaTerminal
 import SwiftUI
 
 struct RecentFailuresView: View {
@@ -21,18 +22,10 @@ struct RecentFailuresView: View {
     let refresh: () -> Void
     let jump: (RecentFailures.Target) -> Void
 
+    @State private var showingCoverage = false
+
     var body: some View {
         VStack(spacing: 0) {
-            DisclosureGroup {
-                Text(verbatim: selection.summary.coverage)
-                    .font(.callout).foregroundStyle(.secondary)
-            } label: {
-                Text(verbatim: selection.summary.counts)
-                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 18).padding(.vertical, 14)
             if let notice = selection.notice {
                 Label(notice, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.primary)
@@ -56,13 +49,29 @@ struct RecentFailuresView: View {
                 }
                 .buttonStyle(.glass)
                 .keyboardShortcut("r").accessibilityIdentifier("failures.refresh")
-                Spacer()
-                Button(L10n.text("failure.jump")) {
-                    if let target = selection.current?.id { jump(target) }
+                Button {
+                    showingCoverage.toggle()
+                } label: {
+                    Image(systemName: "info.circle")
                 }
-                .buttonStyle(.glassProminent)
-                .disabled(selection.current == nil)
-                .accessibilityIdentifier("failures.jump")
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("panel.details"))
+                .help(selection.summary.counts)
+                .popover(isPresented: $showingCoverage) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(verbatim: selection.summary.counts).fontWeight(.medium)
+                        Text(verbatim: selection.summary.coverage).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 300, alignment: .leading).padding(16)
+                }
+                Spacer()
+                if selection.current != nil {
+                    Button(L10n.text("failure.jump")) {
+                        if let target = selection.current?.id { jump(target) }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .accessibilityIdentifier("failures.jump")
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
@@ -109,7 +118,8 @@ struct RecentFailuresView: View {
                         .fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                     HStack(spacing: 8) {
                         Text(verbatim: row.status)
-                        Text(verbatim: row.time).monospacedDigit()
+                        Text(row.id.failure.endedAt, format: .dateTime.month().day().hour().minute())
+                            .monospacedDigit()
                     }
                     .font(.callout).foregroundStyle(.secondary)
                 }

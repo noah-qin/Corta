@@ -77,7 +77,7 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
     var didClose: (() -> Void)?
 
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 574, height: 338),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 490, height: 200),
                    styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         delegate = self
         isReleasedWhenClosed = false
@@ -92,13 +92,15 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
         let content = NSHostingController(rootView: view)
         content.sizingOptions = []
         contentViewController = content
-        contentMinSize = NSSize(width: 426, height: 320)
-        setContentSize(NSSize(width: 574, height: 338))
+        contentMinSize = NSSize(width: 410, height: 190)
+        setContentSize(NSSize(width: 490, height: 200))
     }
 
     func present() {
         refresh()
         if !isVisible {
+            let shown = min(6, selection.summary.rows.count)
+            setContentSize(NSSize(width: 490, height: max(200, 80 + CGFloat(shown) * 58)))
             let host = NSApp.keyWindow ?? NSApp.mainWindow
             if let screen = host?.screen ?? NSScreen.main {
                 let anchor = host?.frame ?? screen.visibleFrame
