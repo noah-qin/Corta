@@ -268,6 +268,16 @@ private struct WorkspaceBrowserRow: View {
 
     @ViewBuilder private var actions: some View {
         Button(L10n.text("workspace.inspect")) { act(.inspect(item)) }
+        WorkspaceEditActions(item: item, readOnly: readOnly, act: act)
+    }
+}
+
+struct WorkspaceEditActions: View {
+    let item: WorkspaceItem
+    let readOnly: Bool
+    let act: (WorkspaceBrowser.Intent) -> Void
+
+    var body: some View {
         Button(L10n.text("workspace.renameAction")) { act(.rename(item)) }.disabled(readOnly)
         Divider()
         Button(L10n.text("workspace.removeAction"), role: .destructive) { act(.remove(item)) }.disabled(readOnly)

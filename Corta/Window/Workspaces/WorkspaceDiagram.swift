@@ -23,6 +23,7 @@ struct WorkspaceDiagram: View {
     let selected: Bool
     let shape: WorkspaceShape
     let focus: Int
+    var compact = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -33,19 +34,21 @@ struct WorkspaceDiagram: View {
                     cell(index, in: frames[index])
                 }
             }
-            .frame(width: 108, height: 63)
-            HStack(spacing: 4) {
-                if selected {
-                    Image(systemName: "circle.inset.filled").foregroundStyle(Color.accentColor)
+            .frame(width: compact ? 70 : 108, height: compact ? 39 : 63)
+            if !compact {
+                HStack(spacing: 4) {
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                    }
+                    Text(verbatim: title)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
-                Text(verbatim: title)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                .font(.caption.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? .primary : .secondary)
             }
-            .font(.caption.weight(selected ? .semibold : .regular))
-            .foregroundStyle(selected ? .primary : .secondary)
         }
-        .frame(width: 108, alignment: .leading)
+        .frame(width: compact ? 70 : 108, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(verbal)
         .help(verbal)
@@ -60,12 +63,12 @@ struct WorkspaceDiagram: View {
     }
 
     private func cell(_ index: Int, in rect: CGRect) -> some View {
-        let active = index == focus
+        let active = selected && index == focus
         let tint = active ? Color.accentColor : Color.secondary
-        return RoundedRectangle(cornerRadius: 4)
+        return RoundedRectangle(cornerRadius: 7)
             .fill(tint.opacity(active ? 0.16 : 0.08))
             .overlay {
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: 7)
                     .strokeBorder(tint.opacity(active ? 0.85 : 0.28), lineWidth: active ? 1.5 : 0.7)
             }
             .overlay {

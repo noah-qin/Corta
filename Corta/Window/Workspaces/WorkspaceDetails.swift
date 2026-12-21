@@ -16,8 +16,6 @@
 
 import SwiftUI
 
-/// Absolute paths are only drawn when the user explicitly inspects a
-/// saved layout. The switcher and command palette use compact suffixes.
 struct WorkspaceDetails: View {
     let item: WorkspaceItem
     let readOnly: Bool
@@ -33,53 +31,76 @@ struct WorkspaceDetails: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: item.record.name).font(.headline)
                         .lineLimit(1).truncationMode(.middle).help(item.record.name)
-                    Text(verbatim: item.countLabel).foregroundStyle(.secondary)
+                    Text(verbatim: L10n.format("workspace.counts", item.record.tabs.count, item.record.panes.count))
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Menu {
+                    WorkspaceEditActions(item: item, readOnly: readOnly, act: act)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize()
+                .accessibilityLabel(L10n.format("workspace.more", item.record.name))
+                .disabled(readOnly)
+                Button(L10n.text("common.close")) { act(.dismiss) }.buttonStyle(.glass)
             }
             .padding(16)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(item.record.tabs.indices, id: \.self) { index in
                         let tab = item.record.tabs[index]
-                        HStack(alignment: .top, spacing: 18) {
-                            WorkspaceDiagram(
-                                title: tab.displayName(index: index), selected: index == item.record.selectedTabIndex,
-                                shape: WorkspaceShape(tab.layout),
-                                focus: tab.layout.panes.firstIndex(where: \.isFocused) ?? 0)
-                            VStack(alignment: .leading, spacing: 14) {
+                        if index > 0 { Divider() }
+                        DisclosureGroup {
+                            VStack(alignment: .leading, spacing: 12) {
                                 ForEach(tab.layout.panes.indices, id: \.self) { index in
                                     start(tab.layout.panes[index], index: index)
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+                        } label: {
+                            HStack(spacing: 14) {
+                                WorkspaceDiagram(
+                                    title: tab.displayName(index: index),
+                                    selected: index == item.record.selectedTabIndex,
+                                    shape: WorkspaceShape(tab.layout),
+                                    focus: tab.layout.panes.firstIndex(where: \.isFocused) ?? 0, compact: true)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(verbatim: tab.displayName(index: index)).font(.headline)
+                                        .lineLimit(1).truncationMode(.middle)
+                                    let caption = summary(tab.layout.panes)
+                                    if caption != tab.displayName(index: index) {
+                                        Text(verbatim: caption).foregroundStyle(.secondary)
+                                            .lineLimit(2).truncationMode(.middle)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
                         }
-                        .padding(14)
-                        .background(.background.opacity(0.6), in: .rect(cornerRadius: 14))
+                        .padding(.vertical, 14)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+                .padding(.horizontal, 18)
             }
-            Divider()
-            HStack {
-                Button(L10n.text("workspace.removeAction"), role: .destructive) { act(.remove(item)) }
-                    .disabled(readOnly)
-                Spacer()
-                Button(L10n.text("workspace.renameAction")) { act(.rename(item)) }.disabled(readOnly)
-                Button(L10n.text("common.close")) { act(.dismiss) }
-            }
-            .buttonStyle(.glass)
-            .padding(.horizontal, 16).padding(.vertical, 12)
         }
+    }
+
+    private func summary(_ panes: [WorkspacePane]) -> String {
+        let paths = WorkspacePaths.subtitles(panes.compactMap { $0.start.directory })
+        return panes.map { pane in
+            guard pane.start.kind == .local, let path = pane.start.directory else {
+                return pane.start.kind.workspaceLabel
+            }
+            return paths[path] ?? path
+        }.joined(separator: "  ·  ")
     }
 
     private func start(_ pane: WorkspacePane, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(verbatim: L10n.format("workspace.pane", index + 1))
-                Text(verbatim: kind(pane.start)).foregroundStyle(.secondary)
+                Text(verbatim: pane.start.kind.workspaceLabel).foregroundStyle(.secondary)
             }
             .font(.subheadline.weight(.medium))
             if pane.start.kind != .local {
@@ -92,13 +113,5 @@ struct WorkspaceDetails: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private func kind(_ choice: WorkspacePaneStart) -> String {
-        switch choice.kind {
-        case .local: L10n.text("workspace.local")
-        case .remote: L10n.text("workspace.remoteKind")
-        case .preset: L10n.text("workspace.presetKind")
-        }
     }
 }

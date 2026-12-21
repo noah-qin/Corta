@@ -33,6 +33,9 @@ extension WorkspaceDirectoryTests {
         defer { finish() }
         let browser = WorkspaceBrowser(coordinator: manager, host: nil, managing: false)
         defer { browser.dismiss() }
+        #expect(browser.canBecomeKey)
+        #expect(!browser.styleMask.contains(.titled))
+        #expect(browser.standardWindowButton(.closeButton) == nil)
         #expect(browser.selection.all.isEmpty && browser.selection.footer == nil)
         manager.install(try store.replace([first], reviewing: manager.snapshot))
         browser.refresh()
