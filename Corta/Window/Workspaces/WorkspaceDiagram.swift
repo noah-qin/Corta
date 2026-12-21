@@ -63,7 +63,7 @@ struct WorkspaceDiagram: View {
     }
 
     private func cell(_ index: Int, in rect: CGRect) -> some View {
-        let active = selected && index == focus
+        let active = index == focus
         let tint = active ? Color.accentColor : Color.secondary
         return RoundedRectangle(cornerRadius: 7)
             .fill(tint.opacity(active ? 0.16 : 0.08))

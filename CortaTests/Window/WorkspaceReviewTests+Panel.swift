@@ -41,7 +41,10 @@ extension WorkspaceReviewTests {
         let root = try #require(panel.contentView)
         root.layoutSubtreeIfNeeded()
         let actions = try await expandedStartMenus(in: root, panel: panel, rows: rows)
-        let added = try #require(actions.first)
+        let addedRow = try #require(rows.first(where: \.needsConfirmation))
+        let added = try #require(actions.first {
+            $0.cell?.accessibilityLabel()?.contains(addedRow.place.label) == true
+        })
         try tab(to: added, in: panel)
         try tab(to: actions[1], in: panel)
         try tab(to: added, in: panel, backwards: true)
@@ -69,8 +72,10 @@ extension WorkspaceReviewTests {
         in root: NSView, panel: WorkspaceReviewPanel, rows: [WorkspaceReview.Row]
     ) async throws -> [NSPopUpButton] {
         let visible = startMenus(in: root)
-        try #require(visible.count == 1)
-        #expect(visible[0].cell?.accessibilityLabel()?.contains(rows[1].place.label) == true)
+        try #require(visible.count == rows.count)
+        #expect(rows.allSatisfy { row in
+            visible.contains { $0.cell?.accessibilityLabel()?.contains(row.place.label) == true }
+        })
         panel.review.showingLayout = true
         await waitUntil("expanded saved starts") { self.startMenus(in: root).count == panel.review.rows.count }
         let actions = self.startMenus(in: root).filter { action in

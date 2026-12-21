@@ -109,6 +109,7 @@ struct WorkspaceReviewTests {
         try #require(form.rows.count == 5)
         #expect(form.rows.filter(\.directoryChanged).count == 2)
         #expect(form.rows.filter(\.unchanged).count == 2)
+        #expect(form.rows.filter(\.showInSummary).count == 3)
         #expect(form.rows[4].needsConfirmation && form.remaining == 1 && !form.canSave)
         #expect(form.rows[0].choice == .localDirectory(root.path))
         #expect(form.rows[1].choice == .localDirectory(folder("CortaTerminal")))
@@ -193,6 +194,10 @@ struct WorkspaceReviewTests {
         let other = try #require(split.panesInLayoutOrder.first { $0 !== split.focusedPane })
         split.takeFocus(other)
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await paneFocus.commit(to: store) }
+        #expect(source.workspaceID == nil && store.load().records.isEmpty)
+        let sized = try await review(source, .save)
+        source.window?.setContentSize(NSSize(width: 900, height: 600))
+        await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await sized.commit(to: store) }
         #expect(source.workspaceID == nil && store.load().records.isEmpty)
         let closed = try await review(source, .save)
         close(source)

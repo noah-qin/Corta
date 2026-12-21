@@ -148,6 +148,8 @@ struct WorkspaceCapture {
             source.workspaceID == workspaceID, source.tabs.count == tabs.count,
             source.tabs.firstIndex(where: { $0 === source.selectedTab }) == selected
         else { return false }
+        let bounds = current.contentView?.bounds ?? current.frame
+        guard size.width == bounds.width, size.height == bounds.height else { return false }
         return zip(tabs, source.tabs).allSatisfy { $0.stillMatches($1, frame: current.frame) }
     }
 

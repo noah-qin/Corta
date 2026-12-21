@@ -82,10 +82,12 @@ final class WorkspaceReview {
         }
         var focusedDifferently: Bool { previous.map { $0.pane.isFocused != pane.focused } ?? false }
         var needsConfirmation: Bool { choice == nil || (unavailable != nil && !keepOffline) }
-        // Keep decisions on screen after a choice so keyboard focus stays on the same menu.
+        // Keep decisions and every changed pane on screen. A kept saved
+        // start is still a change when the folder, place or focus moved.
         var showInSummary: Bool {
             !updating || needsConfirmation || saved == nil || choice != saved || keepOffline
-                || typeChanged || pane.imported || pane.localOverride
+                || typeChanged || directoryChanged || moved || focusedDifferently
+                || pane.imported || pane.localOverride
         }
 
         var unchanged: Bool {
@@ -128,6 +130,7 @@ final class WorkspaceReview {
     var name: String
     var rows: [Row]
     var showingLayout = false
+    var checkGeneration = 0
     var isChecking = true
     var isSaving = false
     var errorMessage: String?

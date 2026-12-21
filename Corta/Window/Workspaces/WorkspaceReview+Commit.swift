@@ -19,30 +19,24 @@ import AppKit
 extension WorkspaceReview {
     /// Use a budget of this form's own. The shared probe budget skips a
     /// path when other checks are outstanding, and a skipped path would
-    /// look missing here. Work in small groups, still with one deadline.
+    /// look missing here. One deadline covers the whole form.
     nonisolated static func verify(_ paths: Set<String>) -> Set<String> {
-        let all = Array(paths)
-        let deadline = DispatchTime.now() + .seconds(2)
-        let budget = PathProbe.Budget(limit: 8)
-        var result = Set<String>()
-        for i in stride(from: 0, to: all.count, by: 8) {
-            let now = DispatchTime.now()
-            guard now < deadline, !Task.isCancelled else { break }
-            let nanos = min(500_000_000, Int(deadline.uptimeNanoseconds - now.uptimeNanoseconds))
-            result.formUnion(PathProbe.directories(
-                among: all[i..<min(i + 8, all.count)], timeout: .nanoseconds(nanos),
-                isDirectory: { PaneSpawn.directoryError($0) == 0 }, budget: budget))
-        }
-        return result
+        guard !paths.isEmpty else { return [] }
+        let budget = PathProbe.Budget(limit: paths.count)
+        return PathProbe.directories(
+            among: paths, timeout: .seconds(2),
+            isDirectory: { PaneSpawn.directoryError($0) == 0 }, budget: budget)
     }
 
     func checkDirectories() async {
         guard !obsolete else { return }
+        checkGeneration += 1
+        let generation = checkGeneration
         isChecking = true
-        defer { isChecking = false }
+        defer { if generation == checkGeneration { isChecking = false } }
         let paths = Set(rows.compactMap { $0.choice?.directory ?? $0.suggestedPath })
         let available = await Task.detached(priority: .userInitiated) { Self.verify(paths) }.value
-        guard !obsolete, !Task.isCancelled else { return }
+        guard generation == checkGeneration, !obsolete, !Task.isCancelled else { return }
         for index in rows.indices { rows[index].check(available) }
     }
 

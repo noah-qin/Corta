@@ -87,7 +87,7 @@ struct WorkspaceReviewSheet: View {
                         .accessibilityIdentifier("workspace.counts")
                 }
                 Spacer(minLength: 0)
-                if !review.isChecking, review.remaining > 0, review.mode != .update || review.remaining > 1 {
+                if !review.isChecking, review.remaining > 0 {
                     Button {
                         if let row = review.rows.first(where: \.needsConfirmation) {
                             scroll.scrollTo(row.id, anchor: .center)
@@ -123,8 +123,9 @@ struct WorkspaceReviewSheet: View {
 
     private var counts: String {
         let next = L10n.format("workspace.counts", review.capture.tabs.count, review.rows.count)
-        guard review.mode == .update else { return next }
-        let result = L10n.text("workspace.after") + "  " + next
+        guard review.mode == .update, let saved = review.original else { return next }
+        let old = L10n.format("workspace.counts", saved.tabs.count, saved.panes.count)
+        let result = L10n.text("workspace.before") + "  " + old + "   →   " + L10n.text("workspace.after") + "  " + next
         if review.remaining != 1 { return result }
         return L10n.format("workspace.remaining", review.remaining) + "  ·  " + result
     }
