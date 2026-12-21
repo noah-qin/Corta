@@ -42,6 +42,12 @@ struct WorkspaceCapture {
             case .preset: .manualPreset(fallbackDirectory: directory)
             }
         }
+
+        /// Only a plain local start may use the one-click directory suggestion.
+        var plainLocalDirectory: String? {
+            guard case .localDirectory(let path) = start else { return nil }
+            return path
+        }
     }
 
     struct Pane: Identifiable {

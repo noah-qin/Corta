@@ -51,6 +51,8 @@ struct WorkspaceStartRow: View {
     let reveal: () -> Void
     let chooseFolder: (WorkspacePaneStart.Kind) -> Void
 
+    @State private var expanded = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
@@ -69,6 +71,13 @@ struct WorkspaceStartRow: View {
                         .accessibilityLabel(L10n.text("workspace.initial"))
                 }
                 Spacer(minLength: 4)
+                if row.canUseCurrent, let current = row.current.start {
+                    Button(L10n.text("workspace.useCurrent")) { row.select(current) }
+                        .buttonStyle(.glass)
+                        .tint(.accentColor)
+                        .accessibilityLabel(L10n.text("workspace.useCurrent") + " · " + row.place.label)
+                        .accessibilityIdentifier("workspace.useCurrent")
+                }
                 choices
             }
             if !changes.isEmpty {
@@ -80,20 +89,33 @@ struct WorkspaceStartRow: View {
             if row.moved, let old = row.previous, old.place.label != row.place.label {
                 Text(verbatim: old.place.label + " → " + row.place.label).font(.caption).foregroundStyle(.secondary)
             }
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
-                if let saved = row.saved, saved != row.choice {
-                    target("workspace.before", WorkspaceCapture.Proposal(saved))
+            if row.updating, row.saved == nil, row.current.kind == .local,
+               let path = row.current.directory, row.choice == nil || row.choice == row.current.start {
+                DisclosureGroup(isExpanded: $expanded) {
+                    Text(verbatim: path).font(.callout.monospaced()).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    Text(verbatim: L10n.text(row.choice == nil ? "workspace.current" : "workspace.next")
+                         + "  " + WorkspacePathLabel.short(path))
+                        .font(.callout).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).help(path).accessibilityLabel(path)
                 }
-                if showsCurrent {
-                    target("workspace.current", row.current)
+            } else {
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+                    if let saved = row.saved, saved != row.choice {
+                        target("workspace.before", WorkspaceCapture.Proposal(saved))
+                    }
+                    if showsCurrent {
+                        target("workspace.current", row.current)
+                    }
+                    if let choice = row.choice {
+                        let same = row.updating && choice == row.saved
+                        target(row.updating ? "workspace.next" : "workspace.startAt",
+                               WorkspaceCapture.Proposal(choice), kept: same)
+                    }
                 }
-                if let choice = row.choice {
-                    let same = row.updating && choice == row.saved
-                    target(row.updating ? "workspace.next" : "workspace.startAt",
-                           WorkspaceCapture.Proposal(choice), kept: same)
-                }
+                .font(.callout)
             }
-            .font(.callout)
             if row.unavailable != nil || row.keepOffline {
                 Label(L10n.text("workspace.offline"), systemImage: "externaldrive.badge.questionmark")
                     .font(.caption)
@@ -118,6 +140,7 @@ struct WorkspaceStartRow: View {
     private var accessibilityName: String {
         var parts = [row.place.label]
         if row.pane.focused { parts.append(L10n.text("workspace.initial")) }
+        if row.needsConfirmation && row.updating { parts.append(L10n.text("workspace.required")) }
         if !changes.isEmpty { parts.append(changes) }
         return parts.joined(separator: ", ")
     }
@@ -128,7 +151,7 @@ struct WorkspaceStartRow: View {
 
     private var changes: String {
         var values = [String]()
-        if row.needsConfirmation { values.append(L10n.text("workspace.required")) }
+        if row.needsConfirmation && !row.updating { values.append(L10n.text("workspace.required")) }
         if row.pane.imported {
             values.append(L10n.text("workspace.importedPane"))
         } else if row.updating && row.saved == nil {
@@ -195,11 +218,11 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
             super.keyDown(with: event)
         }
 
-        func reset(symbol: String) {
+        func reset(symbol: String, compact: Bool) {
             actions.removeAll()
             let menu = NSMenu()
             menu.autoenablesItems = false
-            let header = NSMenuItem(title: L10n.text("workspace.choose"), action: nil, keyEquivalent: "")
+            let header = NSMenuItem(title: compact ? "" : L10n.text("workspace.choose"), action: nil, keyEquivalent: "")
             header.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             menu.addItem(header)
             self.menu = menu
@@ -233,7 +256,9 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
         button.isBordered = row.needsConfirmation
         button.contentTintColor = row.needsConfirmation ? .controlAccentColor : nil
         button.isEnabled = context.environment.isEnabled
-        button.reset(symbol: row.needsConfirmation ? "exclamationmark.circle" : "pencil")
+        let symbol = row.needsConfirmation ? "exclamationmark.circle" : "pencil"
+        button.reset(symbol: row.canUseCurrent ? "ellipsis" : symbol, compact: row.canUseCurrent)
+        button.toolTip = L10n.text("workspace.choose")
         button.cell?.setAccessibilityLabel(L10n.text("workspace.choose") + " · " + row.place.label)
         if let saved = row.saved {
             button.append(L10n.text("workspace.keep")) { row.select(saved) }

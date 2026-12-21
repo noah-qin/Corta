@@ -40,7 +40,7 @@ extension WorkspaceReview {
         guard !obsolete else { return }
         isChecking = true
         defer { isChecking = false }
-        let paths = Set(rows.compactMap { $0.choice?.directory })
+        let paths = Set(rows.compactMap { $0.choice?.directory ?? $0.suggestedPath })
         let available = await Task.detached(priority: .userInitiated) { Self.verify(paths) }.value
         guard !obsolete, !Task.isCancelled else { return }
         for index in rows.indices { rows[index].check(available) }

@@ -21,6 +21,34 @@ import Testing
 @testable import Corta
 
 extension WorkspaceReviewTests {
+    @Test func currentFolderShortcutOnlyOffersVerifiedNewLocalStarts() {
+        let live = ObjectIdentifier(self.coordinator)
+        func row(_ start: WorkspacePaneStart, imported: Bool = false, prior: UUID? = nil,
+                 fallback: Bool = false, pending: Bool = false) -> WorkspaceReview.Row {
+            let pane = WorkspaceCapture.Pane(
+                id: UUID(), live: live, session: live, priorID: prior, imported: imported,
+                localOverride: fallback, pending: pending ? start : nil, proposal: .init(start), focused: true)
+            let place = WorkspaceReview.Place(tabID: UUID(), index: 0, title: "Debug", ordinal: 0, frame: .zero)
+            return WorkspaceReview.Row(pane: pane, place: place, previous: nil, updating: true)
+        }
+        let local = WorkspacePaneStart.localDirectory("/tmp")
+        var candidate = row(local)
+        candidate.check([])
+        #expect(!candidate.canUseCurrent)
+        candidate.check(["/tmp"])
+        #expect(candidate.canUseCurrent && candidate.needsConfirmation && candidate.choice == nil)
+        candidate.select(local)
+        #expect(!candidate.canUseCurrent && !candidate.needsConfirmation)
+        candidate.check([])
+        #expect(candidate.needsConfirmation && !candidate.canUseCurrent)
+        for var other in [row(local, imported: true), row(local, prior: UUID()), row(local, fallback: true),
+                          row(local, pending: true),
+                          row(.manualRemote(fallbackDirectory: "/tmp")), row(.manualPreset(fallbackDirectory: nil))] {
+            other.check(["/tmp"])
+            #expect(!other.canUseCurrent && other.needsConfirmation)
+        }
+    }
+
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
     func importedChoicesRemovedTabsAndAmbiguousIDs() async throws {
         try prepare()

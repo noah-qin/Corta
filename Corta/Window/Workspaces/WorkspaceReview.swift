@@ -63,6 +63,14 @@ final class WorkspaceReview {
             }
             return pane.proposal
         }
+        // A shortcut is an explicit choice, never an implicit update or a
+        // way to adopt an imported pane or a one-time fallback.
+        var suggestedPath: String? {
+            guard updating, saved == nil, choice == nil, pane.priorID == nil, !pane.imported,
+                !pane.localOverride, pane.pending == nil else { return nil }
+            return current.plainLocalDirectory
+        }
+        private(set) var canUseCurrent = false
         var choice: WorkspacePaneStart?
         var keepOffline = false
         var unavailable: String?
@@ -74,6 +82,12 @@ final class WorkspaceReview {
         }
         var focusedDifferently: Bool { previous.map { $0.pane.isFocused != pane.focused } ?? false }
         var needsConfirmation: Bool { choice == nil || (unavailable != nil && !keepOffline) }
+        // Keep decisions on screen after a choice so keyboard focus stays on the same menu.
+        var showInSummary: Bool {
+            !updating || needsConfirmation || saved == nil || choice != saved || keepOffline
+                || typeChanged || pane.imported || pane.localOverride
+        }
+
         var unchanged: Bool {
             saved != nil && !moved && !typeChanged && !directoryChanged && !focusedDifferently
                 && !needsConfirmation && choice == saved && !keepOffline
@@ -84,12 +98,14 @@ final class WorkspaceReview {
         var retainable: WorkspacePaneStart? { saved ?? pane.pending }
 
         mutating func select(_ value: WorkspacePaneStart, offline: Bool = false) {
+            canUseCurrent = false
             choice = value
             keepOffline = offline && value == retainable && value.directory != nil
             unavailable = nil
         }
 
         mutating func check(_ available: Set<String>) {
+            canUseCurrent = suggestedPath.map(available.contains) ?? false
             guard let path = choice?.directory else { return }
             if available.contains(path) {
                 unavailable = nil
@@ -111,6 +127,7 @@ final class WorkspaceReview {
     weak var source: TerminalWindowController?
     var name: String
     var rows: [Row]
+    var showingLayout = false
     var isChecking = true
     var isSaving = false
     var errorMessage: String?

@@ -23,7 +23,6 @@ struct WorkspaceReviewSheet: View {
     let focusStart: (UUID) -> Void
     let cancel: () -> Void
     let save: () -> Void
-    @State private var expanded = false
 
     var body: some View {
         ScrollViewReader { scroll in
@@ -38,11 +37,19 @@ struct WorkspaceReviewSheet: View {
                             Text(L10n.format("workspace.saveAsNote", original.name))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        WorkspaceDiagrams(review: review)
-                            .padding(10)
-                            .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))
-                        startList(scroll)
-                        if review.mode == .update { removed }
+                        if review.mode == .update {
+                            updateSummary(scroll)
+                        } else {
+                            diagrams
+                            ForEach(review.rows.indices, id: \.self) { index in
+                                let row = review.rows[index]
+                                if row.place.ordinal == 0 && review.capture.tabs[row.place.index].imported {
+                                    Label(L10n.text("workspace.importedTab") + " · " + row.place.title,
+                                          systemImage: "rectangle.badge.plus").font(.callout)
+                                }
+                                start(index, in: scroll)
+                            }
+                        }
                         Text(L10n.text("workspace.privacy"))
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -80,7 +87,7 @@ struct WorkspaceReviewSheet: View {
                         .accessibilityIdentifier("workspace.counts")
                 }
                 Spacer(minLength: 0)
-                if !review.isChecking, review.remaining > 0 {
+                if !review.isChecking, review.remaining > 0, review.mode != .update || review.remaining > 1 {
                     Button {
                         if let row = review.rows.first(where: \.needsConfirmation) {
                             scroll.scrollTo(row.id, anchor: .center)
@@ -116,50 +123,53 @@ struct WorkspaceReviewSheet: View {
 
     private var counts: String {
         let next = L10n.format("workspace.counts", review.capture.tabs.count, review.rows.count)
-        guard review.mode == .update, let saved = review.original else { return next }
-        let old = L10n.format("workspace.counts", saved.tabs.count, saved.panes.count)
-        return L10n.text("workspace.before") + "  " + old + "   →   " + L10n.text("workspace.after") + "  " + next
+        guard review.mode == .update else { return next }
+        let result = L10n.text("workspace.after") + "  " + next
+        if review.remaining != 1 { return result }
+        return L10n.format("workspace.remaining", review.remaining) + "  ·  " + result
+    }
+
+    private var diagrams: some View {
+        WorkspaceDiagrams(review: review)
+            .padding(10)
+            .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))
     }
 
     @ViewBuilder
-    private func startList(_ scroll: ScrollViewProxy) -> some View {
-        let unchanged = review.rows.indices.filter { review.rows[$0].unchanged }
-        VStack(alignment: .leading, spacing: 0) {
+    private func updateSummary(_ scroll: ScrollViewProxy) -> some View {
+        let other = review.rows.indices.filter { !review.rows[$0].showInSummary }
+        ForEach(review.rows.indices.filter { review.rows[$0].showInSummary }, id: \.self) {
+            start($0, in: scroll)
+        }
+        removed
+        DisclosureGroup(isExpanded: $review.showingLayout) {
+            diagrams
             ForEach(review.capture.tabs.indices, id: \.self) { index in
                 let tab = review.capture.tabs[index]
-                let isNew = review.original?.tabs.contains { $0.id == tab.id } != true
-                if tab.imported || (review.mode == .update && isNew) {
+                if tab.imported || review.original?.tabs.contains(where: { $0.id == tab.id }) != true {
                     let kind = L10n.text(tab.imported ? "workspace.importedTab" : "workspace.addedTab")
                     let title = tab.customTitle ?? L10n.format("workspace.tab", index + 1)
-                    Divider()
                     Label(kind + " · " + title, systemImage: "rectangle.badge.plus")
-                        .font(.callout.weight(.medium))
-                        .padding(.vertical, 10)
-                }
-                ForEach(review.rows.indices.filter {
-                    review.rows[$0].place.tabID == tab.id && !review.rows[$0].unchanged
-                }, id: \.self) { item in
-                    start(item, in: scroll)
+                        .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            if !unchanged.isEmpty {
-                Divider()
-                DisclosureGroup(isExpanded: $expanded) {
-                    ForEach(unchanged, id: \.self) { start($0, in: scroll) }
-                } label: {
-                    Text(L10n.format("workspace.unchanged", unchanged.count))
-                        .font(.callout).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("workspace.unchanged")
-                }
-                .padding(.vertical, 10)
+            ForEach(other, id: \.self) { start($0, in: scroll) }
+        } label: {
+            Text(L10n.text("workspace.layoutDetails"))
+                .fontWeight(.medium)
+            if !other.isEmpty {
+                Text(L10n.format("workspace.keptStarts", other.count))
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
+        .padding(.vertical, 8)
+        .accessibilityIdentifier("workspace.layoutDetails")
     }
 
     private func start(_ index: Int, in scroll: ScrollViewProxy) -> some View {
         let id = review.rows[index].id
         return VStack(alignment: .leading, spacing: 0) {
-            Divider()
+            if !review.rows[index].needsConfirmation { Divider() }
             WorkspaceStartRow(
                 row: $review.rows[index], reveal: { scroll.scrollTo(id) },
                 chooseFolder: { kind in choose(index, kind) })
