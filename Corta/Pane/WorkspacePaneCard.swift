@@ -244,7 +244,7 @@ final class WorkspacePaneCard: NSView {
         let header = pane?.showsHeader == true
         let top = (pane?.chromeOverlap ?? 0) + (header ? PaneHeader.height : 0)
         let available = max(1, bounds.height - top)
-        let width = min(420, max(1, bounds.width))
+        let width = min(path.isHidden ? 420 : 640, max(1, bounds.width))
         let inner = max(1, width - (width < 310 ? 24 : 32))
         let compact = available < 210
         var offset: CGFloat = 10
@@ -254,7 +254,10 @@ final class WorkspacePaneCard: NSView {
             offset += height + (compact ? min(4, gap) : gap)
         }
         func label(_ field: NSTextField, gap: CGFloat) {
-            let span = min(inner, 340)
+            let span = field === path ? inner : min(inner, 340)
+            if field === path {
+                field.alignment = field.intrinsicContentSize.width > span ? .left : .center
+            }
             let rect = NSRect(x: 0, y: 0, width: span, height: 2_000)
             let size = field.cell?.cellSize(forBounds: rect)
             place(field, span: span, height: ceil(size?.height ?? 18), gap: gap)
