@@ -181,6 +181,7 @@ nonisolated enum PaneSpawn {
                     directory: attempt.directory)
             } catch {
                 if let folder = prepared.folder { ZshBootstrap.remove(folder) }
+                if strictDirectory, probe(attempt.directory) != 0 { throw error }
                 lastError = error
             }
         }
