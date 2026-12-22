@@ -27,7 +27,10 @@ extension NSToolbarItem.Identifier {
 /// controller owns the toolbar; its actions go to the selected tab.
 extension TerminalWindowController: NSToolbarDelegate {
     func installToolbar(on window: NSWindow) {
-        let toolbar = NSToolbar(identifier: "Corta.TerminalToolbar")
+        // AppKit mirrors insertions and removals across a toolbar family,
+        // even without customization. The focused pane's input-source
+        // badge and spacer belong to this window alone.
+        let toolbar = NSToolbar(identifier: "Corta.TerminalToolbar.\(UUID().uuidString)")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false

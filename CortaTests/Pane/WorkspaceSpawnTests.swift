@@ -160,7 +160,9 @@ struct WorkspaceSpawnTests {
         let split = try #require(controller.selectedTab?.split)
         split.applyPendingRestore()
         #expect(split.panes.count == 3)
-        #expect(controller.restorableStates.isEmpty)
+        let saved = try #require(controller.restorableStates.first)
+        #expect(saved.layout.firstWorkspaceSlot?.id == state.layout.firstWorkspaceSlot?.id)
+        #expect(saved.layout.firstWorkspaceSlot?.startsLocalShell == false)
         for pane in split.panes {
             #expect(pane.preset == nil)
             #expect(pane.inheritedWorkingDirectory != "/")

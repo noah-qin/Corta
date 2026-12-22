@@ -29,7 +29,14 @@ extension SplitViewController {
         // Tab group, index and selection are the window controller's to fill
         // in (`TerminalWindowController.restorableStates`).
         if let zoomed = layoutBeforeZoom {
-            return WindowState(frame: WindowState.Frame(frame), layout: zoomed)
+            // Only geometry is frozen. A card may have resolved, a session
+            // changed directory or an explicit save assigned IDs meanwhile.
+            var panes = panesInLayoutOrder.makeIterator()
+            let current = zoomed.mapPanes { original in
+                guard let pane = panes.next() else { return original }
+                return pane.capturedLeaf(focused: pane === focusedPane)
+            }
+            return WindowState(frame: WindowState.Frame(frame), layout: current)
         }
         guard let root = layoutRoot else { return nil }
         return WindowState(frame: WindowState.Frame(frame), layout: layout(of: root))
@@ -41,12 +48,7 @@ extension SplitViewController {
             // A pane that never spawned — a restored connection's panel — has
             // no session to read a directory from; the one it was created
             // with keeps the saved directory across another quit (`#519`).
-            return .pane(
-                directory: pane?.session?.workingDirectory ?? pane?.inheritedWorkingDirectory,
-                presetName: pane?.preset?.name,
-                isFocused: pane === focusedPane,
-                remote: pane?.restorableRemote,
-                workspace: pane?.capturedWorkspaceSlot)
+            return pane?.capturedLeaf(focused: pane === focusedPane) ?? .pane(directory: nil)
         }
         let axis = split.isVertical ? split.bounds.width : split.bounds.height
         let first = split.subviews[0].frame
@@ -177,4 +179,32 @@ extension TerminalWindowController {
         isRestoringTabs = false
         refreshTabStrip()
     }
+}
+
+extension TerminalWindowController {
+    /// Read at quit and on every window close: one state per tab, grouped
+    /// by a window identity when there is more than one.
+    var restorableStates: [WindowState] {
+        guard let window else { return [] }
+        let group = tabs.count > 1 ? (tabs.first?.id ?? UUID().uuidString) : nil
+        return tabs.enumerated().compactMap { index, tab in
+            var state = tab.split.windowState(frame: window.frame)
+            state?.id = tab.id
+            state?.workspaceID = workspaceID
+            state?.workspaceTabID = workspaceID == nil ? nil : tab.workspaceTabID
+            state?.workspaceImport = tab.isWorkspaceImport ? true : nil
+            state?.customTabTitle = tab.customTitle
+            state?.tabGroupID = group
+            state?.tabIndex = group == nil ? nil : index
+            state?.isSelectedTab = tab === selectedTab
+            return state
+        }
+    }
+}
+
+extension SplitViewController {
+    /// The split tree, never whatever is on screen.
+    var layoutRoot: NSView? { tree?.root }
+
+    var isPaneZoomed: Bool { zoomedPane != nil }
 }

@@ -10,6 +10,31 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Changed
+
+- Window restoration keeps workspace associations and unfinished pane
+  choices across restarts. Older builds skip these version 3 windows
+  and keep the saved file intact. A missing or removed workspace leaves
+  its restored window open as an ordinary terminal
+  ([#680](https://github.com/noah-qin/Corta/issues/680)).
+
+### Fixed
+
+- Quitting or failing to read saved workspaces no longer drops a
+  restored window’s workspace identity, so the next launch can bind
+  that window again.
+- A restored pane that is still waiting for a directory, connection
+  or preset choice now shows that wait and can take the keyboard,
+  without starting a shell.
+- A `state.json` that cannot be read in full is kept aside so later
+  saves are not frozen.
+- Changing tabs or restoring a layout in one window no longer changes
+  another window’s input-source indicator or risks a crash while the
+  toolbar is updating.
+- Moving a restored pane into a smaller split keeps the terminal at
+  the size of its pane, even when the input-source indicator appears
+  before the shell starts.
+
 ## [1.9.2] — Powerline Prompts - 2026-12-19
 
 ### Fixed

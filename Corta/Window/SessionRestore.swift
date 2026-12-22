@@ -15,6 +15,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import CortaPOSIX
+import Synchronization
 
 /// What a window was, in enough detail to open it again: the arrangement
 /// (windows, splits, dividers, directories), never the contents. A
@@ -28,7 +30,9 @@ nonisolated struct WindowState: Equatable, Sendable {
     /// know it would restore a connection as a silent local shell, so these
     /// windows are skipped rather than restored wrongly; older state still
     /// decodes, because every new field is optional.
-    static let currentVersion = 2
+    /// 3 retains the outer pane/split shape. Older builds can decode the
+    /// array, skip these windows, and preserve a file carrying new intent.
+    static let currentVersion = 3
 
     var version: Int
     /// `TerminalTab.id`, so a tab's identity survives a relaunch; nil in
@@ -43,6 +47,9 @@ nonisolated struct WindowState: Equatable, Sendable {
     /// Frontmost in its group; decodes `true` for untabbed or older data.
     var isSelectedTab: Bool
     var customTabTitle: String?
+    var workspaceID: UUID?
+    var workspaceTabID: UUID?
+    var workspaceImport: Bool?
 
     init(
         frame: Frame, layout: PaneLayout, tabGroupID: String? = nil, tabIndex: Int? = nil,
@@ -122,6 +129,7 @@ nonisolated struct WindowState: Equatable, Sendable {
 nonisolated extension WindowState: Codable {
     private enum CodingKeys: String, CodingKey {
         case version, id, frame, layout, tabGroupID, tabIndex, isSelectedTab, customTabTitle
+        case workspaceID, workspaceTabID, workspaceImport
     }
 
     init(from decoder: Decoder) throws {
@@ -131,6 +139,13 @@ nonisolated extension WindowState: Codable {
         customTabTitle = try container.decodeIfPresent(String.self, forKey: .customTabTitle)
         frame = try container.decode(Frame.self, forKey: .frame)
         layout = try container.decode(PaneLayout.self, forKey: .layout)
+        if version >= 3 {
+            workspaceID = try container.decodeIfPresent(UUID.self, forKey: .workspaceID)
+            workspaceTabID = try container.decodeIfPresent(UUID.self, forKey: .workspaceTabID)
+            workspaceImport = try container.decodeIfPresent(Bool.self, forKey: .workspaceImport)
+        } else {
+            layout = layout.withoutWorkspace
+        }
         tabGroupID = try container.decodeIfPresent(String.self, forKey: .tabGroupID)
         tabIndex = try container.decodeIfPresent(Int.self, forKey: .tabIndex)
         isSelectedTab = try container.decodeIfPresent(Bool.self, forKey: .isSelectedTab) ?? true
@@ -140,6 +155,9 @@ nonisolated extension WindowState: Codable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(Self.currentVersion, forKey: .version)
         try container.encodeIfPresent(id, forKey: .id)
+        try container.encodeIfPresent(workspaceID, forKey: .workspaceID)
+        try container.encodeIfPresent(workspaceTabID, forKey: .workspaceTabID)
+        try container.encodeIfPresent(workspaceImport, forKey: .workspaceImport)
         try container.encodeIfPresent(customTabTitle, forKey: .customTabTitle)
         try container.encode(frame, forKey: .frame)
         try container.encode(layout, forKey: .layout)
@@ -291,9 +309,7 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
             return self
         case .split(let vertical, let position, let first, let second):
             guard depth < Self.maximumDepth else {
-                return .pane(
-                    directory: firstDirectory, remote: first.firstRemote,
-                    workspace: first.firstWorkspaceSlot)
+                return .pane(directory: firstDirectory, remote: first.firstRemote, workspace: firstWorkspaceSlot)
             }
             let clamped =
                 position.isFinite
@@ -334,70 +350,6 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
         case .split(_, _, let first, let second): return first.directories + second.directories
         }
     }
-
-    /// WindowState v2 cannot carry a workspace slot. Saving one would restore
-    /// the pane as an ordinary shell in home; leave it out until `#680`.
-    var containsWorkspaceSlot: Bool {
-        switch self {
-        case .pane(_, _, _, _, let workspace): workspace != nil
-        case .split(_, _, let first, let second):
-            first.containsWorkspaceSlot || second.containsWorkspaceSlot
-        }
-    }
-}
-
-nonisolated extension PaneLayout: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case pane, split
-    }
-
-    /// Matches the JSON Swift's synthesis used to produce, so older state
-    /// still decodes; newer keys are optional.
-    private struct PanePayload: Codable {
-        var directory: String?
-        var presetName: String?
-        var isFocused: Bool?
-        /// Absent before `#519`, and in state a newer build wrote; both
-        /// restore as they always did.
-        var remote: PaneRemoteRestore?
-    }
-
-    private struct SplitPayload: Codable {
-        var vertical: Bool
-        var position: Double
-        var first: PaneLayout
-        var second: PaneLayout
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        if let pane = try container.decodeIfPresent(PanePayload.self, forKey: .pane) {
-            self = .pane(
-                directory: pane.directory, presetName: pane.presetName,
-                isFocused: pane.isFocused ?? false, remote: pane.remote)
-        } else {
-            let split = try container.decode(SplitPayload.self, forKey: .split)
-            self = .split(
-                vertical: split.vertical, position: split.position, first: split.first,
-                second: split.second)
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        switch self {
-        case .pane(let directory, let presetName, let isFocused, let remote, _):
-            try container.encode(
-                PanePayload(
-                    directory: directory, presetName: presetName, isFocused: isFocused,
-                    remote: remote),
-                forKey: .pane)
-        case .split(let vertical, let position, let first, let second):
-            try container.encode(
-                SplitPayload(vertical: vertical, position: position, first: first, second: second),
-                forKey: .split)
-        }
-    }
 }
 
 /// Reads and writes the saved arrangement in Application Support, not the
@@ -418,6 +370,7 @@ nonisolated struct SessionRestore: Sendable {
 
     var fileURL: URL { directory.appendingPathComponent("state.json") }
     var failedRestoreURL: URL { directory.appendingPathComponent("state.failed-restore.json") }
+    var unreadRestoreURL: URL { directory.appendingPathComponent("state.unread.json") }
 
     /// How long a launch waits for the saved directories to answer; one that
     /// has not is restored as the home directory.
@@ -448,9 +401,12 @@ nonisolated struct SessionRestore: Sendable {
         } catch let error as POSIXError where error.code == .ENOENT {
             return []
         }
-        guard let states = try? JSONDecoder().decode([WindowState].self, from: data) else { return [] }
-        // Skip windows from a newer format rather than guess.
-        return forPersistence(states.filter { $0.version <= WindowState.currentVersion })
+        let archive = try? JSONDecoder().decode(RestoreArchive.self, from: data)
+        return forPersistence((archive?.states ?? []).map { saved in
+            var state = saved
+            state.layout = saved.layout.validated()
+            return state
+        })
     }
 
     private func forPersistence(_ states: [WindowState]) -> [WindowState] {
@@ -515,15 +471,49 @@ nonisolated struct SessionRestore: Sendable {
         return states.isEmpty ? .nothingToRestore : .restore(states)
     }
 
+    private struct FileStamp: Equatable, Sendable {
+        var device: dev_t
+        var inode: ino_t
+        var modifiedSeconds: Int
+        var modifiedNanos: Int
+        var size: off_t
+
+        static func read(at path: String) -> Self? {
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+            return Self(
+                device: info.st_dev, inode: info.st_ino,
+                modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanos: info.st_mtimespec.tv_nsec,
+                size: info.st_size)
+        }
+    }
+
+    private static let lastWrittenStamps = Mutex<[String: FileStamp]>([:])
+
+    private var hasUnchangedOwnWrite: Bool {
+        guard let expected = Self.lastWrittenStamps.withLock({ $0[fileURL.path] }),
+            let current = FileStamp.read(at: fileURL.path)
+        else { return false }
+        return expected == current
+    }
+
+    private func recordOwnWrite() {
+        let stamp = FileStamp.read(at: fileURL.path)
+        Self.lastWrittenStamps.withLock { $0[fileURL.path] = stamp }
+    }
+
     func save(_ states: [WindowState]) {
         let url = fileURL
         // Windows saved by a newer Corta are skipped on load; written over,
-        // they would be gone when the newer build runs again.
-        guard !holdsNewerState() else { return }
+        // they would be gone when the newer build runs again. Skip the full
+        // read/decode when the file on disk matches our own last write.
+        if !hasUnchangedOwnWrite, holdsNewerState() { return }
         do {
             let data = try JSONEncoder().encode(forPersistence(states))
+            guard data.count <= Self.maximumStateBytes else { return }
             // Owner-only, as `recent-hosts.json`: directories say where you work.
             try PrivateFile.write(data, to: url)
+            recordOwnWrite()
         } catch {
             // Losing the arrangement is not worth interrupting a quit for.
         }
@@ -537,16 +527,15 @@ nonisolated struct SessionRestore: Sendable {
     /// is — no link followed, bounded in time and size — and a file that
     /// cannot be read counts as one: it is not written over unseen.
     func holdsNewerState() -> Bool {
-        struct VersionProbe: Decodable { var version: Int? }
         let data: Data?
         do {
             data = try PrivateFile.readBounded(fileURL, maximumBytes: Self.maximumStateBytes)
         } catch {
             return true
         }
-        guard let data, let probes = try? JSONDecoder().decode([VersionProbe].self, from: data)
-        else { return false }
-        return probes.contains { ($0.version ?? 0) > WindowState.currentVersion }
+        guard let data else { return false }
+        guard let archive = try? JSONDecoder().decode(RestoreArchive.self, from: data) else { return true }
+        return archive.hasUnsupportedState
     }
 
     /// Restore turned off: the arrangement and the mid-restore marker both
@@ -554,6 +543,7 @@ nonisolated struct SessionRestore: Sendable {
     /// an arrangement that never failed. A failed restore's set-aside copy
     /// stays, for recovery by hand.
     func clear() {
+        _ = Self.lastWrittenStamps.withLock { $0.removeValue(forKey: fileURL.path) }
         try? FileManager.default.removeItem(at: fileURL)
         endRestore()
     }
@@ -561,9 +551,47 @@ nonisolated struct SessionRestore: Sendable {
     /// Keep the most recent failed arrangement for manual recovery. The
     /// marker is cleared only after moving the layout out of the restore path.
     func setAsideFailedRestore() throws {
+        _ = Self.lastWrittenStamps.withLock { $0.removeValue(forKey: fileURL.path) }
         if rename(fileURL.path, failedRestoreURL.path) != 0, errno != ENOENT {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         endRestore()
+    }
+
+    /// Keep a file this build could not read in full, then rewrite the live
+    /// file with the windows it could restore so later saves are not frozen.
+    /// Reads and decodes once, and guards the replace against concurrent writers.
+    func preserveUnreadState() throws {
+        let data: Data
+        do {
+            data = try PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)
+        } catch let error as POSIXError where error.code == .ENOENT {
+            return
+        }
+        let decoded = try? JSONDecoder().decode(RestoreArchive.self, from: data)
+        guard decoded == nil || decoded?.hasUnsupportedState == true else { return }
+        let readable = forPersistence((decoded?.states ?? []).map { saved in
+            var state = saved
+            state.layout = saved.layout.validated()
+            return state
+        })
+        let encoded = try JSONEncoder().encode(readable)
+        guard encoded.count <= Self.maximumStateBytes else { return }
+        try PrivateFile.createDirectory(at: directory)
+        let lockURL = directory.appendingPathComponent(".state.lock")
+        let lockFD = open(lockURL.path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard lockFD >= 0 else { return }
+        defer { close(lockFD) }
+        _ = makeOwnerOnly(descriptor: lockFD)
+        var locked: Int32
+        repeat { locked = flock(lockFD, LOCK_EX | LOCK_NB) } while locked < 0 && errno == EINTR
+        guard locked == 0 else { return }
+        defer { flock(lockFD, LOCK_UN) }
+        guard (try? PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)) == data else { return }
+        try PrivateFile.write(data, to: unreadRestoreURL)
+        try PrivateFile.replace(at: fileURL, with: encoded, shouldCommit: {
+            (try? PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)) == data
+        }) { makeOwnerOnly(descriptor: $0) }
+        recordOwnWrite()
     }
 }

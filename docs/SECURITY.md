@@ -770,11 +770,16 @@ state file an older build left wider is tightened, its ACL cleared, as it loads.
 **Custom session restoration saves plaintext metadata, not terminal text.**
 `restore-windows` defaults to `true`. `restore-ssh-destinations` defaults to
 `false`. `state.json` can contain window geometry, split layout, focused pane,
-working directories, preset identifiers and launch metadata. The destination
+working directories, preset identifiers and launch metadata. Version 3
+also stores optional workspace, tab and pane identifiers, and any
+unfinished pane choice with its confirmed local path. The destination
 of a pane the connect sheet opened over SSH (host, user, port, and the identity
 file's path; never the key's contents) is written only when
-`restore-ssh-destinations` is on. Setting `restore-windows = false` disables
-restoration, and writes no destination: the state file is cleared instead. The file is
+`restore-ssh-destinations` is on. Pending workspace slots never store
+preset names or SSH destinations. Setting `restore-windows = false` disables
+restoration, and writes no destination: the state file is cleared instead. A file
+this build cannot read in full is copied to `state.unread.json` before later
+saves resume. The file is
 owner-only (`0600`), as are `directory-history.json` and `recent-hosts.json`.
 Saved directories and host/preset metadata may themselves be sensitive.
 

@@ -52181,6 +52181,183 @@
         }
       }
     },
+    "workspace.pending.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This pane is waiting for a choice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "此窗格正在等待选择"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "此窗格正在等待選擇"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "このペインは選択を待っています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이 창은 선택을 기다리고 있습니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dieser Bereich wartet auf eine Auswahl"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ce volet attend un choix"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Este panel está esperando una elección"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Este painel está aguardando uma escolha"
+          }
+        }
+      }
+    },
+    "workspace.pending.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing has started here. The saved directory, connection or preset still needs a decision."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "这里尚未启动任何内容。保存的目录、连接或预设仍需做出选择。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "這裡尚未啟動任何內容。儲存的目錄、連線或預設仍需做出選擇。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ここでは何も開始されていません。保存されたディレクトリ、接続、またはプリセットはまだ選択が必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "여기에서는 아직 아무것도 시작되지 않았습니다. 저장된 디렉터리, 연결 또는 프리셋을 선택해야 합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hier wurde noch nichts gestartet. Das gespeicherte Verzeichnis, die Verbindung oder das Preset braucht noch eine Entscheidung."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Rien n’a encore démarré ici. Le dossier, la connexion ou le préréglage enregistré attend encore une décision."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aquí no se ha iniciado nada. El directorio, la conexión o el ajuste guardado todavía necesita una decisión."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nada foi iniciado aqui. O diretório, a conexão ou a predefinição salva ainda precisa de uma decisão."
+          }
+        }
+      }
+    },
+    "workspace.pending.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corta will not fall back to the home directory or start a shell on its own."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 不会回退到主目录，也不会自行启动 shell。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 不會退回主目錄，也不會自行啟動 shell。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta はホームディレクトリにフォールバックせず、独自にシェルを開始しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta는 홈 디렉터리로 대체하지 않으며 스스로 셸을 시작하지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta fällt nicht auf das Benutzerverzeichnis zurück und startet keine Shell von selbst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta ne revient pas au dossier personnel et ne démarre pas de shell tout seul."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta no vuelve al directorio de inicio ni inicia un shell por su cuenta."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Corta não volta para o diretório pessoal nem inicia um shell por conta própria."
+          }
+        }
+      }
+    },
     "session.ended.restored.title.host": {
       "extractionState": "manual",
       "localizations": {

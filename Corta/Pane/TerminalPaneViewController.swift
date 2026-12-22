@@ -39,15 +39,10 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var terminalRenderer: TerminalRenderer!
     var session: TerminalSession!
     var workspacePaneID: UUID?
+    var isWorkspaceImport = false
     var pendingWorkspaceStart: WorkspacePaneStart?
     var startsWorkspaceShell = false
     var workspaceStartError: PTYError?
-    /// In-memory only: `PaneLayout` drops this on encode until WindowState v3.
-    var capturedWorkspaceSlot: WorkspaceSlot? {
-        guard workspacePaneID != nil || pendingWorkspaceStart != nil else { return nil }
-        return WorkspaceSlot(
-            id: workspacePaneID, pending: pendingWorkspaceStart, startsLocalShell: false)
-    }
     private(set) var launchDirectory: String?
     var defersInitialShellSpawn = false
     private var restoredShellSpawn: Task<Void, Never>?
@@ -568,12 +563,10 @@ extension TerminalPaneViewController {
             fontSize = Configuration.fontSizeRange.clamped(ConfigurationStore.shared.configuration.fontSize)
         }
         if let pendingWorkspaceStart {
-            // Keep the start flag: a renderer retry rebuilds this pane, and
-            // clearing it here left a blank view with no session and no card.
-            fontStyle = FontStyle(ConfigurationStore.shared.configuration)
-            guard terminalRenderer != nil || prepareRenderer() else { return }
-            guard startsWorkspaceShell, case .localDirectory(let path) = pendingWorkspaceStart
-            else { return }
+            guard startsWorkspaceShell, case .localDirectory(let path) = pendingWorkspaceStart else {
+                sessionEnd.presentPendingWorkspace()
+                return
+            }
             startWorkspaceShell(in: path)
             return
         }
@@ -633,6 +626,7 @@ extension TerminalPaneViewController {
             switch result {
             case .success(let started):
                 self.pendingWorkspaceStart = nil
+                self.sessionEnd.dismiss()
                 self.inheritedWorkingDirectory = path
                 self.adopt(started, size: size)
                 self.installPaneViews(sizingView: false)
@@ -912,7 +906,9 @@ extension TerminalPaneViewController {
 
     private func installInputSourceIndicator(on view: TerminalView) {
         view.addSubview(view.shellOverlay)
-        view.addSubview(inputSourceIndicator.view)
+        // The split owns placement. A restored shell can start after its
+        // badge is already in the toolbar. Moving it onto the grid here
+        // would also bring the toolbar's flexible width and height.
         inputSourceIndicator.onChange = { [weak self] in self?.invalidateDisplay() }
         view.onInputContextChange = { [weak self, weak view] in
             guard let self, let view else { return }
