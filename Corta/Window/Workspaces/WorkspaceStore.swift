@@ -74,16 +74,23 @@ nonisolated struct WorkspaceStore: Sendable {
         }
     }
 
-    private struct Header: Decodable { var version: Int }
-
     private func decode(_ data: Data) throws -> Snapshot {
-        let decoder = JSONDecoder()
-        guard try decoder.decode(Header.self, from: data).version == Self.version else { throw Failure.unsupported }
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-            object.count == 2, let entries = object["workspaces"] as? [Any]
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw Failure.invalid
+        }
+        guard let versionNumber = object["version"] as? NSNumber,
+            CFGetTypeID(versionNumber) != CFBooleanGetTypeID()
         else { throw Failure.invalid }
+        let versionValue = versionNumber.doubleValue
+        guard versionValue.isFinite, versionValue.rounded() == versionValue,
+            versionValue >= Double(Int.min), versionValue <= Double(Int.max)
+        else { throw Failure.invalid }
+        guard Int(versionValue) == Self.version else { throw Failure.unsupported }
+        guard object.count == 2, let entries = object["workspaces"] as? [Any] else { throw Failure.invalid }
         guard entries.count <= Self.maximumRecords else { throw Failure.tooLarge }
 
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
         var result = Snapshot(revision: data)
         var indexed: [(Int, Workspace)] = []
         for (index, entry) in entries.enumerated() {
@@ -91,12 +98,13 @@ nonisolated struct WorkspaceStore: Sendable {
                 guard entry is [String: Any] else { throw Failure.invalid }
                 let bytes = try JSONSerialization.data(withJSONObject: entry)
                 let record = try decoder.decode(Workspace.self, from: bytes)
+                let checked = try record.checked()
                 // Never discard fields that another writer might rely on.
-                let encoded = try JSONEncoder().encode(record)
+                let encoded = try encoder.encode(record)
                 guard let known = try JSONSerialization.jsonObject(with: encoded) as? NSDictionary,
                     known.isEqual(entry)
                 else { throw Failure.invalid }
-                indexed.append((index, try record.checked()))
+                indexed.append((index, checked))
             } catch {
                 result.problems.append(Problem(index: index, failure: .invalid))
             }
