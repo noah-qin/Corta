@@ -69,11 +69,14 @@ struct WorkspaceStoreTests {
         invalid = example()
         invalid.selectedTabIndex = 2
         #expect(throws: WorkspaceStore.Failure.invalid) { try store.replace([invalid], reviewing: saved) }
-        for width in [0.0, -.infinity, .nan] {
+        for width in [0.0, -.infinity, .nan, 1e308, Workspace.Size.maximumDimension + 1] {
             invalid = example()
             invalid.size.width = width
             #expect(throws: WorkspaceStore.Failure.invalid) { try store.replace([invalid], reviewing: saved) }
         }
+        invalid = example()
+        invalid.size.height = Workspace.Size.maximumDimension + 1
+        #expect(throws: WorkspaceStore.Failure.invalid) { try store.replace([invalid], reviewing: saved) }
         for path in ["", "relative", "~/source", "/tmp\0dir", "/tmp/\u{202e}foo", "/tmp/../etc", "/tmp/./x"] {
             invalid = example()
             invalid.tabs[0].layout = .pane(.init(isFocused: true, start: .localDirectory(path)))
@@ -213,5 +216,16 @@ struct WorkspaceStoreTests {
         #expect(store.load() == saved)
         try PrivateFile.write(Data(count: WorkspaceStore.maximumBytes + 1), to: store.fileURL)
         #expect(store.load().problems.first?.failure == .tooLarge)
+    }
+
+    @Test func headerRejectsBooleanAndNonIntegerVersions() throws {
+        defer { removeFixture() }
+        for bad in [#"{"version":true,"workspaces":[]}"#, #"{"version":1.5,"workspaces":[]}"#,
+                    #"{"version":"1","workspaces":[]}"#] {
+            try PrivateFile.write(Data(bad.utf8), to: store.fileURL)
+            #expect(store.load().problems.first?.failure == .invalid)
+        }
+        try PrivateFile.write(Data(#"{"version":99,"workspaces":[]}"#.utf8), to: store.fileURL)
+        #expect(store.load().problems.first?.failure == .unsupported)
     }
 }
