@@ -69,6 +69,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
     private var dismissed = false
     private var pathCheck: Task<Void, Never>?
     private var checkedStarts = [UUID: [String]]()
+    private var listHeight: CGFloat = 0
     private var reviewMode: WorkspaceReview.Mode?
     var didDismiss: (() -> Void)?
 
@@ -83,15 +84,16 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         let size = NSSize(width: min(564, max(370, limit.width - 14), screen.width),
                           height: min(492, max(320, limit.height - 12), screen.height - 40))
         let style: NSWindow.StyleMask = managing && host != nil
-            ? [.titled] : [.titled, .fullSizeContentView, .nonactivatingPanel]
+            ? [.titled] : [.borderless, .nonactivatingPanel]
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
         delegate = self
         isReleasedWhenClosed = false
         identifier = .init(managing ? "Corta.ManageWorkspaces" : "Corta.SwitchWorkspace")
         title = L10n.text(managing ? "workspace.manageTitle" : "workspace.group")
         if !managing || host == nil {
-            titleVisibility = .hidden
-            titlebarAppearsTransparent = true
+            isOpaque = false
+            backgroundColor = .clear
+            hasShadow = true
             hidesOnDeactivate = true
             level = .floating
             collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace, .transient]
@@ -100,12 +102,17 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         let view = WorkspaceBrowserView(
             selection: selection, managing: managing, fieldReady: { [weak self] in self?.focusSearch($0) },
             act: { [weak self] in self?.perform($0) })
-        let controller = NSHostingController(rootView: view)
+        let radius: CGFloat = style.contains(.titled) ? 0 : 22
+        let controller = NSHostingController(rootView: view.clipShape(.rect(cornerRadius: radius)))
         controller.sizingOptions = []
-        if style.contains(.fullSizeContentView) { controller.safeAreaRegions = [] }
         contentViewController = controller
         setContentSize(size)
+        listHeight = size.height
     }
+
+    // The floating browser draws its own header and needs a field editor
+    // even though it has no native title bar.
+    override var canBecomeKey: Bool { true }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if composing, WorkspaceKeys.handles(event.keyCode) { return false }
@@ -180,6 +187,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
     func refresh(reset: Bool = false) {
         let items = coordinator.items(from: source)
         if reset { selection.reset(items) } else { selection.refresh(items) }
+        fitDetails()
         selection.readOnly = !coordinator.snapshot.isWritable
         reviewMode = nil
         selection.footer = nil
@@ -195,6 +203,17 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         checkStarts(items)
     }
 
+    private func fitDetails() {
+        guard listHeight > 0, attachedSheet == nil else { return }
+        let height = selection.detail.map { item in
+            min(listHeight, 104 + CGFloat(item.record.tabs.count) * 76)
+        } ?? listHeight
+        guard abs(contentLayoutRect.height - height) > 1 else { return }
+        let top = frame.maxY
+        setContentSize(NSSize(width: contentLayoutRect.width, height: height))
+        if sheetParent == nil { setFrameTopLeftPoint(NSPoint(x: frame.minX, y: top)) }
+    }
+
     private func checkStarts(_ items: [WorkspaceItem]) {
         // Only cold opens need a directory hint. Closing a live window
         // can change the set to check without changing the saved file.
@@ -208,13 +227,8 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         selection.unavailable = []
         let paths = Set(starts.values.joined())
         guard !paths.isEmpty else { return }
-        let check = Task.detached(priority: .utility) { WorkspaceReview.probe(paths) }
         pathCheck = Task { [weak self, starts] in
-            let probe = await withTaskCancellationHandler {
-                await check.value
-            } onCancel: {
-                check.cancel()
-            }
+            let probe = await WorkspaceReview.probeAsync(paths)
             guard !Task.isCancelled else { return }
             self?.selection.unavailable = WorkspaceReview.unavailableIDs(starts: starts, probe: probe)
         }
@@ -234,6 +248,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
             (NSApp.delegate as? AppDelegate)?.showRemoteProjects(for: row.id)
         case .inspect(let row):
             guard coordinator.snapshot[row.id] == row.record else { refresh(); return }
+            defer { fitDetails() }
             selection.highlight(row.id)
             selection.inspecting = row.id
         case .rename(let row):
@@ -242,6 +257,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
             WorkspaceManagement.remove(row, using: coordinator, in: self)
         case .back:
             selection.inspecting = nil
+            fitDetails()
         case .review:
             guard let source, source.window === host, let reviewMode, !selection.readOnly else { return }
             dismiss()
@@ -285,6 +301,16 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         outsideClick = nil
         didDismiss?()
         didDismiss = nil
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        finish()
+    }
+
+    isolated deinit {
+        pathCheck?.cancel()
+        if let outsideClick { NSEvent.removeMonitor(outsideClick) }
+        NotificationCenter.default.removeObserver(self)
     }
 
     func windowDidResignKey(_ notification: Notification) {

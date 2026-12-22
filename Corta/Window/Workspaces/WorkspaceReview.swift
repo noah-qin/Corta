@@ -16,6 +16,7 @@
 
 import AppKit
 import Observation
+import Synchronization
 
 /// The editor's flat list. Adopting a suggestion is an explicit value, not
 /// a reference to the shell's changing working directory. Leaving the form
@@ -63,6 +64,14 @@ final class WorkspaceReview {
             }
             return pane.proposal
         }
+        // A shortcut is an explicit choice, never an implicit update or a
+        // way to adopt an imported pane or a one-time fallback.
+        var suggestedPath: String? {
+            guard updating, saved == nil, choice == nil, pane.priorID == nil, !pane.imported,
+                !pane.localOverride, pane.pending == nil else { return nil }
+            return current.plainLocalDirectory
+        }
+        private(set) var canUseCurrent = false
         var choice: WorkspacePaneStart?
         var keepOffline = false
         var unavailable: String?
@@ -74,6 +83,14 @@ final class WorkspaceReview {
         }
         var focusedDifferently: Bool { previous.map { $0.pane.isFocused != pane.focused } ?? false }
         var needsConfirmation: Bool { choice == nil || (unavailable != nil && !keepOffline) }
+        // Keep decisions and every changed pane on screen. A kept saved
+        // start is still a change when the folder, place or focus moved.
+        var showInSummary: Bool {
+            !updating || needsConfirmation || saved == nil || choice != saved || keepOffline
+                || typeChanged || directoryChanged || moved || focusedDifferently
+                || pane.imported || pane.localOverride
+        }
+
         var unchanged: Bool {
             saved != nil && !moved && !typeChanged && !directoryChanged && !focusedDifferently
                 && !needsConfirmation && choice == saved && !keepOffline
@@ -84,12 +101,14 @@ final class WorkspaceReview {
         var retainable: WorkspacePaneStart? { saved ?? pane.pending }
 
         mutating func select(_ value: WorkspacePaneStart, offline: Bool = false) {
+            canUseCurrent = false
             choice = value
             keepOffline = offline && value == retainable && value.directory != nil
             unavailable = nil
         }
 
         mutating func check(_ available: Set<String>) {
+            canUseCurrent = suggestedPath.map(available.contains) ?? false
             guard let path = choice?.directory else { return }
             if available.contains(path) {
                 unavailable = nil
@@ -103,6 +122,7 @@ final class WorkspaceReview {
     let mode: Mode
     let capture: WorkspaceCapture
     let original: Workspace?
+    let originalDiagrams: [(title: String, shape: WorkspaceShape, focus: Int)]
     let library: WorkspaceStore.Snapshot
     let recordID: UUID
     let removed: [Previous]
@@ -111,10 +131,22 @@ final class WorkspaceReview {
     weak var source: TerminalWindowController?
     var name: String
     var rows: [Row]
+    var showingLayout = false
+    var checkGeneration = 0
     var isChecking = true
     var isSaving = false
     var errorMessage: String?
-    var obsolete = false
+    nonisolated final class Flag: Sendable {
+        private let state = Atomic(false)
+        func set(_ value: Bool) { state.store(value, ordering: .relaxed) }
+        var isSet: Bool { state.load(ordering: .relaxed) }
+    }
+
+    var obsolete = false {
+        didSet { obsoleteFlag.set(obsolete) }
+    }
+    @ObservationIgnored nonisolated let obsoleteFlag = Flag()
+    @ObservationIgnored var directoryCheckTask: Task<Void, Never>?
 
     init?(_ source: TerminalWindowController, mode: Mode, coordinator: WorkspaceCoordinator) {
         let snapshot = coordinator.snapshot
@@ -129,6 +161,10 @@ final class WorkspaceReview {
         self.library = snapshot
         self.capture = capture
         self.original = prior
+        self.originalDiagrams = (prior?.tabs ?? []).enumerated().map { index, tab in
+            (tab.displayName(index: index), WorkspaceShape(tab.layout),
+             tab.layout.panes.firstIndex(where: \.isFocused) ?? 0)
+        }
         self.recordID = editing?.id ?? UUID()
         let previous = Self.previousRows(editing)
         let list = Self.makeRows(capture, previous: previous, editing: editing != nil)

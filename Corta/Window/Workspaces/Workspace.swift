@@ -153,6 +153,8 @@ nonisolated struct WorkspaceTab: Codable, Equatable, Sendable, Identifiable {
 
 nonisolated struct Workspace: Codable, Equatable, Sendable, Identifiable {
     struct Size: Codable, Equatable, Sendable {
+        static let maximumDimension: Double = 16_384
+
         var width: Double
         var height: Double
     }
@@ -189,7 +191,9 @@ nonisolated struct Workspace: Codable, Equatable, Sendable, Identifiable {
 
     func checked() throws -> Self {
         guard name == Self.normalizedName(name), !name.isEmpty, name.utf8.count <= 512,
-            Self.isPlainText(name), size.width.isFinite, size.width > 0, size.height.isFinite, size.height > 0,
+            Self.isPlainText(name),
+            size.width.isFinite, size.width > 0, size.width <= Size.maximumDimension,
+            size.height.isFinite, size.height > 0, size.height <= Size.maximumDimension,
             tabs.indices.contains(selectedTabIndex), tabs.count <= 64
         else { throw WorkspaceStore.Failure.invalid }
         var record = self
