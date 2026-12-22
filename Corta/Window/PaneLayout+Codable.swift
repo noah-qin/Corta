@@ -51,7 +51,9 @@ nonisolated extension PaneLayout: Codable {
     }
 
     init(from decoder: Decoder) throws {
-        guard decoder.codingPath.count < 64 else { throw WorkspaceStore.Failure.invalid }
+        guard decoder.codingPath.count <= 2 * PaneLayout.maximumDepth + 10 else {
+            throw WorkspaceStore.Failure.invalid
+        }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if let pane = try container.decodeIfPresent(PanePayload.self, forKey: .pane) {
             if pane.pendingWorkspaceStart != nil {

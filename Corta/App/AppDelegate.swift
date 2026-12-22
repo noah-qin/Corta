@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Cocoa
+import Synchronization
 import UserNotifications
 
 @main
@@ -50,6 +51,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Set at quit, so closing windows don't save an empty arrangement over
     /// the one just flushed.
     var isTerminating = false
+    /// Set once `beginTerminationSave()` queues the final snapshot write so
+    /// `applicationWillTerminate` can wait on that write without writing twice.
+    var didQueueTerminationSave = false
     /// A quit confirmation sheet is up; see `applicationShouldTerminate`.
     var isAskingToTerminate = false
     /// A folder was named from outside before the first windows opened
@@ -312,35 +316,52 @@ extension AppDelegate {
     func openInitialWindows() {
         configureWorkspaceOpen()
         isWaitingForRestore = true
+        guard Self.isRestoreEnabled else {
+            isWaitingForRestore = false
+            if !launchedForFolder { openWindow(workingDirectory: nil) }
+            finishOpeningInitialWindows(finishingWorkspaceStartup: false)
+            let templates = workspaces.store
+            PathProbe.run { [weak self] in
+                let snapshot =
+                    PathProbe.answer(timeout: SessionRestore.directoryCheckTimeout) {
+                        templates.load()
+                    } ?? .failed(.timeout)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.workspaces.install(snapshot)
+                    self.finishWorkspaceStartup()
+                }
+            }
+            return
+        }
         // Manual layouts are available even with automatic restore off.
-        // A bounded, independent read also lets us reject deleted claims.
+        // Load both state files concurrently off the main thread.
         let templates = workspaces.store
-        PathProbe.run { [weak self] in
+        let store = SessionRestore.standard
+        let group = DispatchGroup()
+        let results = Mutex<(WorkspaceStore.Snapshot, SessionRestore.RestoreDecision?)>((.failed(.timeout), nil))
+        group.enter()
+        PathProbe.run {
             let snapshot =
                 PathProbe.answer(timeout: SessionRestore.directoryCheckTimeout) {
                     templates.load()
                 } ?? .failed(.timeout)
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.workspaces.install(snapshot)
-                self.beginAutomaticRestore()
-            }
+            results.withLock { $0.0 = snapshot }
+            group.leave()
         }
-    }
-
-    private func beginAutomaticRestore() {
-        guard Self.isRestoreEnabled else {
-            isWaitingForRestore = false
-            if !launchedForFolder { openWindow(workingDirectory: nil) }
-            finishOpeningInitialWindows()
-            return
-        }
-        let store = SessionRestore.standard
-        PathProbe.run { [weak self] in
+        group.enter()
+        PathProbe.run {
             let decision = PathProbe.answer(timeout: SessionRestore.directoryCheckTimeout) {
                 try? store.readRestoreDecision()
             } ?? nil
-            Task { @MainActor [weak self] in self?.finishInitialRestore(decision, store: store) }
+            results.withLock { $0.1 = decision }
+            group.leave()
+        }
+        group.notify(queue: .main) { [weak self] in
+            guard let self else { return }
+            let (snapshot, decision) = results.withLock { $0 }
+            self.workspaces.install(snapshot)
+            self.finishInitialRestore(decision, store: store)
         }
     }
 
@@ -372,9 +393,7 @@ extension AppDelegate {
                 }
             }
         case .nothingToRestore:
-            if store.holdsNewerState() {
-                layoutWrites.async { try? store.preserveUnreadState() }
-            }
+            layoutWrites.async { try? store.preserveUnreadState() }
             openFreshInitialWindow()
         case .restore(let saved):
             PathProbe.directories(
@@ -410,14 +429,10 @@ extension AppDelegate {
     }
 
     /// What a launch does once its first windows are up.
-    private func finishOpeningInitialWindows() {
+    private func finishOpeningInitialWindows(finishingWorkspaceStartup: Bool = true) {
         initialWindowsOpened = true
         isWaitingForRestore = false
-        workspaces.reload()
-        for controller in terminalWindowControllers {
-            if let id = controller.workspaceID { _ = workspaces.bind(id, to: controller) }
-        }
-        workspaces.finishStartup()
+        if finishingWorkspaceStartup { finishWorkspaceStartup() }
         openFoldersAwaitingLaunch()
         #if DEBUG
         if CommandLine.arguments.contains("--sftp-preview") { SFTPBrowserController.showDevelopmentPreview() }
@@ -475,6 +490,13 @@ extension AppDelegate {
         return opened > 0
     }
 
+    private func finishWorkspaceStartup() {
+        for controller in terminalWindowControllers {
+            if let id = controller.workspaceID { _ = workspaces.bind(id, to: controller) }
+        }
+        workspaces.finishStartup()
+    }
+
     /// Saved states as windows, each its tabs in saved order (D30): one
     /// window per tab group, in the order its first tab was saved; a state
     /// with no group is a window of its own.
@@ -507,9 +529,13 @@ extension AppDelegate {
             return
         }
         let states = terminalWindowControllers.flatMap(\.restorableStates)
-        // A quit that already closed every window must not replace the
-        // arrangement flushed a moment earlier with an empty file.
-        if isTerminating, states.isEmpty { return }
+        // A quit that already closed every window or already queued the final
+        // snapshot must not write an empty or duplicate file, but still must
+        // attach a barrier to `completion` so termination waits for prior writes.
+        if isTerminating, states.isEmpty || (completion != nil && didQueueTerminationSave) {
+            if let completion { layoutWrites.async(group: completion) {} }
+            return
+        }
         layoutWrites.async(group: completion) { store.save(states) }
     }
 

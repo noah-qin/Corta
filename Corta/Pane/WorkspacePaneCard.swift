@@ -32,6 +32,7 @@ final class WorkspacePaneCard: NSView {
 
     private final class Button: NSButton {
         var onFocus: (() -> Void)?
+        var consumesReturnUntilRelease = false
 
         // AppKit can insert internal views into nextKeyView.
         // Keep Tab within the actions the card actually offers.
@@ -49,7 +50,7 @@ final class WorkspacePaneCard: NSView {
         override func keyDown(with event: NSEvent) {
             if event.keyCode == 36 || event.keyCode == 76 {
                 if !event.isARepeat {
-                    WorkspaceKeys.consumeUntilRelease(event)
+                    if consumesReturnUntilRelease { WorkspaceKeys.consumeUntilRelease(event) }
                     performClick(nil)
                 }
                 return
@@ -73,6 +74,7 @@ final class WorkspacePaneCard: NSView {
     private let disclosure = Button()
     private var handlers: [Action] = []
     private var buttons: [Button] = []
+    private var lastAccessibilityLabel = ""
     private weak var pane: TerminalPaneViewController?
     var primary: NSButton? { buttons.first }
     var locationText: String? { location.stringValue.isEmpty ? nil : location.stringValue }
@@ -136,6 +138,7 @@ final class WorkspacePaneCard: NSView {
         buttons = actions.enumerated().map { index, action in
             let button = Button(title: action.title, target: self, action: #selector(choose(_:)))
             button.tag = index
+            button.consumesReturnUntilRelease = ["retry", "homeOnce", "local"].contains(action.identifier)
             let home = action.identifier == "homeOnce"
             button.bezelStyle = home ? .push : .glass
             button.controlSize = home ? .regular : .large
@@ -177,9 +180,9 @@ final class WorkspacePaneCard: NSView {
         return view === self || view.isDescendant(of: self)
     }
 
-    func refreshLocation() {
+    func refreshLocation(name override: String? = nil) {
         guard let pane, let split = pane.splitController, split.tree != nil else { return }
-        let name = pane.workspaceLocation
+        let name = override ?? pane.workspaceLocation
         if location.stringValue != name {
             location.stringValue = name
             location.toolTip = name
@@ -188,8 +191,11 @@ final class WorkspacePaneCard: NSView {
         }
         let label = [name, title.stringValue, message.stringValue, path.stringValue]
             .filter { !$0.isEmpty }.joined(separator: ". ")
-        setAccessibilityLabel(label)
-        primary?.setAccessibilityHelp(label)
+        if label != lastAccessibilityLabel {
+            lastAccessibilityLabel = label
+            setAccessibilityLabel(label)
+            primary?.setAccessibilityHelp(label)
+        }
     }
 
     @objc private func toggleDetails() {
