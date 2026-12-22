@@ -72,6 +72,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         adopt(tab)
         container.add(tab.split, hidden: false)
         tab.split.rejoinWindow(window)
+        if let target = tab.split.focusedPane?.keyboardTarget {
+            window.makeFirstResponder(target)
+        }
         selectedTab = tab
         refreshTabStrip()
     }
