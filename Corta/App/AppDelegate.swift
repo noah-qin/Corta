@@ -320,10 +320,11 @@ extension AppDelegate {
             isWaitingForRestore = false
             if !launchedForFolder { openWindow(workingDirectory: nil) }
             finishOpeningInitialWindows(finishingWorkspaceStartup: false)
+            let templates = workspaces.store
             PathProbe.run { [weak self] in
                 let snapshot =
                     PathProbe.answer(timeout: SessionRestore.directoryCheckTimeout) {
-                        WorkspaceStore().load()
+                        templates.load()
                     } ?? .failed(.timeout)
                 Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -335,6 +336,7 @@ extension AppDelegate {
         }
         // Manual layouts are available even with automatic restore off.
         // Load both state files concurrently off the main thread.
+        let templates = workspaces.store
         let store = SessionRestore.standard
         let group = DispatchGroup()
         let results = Mutex<(WorkspaceStore.Snapshot, SessionRestore.RestoreDecision?)>((.failed(.timeout), nil))
@@ -342,7 +344,7 @@ extension AppDelegate {
         PathProbe.run {
             let snapshot =
                 PathProbe.answer(timeout: SessionRestore.directoryCheckTimeout) {
-                    WorkspaceStore().load()
+                    templates.load()
                 } ?? .failed(.timeout)
             results.withLock { $0.0 = snapshot }
             group.leave()

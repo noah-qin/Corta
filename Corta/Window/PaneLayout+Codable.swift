@@ -33,11 +33,13 @@ nonisolated extension PaneLayout: Codable {
         var workspacePaneID: UUID?
         var pendingWorkspaceStart: WorkspacePaneStart?
         var workspaceImport: Bool?
+        var workspaceLocalOverride: Bool?
 
         var slot: WorkspaceSlot? {
             guard workspacePaneID != nil || pendingWorkspaceStart != nil || workspaceImport == true else { return nil }
             return WorkspaceSlot(
-                id: workspacePaneID, pending: pendingWorkspaceStart, imported: workspaceImport == true)
+                id: workspacePaneID, pending: pendingWorkspaceStart, imported: workspaceImport == true,
+                localOverride: pendingWorkspaceStart == nil && workspaceLocalOverride == true)
         }
     }
 
@@ -78,7 +80,8 @@ nonisolated extension PaneLayout: Codable {
                 PanePayload(
                     directory: live ? directory : nil, presetName: live ? presetName : nil, isFocused: isFocused,
                     remote: live ? remote : nil, workspacePaneID: slot?.id, pendingWorkspaceStart: slot?.pending,
-                    workspaceImport: slot?.imported == true ? true : nil),
+                    workspaceImport: slot?.imported == true ? true : nil,
+                    workspaceLocalOverride: live && slot?.localOverride == true ? true : nil),
                 forKey: .pane)
         case .split(let vertical, let position, let first, let second):
             try container.encode(

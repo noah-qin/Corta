@@ -247,6 +247,7 @@ extension SplitViewController {
         let pane = TerminalPaneViewController()
         // Before `pane.view` loads: the preset supplies spawn settings.
         pane.workspacePaneID = workspace?.id
+        pane.workspaceLocalOverride = workspace?.localOverride == true
         pane.isWorkspaceImport = workspace?.imported == true
         pane.pendingWorkspaceStart = workspace?.pending
         pane.startsWorkspaceShell = workspace?.startsLocalShell == true

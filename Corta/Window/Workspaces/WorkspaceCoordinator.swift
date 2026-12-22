@@ -31,6 +31,7 @@ final class WorkspaceCoordinator {
         weak var controller: TerminalWindowController?
     }
 
+    let store: WorkspaceStore
     private(set) var snapshot = WorkspaceStore.Snapshot()
     private(set) var isStartingUp = true
     private var queued: [UUID] = []
@@ -41,6 +42,8 @@ final class WorkspaceCoordinator {
     /// A presenter can await a user choice. It must check isCurrent before
     /// constructing anything and finish the request on every exit.
     var present: ((Workspace, Request) -> Void)?
+
+    init(store: WorkspaceStore = WorkspaceStore()) { self.store = store }
 
     func owner(_ id: UUID) -> TerminalWindowController? {
         guard let controller = owners[id]?.controller, controller.workspaceID == id else { return nil }
@@ -191,6 +194,7 @@ extension TerminalTab {
         for pane in split.panes {
             if imported { pane.invalidateWorkspaceChoice() }
             pane.workspacePaneID = nil
+            pane.workspaceLocalOverride = false
             pane.isWorkspaceImport = imported
         }
     }

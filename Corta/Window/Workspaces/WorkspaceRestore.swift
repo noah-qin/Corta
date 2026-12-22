@@ -67,6 +67,7 @@ nonisolated enum WorkspaceRestore {
                 if let id = slot?.id, paneCounts[id]?.count != 1 || (!keepUnknownIDs && !panes.contains(id)) {
                     slot?.id = nil
                 }
+                if slot?.id == nil { slot?.localOverride = false }
                 if slot?.id == nil, slot?.pending == nil, slot?.imported != true { slot = nil }
                 return .pane(
                     directory: path, presetName: preset, isFocused: focused, remote: remote, workspace: slot)
@@ -109,7 +110,8 @@ extension TerminalPaneViewController {
         let pending = pendingWorkspaceStart
         let hasSlot = workspacePaneID != nil || pending != nil || isWorkspaceImport
         let slot = hasSlot ? WorkspaceSlot(
-            id: workspacePaneID, pending: pending, imported: isWorkspaceImport) : nil
+            id: workspacePaneID, pending: pending, imported: isWorkspaceImport,
+            localOverride: workspaceLocalOverride && pending == nil) : nil
         if pending != nil { return .pane(directory: nil, isFocused: focused, workspace: slot) }
         return .pane(
             directory: session?.workingDirectory ?? inheritedWorkingDirectory,

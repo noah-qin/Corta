@@ -130,8 +130,9 @@ extension AppDelegate {
     /// layout on the strength of a confirmation for another revision.
     private func verifyWorkspace(_ record: Workspace, request: WorkspaceCoordinator.Request) {
         let before = workspaces.snapshot
+        let store = workspaces.store
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let latest = WorkspaceStore().load()
+            let latest = store.load()
             Task { @MainActor [weak self] in
                 guard let self, self.workspaces.isCurrent(request) else { return }
                 if before == self.workspaces.snapshot, latest.isWritable, latest != before {

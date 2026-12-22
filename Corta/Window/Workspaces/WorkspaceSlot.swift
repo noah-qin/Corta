@@ -23,6 +23,7 @@ nonisolated struct WorkspaceSlot: Equatable, Sendable {
     var pending: WorkspacePaneStart?
     var imported = false
     var startsLocalShell = false
+    var localOverride = false
 }
 
 nonisolated extension WorkspaceLayout {

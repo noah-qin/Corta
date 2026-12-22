@@ -24,6 +24,9 @@ nonisolated struct WorkspaceStore: Sendable {
     static let version = 1
     static let maximumBytes = 1 << 20
     static let maximumRecords = 256
+    /// Serial queue for blocking workspace reads/writes so Swift Concurrency's
+    /// cooperative thread pool is never blocked on disk I/O or `flock`.
+    static let writeQueue = DispatchQueue(label: "Corta.WorkspaceStore", qos: .userInitiated)
 
     enum Failure: Error, Equatable, Sendable {
         case invalid, duplicateName, unsupported, tooLarge, unreadable, timeout, stale, writeFailed
