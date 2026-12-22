@@ -57,9 +57,10 @@ final class WorkspaceReview {
         var id: UUID { pane.id }
         var saved: WorkspacePaneStart? { previous?.pane.start }
         var current: WorkspaceCapture.Proposal {
-            if saved == nil, pane.imported || updating, pane.proposal.kind != .local {
+            if saved == nil, pane.imported || updating, pane.proposal.kind.isManual {
                 var manual = pane.proposal
                 manual.directory = nil
+                manual.mapped = false
                 return manual
             }
             return pane.proposal
@@ -72,6 +73,7 @@ final class WorkspaceReview {
             return current.plainLocalDirectory
         }
         private(set) var canUseCurrent = false
+        var sameAsSavedDirectory: Bool?
         var choice: WorkspacePaneStart?
         var keepOffline = false
         var unavailable: String?
@@ -79,7 +81,11 @@ final class WorkspaceReview {
         var typeChanged: Bool { saved.map { $0.kind != current.kind } ?? false }
         var directoryChanged: Bool {
             guard let saved, saved.kind == .local, current.kind == .local else { return false }
-            return current.directory != saved.directory
+            guard let currentDirectory = current.directory, let savedDirectory = saved.directory else {
+                return current.directory != saved.directory
+            }
+            if currentDirectory == savedDirectory { return false }
+            return !(sameAsSavedDirectory ?? false)
         }
         var focusedDifferently: Bool { previous.map { $0.pane.isFocused != pane.focused } ?? false }
         var needsConfirmation: Bool { choice == nil || (unavailable != nil && !keepOffline) }

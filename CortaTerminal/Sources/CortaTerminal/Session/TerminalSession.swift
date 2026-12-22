@@ -289,7 +289,7 @@ public final class TerminalSession: @unchecked Sendable {
         arguments: [String] = [],
         environment: [String: String] = ChildEnvironment.default(),
         size: TerminalSize = TerminalSize(),
-        workingDirectory: String? = nil,
+        workingDirectory: String? = nil, resolvedDirectory: ResolvedDirectory? = nil,
         scrollbackLimit: Int = Scrollback.defaultLimit,
         commandHistoryLimit: Int = CommandRecordStore.defaultCapacity,
         imageBudget: ImageMemoryBudget? = nil,
@@ -310,7 +310,7 @@ public final class TerminalSession: @unchecked Sendable {
             arguments: arguments,
             environment: environment,
             size: size,
-            workingDirectory: workingDirectory
+            workingDirectory: workingDirectory, resolvedDirectory: resolvedDirectory
         )
         self.pty = pty
         var terminal = Terminal(
@@ -348,7 +348,7 @@ extension TerminalSession {
         arguments: [String] = [],
         environment: [String: String] = ChildEnvironment.default(),
         size: TerminalSize = TerminalSize(),
-        workingDirectory: String? = nil,
+        workingDirectory: String? = nil, resolvedDirectory: ResolvedDirectory? = nil,
         scrollbackLimit: Int = Scrollback.defaultLimit,
         commandHistoryLimit: Int = CommandRecordStore.defaultCapacity,
         imageBudget: ImageMemoryBudget? = nil,
@@ -356,7 +356,8 @@ extension TerminalSession {
     ) throws(PTYError) {
         try self.init(
             executable: executable, arguments: arguments, environment: environment, size: size,
-            workingDirectory: workingDirectory, scrollbackLimit: scrollbackLimit,
+            workingDirectory: workingDirectory, resolvedDirectory: resolvedDirectory,
+            scrollbackLimit: scrollbackLimit,
             commandHistoryLimit: commandHistoryLimit, imageBudget: imageBudget,
             directoryCompletionToken: directoryCompletionToken, seams: Seams())
     }

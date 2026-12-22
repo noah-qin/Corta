@@ -275,6 +275,39 @@ intact. Use **Tab** or **Shift-Tab** to move between a card's actions and
 **Return** to confirm one. Panes still awaiting a choice keep waiting across
 window restoration.
 
+### Reuse a layout in another folder
+
+Choose **… ▸ Reuse Layout in Another Folder…** on a workspace with saved
+folders. The preview starts from the last saved layout. An extra debugging
+tab in a running window stays there.
+
+Select a **Source folder** and an existing **Target folder**. For example,
+pick the Corta project in one checkout and the Corta project in a second
+checkout. Choose **Preview Changes**. The table shows which folder replaces
+each saved start, including any local alternatives for manual sessions.
+A shared folder appears once with the number of panes it affects.
+
+- **Open Temporarily** opens an ordinary window. If you leave it open
+  when quitting, it follows the usual window restoration setting.
+- Select **Save as New Workspace** and give the copy a distinct name
+  to add a closed layout. Both the original and any running windows
+  stay as they were.
+- If the project moved, choose **… ▸ Relocate Workspace Paths…** instead.
+  Use the clock menu to find saved paths, or type the old full path
+  even if that folder has gone. Confirm each unverifiable suggestion
+  individually, then choose **Update Start Directories**. This edits
+  the existing layout for future opens. Cancel to keep it unchanged.
+
+Check folders outside the source and links that lead outside either
+tree. The preview shows the resolved destination. Keep the original
+where offered, choose an existing replacement, or **Leave Pending**.
+A missing destination needs a replacement or a pending choice. A pending
+local pane waits for a folder every time the layout opens. That card
+offers **Choose Folder…** only: it does not start in Home, and it does
+not keep the unconfirmed destination. A remote or preset slot still
+requires manual action and loses its local alternative if left pending.
+Corta creates no Git worktrees and moves no project files.
+
 ### Move tabs and manage saved layouts
 
 Tear a tab out of a multi-tab window to give it an ordinary window. Dragging

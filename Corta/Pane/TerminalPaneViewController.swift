@@ -45,6 +45,9 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var workspaceStartError: PTYError?
     lazy var workspaceRecovery = WorkspaceRecovery(self)
     var workspaceLocalOverride = false
+    /// A mapped local start stays guarded after the shell launches, so a
+    /// later save still records the reviewed path rather than a plain one.
+    var workspaceMappedStart: WorkspacePaneStart?
     private(set) var launchDirectory: String?
     var defersInitialShellSpawn = false
     private var restoredShellSpawn: Task<Void, Never>?
@@ -573,7 +576,7 @@ extension TerminalPaneViewController {
         if let pendingWorkspaceStart {
             let start = startsWorkspaceShell
             startsWorkspaceShell = false
-            guard start, case .localDirectory(let path) = pendingWorkspaceStart else {
+            guard start, pendingWorkspaceStart.kind == .local, let path = pendingWorkspaceStart.directory else {
                 workspaceRecovery.show()
                 return
             }
@@ -672,7 +675,12 @@ extension TerminalPaneViewController {
         let window = view.window
         let focused = holdsWindowFocus && (workspaceRecovery.card?.containsResponder == true
             || window?.firstResponder == nil || window?.firstResponder === window)
-        workspaceLocalOverride = preset == nil && pendingWorkspaceStart?.kind != .local
+        workspaceLocalOverride = preset == nil && pendingWorkspaceStart?.kind.isManual == true
+        if pendingWorkspaceStart?.isMapped == true, pendingWorkspaceStart?.kind == .local {
+            workspaceMappedStart = pendingWorkspaceStart
+        } else {
+            workspaceMappedStart = nil
+        }
         pendingWorkspaceStart = nil
         workspaceRecovery.dismiss()
         self.preset = preset
@@ -1410,6 +1418,7 @@ extension TerminalPaneViewController {
             return
         }
         workspaceLocalOverride = false
+        workspaceMappedStart = nil
         remote.cancelPendingOpens()
         remote.stopWatchingConnection()
         search.close()

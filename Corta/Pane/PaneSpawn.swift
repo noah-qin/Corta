@@ -140,8 +140,10 @@ nonisolated enum PaneSpawn {
         directoryCheckTimeout: DispatchTimeInterval = .milliseconds(500), strictDirectory: Bool = false,
         // Test seams: production callers leave the defaults in place.
         probe: @escaping @Sendable (String) -> Int32 = directoryError,
-        beforeSpawn: ((Attempt) throws(PTYError) -> Void)? = nil, exactPreset: Bool = false
+        beforeSpawn: ((Attempt) throws(PTYError) -> Void)? = nil, exactPreset: Bool = false,
+        requireResolvedDirectory: Bool = false
     ) throws(PTYError) -> Started {
+        guard !requireResolvedDirectory || strictDirectory else { throw .spawnFailed(code: EINVAL) }
         guard !strictDirectory || (directory != nil && preset == nil) else { throw .spawnFailed(code: EINVAL) }
         // An uninstalled preset shell degrades to a working terminal.
         let environment = try shellEnvironment(for: preset)
@@ -166,12 +168,23 @@ nonisolated enum PaneSpawn {
                 ? ZshBootstrap.prepare(environment, executable: attempt.shell, arguments: attemptArguments,
                     directoryCompletion: directoryCompletion, historySuggestions: historySuggestions)
                 : ZshBootstrap.Prepared(environment: environment)
-            do {
+            do throws(PTYError) {
+                var resolved: ResolvedDirectory?
+                if requireResolvedDirectory {
+                    let path = attempt.directory
+                    let result = PathProbe.answer(timeout: directoryCheckTimeout) {
+                        Result<ResolvedDirectory, PTYError> { () throws(PTYError) in
+                            try ResolvedDirectory(path: path)
+                        }
+                    }
+                    guard let result else { throw PTYError.spawnFailed(code: ETIMEDOUT) }
+                    resolved = try result.get()
+                }
                 try beforeSpawn?(attempt)
                 let session = try TerminalSession(
                     executable: attempt.shell, arguments: attemptArguments,
                     environment: prepared.environment, size: size,
-                    workingDirectory: attempt.directory,
+                    workingDirectory: attempt.directory, resolvedDirectory: resolved,
                     // Applies to new sessions: shrinking a live one would drop lines.
                     scrollbackLimit: scrollbackLimit, commandHistoryLimit: commandHistoryLimit,
                     imageBudget: .app, directoryCompletionToken: prepared.token)
@@ -200,7 +213,8 @@ nonisolated enum PaneSpawn {
     /// wrapper writes and PTY creation run on bounded workers.
     static func startRestored(
         size: TerminalSize, directory: String?, directoryChecked: Bool,
-        configuration: Configuration, preset: Preset?, strictDirectory: Bool = false, exactPreset: Bool = false
+        configuration: Configuration, preset: Preset?, strictDirectory: Bool = false, exactPreset: Bool = false,
+        requireResolvedDirectory: Bool = false
     ) async -> Result<Started, PTYError>? {
         let cancelled = Atomic(false)
         return await withTaskCancellationHandler {
@@ -219,7 +233,7 @@ nonisolated enum PaneSpawn {
                             historySuggestions: configuration.historySuggestions, strictDirectory: strictDirectory,
                             beforeSpawn: { (_) throws(PTYError) in
                                 if cancelled.load(ordering: .relaxed) { throw .spawnFailed(code: ECANCELED) }
-                            }, exactPreset: exactPreset)
+                            }, exactPreset: exactPreset, requireResolvedDirectory: requireResolvedDirectory)
                     }
                     continuation.resume(returning: result)
                 }

@@ -786,6 +786,22 @@ manual open. Corta does not derive a host or command from a workspace
 name, window title or terminal output. Agent labels add navigation
 context without expanding which panes an agent can read.
 
+**Reusing a layout requires explicit source and target folders.** Corta
+checks path components and resolved directories on both sides, then
+checks the chosen destinations again at confirmation. A temporary open
+creates an ordinary window without writing to the workspace library.
+Saving a copy or relocating stores reviewed, resolved start paths.
+Local shell creation checks the path against an open directory descriptor
+and starts in that directory. A slot left for manual recovery has no
+executable path. A remote or preset slot remains manual, even if its
+optional local alternative was mapped.
+
+A library containing these guarded paths or explicit folder choices uses
+version 2. Older readers reject that version and preserve the file.
+Ordinary records alone still use version 1. A pending guarded path or
+folder choice in automatic restoration requires a version 4 tab. Version 3
+readers skip those tabs and preserve the newer state file.
+
 **Custom session restoration saves plaintext metadata.**
 `restore-windows` defaults to `true`. `restore-ssh-destinations` defaults to
 `false`. `state.json` can contain window geometry, split layout, focused pane,

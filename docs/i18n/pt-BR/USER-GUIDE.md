@@ -211,6 +211,23 @@ abre um shell local. No cartão, use **Tab** e **⇧Tab** para selecionar a aç�
 Essas decisões valem só para a sessão atual. Os painéis que aguardam uma escolha continuam assim
 quando a janela é restaurada.
 
+<a id="reuse-a-layout-in-another-folder"></a>
+
+### Reutilizar um layout em outra pasta
+
+No menu **…** do espaço de trabalho, escolha **Reutilizar layout em outra pasta…**. Selecione a pasta de origem
+e uma pasta de destino que já exista. Clique em **Pré-visualizar alterações** para conferir a pasta
+inicial de cada painel. A prévia usa o último layout salvo. As abas adicionadas depois
+continuam na janela aberta.
+
+**Abrir temporariamente** abre uma janela comum. **Salvar como novo espaço de trabalho** cria uma cópia independente.
+Se você moveu o projeto, escolha **Alterar caminhos do espaço de trabalho…** e confirme com **Atualizar diretórios iniciais**.
+
+Confira os links e os caminhos que saem da pasta do projeto. Se uma pasta de destino
+não existir, escolha outra ou use **Deixar pendente**. Um painel local pendente oferece só
+a escolha de pasta: não inicia na pasta pessoal e não guarda o destino não confirmado.
+O Corta não move arquivos.
+
 <a id="move-tabs-and-manage-saved-layouts"></a>
 
 ### Mover abas e gerenciar layouts

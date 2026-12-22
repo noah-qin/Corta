@@ -10,8 +10,22 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mapping a saved layout now treats aliases of the same folder as the
+  same tree, keeps a reviewed start guarded after the pane launches, and
+  reports a slow folder scan as a timeout. A pending folder card asks
+  only for a folder and does not start in Home. Updating a layout treats
+  aliases of the same folder as unchanged
+  ([#685](https://github.com/noah-qin/Corta/issues/685)).
+
 ### Added
 
+- Reuse the last saved layout in another existing directory. Preview
+  each affected folder, open a temporary window, save a separate copy,
+  or update the saved paths after moving a project. Unresolved slots
+  can wait for a folder without starting a shell
+  ([#685](https://github.com/noah-qin/Corta/issues/685)).
 - Save a project window as a workspace with its tabs, split proportions,
   focused panes and local start folders. Workspace names must contain
   visible text and are unique regardless of case. Reopening a closed workspace

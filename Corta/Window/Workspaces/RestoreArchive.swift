@@ -37,7 +37,7 @@ nonisolated struct RestoreArchive: Decodable {
             let entry = try entries.superDecoder()
             do {
                 let version = try Version(from: entry).version ?? 0
-                guard (0...WindowState.currentVersion).contains(version) else {
+                guard (0...WindowState.mappingVersion).contains(version) else {
                     hasUnsupportedState = true
                     continue
                 }

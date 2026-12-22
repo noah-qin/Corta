@@ -30,6 +30,7 @@ extension SplitViewController {
         var pending: WorkspacePaneStart?
         var imported = false
         var localOverride = false
+        var mappedStart: WorkspacePaneStart?
         /// Weak: if it closed too, the position is gone.
         weak var sibling: TerminalPaneViewController?
         var orientation: SplitOrientation
@@ -56,7 +57,7 @@ extension SplitViewController {
         lastClosedPane = ClosedPane(
             directory: pane.session?.workingDirectory, workspacePaneID: pane.workspacePaneID,
             pending: pane.pendingWorkspaceStart, imported: pane.isWorkspaceImport,
-            localOverride: pane.workspaceLocalOverride,
+            localOverride: pane.workspaceLocalOverride, mappedStart: pane.workspaceMappedStart,
             sibling: panes.first { $0.view === siblingView || siblingView.isDescendant(of: $0.view) }
                 ?? panes.first { $0 !== pane && $0.view.isDescendant(of: siblingView) },
             orientation: split.isVertical ? .columns : .rows,
@@ -78,6 +79,7 @@ extension SplitViewController {
                                  localOverride: record.localOverride)
         splitFocusedPane(orientation: record.orientation, workingDirectory: record.directory, workspace: slot)
         guard let reopened = focusedPane, reopened !== sibling else { return }
+        reopened.workspaceMappedStart = record.mappedStart
         // `splitFocusedPane` puts it second at half; restore side and divider.
         if record.wasFirst, let split = reopened.view.superview as? NSSplitView,
             split.subviews.count == 2

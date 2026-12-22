@@ -24,10 +24,12 @@ struct WorkspaceCapture {
     struct Proposal: Equatable {
         var kind: WorkspacePaneStart.Kind
         var directory: String?
+        var mapped = false
 
         init(_ start: WorkspacePaneStart) {
             kind = start.kind
             directory = start.directory
+            mapped = start.isMapped
         }
 
         init(local path: String?) {
@@ -36,7 +38,9 @@ struct WorkspaceCapture {
         }
 
         var start: WorkspacePaneStart? {
-            switch kind {
+            if mapped, let directory { return .mapped(kind, directory) }
+            return switch kind {
+            case .chooseDirectory: .chooseDirectory
             case .local: directory.map(WorkspacePaneStart.localDirectory)
             case .remote: .manualRemote(fallbackDirectory: directory)
             case .preset: .manualPreset(fallbackDirectory: directory)
@@ -193,14 +197,46 @@ extension TerminalPaneViewController {
                          ? .manualPreset(fallbackDirectory: nil) : .manualRemote(fallbackDirectory: nil))
         }
         if restorableRemote != nil { return .init(.manualRemote(fallbackDirectory: nil)) }
-        // A live shell proposes only a kernel-confirmed directory. The
-        // launch directory is a spawn record for a pane that has no session.
+        // A live shell must confirm its directory before it can be saved.
+        let path: String?
         if let session {
-            let path = session.workingDirectory
+            path = session.workingDirectory
                 ?? launchDirectory.flatMap { session.pty.confirmedWorkingDirectory($0) }
-            return .init(local: path)
+        } else {
+            path = launchDirectory
         }
-        return .init(local: launchDirectory)
+        return .liveLocal(directory: path, guarded: workspaceMappedStart, bounded: true)
+    }
+}
+
+extension WorkspaceCapture.Proposal {
+    /// Keep a reviewed mapped start while the live shell is still in that
+    /// directory. A later `cd`, or a one-time folder choice, becomes an
+    /// ordinary local path.
+    static func liveLocal(directory: String?, guarded: WorkspacePaneStart?, bounded: Bool = false) -> Self {
+        if let guarded, guarded.isMapped, guarded.kind == .local, let mapped = guarded.directory,
+            bounded ? sameDirectoryBounded(directory, mapped) : sameDirectory(directory, mapped)
+        {
+            return Self(guarded)
+        }
+        return Self(local: directory)
+    }
+
+    nonisolated static func sameDirectory(_ live: String?, _ mapped: String) -> Bool {
+        guard let live else { return false }
+        if live == mapped { return true }
+        guard let resolvedLive = WorkspaceMapping.Folder.resolve(live),
+            let resolvedMapped = WorkspaceMapping.Folder.resolve(mapped)
+        else { return false }
+        return resolvedLive == resolvedMapped
+    }
+
+    /// Bounded check for `@MainActor` capture so a stalled network volume
+    /// cannot hang the UI indefinitely.
+    static func sameDirectoryBounded(_ live: String?, _ mapped: String) -> Bool {
+        guard let live else { return false }
+        if live == mapped { return true }
+        return PathProbe.answer(timeout: .milliseconds(200)) { sameDirectory(live, mapped) } ?? false
     }
 }
 

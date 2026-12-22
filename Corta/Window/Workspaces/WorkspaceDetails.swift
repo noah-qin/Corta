@@ -103,7 +103,7 @@ struct WorkspaceDetails: View {
                 Text(verbatim: pane.start.kind.workspaceLabel).foregroundStyle(.secondary)
             }
             .font(.subheadline.weight(.medium))
-            if pane.start.kind != .local {
+            if pane.start.kind.isManual {
                 Text(verbatim: L10n.text(pane.start.directory == nil ? "workspace.noFallback" : "workspace.fallback"))
                     .font(.callout).foregroundStyle(.secondary)
             }

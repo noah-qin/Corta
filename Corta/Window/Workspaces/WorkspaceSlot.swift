@@ -42,6 +42,13 @@ nonisolated extension WorkspaceLayout {
 }
 
 nonisolated extension PaneLayout {
+    var requiresMappingFormat: Bool {
+        switch self {
+        case .pane(_, _, _, _, let slot): slot?.pending?.requiresMappingFormat == true
+        case .split(_, _, let first, let second): first.requiresMappingFormat || second.requiresMappingFormat
+        }
+    }
+
     var firstWorkspaceSlot: WorkspaceSlot? {
         switch self {
         case .pane(_, _, _, _, let workspace): workspace

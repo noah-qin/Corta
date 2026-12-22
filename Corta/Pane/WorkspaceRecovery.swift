@@ -39,10 +39,19 @@ final class WorkspaceRecovery {
     /// Capture the request on the main actor, leaving the check and the
     /// potentially blocking creation of the child on the bounded queue.
     typealias Start = (TerminalSize, String?, Preset?, Configuration) async -> Result<PaneSpawn.Started, PTYError>?
-    var start: Start = { size, path, chosen, configuration in
-        await PaneSpawn.startRestored(
-            size: size, directory: path, directoryChecked: false, configuration: configuration,
-            preset: chosen, strictDirectory: chosen == nil, exactPreset: chosen != nil)
+    private var customStart: Start?
+    var start: Start {
+        get {
+            if let customStart { return customStart }
+            let slot = pane?.pendingWorkspaceStart
+            return { size, path, chosen, configuration in
+                await PaneSpawn.startRestored(
+                    size: size, directory: path, directoryChecked: false, configuration: configuration,
+                    preset: chosen, strictDirectory: chosen == nil, exactPreset: chosen != nil,
+                    requireResolvedDirectory: chosen == nil && slot?.isMapped == true && path == slot?.directory)
+            }
+        }
+        set { customStart = newValue }
     }
 
     private weak var pane: TerminalPaneViewController?
@@ -112,12 +121,26 @@ final class WorkspaceRecovery {
         } else if let failedPath {
             directoryCard(card, path: failedPath, intent: intent)
         } else {
-            switch intent {
-            case .localDirectory(let path): directoryCard(card, path: path, intent: intent)
-            case .manualRemote(let path): manualCard(card, remote: true, fallback: path)
-            case .manualPreset(let path): manualCard(card, remote: false, fallback: path)
+            switch intent.kind {
+            case .local:
+                if let path = intent.directory { directoryCard(card, path: path, intent: intent) } else { folderChoice(card) }
+            case .remote: manualCard(card, remote: true, fallback: intent.directory)
+            case .preset: manualCard(card, remote: false, fallback: intent.directory)
+            case .chooseDirectory: folderChoice(card)
             }
         }
+    }
+
+    /// No target exists to retry. Only a fresh, explicit choice can run.
+    private func folderChoice(_ card: WorkspacePaneCard) {
+        card.update(
+            .init(symbol: "folder.badge.questionmark", tint: .systemOrange,
+                  title: L10n.text("workspace.unavailable"), body: L10n.text("workspace.waitForFolder"), details: nil),
+            actions: [
+                .init(title: L10n.text("workspace.chooseFolder"), identifier: "chooseFolder") { [weak self] in
+                    self?.chooseFolder()
+                },
+            ])
     }
 
     private func directoryCard(_ card: WorkspacePaneCard, path: String, intent: WorkspacePaneStart) {
@@ -136,16 +159,16 @@ final class WorkspaceRecovery {
         // A remote or preset slot whose local fallback failed still has to
         // offer the original choice. The directory card is the recovery
         // path, not a replacement for Connect or Choose Preset.
-        switch intent {
-        case .manualRemote:
+        switch intent.kind {
+        case .remote:
             actions.append(.init(title: L10n.text("workspace.connect"), identifier: "connect") { [weak self] in
                 self?.connect()
             })
-        case .manualPreset:
+        case .preset:
             actions.append(.init(title: L10n.text("workspace.choosePreset"), identifier: "preset") { [weak self] in
                 self?.choosePreset()
             })
-        case .localDirectory:
+        case .local, .chooseDirectory:
             break
         }
         card.update(
