@@ -634,6 +634,21 @@ registra ni guarda el texto sugerido. Se omiten los restos de más de 128 caract
 Corta usa el OpenSSH del sistema — tu `~/.ssh/config`, tus claves, tu agente y `ProxyJump` se aplican todos — y no tiene
 una implementación propia de SSH.
 
+<a id="link-a-remote-project"></a>
+
+### Vincular un proyecto remoto
+
+1. Elige **Ventana ▸ Proyectos remotos…** o el menú junto a un espacio de trabajo guardado. Comprueba el nombre. **Carpetas de inicio en este Mac** muestra las rutas locales del diseño guardado.
+2. Escribe un host o elige un alias SSH. Un nombre escrito que sigue en la configuración SSH se trata como ese alias. Deja usuario y puerto vacíos para usar tu configuración SSH. Escribe una **carpeta remota** absoluta, como `/srv/My Project`. **Guardar vínculo** guarda estos datos en este Mac. Al reabrir el espacio de trabajo, la conexión sigue siendo manual.
+3. Elige **Abrir SFTP…** o **Abrir SSH…** y comprueba el destino. Cancelar permite editar los campos o elegir otro host. Puedes probar un destino antes de guardarlo. Si un alias cambió de nombre, recarga la lista y elige el reemplazo.
+4. SFTP abre la carpeta pedida y puede reutilizar una conexión existente. Comprueba la ruta mostrada si una carpeta se movió o se denegó el acceso. Elige **Editar destino…** en la pantalla de error para corregir la carpeta. SSH abre un terminal aparte. Inicia sesión y cambia de directorio tú mismo.
+
+![Un espacio de trabajo local vinculado a una carpeta de proyecto remoto](../../brand/remote-projects.png)
+
+**Revisar copias** compara los archivos locales con las últimas versiones remotas conocidas. Funciona sin conexión, así que no detecta una edición más nueva en el servidor. Una copia cuyo envío se omitió puede seguir teniendo cambios locales. Un archivo en uso puede coincidir ya con la última descarga. La lista distingue copias no verificadas, conflictos y transferencias. Usa los avisos habituales de la edición remota para decidir qué subir. Vuelve a revisar después de hacer cambios.
+
+**Quitar vínculo…** olvida solo esta asociación. Los vínculos son independientes de los diseños guardados, así que puedes quitar uno después de borrar el espacio de trabajo. También están en **Ajustes ▸ Privacidad y seguridad ▸ Datos locales ▸ Proyectos remotos…**.
+
 - **La insignia del host.** Un panel conectado a otra máquina muestra *Remoto:* al principio del título de la ventana.
   Nombra el host y la carpeta cuando el shell remoto los comunica (con la integración del shell instalada allí), y el
   destino que escribiste cuando la conexión vino de la hoja de conexión; si no, indica que el panel es remoto sin saber

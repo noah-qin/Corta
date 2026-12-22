@@ -72,6 +72,16 @@ final class RemoteEditStore {
     }()
     private static weak var activeShared: RemoteEditStore?
 
+    /// The first project review must not initialize the regular store:
+    /// its retention pass can delete old copies. If an editor starts
+    /// during the scan, use its live store and coordinator for activity.
+    static func reviewLocalCopies(_ project: RemoteProject) async -> [RemoteProjectCopy]? {
+        if let activeShared { return await activeShared.reviewProject(project) }
+        let result = await Self.reviewOffline(project, rootURL: defaultRootURL)
+        if let activeShared { return await activeShared.reviewProject(project) }
+        return result
+    }
+
     /// The manifest writes already queued, left in `group` once written.
     static func flushSharedAtQuit(into group: DispatchGroup) {
         guard let queue = activeShared?.manifestWrites else { return }
@@ -112,10 +122,11 @@ final class RemoteEditStore {
 
     private(set) var maintenanceTask: Task<Void, Never>?
 
-    init(rootURL: URL) {
+    init(rootURL: URL, performMaintenance: Bool = true) {
         self.rootURL = rootURL
         approvalsURL = rootURL.appendingPathComponent(".approvals-\(getpid())-\(UUID().uuidString)", isDirectory: true)
         load()
+        guard performMaintenance else { return }
         let candidates = copies.values.shuffled()
         maintenanceTask = Task { [weak self] in
             await Self.removeAbandonedApprovals(in: rootURL)
@@ -424,6 +435,8 @@ extension RemoteEditStore {
         case copies([RemoteCopy])
     }
 
+    nonisolated static let maximumManifestBytes = 16 << 20
+
     nonisolated static func read(_ manifestURL: URL) -> LoadOutcome {
         let root = manifestURL.deletingLastPathComponent()
         var info = stat()
@@ -433,7 +446,8 @@ extension RemoteEditStore {
         }
         let data: Data
         do {
-            guard let loaded = try PrivateFile.readBounded(manifestURL) else { return .nothing }
+            guard let loaded = try PrivateFile.readBounded(manifestURL, maximumBytes: maximumManifestBytes)
+            else { return .nothing }
             data = loaded
         } catch {
             return .unreadable(error)

@@ -651,6 +651,21 @@ sont omises.
 Corta utilise l’OpenSSH du système — votre `~/.ssh/config`, vos clés, votre agent et `ProxyJump` s’appliquent tous — et
 n’a pas sa propre implémentation de SSH.
 
+<a id="link-a-remote-project"></a>
+
+### Lier un projet distant
+
+1. Choisissez **Fenêtre ▸ Projets distants…** ou le menu à côté d’un espace de travail enregistré. Vérifiez le nom. **Dossiers de départ sur ce Mac** affiche les chemins locaux de la disposition enregistrée.
+2. Saisissez un hôte ou choisissez un alias SSH. Un nom saisi encore présent dans la configuration SSH est traité comme cet alias. Laissez l’utilisateur et le port vides pour suivre votre configuration SSH. Saisissez un **dossier distant** absolu, par exemple `/srv/My Project`. **Enregistrer le lien** conserve ces informations sur ce Mac. Rouvrir l’espace de travail laisse la connexion manuelle.
+3. Choisissez **Ouvrir SFTP…** ou **Ouvrir SSH…**, puis vérifiez la destination. Annuler permet de modifier les champs ou de choisir un autre hôte. Vous pouvez essayer une destination avant de l’enregistrer. Si un alias a été renommé, rechargez la liste et choisissez son remplaçant.
+4. SFTP ouvre le dossier demandé et peut réutiliser une connexion existante. Vérifiez le chemin affiché si un dossier a été déplacé ou si l’accès est refusé. Choisissez **Modifier la destination…** sur l’écran d’échec pour corriger le dossier. SSH ouvre un terminal séparé. Connectez-vous et changez de dossier vous-même.
+
+![Un espace de travail local lié à un dossier de projet distant](../../brand/remote-projects.png)
+
+**Vérifier les copies** compare les fichiers locaux à leurs dernières versions distantes connues. La vérification fonctionne hors ligne et ne détecte pas une modification plus récente sur le serveur. Une copie dont l’envoi a été ignoré peut encore contenir des modifications locales. Un fichier en cours d’utilisation peut déjà correspondre au dernier téléchargement. La liste distingue les copies non vérifiées, les conflits et les transferts. Utilisez les invites habituelles de l’édition distante pour décider quoi envoyer. Revérifiez après des modifications.
+
+**Supprimer le lien…** oublie uniquement cette association. Les liens sont indépendants des dispositions enregistrées, vous pouvez donc encore en supprimer un après avoir effacé l’espace de travail. Ils sont aussi accessibles depuis **Réglages ▸ Confidentialité et sécurité ▸ Données locales ▸ Projets distants…**.
+
 - **Le badge d’hôte.** Un volet connecté à une autre machine affiche *Distant :* au début du titre de la fenêtre. Il nomme
   l’hôte et le dossier quand le shell distant les signale (intégration du shell installée là-bas), et la destination que
   vous avez saisie quand la connexion vient de la feuille de connexion ; sinon, il indique que le volet est distant sans

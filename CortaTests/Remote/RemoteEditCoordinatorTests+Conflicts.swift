@@ -22,6 +22,30 @@ import Testing
 @testable import Corta
 
 extension RemoteEditCoordinatorTests {
+    @Test("project review leaves a conflict and a cancelled upload unresolved")
+    func projectReviewDoesNotResolveConflictsOrUploads() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let copy = try await fixture.coordinator.materialize(
+            host: "build-box", remotePath: "/srv/app/main.rs")
+        try "local v2".write(to: fixture.localCopyURL, atomically: true, encoding: .utf8)
+        fixture.coordinator.pendingConflicts = [.init(
+            copy: copy, remoteDescription: "remote v2", atDownloadDescription: "remote v1",
+            remoteDeleted: false)]
+        fixture.coordinator.pendingUploads = [.init(
+            copy: copy, contentDigest: RemoteEditStore.sha256Hex(Data("local v2".utf8)))]
+        let transfers = fixture.fake.transferCalls.count
+        let project = RemoteProject(
+            workspaceID: UUID(), target: SSHTarget(host: "build-box"),
+            directory: "/srv/app", usesAlias: true)
+        let reviewed = try #require(await fixture.store.reviewProject(project)?.first)
+        #expect(reviewed.conflict && reviewed.needsReview)
+        #expect(fixture.coordinator.pendingConflicts.count == 1)
+        #expect(fixture.coordinator.pendingUploads.count == 1)
+        #expect(fixture.fake.transferCalls.count == transfers)
+        #expect(try String(contentsOf: fixture.localCopyURL, encoding: .utf8) == "local v2")
+    }
+
     @Test("upload anyway overwrites; save-elsewhere and dismiss send nothing")
     func conflictResolutions() async throws {
         let fixture = try makeFixture()

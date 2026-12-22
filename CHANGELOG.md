@@ -39,6 +39,11 @@ Versioning for compatibility changes.
 - Review, rename and remove saved layouts from the switcher. Manage
   or clear them in Settings ▸ Privacy & Security ▸ Local Data
   ([#683](https://github.com/noah-qin/Corta/issues/683)).
+- Link a workspace to a host and remote folder in **Window ▸ Remote
+  Projects…**. Confirm before opening SSH or browsing the folder in
+  SFTP. Review local copies, skipped uploads and conflicts offline.
+  Opening the workspace leaves the connection manual
+  ([#687](https://github.com/noah-qin/Corta/issues/687)).
 - Review every tab, split, start folder and initial focus when saving
   a workspace. Updates call out moved, changed, imported and removed
   panes. Keep saved folders by default or select individual changes.
@@ -95,6 +100,12 @@ Versioning for compatibility changes.
   position and focus changes stay in the update list even when the
   saved start is kept
   ([#682](https://github.com/noah-qin/Corta/issues/682)).
+- Remote Projects treats a typed SSH alias like a picked one, restores
+  the folder after a failed SFTP open even if the panel is already
+  showing that workspace, and keeps an unsaved destination when another
+  layout changes. Review skips hashing a copy larger than 256 MiB and
+  marks it unverified
+  ([#687](https://github.com/noah-qin/Corta/issues/687)).
 - Moving a pane across a zoomed split no longer requests a redraw
   at an invalid size while the split is collapsed.
 - The SFTP browser keeps the same title bar height when a connection

@@ -30,7 +30,7 @@ nonisolated extension TerminalCommand {
         case .newWindow, .newTab, .previousTab, .nextTab, .renameTab, .close, .selectTab1,
             .selectTab2, .selectTab3, .selectTab4, .selectTab5, .selectTab6, .selectTab7,
             .selectTab8, .selectLastTab, .switchWorkspace, .previousWorkspace, .saveWorkspace,
-            .updateWorkspace, .saveWorkspaceAs, .manageWorkspaces:
+            .updateWorkspace, .saveWorkspaceAs, .manageWorkspaces, .remoteProjects:
             return .window
         case .splitRight, .splitDown, .focusLeft, .focusRight, .focusUp, .focusDown, .nextWaitingPane,
             .growPaneHorizontally, .shrinkPaneHorizontally, .growPaneVertically,
@@ -76,6 +76,7 @@ nonisolated extension TerminalCommand {
         case .updateWorkspace: return 18
         case .saveWorkspaceAs: return 19
         case .manageWorkspaces: return 20
+        case .remoteProjects: return 21
         case .previousTab: return 4
         case .nextTab: return 5
         case .renameTab: return 6

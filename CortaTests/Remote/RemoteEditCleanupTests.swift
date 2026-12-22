@@ -19,6 +19,26 @@ import Testing
 @testable import Corta
 
 extension RemoteEditStoreTests {
+    @Test("project review does not clean or rewrite a matching copy")
+    func projectReviewLeavesCleanupAlone() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = RemoteEditStore(rootURL: root)
+        await store.finishMaintenance()
+        let copy = try stage(store, "app/main.rs")
+        await store.finishManifestWrites()
+        let before = try Data(contentsOf: store.manifestURL)
+        let project = RemoteProject(
+            workspaceID: UUID(), target: SSHTarget(host: "box"),
+            directory: "/app", usesAlias: false)
+        let reviewed = try #require(await store.reviewProject(project))
+        #expect(reviewed.map(\.id) == [copy.id])
+        #expect(reviewed.first?.content == .unchanged)
+        #expect(try Data(contentsOf: store.manifestURL) == before)
+        #expect(try Data(contentsOf: store.localURL(for: copy)) == Data("base".utf8))
+        #expect(await store.inventory()?.count == 1)
+    }
+
     private func stage(
         _ store: RemoteEditStore, _ name: String, known: Bool = true
     ) throws -> RemoteEditStore.RemoteCopy {

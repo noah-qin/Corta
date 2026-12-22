@@ -884,6 +884,44 @@ Unicode characters are omitted.
 Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
 `ProxyJump` all apply — and has no SSH implementation of its own.
 
+- [Link a remote project](#link-a-remote-project)
+
+### Link a remote project
+
+1. Choose **Window ▸ Remote Projects…** or use the menu beside a saved
+   workspace. Check the workspace name. **Start folders on this Mac**
+   shows the local paths in its saved layout.
+2. Enter a host or choose an SSH alias. A typed name that is still in
+   your SSH configuration is treated as that alias. Leave the user and
+   port empty to use your SSH configuration. Enter an absolute **Remote
+   folder**, such as `/srv/My Project`. **Save Link** stores these details
+   on this Mac. Reopening the workspace still leaves connections manual.
+3. Choose **Open SFTP…** or **Open SSH…**, then check the destination.
+   Cancel to edit the fields or choose a different host. You can try
+   another destination without saving it. If an alias has been renamed,
+   reload the list and select its replacement.
+4. SFTP opens the requested folder and can reuse an existing connection.
+   Check the displayed path if a folder moved or access was denied.
+   Choose **Edit Destination…** on the failure screen to correct the
+   folder and try again. SSH opens a separate terminal. Sign in and
+   change directories yourself.
+
+![A local workspace linked to a remote project folder](brand/remote-projects.png)
+
+**Review Copies** compares local files with their last known remote
+versions. It works offline, so it cannot detect a newer server edit.
+A skipped upload may still contain local changes. A file in use may
+already match the last download. The list identifies unverified copies,
+conflicts and transfers separately. Use the normal remote editor
+prompts to decide what to upload. Recheck after making changes.
+
+**Remove Link…** forgets only this association. Links are independent
+of saved layouts, so you can still remove one after deleting its
+workspace. You can reach them from **Settings ▸ Privacy & Security ▸
+Local Data ▸ Remote Projects…**.
+
+### Connect from a terminal
+
 - **The host badge.** A pane connected to another machine shows
   *Remote:* at the front of the window title. It names the host and folder
   when the remote shell reports them (shell integration installed there),

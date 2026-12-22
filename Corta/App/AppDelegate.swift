@@ -41,6 +41,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var windowControllers: [NSWindowController] = []
     let workspaces = WorkspaceCoordinator()
     var workspaceBrowser: WorkspaceBrowser?
+    var projectsPanel: RemoteProjectsPanel?
     weak var workspaceMenu: NSMenu?
     var failuresPanel: RecentFailuresPanel?
     var workspaceSearchPanel: WorkspaceSearchPanel?

@@ -219,6 +219,11 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
   session has ended): what ended, how, the
   raw reason under Details, and Reconnect, New Session or Try Again — which
   start at the pane's size and font size.
+- Remote Projects links a saved workspace to a manually chosen SSH
+  destination and remote folder. Open the folder via SFTP or start an
+  interactive SSH session after reviewing the destination. An offline
+  review distinguishes local changes, skipped uploads, conflicts,
+  activity and copies with no reliable baseline.
 - An SFTP browser for listing, transferring, renaming and deleting remote files
   and directories, with managed local copies for editing: Back and Forward, a
   breadcrumb path, sortable columns, hidden files on request, a row menu, drag

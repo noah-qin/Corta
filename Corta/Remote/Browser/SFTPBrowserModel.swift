@@ -214,12 +214,14 @@ final class SFTPBrowserModel {
     /// A failed listing/mkdir/rename/delete: shown inline, leaving the
     /// current directory's contents in place.
     private var directoryError: String?
+    var projectListingSummary: String?
     var receptionError: String?
     var listingError: String? {
         get { receptionError ?? directoryError }
         set {
             receptionError = nil
             directoryError = newValue
+            projectListingSummary = nil
         }
     }
     var volumeStatus: VolumeStatus = .unknown
@@ -255,7 +257,13 @@ final class SFTPBrowserModel {
 
     let makeClient: @Sendable (String) -> any SFTPClient
     var client: (any SFTPClient)?
-    let startDirectory: String?
+    var startDirectory: String?
+    /// Only the Remote Project form sets this. An explicit destination
+    /// takes priority over a reported start and must never fall back.
+    var projectDirectory: String?
+    var projectSelection: RemoteProject?
+    var projectAliases: () async -> [String] = { await SSHConfigHosts.loadSuggestions().hosts }
+    var onEditProject: ((RemoteProject) -> Void)?
 
     let transferQueue = SFTPTransferQueue()
 

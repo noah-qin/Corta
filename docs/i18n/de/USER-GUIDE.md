@@ -650,6 +650,21 @@ oder speichert vorgeschlagenen Text nie. Reste mit mehr als 128 Unicode-Zeichen 
 Corta verwendet das OpenSSH des Systems – deine `~/.ssh/config`, Schlüssel, Agent und `ProxyJump` gelten alle – und hat
 keine eigene SSH-Implementierung.
 
+<a id="link-a-remote-project"></a>
+
+### Ein entferntes Projekt verknüpfen
+
+1. Wähle **Fenster ▸ Entfernte Projekte…** oder das Menü neben einem gespeicherten Arbeitsbereich. Prüfe den Namen. **Startordner auf diesem Mac** zeigt die lokalen Pfade im gespeicherten Layout.
+2. Gib einen Host ein oder wähle einen SSH-Alias. Ein eingetippter Name, der noch in der SSH-Konfiguration steht, gilt als dieser Alias. Lass Benutzer und Port leer, um deine SSH-Konfiguration zu verwenden. Gib einen absoluten **entfernten Ordner** ein, etwa `/srv/My Project`. **Link sichern** speichert diese Angaben auf diesem Mac. Beim erneuten Öffnen des Arbeitsbereichs bleibt die Verbindung manuell.
+3. Wähle **SFTP öffnen…** oder **SSH öffnen…** und prüfe das Ziel. Mit Abbrechen kannst du die Felder ändern oder einen anderen Host wählen. Du kannst ein Ziel ausprobieren, bevor du es sicherst. Wurde ein Alias umbenannt, lade die Liste neu und wähle den Ersatz.
+4. SFTP öffnet den gewünschten Ordner und kann eine bestehende Verbindung wiederverwenden. Prüfe den angezeigten Pfad, wenn ein Ordner verschoben wurde oder der Zugriff fehlt. Über **Ziel bearbeiten…** auf der Fehlerseite kannst du den Ordner korrigieren. SSH öffnet ein eigenes Terminal. Melde dich selbst an und wechsle das Verzeichnis.
+
+![Ein lokaler Arbeitsbereich, verknüpft mit einem entfernten Projektordner](../../brand/remote-projects.png)
+
+**Kopien prüfen** vergleicht lokale Dateien mit den zuletzt bekannten entfernten Versionen. Die Prüfung läuft offline und erkennt keine neuere Serveränderung. Eine übersprungene Übertragung kann weiterhin lokale Änderungen enthalten. Eine Datei in Verwendung kann bereits der letzten Kopie entsprechen. Die Liste kennzeichnet nicht prüfbare Kopien, Konflikte und Übertragungen getrennt. Entscheide in den normalen Hinweisen der entfernten Bearbeitung, was hochgeladen wird. Prüfe nach Änderungen erneut.
+
+**Link entfernen…** vergisst nur diese Zuordnung. Links sind unabhängig von gespeicherten Layouts, daher kannst du einen Link auch nach dem Löschen des Arbeitsbereichs entfernen. Du erreichst sie unter **Einstellungen ▸ Datenschutz & Sicherheit ▸ Lokale Daten ▸ Entfernte Projekte…**.
+
 - **Das Host-Kennzeichen.** Ein Bereich, der mit einem anderen Rechner verbunden ist, zeigt *Entfernt:* am Anfang des
   Fenstertitels. Es nennt Host und Ordner, wenn die entfernte Shell sie meldet (dort ist die Shell-Integration
   installiert), und das von dir eingegebene Ziel, wenn die Verbindung aus dem Verbindungsdialog kam; sonst sagt es, dass
