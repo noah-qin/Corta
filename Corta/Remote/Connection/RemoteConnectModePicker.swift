@@ -17,14 +17,14 @@
 import AppKit
 import SwiftUI
 
-/// A single choice with a Liquid Glass capsule track and sliding tinted glass
-/// selection. Keep the native segmented picker as the accessibility representation.
+/// A single choice with a Liquid Glass capsule track and one persistent
+/// sliding tinted glass pill. Keep the native segmented picker as the
+/// accessibility representation.
 struct RemoteConnectModePicker: View {
     @Binding var selection: RemoteConnectMode
     let isCompact: Bool
 
     @FocusState private var focused: RemoteConnectMode?
-    @Namespace private var glassNamespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.layoutDirection) private var direction
@@ -32,22 +32,34 @@ struct RemoteConnectModePicker: View {
     var body: some View {
         let terminal = L10n.text("ui.connect.mode.terminal")
         let files = L10n.text("ui.connect.mode.files")
-        GlassEffectContainer(spacing: 0) {
-            HStack(spacing: 0) {
-                segment(.ssh, title: terminal)
-                segment(.sftp, title: files)
+        let right = direction == .leftToRight ? selection == .sftp : selection == .ssh
+        HStack(spacing: 0) {
+            segment(.ssh, title: terminal)
+            segment(.sftp, title: files)
+        }
+        .padding(2)
+        .background {
+            GlassEffectContainer(spacing: 0) {
+                ZStack {
+                    track
+                    GeometryReader { proxy in
+                        let half = proxy.size.width / 2
+                        thumb
+                            .frame(width: half, height: proxy.size.height)
+                            .offset(x: right ? half : 0)
+                            .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.14), value: selection)
+                    }
+                    .padding(2)
+                }
             }
-            .padding(2)
-            .modifier(TrackGlass(opaque: reduceTransparency))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
         .frame(maxWidth: isCompact ? 224 : 240)
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             let leading = direction == .leftToRight ? KeyEquivalent.leftArrow : .rightArrow
-            let next: RemoteConnectMode = press.key == leading ? .ssh : .sftp
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0.15)) {
-                selection = next
-            }
-            focused = next
+            selection = press.key == leading ? .ssh : .sftp
+            focused = selection
             return .handled
         }
         .accessibilityRepresentation {
@@ -61,52 +73,44 @@ struct RemoteConnectModePicker: View {
         }
     }
 
+    @ViewBuilder
+    private var track: some View {
+        if reduceTransparency {
+            Capsule().fill(.fill.tertiary)
+        } else {
+            Capsule().fill(.clear).glassEffect(.regular, in: .capsule)
+        }
+    }
+
+    @ViewBuilder
+    private var thumb: some View {
+        if reduceTransparency {
+            Capsule().fill(Color.accentColor)
+        } else {
+            Capsule().fill(.clear).glassEffect(.regular.tint(.accentColor), in: .capsule)
+        }
+    }
+
     private func label(_ title: String, selected: Bool) -> some View {
         Text(title)
             .font(isCompact ? .body : .title3)
             .fontWeight(.medium)
             .lineLimit(1)
             .foregroundStyle(selected ? Color.white : Color.primary)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selection)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: isCompact ? 20 : 24)
             .contentShape(.capsule)
     }
 
     private func segment(_ mode: RemoteConnectMode, title: String) -> some View {
-        let isSelected = selection == mode
-        return Button {
-            withAnimation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0.15)) {
-                selection = mode
-            }
+        Button {
+            selection = mode
         } label: {
-            label(title, selected: isSelected)
+            label(title, selected: selection == mode)
         }
         .buttonStyle(.plain)
         .buttonBorderShape(.capsule)
         .focused($focused, equals: mode)
-        .background {
-            if isSelected {
-                if reduceTransparency {
-                    Capsule().fill(Color.accentColor)
-                } else {
-                    Capsule()
-                        .fill(.clear)
-                        .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
-                        .glassEffectID("selection", in: glassNamespace)
-                }
-            }
-        }
-    }
-}
-
-private struct TrackGlass: ViewModifier {
-    let opaque: Bool
-
-    func body(content: Content) -> some View {
-        if opaque {
-            content.background(.fill.tertiary, in: .capsule)
-        } else {
-            content.glassEffect(.regular, in: .capsule)
-        }
     }
 }
 
