@@ -38,6 +38,17 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var terminalView: TerminalView!
     var terminalRenderer: TerminalRenderer!
     var session: TerminalSession!
+    var workspacePaneID: UUID?
+    var pendingWorkspaceStart: WorkspacePaneStart?
+    var startsWorkspaceShell = false
+    var workspaceStartError: PTYError?
+    /// In-memory only: `PaneLayout` drops this on encode until WindowState v3.
+    var capturedWorkspaceSlot: WorkspaceSlot? {
+        guard workspacePaneID != nil || pendingWorkspaceStart != nil else { return nil }
+        return WorkspaceSlot(
+            id: workspacePaneID, pending: pendingWorkspaceStart, startsLocalShell: false)
+    }
+    private(set) var launchDirectory: String?
     var defersInitialShellSpawn = false
     private var restoredShellSpawn: Task<Void, Never>?
     private var restoredInput: [UInt8] = []
@@ -553,11 +564,21 @@ extension TerminalPaneViewController {
     /// A rebuild keeps the pane's grid and font size: the new child is born
     /// at the size it is shown at, and the window does not move.
     private func setUpPane(strictRespawn: Bool = false, keeping grid: TerminalSize? = nil) {
-        let restore = RestoredRemoteAction.forRestore(restoredRemote, strictRespawn: strictRespawn)
-        restoredRemote = nil
         if grid == nil || !isFontSizeZoomed {
             fontSize = Configuration.fontSizeRange.clamped(ConfigurationStore.shared.configuration.fontSize)
         }
+        if let pendingWorkspaceStart {
+            // Keep the start flag: a renderer retry rebuilds this pane, and
+            // clearing it here left a blank view with no session and no card.
+            fontStyle = FontStyle(ConfigurationStore.shared.configuration)
+            guard terminalRenderer != nil || prepareRenderer() else { return }
+            guard startsWorkspaceShell, case .localDirectory(let path) = pendingWorkspaceStart
+            else { return }
+            startWorkspaceShell(in: path)
+            return
+        }
+        let restore = RestoredRemoteAction.forRestore(restoredRemote, strictRespawn: strictRespawn)
+        restoredRemote = nil
         if case .connectionPanel(let target) = restore {
             // Nothing is spawned for a restored connection: a launch may not
             // connect on its own, nor put a local shell where a remote
@@ -588,6 +609,44 @@ extension TerminalPaneViewController {
         startReader(configuration: configuration, restore: restore)
     }
 
+    /// No terminal view or input queue until this exact target succeeds.
+    /// The unresolved intent remains the source of truth throughout startup.
+    func startWorkspaceShell(in path: String) {
+        guard !didTeardown, session == nil, pendingWorkspaceStart != nil else { return }
+        let configuration = ConfigurationStore.shared.configuration
+        fontStyle = FontStyle(configuration)
+        guard terminalRenderer != nil || prepareRenderer() else { return }
+        failureView?.removeFromSuperview()
+        failureView = nil
+        restoredShellSpawn?.cancel()
+        workspaceStartError = nil
+        restoredShellSpawn = Task { [weak self] in
+            guard !Task.isCancelled, let size = self?.restoredGridSize() else { return }
+            guard let result = await PaneSpawn.startRestored(
+                size: size, directory: path, directoryChecked: false, configuration: configuration,
+                preset: nil, strictDirectory: true) else { return }
+            guard !Task.isCancelled, let self, !self.didTeardown else {
+                if case .success(let started) = result { started.discard() }
+                return
+            }
+            self.restoredShellSpawn = nil
+            switch result {
+            case .success(let started):
+                self.pendingWorkspaceStart = nil
+                self.inheritedWorkingDirectory = path
+                self.adopt(started, size: size)
+                self.installPaneViews(sizingView: false)
+                self.startReader(configuration: configuration, restore: .spawn)
+                self.updateReaderPriority()
+                self.resizeSessionToFitView(coalesce: false)
+                if self.holdsWindowFocus { self.view.window?.makeFirstResponder(self.terminalView) }
+            case .failure(let error):
+                self.workspaceStartError = error
+                self.presentSpawnFailure(error, takesFocus: self.holdsWindowFocus)
+            }
+        }
+    }
+
     private func startRestoredShell(configuration: Configuration, restore: RestoredRemoteAction) {
         let directory = inheritedWorkingDirectory
         let checked = inheritedDirectoryChecked
@@ -601,8 +660,7 @@ extension TerminalPaneViewController {
                 configuration: configuration, preset: preset) else { return }
             guard !Task.isCancelled, let self, !self.didTeardown else {
                 if case .success(let started) = result {
-                    started.session.stop()
-                    if let folder = started.bootstrapFolder { ZshBootstrap.remove(folder) }
+                    started.discard()
                 }
                 return
             }
@@ -722,6 +780,7 @@ extension TerminalPaneViewController {
     /// Makes `started` this pane's session, coloured by the current theme.
     private func adopt(_ started: PaneSpawn.Started, size: TerminalSize) {
         session = started.session
+        launchDirectory = started.directory
         removeBootstrapFolder()
         bootstrapFolder = started.bootstrapFolder
         launchedCommand = (started.executable, started.arguments)
@@ -1304,6 +1363,9 @@ extension TerminalPaneViewController {
     /// Clear the old spawn record so strict startup uses the new preset.
     func connect(using preset: Preset) {
         guard !didTeardown else { return }
+        // An unresolved workspace slot must not become an SSH session: Connect
+        // would otherwise rebuild this pane through the ordinary preset path.
+        guard pendingWorkspaceStart == nil else { return }
         remote.cancelPendingOpens()
         remote.stopWatchingConnection()
         search.close()
@@ -1398,14 +1460,19 @@ extension TerminalPaneViewController {
     /// for a restored connection that never built one (`#519`) — the primary
     /// action of its panel, as a failure's card does.
     var keyboardTarget: NSResponder? {
-        terminalView ?? sessionEndedPanel?.panel.buttons.last
+        if let terminalView { return terminalView }
+        if let button = sessionEndedPanel?.panel.buttons.last { return button }
+        if let button = failureView?.primaryAction { return button }
+        // An unresolved workspace slot has no terminal yet; the pane view
+        // still has to take the keyboard so menu actions are not dead.
+        return pendingWorkspaceStart != nil ? view : nil
     }
 
     /// A restored connection's panel: a local shell in the saved directory,
     /// with the saved ssh preset dropped so New Session cannot run it.
     /// Reconnect is the panel's other action, and reuses that preset.
     func startLocalSession() {
-        guard !didTeardown else { return }
+        guard !didTeardown, pendingWorkspaceStart == nil else { return }
         remote.cancelPendingOpens()
         remote.stopWatchingConnection()
         search.close()

@@ -45,7 +45,8 @@ extension SplitViewController {
                 directory: pane?.session?.workingDirectory ?? pane?.inheritedWorkingDirectory,
                 presetName: pane?.preset?.name,
                 isFocused: pane === focusedPane,
-                remote: pane?.restorableRemote)
+                remote: pane?.restorableRemote,
+                workspace: pane?.capturedWorkspaceSlot)
         }
         let axis = split.isVertical ? split.bounds.width : split.bounds.height
         let first = split.subviews[0].frame
@@ -93,7 +94,7 @@ extension SplitViewController {
 
     /// Resolved against the current config; a vanished preset degrades to
     /// directory-only.
-    private func resolvedPreset(named name: String?) -> Preset? {
+    func resolvedPreset(named name: String?) -> Preset? {
         guard let name else { return nil }
         return ConfigurationStore.shared.configuration.presets.first { $0.name == name }
     }
@@ -102,15 +103,15 @@ extension SplitViewController {
         _ node: PaneLayout, at pane: TerminalPaneViewController, focusTarget: inout TerminalPaneViewController?
     ) {
         switch node {
-        case .pane(_, _, let isFocused, _):
+        case .pane(_, _, let isFocused, _, _):
             if isFocused { focusTarget = pane }
         case .split(let vertical, _, let first, let second):
             focusedPane = pane
             splitFocusedPane(
                 orientation: vertical ? .columns : .rows,
                 workingDirectory: second.firstDirectory,
-                preset: resolvedPreset(named: second.firstPresetName),
-                remote: second.firstRemote)
+                preset: second.firstWorkspaceSlot?.pending == nil ? resolvedPreset(named: second.firstPresetName) : nil,
+                remote: second.firstRemote, workspace: second.firstWorkspaceSlot)
             guard let created = focusedPane, created !== pane else { return }
             rebuild(first, at: pane, focusTarget: &focusTarget)
             rebuild(second, at: created, focusTarget: &focusTarget)

@@ -242,20 +242,25 @@ extension SplitViewController {
     ///   ended-session panel instead of spawning.
     func makePane(
         workingDirectory: String?, initialGridSize: TerminalSize?, preset: Preset? = nil,
-        remote: PaneRemoteRestore? = nil
+        remote: PaneRemoteRestore? = nil, workspace: WorkspaceSlot? = nil
     ) -> TerminalPaneViewController {
         let pane = TerminalPaneViewController()
         // Before `pane.view` loads: the preset supplies spawn settings.
-        if case .target(let key)? = remote, let target = SSHTarget(key: key) {
+        pane.workspacePaneID = workspace?.id
+        pane.pendingWorkspaceStart = workspace?.pending
+        pane.startsWorkspaceShell = workspace?.startsLocalShell == true
+        if workspace?.pending != nil {
+            pane.preset = nil
+        } else if case .target(let key)? = remote, let target = SSHTarget(key: key) {
             pane.preset = SSHDestination.preset(for: target)
         } else {
             pane.preset = preset
         }
-        pane.restoredRemote = remote
+        pane.restoredRemote = workspace?.pending == nil ? remote : nil
         pane.defersInitialShellSpawn = setup.deferRestoredShellSpawn && (pendingRestore != nil || isRestoringLayout)
         // Opens where the focused pane is (OSC 7), else home. The directory is
         // already host-filtered, so a remote path never reaches a local spawn.
-        pane.inheritedWorkingDirectory = workingDirectory
+        pane.inheritedWorkingDirectory = workspace?.pending == nil ? workingDirectory : nil
         pane.inheritedDirectoryChecked = setup.directoriesChecked
         pane.initialGridSize = initialGridSize
         pane.didSizeWindow = didSetUpWindow

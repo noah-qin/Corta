@@ -230,15 +230,16 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
     /// a remote session (`PaneRemoteRestore`, `#519`).
     case pane(
         directory: String?, presetName: String? = nil, isFocused: Bool = false,
-        remote: PaneRemoteRestore? = nil)
+        remote: PaneRemoteRestore? = nil, workspace: WorkspaceSlot? = nil)
     /// - Parameter position: the divider as a fraction, so proportions hold
     ///   on another display or window size.
     case split(vertical: Bool, position: Double, first: PaneLayout, second: PaneLayout)
 
     func omittingSSHDestinations() -> PaneLayout {
         switch self {
-        case .pane(let directory, let preset, let focused, .target):
-            return .pane(directory: directory, presetName: preset, isFocused: focused, remote: .launcher)
+        case .pane(let directory, let preset, let focused, .target, let slot):
+            return .pane(directory: directory, presetName: preset, isFocused: focused, remote: .launcher,
+                         workspace: slot)
         case .pane:
             return self
         case .split(let vertical, let position, let first, let second):
@@ -252,7 +253,7 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
     /// is applied.
     var firstDirectory: String? {
         switch self {
-        case .pane(let directory, _, _, _): return directory
+        case .pane(let directory, _, _, _, _): return directory
         case .split(_, _, let first, _): return first.firstDirectory
         }
     }
@@ -260,7 +261,7 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
     /// As `firstDirectory`, for the preset.
     var firstPresetName: String? {
         switch self {
-        case .pane(_, let presetName, _, _): return presetName
+        case .pane(_, let presetName, _, _, _): return presetName
         case .split(_, _, let first, _): return first.firstPresetName
         }
     }
@@ -268,7 +269,7 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
     /// As `firstDirectory`, for the saved remote side.
     var firstRemote: PaneRemoteRestore? {
         switch self {
-        case .pane(_, _, _, let remote): return remote
+        case .pane(_, _, _, let remote, _): return remote
         case .split(_, _, let first, _): return first.firstRemote
         }
     }
@@ -290,7 +291,9 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
             return self
         case .split(let vertical, let position, let first, let second):
             guard depth < Self.maximumDepth else {
-                return .pane(directory: firstDirectory, remote: first.firstRemote)
+                return .pane(
+                    directory: firstDirectory, remote: first.firstRemote,
+                    workspace: first.firstWorkspaceSlot)
             }
             let clamped =
                 position.isFinite
@@ -309,11 +312,11 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
         isDirectory: (String) -> Bool = PathProbe.isDirectory
     ) -> PaneLayout {
         switch self {
-        case .pane(let directory, let presetName, let isFocused, let remote):
+        case .pane(let directory, let presetName, let isFocused, let remote, let slot):
             if let directory, !isDirectory(directory) {
                 return .pane(
                     directory: nil, presetName: presetName, isFocused: isFocused,
-                    remote: remote)
+                    remote: remote, workspace: slot)
             }
             return self
         case .split(let vertical, let position, let first, let second):
@@ -327,8 +330,18 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
     /// Every directory the layout names.
     var directories: [String] {
         switch self {
-        case .pane(let directory, _, _, _): return directory.map { [$0] } ?? []
+        case .pane(let directory, _, _, _, _): return directory.map { [$0] } ?? []
         case .split(_, _, let first, let second): return first.directories + second.directories
+        }
+    }
+
+    /// WindowState v2 cannot carry a workspace slot. Saving one would restore
+    /// the pane as an ordinary shell in home; leave it out until `#680`.
+    var containsWorkspaceSlot: Bool {
+        switch self {
+        case .pane(_, _, _, _, let workspace): workspace != nil
+        case .split(_, _, let first, let second):
+            first.containsWorkspaceSlot || second.containsWorkspaceSlot
         }
     }
 }
@@ -373,7 +386,7 @@ nonisolated extension PaneLayout: Codable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .pane(let directory, let presetName, let isFocused, let remote):
+        case .pane(let directory, let presetName, let isFocused, let remote, _):
             try container.encode(
                 PanePayload(
                     directory: directory, presetName: presetName, isFocused: isFocused,

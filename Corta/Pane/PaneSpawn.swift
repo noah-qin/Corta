@@ -30,6 +30,12 @@ nonisolated enum PaneSpawn {
         let arguments: [String]
         /// The zsh wrapper folder the session started from, removed with it.
         var bootstrapFolder: URL?
+        var directory: String?
+
+        func discard() {
+            session.stop()
+            if let bootstrapFolder { ZshBootstrap.remove(bootstrapFolder) }
+        }
     }
 
     // Login shells also run for fallback and reconnect tests. Give the
@@ -60,6 +66,56 @@ nonisolated enum PaneSpawn {
         return environment
     }
 
+    struct Attempt {
+        var shell: String
+        var directory: String
+        var notice: String?
+    }
+
+    /// A skipped probe is unverified, not evidence of a missing directory.
+    /// Verify search as well as read permission off the startup worker.
+    static func directoryError(_ path: String) -> Int32 {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return errno }
+        guard info.st_mode & S_IFMT == S_IFDIR else { return ENOTDIR }
+        return access(path, R_OK | X_OK) == 0 ? 0 : errno
+    }
+
+    private static func attempts(
+        configured: String, preferred: String, home: String,
+        strictDirectory: Bool, checked: Bool, timeout: DispatchTimeInterval = .milliseconds(500),
+        probe: @escaping @Sendable (String) -> Int32 = directoryError
+    ) throws(PTYError) -> [Attempt] {
+        let zshNotice = L10n.format("failure.notice.fallbackShell", "/bin/zsh")
+        let shellNotice = L10n.format("failure.notice.fallbackShell", "/bin/sh")
+        if strictDirectory {
+            guard WorkspacePaneStart.validPath(preferred) else { throw .spawnFailed(code: EINVAL) }
+            if !checked {
+                var budgetExhausted = false
+                let probed = PathProbe.answer(
+                    timeout: timeout, onBudgetExhausted: { budgetExhausted = true }
+                ) { probe(preferred) }
+                // A skipped probe is unverified, not a timeout and not a miss.
+                let code = budgetExhausted ? EBUSY : (probed ?? ETIMEDOUT)
+                guard code == 0 else { throw .spawnFailed(code: code) }
+            }
+            return [
+                Attempt(shell: configured, directory: preferred),
+                Attempt(shell: "/bin/zsh", directory: preferred, notice: zshNotice),
+                Attempt(shell: "/bin/sh", directory: preferred, notice: shellNotice),
+            ]
+        }
+        let usable = preferred == home || checked
+            || !PathProbe.directories(among: [preferred], timeout: timeout).isEmpty
+        return [
+            Attempt(shell: configured, directory: preferred),
+            Attempt(shell: configured, directory: home, notice: L10n.text("failure.notice.fallbackDirectory")),
+            Attempt(shell: "/bin/zsh", directory: preferred, notice: zshNotice),
+            Attempt(shell: "/bin/zsh", directory: home, notice: zshNotice),
+            Attempt(shell: "/bin/sh", directory: "/", notice: shellNotice),
+        ].filter { usable || $0.directory != preferred }
+    }
+
     /// Degrades rather than fails: `$SHELL` and the directory can each be stale
     /// (uninstalled shell, unmounted volume), and neither alone may abort the
     /// pane. Each is dropped in turn; `/bin/sh` in `/` is guaranteed by POSIX.
@@ -81,8 +137,12 @@ nonisolated enum PaneSpawn {
         size: TerminalSize, directory: String?, directoryChecked: Bool = false, scrollbackLimit: Int,
         commandHistoryLimit: Int = CommandRecordStore.defaultCapacity, preset: Preset? = nil,
         configuredShell: String? = nil, directoryCompletion: Bool = true, historySuggestions: Bool = true,
-        directoryCheckTimeout: DispatchTimeInterval = .milliseconds(500)
+        directoryCheckTimeout: DispatchTimeInterval = .milliseconds(500), strictDirectory: Bool = false,
+        // Test seams: production callers leave the defaults in place.
+        probe: @escaping @Sendable (String) -> Int32 = directoryError,
+        beforeSpawn: ((Attempt) throws(PTYError) -> Void)? = nil
     ) throws(PTYError) -> Started {
+        guard !strictDirectory || (directory != nil && preset == nil) else { throw .spawnFailed(code: EINVAL) }
         // An uninstalled preset shell degrades to a working terminal.
         let environment = try shellEnvironment(for: preset)
         let configured = preset?.shell ?? configuredShell ?? (testHome == nil
@@ -91,27 +151,9 @@ nonisolated enum PaneSpawn {
         let home = testHome?.path ?? NSHomeDirectory()
         // From Finder the app's cwd is "/"; start where a login shell would.
         let preferred = preset?.directory ?? directory ?? home
-        // `posix_spawn` changes into the directory on this thread — the main
-        // one — and a mount that stopped answering blocks it there. Checked
-        // first, bounded; unconfirmed, it is skipped like a missing one. What
-        // remains is the moment between that check and the spawn, for a mount
-        // that fails in it: only moving the spawn off this thread would close it.
-        let preferredUsable =
-            preferred == home || (directoryChecked && preset?.directory == nil)
-            || !PathProbe.directories(among: [preferred], timeout: directoryCheckTimeout).isEmpty
-        struct Attempt {
-            var shell: String
-            var directory: String
-            var notice: String?
-        }
-        let zshNotice = L10n.format("failure.notice.fallbackShell", "/bin/zsh")
-        let attempts = [
-            Attempt(shell: configured, directory: preferred),
-            Attempt(shell: configured, directory: home, notice: L10n.text("failure.notice.fallbackDirectory")),
-            Attempt(shell: "/bin/zsh", directory: preferred, notice: zshNotice),
-            Attempt(shell: "/bin/zsh", directory: home, notice: zshNotice),
-            Attempt(shell: "/bin/sh", directory: "/", notice: L10n.format("failure.notice.fallbackShell", "/bin/sh")),
-        ].filter { preferredUsable || $0.directory != preferred }
+        let attempts = try attempts(
+            configured: configured, preferred: preferred, home: home, strictDirectory: strictDirectory,
+            checked: directoryChecked && preset?.directory == nil, timeout: directoryCheckTimeout, probe: probe)
         var attempted = Set<String>()
         var lastError = PTYError.spawnFailed(code: ENOENT)
         for attempt in attempts {
@@ -125,6 +167,7 @@ nonisolated enum PaneSpawn {
                     directoryCompletion: directoryCompletion, historySuggestions: historySuggestions)
                 : ZshBootstrap.Prepared(environment: environment)
             do {
+                try beforeSpawn?(attempt)
                 let session = try TerminalSession(
                     executable: attempt.shell, arguments: attemptArguments,
                     environment: prepared.environment, size: size,
@@ -134,9 +177,11 @@ nonisolated enum PaneSpawn {
                     imageBudget: .app, directoryCompletionToken: prepared.token)
                 return Started(
                     session: session, notice: attempt.notice,
-                    executable: attempt.shell, arguments: attemptArguments, bootstrapFolder: prepared.folder)
+                    executable: attempt.shell, arguments: attemptArguments, bootstrapFolder: prepared.folder,
+                    directory: attempt.directory)
             } catch {
                 if let folder = prepared.folder { ZshBootstrap.remove(folder) }
+                if strictDirectory, probe(attempt.directory) != 0 { throw error }
                 lastError = error
             }
         }
@@ -155,7 +200,7 @@ nonisolated enum PaneSpawn {
     /// wrapper writes and PTY creation run on bounded workers.
     static func startRestored(
         size: TerminalSize, directory: String?, directoryChecked: Bool,
-        configuration: Configuration, preset: Preset?
+        configuration: Configuration, preset: Preset?, strictDirectory: Bool = false
     ) async -> Result<Started, PTYError>? {
         let cancelled = Atomic(false)
         return await withTaskCancellationHandler {
@@ -171,7 +216,7 @@ nonisolated enum PaneSpawn {
                             scrollbackLimit: configuration.scrollbackLines,
                             commandHistoryLimit: configuration.commandHistoryLimit, preset: preset,
                             directoryCompletion: configuration.directoryCompletion,
-                            historySuggestions: configuration.historySuggestions)
+                            historySuggestions: configuration.historySuggestions, strictDirectory: strictDirectory)
                     }
                     continuation.resume(returning: result)
                 }

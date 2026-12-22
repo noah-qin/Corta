@@ -110,7 +110,8 @@ enum Spawn {
         // The spawn fails with the `chdir` errno when the directory is gone,
         // as it did when `corta-exec` changed directory itself.
         if let workingDirectory = command.workingDirectory {
-            posix_spawn_file_actions_addchdir(&fileActions, workingDirectory)
+            let result = posix_spawn_file_actions_addchdir(&fileActions, workingDirectory)
+            guard result == 0 else { throw .spawnFailed(code: result) }
         }
 
         var attributes: posix_spawnattr_t?

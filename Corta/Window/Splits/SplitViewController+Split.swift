@@ -47,7 +47,7 @@ extension SplitViewController {
 
     func splitFocusedPane(
         orientation: SplitOrientation, workingDirectory: String? = nil, preset: Preset? = nil,
-        remote: PaneRemoteRestore? = nil
+        remote: PaneRemoteRestore? = nil, workspace: WorkspaceSlot? = nil
     ) {
         guard let focusedPane else { return }
         defer {
@@ -68,10 +68,10 @@ extension SplitViewController {
         // first layout is already 50/50 instead of flashing a zero-size pane.
         let oldFrame = focusedPane.view.frame
         let pane = makePane(
-            workingDirectory: workingDirectory ?? focusedPane.session?.workingDirectory
-                ?? focusedPane.inheritedWorkingDirectory,
+            workingDirectory: workspace?.pending != nil ? nil : workingDirectory
+                ?? focusedPane.session?.workingDirectory ?? focusedPane.inheritedWorkingDirectory,
             initialGridSize: halvedGridSize(of: focusedPane, orientation: orientation),
-            preset: preset, remote: remote)
+            preset: preset, remote: remote, workspace: workspace)
         // A window's temporary zoom also applies to newly created panes.
         pane.setFontSize(focusedPane.fontSize)
         pane.isFontSizeZoomed = focusedPane.isFontSizeZoomed

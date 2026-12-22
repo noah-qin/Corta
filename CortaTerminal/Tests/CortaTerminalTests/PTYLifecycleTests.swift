@@ -338,7 +338,9 @@ struct PTYLifecycleTests {
         // A foreground command takes the terminal over.
         try pty.write(text: "sleep 30\n")
         #expect(waitForCondition { pty.hasForegroundJob })
-        #expect(pty.foregroundProcessName == "sleep")
+        // bash hands the group its terminal before the child calls exec.
+        // In that interval the new foreground process is still named bash.
+        #expect(waitForCondition { pty.foregroundProcessName == "sleep" })
 
         // ^Z suspends it; ownership returns to the shell.
         try pty.write(text: "\u{1A}")
