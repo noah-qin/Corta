@@ -107,7 +107,10 @@ extension AppDelegate {
     /// is still on the windows. A later close must not save an empty file
     /// or a window whose binding was already cleared.
     private func beginTerminationSave() {
+        pendingLayoutSave?.cancel()
+        pendingLayoutSave = nil
         isTerminating = true
+        didQueueTerminationSave = true
         saveWindowStates()
     }
 }

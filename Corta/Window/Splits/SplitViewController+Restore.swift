@@ -42,6 +42,27 @@ extension SplitViewController {
         return WindowState(frame: WindowState.Frame(frame), layout: layout(of: root))
     }
 
+    /// Pure geometry without locking terminal sessions or querying processes.
+    var workspaceShape: WorkspaceShape? {
+        if let zoomed = layoutBeforeZoom { return WorkspaceShape(zoomed) }
+        guard let root = layoutRoot else { return nil }
+        return shape(of: root)
+    }
+
+    private func shape(of subtree: NSView) -> WorkspaceShape {
+        guard let split = subtree as? NSSplitView, split.subviews.count == 2 else {
+            return .leaf
+        }
+        let axis = split.isVertical ? split.bounds.width : split.bounds.height
+        let first = split.subviews[0].frame
+        let extent = split.isVertical ? first.width : first.height
+        return .split(
+            split.isVertical,
+            axis > 0 ? Double(extent / axis) : 0.5,
+            shape(of: split.subviews[0]),
+            shape(of: split.subviews[1]))
+    }
+
     private func layout(of subtree: NSView) -> PaneLayout {
         guard let split = subtree as? NSSplitView, split.subviews.count == 2 else {
             let pane = pane(forView: subtree)

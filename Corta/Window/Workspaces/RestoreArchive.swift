@@ -20,6 +20,8 @@ import Foundation
 /// shape of its layout without making the other windows disappear. Preserve
 /// the original file whenever an entry could not be read in its entirety.
 nonisolated struct RestoreArchive: Decodable {
+    static let maximumStates = 512
+
     var states: [WindowState] = []
     var hasUnsupportedState = false
 
@@ -28,6 +30,10 @@ nonisolated struct RestoreArchive: Decodable {
     init(from decoder: Decoder) throws {
         var entries = try decoder.unkeyedContainer()
         while !entries.isAtEnd {
+            guard states.count < Self.maximumStates else {
+                hasUnsupportedState = true
+                break
+            }
             let entry = try entries.superDecoder()
             do {
                 let version = try Version(from: entry).version ?? 0

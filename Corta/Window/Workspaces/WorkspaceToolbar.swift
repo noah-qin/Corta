@@ -27,6 +27,7 @@ final class WorkspaceButton: NSButton {
         didSet { updateTint() }
     }
     private(set) var fullName: String?
+    private var cachedLabelWidth: CGFloat = 0
     var isCompact: Bool { label.isHidden }
 
     init(target: AnyObject, action: Selector) {
@@ -58,23 +59,34 @@ final class WorkspaceButton: NSButton {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func update(name: String?, windowWidth: CGFloat, badge: Bool) {
-        let description = name.map { L10n.format("workspace.toolbarName", $0) } ?? L10n.text("workspace.toolbarLabel")
-        if toolTip != description {
+        var changed = false
+        if name != fullName {
+            let description = name.map { L10n.format("workspace.toolbarName", $0) } ?? L10n.text("workspace.toolbarLabel")
             toolTip = description
             setAccessibilityLabel(description)
             fullName = name
             label.stringValue = name ?? ""
+            cachedLabelWidth = name == nil ? 0 : ceil(label.intrinsicContentSize.width)
+            changed = true
         }
         // Leave room for the traffic lights, at least 160 pt of tabs,
         // Connect, New Tab, the secure-input lock and system group margins.
         let limit = min(166, windowWidth - 425 - (badge ? 62 : 0))
         let compact = name == nil || limit < 78
-        let targetWidth = compact ? TitlebarButton.side : min(limit, ceil(label.intrinsicContentSize.width) + 54)
-        label.isHidden = compact
-        chevron.isHidden = compact
-        if width.constant != targetWidth { width.constant = targetWidth }
-        needsLayout = true
-        updateTint()
+        let targetWidth = compact ? TitlebarButton.side : min(limit, cachedLabelWidth + 54)
+        if label.isHidden != compact {
+            label.isHidden = compact
+            chevron.isHidden = compact
+            changed = true
+        }
+        if width.constant != targetWidth {
+            width.constant = targetWidth
+            changed = true
+        }
+        if changed {
+            needsLayout = true
+            updateTint()
+        }
     }
 
     override func layout() {

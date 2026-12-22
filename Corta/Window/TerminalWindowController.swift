@@ -185,6 +185,7 @@ extension TerminalWindowController {
         } else {
             refreshTabStrip()
         }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
         return tab
     }
@@ -239,6 +240,7 @@ extension TerminalWindowController {
         tabs.insert(tabs.remove(at: source), at: destination)
         refreshTabStrip()
         AgentDirectory.breadcrumbsChanged()
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -283,6 +285,7 @@ extension TerminalWindowController {
         } else {
             refreshTabStrip()
         }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
         return true
     }
@@ -310,6 +313,7 @@ extension TerminalWindowController {
         container.add(tab.split, hidden: true)
         tab.split.rejoinWindow(window)
         if select { selectTab(tab) } else { refreshTabStrip() }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -332,6 +336,7 @@ extension TerminalWindowController {
         } else {
             refreshTabStrip()
         }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -377,7 +382,6 @@ extension TerminalWindowController {
         guard force || items != tabStrip.items || selected != tabStrip.selectedIndex else { return }
         let countChanged = items.count != tabStrip.items.count
         tabStrip.update(items: items, selectedIndex: selected)
-        refreshWorkspaceCards()
         if countChanged { workspaceCoordinator?.changed() }
     }
 
@@ -556,6 +560,7 @@ extension TerminalWindowController: TabStripDelegate {
         tab.customTitle = title
         tab.split.applyWindowTitle()
         refreshTabStrip()
+        refreshWorkspaceCards()
     }
 
     func tabStripNewTab(_: TabStripView) {

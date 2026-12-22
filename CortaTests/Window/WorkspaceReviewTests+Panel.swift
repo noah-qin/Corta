@@ -40,17 +40,16 @@ extension WorkspaceReviewTests {
         try #require(rows.count == 2 && panel.review.remaining == 1)
         let root = try #require(panel.contentView)
         root.layoutSubtreeIfNeeded()
-        let actions = startMenus(in: root)
-        try #require(actions.count == rows.count)
-        for (row, action) in zip(rows, actions) {
-            let cell = try #require(action.cell)
-            #expect(cell.accessibilityIdentifier() == "workspace.chooseStart")
-            #expect(cell.accessibilityLabel()?.contains(row.place.label) == true)
+        let actions = try await expandedStartMenus(in: root, panel: panel, rows: rows)
+        let pending = rows.first { $0.needsConfirmation }
+        let addedRow = try #require(pending)
+        let addedMenu = actions.first {
+            $0.cell?.accessibilityLabel()?.contains(addedRow.place.label) == true
         }
-        let added = try #require(actions.last)
+        let added = try #require(addedMenu)
         try tab(to: added, in: panel)
-        try tab(to: actions[0], in: panel, backwards: true)
-        try tab(to: added, in: panel)
+        try tab(to: actions[1], in: panel)
+        try tab(to: added, in: panel, backwards: true)
         #expect(!panel.review.canSave)
         let menu = try #require(added.menu)
         #expect(menu.indexOfItem(withTitle: L10n.text("workspace.keep")) == -1)
@@ -69,6 +68,28 @@ extension WorkspaceReviewTests {
         panel.dismissReview()
         await waitUntil("cancelled the proposed update") { source.window?.attachedSheet == nil }
         #expect(store.load()[saved.id] == saved)
+    }
+
+    private func expandedStartMenus(
+        in root: NSView, panel: WorkspaceReviewPanel, rows: [WorkspaceReview.Row]
+    ) async throws -> [NSPopUpButton] {
+        let visible = startMenus(in: root)
+        try #require(visible.count == rows.count)
+        #expect(rows.allSatisfy { row in
+            visible.contains { $0.cell?.accessibilityLabel()?.contains(row.place.label) == true }
+        })
+        panel.review.showingLayout = true
+        await waitUntil("expanded saved starts") { self.startMenus(in: root).count == panel.review.rows.count }
+        let actions = self.startMenus(in: root).filter { action in
+            rows.contains { action.cell?.accessibilityLabel()?.contains($0.place.label) == true }
+        }
+        try #require(actions.count == rows.count)
+        for (row, action) in zip(rows.reversed(), actions) {
+            let cell = try #require(action.cell)
+            #expect(cell.accessibilityIdentifier() == "workspace.chooseStart")
+            #expect(cell.accessibilityLabel()?.contains(row.place.label) == true)
+        }
+        return actions
     }
 
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement),
