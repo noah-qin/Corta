@@ -83,6 +83,8 @@ extension AppDelegate {
         AppPasteboard.releaseFixtures()
         stallTimer?.invalidate()
         stallTimer = nil
+        droppedFilesExpiryTimer?.invalidate()
+        droppedFilesExpiryTimer = nil
         isTerminating = true
         let (writes, deadline) = beginLastWrites()
         ZshBootstrap.removeGeneratedFiles()

@@ -134,4 +134,18 @@ extension AppDelegate {
             Task { @MainActor [weak self] in self?.reportStrandedExports(stranded) }
         }
     }
+
+    /// Hourly low-frequency sweep for long-running sessions so released drop
+    /// copies expire within their 24-hour TTL even without relaunching.
+    func startDroppedFilesExpiryTimer() {
+        droppedFilesExpiryTimer?.invalidate()
+        let timer = Timer(timeInterval: 3600, repeats: true) { _ in
+            DispatchQueue.global(qos: .utility).async {
+                FileDropStorage.pruneExpiredCopies()
+            }
+        }
+        timer.tolerance = 300
+        droppedFilesExpiryTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
 }

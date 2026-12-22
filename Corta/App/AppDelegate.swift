@@ -279,6 +279,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     var stallTimer: Timer?
+    var droppedFilesExpiryTimer: Timer?
     /// Saved windows are about to open (`openInitialWindows`).
     var isWaitingForRestore = false
     func applicationDidFinishLaunching(_ aNotification: Notification) {
@@ -299,6 +300,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             DispatchQueue.global(qos: .utility).async { SSHAskpassBroker.pruneAbandoned() }
         }
         DispatchQueue.global(qos: .utility).async { FileDropStorage.cleanUpAtLaunch() }
+        startDroppedFilesExpiryTimer()
         sweepAbandonedStateFiles()
         openInitialWindows()
         // A notification click jumps back to its command

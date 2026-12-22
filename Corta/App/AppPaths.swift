@@ -135,6 +135,10 @@ nonisolated enum AppPaths {
         RemoteEditStore.removeAbandonedApprovalsNow(in: remoteEdit)
         // The manifest too, read ahead off the main thread for the store.
         RemoteEditStore.prefetchShared(rootURL: remoteEdit)
+        LegacyStorageCleanup.removeRetiredItems(applicationSupport: support)
+        if let cache = cacheDirectory {
+            QuadPipelineCache.pruneStaleBinaryArchives(in: cache)
+        }
         return ExportStaging.removeAbandoned()
     }
 
