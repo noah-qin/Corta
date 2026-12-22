@@ -17,9 +17,9 @@
 import AppKit
 import SwiftUI
 
-/// A single choice with a Liquid Glass capsule track and one persistent
-/// sliding tinted glass pill. Keep the native segmented picker as the
-/// accessibility representation.
+/// A single choice with a capsule track and one crisp `NSGlassEffectView` pill
+/// driven by Core Animation for a sharp, 120fps slide with no glass-merging
+/// bleed. Keep the native segmented picker as the accessibility representation.
 struct RemoteConnectModePicker: View {
     @Binding var selection: RemoteConnectMode
     let isCompact: Bool
@@ -37,23 +37,22 @@ struct RemoteConnectModePicker: View {
             segment(.ssh, title: terminal)
             segment(.sftp, title: files)
         }
-        .padding(2)
         .background {
-            GlassEffectContainer(spacing: 0) {
-                ZStack {
-                    track
-                    GeometryReader { proxy in
-                        let half = proxy.size.width / 2
-                        thumb
-                            .frame(width: half, height: proxy.size.height)
-                            .offset(x: right ? half : 0)
-                            .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.14), value: selection)
-                    }
-                    .padding(2)
-                }
-            }
+            SlidingGlassPill(
+                right: right,
+                reduceMotion: reduceMotion,
+                reduceTransparency: reduceTransparency
+            )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+        }
+        .padding(2)
+        .background(.fill.tertiary, in: .capsule)
+        .overlay {
+            Capsule()
+                .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         .frame(maxWidth: isCompact ? 224 : 240)
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
@@ -70,24 +69,6 @@ struct RemoteConnectModePicker: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .accessibilityIdentifier("connect-mode")
-        }
-    }
-
-    @ViewBuilder
-    private var track: some View {
-        if reduceTransparency {
-            Capsule().fill(.fill.tertiary)
-        } else {
-            Capsule().fill(.clear).glassEffect(.regular, in: .capsule)
-        }
-    }
-
-    @ViewBuilder
-    private var thumb: some View {
-        if reduceTransparency {
-            Capsule().fill(Color.accentColor)
-        } else {
-            Capsule().fill(.clear).glassEffect(.regular.tint(.accentColor), in: .capsule)
         }
     }
 
@@ -111,6 +92,116 @@ struct RemoteConnectModePicker: View {
         .buttonStyle(.plain)
         .buttonBorderShape(.capsule)
         .focused($focused, equals: mode)
+    }
+}
+
+private struct SlidingGlassPill: NSViewRepresentable {
+    let right: Bool
+    let reduceMotion: Bool
+    let reduceTransparency: Bool
+
+    func makeNSView(context: Context) -> TrackView {
+        let view = TrackView()
+        view.update(right: right, animated: false, reduceTransparency: reduceTransparency)
+        return view
+    }
+
+    func updateNSView(_ view: TrackView, context: Context) {
+        view.update(right: right, animated: !reduceMotion, reduceTransparency: reduceTransparency)
+    }
+
+    final class TrackView: NSView {
+        private let glass = NSGlassEffectView()
+        private let opaquePill = NSView()
+        private var lastSize: CGSize = .zero
+        private var right = false
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            wantsLayer = true
+            glass.wantsLayer = true
+            glass.style = .regular
+            glass.tintColor = .controlAccentColor
+            opaquePill.wantsLayer = true
+            addSubview(glass)
+            addSubview(opaquePill)
+            refreshColors()
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            refreshColors()
+        }
+
+        private func refreshColors() {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                glass.tintColor = .controlAccentColor
+                opaquePill.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+            }
+        }
+
+        override func layout() {
+            super.layout()
+            guard !bounds.isEmpty, bounds.size != lastSize else { return }
+            lastSize = bounds.size
+            let half = bounds.width / 2
+            let target = CGRect(x: right ? half : 0, y: 0, width: half, height: bounds.height)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            glass.layer?.removeAnimation(forKey: "slide")
+            opaquePill.layer?.removeAnimation(forKey: "slide")
+            glass.cornerRadius = bounds.height / 2
+            opaquePill.layer?.cornerRadius = bounds.height / 2
+            glass.frame = target
+            opaquePill.frame = target
+            CATransaction.commit()
+        }
+
+        func update(right: Bool, animated: Bool, reduceTransparency: Bool) {
+            glass.isHidden = reduceTransparency
+            opaquePill.isHidden = !reduceTransparency
+            guard right != self.right else {
+                if !animated {
+                    glass.layer?.removeAnimation(forKey: "slide")
+                    opaquePill.layer?.removeAnimation(forKey: "slide")
+                }
+                return
+            }
+            self.right = right
+            guard !bounds.isEmpty else { return }
+            let activeLayer = (reduceTransparency ? opaquePill : glass).layer
+            let startX = (activeLayer?.presentation() ?? activeLayer)?.position.x
+            let half = bounds.width / 2
+            let target = CGRect(x: right ? half : 0, y: 0, width: half, height: bounds.height)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
+            glass.layer?.removeAnimation(forKey: "slide")
+            opaquePill.layer?.removeAnimation(forKey: "slide")
+            glass.frame = target
+            opaquePill.frame = target
+            let endX = activeLayer?.position.x
+            guard animated, window?.isVisible == true,
+                let startX, let endX, abs(startX - endX) > 0.5
+            else { return }
+            let slide = CASpringAnimation(keyPath: "position.x")
+            slide.fromValue = startX
+            slide.toValue = endX
+            slide.mass = 1
+            slide.stiffness = 380
+            slide.damping = 32
+            slide.duration = slide.settlingDuration
+            if let rate = window?.screen?.maximumFramesPerSecond, rate >= 60 {
+                slide.preferredFrameRateRange = .init(minimum: 60, maximum: Float(rate), preferred: Float(rate))
+            }
+            glass.layer?.add(slide, forKey: "slide")
+            opaquePill.layer?.add(slide, forKey: "slide")
+        }
     }
 }
 
