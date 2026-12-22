@@ -45,6 +45,7 @@ struct WorkspaceDetails: View {
                 .disabled(readOnly)
                 Button(L10n.text("common.close")) { act(.dismiss) }.buttonStyle(.glass)
             }
+            .buttonBorderShape(.capsule)
             .padding(16)
             Divider()
             ScrollView {

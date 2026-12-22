@@ -155,6 +155,7 @@ struct WorkspacesSettingsView: View {
             Button(item.action.isLive ? L10n.text("workspace.switchTo") : L10n.text("workspace.open")) {
                 app?.workspaces.request(item.id)
             }
+            .buttonStyle(.glass)
             .fixedSize()
             Menu {
                 Button(L10n.text("workspace.inspect")) { inspectingID = item.id }

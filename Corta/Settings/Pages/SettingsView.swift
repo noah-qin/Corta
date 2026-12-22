@@ -111,6 +111,8 @@ struct SettingsView: View {
                     SystemStatusDetails(
                         metrics: SystemMetricsStore.shared.snapshot, showMetrics: false, info: LocalHostInfo.read())
                     Button(L10n.text("common.close")) { navigation.showHostDetails = false }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
                         .keyboardShortcut(.cancelAction)
                 }.padding(.bottom, 16)
             }
@@ -425,6 +427,7 @@ extension SettingsView {
                     .accessibilityLabel(L10n.text("settings.footer.pathLabel"))
                 Spacer(minLength: 12)
                 Button(L10n.text("settings.footer.reveal")) { model.revealConfigFile() }
+                    .buttonStyle(.glass)
             }
             .settingTarget(.config)
         }

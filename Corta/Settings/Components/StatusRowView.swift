@@ -63,12 +63,14 @@ struct StatusRowView: View {
                 .help(status.message)
             if let actionTitle = status.actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.accessoryBarAction)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
                     .controlSize(.small)
             }
             if let title = status.secondaryActionTitle, let secondaryAction {
                 Button(title, action: secondaryAction)
-                    .buttonStyle(.accessoryBarAction)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
                     .controlSize(.small)
             }
         }

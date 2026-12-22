@@ -363,6 +363,7 @@ struct WorkspaceCreationSheet: View {
                                 model.scheduleFolderCheck()
                             }
                         Button(L10n.text("workspace.chooseFolderAction"), action: chooseFolder)
+                            .buttonStyle(.glass)
                             .fixedSize()
                     }
                     if !model.folderValid || (!model.isChecking && !model.folderAvailable) {
@@ -384,23 +385,28 @@ struct WorkspaceCreationSheet: View {
             Spacer(minLength: 0)
             Divider()
 
-            HStack(spacing: 10) {
-                if canSaveLayoutAs {
-                    Button(L10n.text("workspace.saveAsTitle"), action: saveLayoutAs)
-                        .disabled(model.isSaving || !model.library.isWritable)
-                        .lineLimit(1)
+            GlassEffectContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    if canSaveLayoutAs {
+                        Button(L10n.text("workspace.saveAsTitle"), action: saveLayoutAs)
+                            .buttonStyle(.glass)
+                            .disabled(model.isSaving || !model.library.isWritable)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Button(L10n.text("common.cancel"), action: cancel)
+                        .buttonStyle(.glass)
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(model.isSaving)
+                    Button(L10n.text("workspace.newCreate"), action: create)
+                        .buttonStyle(.glassProminent)
+                        .disabled(!model.canCreate)
+                        .accessibilityIdentifier("workspace.create")
                 }
-                Spacer(minLength: 0)
-                Button(L10n.text("common.cancel"), action: cancel)
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(model.isSaving)
-                Button(L10n.text("workspace.newCreate"), action: create)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!model.canCreate)
-                    .accessibilityIdentifier("workspace.create")
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
         }
+        .buttonBorderShape(.capsule)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

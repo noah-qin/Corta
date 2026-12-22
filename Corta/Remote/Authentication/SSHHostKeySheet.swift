@@ -117,18 +117,18 @@ struct SSHHostKeySheet: View {
             HStack(spacing: 10) {
                 Spacer()
                 Button(L10n.text("common.cancel")) { finish(.cancel) }
-                    .buttonStyle(.borderless)
-                    .padding(.horizontal, 8)
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 if prompt.canContinue {
                     Button(L10n.text(prompt.isAddressConflict ? "askpass.continue" : "askpass.hostKey.trust")) {
                         finish(.OK)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(.accentColor)
                     .accessibilityIdentifier("ssh-host-key-continue")
                 }
             }
+            .buttonBorderShape(.capsule)
             .controlSize(.large)
         }
         .padding(24)

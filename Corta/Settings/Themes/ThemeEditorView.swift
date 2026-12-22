@@ -56,14 +56,19 @@ struct ThemeEditorView: View {
                     editor.restoreVariant()
                     invalidFields.removeAll()
                 }
+                .buttonStyle(.glass)
                 Spacer()
-                Button(L10n.text("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.text("common.cancel")) { dismiss() }
+                    .buttonStyle(.glass)
+                    .keyboardShortcut(.cancelAction)
                 Button(L10n.text("theme.save")) { if editor.save() { dismiss() } }
                     .disabled(!editor.canSave || !invalidFields.isEmpty)
-                    .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction).buttonStyle(.glassProminent)
                     .accessibilityIdentifier("theme-save")
             }.padding(20)
-        }.frame(width: 620, height: 650)
+        }
+        .buttonBorderShape(.capsule)
+        .frame(width: 620, height: 650)
     }
 
     private func colorSection(_ title: String, indices: Range<Int>) -> some View {

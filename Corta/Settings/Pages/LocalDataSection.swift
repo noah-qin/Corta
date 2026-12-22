@@ -111,6 +111,7 @@ struct LocalDataSection: View {
             } label: {
                 Label(L10n.text("sftp.action.refresh"), systemImage: "arrow.clockwise")
             }
+            .buttonStyle(.glass)
             .keyboardShortcut("r")
             .disabled(model.remoteCleaning)
             .accessibilityIdentifier("local-data-refresh")
@@ -139,6 +140,7 @@ struct LocalDataSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
                 Button(L10n.text("project.command")) { app?.showRemoteProjects(for: nil) }
+                    .buttonStyle(.glass)
                     .fixedSize().accessibilityIdentifier("project.manage")
             }
         }
@@ -185,6 +187,7 @@ struct LocalDataSection: View {
         Button(L10n.text("sftp.transfer.showInFinder")) {
             model.revealCopies(urls) { NSWorkspace.shared.activateFileViewerSelecting($0) }
         }
+        .buttonStyle(.glass)
         .disabled(urls.isEmpty)
         .accessibilityIdentifier(identifier)
     }
@@ -198,6 +201,7 @@ struct LocalDataSection: View {
                 reveal(model.dropRoots, identifier: "dropped-copies-reveal")
                 if let action = model.droppedCopiesStatus.actionTitle {
                     Button(action) { confirmDrops = true }
+                        .buttonStyle(.glass)
                 }
             }
         }
@@ -275,6 +279,7 @@ struct LocalDataSection: View {
     @ViewBuilder private var remoteActions: some View {
         reveal([model.remoteStore?.rootURL ?? RemoteEditStore.defaultRootURL], identifier: "remote-copies-reveal")
         Button(L10n.text("settings.copies.clean")) { preview = model.remoteInventory }
+            .buttonStyle(.glass)
             .disabled(model.remoteInventory?.eligible.isEmpty != false)
             .accessibilityIdentifier("remote-copies-clean")
     }

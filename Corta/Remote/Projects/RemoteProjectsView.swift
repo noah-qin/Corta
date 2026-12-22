@@ -72,6 +72,7 @@ struct RemoteProjectsView: View {
         .onChange(of: model.editingTarget) {
             advanced = !model.draft.fields.user.isEmpty || !model.draft.fields.port.isEmpty
         }
+        .buttonBorderShape(.capsule)
         .accessibilityIdentifier("project.panel")
     }
 
@@ -319,6 +320,7 @@ private extension RemoteProjectsView {
                 Button(L10n.text("common.cancel")) { model.select(model.selection) }.fixedSize()
             }
             Button(L10n.text("project.save")) { model.save() }
+                .buttonStyle(.glassProminent)
                 .fixedSize()
                 .accessibilityIdentifier("project.save")
                 .disabled(model.missingAlias ||

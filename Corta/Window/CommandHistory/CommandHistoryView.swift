@@ -48,6 +48,7 @@ struct CommandHistoryView: View {
                 }
             }
         }
+        .buttonBorderShape(.capsule)
         .task(id: model.projectLookupPaths) { await model.resolveProjectRoots() }
         .padding(20)
         .frame(width: Self.size.width, height: Self.size.height)

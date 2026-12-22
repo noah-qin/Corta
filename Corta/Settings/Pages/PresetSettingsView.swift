@@ -30,6 +30,7 @@ struct PresetSettingsView: View {
                 } label: {
                     Label(L10n.text("ui.ssh.title"), systemImage: "network")
                 }
+                .buttonStyle(.glass)
                 .settingTarget(.ssh)
             }
             SettingsSection(L10n.text("ui.presets.title"), summary: L10n.text("ui.sftp.authHelp")) {
@@ -50,6 +51,7 @@ struct PresetSettingsView: View {
                         Button(L10n.text("ui.presets.open")) {
                             (NSApp.delegate as? AppDelegate)?.launchPreset(preset, inNewWindow: true)
                         }
+                        .buttonStyle(.glass)
                         Menu {
                             Button(L10n.text("ui.presets.edit")) {
                                 editor = PresetDraft(preset: preset, originalName: preset.name)
@@ -67,6 +69,7 @@ struct PresetSettingsView: View {
                 } label: {
                     Label(L10n.text("ui.presets.add"), systemImage: "plus")
                 }
+                .buttonStyle(.glass)
                 .settingTarget(.preset)
             }
         }
@@ -153,11 +156,15 @@ private struct PresetEditor: View {
             Divider()
             HStack {
                 Spacer()
-                Button(L10n.text("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.text("common.cancel")) { dismiss() }
+                    .buttonStyle(.glass)
+                    .keyboardShortcut(.cancelAction)
                 Button(L10n.text("ui.common.save"), action: save).keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
             }.padding(20)
-        }.frame(width: 600, height: 600)
+        }
+        .buttonBorderShape(.capsule)
+        .frame(width: 600, height: 600)
     }
 
     private func save() {

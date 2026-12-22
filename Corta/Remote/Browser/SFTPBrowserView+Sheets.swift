@@ -50,6 +50,8 @@ extension SFTPBrowserView {
                         model.resolveConflict(prompt.id, choice: .overwrite)
                     }
                 }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
             }
             .padding(20)
             .frame(minWidth: 420)
@@ -90,10 +92,13 @@ extension SFTPBrowserView {
                 HStack {
                     Spacer()
                     Button(L10n.text("common.cancel")) { model.textPrompt = nil }
+                        .buttonStyle(.glass)
                         .keyboardShortcut(.cancelAction)
                     Button(prompt.title) { model.commitTextPrompt(text) }
+                        .buttonStyle(.glassProminent)
                         .keyboardShortcut(.defaultAction)
                 }
+                .buttonBorderShape(.capsule)
             }
             .padding(20)
             .frame(minWidth: 320)
