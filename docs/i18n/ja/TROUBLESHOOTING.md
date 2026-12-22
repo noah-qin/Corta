@@ -148,6 +148,8 @@ Corta は、自分が起動された環境の `$SHELL`（なければ `/bin/zsh`
 
 Corta がクラッシュした、またはアンインストールしてもう開かない場合は、掃除するものがありません。Corta を終了してから次の 2 つのフォルダを手動で削除できます：`~/Library/Application Support/Corta/DroppedFiles/` と `~/Library/Application Support/Corta/SFTPDragStaging/`。開発ビルドでは `Corta` フォルダの代わりに `~/Library/Application Support/Corta Dev/ApplicationSupport/` を使います。
 
+実行中は、解放済みのコピーも 24 時間経過後に自動で削除され（起動時・1 時間ごとのバックグラウンド確認・新しいドロップ時）、空になった一時フォルダも自動で回収されます。
+
 ### リモート編集用のコピーが残る
 
 プライバシーとセキュリティのローカルデータを ⌘R で更新し、保留中のホストとパスを確認します。削除前に対象を確認できます。未使用で前回の転送と内容が同じコピーだけが対象です。サーバー上のファイルは変わりません。

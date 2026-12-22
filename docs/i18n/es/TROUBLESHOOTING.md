@@ -154,6 +154,8 @@ Los archivos que solo otra app puede proporcionar, como una foto o un adjunto de
 
 Si Corta falló o se desinstaló y no volverá a abrirse, nada limpiará estas carpetas. Tras salir de Corta puedes eliminarlas a mano: `~/Library/Application Support/Corta/DroppedFiles/` y `~/Library/Application Support/Corta/SFTPDragStaging/`. Las versiones de desarrollo usan `~/Library/Application Support/Corta Dev/ApplicationSupport/` en lugar de la carpeta `Corta`.
 
+Mientras Corta sigue abierto, las copias liberadas también caducan automáticamente a las 24 horas (al iniciar, cada hora en segundo plano y al soltar nuevos archivos), y las carpetas vacías se eliminan automáticamente.
+
 ### Queda una copia local tras la limpieza
 
 En Privacidad y seguridad, actualiza los datos locales con ⌘R. Despliega los cambios pendientes para ver los hosts y las rutas. La vista previa muestra las copias sin usar que coinciden con la última transferencia. La limpieza conserva los archivos del servidor.

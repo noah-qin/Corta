@@ -158,6 +158,8 @@ Dateien, die nur eine andere App liefern kann, etwa aus Fotos oder Mail-Anhänge
 
 Ist Corta abgestürzt oder deinstalliert und wird nicht mehr geöffnet, räumt nichts mehr auf. Nach dem Beenden von Corta kannst du diese Ordner von Hand löschen: `~/Library/Application Support/Corta/DroppedFiles/` und `~/Library/Application Support/Corta/SFTPDragStaging/`. Entwicklungs-Builds verwenden `~/Library/Application Support/Corta Dev/ApplicationSupport/` statt des Ordners `Corta`.
 
+Im laufenden Betrieb werden freigegebene Kopien außerdem nach 24 Stunden automatisch entfernt (beim Start, stündlich im Hintergrund und bei neuen Ablagen), und leere Ablageordner werden anschließend automatisch gelöscht.
+
 ### Eine lokale Kopie bleibt nach dem Aufräumen erhalten
 
 Aktualisiere die lokalen Daten unter Datenschutz und Sicherheit mit ⌘R. Klappe ausstehende Änderungen auf, um Hosts und Pfade zu prüfen. Die Vorschau zeigt ungenutzte Kopien, die der letzten Übertragung entsprechen. Das Löschen betrifft nur lokale Dateien.

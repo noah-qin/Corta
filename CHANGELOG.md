@@ -12,6 +12,16 @@ Versioning for compatibility changes.
 
 ### Added
 
+- Automatic cleanup at launch removes retired Corta-owned files
+  (`space.json`, empty development `agent/` directories) and stale
+  pipeline caches (`<UUID>.metallib`, legacy `QuadPipelines-*` archives,
+  and stale `.tmp` files) without following symlinks or touching user
+  backups.
+- Released dropped-file and SFTP drag staging copies now expire
+  automatically after 24 hours (checked at launch, hourly in the
+  background, and on new drops). Empty `DroppedFiles/` and
+  `SFTPDragStaging/` folders are reclaimed automatically once the last
+  copy is removed.
 - Reuse the last saved layout in another existing directory. Preview
   each affected folder, open a temporary window, save a separate copy,
   or update the saved paths after moving a project. Unresolved slots
@@ -61,6 +71,17 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Reduced terminal hot-path overhead across parsing, scrolling, PTY
+  draining, and rendering: single-step region scrolls use bitwise moves
+  within one buffer borrow, simple CSI sequences take a fast-path
+  scanner, BMP Unicode writes use a packed property table and skip
+  unnecessary ZWJ checks, PTY reads drain directly into the batch buffer
+  without extra `poll(2)` calls, scrollback pushes borrow rows and
+  evict batches with a head index, the renderer no longer retains live
+  `Line` arrays across threads, non-ASCII single scalars use an L1
+  direct-mapped cache with direct font lookups and reusable scratch
+  contexts, same-colour background runs coalesce into single quads, and
+  frame preparation consolidates session lock acquisitions.
 - Merge All Windows previews the destination, skipped windows and
   workspaces that will close when projects are involved. Moved tabs
   keep their running tasks and are marked for review on the next

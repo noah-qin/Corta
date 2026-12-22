@@ -174,8 +174,10 @@ first. The SFTP upload target accepts only drags from outside Corta.
 ### A path I dropped earlier no longer exists
 
 Files only another app can supply, such as a Photos or Mail attachment, arrive as
-temporary copies. A copy goes when its pane closes, with its tab or window, or when
-Corta quits, and the first launch after an update removes copies older versions
+temporary copies. A copy goes when its pane closes, with its tab or window, when
+Corta quits, or automatically after 24 hours once released (checked at launch,
+hourly in the background, and on new drops). Empty staging folders are removed
+automatically, and the first launch after an update removes copies older versions
 kept. Its path then stops working everywhere: in a program still running, wherever
 you copied the path, in the scrollback and in your shell history. ⇧⌘T brings a pane
 back without its copies. To keep such a file, copy it elsewhere first. A file
@@ -196,7 +198,9 @@ clean up, and these folders can be deleted by hand once Corta has quit:
 `<stage>/ApplicationSupport/`.
 
 SFTP upload copies are removed after a successful upload. Failed ones stay for
-Retry until the browser closes, then are removed.
+Retry until the browser closes, then are removed (or expire after 24 hours once
+released). Empty `DroppedFiles/` and `SFTPDragStaging/` folders are removed
+automatically once the last copy is gone.
 
 ## Typing and rendering
 

@@ -146,6 +146,8 @@ Corta는 가진 설정을 유지하고 파일 쓰기를 거부합니다. 쓰면 
 
 Corta가 충돌했거나 제거되어 다시 열리지 않으면 정리해 줄 것이 없습니다. Corta를 종료한 뒤 다음 두 폴더를 직접 지울 수 있습니다: `~/Library/Application Support/Corta/DroppedFiles/`, `~/Library/Application Support/Corta/SFTPDragStaging/`. 개발 빌드는 `Corta` 폴더 대신 `~/Library/Application Support/Corta Dev/ApplicationSupport/`를 씁니다.
 
+실행 중에는 해제된 복사본도 24시간이 지나면 자동으로 정리되며(실행 시, 백그라운드에서 1시간마다, 새 파일 드롭 시), 비어 있는 임시 폴더도 자동으로 삭제됩니다.
+
 ### 원격 편집 복사본이 남아 있음
 
 개인정보 보호 및 보안의 로컬 데이터에서 ⌘R로 새로 고치고 대기 항목을 펼쳐 호스트와 경로를 확인하세요. 삭제 전에 대상을 미리 볼 수 있습니다. 사용 중이 아니며 마지막 전송과 내용이 같은 복사본만 삭제됩니다. 서버 파일은 그대로 유지됩니다.

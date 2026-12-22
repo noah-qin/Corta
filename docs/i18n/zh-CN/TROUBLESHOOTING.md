@@ -141,6 +141,8 @@ Corta 会保留已有的设置，并拒绝写入这个文件，因为写入会�
 
 如果 Corta 崩溃或已卸载、不会再打开，就没有什么会清理它们了。退出 Corta 后可以手动删除这两个文件夹：`~/Library/Application Support/Corta/DroppedFiles/` 和 `~/Library/Application Support/Corta/SFTPDragStaging/`。开发版用 `~/Library/Application Support/Corta Dev/ApplicationSupport/` 代替 `Corta` 文件夹。
 
+正常运行时，已释放的临时副本也会在 24 小时后自动过期清理（启动时、后台每小时以及有新文件拖入时触发），清空后的临时目录会自动回收。
+
 ### 远程编辑副本没有被清理
 
 在“隐私与安全”的“本地数据”中按 ⌘R 刷新，展开待处理项查看主机和路径。清理前先预览，只有未使用且内容与上次传输一致的副本才可删除。清理不会改动服务器上的文件。
