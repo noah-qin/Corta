@@ -39,6 +39,7 @@ struct RecentFailuresView: View {
             Text(verbatim: selection.summary.counts)
                 .font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 18).padding(.bottom, 8)
             Divider()
             if selection.summary.rows.isEmpty {
@@ -64,7 +65,9 @@ struct RecentFailuresView: View {
                 .popover(isPresented: $showingCoverage) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(verbatim: selection.summary.counts).fontWeight(.medium)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(verbatim: selection.summary.coverage).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(width: 300, alignment: .leading).padding(16)
                 }

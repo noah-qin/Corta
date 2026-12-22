@@ -514,11 +514,35 @@ Con los hooks cargados, de forma automática o mediante el archivo de inicio:
 - **Marcas de prompt.** Una línea fina a la izquierda de cada prompt, verde cuando el comando tuvo éxito y roja cuando
   falló. Un Retorno vacío no dibuja ninguna línea ni crea una entrada completada en el historial de comandos.
 - **Saltos.** ⌘↑ / ⌘↓ se mueven entre comandos y también se detienen en las marcas que un programa pone con
-  `OSC 1337;SetMark` de iTerm2; ⇧⌘↑ / ⇧⌘↓, entre los que fallaron.
+  `OSC 1337;SetMark` de iTerm2; ⇧⌘↑ / ⇧⌘↓, entre los que fallaron. El estado de salida 130 cuenta como interrumpido, no como fallo.
 - **La salida de un comando.** Desde la paleta de comandos: **Copiar la salida del último comando**,
   **Instantánea de la salida del comando en ejecución** (lo que una compilación ha impreso hasta ahora),
   **Exportar salida del comando…** a un archivo, y **Abrir referencia de archivo en la salida del comando**, que abre el
   último `path:line` que imprimió.
+- **Buscar en el espacio de trabajo.** En una ventana de terminal, elige **Ventana ▸ Buscar en el espacio de trabajo…**. Un
+  espacio de trabajo guardado busca en sus paneles activos; una ventana normal busca en sus propias pestañas. Escribe una frase
+  literal y pulsa Retorno. La búsqueda no distingue mayúsculas de minúsculas, sigue los ajustes de línea suaves y funciona aunque
+  el shell no haya informado el estado de salida. El número de fila distingue líneas idénticas en un mismo panel. Cada línea que
+  coincide aparece una vez. Haz clic en ella o usa ↑, ↓ y Retorno para seleccionar su última coincidencia. Esc cierra el panel.
+
+  Cada página muestra hasta 100 líneas. **Buscar en registros anteriores** reemplaza la página actual por las coincidencias más
+  antiguas. Haz clic en **Buscar** para empezar de nuevo. Se omiten los paneles en espera de inicio. Un panel en la pantalla
+  alternativa queda pendiente y **Buscar en registros anteriores** lo reintenta cuando el shell vuelve. El panel también informa
+  de líneas largas omitidas. Si el texto original cambió o caducó, vuelve a buscar. No se guarda historial de búsqueda.
+
+- **Fallos recientes.** Elige **Ventana ▸ Fallos recientes…** o busca la acción en la paleta de comandos. Cada fila muestra el
+  espacio de trabajo (si lo hay), la pestaña, el panel, el estado de salida y la hora. Cuando dos pestañas comparten título en la
+  misma ventana, el número de pestaña las distingue. Haz clic en una fila o usa ↑, ↓ y Retorno para mostrar el comando en su
+  pestaña actual. El comando permanece en el historial y Corta no envía texto ni Retorno al shell. Pulsa ⌘R para actualizar o
+  Esc para cerrar la lista.
+
+  Esta vista revisa los últimos 512 registros retenidos por panel activo, hasta el límite de historial configurado, y lista los
+  100 fallos más recientes. El estado 130 cuenta como interrumpido; la falta de estado es desconocida. El resumen cuenta aparte
+  los comandos en ejecución y marca los paneles sin historial. Una lista vacía puede significar que el shell no informó estados.
+  Las entradas pueden caducar tras borrar, reiniciar la sesión o expulsarse del búfer de desplazamiento. Hay que cerrar la
+  pantalla alternativa para volver a un prompt detrás de ella. ⌥⌘J sigue llevando **Al siguiente panel en espera**.
+
+  ![Dos comandos fallidos en espacios de trabajo separados con pestañas llamadas Build](../../brand/recent-failures.png)
 - **Historial de comandos.** **Buscar en el historial de comandos…** muestra cada comando con su hora, su estado de salida
   y su directorio; **Rellenar** lo devuelve al prompt y **Ejecutar** lo vuelve a ejecutar (`command-history-limit`). Un
   comando que la lista no puede mostrar entero — de más de una línea, cortado en el borde de la fila o con una tabulación —

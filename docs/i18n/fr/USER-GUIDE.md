@@ -529,11 +529,36 @@ Une fois les hooks chargés, automatiquement ou via le fichier de démarrage :
 - **Marques d’invite.** Un filet fin à gauche de chaque invite, vert quand la commande a réussi et rouge quand elle a
   échoué. Un Retour vide ne dessine aucun filet et ne crée aucune entrée terminée dans l’historique des commandes.
 - **Sauts.** ⌘↑ / ⌘↓ passent d’une commande à l’autre et s’arrêtent aussi aux marques qu’un programme pose avec
-  `OSC 1337;SetMark` d’iTerm2 ; ⇧⌘↑ / ⇧⌘↓ d’une commande échouée à l’autre.
+  `OSC 1337;SetMark` d’iTerm2 ; ⇧⌘↑ / ⇧⌘↓ d’une commande échouée à l’autre. Le code de sortie 130 correspond à une interruption, pas à un échec.
 - **La sortie d’une commande.** Depuis la palette de commandes : **Copier la sortie de la dernière commande**,
   **Instantané de la sortie de la commande en cours** (ce qu’un build a affiché jusqu’ici),
   **Exporter la sortie de la commande…** vers un fichier, et
   **Ouvrir la référence de fichier dans la sortie de la commande**, qui ouvre le dernier `path:line` affiché.
+- **Rechercher dans l’espace de travail.** Dans une fenêtre de terminal, choisissez **Fenêtre ▸ Rechercher dans l’espace de
+  travail…**. Un espace de travail enregistré recherche dans ses volets actifs ; une fenêtre ordinaire dans ses propres onglets.
+  Saisissez une chaîne littérale et appuyez sur Retour. La recherche ignore la casse, suit les retours à la ligne automatiques et
+  fonctionne même si le shell n’a pas signalé de code de sortie. Le numéro de ligne distingue les lignes identiques dans un même
+  volet. Chaque ligne correspondante apparaît une fois. Cliquez dessus ou utilisez ↑, ↓ et Retour pour sélectionner sa dernière
+  occurrence. Échap ferme le panneau.
+
+  Chaque page affiche jusqu’à 100 lignes. **Rechercher plus loin** remplace la page actuelle par les résultats plus anciens.
+  Cliquez sur **Rechercher** pour recommencer. Les volets en attente de démarrage sont ignorés. Un volet sur l’écran alternatif
+  reste en attente et **Rechercher plus loin** le réessaie au retour du shell. Les lignes trop longues ignorées sont également
+  signalées. Si le texte d’origine a changé ou expiré, relancez la recherche. Aucun historique de recherche n’est enregistré.
+
+- **Échecs récents.** Choisissez **Fenêtre ▸ Échecs récents…** ou recherchez l’action dans la palette de commandes. Chaque ligne
+  indique l’espace de travail (le cas échéant), l’onglet, le volet, le code de sortie signalé et l’heure. Si deux onglets portent
+  le même titre dans une fenêtre, leur numéro les distingue. Cliquez sur une ligne ou utilisez ↑, ↓ et Retour pour afficher la
+  commande dans son onglet actuel. La commande reste dans le tampon et Corta n’envoie ni texte ni Retour au shell. Appuyez sur
+  ⌘R pour actualiser ou Échap pour fermer la liste.
+
+  Cette vue examine les 512 derniers enregistrements conservés par volet actif (dans la limite d’historique configurée) et liste
+  les 100 échecs les plus récents. Le code 130 compte comme interrompu et un code absent comme inconnu. Le résumé compte
+  séparément les commandes en cours et signale les volets sans historique. Une liste vide peut indiquer que le shell n’a signalé
+  aucun code. Les entrées peuvent expirer après un effacement, un redémarrage de session ou leur éviction du tampon. L’écran
+  alternatif doit être fermé avant de revenir à une invite située derrière lui. ⌥⌘J mène toujours **Au prochain volet en attente**.
+
+  ![Deux commandes en échec dans des espaces de travail distincts avec des onglets appelés Build](../../brand/recent-failures.png)
 - **Historique des commandes.** **Rechercher dans l’historique des commandes…** liste chaque commande avec son heure, son
   statut de sortie et son dossier ; **Remplir** la remet à l’invite et **Exécuter** la relance (`command-history-limit`).
   Une commande que la liste ne peut pas montrer entière — sur plusieurs lignes, coupée au bord de la ligne ou contenant

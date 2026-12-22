@@ -199,7 +199,7 @@ private struct WorkspaceSearchView: View {
                     Spacer(minLength: 0)
                     if search.hasOlder {
                         Button(L10n.text("workspaceFind.older")) { search.nextPage() }
-                            .buttonStyle(.glass).accessibilityIdentifier("workspaceFind.older")
+                            .buttonStyle(.glass).layoutPriority(1).accessibilityIdentifier("workspaceFind.older")
                     }
                 }
                 .padding(12)

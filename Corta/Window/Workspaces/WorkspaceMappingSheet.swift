@@ -84,7 +84,10 @@ struct WorkspaceMappingSheet: View {
         let visible = mapping.rows.filter { $0.assessment != .verified || $0.choice != .mapped }
         if review.saveCopy, !review.relocating, !editRoots {
             Text(verbatim: L10n.text("workspace.copyLayout") + " · " + review.name)
-            if let issue = review.nameError { Text(verbatim: issue).foregroundStyle(.red) }
+                .fixedSize(horizontal: false, vertical: true)
+            if let issue = review.nameError {
+                Text(verbatim: issue).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
         }
         Divider()
         if visible.contains(where: { $0.choice == .pending }) {
@@ -169,6 +172,7 @@ struct WorkspaceMappingSheet: View {
                     .accessibilityIdentifier("workspace.copyName")
                 if let error = review.nameError, !review.name.isEmpty {
                     Text(verbatim: error).foregroundStyle(.red).font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -186,42 +190,63 @@ struct WorkspaceMappingSheet: View {
     }
 
     private func footer(_ scroll: ScrollViewProxy) -> some View {
-        HStack(spacing: 12) {
-            if review.busy {
-                ProgressView().controlSize(.small)
-            } else if let issue = review.problem {
-                Text(verbatim: issue)
-                    .foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
-            } else if let rows = review.mapping?.rows {
-                let unresolved = rows.filter { !$0.isReady }
-                if let first = unresolved.first {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                footerStatus(scroll)
+                Spacer(minLength: 4)
+                footerButtons
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                footerStatus(scroll)
+                HStack(spacing: 12) {
+                    Spacer(minLength: 0)
+                    footerButtons
+                }
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+    }
+
+    @ViewBuilder
+    private func footerStatus(_ scroll: ScrollViewProxy) -> some View {
+        if review.busy {
+            ProgressView().controlSize(.small)
+        } else if let issue = review.problem {
+            Text(verbatim: issue)
+                .foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
+        } else if let rows = review.mapping?.rows {
+            let unresolved = rows.filter { !$0.isReady }
+            if let first = unresolved.first {
+                HStack(spacing: 12) {
                     Button {
                         scroll.scrollTo(first.id, anchor: .center)
                     } label: {
                         Label(L10n.format("workspace.mappingLeft", unresolved.count), systemImage: "arrow.down.to.line")
                     }
-                    .buttonStyle(.link).font(.callout)
+                    .buttonStyle(.link).font(.callout).fixedSize()
                     .help(L10n.text("workspace.jump"))
                     .accessibilityIdentifier("workspace.nextMapping")
                     Button(L10n.text("workspace.deferRemaining")) { review.deferRemaining() }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.glass).fixedSize()
                         .accessibilityIdentifier("workspace.deferRemaining")
-                } else {
-                    Text(verbatim: summary)
-                        .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
+            } else {
+                Text(verbatim: summary)
+                    .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 4)
-            Button(L10n.text("common.cancel"), action: close)
-                .buttonStyle(.glass)
-                .keyboardShortcut(.cancelAction).disabled(review.submitting)
-            Button(primary, action: accept)
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(review.mapping == nil ? !review.canCheck : !review.canSubmit)
-                .accessibilityIdentifier("workspace.applyMapping")
         }
-        .padding(.horizontal, 18).padding(.vertical, 14)
+    }
+
+    @ViewBuilder
+    private var footerButtons: some View {
+        Button(L10n.text("common.cancel"), action: close)
+            .buttonStyle(.glass).fixedSize()
+            .keyboardShortcut(.cancelAction).disabled(review.submitting)
+        Button(primary, action: accept)
+            .buttonStyle(.glassProminent).fixedSize()
+            .keyboardShortcut(.defaultAction)
+            .disabled(review.mapping == nil ? !review.canCheck : !review.canSubmit)
+            .accessibilityIdentifier("workspace.applyMapping")
     }
 }
 
