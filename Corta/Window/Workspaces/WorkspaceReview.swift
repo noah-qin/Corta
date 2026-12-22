@@ -16,6 +16,7 @@
 
 import AppKit
 import Observation
+import Synchronization
 
 /// The editor's flat list. Adopting a suggestion is an explicit value, not
 /// a reference to the shell's changing working directory. Leaving the form
@@ -121,6 +122,7 @@ final class WorkspaceReview {
     let mode: Mode
     let capture: WorkspaceCapture
     let original: Workspace?
+    let originalDiagrams: [(title: String, shape: WorkspaceShape, focus: Int)]
     let library: WorkspaceStore.Snapshot
     let recordID: UUID
     let removed: [Previous]
@@ -134,7 +136,17 @@ final class WorkspaceReview {
     var isChecking = true
     var isSaving = false
     var errorMessage: String?
-    var obsolete = false
+    nonisolated final class Flag: Sendable {
+        private let state = Atomic(false)
+        func set(_ value: Bool) { state.store(value, ordering: .relaxed) }
+        var isSet: Bool { state.load(ordering: .relaxed) }
+    }
+
+    var obsolete = false {
+        didSet { obsoleteFlag.set(obsolete) }
+    }
+    @ObservationIgnored nonisolated let obsoleteFlag = Flag()
+    @ObservationIgnored var directoryCheckTask: Task<Void, Never>?
 
     init?(_ source: TerminalWindowController, mode: Mode, coordinator: WorkspaceCoordinator) {
         let snapshot = coordinator.snapshot
@@ -149,6 +161,10 @@ final class WorkspaceReview {
         self.library = snapshot
         self.capture = capture
         self.original = prior
+        self.originalDiagrams = (prior?.tabs ?? []).enumerated().map { index, tab in
+            (tab.displayName(index: index), WorkspaceShape(tab.layout),
+             tab.layout.panes.firstIndex(where: \.isFocused) ?? 0)
+        }
         self.recordID = editing?.id ?? UUID()
         let previous = Self.previousRows(editing)
         let list = Self.makeRows(capture, previous: previous, editing: editing != nil)

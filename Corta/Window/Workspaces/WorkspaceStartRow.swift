@@ -192,8 +192,23 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
     let reveal: () -> Void
     let chooseFolder: (WorkspacePaneStart.Kind) -> Void
 
+    struct MenuKey: Equatable {
+        let id: UUID
+        let placeLabel: String
+        let needsConfirmation: Bool
+        let canUseCurrent: Bool
+        let saved: WorkspacePaneStart?
+        let retainable: WorkspacePaneStart?
+        let unavailable: String?
+        let keepOffline: Bool
+        let current: WorkspaceCapture.Proposal
+        let manualKind: WorkspacePaneStart.Kind?
+        let isEnabled: Bool
+    }
+
     final class Button: NSPopUpButton {
         var reveal: (() -> Void)?
+        var lastMenuKey: MenuKey?
         private var actions: [() -> Void] = []
 
         override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
@@ -253,9 +268,17 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
 
     func updateNSView(_ button: Button, context: Context) {
         button.reveal = reveal
+        let enabled = context.environment.isEnabled
+        let key = MenuKey(
+            id: row.id, placeLabel: row.place.label, needsConfirmation: row.needsConfirmation,
+            canUseCurrent: row.canUseCurrent, saved: row.saved, retainable: row.retainable,
+            unavailable: row.unavailable, keepOffline: row.keepOffline, current: row.current,
+            manualKind: manualKind, isEnabled: enabled)
+        guard button.lastMenuKey != key else { return }
+        button.lastMenuKey = key
         button.isBordered = row.needsConfirmation
         button.contentTintColor = row.needsConfirmation ? .controlAccentColor : nil
-        button.isEnabled = context.environment.isEnabled
+        button.isEnabled = enabled
         let symbol = row.needsConfirmation ? "exclamationmark.circle" : "pencil"
         button.reset(symbol: row.canUseCurrent ? "ellipsis" : symbol, compact: row.canUseCurrent)
         button.toolTip = L10n.text("workspace.choose")

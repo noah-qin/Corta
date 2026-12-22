@@ -33,6 +33,7 @@ extension WorkspaceCoordinator {
         let panel = WorkspaceReviewPanel(review: review, parent: parent)
         parent.beginSheet(panel) { [weak parent] response in
             panel.review.obsolete = true
+            panel.review.directoryCheckTask?.cancel()
             guard response == .OK, let window = parent else { return }
             let message = L10n.text(mode == .update ? "workspace.updatedNotice" : "workspace.savedNotice")
             if let terminal = source.selectedTab?.split.focusedPane?.terminalView {
@@ -41,7 +42,7 @@ extension WorkspaceCoordinator {
                 WorkspaceNotice.show(message, in: window)
             }
         }
-        Task { await review.checkDirectories() }
+        review.scheduleDirectoryCheck()
         return panel
     }
 }
@@ -138,6 +139,7 @@ final class WorkspaceReviewPanel: NSPanel {
         guard !review.isSaving, attachedSheet == nil else { return }
         makeFirstResponder(nil)
         review.obsolete = true
+        review.directoryCheckTask?.cancel()
         sheetParent?.endSheet(self, returnCode: .cancel)
     }
 
@@ -186,7 +188,10 @@ final class WorkspaceReviewPanel: NSPanel {
             guard let self, response == .OK, let path = panel.url?.path,
                 !self.review.obsolete, self.sheetParent != nil else { return }
             self.review.useFolder(path, row: row, kind: kind)
-            Task { await self.review.checkDirectories() }
+            self.review.directoryCheckTask?.cancel()
+            self.review.directoryCheckTask = Task { [weak self] in
+                await self?.review.checkDirectory(at: row)
+            }
         }
     }
 }

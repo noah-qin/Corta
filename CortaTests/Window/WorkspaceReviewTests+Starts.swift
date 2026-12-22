@@ -127,6 +127,8 @@ extension WorkspaceReviewTests {
         let slot = WorkspaceSlot(pending: start)
         let state = WindowState(frame: .init(frame), layout: .pane(directory: nil, isFocused: true, workspace: slot))
         let source = open([state])
+        var closedSource = false
+        defer { if !closedSource { close(source) } }
         let saved = try await save(source)
         let pane = try #require(source.selectedTab?.split.focusedPane)
         pane.startWorkspaceShell(in: root.path)
@@ -136,6 +138,7 @@ extension WorkspaceReviewTests {
         let archive = SessionRestore(directory: root, storesSSHDestinations: false)
         archive.save(source.restorableStates)
         close(source)
+        closedSource = true
         let relaunch = WorkspaceRestore.resolve([archive.load()], in: store.load(), live: [])
         let group = try #require(relaunch.first)
         let restored = open(group.states, workspace: group.workspaceID)

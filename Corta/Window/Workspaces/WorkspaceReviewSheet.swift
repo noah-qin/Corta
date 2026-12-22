@@ -27,7 +27,8 @@ struct WorkspaceReviewSheet: View {
     var body: some View {
         ScrollViewReader { scroll in
             VStack(alignment: .leading, spacing: 0) {
-                header(scroll)
+                WorkspaceReviewHeader(review: review, scroll: scroll, fieldReady: fieldReady,
+                                      focusStart: focusStart, save: save)
                     .padding(.horizontal, 22)
                     .padding(.vertical, 17)
                 Divider()
@@ -60,74 +61,12 @@ struct WorkspaceReviewSheet: View {
                 }
                 .disabled(review.isChecking || review.isSaving || review.obsolete)
                 Divider()
-                footer
+                WorkspaceReviewFooter(review: review, cancel: cancel, save: save)
             }
         }
         .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workspace.review")
-    }
-
-    @ViewBuilder
-    private func header(_ scroll: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 12) {
-                Image(systemName: "rectangle.3.group")
-                    .font(.system(size: 24, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: review.heading)
-                        .font(.title3.weight(.semibold))
-                        .lineLimit(1).truncationMode(.middle)
-                        .help(review.heading)
-                    Text(verbatim: counts)
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("workspace.counts")
-                }
-                Spacer(minLength: 0)
-                if !review.isChecking, review.remaining > 0 {
-                    Button {
-                        if let row = review.rows.first(where: \.needsConfirmation) {
-                            scroll.scrollTo(row.id, anchor: .center)
-                            focusStart(row.id)
-                        }
-                    } label: {
-                        VStack(alignment: .trailing, spacing: 3) {
-                            Text(L10n.format("workspace.remaining", review.remaining))
-                                .font(.caption).foregroundStyle(.secondary)
-                            Label(L10n.text("workspace.jump"), systemImage: "arrow.down.to.line")
-                                .font(.callout.weight(.medium))
-                        }
-                        .fixedSize()
-                    }
-                    .buttonStyle(.glass)
-                    .accessibilityIdentifier("workspace.nextChoice")
-                }
-            }
-            if review.mode != .update {
-                HStack(spacing: 12) {
-                    Text(L10n.text("workspace.name")).font(.body.weight(.medium))
-                    WorkspaceNameField(text: $review.name, fieldReady: fieldReady, save: save)
-                        .frame(height: 28)
-                        .disabled(review.isSaving || review.obsolete)
-                }
-                if let problem = review.nameProblem {
-                    Text(verbatim: problem).font(.caption).foregroundStyle(.red)
-                        .accessibilityIdentifier("workspace.nameProblem")
-                }
-            }
-        }
-    }
-
-    private var counts: String {
-        let next = L10n.format("workspace.counts", review.capture.tabs.count, review.rows.count)
-        guard review.mode == .update, let saved = review.original else { return next }
-        let old = L10n.format("workspace.counts", saved.tabs.count, saved.panes.count)
-        let result = L10n.text("workspace.before") + "  " + old + "   →   " + L10n.text("workspace.after") + "  " + next
-        if review.remaining != 1 { return result }
-        return L10n.format("workspace.remaining", review.remaining) + "  ·  " + result
     }
 
     private var diagrams: some View {
@@ -203,8 +142,83 @@ struct WorkspaceReviewSheet: View {
             Text(L10n.text("workspace.removedNote")).font(.caption).foregroundStyle(.secondary)
         }
     }
+}
 
-    private var footer: some View {
+private struct WorkspaceReviewHeader: View {
+    @Bindable var review: WorkspaceReview
+    let scroll: ScrollViewProxy
+    let fieldReady: (NSTextField) -> Void
+    let focusStart: (UUID) -> Void
+    let save: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 12) {
+                Image(systemName: "rectangle.3.group")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: review.heading)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1).truncationMode(.middle)
+                        .help(review.heading)
+                    Text(verbatim: counts)
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("workspace.counts")
+                }
+                Spacer(minLength: 0)
+                if !review.isChecking, review.remaining > 0 {
+                    Button {
+                        if let row = review.rows.first(where: \.needsConfirmation) {
+                            scroll.scrollTo(row.id, anchor: .center)
+                            focusStart(row.id)
+                        }
+                    } label: {
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(L10n.format("workspace.remaining", review.remaining))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Label(L10n.text("workspace.jump"), systemImage: "arrow.down.to.line")
+                                .font(.callout.weight(.medium))
+                        }
+                        .fixedSize()
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("workspace.nextChoice")
+                }
+            }
+            if review.mode != .update {
+                HStack(spacing: 12) {
+                    Text(L10n.text("workspace.name")).font(.body.weight(.medium))
+                    WorkspaceNameField(text: $review.name, fieldReady: fieldReady, save: save)
+                        .frame(height: 28)
+                        .disabled(review.isSaving || review.obsolete)
+                }
+                if let problem = review.nameProblem {
+                    Text(verbatim: problem).font(.caption).foregroundStyle(.red)
+                        .accessibilityIdentifier("workspace.nameProblem")
+                }
+            }
+        }
+    }
+
+    private var counts: String {
+        let next = L10n.format("workspace.counts", review.capture.tabs.count, review.rows.count)
+        guard review.mode == .update, let saved = review.original else { return next }
+        let old = L10n.format("workspace.counts", saved.tabs.count, saved.panes.count)
+        let result = L10n.text("workspace.before") + "  " + old + "   →   " + L10n.text("workspace.after") + "  " + next
+        if review.remaining != 1 { return result }
+        return L10n.format("workspace.remaining", review.remaining) + "  ·  " + result
+    }
+}
+
+private struct WorkspaceReviewFooter: View {
+    let review: WorkspaceReview
+    let cancel: () -> Void
+    let save: () -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let error = review.errorMessage {
                 Text(verbatim: error).foregroundStyle(.red)
@@ -217,7 +231,7 @@ struct WorkspaceReviewSheet: View {
                 } else if review.rows.contains(where: { $0.unavailable != nil }) && !review.obsolete {
                     Button(L10n.text("workspace.checkAgain")) {
                         review.errorMessage = nil
-                        Task { await review.checkDirectories() }
+                        review.scheduleDirectoryCheck()
                     }
                     .buttonStyle(.link)
                 } else if review.canSave {
