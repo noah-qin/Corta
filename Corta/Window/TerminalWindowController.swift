@@ -184,6 +184,7 @@ extension TerminalWindowController {
         } else {
             refreshTabStrip()
         }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
         return tab
     }
@@ -237,6 +238,7 @@ extension TerminalWindowController {
         else { return }
         tabs.insert(tabs.remove(at: source), at: destination)
         refreshTabStrip()
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -281,6 +283,7 @@ extension TerminalWindowController {
         } else {
             refreshTabStrip()
         }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
         return true
     }
@@ -308,6 +311,7 @@ extension TerminalWindowController {
         container.add(tab.split, hidden: true)
         tab.split.rejoinWindow(window)
         selectTab(tab)
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -330,6 +334,7 @@ extension TerminalWindowController {
         } else {
             refreshTabStrip()
         }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -374,7 +379,6 @@ extension TerminalWindowController {
         let selected = tabs.firstIndex { $0 === selectedTab } ?? 0
         guard force || items != tabStrip.items || selected != tabStrip.selectedIndex else { return }
         tabStrip.update(items: items, selectedIndex: selected)
-        refreshWorkspaceCards()
     }
 
     /// For output, which asks once a frame while a program streams: building
@@ -552,6 +556,7 @@ extension TerminalWindowController: TabStripDelegate {
         tab.customTitle = title
         tab.split.applyWindowTitle()
         refreshTabStrip()
+        refreshWorkspaceCards()
     }
 
     func tabStripNewTab(_: TabStripView) {
