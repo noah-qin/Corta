@@ -73,6 +73,7 @@ final class WorkspaceReview {
             return current.plainLocalDirectory
         }
         private(set) var canUseCurrent = false
+        var sameAsSavedDirectory: Bool?
         var choice: WorkspacePaneStart?
         var keepOffline = false
         var unavailable: String?
@@ -83,7 +84,8 @@ final class WorkspaceReview {
             guard let currentDirectory = current.directory, let savedDirectory = saved.directory else {
                 return current.directory != saved.directory
             }
-            return !WorkspaceCapture.Proposal.sameDirectory(currentDirectory, savedDirectory)
+            if currentDirectory == savedDirectory { return false }
+            return !(sameAsSavedDirectory ?? false)
         }
         var focusedDifferently: Bool { previous.map { $0.pane.isFocused != pane.focused } ?? false }
         var needsConfirmation: Bool { choice == nil || (unavailable != nil && !keepOffline) }

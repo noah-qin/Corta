@@ -205,7 +205,7 @@ extension TerminalPaneViewController {
         } else {
             path = launchDirectory
         }
-        return .liveLocal(directory: path, guarded: workspaceMappedStart)
+        return .liveLocal(directory: path, guarded: workspaceMappedStart, bounded: true)
     }
 }
 
@@ -213,22 +213,30 @@ extension WorkspaceCapture.Proposal {
     /// Keep a reviewed mapped start while the live shell is still in that
     /// directory. A later `cd`, or a one-time folder choice, becomes an
     /// ordinary local path.
-    static func liveLocal(directory: String?, guarded: WorkspacePaneStart?) -> Self {
+    static func liveLocal(directory: String?, guarded: WorkspacePaneStart?, bounded: Bool = false) -> Self {
         if let guarded, guarded.isMapped, guarded.kind == .local, let mapped = guarded.directory,
-            sameDirectory(directory, mapped)
+            bounded ? sameDirectoryBounded(directory, mapped) : sameDirectory(directory, mapped)
         {
             return Self(guarded)
         }
         return Self(local: directory)
     }
 
-    static func sameDirectory(_ live: String?, _ mapped: String) -> Bool {
+    nonisolated static func sameDirectory(_ live: String?, _ mapped: String) -> Bool {
         guard let live else { return false }
         if live == mapped { return true }
         guard let resolvedLive = WorkspaceMapping.Folder.resolve(live),
             let resolvedMapped = WorkspaceMapping.Folder.resolve(mapped)
         else { return false }
         return resolvedLive == resolvedMapped
+    }
+
+    /// Bounded check for `@MainActor` capture so a stalled network volume
+    /// cannot hang the UI indefinitely.
+    static func sameDirectoryBounded(_ live: String?, _ mapped: String) -> Bool {
+        guard let live else { return false }
+        if live == mapped { return true }
+        return PathProbe.answer(timeout: .milliseconds(200)) { sameDirectory(live, mapped) } ?? false
     }
 }
 

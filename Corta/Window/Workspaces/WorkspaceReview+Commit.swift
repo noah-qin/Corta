@@ -182,9 +182,32 @@ extension WorkspaceReview {
         isChecking = true
         defer { if generation == checkGeneration { isChecking = false } }
         let paths = Set(rows.compactMap { $0.choice?.directory ?? $0.suggestedPath })
-        let available = await Self.verifyAsync(paths)
+        let equivalencePairs: [(UUID, String, String)] = rows.compactMap { row in
+            guard let saved = row.saved, saved.kind == .local, row.current.kind == .local,
+                let currentDirectory = row.current.directory, let savedDirectory = saved.directory,
+                currentDirectory != savedDirectory else { return nil }
+            return (row.id, currentDirectory, savedDirectory)
+        }
+        async let availableTask = Self.verifyAsync(paths)
+        async let matchesTask: [UUID: Bool] = equivalencePairs.isEmpty ? [:] : withCheckedContinuation { continuation in
+            Self.verifyQueue.async {
+                var resolved = [UUID: Bool]()
+                for (id, current, saved) in equivalencePairs {
+                    resolved[id] = PathProbe.answer(timeout: .milliseconds(500), budget: Self.verifyBudget) {
+                        WorkspaceCapture.Proposal.sameDirectory(current, saved)
+                    } ?? false
+                }
+                continuation.resume(returning: resolved)
+            }
+        }
+        let (available, matches) = await (availableTask, matchesTask)
         guard generation == checkGeneration, !obsolete, !Task.isCancelled else { return }
-        for index in rows.indices { rows[index].check(available) }
+        for index in rows.indices {
+            rows[index].check(available)
+            if let same = matches[rows[index].id] {
+                rows[index].sameAsSavedDirectory = same
+            }
+        }
     }
 
     func checkDirectory(at row: Int) async {

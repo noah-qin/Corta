@@ -271,4 +271,35 @@ struct WorkspaceMappingTests {
         }
         #expect(unavailable.rows[1].assessment == .targetUnavailable && !unavailable.rows[1].isReady)
     }
+
+    @Test func dotDotAndExternalSymlinksAreNotAutoVerified() throws {
+        try prepare()
+        defer { cleanup() }
+        let outsideDir = path("outside")
+        try FileManager.default.createDirectory(atPath: outsideDir, withIntermediateDirectories: true)
+        let externalLink = path("external-to-docs")
+        try link(externalLink, to: source + "/docs")
+        let alias = path("source-alias")
+        try link(alias, to: source)
+        let escape = source + "/escape-link"
+        try link(escape, to: outsideDir)
+        let escapedBack = alias + "/escape-link/../source/docs"
+        let directDotDot = outsideDir + "/../source/docs"
+        let saved = Workspace(
+            name: "Security", size: .init(width: 900, height: 600),
+            tabs: [WorkspaceTab(layout: .split(
+                vertical: true, position: 0.5,
+                first: .pane(.init(isFocused: true, start: .localDirectory(externalLink))),
+                second: .split(
+                    vertical: false, position: 0.5,
+                    first: .pane(.init(isFocused: false, start: .localDirectory(escapedBack))),
+                    second: .pane(.init(isFocused: false, start: .localDirectory(directDotDot))))))],
+            selectedTabIndex: 0)
+        let mapped = try Mapping.inspect(saved, from: source, to: target)
+        for row in mapped.rows {
+            #expect(row.assessment == .outsideSource)
+            #expect(row.choice == nil)
+        }
+        #expect(WorkspacePaneStart.chooseDirectory.kind.isManual == false)
+    }
 }

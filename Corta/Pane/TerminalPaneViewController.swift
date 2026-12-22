@@ -675,7 +675,7 @@ extension TerminalPaneViewController {
         let window = view.window
         let focused = holdsWindowFocus && (workspaceRecovery.card?.containsResponder == true
             || window?.firstResponder == nil || window?.firstResponder === window)
-        workspaceLocalOverride = preset == nil && pendingWorkspaceStart?.kind != .local
+        workspaceLocalOverride = preset == nil && pendingWorkspaceStart?.kind.isManual == true
         if pendingWorkspaceStart?.isMapped == true, pendingWorkspaceStart?.kind == .local {
             workspaceMappedStart = pendingWorkspaceStart
         } else {

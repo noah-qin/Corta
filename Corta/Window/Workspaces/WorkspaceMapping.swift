@@ -39,8 +39,17 @@ nonisolated struct WorkspaceMapping: Equatable, Sendable {
             defer { free(bytes) }
             guard let canonical = String(validatingCString: bytes),
                 WorkspacePaneStart.validPath(canonical) else { return nil }
+            let descriptor = open(canonical, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK)
+            guard descriptor >= 0 else { return nil }
+            defer { close(descriptor) }
             var info = stat()
-            guard stat(canonical, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+            guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+            var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            guard fcntl(descriptor, F_GETPATH, &buffer) >= 0,
+                let opened = buffer.withUnsafeBufferPointer({
+                    $0.baseAddress.flatMap { String(validatingCString: $0) }
+                }),
+                opened == canonical,
                 access(canonical, R_OK | X_OK) == 0 else { return nil }
             return Self(path: canonical, device: info.st_dev, inode: info.st_ino)
         }
@@ -100,14 +109,25 @@ nonisolated struct WorkspaceMapping: Equatable, Sendable {
     }
 
     /// Prefer the saved path's own components so a symlink name is kept.
-    /// If those strings differ only by an alias such as `/tmp` and
-    /// `/private/tmp`, use the resolved directories instead.
+    /// Reject `.`/`..` before any alias fallback, and match only the root
+    /// prefix against `canonicalRoot` so remaining components are still
+    /// walked for symlink escapes.
     private static func relativeParts(
-        saved path: String, original: Folder?, typedRoot: String, canonicalRoot: Folder?
+        saved path: String, original: Folder?, typedRoot: String, canonicalRoot: Folder?,
+        resolve: (String) -> Folder?
     ) -> [String]? {
+        guard let savedParts = components(path) else { return nil }
         if let parts = suffix(path, below: typedRoot) { return parts }
-        guard let original, let canonicalRoot else { return nil }
-        return suffix(original.path, below: canonicalRoot.path)
+        guard original != nil, let canonicalRoot else { return nil }
+        if savedParts.isEmpty { return resolve("/") == canonicalRoot ? [] : nil }
+        var prefix = ""
+        for index in savedParts.indices {
+            prefix += "/" + savedParts[index]
+            if resolve(prefix) == canonicalRoot {
+                return Array(savedParts.dropFirst(index + 1))
+            }
+        }
+        return nil
     }
 
     private static func append(_ parts: [String], to root: String) -> String {
@@ -150,7 +170,7 @@ nonisolated struct WorkspaceMapping: Equatable, Sendable {
                     choice: status == .verified ? .mapped : nil)
             }
             guard let parts = relativeParts(
-                saved: path, original: original, typedRoot: from, canonicalRoot: source)
+                saved: path, original: original, typedRoot: from, canonicalRoot: source, resolve: resolve)
             else { return row(.outsideSource) }
             var verified = false
             if let source {
@@ -174,7 +194,9 @@ nonisolated extension WorkspaceMapping {
     /// must match every reviewed choice or return to the form unchanged.
     func verifiedChoices(temporary: Bool) throws -> [String: Choice] {
         guard rows.allSatisfy(\.isReady) else { throw Problem.incomplete }
-        let updated = try? Self.inspect(saved, from: sourceRoot, to: targetRoot)
+        let needsInspect = rows.contains { $0.choice == .mapped }
+        let updated = needsInspect ? (try? Self.inspect(saved, from: sourceRoot, to: targetRoot)) : nil
+        let updatedByID = updated.map { Dictionary(uniqueKeysWithValues: $0.rows.map { ($0.id, $0) }) }
         var result = [String: Choice]()
         for row in rows {
             guard let choice = row.choice else { throw Problem.incomplete }
@@ -184,7 +206,7 @@ nonisolated extension WorkspaceMapping {
             case .original: stable = row.canKeepOriginal && Folder.resolve(row.path) == row.original
             case let .replacement(path, folder): stable = Folder.resolve(path) == folder
             case .mapped:
-                let fresh = updated?.rows.first { $0.id == row.id }
+                let fresh = updatedByID?[row.id]
                 stable = updated?.source == source && updated?.target == target && row.destination != nil
                     && fresh?.destination == row.destination && fresh?.original == row.original
                     && fresh?.assessment == row.assessment

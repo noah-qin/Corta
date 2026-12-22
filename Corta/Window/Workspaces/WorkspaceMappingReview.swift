@@ -16,12 +16,31 @@
 
 import AppKit
 import Observation
+import Synchronization
 
 /// The same table powers a temporary window, a new closed layout and
 /// maintenance of an existing layout. No mode reads a running pane.
 @MainActor
 @Observable
 final class WorkspaceMappingReview {
+    private nonisolated final class StateBox: Sendable {
+        struct Value: Sendable {
+            var generation = UUID()
+            var cancelled = false
+        }
+        private let state = Mutex(Value())
+        var generation: UUID { state.withLock { $0.generation } }
+        func nextGeneration() -> UUID {
+            state.withLock {
+                let id = UUID()
+                $0.generation = id
+                return id
+            }
+        }
+        func setCancelled(_ cancelled: Bool) { state.withLock { $0.cancelled = cancelled } }
+        func isValid(token: UUID) -> Bool { state.withLock { $0.generation == token && !$0.cancelled } }
+    }
+
     let coordinator: WorkspaceCoordinator
     let library: WorkspaceStore.Snapshot
     let saved: Workspace
@@ -33,10 +52,13 @@ final class WorkspaceMappingReview {
     private(set) var mapping: WorkspaceMapping?
     private(set) var checking = false
     private(set) var submitting = false
-    private(set) var cancelled = false
+    private(set) var cancelled = false {
+        didSet { stateBox.setCancelled(cancelled) }
+    }
     private(set) var stale = false
     private(set) var problem: String?
     private var generation = UUID()
+    @ObservationIgnored private nonisolated let stateBox = StateBox()
 
     init?(_ record: Workspace, coordinator: WorkspaceCoordinator, relocating: Bool) {
         let library = coordinator.snapshot
@@ -70,7 +92,7 @@ final class WorkspaceMappingReview {
     }
 
     private func invalidate() {
-        generation = UUID()
+        generation = stateBox.nextGeneration()
         checking = false
         problem = nil
         mapping = nil
@@ -91,9 +113,16 @@ final class WorkspaceMappingReview {
         invalidate()
         let token = generation
         checking = true
-        let result = await Task.detached(priority: .userInitiated) { [saved, source, target] in
-            try Self.bounded { try WorkspaceMapping.inspect(saved, from: source, to: target) }
-        }.result
+        let saved = self.saved
+        let source = self.source
+        let target = self.target
+        let result: Result<WorkspaceMapping, Error> = await withCheckedContinuation { continuation in
+            WorkspaceStore.writeQueue.async {
+                continuation.resume(returning: Result {
+                    try Self.bounded { try WorkspaceMapping.inspect(saved, from: source, to: target) }
+                })
+            }
+        }
         guard token == generation else { return }
         checking = false
         do {
@@ -123,14 +152,18 @@ final class WorkspaceMappingReview {
         guard !busy, !cancelled, mapping?.rows.contains(where: { $0.id == id }) == true else { return }
         let token = generation
         checking = true
-        let result = await Task.detached(priority: .userInitiated) {
-            try Self.bounded {
-                guard let folder = WorkspaceMapping.Folder.resolve(path) else {
-                    throw WorkspaceMapping.Problem.unavailableTarget
-                }
-                return folder
+        let result: Result<WorkspaceMapping.Folder, Error> = await withCheckedContinuation { continuation in
+            WorkspaceStore.writeQueue.async {
+                continuation.resume(returning: Result {
+                    try Self.bounded {
+                        guard let folder = WorkspaceMapping.Folder.resolve(path) else {
+                            throw WorkspaceMapping.Problem.unavailableTarget
+                        }
+                        return folder
+                    }
+                })
             }
-        }.result
+        }
         guard token == generation else { return }
         checking = false
         do {
@@ -151,14 +184,22 @@ final class WorkspaceMappingReview {
         let copyName = saveCopy && !relocating ? name : nil
         let transient = temporary
         let token = generation
-        let proposed = try await Task.detached(priority: .userInitiated) { [library] in
-            guard store.load() == library else { throw WorkspaceStore.Failure.stale }
-            let result = try Self.bounded { try mapping.result(temporary: transient, newName: copyName) }
-            // A change during a slow scan must block a temporary launch
-            // just as the writer's final revision check would block a save.
-            if transient, store.load() != library { throw WorkspaceStore.Failure.stale }
-            return result
-        }.value
+        let library = self.library
+        let proposed = try await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<Workspace, Error>) in
+            WorkspaceStore.writeQueue.async {
+                do {
+                    guard store.load() == library else { throw WorkspaceStore.Failure.stale }
+                    let result = try Self.bounded { try mapping.result(temporary: transient, newName: copyName) }
+                    // A change during a slow scan must block a temporary launch
+                    // just as the writer's final revision check would block a save.
+                    if transient, store.load() != library { throw WorkspaceStore.Failure.stale }
+                    continuation.resume(returning: result)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
         guard generation == token, !Task.isCancelled, coordinator.snapshot == library else {
             throw WorkspaceStore.Failure.stale
         }
@@ -166,17 +207,29 @@ final class WorkspaceMappingReview {
 
         let pending = library.records.filter { $0.id != proposed.id } + [proposed]
         let records = relocating ? library.records.map { $0.id == proposed.id ? proposed : $0 } : pending
-        let next = try await Task.detached(priority: .userInitiated) { [self, library] in
-            try store.replace(records, reviewing: library, shouldCommit: {
-                guard (try? Self.bounded({ try mapping.verifiedChoices(temporary: false) })) != nil else {
-                    return false
+        let stateBox = self.stateBox
+        let mirror = coordinator.snapshotMirror
+        let needsReverify = mapping.rows.contains { $0.choice != .pending }
+        let next = try await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<WorkspaceStore.Snapshot, Error>) in
+            WorkspaceStore.writeQueue.async {
+                do {
+                    let result = try store.replace(records, reviewing: library, shouldCommit: {
+                        if needsReverify,
+                            (try? Self.bounded({ try mapping.verifiedChoices(temporary: false) })) == nil {
+                            return false
+                        }
+                        return stateBox.isValid(token: token) && mirror.matches(library)
+                    })
+                    continuation.resume(returning: result)
+                } catch {
+                    continuation.resume(throwing: error)
                 }
-                return DispatchQueue.main.sync {
-                    self.generation == token && self.coordinator.snapshot == library && !self.cancelled
-                }
-            })
-        }.value
-        coordinator.install(next)
+            }
+        }
+        if !coordinator.install(next, replacing: library) {
+            Task { await coordinator.refreshFromDisk() }
+        }
         return proposed
     }
 
