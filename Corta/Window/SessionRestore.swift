@@ -15,6 +15,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import CortaPOSIX
+import Synchronization
 
 /// What a window was, in enough detail to open it again: the arrangement
 /// (windows, splits, dividers, directories), never the contents. A
@@ -408,7 +410,11 @@ nonisolated struct SessionRestore: Sendable {
             return []
         }
         let archive = try? JSONDecoder().decode(RestoreArchive.self, from: data)
-        return forPersistence(archive?.states ?? [])
+        return forPersistence((archive?.states ?? []).map { saved in
+            var state = saved
+            state.layout = saved.layout.validated()
+            return state
+        })
     }
 
     private func forPersistence(_ states: [WindowState]) -> [WindowState] {
@@ -473,16 +479,49 @@ nonisolated struct SessionRestore: Sendable {
         return states.isEmpty ? .nothingToRestore : .restore(states)
     }
 
+    private struct FileStamp: Equatable, Sendable {
+        var device: dev_t
+        var inode: ino_t
+        var modifiedSeconds: Int
+        var modifiedNanos: Int
+        var size: off_t
+
+        static func read(at path: String) -> Self? {
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+            return Self(
+                device: info.st_dev, inode: info.st_ino,
+                modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanos: info.st_mtimespec.tv_nsec,
+                size: info.st_size)
+        }
+    }
+
+    private static let lastWrittenStamps = Mutex<[String: FileStamp]>([:])
+
+    private var hasUnchangedOwnWrite: Bool {
+        guard let expected = Self.lastWrittenStamps.withLock({ $0[fileURL.path] }),
+            let current = FileStamp.read(at: fileURL.path)
+        else { return false }
+        return expected == current
+    }
+
+    private func recordOwnWrite() {
+        let stamp = FileStamp.read(at: fileURL.path)
+        Self.lastWrittenStamps.withLock { $0[fileURL.path] = stamp }
+    }
+
     func save(_ states: [WindowState]) {
         let url = fileURL
         // Windows saved by a newer Corta are skipped on load; written over,
-        // they would be gone when the newer build runs again.
-        guard !holdsNewerState() else { return }
+        // they would be gone when the newer build runs again. Skip the full
+        // read/decode when the file on disk matches our own last write.
+        if !hasUnchangedOwnWrite, holdsNewerState() { return }
         do {
             let data = try JSONEncoder().encode(forPersistence(states))
             guard data.count <= Self.maximumStateBytes else { return }
             // Owner-only, as `recent-hosts.json`: directories say where you work.
             try PrivateFile.write(data, to: url)
+            recordOwnWrite()
         } catch {
             // Losing the arrangement is not worth interrupting a quit for.
         }
@@ -512,6 +551,7 @@ nonisolated struct SessionRestore: Sendable {
     /// an arrangement that never failed. A failed restore's set-aside copy
     /// stays, for recovery by hand.
     func clear() {
+        _ = Self.lastWrittenStamps.withLock { $0.removeValue(forKey: fileURL.path) }
         try? FileManager.default.removeItem(at: fileURL)
         endRestore()
     }
@@ -519,6 +559,7 @@ nonisolated struct SessionRestore: Sendable {
     /// Keep the most recent failed arrangement for manual recovery. The
     /// marker is cleared only after moving the layout out of the restore path.
     func setAsideFailedRestore() throws {
+        _ = Self.lastWrittenStamps.withLock { $0.removeValue(forKey: fileURL.path) }
         if rename(fileURL.path, failedRestoreURL.path) != 0, errno != ENOENT {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
@@ -527,12 +568,38 @@ nonisolated struct SessionRestore: Sendable {
 
     /// Keep a file this build could not read in full, then rewrite the live
     /// file with the windows it could restore so later saves are not frozen.
+    /// Reads and decodes once, and guards the replace against concurrent writers.
     func preserveUnreadState() throws {
-        guard holdsNewerState() else { return }
-        let data = try PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)
-        try PrivateFile.write(data, to: unreadRestoreURL)
-        let readable = loadUnchecked()
+        let data: Data
+        do {
+            data = try PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)
+        } catch let error as POSIXError where error.code == .ENOENT {
+            return
+        }
+        let decoded = try? JSONDecoder().decode(RestoreArchive.self, from: data)
+        guard decoded == nil || decoded?.hasUnsupportedState == true else { return }
+        let readable = forPersistence((decoded?.states ?? []).map { saved in
+            var state = saved
+            state.layout = saved.layout.validated()
+            return state
+        })
         let encoded = try JSONEncoder().encode(readable)
-        try PrivateFile.write(encoded, to: fileURL)
+        guard encoded.count <= Self.maximumStateBytes else { return }
+        try PrivateFile.createDirectory(at: directory)
+        let lockURL = directory.appendingPathComponent(".state.lock")
+        let lockFD = open(lockURL.path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard lockFD >= 0 else { return }
+        defer { close(lockFD) }
+        _ = makeOwnerOnly(descriptor: lockFD)
+        var locked: Int32
+        repeat { locked = flock(lockFD, LOCK_EX | LOCK_NB) } while locked < 0 && errno == EINTR
+        guard locked == 0 else { return }
+        defer { flock(lockFD, LOCK_UN) }
+        guard (try? PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)) == data else { return }
+        try PrivateFile.write(data, to: unreadRestoreURL)
+        try PrivateFile.replace(at: fileURL, with: encoded, shouldCommit: {
+            (try? PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)) == data
+        }) { makeOwnerOnly(descriptor: $0) }
+        recordOwnWrite()
     }
 }

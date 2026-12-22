@@ -93,6 +93,8 @@ struct WorkspaceReviewTests {
         try prepare()
         defer { clean() }
         let source = await development()
+        var closedSource = false
+        defer { if !closedSource { close(source) } }
         let before = try await save(source)
         #expect(before.name == "Dev" && before.panes.count == 4)
         #expect(coordinator.owner(before.id) === source)
@@ -109,6 +111,7 @@ struct WorkspaceReviewTests {
         try #require(form.rows.count == 5)
         #expect(form.rows.filter(\.directoryChanged).count == 2)
         #expect(form.rows.filter(\.unchanged).count == 2)
+        #expect(form.rows.filter(\.showInSummary).count == 3)
         #expect(form.rows[4].needsConfirmation && form.remaining == 1 && !form.canSave)
         #expect(form.rows[0].choice == .localDirectory(root.path))
         #expect(form.rows[1].choice == .localDirectory(folder("CortaTerminal")))
@@ -123,6 +126,7 @@ struct WorkspaceReviewTests {
         #expect(updated.panes[1].start == .localDirectory(folder("CortaTerminal/Tests")))
         #expect(updated.panes.prefix(4).map(\.id) == before.panes.map(\.id))
         close(source)
+        closedSource = true
         try FileManager.default.removeItem(atPath: folder("build"))
         let reopened = open(updated.manualStates(frame: frame), workspace: updated.id)
         defer { close(reopened) }
@@ -138,6 +142,8 @@ struct WorkspaceReviewTests {
         try prepare()
         defer { clean() }
         let source = await development()
+        var closedSource = false
+        defer { if !closedSource { close(source) } }
         let split = source.tabs[0].split
         let selected = try #require(split.focusedPane)
         split.zoomFocusedPane()
@@ -154,6 +160,7 @@ struct WorkspaceReviewTests {
         let id = try #require(selected.workspacePaneID)
         let layout = source.restorableStates
         close(source)
+        closedSource = true
         let restored = WorkspaceRestore.resolve([layout], in: store.load(), live: [])
         let group = try #require(restored.first)
         let live = open(group.states, workspace: group.workspaceID)
@@ -172,6 +179,8 @@ struct WorkspaceReviewTests {
         try prepare()
         defer { clean() }
         let source = await development()
+        var closedSource = false
+        defer { if !closedSource { close(source) } }
         let first = try await review(source, .save)
         #expect(first.name == root.lastPathComponent)
         first.name = " \n "
@@ -194,8 +203,13 @@ struct WorkspaceReviewTests {
         split.takeFocus(other)
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await paneFocus.commit(to: store) }
         #expect(source.workspaceID == nil && store.load().records.isEmpty)
+        let sized = try await review(source, .save)
+        source.window?.setContentSize(NSSize(width: 900, height: 600))
+        await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await sized.commit(to: store) }
+        #expect(source.workspaceID == nil && store.load().records.isEmpty)
         let closed = try await review(source, .save)
         close(source)
+        closedSource = true
         await #expect(throws: WorkspaceReview.Problem.sourceChanged) { try await closed.commit(to: store) }
         #expect(store.load().records.isEmpty)
     }

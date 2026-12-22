@@ -27,6 +27,9 @@ nonisolated struct WorkspaceStore: Sendable {
     static let version = 2
     static let maximumBytes = 1 << 20
     static let maximumRecords = 256
+    /// Serial queue for blocking workspace reads/writes so Swift Concurrency's
+    /// cooperative thread pool is never blocked on disk I/O or `flock`.
+    static let writeQueue = DispatchQueue(label: "Corta.WorkspaceStore", qos: .userInitiated)
 
     enum Failure: Error, Equatable, Sendable {
         case invalid, duplicateName, unsupported, tooLarge, unreadable, timeout, stale, writeFailed
@@ -44,9 +47,10 @@ nonisolated struct WorkspaceStore: Sendable {
 
         var isWritable: Bool { problems.isEmpty }
 
-        /// A missing claim is a deletion only when the file was readable.
-        /// An unreadable or timed-out load cannot prove a workspace is gone.
-        var canRejectMissingClaims: Bool { problems.isEmpty || !records.isEmpty }
+        /// A missing claim is a deletion only when the entire file was read
+        /// cleanly. A partial, unreadable or timed-out load cannot prove a
+        /// workspace is gone.
+        var canRejectMissingClaims: Bool { problems.isEmpty }
 
         static func failed(_ failure: Failure) -> Snapshot {
             Snapshot(problems: [Problem(failure: failure)])
@@ -85,22 +89,29 @@ nonisolated struct WorkspaceStore: Sendable {
         }
     }
 
-    private struct Header: Decodable { var version: Int }
-
     private func decode(_ data: Data) throws -> Snapshot {
-        let decoder = JSONDecoder()
-        let version = try decoder.decode(Header.self, from: data).version
-        guard (1...Self.version).contains(version) else { throw Failure.unsupported }
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-            object.count == 2, let entries = object["workspaces"] as? [Any]
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw Failure.invalid
+        }
+        guard let versionNumber = object["version"] as? NSNumber,
+            CFGetTypeID(versionNumber) != CFBooleanGetTypeID()
         else { throw Failure.invalid }
+        let versionValue = versionNumber.doubleValue
+        guard versionValue.isFinite, versionValue.rounded() == versionValue,
+            versionValue >= Double(Int.min), versionValue <= Double(Int.max)
+        else { throw Failure.invalid }
+        let version = Int(versionValue)
+        guard (1...Self.version).contains(version) else { throw Failure.unsupported }
+        guard object.count == 2, let entries = object["workspaces"] as? [Any] else { throw Failure.invalid }
         guard entries.count <= Self.maximumRecords else { throw Failure.tooLarge }
 
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
         var result = Snapshot(revision: data)
         var indexed: [(Int, Workspace)] = []
         for (index, entry) in entries.enumerated() {
             do {
-                indexed.append((index, try checkedRecord(entry, version: version, decoder: decoder)))
+                indexed.append((index, try checkedRecord(entry, version: version, decoder: decoder, encoder: encoder)))
             } catch {
                 result.problems.append(Problem(index: index, failure: .invalid))
             }
@@ -119,18 +130,20 @@ nonisolated struct WorkspaceStore: Sendable {
         return result
     }
 
-    private func checkedRecord(_ entry: Any, version: Int, decoder: JSONDecoder) throws -> Workspace {
+    private func checkedRecord(
+        _ entry: Any, version: Int, decoder: JSONDecoder, encoder: JSONEncoder
+    ) throws -> Workspace {
         guard entry is [String: Any] else { throw Failure.invalid }
         let bytes = try JSONSerialization.data(withJSONObject: entry)
         let record = try decoder.decode(Workspace.self, from: bytes)
-        // Never discard fields that another writer might rely on.
-        let encoded = try JSONEncoder().encode(record)
-        guard let known = try JSONSerialization.jsonObject(with: encoded) as? NSDictionary,
-            known.isEqual(entry) else { throw Failure.invalid }
         let checked = try record.checked()
         if version == 1, checked.panes.contains(where: { $0.start.requiresMappingFormat }) {
             throw Failure.invalid
         }
+        // Never discard fields that another writer might rely on.
+        let encoded = try encoder.encode(record)
+        guard let known = try JSONSerialization.jsonObject(with: encoded) as? NSDictionary,
+            known.isEqual(entry) else { throw Failure.invalid }
         return checked
     }
 

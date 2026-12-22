@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Synchronization
 
 /// All entrances share this one claim table. The startup barrier covers
 /// window construction and registration, not just the directory probes.
@@ -31,8 +32,15 @@ final class WorkspaceCoordinator {
         weak var controller: TerminalWindowController?
     }
 
+    nonisolated final class SnapshotMirror: Sendable {
+        private let value = Mutex<WorkspaceStore.Snapshot>(WorkspaceStore.Snapshot())
+        func set(_ snapshot: WorkspaceStore.Snapshot) { value.withLock { $0 = snapshot } }
+        func matches(_ expected: WorkspaceStore.Snapshot) -> Bool { value.withLock { $0 == expected } }
+    }
+
     let store: WorkspaceStore
     private(set) var snapshot = WorkspaceStore.Snapshot()
+    nonisolated let snapshotMirror = SnapshotMirror()
     private(set) var isStartingUp = true
     private var queued: [UUID] = []
     private var opening: [UUID: Request] = [:]
@@ -69,14 +77,24 @@ final class WorkspaceCoordinator {
 
     func install(_ updated: WorkspaceStore.Snapshot) {
         snapshot = updated
+        snapshotMirror.set(updated)
         for id in Array(opening.keys) where updated[id] == nil { cancel(id) }
-        for id in Array(owners.keys) where updated[id] == nil {
-            if let controller = owner(id) { detach(controller) }
+        if updated.canRejectMissingClaims {
+            for id in Array(owners.keys) where updated[id] == nil {
+                if let controller = owner(id) { detach(controller) }
+            }
         }
         didInstall?(!updated.records.isEmpty)
         for entry in owners.values { entry.controller?.refreshWorkspaceCards() }
         AgentDirectory.breadcrumbsChanged()
         changed()
+    }
+
+    @discardableResult
+    func install(_ updated: WorkspaceStore.Snapshot, replacing previous: WorkspaceStore.Snapshot) -> Bool {
+        guard snapshot == previous else { return false }
+        install(updated)
+        return true
     }
 
     func finishStartup() {

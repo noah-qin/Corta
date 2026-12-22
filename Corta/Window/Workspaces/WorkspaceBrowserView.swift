@@ -108,11 +108,15 @@ struct WorkspaceBrowserView: View {
             }
             Spacer(minLength: 0)
             if let footer = selection.footer {
-                Button(footer) { act(.review) }
-                    .lineLimit(1).truncationMode(.middle).disabled(selection.readOnly)
-                    .help(footer).accessibilityIdentifier("workspace.review")
+                Button { act(.review) } label: {
+                    Label(footer, systemImage: "macwindow")
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                .buttonStyle(.glass)
+                .disabled(selection.readOnly)
+                .help(footer).accessibilityIdentifier("workspace.review")
             } else {
-                Button(L10n.text("common.close")) { act(.dismiss) }
+                Button(L10n.text("common.close")) { act(.dismiss) }.buttonStyle(.glass)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -146,11 +150,11 @@ private struct WorkspaceSearchField: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(selection) }
 
-    func makeNSView(context: Context) -> NSSearchField {
+    func makeNSView(context: Context) -> WorkspaceFieldContainer {
         let field = SearchField()
         field.delegate = context.coordinator
         field.controlSize = .large
-        field.font = .systemFont(ofSize: 15)
+        field.font = .systemFont(ofSize: 13)
         field.placeholderString = L10n.text("workspace.search")
         field.setAccessibilityLabel(L10n.text("workspace.search"))
         field.setAccessibilityIdentifier("workspace.search")
@@ -160,10 +164,11 @@ private struct WorkspaceSearchField: NSViewRepresentable {
         field.maximumRecents = 0
         field.stringValue = selection.query
         field.didAttach = fieldReady
-        return field
+        return WorkspaceFieldContainer(field)
     }
 
-    func updateNSView(_ field: NSSearchField, context: Context) {
+    func updateNSView(_ container: WorkspaceFieldContainer, context: Context) {
+        let field = container.field
         if field.currentEditor() == nil, field.stringValue != selection.query { field.stringValue = selection.query }
     }
 }
@@ -212,13 +217,17 @@ private struct WorkspaceBrowserRow: View {
                             Text(verbatim: item.subtitle).truncationMode(.middle)
                         }
                         .font(.callout).foregroundStyle(.secondary)
-                        if managing, item.liveTabs != nil {
+                        if managing, item.subtitle != item.countLabel {
                             Text(verbatim: item.countLabel).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     Spacer(minLength: 0)
-                    Text(verbatim: item.action.title)
-                        .font(.callout).foregroundStyle(.secondary).layoutPriority(1)
+                    if managing {
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(verbatim: item.action.title)
+                            .font(.callout).foregroundStyle(.secondary).layoutPriority(1)
+                    }
                 }
                 .lineLimit(1).padding(.vertical, 8).contentShape(Rectangle())
             }

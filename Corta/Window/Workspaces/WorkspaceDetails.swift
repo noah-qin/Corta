@@ -48,28 +48,52 @@ struct WorkspaceDetails: View {
             .padding(16)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(item.record.tabs.indices, id: \.self) { index in
-                        if index != 0 { Divider() }
                         let tab = item.record.tabs[index]
-                        HStack(alignment: .top, spacing: 18) {
-                            WorkspaceDiagram(
-                                title: tab.displayName(index: index), selected: index == item.record.selectedTabIndex,
-                                shape: WorkspaceShape(tab.layout),
-                                focus: tab.layout.panes.firstIndex(where: \.isFocused) ?? 0)
-                            VStack(alignment: .leading, spacing: 11) {
+                        if index > 0 { Divider() }
+                        DisclosureGroup {
+                            VStack(alignment: .leading, spacing: 12) {
                                 ForEach(tab.layout.panes.indices, id: \.self) { index in
                                     start(tab.layout.panes[index], index: index)
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+                        } label: {
+                            HStack(spacing: 14) {
+                                WorkspaceDiagram(
+                                    title: tab.displayName(index: index),
+                                    selected: index == item.record.selectedTabIndex,
+                                    shape: WorkspaceShape(tab.layout),
+                                    focus: tab.layout.panes.firstIndex(where: \.isFocused) ?? 0, compact: true)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(verbatim: tab.displayName(index: index)).font(.headline)
+                                        .lineLimit(1).truncationMode(.middle)
+                                    let caption = summary(tab.layout.panes)
+                                    if caption != tab.displayName(index: index) {
+                                        Text(verbatim: caption).foregroundStyle(.secondary)
+                                            .lineLimit(2).truncationMode(.middle)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
                         }
+                        .padding(.vertical, 14)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+                .padding(.horizontal, 18)
             }
         }
+    }
+
+    private func summary(_ panes: [WorkspacePane]) -> String {
+        let paths = WorkspacePaths.subtitles(panes.compactMap { $0.start.directory })
+        return panes.map { pane in
+            guard pane.start.kind == .local, let path = pane.start.directory else {
+                return pane.start.kind.workspaceLabel
+            }
+            return paths[path] ?? path
+        }.joined(separator: "  ·  ")
     }
 
     private func start(_ pane: WorkspacePane, index: Int) -> some View {

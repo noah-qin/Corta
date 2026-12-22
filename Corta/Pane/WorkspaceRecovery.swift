@@ -274,12 +274,22 @@ extension TerminalPaneViewController {
     var workspaceLocation: String {
         guard let split = splitController, let tab = split.tab, let controller = tab.controller,
             let tabIndex = controller.tabs.firstIndex(where: { $0 === tab }) else { return "" }
-        let name = controller.workspaceID.flatMap { controller.workspaceCoordinator?.snapshot[$0]?.name }
-        let tabName = tab.customTitle ?? L10n.format("workspace.tab", tabIndex + 1)
         let ordered = split.panesInLayoutOrder
-        let same = ordered.filter { $0.pendingWorkspaceStart?.kind == pendingWorkspaceStart?.kind }
-        let index = (ordered.firstIndex { $0 === self } ?? 0) + 1
-        var parts = [name, tabName].compactMap { $0 }
+        let counts = Dictionary(
+            ordered.compactMap { $0.pendingWorkspaceStart?.kind }.map { ($0, 1) }, uniquingKeysWith: +)
+        let name = controller.workspaceID.flatMap { controller.workspaceCoordinator?.snapshot[$0]?.name }
+        let index = ordered.firstIndex { $0 === self } ?? 0
+        return workspaceLocation(
+            workspaceName: name, tabTitle: tab.customTitle, tabIndex: tabIndex,
+            paneIndex: index, sameKindCount: pendingWorkspaceStart.map { counts[$0.kind] ?? 0 } ?? 0)
+    }
+
+    func workspaceLocation(
+        workspaceName: String?, tabTitle: String?, tabIndex: Int, paneIndex: Int, sameKindCount: Int
+    ) -> String {
+        let tabName = tabTitle ?? L10n.format("workspace.tab", tabIndex + 1)
+        let index = paneIndex + 1
+        var parts = [workspaceName, tabName].compactMap { $0 }
         var child = viewIfLoaded
         var horizontal = [Bool]()
         var vertical = [Bool]()
@@ -306,15 +316,27 @@ extension TerminalPaneViewController {
             position = (rows + columns).joined(separator: " ")
         }
         if !position.isEmpty { parts.append(position) }
-        if position.isEmpty || same.count > 1 { parts.append(L10n.format("workspace.pane", index)) }
+        if position.isEmpty || sameKindCount > 1 { parts.append(L10n.format("workspace.pane", index)) }
         return parts.joined(separator: " › ")
     }
 }
 
 extension SplitViewController {
     func refreshWorkspaceCards() {
-        for pane in panes where pane.pendingWorkspaceStart != nil {
-            pane.workspaceRecovery.card?.refreshLocation()
+        guard let tab, let controller = tab.controller,
+            let tabIndex = controller.tabs.firstIndex(where: { $0 === tab }) else { return }
+        let pending = panes.contains { $0.pendingWorkspaceStart != nil }
+        guard pending else { return }
+        let ordered = panesInLayoutOrder
+        let counts = Dictionary(
+            ordered.compactMap { $0.pendingWorkspaceStart?.kind }.map { ($0, 1) }, uniquingKeysWith: +)
+        let workspaceName = controller.workspaceID.flatMap { controller.workspaceCoordinator?.snapshot[$0]?.name }
+        for (index, pane) in ordered.enumerated() {
+            guard let kind = pane.pendingWorkspaceStart?.kind, let card = pane.workspaceRecovery.card else { continue }
+            let location = pane.workspaceLocation(
+                workspaceName: workspaceName, tabTitle: tab.customTitle, tabIndex: tabIndex,
+                paneIndex: index, sameKindCount: counts[kind] ?? 0)
+            card.refreshLocation(name: location)
         }
     }
 }
