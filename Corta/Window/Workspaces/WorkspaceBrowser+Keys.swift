@@ -28,6 +28,14 @@ enum WorkspaceKeys {
         [36, 76, 53, 125, 126].contains(code)
     }
 
+    /// SwiftUI fields and AppKit search fields both edit through a text
+    /// view, but the first responder is not always typed as `NSTextView`.
+    static func isComposing(_ responder: NSResponder?) -> Bool {
+        if let text = responder as? NSTextView { return text.hasMarkedText() }
+        if let client = responder as? NSTextInputClient { return client.hasMarkedText() }
+        return (responder as? NSView)?.inputContext?.client.hasMarkedText() == true
+    }
+
     static func cancel() {
         expiry?.cancel()
         expiry = nil
@@ -63,5 +71,71 @@ enum WorkspaceKeys {
         let item = DispatchWorkItem { cancel() }
         expiry = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: item)
+    }
+}
+
+extension WorkspaceBrowser {
+    var composing: Bool { WorkspaceKeys.isComposing(firstResponder) }
+
+    func handle(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, attachedSheet == nil, !composing else { return false }
+        let modifiers = event.modifierFlags.intersection([.option, .control, .command, .shift])
+        if modifiers == .command {
+            return handleCommand(event)
+        }
+        guard modifiers.isEmpty else { return false }
+        if event.keyCode == 53 {
+            if !event.isARepeat { escape() }
+            return true
+        }
+        guard selection.detail == nil, let search, let editor = search.currentEditor(),
+            firstResponder === editor else { return false }
+        switch event.keyCode {
+        case 125, 126:
+            selection.move(event.keyCode == 125 ? 1 : -1)
+            announce()
+        case 36, 76:
+            if !event.isARepeat, let row = selection.current {
+                WorkspaceKeys.consumeUntilRelease(event)
+                perform(.select(row))
+            }
+        default: return false
+        }
+        return true
+    }
+
+    private func handleCommand(_ event: NSEvent) -> Bool {
+        if event.charactersIgnoringModifiers == "w" {
+            if !event.isARepeat { dismiss() }
+            return true
+        }
+        guard let row = selection.detail ?? selection.current else { return false }
+        switch event.charactersIgnoringModifiers {
+        case "i": if !event.isARepeat { perform(.inspect(row)) }
+        case "r" where !selection.readOnly: if !event.isARepeat { perform(.rename(row)) }
+        case "\u{7f}" where !selection.readOnly: if !event.isARepeat { perform(.remove(row)) }
+        default: return false
+        }
+        return true
+    }
+
+    private func escape() {
+        if selection.detail != nil {
+            perform(.back)
+        } else if !selection.query.isEmpty {
+            search?.stringValue = ""
+            (search?.currentEditor() as? NSTextView)?.string = ""
+            selection.search("")
+        } else {
+            dismiss()
+        }
+    }
+
+    func announce() {
+        guard let row = selection.current else { return }
+        let label = row.label(unavailable: selection.unavailable.contains(row.id))
+        NSAccessibility.post(
+            element: self, notification: .announcementRequested,
+            userInfo: [.announcement: label, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 }

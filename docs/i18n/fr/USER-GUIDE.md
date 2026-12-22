@@ -9,6 +9,7 @@
 > Si la version anglaise a changé depuis, ou si les deux diffèrent, la version anglaise fait foi.
 > Les noms d’interface suivent l’interface française de Corta ; clés de configuration, commandes et code restent en version originale.
 > Les modifications concernant le collage, les liens et le travail distant suivent ce commit anglais : [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
+> La section [Espaces de travail](../../USER-GUIDE.md#workspaces) suit le texte anglais du commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
 
 Tout ce que fait Corta, et comment y accéder. Chaque section indique où se trouve la fonctionnalité — un menu, un
 raccourci, un réglage — et renvoie à la référence qui donne les détails. Les raccourcis sont ceux par défaut, et tous
@@ -17,6 +18,7 @@ sauf Rechercher le suivant et Rechercher le précédent peuvent être modifiés 
 - [Installer et mettre à jour](#install-and-update)
 - [Venir d’un autre terminal](#coming-from-another-terminal)
 - [Fenêtres, onglets et volets](#windows-tabs-and-panes)
+- [Espaces de travail](#workspaces)
 - [Texte, polices et thèmes](#text-fonts-and-themes)
 - [Personnaliser le terminal](#personalizing-the-terminal)
 - [Quand une session se termine](#when-a-session-ends)
@@ -145,6 +147,96 @@ suit l’onglet que vous sélectionnez.
   configuration. **Shell ▸ Nouveau volet avec préréglage** en ouvre un ; maintenez ⌥ pour l’ouvrir dans une fenêtre à
   part ([Presets](../../CONFIGURATION.md#4a-presets)).
 - Les nouvelles fenêtres s’ouvrent à `columns` × `rows` cellules (120 × 30 par défaut).
+
+<a id="workspaces"></a>
+
+## Espaces de travail
+
+Disposez les onglets et les volets du projet dans une seule fenêtre, puis choisissez
+**Fichier ▸ Enregistrer la fenêtre comme espace de travail…**. Le nom doit contenir au moins un caractère visible.
+Deux noms qui ne diffèrent que par la casse sont considérés comme identiques.
+À l’aide du schéma numéroté, vérifiez le dossier de départ ou l’action manuelle de
+chaque volet. Corta retient aussi les noms d’onglets personnalisés, les proportions
+des volets, la taille de la fenêtre, l’onglet sélectionné et le volet qui recevra la saisie
+dans chaque onglet. Vous pouvez garder des fenêtres ordinaires ouvertes à côté.
+
+<a id="switch-projects"></a>
+
+### Passer d’un projet à un autre
+
+Appuyez sur **⌥⌘P** ou choisissez **Fenêtre ▸ Espaces de travail**. Le menu reste disponible même
+si aucune fenêtre de terminal n’est ouverte. Dès le premier enregistrement, un bouton
+apparaît à côté de « Connexion » dans la barre de titre. Si la fenêtre est étroite,
+survolez ce bouton pour lire le nom complet.
+
+![Deux espaces de travail ouverts et trois espaces fermés](../../brand/workspace-switcher.png)
+
+- **Ouverts** regroupe les fenêtres par ordre d’utilisation récente, la fenêtre active en dernier.
+  Vous retrouvez les tâches en cours, l’onglet actif, le point d’insertion, le brouillon,
+  la sélection et la position de défilement. **⌥⌘B** ramène à l’espace précédent.
+  Répétez le raccourci pour alterner entre deux projets. Depuis une fenêtre ordinaire,
+  il ramène au dernier espace utilisé.
+- **Fermés** classe les dispositions par nom. L’ouverture démarre de nouveaux shells locaux.
+  Si la fermeture attend une confirmation, vous revenez à la demande en cours.
+- Saisissez un nom ou une partie du chemin enregistré. Les dossiers parents permettent
+  de distinguer les dossiers homonymes. `+3` indique trois autres dossiers de départ.
+  Déplacez la sélection avec ↑ et ↓, puis validez avec Retour. Si tous les espaces sont fermés
+  et que la recherche est vide, sélectionnez d’abord une disposition. La palette de commandes
+  (**⇧⌘P**) permet aussi de rechercher un espace.
+- Échap annule d’abord la composition de texte en cours, puis efface la recherche et enfin
+  ferme la liste. Un clic en dehors de la liste la ferme sans être transmis au terminal.
+
+Dans la palette de commandes, chaque agent porte une indication telle que **Dev › Build › Volet 2**.
+Pour les fenêtres ordinaires, elle commence par l’onglet. **⌥⌘J** parcourt les volets qui attendent
+votre intervention, dans l’ordre d’arrivée des demandes.
+
+<a id="update-or-reopen-a-layout"></a>
+
+### Modifier ou rouvrir une disposition
+
+Vous avez enregistré **Dev** avec deux onglets. Vous ouvrez ensuite un onglet Debug et
+exécutez `cd build` dans un volet.
+
+| Action | Au retour dans Dev |
+| --- | --- |
+| Changer de projet puis revenir | Vous retrouvez les trois onglets, le dossier `build` et les tâches en cours. |
+| Fermer la fenêtre Dev puis rouvrir l’espace | Vous repartez des deux onglets enregistrés. |
+| Quitter Corta en laissant Dev ouvert, puis relancer Corta | Avec `restore-windows = true`, les trois onglets sont restaurés avec de nouveaux processus. La disposition enregistrée conserve deux onglets. |
+
+Pour modifier les prochaines ouvertures, choisissez **Mettre à jour la disposition de « Dev »…** au bas de la liste.
+Cette action concerne la fenêtre depuis laquelle vous avez ouvert la liste. Vérifiez les changements,
+les imports et les suppressions. Les volets existants gardent leur dossier de départ par défaut.
+Confirmez le démarrage de chaque nouveau volet. Passez d’un menu à l’autre avec **Tab** et **⇧Tab**.
+Ouvrez le menu avec Espace, utilisez les flèches et validez avec Retour. Pour garder la disposition
+initiale et associer la fenêtre à un nouvel espace, choisissez **Fichier ▸ Enregistrer la disposition actuelle sous…**.
+
+Avant de rouvrir l’espace, Corta vérifie que chaque onglet tient à l’écran. Au besoin, consultez le numéro,
+le nom et les dimensions minimales des onglets concernés. Réduisez la taille des caractères ou réessayez
+sur un écran plus grand. Si un dossier est inaccessible, réessayez dans le volet, choisissez un autre
+dossier ou utilisez votre dossier de départ pour cette fois. Les connexions et les préréglages attendent
+votre choix. Le dossier de secours ouvre un shell local. Sur chaque fiche, choisissez une action avec
+**Tab** ou **⇧Tab** et validez avec Retour. Ces choix ponctuels laissent la disposition intacte.
+Les volets en attente le restent après restauration.
+
+<a id="move-tabs-and-manage-saved-layouts"></a>
+
+### Déplacer des onglets et gérer les dispositions
+
+Détachez l’un des onglets pour créer une fenêtre ordinaire. Si l’onglet est seul, le faire glisser
+dans un espace vide déplace la fenêtre. Les tâches continuent lorsque vous déposez un onglet
+dans une autre fenêtre. La fenêtre d’origine se ferme au départ du dernier onglet. Les onglets
+importés apparaîtront lors de la prochaine mise à jour.
+
+**Fenêtre ▸ Fusionner toutes les fenêtres** conserve l’onglet sélectionné et ignore les fenêtres qui affichent une feuille de dialogue.
+Si un espace est concerné, vérifiez la destination et les espaces qui seront fermés.
+Quand les deux types de fenêtres sont ouverts, une fenêtre ordinaire propose aussi **Fusionner les fenêtres ordinaires uniquement**.
+Les dispositions enregistrées sont conservées.
+
+Avec **…** sur une ligne ou **Fenêtre ▸ Espaces de travail ▸ Gérer les espaces de travail…**, vous pouvez consulter la disposition et les chemins complets
+(⌘I), renommer l’espace (⌘R) ou le supprimer (⌘Delete). Sous **Réglages ▸ Confidentialité et sécurité ▸ Données locales**, vérifiez le nombre et la liste
+avant de tout effacer. Les fenêtres ouvertes deviennent des fenêtres ordinaires. Les fichiers du projet,
+la restauration des fenêtres, l’historique et les copies de fichiers distants sont conservés.
+Les noms et les chemins locaux confirmés sont enregistrés en clair dans `workspaces.json`.
 
 <a id="text-fonts-and-themes"></a>
 
@@ -778,6 +870,8 @@ liste de référence :
 | Exporter le texte… | ⇧⌘S |
 | Effacer l’écran | ⌘K |
 | Réglages… | ⌘, |
+| Changer d’espace de travail… | ⌥⌘P |
+| Revenir à l’espace de travail précédent | ⌥⌘B |
 | Palette de commandes… | ⇧⌘P |
 
 Toutes les autres commandes — Égaliser les volets, Effacer l’historique, Réinitialiser le terminal, Parcourir les fichiers

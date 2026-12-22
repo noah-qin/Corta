@@ -40,6 +40,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// window and session down.
     var windowControllers: [NSWindowController] = []
     let workspaces = WorkspaceCoordinator()
+    var workspaceBrowser: WorkspaceBrowser?
+    weak var workspaceMenu: NSMenu?
+    weak var fileMenu: NSMenu?
     /// The terminal windows, in opening order.
     var terminalWindowControllers: [TerminalWindowController] {
         windowControllers.compactMap { $0 as? TerminalWindowController }
@@ -137,6 +140,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func track(_ controller: NSWindowController) {
         guard !windowControllers.contains(controller) else { return }
         windowControllers.append(controller)
+        if !workspaces.snapshot.records.isEmpty, let terminal = controller as? TerminalWindowController {
+            terminal.updateWorkspaceToolbar(hasRecords: true)
+        }
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowWillClose(_:)),
             name: NSWindow.willCloseNotification, object: controller.window)
@@ -217,6 +223,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Ticks the live theme and appearance as the menu opens.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if let available = workspaceAvailability(menuItem.action, in: NSApp.keyWindow) {
+            if TerminalCommand.workspaceSaveCommands.contains(where: { menuItem.action == $0.action }) {
+                menuItem.isHidden = !available
+            }
+            return available
+        }
         let configuration = ConfigurationStore.shared.configuration
         switch menuItem.action {
         case #selector(nextWaitingPane(_:)):

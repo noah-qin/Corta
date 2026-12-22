@@ -94,6 +94,87 @@ extension WorkspaceReview {
         }
     }
 
+    /// A switcher hint is only for a folder the probe actually answered.
+    /// A timeout or a skipped check is not evidence that the folder is gone.
+    struct StartProbe: Equatable, Sendable {
+        var available: Set<String>
+        var checked: Set<String>
+    }
+
+    nonisolated private static let paletteProbeBudget = PathProbe.Budget(limit: 4)
+    nonisolated private static let paletteProbeCache = Mutex<[String: (exists: Bool, expiry: UInt64)]>([:])
+    nonisolated private static let paletteProbeTTL: UInt64 = 5_000_000_000
+
+    nonisolated static func probe(_ paths: Set<String>) -> StartProbe {
+        guard !paths.isEmpty else { return StartProbe(available: [], checked: []) }
+        let now = DispatchTime.now().uptimeNanoseconds
+        var available = Set<String>()
+        var checked = Set<String>()
+        var uncached = [String]()
+        paletteProbeCache.withLock { cache in
+            cache = cache.filter { $0.value.expiry > now }
+            for path in paths {
+                if let entry = cache[path] {
+                    checked.insert(path)
+                    if entry.exists { available.insert(path) }
+                } else {
+                    uncached.append(path)
+                }
+            }
+        }
+        guard !uncached.isEmpty, !Task.isCancelled else {
+            return StartProbe(available: available, checked: checked)
+        }
+        let deadline = DispatchTime.now() + .seconds(2)
+        let expiry = now &+ paletteProbeTTL
+        let answered = Mutex<[String: Bool]>([:])
+        for index in stride(from: 0, to: uncached.count, by: 4) {
+            let current = DispatchTime.now()
+            guard current < deadline, !Task.isCancelled else { break }
+            let slice = uncached[index..<min(index + 4, uncached.count)]
+            let nanos = min(500_000_000, Int(deadline.uptimeNanoseconds - current.uptimeNanoseconds))
+            let group = DispatchGroup()
+            for path in slice {
+                group.enter()
+                PathProbe.run {
+                    if let exists = PathProbe.answer(
+                        timeout: .nanoseconds(nanos), budget: paletteProbeBudget,
+                        { PaneSpawn.directoryError(path) == 0 }
+                    ) {
+                        _ = answered.withLock { $0.updateValue(exists, forKey: path) }
+                    }
+                    group.leave()
+                }
+            }
+            let waitLimit = min(deadline, DispatchTime.now() + .nanoseconds(nanos) + .milliseconds(25))
+            _ = group.wait(timeout: waitLimit)
+        }
+        let results = answered.withLock { $0 }
+        paletteProbeCache.withLock { cache in
+            for (path, exists) in results {
+                cache[path] = (exists, expiry)
+                checked.insert(path)
+                if exists { available.insert(path) }
+            }
+        }
+        return StartProbe(available: available, checked: checked)
+    }
+
+    nonisolated static func probeAsync(_ paths: Set<String>) async -> StartProbe {
+        guard !paths.isEmpty else { return StartProbe(available: [], checked: []) }
+        return await withCheckedContinuation { continuation in
+            verifyQueue.async {
+                continuation.resume(returning: probe(paths))
+            }
+        }
+    }
+
+    static func unavailableIDs(starts: [UUID: [String]], probe: StartProbe) -> Set<UUID> {
+        Set(starts.compactMap { id, folders in
+            folders.contains { probe.checked.contains($0) && !probe.available.contains($0) } ? id : nil
+        })
+    }
+
     func checkDirectories() async {
         guard !obsolete else { return }
         checkGeneration += 1

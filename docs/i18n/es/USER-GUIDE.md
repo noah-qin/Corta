@@ -9,6 +9,7 @@
 > Si la versión en inglés ha cambiado desde entonces, o si ambas difieren, prevalece la versión en inglés.
 > Los nombres de la interfaz siguen la interfaz en español de Corta; las claves de configuración, los comandos y el código se mantienen en el original.
 > Los cambios de pegado, enlaces y trabajo remoto se han actualizado según este commit inglés: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
+> La sección [Espacios de trabajo](../../USER-GUIDE.md#workspaces) sigue la versión inglesa del commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
 
 Todo lo que hace Corta y cómo llegar a ello. Cada sección dice dónde está la función — un menú, un atajo, un ajuste — y
 enlaza con la referencia que tiene los detalles. Los atajos son los predeterminados, y todos salvo Buscar siguiente y
@@ -17,6 +18,7 @@ Buscar anterior se pueden cambiar ([Atajos de teclado](#keyboard-shortcuts)).
 - [Instalar y actualizar](#install-and-update)
 - [Si vienes de otro terminal](#coming-from-another-terminal)
 - [Ventanas, pestañas y paneles](#windows-tabs-and-panes)
+- [Espacios de trabajo](#workspaces)
 - [Texto, fuentes y temas](#text-fonts-and-themes)
 - [Personalizar el terminal](#personalizing-the-terminal)
 - [Cuando termina una sesión](#when-a-session-ends)
@@ -145,6 +147,90 @@ fila se desplaza de lado — desliza sobre ella o gira la rueda del ratón encim
   configuración. **Shell ▸ Panel nuevo con preajuste** abre uno; mantén ⌥ para abrirlo en una ventana aparte
   ([Presets](../../CONFIGURATION.md#4a-presets)).
 - Las ventanas nuevas se abren con `columns` × `rows` celdas (120 × 30 por defecto).
+
+<a id="workspaces"></a>
+
+## Espacios de trabajo
+
+Organiza las pestañas y los paneles de un proyecto en una ventana y elige **Archivo ▸ Guardar ventana actual como espacio de trabajo…**.
+Usa un nombre con algún carácter visible. Los nombres deben ser únicos, sin distinguir entre
+mayúsculas y minúsculas. Comprueba en el esquema numerado la carpeta inicial o la acción manual
+de cada panel. Corta recuerda los nombres que has dado a las pestañas, la proporción de las
+divisiones, el tamaño de la ventana, la pestaña activa y el panel que recibirá el foco en cada
+pestaña. Puedes seguir usando ventanas normales junto con los espacios de trabajo.
+
+<a id="switch-projects"></a>
+
+### Cambiar de proyecto
+
+Pulsa **⌥⌘P** o elige **Ventana ▸ Espacios de trabajo**. El menú funciona incluso con todas las ventanas
+de terminal cerradas. Al guardar la primera disposición, aparece un botón junto a «Conectar»
+en la barra de título. Si la ventana es estrecha, deja el puntero sobre el botón para ver el nombre completo.
+
+![La lista con dos espacios abiertos y tres cerrados](../../brand/workspace-switcher.png)
+
+- **Abiertos** ordena las ventanas por uso reciente y deja la actual al final. Al volver, se conservan
+  las tareas en curso, la pestaña, el foco, el borrador, la selección y la posición de desplazamiento.
+  **⌥⌘B** vuelve al espacio anterior. Púlsalo de nuevo para alternar entre dos proyectos.
+  Desde una ventana normal, vuelve al último espacio activo.
+- **Cerrados** muestra las disposiciones por nombre. Al abrir una se inician nuevos intérpretes
+  locales de comandos. Si un cierre espera confirmación, volverás a esa pregunta.
+- Escribe el nombre o parte de una ruta guardada. Para distinguir carpetas con el mismo nombre se
+  muestran las carpetas superiores. `+3` indica otras tres carpetas iniciales. Desplázate con ↑ y ↓
+  y confirma con Retorno. Si todos los espacios están cerrados y la búsqueda está vacía, elige primero
+  una disposición. También puedes buscar desde la paleta de comandos (**⇧⌘P**).
+- Esc cancela primero la composición de texto, después borra la búsqueda y por último cierra la lista.
+  Un clic fuera también la cierra sin pasar ese clic al terminal.
+
+La paleta de comandos muestra dónde se ejecuta cada agente, por ejemplo **Dev › Build › Panel 2**.
+En las ventanas normales, la etiqueta empieza por la pestaña. **⌥⌘J** recorre los paneles que esperan
+tu intervención por orden de llegada.
+
+<a id="update-or-reopen-a-layout"></a>
+
+### Actualizar o volver a abrir una disposición
+
+Supón que guardas **Dev** con dos pestañas. Después añades una pestaña Debug y ejecutas
+`cd build` en un panel.
+
+| Acción | Al volver a Dev |
+| --- | --- |
+| Cambiar de proyecto y volver | Se mantienen las tres pestañas, la carpeta `build` y las tareas en curso. |
+| Cerrar la ventana Dev y volver a abrir el espacio | Empiezas con las dos pestañas guardadas. |
+| Salir de Corta con Dev abierto y volver a iniciar la app | Con `restore-windows = true` se restauran las tres pestañas con procesos nuevos. La disposición guardada sigue teniendo dos. |
+
+Para cambiar las próximas aperturas, elige **Actualizar la disposición de «Dev»…** al pie de la lista. Se aplica a la ventana
+desde la que abriste la lista. Revisa los cambios, las importaciones y las eliminaciones.
+Los paneles existentes conservan su inicio guardado por omisión. Confirma el inicio de cada panel nuevo.
+Usa **Tab** o **⇧Tab** para moverte entre menús, la barra espaciadora para abrirlos, las flechas para
+elegir y Retorno para confirmar. Elige **Archivo ▸ Guardar la disposición actual como…** para conservar el original y asociar la ventana a un espacio nuevo.
+
+Antes de abrir un espacio, Corta comprueba que todas las pestañas quepan en la pantalla. Si falta sitio,
+consulta el número, el nombre y el tamaño mínimo de cada pestaña afectada. Reduce el tamaño de letra o
+prueba con una pantalla más grande. Si una carpeta no está disponible, puedes reintentar la apertura,
+elegir otra o usar la carpeta de inicio una sola vez. Las conexiones y los preajustes esperan tu elección.
+Una carpeta alternativa abre un intérprete local. En cada tarjeta, usa **Tab** o **⇧Tab** y confirma con Retorno.
+Las decisiones puntuales conservan la disposición guardada. Al restaurar la ventana, los paneles pendientes
+siguen esperando.
+
+<a id="move-tabs-and-manage-saved-layouts"></a>
+
+### Mover pestañas y gestionar disposiciones
+
+Arrastra una de varias pestañas fuera de la ventana para crear una ventana normal. Si es la única pestaña,
+arrastrarla a un espacio vacío mueve toda la ventana. Al soltar una pestaña en otra ventana, sus tareas
+continúan. La ventana de origen se cierra al mover la última pestaña. Las pestañas importadas aparecerán
+en la próxima revisión.
+
+**Ventana ▸ Combinar todas las ventanas** mantiene la pestaña seleccionada y omite las ventanas con cuadros de diálogo adjuntos.
+Si hay espacios de trabajo, revisa el destino y los espacios que se cerrarán. Con ambos tipos de ventanas
+abiertos, desde una ventana normal puedes elegir **Fusionar solo las ventanas normales**. Se conservan las disposiciones guardadas.
+
+En el menú **…** de una fila o en **Ventana ▸ Espacios de trabajo ▸ Gestionar espacios de trabajo…** puedes consultar la disposición y las rutas completas (⌘I),
+cambiar el nombre (⌘R) o eliminar el espacio (⌘Delete). En **Ajustes ▸ Privacidad y seguridad ▸ Datos locales** puedes revisar el total y la
+lista antes de borrarlos todos. Las ventanas abiertas quedan como ventanas normales. Se conservan los archivos
+del proyecto, la restauración de ventanas, el historial y las copias de edición remota.
+Los nombres y las rutas locales confirmadas se guardan sin cifrar en `workspaces.json`.
 
 <a id="text-fonts-and-themes"></a>
 
@@ -761,6 +847,8 @@ Los valores predeterminados, a fecha de esta versión — [Keyboard shortcuts](.
 | Exportar texto… | ⇧⌘S |
 | Borrar pantalla | ⌘K |
 | Ajustes… | ⌘, |
+| Cambiar de espacio de trabajo… | ⌥⌘P |
+| Volver al espacio de trabajo anterior | ⌥⌘B |
 | Paleta de comandos… | ⇧⌘P |
 
 Todos los demás comandos — Igualar paneles, Borrar historial, Restablecer terminal, Explorar archivos remotos…, los

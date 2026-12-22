@@ -17,6 +17,7 @@
 import AppKit
 
 extension NSToolbarItem.Identifier {
+    static let cortaWorkspace = Self("corta.workspace")
     static let cortaConnect = Self("corta.connect")
     static let cortaNewTab = Self("corta.new-tab")
     static let cortaInputSource = Self("corta.input-source")
@@ -42,11 +43,13 @@ extension TerminalWindowController: NSToolbarDelegate {
         [.cortaTabs, .cortaConnect, .cortaNewTab]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.cortaTabs, .flexibleSpace, .space, .cortaConnect, .cortaNewTab, .cortaInputSource]
+        [.cortaTabs, .flexibleSpace, .space, .cortaWorkspace, .cortaConnect, .cortaNewTab, .cortaInputSource]
     }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch identifier {
+        case .cortaWorkspace:
+            return makeWorkspaceItem()
         case .cortaTabs:
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.label = L10n.text("tabs.strip")
@@ -145,8 +148,12 @@ extension SplitViewController {
                 toolbar.insertItem(withItemIdentifier: .space, at: toolbar.items.count)
                 host.inputSourceToolbarSpacer = toolbar.items.last
                 toolbar.insertItem(withItemIdentifier: .cortaInputSource, at: toolbar.items.count)
+                host.resizeWorkspaceButton()
             } else if !wanted {
-                if let index { toolbar.removeItem(at: index) }
+                if let index {
+                    toolbar.removeItem(at: index)
+                    host.resizeWorkspaceButton()
+                }
                 if let spacer = host.inputSourceToolbarSpacer,
                    let spacerIndex = toolbar.items.firstIndex(where: { $0 === spacer }) {
                     toolbar.removeItem(at: spacerIndex)

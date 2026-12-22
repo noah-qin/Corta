@@ -12,6 +12,7 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 - [Install and update](#install-and-update)
 - [Coming from another terminal](#coming-from-another-terminal)
 - [Windows, tabs and panes](#windows-tabs-and-panes)
+- [Workspaces](#workspaces)
 - [Text, fonts and themes](#text-fonts-and-themes)
 - [Personalizing the terminal](#personalizing-the-terminal)
 - [When a session ends](#when-a-session-ends)
@@ -146,8 +147,9 @@ its tab.
 - **Tabs between windows.** Drag a tab down off the strip and let go to give
   it a window of its own, or onto another window's strip to move it there;
   its panes keep running. **Window ▸ Move Tab to New Window** and the tab's
-  right-click menu do the first, **Window ▸ Merge All Windows** gathers every
-  window's tabs into the front one. Dragging a tab to either end of a strip
+  right-click menu do the first. **Window ▸ Merge All Windows** gathers the
+  eligible windows' tabs into the front one, with a
+  [review for workspaces](#move-tabs-and-manage-saved-layouts). Dragging a tab to either end of a strip
   that scrolls carries the row along with it.
 - **Workspace layouts.** A saved layout reopens its tabs and splits at the
   saved size when every tab fits the current display. If a tab needs more
@@ -194,8 +196,9 @@ its tab.
   with its tabs, splits, divider positions and each pane's working directory
   (`restore-windows`, on by default). Each pane starts a fresh process;
   terminal text and running jobs are not restored. A pane the connect sheet
-  opened over SSH comes back as an ended connection naming the host, with
-  **Reconnect** and **New Session** — nothing connects until you ask. A pane
+  opened over SSH comes back as an ended connection naming the host only
+  if `restore-ssh-destinations` is on. Use **Reconnect** or **New Session**.
+  With the setting off, that pane starts a local shell. A pane
   where you typed `ssh` yourself comes back as a local shell in that
   directory, with a note that it was remote: the destination in its output
   is not something Corta reconnects from.
@@ -204,6 +207,96 @@ its tab.
   hold ⌥ to open it in a window of its own
   ([Presets](CONFIGURATION.md#4a-presets)).
 - New windows open at `columns` × `rows` cells (120 × 30 by default).
+
+## Workspaces
+
+Arrange a project in one window, then choose **File ▸ Save Current Window as
+Workspace…**. Choose a visible name. Names are unique regardless of case.
+Check the numbered pane diagrams and review the starting folder or manual
+action for each pane. The selected tab and the
+focused pane in each tab determine where you start. Corta remembers your
+custom tab names, split proportions and preferred window size. You can keep
+ordinary windows alongside workspaces.
+
+### Switch projects
+
+Click the workspace button next to Connect, press **⌥⌘P**, or open **Window ▸
+Workspaces**. The button appears once you save your first layout. The full
+name stays in the button's tooltip and in the Window menu even at narrow
+widths. You can open the switcher from the Window menu with no terminal open.
+
+![The switcher with two open windows and three saved layouts ready to open](brand/workspace-switcher.png)
+
+- **Open** lists other windows by most recent use, then the current one. A
+  switch returns you to the running session, including its selected tab,
+  keyboard focus, draft, selection and scroll position. **⌥⌘B** goes back to
+  the previous open workspace. Use it again to alternate between two
+  projects. From an ordinary window it returns to the last active workspace.
+- **Closed** lists saved layouts by name. Opening one starts fresh local
+  shells. Closing a project still asks about running jobs according to
+  `confirm-close`. A project awaiting confirmation takes you back to that
+  question.
+- Search by name or by a folder in the saved path. The list uses as much of
+  each path as needed to distinguish similar folders. **+3** means three
+  other start folders. An exact name match is selected first. Use ↑ and ↓
+  to move the highlight and Return to choose. With an empty search and no
+  open workspaces, Return waits for you to choose a layout.
+- Esc cancels input-method composition first, clears a search next and
+  finally closes the switcher. Clicking outside dismisses it without
+  clicking into the terminal. **⇧⌘P** also finds workspaces as you type.
+
+### Update or reopen a layout
+
+Suppose you saved **Dev** with two tabs, then opened a third tab for debugging
+and ran `cd build`. Switching away and back keeps the third tab and the
+`build` directory. Close the window and open **Dev** to start with the saved
+two tabs. Quit with the third tab open and `restore-windows = true` to bring
+back that three-tab arrangement on relaunch. Window restoration starts fresh
+processes and keeps the association with **Dev**. The saved two-tab layout
+remains available until you explicitly update it.
+
+Choose **Update “Dev” Layout…** at the bottom of the switcher to change future
+opens. This action always applies to the window that opened the switcher.
+Review changed, imported and removed items. Existing panes keep their saved
+starts by default. Choose a different folder for individual panes as needed
+and confirm the starts for new panes. Use **Tab** or **Shift-Tab** to move
+between start menus. **Space** opens the focused menu. Choose with the arrow
+keys and press Return. Use **File ▸ Save Current Layout As…** to keep the
+original and associate the current window with a new workspace.
+
+When opening a closed workspace, Corta checks that all tabs fit the current
+display. If a tab needs more space, check its number, name and minimum
+size in points. Scroll through longer lists. Reduce the font size or
+use a larger display and retry.
+Each unavailable folder gets its own controls to retry, choose a folder or
+use Home once. Connections and presets wait for an explicit choice. A fallback
+folder opens a local shell. These one-time choices leave the saved starts
+intact. Use **Tab** or **Shift-Tab** to move between a card's actions and
+**Return** to confirm one. Panes still awaiting a choice keep waiting across
+window restoration.
+
+### Move tabs and manage saved layouts
+
+Tear a tab out of a multi-tab window to give it an ordinary window. Dragging
+the only tab into empty space moves the window. Drop a tab into another
+workspace to move its running sessions there. If the last tab leaves, its
+old workspace closes. Moved tabs appear as imports on the next layout review.
+
+**Window ▸ Merge All Windows** keeps the current tab selected and skips
+windows with open sheets. Ordinary windows merge immediately. When a
+workspace is involved, check the destination and the list of workspaces
+that will close. In a mixed group, an ordinary window offers **Merge Ordinary
+Windows Only** first. Tasks keep running in the destination and the saved
+layouts stay intact.
+
+Open the **…** menu on a row or choose **Window ▸ Workspaces ▸ Manage
+Workspaces…**. Inspect the saved layout and full paths (⌘I), rename (⌘R) or
+remove (⌘Delete) the highlighted workspace. **Settings ▸ Privacy & Security ▸
+Local Data** shows the saved count and lets you review all layouts before
+clearing them. Removal leaves running windows open as ordinary windows.
+Project files, automatic window restoration, history and remote edits stay
+intact. Choose names and paths with care, since both are stored locally in
+[plaintext metadata](SECURITY.md#5-data-at-rest).
 
 ## Text, fonts and themes
 
@@ -899,6 +992,8 @@ name, with its shortcut beside it. Type a few letters and press Return.
 Letters match in order, not necessarily together (`spr` finds Split Pane
 Right); a group's name (`panes`) or a command's configuration name
 (`new-tab`) finds it too. Commands you ran recently are listed first.
+A search also matches saved workspace names and folder segments. Choose
+a project to return to its live window or reopen its saved layout.
 Clicking another window closes the palette and leaves that window in front.
 It is the quickest way to reach the commands that have no default shortcut.
 
@@ -1068,6 +1163,8 @@ is the authoritative list:
 | Export Text… | ⇧⌘S |
 | Clear Screen | ⌘K |
 | Settings… | ⌘, |
+| Switch Workspace… | ⌥⌘P |
+| Switch to Previous Workspace | ⌥⌘B |
 | Command Palette… | ⇧⌘P |
 
 Every other command — Equalize Panes, Clear History, Reset Terminal,
@@ -1135,7 +1232,9 @@ work starts or after it stops; only an explicit `done` means completion.
 A progress ring follows OSC 7501 or OSC 9;4 reports. The Dock counts waiting
 panes and shows aggregate progress. Open the command palette or Window →
 Agents to find every agent pane across windows; choosing an entry focuses it,
-including hidden tabs and panes hidden by another pane's zoom. Panes waiting for
+including hidden tabs and panes hidden by another pane's zoom. Labels show
+the workspace, tab and pane in order, such as **Dev › Build › Pane 2**.
+Ordinary windows start with the tab. Panes waiting for
 you lead the list, in the order they began waiting, and the rest follow by
 urgency: failed, working, unknown, done, idle. Each waiting entry includes the
 time since the pane joined the queue. The label updates when the list is built

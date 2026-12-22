@@ -164,6 +164,12 @@ nonisolated struct Shortcut: Equatable, Sendable {
 nonisolated enum TerminalCommand: String, CaseIterable, Sendable {
     case newWindow = "new-window"
     case newTab = "new-tab"
+    case switchWorkspace = "switch-workspace"
+    case previousWorkspace = "previous-workspace"
+    case saveWorkspace = "save-workspace"
+    case updateWorkspace = "update-workspace"
+    case saveWorkspaceAs = "save-workspace-as"
+    case manageWorkspaces = "manage-workspaces"
     case previousTab = "previous-tab"
     case nextTab = "next-tab"
     case renameTab = "rename-tab"
@@ -280,6 +286,12 @@ nonisolated extension TerminalCommand {
         switch self {
         case .newWindow: return #selector(AppDelegate.newDocument(_:))
         case .newTab: return #selector(AppDelegate.newTab(_:))
+        case .switchWorkspace: return #selector(AppDelegate.switchWorkspace(_:))
+        case .previousWorkspace: return #selector(AppDelegate.previousWorkspace(_:))
+        case .saveWorkspace: return #selector(AppDelegate.saveWorkspace(_:))
+        case .updateWorkspace: return #selector(AppDelegate.updateWorkspace(_:))
+        case .saveWorkspaceAs: return #selector(AppDelegate.saveWorkspaceAs(_:))
+        case .manageWorkspaces: return #selector(AppDelegate.manageWorkspaces(_:))
         case .previousTab: return #selector(SplitViewController.selectPreviousCortaTab(_:))
         case .nextTab: return #selector(SplitViewController.selectNextCortaTab(_:))
         case .renameTab: return #selector(SplitViewController.renameCurrentTab(_:))

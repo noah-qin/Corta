@@ -36,6 +36,7 @@ final class TerminalTab {
             guard customTitle != oldValue else { return }
             (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
             controller?.refreshTabStrip()
+            AgentDirectory.breadcrumbsChanged()
         }
     }
 

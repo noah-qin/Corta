@@ -767,12 +767,32 @@ the RemoteEdit folder; only that exact name shape, only regular files.
 keeps other accounts out. Directories Corta creates for state are `0700`, and a
 state file an older build left wider is tightened, its ACL cleared, as it loads.
 
-**Custom session restoration saves plaintext metadata, not terminal text.**
+**Saved workspaces contain local plaintext metadata.** Corta writes
+`workspaces.json` in Application Support with mode `0600` on explicit
+save, update, rename, removal or clear. Workspace names, user-assigned tab
+names and confirmed local directories can reveal project information.
+The layout also records identifiers, window size, split proportions,
+initial focus, and manual connection or preset choices with optional
+local fallback folders. The file omits window coordinates, terminal
+output, commands, drafts, credentials, environment variables, host
+targets and preset definitions. Both restore switches are independent
+of this file. Inspect or remove layouts under **Privacy & Security ▸
+Local Data**. Removing them keeps other stores and running windows intact.
+
+Opening a saved layout requires the designated local start directory to
+be usable when spawning its shell. An unavailable directory leaves that
+pane waiting. Connection and preset panes require a user action on each
+manual open. Corta does not derive a host or command from a workspace
+name, window title or terminal output. Agent labels add navigation
+context without expanding which panes an agent can read.
+
+**Custom session restoration saves plaintext metadata.**
 `restore-windows` defaults to `true`. `restore-ssh-destinations` defaults to
 `false`. `state.json` can contain window geometry, split layout, focused pane,
 working directories, preset identifiers and launch metadata. Version 3
-also stores optional workspace, tab and pane identifiers, and any
-unfinished pane choice with its confirmed local path. The destination
+also includes workspace, tab and pane identifiers and pending pane choices, which can
+include local paths. A pending choice survives removal of its workspace
+and waits for explicit action after restoration. The destination
 of a pane the connect sheet opened over SSH (host, user, port, and the identity
 file's path; never the key's contents) is written only when
 `restore-ssh-destinations` is on. Pending workspace slots never store

@@ -9,6 +9,7 @@
 > Se a versão em inglês mudou desde então, ou se as duas divergirem, vale a versão em inglês.
 > Os nomes da interface seguem a interface em português do Corta; chaves de configuração, comandos e código ficam no original.
 > As mudanças de colagem, links e trabalho remoto foram atualizadas conforme este commit em inglês: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
+> A seção [Espaços de trabalho](../../USER-GUIDE.md#workspaces) acompanha a versão em inglês do commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
 
 Tudo o que o Corta faz e como chegar lá. Cada seção diz onde o recurso fica — um menu, um atalho, um ajuste — e aponta
 para a referência com os detalhes. Os atalhos são os padrões, e todos, exceto Buscar próxima e Buscar anterior, podem ser
@@ -17,6 +18,7 @@ alterados ([Atalhos de teclado](#keyboard-shortcuts)).
 - [Instalar e atualizar](#install-and-update)
 - [Vindo de outro terminal](#coming-from-another-terminal)
 - [Janelas, abas e painéis](#windows-tabs-and-panes)
+- [Espaços de trabalho](#workspaces)
 - [Texto, fontes e temas](#text-fonts-and-themes)
 - [Personalizar o terminal](#personalizing-the-terminal)
 - [Quando uma sessão termina](#when-a-session-ends)
@@ -143,6 +145,91 @@ lado — deslize sobre ela ou gire a roda do mouse em cima — e acompanha a aba
   configuração. **Shell ▸ Novo painel com predefinição** abre uma; segure ⌥ para abri-la numa janela própria
   ([Presets](../../CONFIGURATION.md#4a-presets)).
 - Janelas novas abrem com `columns` × `rows` células (120 × 30 por padrão).
+
+<a id="workspaces"></a>
+
+## Espaços de trabalho
+
+Organize as abas e os painéis de um projeto em uma janela e escolha **Arquivo ▸ Salvar janela atual como espaço de trabalho…**.
+Use um nome que tenha pelo menos um caractere visível. A verificação de nomes repetidos
+ignora a diferença entre maiúsculas e minúsculas. Confira no diagrama numerado a pasta
+inicial ou a ação manual de cada painel. O Corta também lembra os nomes personalizados
+das abas, as proporções das divisões, o tamanho da janela, a aba selecionada e o painel
+que recebe o foco em cada aba. Você pode manter janelas comuns abertas ao mesmo tempo.
+
+<a id="switch-projects"></a>
+
+### Alternar entre projetos
+
+Pressione **⌥⌘P** ou escolha **Janela ▸ Espaços de trabalho**. O menu funciona mesmo com todas as janelas de terminal
+fechadas. Ao salvar o primeiro layout, aparece um botão ao lado de “Conectar” na barra de título.
+Se a janela for estreita, deixe o cursor sobre o botão para ler o nome completo.
+
+![Dois espaços de trabalho abertos e três fechados na lista](../../brand/workspace-switcher.png)
+
+- **Abertos** mostra primeiro as janelas usadas por último e deixa a janela atual no fim.
+  Ao voltar, você encontra as mesmas tarefas em execução, aba, foco, rascunho, seleção e posição de rolagem.
+  **⌥⌘B** volta ao espaço anterior. Use o atalho de novo para alternar entre dois projetos.
+  Em uma janela comum, o atalho volta ao último espaço usado.
+- **Fechados** lista os layouts por nome. A abertura inicia novos shells locais. Se ainda for preciso
+  confirmar o fechamento de uma janela, você volta à pergunta.
+- Digite o nome ou parte de um caminho salvo. As pastas superiores ajudam a distinguir pastas com o
+  mesmo nome. `+3` indica mais três pastas iniciais. Use ↑ e ↓ para navegar e Return para escolher.
+  Se todos os espaços estiverem fechados e a busca estiver vazia, escolha primeiro um layout.
+  A paleta de comandos (**⇧⌘P**) também permite buscar espaços de trabalho.
+- Esc cancela primeiro a composição de texto em andamento, depois limpa a busca e, por fim, fecha
+  a lista. Um clique fora da lista também a fecha. Esse clique não é enviado ao terminal.
+
+A paleta de comandos mostra a localização de cada agente, por exemplo **Dev › Build › Painel 2**.
+Em janelas comuns, a indicação começa pela aba. **⌥⌘J** percorre os painéis que aguardam sua resposta
+na ordem em que entraram na fila.
+
+<a id="update-or-reopen-a-layout"></a>
+
+### Atualizar ou reabrir um layout
+
+Suponha que você tenha salvo **Dev** com duas abas, aberto uma terceira aba chamada Debug e
+executado `cd build` em um dos painéis.
+
+| Ação | O que você encontra ao voltar ao Dev |
+| --- | --- |
+| Alternar para outro projeto e voltar | As três abas, a pasta `build` e as tarefas em andamento continuam como estavam. |
+| Fechar a janela Dev e reabrir o espaço | Você começa com as duas abas salvas. |
+| Encerrar o Corta com o Dev aberto e iniciar o app de novo | Com `restore-windows = true`, as três abas voltam com processos novos. O layout salvo continua com duas abas. |
+
+Para mudar o layout das próximas aberturas, escolha **Atualizar layout de “Dev”…** no fim da lista. Essa ação se aplica
+à janela de onde você abriu a lista. Confira os painéis alterados, importados e removidos. Por padrão,
+os existentes mantêm o local de início salvo. Confirme o início de cada painel novo. Use **Tab** e
+**⇧Tab** para percorrer os menus, a barra de espaço para abrir, as setas para escolher e Return para
+confirmar. Para manter o original e associar a janela a um novo espaço, escolha **Arquivo ▸ Salvar layout atual como…**.
+
+Antes de reabrir o espaço, o Corta verifica se todas as abas cabem na tela. Se faltar espaço, confira o
+número, o nome e as dimensões mínimas das abas afetadas. Diminua a fonte ou tente de novo em uma
+tela maior. Se uma pasta estiver indisponível, tente de novo no painel, escolha outra pasta ou use a
+pasta de início só desta vez. Conexões e predefinições aguardam sua escolha. Uma pasta alternativa
+abre um shell local. No cartão, use **Tab** e **⇧Tab** para selecionar a ação e Return para confirmar.
+Essas decisões valem só para a sessão atual. Os painéis que aguardam uma escolha continuam assim
+quando a janela é restaurada.
+
+<a id="move-tabs-and-manage-saved-layouts"></a>
+
+### Mover abas e gerenciar layouts
+
+Arraste uma das abas para fora de uma janela com várias abas para criar uma janela comum. Se for a
+única aba, arrastá-la para um espaço vazio move a janela inteira. Ao soltar a aba em outra janela,
+as tarefas continuam em execução. A janela de origem fecha quando a última aba sai. As abas importadas
+aparecem na próxima revisão do layout.
+
+**Janela ▸ Juntar todas as janelas** mantém a aba selecionada e pula janelas com caixas de diálogo anexadas.
+Se houver espaços de trabalho, confira a janela de destino e os espaços que serão fechados.
+Com os dois tipos de janela abertos, você pode escolher **Combinar apenas janelas comuns** em uma janela comum.
+Os layouts salvos ficam intactos.
+
+No menu **…** da linha ou em **Janela ▸ Espaços de trabalho ▸ Gerenciar espaços de trabalho…**, você pode ver o layout e os caminhos completos (⌘I),
+renomear o espaço (⌘R) ou removê-lo (⌘Delete). Em **Ajustes ▸ Privacidade e Segurança ▸ Dados locais**, confira o total e a lista antes de
+apagar todos os espaços. As janelas abertas continuam como janelas comuns. Os arquivos do projeto,
+a restauração de janelas, o histórico e as cópias de edição remota são preservados.
+Nomes e caminhos locais confirmados ficam em texto simples em `workspaces.json`.
 
 <a id="text-fonts-and-themes"></a>
 
@@ -742,6 +829,8 @@ Os padrões, nesta versão — [Keyboard shortcuts](../../CONFIGURATION.md#5-key
 | Exportar texto… | ⇧⌘S |
 | Limpar tela | ⌘K |
 | Ajustes… | ⌘, |
+| Alternar espaço de trabalho… | ⌥⌘P |
+| Voltar ao espaço de trabalho anterior | ⌥⌘B |
 | Paleta de comandos… | ⇧⌘P |
 
 Todos os outros comandos — Equalizar painéis, Apagar histórico, Redefinir terminal, Explorar arquivos remotos…, os

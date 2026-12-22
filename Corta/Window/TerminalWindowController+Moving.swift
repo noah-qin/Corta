@@ -29,7 +29,7 @@ extension TerminalWindowController {
     /// Window ▸ Merge All Windows: every other window's tabs join this one,
     /// after its own, window by window; the emptied windows close.
     @objc func mergeAllWindows(_: Any?) {
-        merge((NSApp.delegate as? AppDelegate)?.terminalWindowControllers ?? [])
+        previewMerge { (NSApp.delegate as? AppDelegate)?.terminalWindowControllers ?? [] }
     }
 
     /// `others`' tabs join this window, after its own, in order; the
@@ -37,26 +37,14 @@ extension TerminalWindowController {
     /// A window asking something in a sheet stays as it is: its question is
     /// about the tabs it holds, and closing it would leave the answer nowhere.
     func merge(_ others: [TerminalWindowController]) {
-        guard window?.attachedSheet == nil else {
-            NSSound.beep()
-            return
-        }
-        let front = selectedTab
-        let asking = others.filter { $0 !== self && $0.window?.attachedSheet != nil }
-        if !asking.isEmpty { NSSound.beep() }
-        for other in others where other !== self && !asking.contains(where: { $0 === other }) {
-            for tab in other.releaseAllTabs() { receive(tab) }
-            other.window?.close()
-        }
-        if let front { selectTab(front) }
-        window?.makeKeyAndOrderFront(nil)
+        previewMerge { others }
     }
 
     /// `tab` in a window of its own, the same size as this one: with its
     /// top-left corner at `topLeft` (a drop), or cascaded from this window.
     @discardableResult
     func moveToNewWindow(_ tab: TerminalTab, topLeft: NSPoint? = nil) -> TerminalWindowController? {
-        guard let window, let delegate = NSApp.delegate as? AppDelegate else { return nil }
+        guard let window, !busyForMerge, let delegate = NSApp.delegate as? AppDelegate else { return nil }
         let frame = window.frame
         guard release(tab) else { return nil }
         let controller = TerminalWindowController(adopting: tab, frame: frame)
@@ -70,24 +58,28 @@ extension TerminalWindowController {
         controller.window?.makeKeyAndOrderFront(nil)
         controller.selectTab(tab)
         delegate.noteLayoutChanged()
+        AgentDirectory.breadcrumbsChanged()
         return controller
     }
 
     /// A tab dragged here from another window's strip, at `index`. A window
     /// giving up its last tab goes with it.
     func take(_ tab: TerminalTab, from source: TerminalWindowController, at index: Int) {
-        guard source !== self else { return }
-        guard window?.attachedSheet == nil, source.window?.attachedSheet == nil else {
+        guard source !== self, source.tabs.contains(where: { $0 === tab }) else { return }
+        guard !busyForMerge, !source.busyForMerge else {
             NSSound.beep()
             return
         }
+        let selectsDrop = workspaceID == nil && source.workspaceID == nil
         if source.tabs.count == 1 {
             _ = source.releaseAllTabs()
+            source.workspaceCoordinator?.detach(source)
             source.window?.close()
         } else {
             source.release(tab)
         }
-        receive(tab, at: index)
+        receive(tab, at: index, select: selectsDrop)
+        AgentDirectory.refresh()
         window?.makeKeyAndOrderFront(nil)
     }
 
@@ -128,7 +120,7 @@ extension TerminalWindowController: NSMenuItemValidation {
         case #selector(moveTabToNewWindow(_:)):
             return tabs.count > 1
         case #selector(mergeAllWindows(_:)):
-            return ((NSApp.delegate as? AppDelegate)?.terminalWindowControllers.count ?? 0) > 1
+            return !busyForMerge && ((NSApp.delegate as? AppDelegate)?.terminalWindowControllers.count ?? 0) > 1
         default:
             return true
         }

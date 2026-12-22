@@ -90,6 +90,7 @@ enum Setting: String, CaseIterable {
     case directoryHistory = "directory-history"
     case clearHistory
     case recentHosts
+    case savedWorkspaces
     case droppedCopies
     case remoteCopies
     case copyOnSelectLocalOnly = "copy-on-select-local-only"
@@ -98,7 +99,7 @@ enum Setting: String, CaseIterable {
         switch self {
         case .columns: ["columns", "rows"]
         case .config, .host, .darkTheme, .shellIntegration, .ssh, .preset, .clearHistory,
-             .recentHosts, .droppedCopies, .remoteCopies:
+             .recentHosts, .savedWorkspaces, .droppedCopies, .remoteCopies:
             []
         default: [rawValue]
         }
@@ -225,6 +226,8 @@ enum Setting: String, CaseIterable {
         case .directoryHistory: Details(.privacy, "settings.label.directoryHistory", "settings.section.history")
         case .clearHistory: Details(.privacy, "settings.label.directoryHistoryClear")
         case .recentHosts: Details(.privacy, "settings.label.recentHosts")
+        case .savedWorkspaces:
+            Details(.privacy, "workspace.savedLayouts", "settings.section.localData", "workspace.group")
         case .droppedCopies:
             Details(.privacy, "settings.label.droppedCopies", "settings.section.localData", "settings.action.cleanNow")
         case .remoteCopies:

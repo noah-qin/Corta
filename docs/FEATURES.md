@@ -67,6 +67,16 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
 
 ## Windows and navigation
 
+- [Workspaces](USER-GUIDE.md#workspaces) save named window layouts locally.
+  Review tab names, pane arrangements, start folders and initial focus.
+  Switch to a running project with ⌥⌘P, alternate between open ones with
+  ⌥⌘B, or search by name or folder from ⇧⌘P. Open a closed layout to
+  start fresh shells. Unavailable folders, SSH connections and presets
+  wait for an explicit choice in their own panes.
+- Drag tabs between projects or merge windows while keeping their tasks
+  running. Review imported tabs before updating a saved layout. Rename
+  or remove layouts from the switcher, or review all saved layouts in
+  **Privacy & Security ▸ Local Data**.
 - Split panes, pane zoom, font zoom and restoration of window arrangements
   and working directories. Reopening a closed pane restores its arrangement,
   not the terminated process.
@@ -126,6 +136,8 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   verification. Its OSC 7501 reports distinguish working, waiting, done, idle
   and failure on tabs, the Dock and the Agents list, which leads with the panes
   waiting for you.
+- Agent entries include the workspace when bound, the tab and the pane.
+  Each jump targets the original pane even when project names change.
 - The Agents list shows how long each verified agent has waited in the Window
   menu and command palette. Select a waiting agent in the palette to preview
   the latest visible screen text before focusing its pane.
@@ -366,8 +378,10 @@ runs past 120 seconds is stopped and its upload offered again. Managed copies re
 file modes. Restored sessions retain arrangement and directory metadata,
 with `restore-windows = true` by default, and start fresh processes without
 restoring terminal text. A pane the connect sheet opened over SSH restores as
-an ended connection naming the host, with Reconnect and New Session, and never
-connects on launch; a hand-typed `ssh` restores as a local shell with a note
+an ended connection with Reconnect and New Session if
+`restore-ssh-destinations` is on. With it off, a local shell opens.
+Corta never connects on launch; a hand-typed `ssh` restores as a local shell with a note
 that the pane was remote, because a reported host cannot be trusted for a
-reconnection. A pane opened from a configured preset still runs that preset.
+reconnection. An ordinary restored pane opened from a configured preset still runs
+that preset. A pending workspace action stays pending.
 See [data-at-rest policy](SECURITY.md#5-data-at-rest).

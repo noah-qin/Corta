@@ -246,7 +246,8 @@ final class PaneWindowTitle {
             pendingOutputTitle = nil
             controller?.refreshTabTitle()
         }
-        let title = tab?.customTitle ?? composed
+        let base = tab?.customTitle ?? composed
+        let title = controller?.workspaceName.map { $0 + " — " + base } ?? base
         if window.title != title { window.title = title }
         if window.representedURL != representedDirectory {
             window.representedURL = representedDirectory

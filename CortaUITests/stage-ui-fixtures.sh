@@ -86,6 +86,32 @@ cat > "$recovery/ApplicationSupport/state.json" <<JSON
 JSON
 chmod 600 "$recovery/ApplicationSupport/state.json"
 
+# The first Project window has no saved workspace. Save and Save As run
+# through the same controls as a user, with a real, isolated start folder.
+stage workspace-edit 'restore-windows = false\ncolumns = 102\nrows = 30\nsecure-keyboard-entry = false\nconfirm-close = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
+printf 'cd "$ZDOTDIR"\nPROMPT="demo ❯ "\n' > "$root/workspace-edit/.zshrc"
+stage workspace-switch 'restore-windows = false\nsecure-keyboard-entry = false\nconfirm-close = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
+switching="$root/workspace-switch"
+mkdir -m 700 "$switching/ApplicationSupport"
+workspace_layout() {
+  cat <<JSON
+{"id":"$(uuidgen)", "name":"$1", "size":{"width":1040,"height":690}, "selectedTabIndex":0,
+ "tabs":[{"id":"$(uuidgen)", "customTitle":"Build", "layout":{"split":{"vertical":true,"position":0.5,
+   "first":{"pane":{"id":"$(uuidgen)", "isFocused":true, "start":{"kind":"local","directory":"$switching/$1/Corta"}}},
+   "second":{"split":{"vertical":false,"position":0.5,
+     "first":{"pane":{"id":"$(uuidgen)", "isFocused":false,"start":{"kind":"local","directory":"$switching/$1"}}},
+     "second":{"pane":{"id":"$(uuidgen)", "isFocused":false,"start":{"kind":"local","directory":"$switching/$1"}}}
+   }}}}},
+   {"id":"$(uuidgen)", "customTitle":"Docs", "layout":{"pane":{"id":"$(uuidgen)", "isFocused":true,
+     "start":{"kind":"local","directory":"$switching/$1/Docs"}}}}]}
+JSON
+}
+mkdir -p "$switching/Dev/Corta" "$switching/Search/Corta" "$switching/Dev/Docs" "$switching/Search/Docs"
+cat > "$switching/ApplicationSupport/workspaces.json" <<JSON
+{"version":1,"workspaces":[$(workspace_layout Dev),$(workspace_layout Search)]}
+JSON
+chmod 600 "$switching/ApplicationSupport/workspaces.json"
+
 stage remote-bootstrap 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 stage settings-menu 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 stage split-window 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'

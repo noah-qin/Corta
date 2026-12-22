@@ -55,4 +55,17 @@ struct WorkspaceAlertTests {
         #expect(alert.window.frame.width < 640)
         #expect(alert.buttons.count == 2)
     }
+
+    @Test func removeShowsTheCompleteNameAndDefaultsToCancellation() throws {
+        let name = String(repeating: "工作区", count: 55)
+        let short = WorkspaceAlert.inlineName(name)
+        #expect(short.contains("…") && short.count <= 44)
+        let alert = WorkspaceManagement.confirmation(
+            title: L10n.format("workspace.removeTitle", short), detail: L10n.text("workspace.removeBody"), clear: false)
+        WorkspaceAlert.showFullNameIfNeeded(name, in: alert)
+        let scroll = try #require(alert.accessoryView as? NSScrollView)
+        #expect((scroll.documentView as? NSTextView)?.string == name)
+        #expect(alert.window.defaultButtonCell?.title == L10n.text("common.cancel"))
+        #expect(WorkspaceAlert.inlineName("Dev") == "Dev")
+    }
 }
