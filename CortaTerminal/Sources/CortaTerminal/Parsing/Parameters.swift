@@ -117,8 +117,24 @@ public struct Parameters: Equatable, Sendable {
         subparameterMask |= didOverflow ? 1 : 1 << UInt16(count - 1)
     }
 
+    @inline(__always)
+    mutating func setFastValue(_ value: UInt16, at index: Int) {
+        values[index] = value
+    }
+
+    @inline(__always)
+    mutating func finalizeFast(count: Int, didOverflow: Bool) {
+        self.count = count
+        self.didOverflow = didOverflow
+        self.subparameterMask = 0
+    }
+
+    @inline(__always)
     mutating func reset() {
-        self = Parameters()
+        count = 0
+        didOverflow = false
+        subparameterMask = 0
+        values[0] = 0
     }
 
     public static func == (lhs: Parameters, rhs: Parameters) -> Bool {

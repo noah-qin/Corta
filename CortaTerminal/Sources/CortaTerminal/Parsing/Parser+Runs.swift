@@ -61,36 +61,137 @@ extension Parser {
         let span = bytes.span
         var offset = 0
         while offset < span.count {
-            if case .ground = state, span[offset] >= 0x20, span[offset] < 0x7F {
-                // Short ANSI-separated runs do not amortize borrowing and
-                // classifying a full vector. Keep their original span scan.
-                var end = offset + 1
-                let scalarLimit = min(span.count, offset + 16)
-                while end < scalarLimit, span[end] >= 0x20, span[end] < 0x7F { end += 1 }
-                if end == scalarLimit, end < span.count, span[end] >= 0x20, span[end] < 0x7F {
-                    end = Self.asciiRunEnd(bytes, from: end)
+            if case .ground = state {
+                let byte = span[offset]
+                if byte >= 0x20, byte < 0x7F {
+                    offset = consumeASCIIRun(span, bytes, from: offset, performer: &performer)
+                    continue
                 }
-                performer.printASCII(bytes[(bytes.startIndex + offset)..<(bytes.startIndex + end)])
-                offset = end
-            } else if case .ground = state, span[offset] >= 0x80,
-                let end = Self.printUTF8Run(span, bytes, from: offset, performer: &performer)
-            {
-                // Never an APC dispatch to stop after: these only print.
-                offset = end
-            } else if state == .apcString || state == .apcIgnore {
+                if byte >= 0x80, let end = Self.printUTF8Run(span, bytes, from: offset, performer: &performer) {
+                    offset = end
+                    continue
+                }
+                if byte == 0x1B, let next = consumeSimpleCSI(span, from: offset, performer: &performer) {
+                    offset = next
+                    if stopAfterDispatch(&offset, in: bytes, performer: &performer, stopping: stoppingAfterAPC) {
+                        return offset
+                    }
+                    continue
+                }
+            }
+            if state == .apcString || state == .apcIgnore {
                 offset = consumeAPC(bytes, from: offset, performer: &performer)
-                if stopAfterDispatch(&offset, in: bytes, performer: &performer, stopping: stoppingAfterAPC) {
-                    return offset
-                }
             } else {
                 advance(span[offset], performer: &performer)
                 offset += 1
-                if stopAfterDispatch(&offset, in: bytes, performer: &performer, stopping: stoppingAfterAPC) {
-                    return offset
-                }
+            }
+            if stopAfterDispatch(&offset, in: bytes, performer: &performer, stopping: stoppingAfterAPC) {
+                return offset
             }
         }
         return offset
+    }
+
+    @inline(__always)
+    private func consumeASCIIRun<P: ParserPerformer>(
+        _ span: Span<UInt8>, _ bytes: ArraySlice<UInt8>, from offset: Int, performer: inout P
+    ) -> Int {
+        // Short ANSI-separated runs do not amortize borrowing and
+        // classifying a full vector. Keep their original span scan.
+        var end = offset + 1
+        let scalarLimit = min(span.count, offset + 16)
+        while end < scalarLimit, span[end] >= 0x20, span[end] < 0x7F { end += 1 }
+        if end == scalarLimit, end < span.count, span[end] >= 0x20, span[end] < 0x7F {
+            end = Self.asciiRunEnd(bytes, from: end)
+        }
+        performer.printASCII(bytes[(bytes.startIndex + offset)..<(bytes.startIndex + end)])
+        return end
+    }
+
+    /// Fast path for a complete CSI sequence in the current slice with no
+    /// intermediates, colon sub-parameters, or embedded C0 controls. Returns
+    /// the offset past the final byte, or nil leaving state in `.ground` so
+    /// the byte-by-byte state machine handles anything unusual or split.
+    @inline(__always)
+    private mutating func consumeSimpleCSI<P: ParserPerformer>(
+        _ span: Span<UInt8>, from offset: Int, performer: inout P
+    ) -> Int? {
+        guard offset + 2 < span.count, span[offset + 1] == 0x5B else { return nil }
+        var cursor = offset + 2
+        let marker = readCSIPrivateMarker(span, cursor: &cursor)
+        guard cursor < span.count,
+            let final = scanSimpleCSIParameters(span, cursor: &cursor)
+        else {
+            parameters.reset()
+            return nil
+        }
+        performer.csiDispatch(
+            CSISequence(
+                parameters: parameters,
+                intermediates: Intermediates(),
+                privateMarker: marker,
+                final: final
+            )
+        )
+        if (marker == 0x3F && final == 0x6C) || (marker == 0 && final == 0x4A) {
+            dispatchedAPC = true
+        }
+        parameters.reset()
+        return cursor
+    }
+
+    @inline(__always)
+    private func readCSIPrivateMarker(_ span: Span<UInt8>, cursor: inout Int) -> UInt8 {
+        let lead = span[cursor]
+        guard lead >= 0x3C, lead <= 0x3F else { return 0 }
+        cursor += 1
+        return lead
+    }
+
+    @inline(__always)
+    private mutating func scanSimpleCSIParameters(_ span: Span<UInt8>, cursor: inout Int) -> UInt8? {
+        let count = span.count
+        var paramCount = 0
+        var acc: UInt32 = 0
+        var overflow = false
+        while cursor < count {
+            let byte = span[cursor]
+            if byte >= 0x30, byte <= 0x39 {
+                accumulateCSIDigit(byte, paramCount: &paramCount, acc: &acc, overflow: overflow)
+            } else if byte == 0x3B {
+                finishCSIParameter(paramCount: &paramCount, acc: &acc, overflow: &overflow)
+            } else if byte >= 0x40, byte <= 0x7E {
+                if !overflow, paramCount > 0 { parameters.setFastValue(UInt16(acc), at: paramCount - 1) }
+                parameters.finalizeFast(count: paramCount, didOverflow: overflow)
+                cursor += 1
+                return byte
+            } else {
+                return nil
+            }
+            cursor += 1
+        }
+        return nil
+    }
+
+    @inline(__always)
+    private func accumulateCSIDigit(_ byte: UInt8, paramCount: inout Int, acc: inout UInt32, overflow: Bool) {
+        guard !overflow else { return }
+        if paramCount == 0 { paramCount = 1 }
+        let value = acc * 10 + UInt32(byte - 0x30)
+        acc = value > UInt32(Parameters.maxValue) ? UInt32(Parameters.maxValue) : value
+    }
+
+    @inline(__always)
+    private mutating func finishCSIParameter(paramCount: inout Int, acc: inout UInt32, overflow: inout Bool) {
+        guard !overflow else { return }
+        if paramCount == 0 { paramCount = 1 }
+        parameters.setFastValue(UInt16(acc), at: paramCount - 1)
+        if paramCount < Parameters.maxCount {
+            paramCount += 1
+            acc = 0
+        } else {
+            overflow = true
+        }
     }
 
     /// After a byte that may have dispatched: stop once the performer asks,

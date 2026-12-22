@@ -568,7 +568,7 @@ private let bmpWidthTable: [UInt8] = (0..<0x10000).map { UInt8(searchedDisplayWi
 
 /// The width by range search, with no table: what fills `bmpWidthTable` and
 /// answers the supplementary planes.
-private func searchedDisplayWidth(of value: UInt32) -> Int {
+func searchedDisplayWidth(of value: UInt32) -> Int {
     if value >= 0x20, value < 0x7F { return 1 }
     // The generated Unicode ranges assign width 2 throughout these two
     // ideograph blocks. Avoid a binary search for ordinary Chinese prose.

@@ -55,6 +55,13 @@ public struct Scrollback: Sendable {
         var rowHyperlinks: [Int: Set<HyperlinkID>] = [:]
         var rowGraphemes: [Int: Set<GraphemeID>] = [:]
         var rowUnderlineColors: [Int: Set<UInt16>] = [:]
+
+        @inline(__always)
+        mutating func append(cells: ArraySlice<Cell>, wrapped: Bool, mark: LineMark) {
+            let start = Int32(arena.count)
+            arena.append(contentsOf: cells)
+            rows.append(RowSpan(start: start, length: Int32(cells.count), wrapped: wrapped, mark: mark))
+        }
     }
 
     struct ASCIIPlane: Sendable {
@@ -174,10 +181,13 @@ public struct Scrollback: Sendable {
     }
     var cache = Cache()
     /// First batch not yet attempted; each sealed batch is visited once.
+    /// Physical index into `batches` (`batchHead <= compressionCursor`).
     var compressionCursor = 0
 
-    /// Oldest first; small enough (`limit / batchSize`) to be a plain FIFO.
+    /// Oldest first; dequeued by advancing `batchHead` and compacted in bulk
+    /// so evicting a batch at steady state does not shift every later batch.
     var batches: ContiguousArray<Batch> = []
+    var batchHead = 0
 
     /// Where the next compressed batch is packed (`CompressedChunk`). A
     /// reference: copies of this scrollback share it and its fill mark.
@@ -215,7 +225,7 @@ public struct Scrollback: Sendable {
     public func isWrapped(at index: Int) -> Bool {
         guard index >= 0, index < count else { return false }
         let global = index + headSkip
-        let batchIndex = global / batchSize
+        let batchIndex = batchHead + global / batchSize
         let rowIndex = global % batchSize
         guard batchIndex < batches.count, rowIndex < batches[batchIndex].rows.count else { return false }
         return batches[batchIndex].rows[rowIndex].wrapped
@@ -226,7 +236,7 @@ public struct Scrollback: Sendable {
     public func mark(at index: Int) -> LineMark {
         guard index >= 0, index < count else { return .none }
         let global = index + headSkip
-        let batchIndex = global / batchSize, rowIndex = global % batchSize
+        let batchIndex = batchHead + global / batchSize, rowIndex = global % batchSize
         guard batchIndex < batches.count, rowIndex < batches[batchIndex].rows.count else { return .none }
         return batches[batchIndex].rows[rowIndex].mark
     }
@@ -238,7 +248,7 @@ public struct Scrollback: Sendable {
     func appendCells(
         at index: Int, reader: inout LineReader, into cells: inout [Cell]
     ) -> (wrapped: Bool, mark: LineMark) {
-        let global = index + headSkip, batch = batches[global / batchSize]
+        let global = index + headSkip, batch = batches[batchHead + global / batchSize]
         if reader.id != batch.id { reader.cells = arena(batch, cached: false); reader.id = batch.id }
         let span = batch.rows[global % batchSize]
         cells.append(contentsOf: reader.cells[Int(span.start)..<(Int(span.start) + Int(span.length))])
@@ -249,7 +259,7 @@ public struct Scrollback: Sendable {
     public subscript(index: Int) -> Line {
         guard index >= 0, index < count else { return Line() }
         let global = index + headSkip
-        let batchIndex = global / batchSize
+        let batchIndex = batchHead + global / batchSize
         let rowIndex = global % batchSize
         guard batchIndex < batches.count, rowIndex < batches[batchIndex].rows.count else { return Line() }
         let batch = batches[batchIndex]
@@ -264,7 +274,7 @@ public struct Scrollback: Sendable {
     public mutating func setMark(_ mark: LineMark, at index: Int) {
         guard index >= 0, index < count else { return }
         let global = index + headSkip
-        let batchIndex = global / batchSize
+        let batchIndex = batchHead + global / batchSize
         let rowIndex = global % batchSize
         guard batchIndex < batches.count, rowIndex < batches[batchIndex].rows.count else { return }
         batches[batchIndex].rows[rowIndex].mark = mark
@@ -280,43 +290,52 @@ public struct Scrollback: Sendable {
     /// every absolute-row anchor (marks, command records, selection, images)
     /// then moves with the scroll exactly as it does with history.
     public mutating func push(_ line: Line) {
+        push(borrowing: line)
+    }
+
+    mutating func push(borrowing line: borrowing Line) {
         guard limit > 0 else { totalPushed += 1; return }
         let length = line.trimmedCount
 
-        if batches.isEmpty || batches[batches.count - 1].rows.count >= batchSize {
+        if batchHead >= batches.count || batches[batches.count - 1].rows.count >= batchSize {
             var batch = Batch(id: totalPushed)
-            batch.arena.reserveCapacity(batches.last?.arena.count ?? 0)
+            if batchHead < batches.count {
+                batch.arena.reserveCapacity(batches[batches.count - 1].arena.count)
+            }
             batch.rows.reserveCapacity(batchSize)
             batches.append(batch)
         }
         let tailIndex = batches.count - 1
-        let start = Int32(batches[tailIndex].arena.count)
-        batches[tailIndex].arena.append(contentsOf: line.cells[..<length])
-        batches[tailIndex].rows.append(
-            RowSpan(
-                start: start, length: Int32(length), wrapped: line.wrapped, mark: line.mark))
+        batches[tailIndex].append(cells: line.cells[..<length], wrapped: line.wrapped, mark: line.mark)
 
         totalPushed += 1
         if count < limit {
             count += 1
         } else {
             headSkip += 1
-            if headSkip >= batches[0].rows.count {
-                cache.remove(id: batches[0].id)
-                batches.removeFirst()
-                compressionCursor = max(0, compressionCursor - 1)
+            if headSkip >= batches[batchHead].rows.count {
+                cache.remove(id: batches[batchHead].id)
+                batches[batchHead] = Batch(id: -1)
+                batchHead += 1
+                if compressionCursor < batchHead { compressionCursor = batchHead }
+                if batchHead >= 64, batchHead * 2 >= batches.count {
+                    batches.removeFirst(batchHead)
+                    compressionCursor = max(0, compressionCursor - batchHead)
+                    batchHead = 0
+                }
                 headSkip = 0
             }
         }
     }
 
     /// For tests: the FIFO must stay bounded.
-    var batchCount: Int { batches.count }
+    var batchCount: Int { batches.count - batchHead }
 
     public mutating func removeAll() {
         cache.invalidate()
         cache = Cache()
         batches.removeAll(keepingCapacity: true)
+        batchHead = 0
         openChunk = nil
         compressionCursor = 0
         headSkip = 0
@@ -351,9 +370,11 @@ extension Scrollback {
         reader: inout ASCIIReader, nonASCIIIsOpaque: (UInt32) -> Bool
     ) -> Bool {
         guard index >= 0, index < count else { return false }
-        let global = index + headSkip, batch = batches[global / batchSize]
+        let global = index + headSkip
+        let batchIndex = batchHead + global / batchSize
+        let batch = batches[batchIndex]
         let rowIndex = global % batchSize
-        let plane = plane(for: global, batch: batch, reader: &reader)
+        let plane = plane(forBatchIndex: batchIndex, batch: batch, reader: &reader)
         guard !plane.unsupported[rowIndex], plane.nonASCII[rowIndex].allSatisfy(nonASCIIIsOpaque) else { return false }
         let span = batch.rows[rowIndex]
         for column in 0..<Int(span.length) {
@@ -369,16 +390,18 @@ extension Scrollback {
     /// search rule a row out without reading its cells.
     func nonASCIIScalars(at index: Int, reader: inout ASCIIReader) -> [UInt32]? {
         guard index >= 0, index < count else { return nil }
-        let global = index + headSkip, batch = batches[global / batchSize]
+        let global = index + headSkip
+        let batchIndex = batchHead + global / batchSize
+        let batch = batches[batchIndex]
         let rowIndex = global % batchSize
-        let plane = plane(for: global, batch: batch, reader: &reader)
+        let plane = plane(forBatchIndex: batchIndex, batch: batch, reader: &reader)
         return plane.unsupported[rowIndex] ? nil : plane.nonASCII[rowIndex]
     }
 
-    private func plane(for global: Int, batch: Batch, reader: inout ASCIIReader) -> ASCIIPlane {
+    private func plane(forBatchIndex batchIndex: Int, batch: Batch, reader: inout ASCIIReader) -> ASCIIPlane {
         let build = { asciiPlane(of: batch) }
         if reader.id == batch.id, let cached = reader.plane { return cached }
-        let plane = global / batchSize == batches.count - 1 ? build() : cache.plane(id: batch.id, build: build)
+        let plane = batchIndex == batches.count - 1 ? build() : cache.plane(id: batch.id, build: build)
         reader.id = batch.id
         reader.plane = plane
         return plane
@@ -430,7 +453,7 @@ extension Scrollback {
         rows perRow: KeyPath<Batch, [Int: Set<ID>]>, cell id: (Cell) -> ID?
     ) -> Set<ID> {
         var ids: Set<ID> = []
-        for (index, batch) in batches.enumerated() {
+        for (index, batch) in batches[batchHead...].enumerated() {
             let first = index == 0 ? headSkip : 0
             if batch.compressed == nil {
                 for row in batch.rows.dropFirst(first) {

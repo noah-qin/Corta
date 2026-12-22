@@ -608,6 +608,9 @@ struct ReaderSource {
     var read: (UnsafeMutableRawBufferPointer) throws -> Int
     /// Whether a read issued right now would return without blocking.
     var isReadable: () -> Bool
+    /// Optional non-blocking read returning nil on `EAGAIN`, avoiding a
+    /// separate `poll(2)` between consecutive reads in a batch.
+    var readNonBlocking: ((UnsafeMutableRawBufferPointer) throws -> Int?)?
 }
 
 /// Starts the reader thread.

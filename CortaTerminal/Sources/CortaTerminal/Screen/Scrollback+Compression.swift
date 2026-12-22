@@ -98,7 +98,7 @@ extension Scrollback {
     @discardableResult
     public mutating func installCompression(_ result: CompressionResult) -> Bool {
         guard result.namespace == cache.identity,
-              let index = batches.firstIndex(where: { $0.id == result.id }),
+              let index = batches[batchHead...].firstIndex(where: { $0.id == result.id }),
               index < batches.count - Self.hotBatchCount, !batches[index].attempted,
               batches[index].compressed == nil else { return false }
         batches[index].attempted = true
@@ -130,12 +130,14 @@ extension Scrollback {
     }
     /// Representation bytes only; excludes allocator slack, indexes and cache.
     public var storedCellBytes: Int {
-        batches.reduce(0) { $0 + ($1.compressed?.block.count ?? ($1.arena.count * MemoryLayout<Cell>.stride)) }
+        batches[batchHead...].reduce(0) {
+            $0 + ($1.compressed?.block.count ?? ($1.arena.count * MemoryLayout<Cell>.stride))
+        }
     }
     public var retainedCellCapacityBytes: Int {
         var chunks = Set<ObjectIdentifier>()
         var total = 0
-        for batch in batches {
+        for batch in batches[batchHead...] {
             if let block = batch.compressed?.block {
                 if chunks.insert(ObjectIdentifier(block.chunk)).inserted { total += CompressedChunk.capacity }
             } else {
@@ -145,7 +147,7 @@ extension Scrollback {
         return total
     }
     public func withCellBatches(_ body: (UnsafeBufferPointer<Cell>) -> Void) {
-        for batch in batches { arena(batch).withUnsafeBufferPointer(body) }
+        for batch in batches[batchHead...] { arena(batch).withUnsafeBufferPointer(body) }
     }
-    public var compressedBatchCount: Int { batches.filter { $0.compressed != nil }.count }
+    public var compressedBatchCount: Int { batches[batchHead...].filter { $0.compressed != nil }.count }
 }

@@ -99,7 +99,7 @@ extension Grid {
         let count = min(max(0, count), marginBottom - marginTop + 1)
         guard count > 0 else { return }
         if marginTop == 0 && marginBottom == rows - 1 {
-            for row in 0..<count { scrollback.push(lines[row]) }
+            for row in 0..<count { lines.withLine(at: row) { scrollback.push(borrowing: $0) } }
             dropImagesLeftWithoutHistory()
             // The ring's O(count) rotation either way, not the region's O(rows).
             lines.rotateUp(count)
