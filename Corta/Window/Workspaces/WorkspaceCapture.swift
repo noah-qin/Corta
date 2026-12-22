@@ -42,6 +42,12 @@ struct WorkspaceCapture {
             case .preset: .manualPreset(fallbackDirectory: directory)
             }
         }
+
+        /// Only a plain local start may use the one-click directory suggestion.
+        var plainLocalDirectory: String? {
+            guard case .localDirectory(let path) = start else { return nil }
+            return path
+        }
     }
 
     struct Pane: Identifiable {
@@ -73,10 +79,10 @@ struct WorkspaceCapture {
         let shape: WorkspaceShape
         let panes: [Pane]
 
-        func stillMatches(_ tab: TerminalTab, frame: CGRect) -> Bool {
+        func stillMatches(_ tab: TerminalTab) -> Bool {
             guard ObjectIdentifier(tab) == live, tab.workspaceTabID == priorID,
                 tab.isWorkspaceImport == imported, tab.customTitle == customTitle,
-                let layout = tab.split.windowState(frame: frame)?.layout, shape == WorkspaceShape(layout)
+                let currentShape = tab.split.workspaceShape, shape == currentShape
             else { return false }
             let current = tab.split.panesInLayoutOrder
             return panes.count == current.count && zip(panes, current).allSatisfy {
@@ -108,8 +114,7 @@ struct WorkspaceCapture {
         var count = 0
         for tab in source.tabs {
             let split = tab.split
-            guard let layout = split.windowState(frame: parent.frame)?.layout else { return nil }
-            let shape = WorkspaceShape(layout)
+            guard let shape = split.workspaceShape else { return nil }
             let children = split.panesInLayoutOrder
             count += children.count
             guard count <= 128, shape.count == children.count,
@@ -142,7 +147,9 @@ struct WorkspaceCapture {
             source.workspaceID == workspaceID, source.tabs.count == tabs.count,
             source.tabs.firstIndex(where: { $0 === source.selectedTab }) == selected
         else { return false }
-        return zip(tabs, source.tabs).allSatisfy { $0.stillMatches($1, frame: current.frame) }
+        let bounds = current.contentView?.bounds ?? current.frame
+        guard size.width == bounds.width, size.height == bounds.height else { return false }
+        return zip(tabs, source.tabs).allSatisfy { $0.stillMatches($1) }
     }
 
     /// Bind the live window to the IDs just written. Call this after
@@ -151,16 +158,19 @@ struct WorkspaceCapture {
     @discardableResult
     func stamp(_ source: TerminalWindowController, record: Workspace) -> Bool {
         guard source.tabs.count == tabs.count else { return false }
+        for (tab, live) in zip(tabs, source.tabs) {
+            let children = live.split.panesInLayoutOrder
+            guard tab.live == ObjectIdentifier(live),
+                tab.panes.count == children.count,
+                zip(tab.panes, children).allSatisfy({ $0.live == ObjectIdentifier($1) })
+            else { return false }
+        }
         let local = Set(record.panes.filter { $0.start.kind == .local }.map(\.id))
         for (tab, live) in zip(tabs, source.tabs) {
-            guard tab.live == ObjectIdentifier(live),
-                tab.panes.count == live.split.panesInLayoutOrder.count
-            else { return false }
             live.workspaceTabID = tab.id
             live.isWorkspaceImport = false
             live.split.lastClosedPane?.workspacePaneID = nil
             for (pane, child) in zip(tab.panes, live.split.panesInLayoutOrder) {
-                guard pane.live == ObjectIdentifier(child) else { return false }
                 child.workspacePaneID = pane.id
                 child.isWorkspaceImport = false
                 if local.contains(pane.id) {

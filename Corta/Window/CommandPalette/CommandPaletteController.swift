@@ -104,7 +104,6 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         let source = invokingWindow?.windowController as? TerminalWindowController
         model.workspaces = (NSApp.delegate as? AppDelegate)?.workspaces.items(from: source) ?? []
         model.reset()
-        checkWorkspaceStarts(model.workspaces)
         present(sender)
     }
 
@@ -176,6 +175,9 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     private func connectWorkspaces() {
         NotificationCenter.default.addObserver(self, selector: #selector(workspacesChanged(_:)),
             name: WorkspaceCoordinator.didChange, object: nil)
+        model.onWorkspaceMatches = { [weak self] items in
+            self?.checkWorkspaceStarts(items)
+        }
         model.onWorkspace = { [weak self] row in
             guard let self, let registry = (NSApp.delegate as? AppDelegate)?.workspaces else { return }
             let source = self.invokingWindow?.windowController as? TerminalWindowController
@@ -193,7 +195,6 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
             notification.object as? WorkspaceCoordinator === registry else { return }
         let items = registry.items(from: invokingWindow?.windowController as? TerminalWindowController)
         model.workspacesChanged(items)
-        checkWorkspaceStarts(items)
     }
 
     private func checkWorkspaceStarts(_ items: [WorkspaceItem]) {
@@ -207,13 +208,8 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         model.unavailable = []
         let paths = Set(starts.values.joined())
         guard !paths.isEmpty else { return }
-        let check = Task.detached(priority: .utility) { WorkspaceReview.probe(paths) }
         pathCheck = Task { [weak self, starts] in
-            let probe = await withTaskCancellationHandler {
-                await check.value
-            } onCancel: {
-                check.cancel()
-            }
+            let probe = await WorkspaceReview.probeAsync(paths)
             guard !Task.isCancelled else { return }
             self?.model.unavailable = WorkspaceReview.unavailableIDs(starts: starts, probe: probe)
         }

@@ -77,7 +77,9 @@ Versioning for compatibility changes.
   not call the save finished unless the window is bound to the record
   just written. A live shell with no confirmed folder asks for a
   start instead of guessing. Review Next moves keyboard focus to that
-  pane, and an open start menu keeps Return and Tab
+  pane, and an open start menu keeps Return and Tab. Directory,
+  position and focus changes stay in the update list even when the
+  saved start is kept
   ([#682](https://github.com/noah-qin/Corta/issues/682)).
 - Moving a pane across a zoomed split no longer requests a redraw
   at an invalid size while the split is collapsed.

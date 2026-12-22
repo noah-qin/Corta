@@ -122,6 +122,7 @@ final class CommandPaletteModel {
     var onRun: ((TerminalCommand) -> Void)?
     var onAgent: ((UUID) -> Void)?
     var onWorkspace: ((WorkspaceItem) -> Void)?
+    var onWorkspaceMatches: (([WorkspaceItem]) -> Void)?
     var workspaces: [WorkspaceItem] = []
     var unavailable = Set<UUID>()
     private var invalidWorkspaceSelection = false
@@ -248,8 +249,12 @@ final class CommandPaletteModel {
 
     private func insertWorkspaces() {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return }
+        guard !term.isEmpty else {
+            onWorkspaceMatches?([])
+            return
+        }
         let matches = workspaces.filter { $0.matches(term) }
+        onWorkspaceMatches?(matches)
         guard !matches.isEmpty else { return }
         let section = matches.map(Row.workspace)
         rows += [.header(L10n.text("workspace.group"))] + section
