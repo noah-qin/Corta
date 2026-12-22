@@ -179,9 +179,13 @@ extension SplitViewController {
         guard let window = view.window, let pane = panes.first, tab?.isSelected ?? true else { return }
         let treeMinimum = tree.minimumSize(
             of: tree.root, leafSize: leafMinimumSize, dividerThickness: PaneSurfaceView.gap)
-        let minimum = NSSize(
+        var minimum = NSSize(
             width: treeMinimum.width + 2 * contentMargin,
             height: treeMinimum.height + pane.windowChrome + statusBarHeight + 2 * contentMargin)
+        if let controller = tab?.controller, controller.workspaceID != nil, let screen = window.screen {
+            minimum.width = min(minimum.width, screen.visibleFrame.width)
+            minimum.height = min(minimum.height, screen.visibleFrame.height)
+        }
         window.contentMinSize = minimum
         // Setting a minimum does not enlarge an already smaller window.
         // Grow it before positioning dividers so both new cards actually fit.

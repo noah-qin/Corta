@@ -314,6 +314,7 @@ extension AppDelegate {
     /// stopped answering held the whole launch. Local ones answer before the
     /// next pass of the run loop.
     func openInitialWindows() {
+        configureWorkspaceOpen()
         isWaitingForRestore = true
         guard Self.isRestoreEnabled else {
             isWaitingForRestore = false

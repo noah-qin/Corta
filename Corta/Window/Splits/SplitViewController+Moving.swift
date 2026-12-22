@@ -111,6 +111,8 @@ extension SplitViewController {
             split.view.layoutSubtreeIfNeeded()
         }
         if lastClosedPane?.sibling === pane { lastClosedPane = nil }
+        pane.invalidateWorkspaceChoice()
+        other.invalidateWorkspaceChoice()
         if destination.lastClosedPane?.sibling === other { destination.lastClosedPane = nil }
         let ownFractions = tree.dividerFractions()
         let otherFractions = destination.tree.dividerFractions()
@@ -162,6 +164,7 @@ extension SplitViewController {
         guard let neighbour = tree.leaf(from: leaf, direction: direction, inContainer: view) else {
             return false
         }
+        pane(forLeaf: neighbour)?.invalidateWorkspaceChoice()
         tree.swap(leaf, neighbour)
         return true
     }
@@ -196,6 +199,8 @@ extension SplitViewController {
             return
         }
         isRearrangingPanes = false
+        pane.invalidateWorkspaceChoice()
+        tab?.controller?.refreshWorkspaceCards()
         finishMove(of: pane, keepsSearchFocus: keepsSearchFocus)
     }
 
@@ -299,6 +304,7 @@ extension SplitViewController {
     /// No reopen record: nothing closed. A record whose position hung on this
     /// pane no longer has one.
     private func detach(_ pane: TerminalPaneViewController) {
+        pane.invalidateWorkspaceChoice()
         splitTransition.finish()
         unzoomPane()
         if lastClosedPane?.sibling === pane { lastClosedPane = nil }

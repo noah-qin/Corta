@@ -170,7 +170,7 @@ struct WorkspaceSpawnTests {
             if let start = pane.pendingWorkspaceStart {
                 #expect(pane.session == nil && pane.launchedCommand == nil)
                 #expect(pane.inheritedWorkingDirectory == nil)
-                #expect(pane.startsWorkspaceShell == (start.kind == .local))
+                if start.kind != .local { #expect(!pane.startsWorkspaceShell) }
             }
         }
     }

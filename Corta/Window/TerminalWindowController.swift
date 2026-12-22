@@ -184,6 +184,7 @@ extension TerminalWindowController {
         } else {
             refreshTabStrip()
         }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
         return tab
     }
@@ -237,6 +238,7 @@ extension TerminalWindowController {
         else { return }
         tabs.insert(tabs.remove(at: source), at: destination)
         refreshTabStrip()
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -281,6 +283,7 @@ extension TerminalWindowController {
         } else {
             refreshTabStrip()
         }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
         return true
     }
@@ -308,6 +311,7 @@ extension TerminalWindowController {
         container.add(tab.split, hidden: true)
         tab.split.rejoinWindow(window)
         selectTab(tab)
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -330,6 +334,7 @@ extension TerminalWindowController {
         } else {
             refreshTabStrip()
         }
+        refreshWorkspaceCards()
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -474,6 +479,18 @@ extension TerminalWindowController {
         return proposedOptions.union([.fullScreen, .autoHideToolbar, .autoHideMenuBar])
     }
 
+    override func showWindow(_ sender: Any?) {
+        let opening = window?.isVisible == false
+        super.showWindow(sender)
+        // AppKit can replace the responder chosen before the restored
+        // split and its card buttons joined the visible window.
+        if opening, let pane = selectedTab?.split.focusedPane,
+            pane.pendingWorkspaceStart != nil, let target = pane.keyboardTarget
+        {
+            window?.makeFirstResponder(target)
+        }
+    }
+
     /// The lock shows on the key window only. Moving between two terminal
     /// windows leaves secure input engaged, so `SecureInput.didChange` never
     /// posts and the window losing key kept its lock; each window follows
@@ -539,6 +556,7 @@ extension TerminalWindowController: TabStripDelegate {
         tab.customTitle = title
         tab.split.applyWindowTitle()
         refreshTabStrip()
+        refreshWorkspaceCards()
     }
 
     func tabStripNewTab(_: TabStripView) {

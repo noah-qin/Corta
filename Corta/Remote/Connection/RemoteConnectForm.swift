@@ -109,17 +109,8 @@ struct RemoteConnectForm: View {
         return VStack(alignment: .leading, spacing: contentSpacing) {
             header
             if let modeSelection {
-                Picker(L10n.text("ui.connect.modeLabel"), selection: modeSelection) {
-                    Label(L10n.text("ui.connect.mode.terminal"), systemImage: "terminal")
-                        .tag(RemoteConnectMode.ssh)
-                    Label(L10n.text("ui.connect.mode.files"), systemImage: "folder")
-                        .tag(RemoteConnectMode.sftp)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(isCompact ? .regular : .large)
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("connect-mode")
+                RemoteConnectModePicker(selection: modeSelection, isCompact: isCompact)
+                    .frame(maxWidth: .infinity)
             }
             if let notice {
                 Label(notice, systemImage: "info.circle")
@@ -135,9 +126,12 @@ struct RemoteConnectForm: View {
             }
             hostField
             advanced
-            if mode == .ssh, let inNewWindow {
+            // Files has no window option. Keep its space so switching modes
+            // never moves the host list or asks AppKit to resize the sheet.
+            if let inNewWindow {
                 Toggle(L10n.text("ui.connect.inNewWindow"), isOn: inNewWindow)
                     .accessibilityIdentifier("connect-new-window")
+                    .modifier(RemoteConnectModeVisibility(visible: mode == .ssh))
             }
             if let error {
                 validationMessage(error).padding(.horizontal, 6)
@@ -202,10 +196,15 @@ struct RemoteConnectForm: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(modeSelection == nil ? mode.title : L10n.text("ui.connect.title"))
                     .font(.title3.weight(.semibold))
-                Text(mode.help)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                // Reserve the taller localized description at the current width.
+                ZStack(alignment: .topLeading) {
+                    ForEach(modeSelection == nil ? [mode] : [.ssh, .sftp], id: \.self) { choice in
+                        Text(choice.help).modifier(RemoteConnectModeVisibility(visible: choice == mode))
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

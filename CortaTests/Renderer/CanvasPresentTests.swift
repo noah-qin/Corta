@@ -109,6 +109,25 @@ struct CanvasPresentTests {
         #expect(requests == afterResize, "an unchanged size must not force a frame")
     }
 
+    @Test func aCollapsedPaneKeepsItsLastDrawableUntilItHasPixelsAgain() throws {
+        let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        let layer = try #require(view.layer as? CAMetalLayer)
+        view.drawNow()
+        var requests = 0
+        view.onDrawableSizeChange = { requests += 1 }
+        for size in [CGSize(width: 0, height: 152), CGSize(width: 100, height: 0), .zero] {
+            view.setFrameSize(size)
+            #expect(view.bounds.size == size)
+            view.drawNow()
+            #expect(layer.drawableSize == CGSize(width: 300, height: 200))
+            #expect(requests == 0)
+        }
+        view.setFrameSize(CGSize(width: 260, height: 180))
+        view.drawNow()
+        #expect(layer.drawableSize == CGSize(width: 260, height: 180))
+        #expect(requests == 1)
+    }
+
     @Test func drawNowSizesTheDrawableAfterAResize() throws {
         let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         view.drawNow()

@@ -124,12 +124,16 @@ final class PaneHeader: NSView {
 
     func refresh() {
         guard let pane, let split = pane.splitController else { return }
-        let color = TerminalColorPalette.defaultBackground
-        let dark = color.x * 0.2126 + color.y * 0.7152 + color.z * 0.0722 < 0.5
-        let name: NSAppearance.Name = dark ? .darkAqua : .aqua
+        let name: NSAppearance.Name = PaneSurfaceView.isLightCanvas ? .aqua : .darkAqua
         if appearance?.name != name { appearance = NSAppearance(named: name) }
-        let fullTitle = pane.windowTitle.displayedTitle
+        // Pending panes have no program title. Use that space for their
+        // workspace location and match the controls to the terminal canvas.
+        let card = pane.pendingWorkspaceStart == nil ? nil : pane.workspaceRecovery.card
+        if let card, card.appearance?.name != name { card.appearance = appearance }
+        let location = card?.locationText
+        let fullTitle = location ?? pane.windowTitle.displayedTitle
         let tabLabel = pane.windowTitle.tabLabel
+        let text = location ?? tabLabel.text
         if displayedProgram != tabLabel.icon {
             icon.image = tabLabel.icon == .terminal
                 ? NSImage(systemSymbolName: "terminal", accessibilityDescription: nil) : tabLabel.icon.symbol
@@ -137,7 +141,7 @@ final class PaneHeader: NSView {
         }
         // On every output batch while a program streams: touch a view only
         // when its value changed.
-        if title.stringValue != tabLabel.text { title.stringValue = tabLabel.text }
+        if title.stringValue != text { title.stringValue = text }
         if title.toolTip != fullTitle { title.toolTip = fullTitle }
         let textColor: NSColor = pane.isFocusedPane ? .labelColor : .secondaryLabelColor
         if title.textColor != textColor { title.textColor = textColor }
@@ -199,7 +203,7 @@ final class PaneHeader: NSView {
 
     private func perform(_ action: (SplitViewController) -> Void) {
         guard let pane, let split = pane.splitController, !pane.didTeardown else { return }
-        pane.view.window?.makeFirstResponder(pane.terminalView)
+        pane.view.window?.makeFirstResponder(pane.keyboardTarget)
         split.noteFocus(pane)
         action(split)
     }

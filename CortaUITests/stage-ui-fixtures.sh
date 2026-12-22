@@ -66,6 +66,26 @@ exit((status & 0x7F) == 0 ? (status >> 8) & 0xFF : 128 + (status & 0x7F))
 SWIFT
 swiftc -module-cache-path "$root/module-cache" "$root/corta-agent.swift" -o "$root/corta-agent"
 
+# The pending local directory is available again. Only Retry may start
+# it. The confirmed local fallback for the remote card is still offline.
+stage workspace-recovery 'restore-windows = true\nsecure-keyboard-entry = false\nconfirm-close = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
+recovery="$root/workspace-recovery"
+mkdir -m 700 "$recovery/ApplicationSupport"
+cat > "$recovery/ApplicationSupport/state.json" <<JSON
+[{
+  "version":3, "id":"pending", "frame":{"x":60,"y":60,"width":1020,"height":695},
+  "isSelectedTab":true, "customTabTitle":"Publish",
+  "layout":{"split":{"vertical":true,"position":0.44,
+    "first":{"pane":{"isFocused":true,"pendingWorkspaceStart":{"kind":"local","directory":"$recovery"}}},
+    "second":{"split":{"vertical":false,"position":0.5,
+      "first":{"pane":{"isFocused":false,"pendingWorkspaceStart":{"kind":"remote","directory":"$recovery/offline"}}},
+      "second":{"pane":{"isFocused":false,"pendingWorkspaceStart":{"kind":"preset"}}}
+    }}
+  }}
+}]
+JSON
+chmod 600 "$recovery/ApplicationSupport/state.json"
+
 stage remote-bootstrap 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 stage settings-menu 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'
 stage split-window 'restore-windows = false\nupdate-auto-check = false\nsuggest-applications-folder = false\n'

@@ -1,0 +1,58 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import Testing
+
+@testable import Corta
+
+@MainActor
+@Suite(.serialized)
+struct WorkspaceAlertTests {
+    private func problem(_ index: Int, _ title: String) -> WorkspaceGeometry.Problem {
+        .init(tabIndex: index, title: title, minimum: CGSize(width: 2_000, height: 660))
+    }
+
+    @Test func duplicateNamesIncludeTabNumberAndSize() {
+        let alert = WorkspaceAlert.oversized([problem(2, "Dev"), problem(7, "Dev")])
+        #expect(alert.accessoryView == nil)
+        for number in [3, 8] {
+            let label = L10n.format("workspace.tab", number) + " · Dev   2000 × 660"
+            #expect(alert.informativeText.contains(label))
+        }
+        #expect(alert.buttons.map(\.title) == [L10n.text("workspace.retry"), L10n.text("common.cancel")])
+    }
+
+    @Test func allOffscreenTabsRemainReadableInABoundedList() throws {
+        let problems = (0..<12).map { index in problem(index, String(repeating: "long-name", count: 65)) }
+        let alert = WorkspaceAlert.oversized(problems)
+        alert.layout()
+        let scroll = try #require(alert.accessoryView as? NSScrollView)
+        let text = try #require(scroll.documentView as? NSTextView)
+        #expect(scroll.borderType == .noBorder && scroll.layer?.cornerRadius == 12)
+        #expect(scroll.layer?.masksToBounds == true && !text.drawsBackground)
+        #expect(text.string.hasPrefix(L10n.format("workspace.tab", 1) + "   2000 × 660"))
+        #expect(scroll.hasVerticalScroller && !scroll.hasHorizontalScroller)
+        #expect(scroll.frame.height <= 150 && scroll.frame.width <= 320)
+        #expect(!text.isEditable && text.isSelectable && text.textContainer?.widthTracksTextView == true)
+        #expect(text.string.split(separator: "\n").count == problems.count)
+        #expect(text.string.contains(problems[0].title))
+        #expect(text.string.contains(L10n.format("workspace.tab", 12)))
+        #expect(alert.window.frame.height < 620)
+        #expect(alert.window.frame.width < 640)
+        #expect(alert.buttons.count == 2)
+    }
+}

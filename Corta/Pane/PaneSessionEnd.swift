@@ -63,18 +63,6 @@ final class PaneSessionEnd {
             ])
     }
 
-    /// A restored workspace pane whose start is still unresolved. The card
-    /// keeps the pane focusable without spawning; recovery actions land later.
-    func presentPendingWorkspace() {
-        show(
-            SessionEnded.pendingWorkspace(),
-            actions: [
-                .init(title: L10n.text("menu.closePane"), isPrimary: true) { [weak host] in
-                    host?.closeEndedPane()
-                }
-            ])
-    }
-
     /// A pane restored from a connect-sheet SSH session (`#519`): nothing ran
     /// this launch, so there is no exit; the panel names the host and offers
     /// the saved connection again, or a local shell in this directory.
