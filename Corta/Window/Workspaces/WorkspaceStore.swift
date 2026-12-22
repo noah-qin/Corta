@@ -41,9 +41,10 @@ nonisolated struct WorkspaceStore: Sendable {
 
         var isWritable: Bool { problems.isEmpty }
 
-        /// A missing claim is a deletion only when the file was readable.
-        /// An unreadable or timed-out load cannot prove a workspace is gone.
-        var canRejectMissingClaims: Bool { problems.isEmpty || !records.isEmpty }
+        /// A missing claim is a deletion only when the entire file was read
+        /// cleanly. A partial, unreadable or timed-out load cannot prove a
+        /// workspace is gone.
+        var canRejectMissingClaims: Bool { problems.isEmpty }
 
         static func failed(_ failure: Failure) -> Snapshot {
             Snapshot(problems: [Problem(failure: failure)])

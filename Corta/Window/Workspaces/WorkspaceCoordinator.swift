@@ -66,10 +66,19 @@ final class WorkspaceCoordinator {
     func install(_ updated: WorkspaceStore.Snapshot) {
         snapshot = updated
         for id in Array(opening.keys) where updated[id] == nil { cancel(id) }
-        for id in Array(owners.keys) where updated[id] == nil {
-            if let controller = owner(id) { detach(controller) }
+        if updated.canRejectMissingClaims {
+            for id in Array(owners.keys) where updated[id] == nil {
+                if let controller = owner(id) { detach(controller) }
+            }
         }
         changed()
+    }
+
+    @discardableResult
+    func install(_ updated: WorkspaceStore.Snapshot, replacing previous: WorkspaceStore.Snapshot) -> Bool {
+        guard snapshot == previous else { return false }
+        install(updated)
+        return true
     }
 
     func finishStartup() {
