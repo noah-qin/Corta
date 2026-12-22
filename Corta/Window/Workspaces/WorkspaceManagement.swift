@@ -40,12 +40,24 @@ extension WorkspaceCoordinator {
             records.removeAll()
         }
         let pending = records
-        let next = try await Task.detached(priority: .userInitiated) { [self, store] in
-            try store.replace(pending, reviewing: previous, shouldCommit: {
-                DispatchQueue.main.sync { self.snapshot == previous }
-            })
-        }.value
-        install(next)
+        let store = self.store
+        let mirror = snapshotMirror
+        let next = try await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<WorkspaceStore.Snapshot, Error>) in
+            WorkspaceStore.writeQueue.async {
+                do {
+                    let result = try store.replace(pending, reviewing: previous, shouldCommit: {
+                        mirror.matches(previous)
+                    })
+                    continuation.resume(returning: result)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+        if !install(next, replacing: previous) {
+            Task { await refreshFromDisk() }
+        }
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
 
@@ -53,7 +65,10 @@ extension WorkspaceCoordinator {
     /// never be interpreted as an instruction to detach every live window.
     func refreshFromDisk() async {
         let before = snapshot
-        let latest = await Task.detached(priority: .userInitiated) { [store] in store.load() }.value
+        let store = self.store
+        let latest = await withCheckedContinuation { continuation in
+            WorkspaceStore.writeQueue.async { continuation.resume(returning: store.load()) }
+        }
         if latest.isWritable, latest != before, snapshot == before { install(latest) }
     }
 }

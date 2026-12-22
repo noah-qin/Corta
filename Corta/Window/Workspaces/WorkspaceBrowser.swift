@@ -226,13 +226,8 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         selection.unavailable = []
         let paths = Set(starts.values.joined())
         guard !paths.isEmpty else { return }
-        let check = Task.detached(priority: .utility) { WorkspaceReview.probe(paths) }
         pathCheck = Task { [weak self, starts] in
-            let probe = await withTaskCancellationHandler {
-                await check.value
-            } onCancel: {
-                check.cancel()
-            }
+            let probe = await WorkspaceReview.probeAsync(paths)
             guard !Task.isCancelled else { return }
             self?.selection.unavailable = WorkspaceReview.unavailableIDs(starts: starts, probe: probe)
         }
@@ -301,6 +296,16 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         outsideClick = nil
         didDismiss?()
         didDismiss = nil
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        finish()
+    }
+
+    isolated deinit {
+        pathCheck?.cancel()
+        if let outsideClick { NSEvent.removeMonitor(outsideClick) }
+        NotificationCenter.default.removeObserver(self)
     }
 
     func windowDidResignKey(_ notification: Notification) {
