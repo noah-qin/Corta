@@ -60,7 +60,7 @@ final class WorkspaceButton: NSButton {
 
     func update(name: String?, windowWidth: CGFloat, badge: Bool) {
         var changed = false
-        if name != fullName {
+        if name != fullName || toolTip == nil {
             let description = name.map { L10n.format("workspace.toolbarName", $0) } ?? L10n.text("workspace.toolbarLabel")
             toolTip = description
             setAccessibilityLabel(description)
