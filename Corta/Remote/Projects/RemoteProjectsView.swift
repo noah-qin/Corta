@@ -163,16 +163,16 @@ struct RemoteProjectsView: View {
             }
             .disabled(model.activity != nil)
             if model.missingAlias {
-                HStack {
-                    Label {
-                        Text(L10n.text("project.aliasUnavailable"))
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        missingAliasLabel
+                        Spacer(minLength: 8)
+                        aliases
                     }
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("project.message")
-                    Spacer(minLength: 0)
-                    aliases
+                    VStack(alignment: .leading, spacing: 8) {
+                        missingAliasLabel
+                        aliases
+                    }
                 }
             }
             if !model.missingAlias || model.copyCheckFailed { feedback }
@@ -252,9 +252,19 @@ private extension RemoteProjectsView {
         .disabled(model.activity == .saving)
     }
 
+    private var missingAliasLabel: some View {
+        Label {
+            Text(L10n.text("project.aliasUnavailable"))
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+        .font(.callout).fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("project.message")
+    }
+
     func orphan(_ project: RemoteProject) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.text("project.detached"))
+            Text(L10n.text("project.detached")).fixedSize(horizontal: false, vertical: true)
             Text(verbatim: project.target.displayName).fontWeight(.medium).textSelection(.enabled)
             Text(verbatim: project.directory).font(.callout.monospaced()).textSelection(.enabled)
         }
@@ -274,23 +284,46 @@ private extension RemoteProjectsView {
     }
 
     var association: some View {
-        HStack {
-            if model.saved != nil {
-                Button(L10n.text("project.removeAction"), role: .destructive) { confirm(.remove) }
-                    .accessibilityIdentifier("project.remove")
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                removeAssociationButton
+                Spacer(minLength: 8)
+                if model.canEdit && !model.isError { feedback }
+                editAssociationButtons
             }
-            Spacer()
-            if model.canEdit && !model.isError { feedback }
-            if model.canEdit {
-                if model.saved != nil {
-                    Button(L10n.text("common.cancel")) { model.select(model.selection) }
+            VStack(alignment: .leading, spacing: 8) {
+                if model.canEdit && !model.isError { feedback }
+                HStack {
+                    removeAssociationButton
+                    Spacer(minLength: 8)
+                    editAssociationButtons
                 }
-                Button(L10n.text("project.save")) { model.save() }
-                    .accessibilityIdentifier("project.save")
-                    .disabled(model.missingAlias ||
-                              (model.saved != nil && model.draft == RemoteProjectModel.Draft(model.saved)))
             }
-        }.buttonStyle(.glass).disabled(model.activity != nil)
+        }
+        .buttonStyle(.glass).disabled(model.activity != nil)
+    }
+
+    @ViewBuilder
+    private var removeAssociationButton: some View {
+        if model.saved != nil {
+            Button(L10n.text("project.removeAction"), role: .destructive) { confirm(.remove) }
+                .fixedSize()
+                .accessibilityIdentifier("project.remove")
+        }
+    }
+
+    @ViewBuilder
+    private var editAssociationButtons: some View {
+        if model.canEdit {
+            if model.saved != nil {
+                Button(L10n.text("common.cancel")) { model.select(model.selection) }.fixedSize()
+            }
+            Button(L10n.text("project.save")) { model.save() }
+                .fixedSize()
+                .accessibilityIdentifier("project.save")
+                .disabled(model.missingAlias ||
+                          (model.saved != nil && model.draft == RemoteProjectModel.Draft(model.saved)))
+        }
     }
 
     var actions: some View {
@@ -323,6 +356,7 @@ private extension RemoteProjectsView {
             if let copies = model.copies {
                 if copies.isEmpty {
                     Text(L10n.text("project.noCopies")).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Button { model.showingCopies = true } label: {
                         Label(L10n.text("panel.details") + " (\(copies.count))", systemImage: "chevron.right")
@@ -331,6 +365,7 @@ private extension RemoteProjectsView {
             } else if model.activity != .reviewing && !model.copyCheckFailed {
                 Text(L10n.text("project.unchecked") + " · " + L10n.text("project.localCheck"))
                     .foregroundStyle(.secondary).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

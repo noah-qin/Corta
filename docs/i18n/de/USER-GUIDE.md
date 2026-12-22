@@ -530,10 +530,36 @@ Mit geladenen Hooks, ob automatisch oder über die Startdatei:
 - **Prompt-Markierungen.** Eine dünne Linie links neben jedem Prompt, grün bei Erfolg des Befehls und rot bei Fehlschlag.
   Ein leeres Return zeichnet keine Linie und erzeugt keinen abgeschlossenen Eintrag im Befehlsverlauf.
 - **Springen.** ⌘↑ / ⌘↓ springen zwischen Befehlen und halten auch an Markierungen, die ein Programm mit iTerm2s
-  `OSC 1337;SetMark` setzt; ⇧⌘↑ / ⇧⌘↓ springen zwischen den fehlgeschlagenen.
+  `OSC 1337;SetMark` setzt; ⇧⌘↑ / ⇧⌘↓ springen zwischen den fehlgeschlagenen. Exit-Status 130 gilt als abgebrochen, nicht als fehlgeschlagen.
 - **Die Ausgabe eines Befehls.** Aus der Befehlspalette: **Ausgabe des letzten Befehls kopieren**,
   **Schnappschuss der laufenden Befehlsausgabe** (was ein Build bisher ausgegeben hat), **Befehlsausgabe exportieren…**
   in eine Datei und **Dateiverweis in Befehlsausgabe öffnen**, der das letzte ausgegebene `path:line` öffnet.
+- **Im Arbeitsbereich suchen.** Wähle in einem Terminalfenster **Fenster ▸ Im Arbeitsbereich suchen…**. Ein gespeicherter
+  Arbeitsbereich durchsucht seine laufenden Bereiche; ein normales Fenster durchsucht seine eigenen Tabs. Gib den genauen Text
+  ein und drücke Return. Die Suche ignoriert Groß- und Kleinschreibung, folgt weichen Zeilenumbrüchen und funktioniert auch ohne
+  gemeldeten Exit-Status. Die Zeilennummer unterscheidet identische Zeilen im selben Bereich. Jede Trefferzeile erscheint einmal.
+  Klicke sie an oder nutze ↑, ↓ und Return, um den letzten Treffer auszuwählen. Esc schließt das Fenster.
+
+  Jede Seite zeigt bis zu 100 Zeilen. **Ältere Einträge suchen** ersetzt die aktuelle Seite durch ältere Treffer. Klicke auf
+  **Suchen**, um neu zu beginnen. Bereiche, die auf den Start warten, werden übersprungen. Ein Bereich im alternativen Bildschirm
+  bleibt vorgemerkt und wird von **Ältere Einträge suchen** erneut geprüft, sobald die Shell zurückkehrt. Übersprungene überlange
+  Zeilen werden ebenfalls gemeldet. Hat sich der ursprüngliche Text geändert oder ist er abgelaufen, suche erneut. Ein Suchverlauf
+  wird nicht gespeichert.
+
+- **Zuletzt fehlgeschlagene Befehle.** Wähle **Fenster ▸ Zuletzt fehlgeschlagene Befehle…** oder suche die Aktion in der
+  Befehlspalette. Jede Zeile zeigt Arbeitsbereich (falls vorhanden), Tab, Bereich, gemeldeten Exit-Status und Uhrzeit. Teilen zwei
+  Tabs im selben Fenster denselben Titel, unterscheidet sie die Tab-Nummer. Klicke auf eine Zeile oder nutze ↑, ↓ und Return, um
+  den Befehl in seinem aktuellen Tab einzublenden. Der Befehl bleibt im Scrollback; Corta sendet weder Text noch Return an die
+  Shell. Mit ⌘R aktualisierst du die Liste, Esc schließt sie.
+
+  Die Ansicht prüft die letzten 512 gespeicherten Einträge pro laufendem Bereich (begrenzt durch das Verlaufslimit) und listet
+  die neuesten 100 Fehlschläge auf. Exit-Status 130 zählt als abgebrochen, ein fehlender Status als unbekannt. Die Übersicht
+  zählt laufende Befehle separat und markiert Bereiche ohne Verlauf. Eine leere Liste kann bedeuten, dass die Shell keinen Status
+  gemeldet hat. Einträge verfallen nach einem Leeren, einem Sitzungsneustart oder Verdrängung aus dem Scrollback. Ein alternativer
+  Bildschirm muss geschlossen werden, bevor du zu einem Prompt dahinter zurückkehren kannst. ⌥⌘J springt weiterhin **Zum nächsten
+  wartenden Bereich**.
+
+  ![Zwei fehlgeschlagene Befehle in getrennten Arbeitsbereichen mit Tabs namens Build](../../brand/recent-failures.png)
 - **Befehlsverlauf.** **Befehlsverlauf durchsuchen…** listet jeden Befehl mit Zeit, Exit-Status und Verzeichnis;
   **Einfügen** setzt einen zurück an den Prompt, und **Ausführen** führt ihn erneut aus (`command-history-limit`). Ein
   Befehl, den die Liste nicht vollständig zeigen kann – mehrzeilig, am Zeilenrand abgeschnitten oder mit einem

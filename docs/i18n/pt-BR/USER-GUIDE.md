@@ -506,10 +506,33 @@ Com os hooks carregados, automaticamente ou pelo arquivo de inicialização:
 - **Marcas de prompt.** Uma linha fina à esquerda de cada prompt, verde quando o comando deu certo e vermelha quando falhou.
   Um Return vazio não desenha linha nem cria uma entrada concluída no histórico de comandos.
 - **Saltos.** ⌘↑ / ⌘↓ andam entre comandos e também param nas marcas que um programa define com `OSC 1337;SetMark`
-  do iTerm2; ⇧⌘↑ / ⇧⌘↓, entre os que falharam.
+  do iTerm2; ⇧⌘↑ / ⇧⌘↓, entre os que falharam. O status de saída 130 conta como interrompido, não como falha.
 - **A saída de um comando.** Na paleta de comandos: **Copiar a saída do último comando**,
   **Snapshot da saída do comando em execução** (o que um build imprimiu até agora), **Exportar saída do comando…** para um
   arquivo, e **Abrir referência de arquivo na saída do comando**, que abre o último `path:line` impresso.
+- **Buscar no espaço de trabalho.** Em uma janela de terminal, escolha **Janela ▸ Buscar no espaço de trabalho…**. Um espaço de
+  trabalho salvo busca em seus painéis ativos; uma janela comum busca nas próprias abas. Digite uma expressão literal e pressione
+  Return. A busca ignora maiúsculas e minúsculas, acompanha quebras automáticas de linha e funciona mesmo quando o shell não
+  informou o status de saída. O número da linha distingue linhas idênticas em um mesmo painel. Cada linha correspondente aparece
+  uma vez. Clique nela ou use ↑, ↓ e Return para selecionar a última ocorrência. Esc fecha o painel.
+
+  Cada página mostra até 100 linhas. **Buscar em registros anteriores** substitui a página atual pelas ocorrências mais antigas.
+  Clique em **Buscar** para recomeçar. Painéis aguardando início são ignorados. Um painel na tela alternativa fica pendente e
+  **Buscar em registros anteriores** tenta novamente quando o shell retorna. Linhas longas ignoradas também são informadas. Se o
+  texto original mudou ou expirou, busque novamente. Nenhum histórico de busca é salvo.
+
+- **Falhas recentes.** Escolha **Janela ▸ Falhas recentes…** ou procure a ação na paleta de comandos. Cada linha mostra o espaço
+  de trabalho (se houver), a aba, o painel, o status de saída informado e o horário. Quando duas abas têm o mesmo título na mesma
+  janela, o número da aba as diferencia. Clique em uma linha ou use ↑, ↓ e Return para exibir o comando em sua aba atual. O
+  comando permanece no scrollback e o Corta não envia texto nem Return ao shell. Pressione ⌘R para atualizar ou Esc para fechar.
+
+  Esta visualização verifica os últimos 512 registros mantidos por painel ativo, até o limite configurado do histórico, e lista
+  as 100 falhas mais recentes. O status 130 conta como interrompido e a ausência de status é desconhecida. O resumo conta
+  separadamente os comandos em execução e sinaliza painéis sem histórico. Uma lista vazia pode indicar que o shell não informou
+  status. As entradas podem expirar após limpar, reiniciar a sessão ou sair do buffer de scrollback. É preciso fechar a tela
+  alternativa antes de voltar a um prompt atrás dela. ⌥⌘J continua levando **Para o próximo painel em espera**.
+
+  ![Dois comandos com falha em espaços de trabalho separados com abas chamadas Build](../../brand/recent-failures.png)
 - **Histórico de comandos.** **Pesquisar histórico de comandos…** lista cada comando com horário, status de saída e
   diretório; **Preencher** o devolve ao prompt e **Executar** o executa de novo (`command-history-limit`). Um comando que a
   lista não consegue mostrar inteiro — com mais de uma linha, cortado na borda da linha ou com uma tabulação — ou cujo texto

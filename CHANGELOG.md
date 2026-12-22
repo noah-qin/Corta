@@ -10,15 +10,6 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
-### Fixed
-
-- Mapping a saved layout now treats aliases of the same folder as the
-  same tree, keeps a reviewed start guarded after the pane launches, and
-  reports a slow folder scan as a timeout. A pending folder card asks
-  only for a folder and does not start in Home. Updating a layout treats
-  aliases of the same folder as unchanged
-  ([#685](https://github.com/noah-qin/Corta/issues/685)).
-
 ### Added
 
 - Reuse the last saved layout in another existing directory. Preview
@@ -82,6 +73,12 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Mapping a saved layout now treats aliases of the same folder as the
+  same tree, keeps a reviewed start guarded after the pane launches, and
+  reports a slow folder scan as a timeout. A pending folder card asks
+  only for a folder and does not start in Home. Updating a layout treats
+  aliases of the same folder as unchanged
+  ([#685](https://github.com/noah-qin/Corta/issues/685)).
 - Command history, failed-command jumps, status tooltips, VoiceOver
   and long-task notices treat exit 130 as interrupted and a missing or
   out-of-range OSC 133 status as unknown, instead of listing the
