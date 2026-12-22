@@ -163,7 +163,7 @@ final class WorkspaceCreationPanel: NSPanel, NSWindowDelegate {
     init(model: WorkspaceCreationModel, source: TerminalWindowController?, parent: NSWindow?) {
         self.model = model
         self.source = source
-        let size = NSSize(width: 480, height: 296)
+        let size = NSSize(width: 480, height: 316)
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: parent == nil ? [.titled, .closable] : [.titled],
@@ -400,6 +400,7 @@ struct WorkspaceCreationSheet: View {
                         .disabled(model.isSaving)
                     Button(L10n.text("workspace.newCreate"), action: create)
                         .buttonStyle(.glassProminent)
+                        .keyboardShortcut(.defaultAction)
                         .disabled(!model.canCreate)
                         .accessibilityIdentifier("workspace.create")
                 }

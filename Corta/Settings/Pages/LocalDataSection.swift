@@ -101,29 +101,32 @@ struct LocalDataSection: View {
     @State private var preview: RemoteEditStore.Inventory?
 
     var body: some View {
-        SettingsSection(L10n.text("settings.section.localData")) {
+        SettingsSection(
+            L10n.text("settings.section.localData"),
+            action: SettingsSectionAction(
+                title: L10n.text("sftp.action.refresh"),
+                symbol: "arrow.clockwise",
+                identifier: "local-data-refresh",
+                disabled: model.remoteCleaning,
+                shortcut: "r",
+                handler: {
+                    model.refreshLocalData()
+                    Task { await (NSApp.delegate as? AppDelegate)?.workspaces.refreshFromDisk() }
+                }
+            )
+        ) {
             workspaces
             dropped.settingTarget(.droppedCopies)
             remote.settingTarget(.remoteCopies)
-            Button {
-                model.refreshLocalData()
-                Task { await (NSApp.delegate as? AppDelegate)?.workspaces.refreshFromDisk() }
-            } label: {
-                Label(L10n.text("sftp.action.refresh"), systemImage: "arrow.clockwise")
-            }
-            .buttonStyle(.glass)
-            .keyboardShortcut("r")
-            .disabled(model.remoteCleaning)
-            .accessibilityIdentifier("local-data-refresh")
         }
     }
 
     private var workspaces: some View {
         let app = NSApp.delegate as? AppDelegate
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 6) {
             ViewThatFits(in: .horizontal) {
-                HStack {
-                    workspaceSummary.fixedSize()
+                HStack(alignment: .center, spacing: 12) {
+                    workspaceSummary
                     Spacer(minLength: 12)
                     workspaceActions.fixedSize()
                 }
@@ -133,15 +136,9 @@ struct LocalDataSection: View {
                 }
             }
             if !savedLayouts.isWritable {
-                Text(L10n.text("workspace.readOnly")).foregroundStyle(.secondary)
-            }
-            HStack {
-                Text(L10n.text("project.localDataHelp")).font(.callout).foregroundStyle(.secondary)
+                Text(L10n.text("workspace.readOnly"))
+                    .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 12)
-                Button(L10n.text("project.command")) { app?.showRemoteProjects(for: nil) }
-                    .buttonStyle(.glass)
-                    .fixedSize().accessibilityIdentifier("project.manage")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -155,16 +152,17 @@ struct LocalDataSection: View {
     }
 
     private var workspaceSummary: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(L10n.text("workspace.savedLayouts")).fontWeight(.medium)
             Text(L10n.format("workspace.savedCount", savedLayouts.records.count))
-                .foregroundStyle(.secondary).accessibilityIdentifier("workspace.savedCount")
+                .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                .accessibilityIdentifier("workspace.savedCount")
         }
     }
 
     private var workspaceActions: some View {
         let app = NSApp.delegate as? AppDelegate
-        return HStack {
+        return HStack(spacing: 8) {
             Button(L10n.text("workspace.manageShort")) {
                 if let navigation {
                     navigation.go(to: .workspaces)
@@ -184,27 +182,31 @@ struct LocalDataSection: View {
     }
 
     private func reveal(_ urls: [URL], identifier: String) -> some View {
-        Button(L10n.text("sftp.transfer.showInFinder")) {
+        Button {
             model.revealCopies(urls) { NSWorkspace.shared.activateFileViewerSelecting($0) }
+        } label: {
+            Label(L10n.text("sftp.transfer.showInFinder"), systemImage: "folder")
+                .labelStyle(.iconOnly)
         }
         .buttonStyle(.glass)
+        .help(L10n.text("sftp.transfer.showInFinder"))
         .disabled(urls.isEmpty)
         .accessibilityIdentifier(identifier)
     }
 
     private var dropped: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.text("settings.label.droppedCopies")).fontWeight(.medium)
-            Text(model.droppedCopiesStatus.message)
-            Text(L10n.text("settings.help.droppedCopies")).foregroundStyle(.secondary)
-            HStack {
-                reveal(model.dropRoots, identifier: "dropped-copies-reveal")
-                if let action = model.droppedCopiesStatus.actionTitle {
-                    Button(action) { confirmDrops = true }
-                        .buttonStyle(.glass)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                droppedInfo
+                Spacer(minLength: 12)
+                droppedActions.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                droppedInfo
+                droppedActions
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dropped-copies")
         .alert(L10n.text("settings.droppedCopies.confirmTitle"), isPresented: $confirmDrops) {
@@ -217,24 +219,54 @@ struct LocalDataSection: View {
         }
     }
 
+    private var droppedInfo: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(L10n.text("settings.label.droppedCopies")).fontWeight(.medium)
+                Text(model.droppedCopiesStatus.message)
+                    .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Text(L10n.text("settings.help.droppedCopies"))
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var droppedActions: some View {
+        HStack(spacing: 8) {
+            reveal(model.dropRoots, identifier: "dropped-copies-reveal")
+            if let action = model.droppedCopiesStatus.actionTitle {
+                Button(action) { confirmDrops = true }
+                    .buttonStyle(.glass)
+                    .fixedSize()
+            }
+        }
+    }
+
     private var remote: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.text("settings.label.remoteCopies")).fontWeight(.medium)
-            Text(model.remoteSummary).accessibilityIdentifier("remote-copies-status")
-            if let inventory = model.remoteInventory {
-                review(inventory)
-            }
-            Text(L10n.text("settings.copies.help")).foregroundStyle(.secondary)
             ViewThatFits(in: .horizontal) {
-                HStack { remoteActions }
-                VStack(alignment: .leading) { remoteActions }
+                HStack(alignment: .center, spacing: 12) {
+                    remoteInfo
+                    Spacer(minLength: 12)
+                    remoteActions.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    remoteInfo
+                    remoteActions
+                }
+            }
+            if let inventory = model.remoteInventory, inventory.pending > 0 || !inventory.review.isEmpty {
+                review(inventory)
             }
             if let result = model.remoteResult {
                 Text(L10n.format("settings.copies.removed", SettingsModel.usage(result.count, bytes: result.bytes))
                     + " · " + L10n.format("settings.copies.skipped", result.skipped))
+                    .font(.callout).foregroundStyle(.secondary)
                     .accessibilityIdentifier("remote-copies-result")
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("remote-copies")
         .alert(L10n.text("settings.copies.clean"), isPresented: Binding(
@@ -251,6 +283,20 @@ struct LocalDataSection: View {
         }
     }
 
+    private var remoteInfo: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(L10n.text("settings.label.remoteCopies")).fontWeight(.medium)
+                Text(model.remoteSummary)
+                    .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                    .accessibilityIdentifier("remote-copies-status")
+            }
+            Text(L10n.text("settings.copies.help"))
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     func confirmationActions(_ item: RemoteEditStore.Inventory) -> (clean: Button<Text>, cancel: Button<Text>) {
         let clean = Button(L10n.text("settings.copies.clean"), role: .destructive) {
             model.measureRemote(clean: item)
@@ -261,7 +307,7 @@ struct LocalDataSection: View {
     @ViewBuilder private func review(_ inventory: RemoteEditStore.Inventory) -> some View {
         let title = L10n.format("settings.copies.pending", inventory.pending)
         if inventory.review.isEmpty {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).font(.callout).foregroundStyle(.secondary)
         } else {
             DisclosureGroup(title) {
                 LazyVStack(alignment: .leading) {
@@ -276,11 +322,14 @@ struct LocalDataSection: View {
         }
     }
 
-    @ViewBuilder private var remoteActions: some View {
-        reveal([model.remoteStore?.rootURL ?? RemoteEditStore.defaultRootURL], identifier: "remote-copies-reveal")
-        Button(L10n.text("settings.copies.clean")) { preview = model.remoteInventory }
-            .buttonStyle(.glass)
-            .disabled(model.remoteInventory?.eligible.isEmpty != false)
-            .accessibilityIdentifier("remote-copies-clean")
+    private var remoteActions: some View {
+        HStack(spacing: 8) {
+            reveal([model.remoteStore?.rootURL ?? RemoteEditStore.defaultRootURL], identifier: "remote-copies-reveal")
+            Button(L10n.text("settings.copies.clean")) { preview = model.remoteInventory }
+                .buttonStyle(.glass)
+                .fixedSize()
+                .disabled(model.remoteInventory?.eligible.isEmpty != false)
+                .accessibilityIdentifier("remote-copies-clean")
+        }
     }
 }

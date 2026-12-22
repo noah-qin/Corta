@@ -56,6 +56,7 @@ struct WorkspacesSettingsView: View {
                 title: L10n.text("settings.action.new"),
                 symbol: "plus.circle",
                 identifier: "workspaces-settings-new",
+                disabled: !snapshot.isWritable,
                 handler: createWorkspace
             )
         ) {
@@ -71,6 +72,12 @@ struct WorkspacesSettingsView: View {
                         .foregroundStyle(.secondary)
                     Text(L10n.text("workspace.empty"))
                         .foregroundStyle(.secondary)
+                    Button(action: createWorkspace) {
+                        Label(L10n.text("workspace.newAction"), systemImage: "plus")
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(!snapshot.isWritable)
+                    .accessibilityIdentifier("workspaces.new")
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 20)
@@ -78,29 +85,23 @@ struct WorkspacesSettingsView: View {
                 ForEach(items) { item in
                     row(item)
                 }
+                HStack(spacing: 10) {
+                    Button(action: refreshAll) {
+                        Label(L10n.text("sftp.action.refresh"), systemImage: "arrow.clockwise")
+                    }
+                    .accessibilityIdentifier("workspaces.refresh")
+
+                    Spacer(minLength: 12)
+
+                    Button(L10n.text("workspace.clearAction"), role: .destructive) {
+                        guard let app, let window = parentWindow else { return }
+                        WorkspaceManagement.clear(using: app.workspaces, in: window)
+                    }
+                    .disabled(!snapshot.isWritable || snapshot.records.isEmpty)
+                    .accessibilityIdentifier("workspaces.clear")
+                }
+                .buttonStyle(.glass)
             }
-            HStack(spacing: 10) {
-                Button(action: createWorkspace) {
-                    Label(L10n.text("workspace.newAction"), systemImage: "plus")
-                }
-                .disabled(!snapshot.isWritable)
-                .accessibilityIdentifier("workspaces.new")
-
-                Button(action: refreshAll) {
-                    Label(L10n.text("sftp.action.refresh"), systemImage: "arrow.clockwise")
-                }
-                .accessibilityIdentifier("workspaces.refresh")
-
-                Spacer(minLength: 12)
-
-                Button(L10n.text("workspace.clearAction"), role: .destructive) {
-                    guard let app, let window = parentWindow else { return }
-                    WorkspaceManagement.clear(using: app.workspaces, in: window)
-                }
-                .disabled(!snapshot.isWritable || snapshot.records.isEmpty)
-                .accessibilityIdentifier("workspaces.clear")
-            }
-            .buttonStyle(.glass)
         }
         .settingTarget(.savedWorkspaces)
     }

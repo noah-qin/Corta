@@ -24,20 +24,42 @@ struct PresetSettingsView: View {
     var body: some View {
         SettingsPage {
             SettingsSection {
-                Text(L10n.text("ui.presets.help")).foregroundStyle(.secondary)
-                Button {
-                    RemoteConnectController.shared.show(.ssh, sender: nil)
-                } label: {
-                    Label(L10n.text("ui.ssh.title"), systemImage: "network")
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 16) {
+                        Text(L10n.text("ui.presets.help"))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 12)
+                        sshButton.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L10n.text("ui.presets.help"))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        sshButton
+                    }
                 }
-                .buttonStyle(.glass)
-                .settingTarget(.ssh)
             }
-            SettingsSection(L10n.text("ui.presets.title"), summary: L10n.text("ui.sftp.authHelp")) {
+            SettingsSection(
+                L10n.text("ui.presets.title"),
+                summary: L10n.text("ui.sftp.authHelp"),
+                action: SettingsSectionAction(
+                    title: L10n.text("settings.action.new"),
+                    symbol: "plus.circle",
+                    identifier: "presets-settings-new",
+                    handler: { editor = PresetDraft(preset: Preset(name: ""), originalName: nil) }
+                )
+            ) {
                 if model.presets.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "terminal").font(.system(size: 30)).foregroundStyle(.secondary)
                         Text(L10n.text("ui.presets.empty")).foregroundStyle(.secondary)
+                        Button {
+                            editor = PresetDraft(preset: Preset(name: ""), originalName: nil)
+                        } label: {
+                            Label(L10n.text("ui.presets.add"), systemImage: "plus")
+                        }
+                        .buttonStyle(.glass)
                     }.frame(maxWidth: .infinity).padding(.vertical, 20)
                 }
                 ForEach(model.presets, id: \.name) { preset in
@@ -64,14 +86,8 @@ struct PresetSettingsView: View {
                         .accessibilityLabel(L10n.format("settings.presets.actions", preset.name))
                     }
                 }
-                Button {
-                    editor = PresetDraft(preset: Preset(name: ""), originalName: nil)
-                } label: {
-                    Label(L10n.text("ui.presets.add"), systemImage: "plus")
-                }
-                .buttonStyle(.glass)
-                .settingTarget(.preset)
             }
+            .settingTarget(.preset)
         }
         .sheet(item: $editor) { draft in PresetEditor(model: model, draft: draft) }
         .alert(
@@ -86,6 +102,16 @@ struct PresetSettingsView: View {
         } message: {
             Text(L10n.text("ui.presets.removeHelp"))
         }
+    }
+
+    private var sshButton: some View {
+        Button {
+            RemoteConnectController.shared.show(.ssh, sender: nil)
+        } label: {
+            Label(L10n.text("ui.ssh.title"), systemImage: "network")
+        }
+        .buttonStyle(.glass)
+        .settingTarget(.ssh)
     }
 }
 

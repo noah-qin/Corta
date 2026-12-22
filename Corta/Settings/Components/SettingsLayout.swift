@@ -41,7 +41,21 @@ struct SettingsSectionAction {
     let title: String
     let symbol: String
     let identifier: String
+    var disabled: Bool = false
+    var shortcut: KeyEquivalent? = nil
     let handler: () -> Void
+}
+
+private struct OptionalKeyboardShortcut: ViewModifier {
+    let key: KeyEquivalent?
+
+    func body(content: Content) -> some View {
+        if let key {
+            content.keyboardShortcut(key)
+        } else {
+            content
+        }
+    }
 }
 
 struct SettingsSection<Content: View>: View {
@@ -72,6 +86,8 @@ struct SettingsSection<Content: View>: View {
                     if let action {
                         Button(action: action.handler) { Label(action.title, systemImage: action.symbol) }
                             .buttonStyle(.borderless).foregroundStyle(Color.accentColor)
+                            .disabled(action.disabled)
+                            .modifier(OptionalKeyboardShortcut(key: action.shortcut))
                             .accessibilityIdentifier(action.identifier)
                     }
                 }.padding(.horizontal, 10)

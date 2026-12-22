@@ -107,14 +107,19 @@ struct SettingsView: View {
                 isPresented: Binding(
                     get: { navigation.showHostDetails }, set: { navigation.showHostDetails = $0 })
             ) {
-                VStack {
+                VStack(spacing: 0) {
                     SystemStatusDetails(
                         metrics: SystemMetricsStore.shared.snapshot, showMetrics: false, info: LocalHostInfo.read())
-                    Button(L10n.text("common.close")) { navigation.showHostDetails = false }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.capsule)
-                        .keyboardShortcut(.cancelAction)
-                }.padding(.bottom, 16)
+                    Divider()
+                    HStack {
+                        Spacer()
+                        Button(L10n.text("common.close")) { navigation.showHostDetails = false }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                            .keyboardShortcut(.cancelAction)
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                }
             }
     }
 
