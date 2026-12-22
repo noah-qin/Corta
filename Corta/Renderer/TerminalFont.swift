@@ -118,6 +118,12 @@ nonisolated enum TerminalFont {
         return set
     }()
 
+    /// Whether `scalar` belongs to the character set a chosen CJK family is
+    /// restricted to drawing.
+    static func isCJKCharacter(_ scalar: UInt32) -> Bool {
+        CFCharacterSetIsLongCharacterMember(cjkCharacters, scalar)
+    }
+
     private static func chosenCJKFaces(_ family: String) -> ChosenFaces? {
         let generation = MonospacedFontCatalog.generation
         if let known = chosenFaces.withLock({ $0[family] }), known.generation == generation { return known }

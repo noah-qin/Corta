@@ -41,20 +41,21 @@ nonisolated extension TerminalRenderer {
         let cell = paint.cell
         let cursor = blockCursorColumns(in: line, row: row, cell: cell, palette: paint.palette, into: &background)
         let selected = frameSelectedColumns.indices.contains(row) ? frameSelectedColumns[row] : 0..<0
+        rowDecorations.removeAll(keepingCapacity: true)
+        var bgRun = BackgroundRun(rowY: Float(row) * cell.y, cell: cell)
         var colors = CellColors()
         for column in 0..<line.count {
             let current = line[column]
             let attributes = current.attributes
             let underCursor = cursor.contains(column)
             colors.update(for: current, underCursor: underCursor, selected: selected.contains(column), paint: paint)
-            let origin = SIMD2<Float>(Float(column) * cell.x, Float(row) * cell.y)
+            let origin = SIMD2<Float>(Float(column) * cell.x, bgRun.rowY)
             let reversed = attributes.contains(.reverse)
-            if underCursor || !(reversed ? current.foreground : current.background).isDefault || reversed {
-                background.append(QuadInstance(origin: origin, size: cell, rgba: colors.packedBackground))
-            }
-            appendRules(for: current, at: origin, color: colors.foreground, paint: paint, into: &background)
+            let hasBg = underCursor || !(reversed ? current.foreground : current.background).isDefault || reversed
+            bgRun.step(column: column, hasFill: hasBg, color: colors.packedBackground, into: &background)
+            appendRules(for: current, at: origin, color: colors.foreground, paint: paint, into: &rowDecorations)
             guard !attributes.contains(.invisible), !attributes.contains(.wideSpacer) else { continue }
-            if appendGeometry(for: current, at: origin, cell: cell, colors: colors, into: &background) {
+            if appendGeometry(for: current, at: origin, cell: cell, colors: colors, into: &rowDecorations) {
                 continue
             }
             guard let info = cellGlyph(for: current, graphemes: graphemes) else { continue }
@@ -63,17 +64,48 @@ nonisolated extension TerminalRenderer {
             if info.isMissing {
                 appendMissingGlyphBox(
                     at: origin, cellWidth: cell.x * (isWide ? 2 : 1), cellHeight: cell.y,
-                    color: colors.foreground, into: &background)
+                    color: colors.foreground, into: &rowDecorations)
                 continue
             }
             guard info.size != .zero else { continue }
             let instance = placed(info, at: origin, cell: cell, wide: isWide, rgba: colors.packedForeground)
             // Color glyphs go to the color pass; coverage would flatten them.
-            if info.isColor {
-                colorGlyphs.append(instance)
-            } else {
-                glyphs.append(instance)
+            if info.isColor { colorGlyphs.append(instance) } else { glyphs.append(instance) }
+        }
+        bgRun.flush(at: line.count, into: &background)
+        if !rowDecorations.isEmpty { background.append(contentsOf: rowDecorations) }
+    }
+
+    private struct BackgroundRun {
+        let rowY: Float
+        let cell: SIMD2<Float>
+        var start = -1
+        var color: UInt32 = 0
+
+        @inline(__always)
+        mutating func step(
+            column: Int, hasFill: Bool, color nextColor: UInt32,
+            into background: inout ContiguousArray<QuadInstance>
+        ) {
+            guard hasFill else {
+                flush(at: column, into: &background)
+                return
             }
+            if start >= 0, nextColor == color { return }
+            flush(at: column, into: &background)
+            start = column
+            color = nextColor
+        }
+
+        @inline(__always)
+        mutating func flush(at endColumn: Int, into background: inout ContiguousArray<QuadInstance>) {
+            guard start >= 0 else { return }
+            background.append(
+                QuadInstance(
+                    origin: SIMD2<Float>(Float(start) * cell.x, rowY),
+                    size: SIMD2<Float>(Float(endColumn - start) * cell.x, cell.y),
+                    rgba: color))
+            start = -1
         }
     }
 
@@ -261,6 +293,7 @@ nonisolated extension TerminalRenderer {
         into background: inout ContiguousArray<QuadInstance>
     ) -> Bool {
         let scalar = source.scalar
+        guard scalar >= 0x2500 else { return false }
         let wide = source.attributes.contains(.wide)
         let textColor = colors.foreground
         if scalar >= 0x2500, scalar <= 0x257F {

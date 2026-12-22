@@ -26,15 +26,25 @@ extension PaneShellIntegration {
     /// Every queued write, oldest first, each answered on its own.
     func drainClipboardRequests() {
         while let request = session.takeClipboardCopyRequest() {
-            guard ConfigurationStore.shared.configuration.allowClipboardWrite else {
-                if !request.refusal.isEmpty { session.write(request.refusal) }
-                continue
-            }
-            let pasteboard = AppPasteboard.clipboard
-            pasteboard.clearContents()
-            let reply = pasteboard.setString(request.text, forType: .string) ? request.acknowledgement : request.failure
-            if !reply.isEmpty { session.write(reply) }
+            applyClipboardRequest(request)
         }
+    }
+
+    func drainClipboardRequests(_ requests: [ClipboardCopyRequest]) {
+        for request in requests {
+            applyClipboardRequest(request)
+        }
+    }
+
+    private func applyClipboardRequest(_ request: ClipboardCopyRequest) {
+        guard ConfigurationStore.shared.configuration.allowClipboardWrite else {
+            if !request.refusal.isEmpty { session.write(request.refusal) }
+            return
+        }
+        let pasteboard = AppPasteboard.clipboard
+        pasteboard.clearContents()
+        let reply = pasteboard.setString(request.text, forType: .string) ? request.acknowledgement : request.failure
+        if !reply.isEmpty { session.write(reply) }
     }
 
     // MARK: - Status marks and directory completion

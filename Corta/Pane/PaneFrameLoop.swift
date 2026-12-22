@@ -78,8 +78,21 @@ final class PaneFrameLoop {
     /// Output arrived since the last frame; runs once per frame, before the
     /// diff, whatever the batch held.
     var onOutputBatch: (() -> Void)?
+    /// Metadata prefetched under the frame's single session lock, valid only
+    /// during `onOutputBatch`.
+    private(set) var prefetchedOutputMetadata: (
+        boundary: TerminalSession.CommandBoundaryState?,
+        clipboardRequests: [ClipboardCopyRequest]
+    )?
+    /// Whether the consolidated snapshot should capture input-source metadata.
+    var includeInputLineInFrame: () -> Bool = { false }
     /// This frame's content; `hasOutput` says whether a batch arrived.
     var content: ((_ hasOutput: Bool) -> Content?)?
+    /// Optional consolidated content callback receiving the grid already read
+    /// under the frame's single session lock.
+    var contentWithPrefetchedGrid: (
+        (_ hasOutput: Bool, _ grid: Grid, _ hasIntegration: Bool, _ promptRow: Int?) -> Content?
+    )?
     /// Asks the view for a vsync (`TerminalView.setNeedsRedraw`).
     var onNeedsDisplay: (() -> Void)?
     private var renderEchoOnDemand: (() -> Bool)?
@@ -190,19 +203,14 @@ final class PaneFrameLoop {
         preparedPresentationToken = cursorAtStart.token
         preparedPresentationPending = cursorAtStart.awaits(cursorDrawn: cachedCursorVisible)
         guard !renderingStopped, let session, let renderer else { return false }
-        // One lock for the bell, ?2026 and the colours, not three.
-        let frameState = session.takeFrameState()
-        if frameState.rangBell {
-            onBell?()
-        }
         let newOutput = outputWake.takePending()
         let hasOutput = newOutput || hiddenOutputOwed
         hiddenOutputOwed = false
+        let inputs = fetchFrameInputs(session: session, newOutput: newOutput, hasOutput: hasOutput)
+        if inputs.frameState.rangBell { onBell?() }
         guard needsRedraw || hasOutput else { return false }
-        if newOutput {
-            onOutputBatch?()
-        }
-        if frameState.isSynchronizedOutputEnabled {
+        if newOutput { dispatchOutputBatch(inputs) }
+        if inputs.frameState.isSynchronizedOutputEnabled {
             // Owe a present until the DECRST, or a torn state shows.
             wasSynchronizedOutputActive = true
             return false
@@ -211,13 +219,13 @@ final class PaneFrameLoop {
         needsRedraw = false
         wasSynchronizedOutputActive = false
         let snapshotAt = RenderMetrics.isEnabled ? CACurrentMediaTime() : nil
-        guard let content = content?(hasOutput) else { return forced }
+        guard let content = resolveFrameContent(hasOutput: hasOutput, inputs: inputs) else { return forced }
         renderer.echoSnapshotAt = snapshotAt
         cachedCursorVisible = content.cursorVisible
         let cursor = cursorHandoffSignal.snapshot
         preparedPresentationToken = cursor.token
         preparedPresentationPending = cursor.awaits(cursorDrawn: content.cursorVisible)
-        let colors = frameState.colors
+        let colors = inputs.frameState.colors
         let indexedPalette = colors.indexedPalette
         let damaged = renderer.updateInstances(
             grid: content.grid, scrollOffset: content.scrollOffset,
@@ -324,6 +332,51 @@ final class PaneFrameLoop {
 // MARK: - GPU recovery and presentation
 
 extension PaneFrameLoop {
+    struct PrefetchedFrameInputs {
+        var frameState: TerminalSession.FrameState
+        var commandBoundary: TerminalSession.CommandBoundaryState?
+        var clipboardRequests: [ClipboardCopyRequest] = []
+        var grid: Grid?
+        var hasIntegration = false
+        var promptRow: Int?
+    }
+
+    private func fetchFrameInputs(
+        session: TerminalSession, newOutput: Bool, hasOutput: Bool
+    ) -> PrefetchedFrameInputs {
+        if contentWithPrefetchedGrid != nil {
+            let bundle = session.takeFrameBundle(
+                takeOutputMetadata: newOutput,
+                includeGrid: needsRedraw || hasOutput,
+                includeInputLine: includeInputLineInFrame())
+            return PrefetchedFrameInputs(
+                frameState: bundle.frameState,
+                commandBoundary: bundle.commandBoundary,
+                clipboardRequests: bundle.clipboardRequests,
+                grid: bundle.grid,
+                hasIntegration: bundle.hasIntegration,
+                promptRow: bundle.promptRow)
+        }
+        return PrefetchedFrameInputs(frameState: session.takeFrameState())
+    }
+
+    private func dispatchOutputBatch(_ inputs: PrefetchedFrameInputs) {
+        if contentWithPrefetchedGrid != nil {
+            prefetchedOutputMetadata = (inputs.commandBoundary, inputs.clipboardRequests)
+            defer { prefetchedOutputMetadata = nil }
+            onOutputBatch?()
+        } else {
+            onOutputBatch?()
+        }
+    }
+
+    private func resolveFrameContent(hasOutput: Bool, inputs: PrefetchedFrameInputs) -> Content? {
+        if let contentWithPrefetchedGrid, let grid = inputs.grid {
+            return contentWithPrefetchedGrid(hasOutput, grid, inputs.hasIntegration, inputs.promptRow)
+        }
+        return content?(hasOutput)
+    }
+
     /// Rebuilds a backend that needs it, resetting the GPU watch. False when
     /// recovery is exhausted: rendering stops and the drawable is presented
     /// unchanged, since an unpresented one is never recycled.

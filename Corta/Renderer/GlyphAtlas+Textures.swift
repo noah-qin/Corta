@@ -26,6 +26,7 @@ nonisolated extension GlyphAtlas {
         page.rectangleIndices.removeAll(keepingCapacity: true)
         page.evict(reservedFirstRow: page === asciiPage)
         if page === asciiPage { asciiTable.update(repeating: nil) }
+        if page === shapedPage || page === colorPage { clearShapedDirectCache() }
         evictionCount += 1
         generation += 1
         if texturesInUse() {

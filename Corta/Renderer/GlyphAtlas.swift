@@ -232,6 +232,28 @@ nonisolated final class GlyphAtlas {
     /// array in a `var`, so the read carries no exclusivity check; cleared
     /// with the page.
     let asciiTable: UnsafeMutableBufferPointer<GlyphInfo?>
+    /// Direct-mapped L1 cache for non-ASCII single scalars (`(style << 32) | scalar`),
+    /// avoiding SipHash dictionary lookups on repeated CJK/Unicode cells.
+    /// Cleared on `reset` and whenever `shapedPage` or `colorPage` evicts.
+    struct ShapedCacheSlot {
+        var key: UInt64
+        var info: GlyphInfo
+    }
+    static let shapedDirectCacheSize = 2048
+    static let shapedDirectCacheMask = shapedDirectCacheSize - 1
+    let shapedDirectCache: UnsafeMutableBufferPointer<ShapedCacheSlot>
+
+    /// Pre-resolved outline fallback fonts for single-BMP-scalar lookup,
+    /// bypassing `CTLine` shaping and ObjC dictionary bridging.
+    struct OutlineFallback {
+        var font: CTFont
+        var cjkOnly: Bool
+    }
+    var outlineFallbacks: [[[OutlineFallback]]] = []
+    /// Reusable scratch bitmaps for glyphs up to `scratchBitmapSize` square.
+    static let scratchBitmapSize = 128
+    var grayScratchContext: CGContext?
+    var colorScratchContext: CGContext?
     /// Shaped region below the ASCII shelves.
     var shapedPage: AtlasPage
     /// The whole color texture.
@@ -239,7 +261,7 @@ nonisolated final class GlyphAtlas {
 
     /// Test counters: the ASCII path never shapes; fallback and eviction fire.
     private(set) var fastPathHits = 0
-    private(set) var shapingHits = 0
+    var shapingHits = 0
     var fallbackHits = 0
     /// Page resets, across all pages.
     var evictionCount = 0
@@ -335,7 +357,7 @@ nonisolated final class GlyphAtlas {
     /// One shape from the frame's budget, or `false` (and a deferral) once
     /// it is spent. The first shape of a frame is always allowed, so every
     /// pane still fills in.
-    private func takeShapingAllowance() -> Bool {
+    func takeShapingAllowance() -> Bool {
         if shapingAllowance > 0, shapedThisFrame > 0, let budget = shapingTimeBudget,
             Self.shapingTimeSpent(at: .now) >= budget
         {
@@ -354,7 +376,7 @@ nonisolated final class GlyphAtlas {
 
     /// Runs one shape, charging its time to the ledger when the frame has a
     /// time budget.
-    private func charged<T>(_ shape: () -> T) -> T {
+    func charged<T>(_ shape: () -> T) -> T {
         guard shapingTimeBudget != nil else { return shape() }
         let start = SuspendingClock.now
         let result = shape()
@@ -424,6 +446,12 @@ nonisolated final class GlyphAtlas {
         (self.asciiPage, self.shapedPage, self.colorPage) = (pages.ascii, pages.shaped, pages.color)
         asciiTable = .allocate(capacity: 4 << 7)
         asciiTable.initialize(repeating: nil)
+        shapedDirectCache = .allocate(capacity: Self.shapedDirectCacheSize)
+        shapedDirectCache.initialize(
+            repeating: ShapedCacheSlot(
+                key: .max, info: GlyphInfo(uvRect: .zero, size: .zero, bearing: .zero)))
+        self.outlineFallbacks = Self.resolveOutlineFallbacks(
+            fonts: self.fonts, size: CTFontGetSize(base), cjk: options.cjkFamily)
 
         var white: UInt8 = 255
         texture.replace(
@@ -437,6 +465,7 @@ nonisolated final class GlyphAtlas {
 
     deinit {
         asciiTable.deallocate()
+        shapedDirectCache.deallocate()
     }
 }
 
@@ -489,6 +518,9 @@ nonisolated extension GlyphAtlas {
         let pages = Self.makePages(atlasPixelSize: atlasPixelSize, font: base)
         (asciiPage, shapedPage, colorPage) = (pages.ascii, pages.shaped, pages.color)
         asciiTable.update(repeating: nil)
+        clearShapedDirectCache()
+        outlineFallbacks = Self.resolveOutlineFallbacks(
+            fonts: fonts, size: CTFontGetSize(base), cjk: options.cjkFamily)
         evictionCount += 1
         generation += 1
         clearRectangleTable()
@@ -568,57 +600,6 @@ nonisolated extension GlyphAtlas {
         } else {
             asciiPage.cache[GlyphKey(scalar: scalar, style: style)] = info
         }
-    }
-
-    /// Non-ASCII single scalars, shaped once per key.
-    func glyph(shaping scalar: UInt32, style: Style) -> GlyphInfo? {
-        let key = GlyphKey(scalar: scalar, style: style)
-        if let cached = shapedPage.cache[key] ?? colorPage.cache[key] { return cached }
-        guard let scalarValue = Unicode.Scalar(scalar), takeShapingAllowance() else { return nil }
-        shapingHits += 1
-        return charged {
-            let shaped = shape(String(Character(scalarValue)), style: style)
-            let page = cachePage(for: shaped.runs)
-            prepareCache(page)
-            var info = rasterize(shaped.runs, style: style, page: shapedPage)
-            if shaped.runs.isEmpty, shaped.sawNotdef { info.isMissing = true }
-            page.cache[key] = info
-            return info
-        }
-    }
-
-    /// Shapes the whole cluster as one string, so ZWJ sequences and combining
-    /// marks come out as the font defines them.
-    func glyph(forCluster scalars: [UInt32], style: Style) -> GlyphInfo? {
-        guard scalars.count <= GraphemeTable.maximumClusterScalars else { return nil }
-        let key = ClusterKey(scalars: scalars, style: style)
-        if let cached = shapedPage.clusterCache[key] ?? colorPage.clusterCache[key] { return cached }
-        // Validated before the budget, built after it: a deferred cluster
-        // allocates nothing.
-        guard !scalars.isEmpty, scalars.allSatisfy({ Unicode.Scalar($0) != nil }),
-            takeShapingAllowance()
-        else { return nil }
-        var view = String.UnicodeScalarView()
-        for scalar in scalars { view.append(Unicode.Scalar(scalar)!) }
-        shapingHits += 1
-        return charged {
-            let shaped = shape(String(view), style: style)
-            let page = cachePage(for: shaped.runs)
-            prepareCache(page)
-            var info = rasterize(shaped.runs, style: style, page: shapedPage)
-            if shaped.runs.isEmpty, shaped.sawNotdef { info.isMissing = true }
-            page.clusterCache[key] = info
-            return info
-        }
-    }
-
-    /// Inkless/notdef results consume no shelf space, so also bound keys.
-    private func prepareCache(_ page: AtlasPage) {
-        if page.cache.count + page.clusterCache.count >= 4096 { evict(page) }
-    }
-
-    private func cachePage(for runs: [ShapedRun]) -> AtlasPage {
-        runs.contains(where: { $0.isColor }) ? colorPage : shapedPage
     }
 
     /// One shaped run and the font it actually used; `ctRun` for color runs.

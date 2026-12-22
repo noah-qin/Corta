@@ -258,16 +258,10 @@ nonisolated extension GlyphAtlas {
         let width = max(1, Int(bbox.width.rounded(.up)))
         let height = max(1, Int(bbox.height.rounded(.up)))
         guard let origin = allocate(width: width, height: height, in: page),
-            let context = CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8,
-                bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
-                bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            let rendered = renderIntoContext(width: width, height: height, color: false, draw: { context in
+                Self.drawOutlines(runs, in: context, from: bbox.origin, strokeWidth: strokeWidth)
+            })
         else { return GlyphInfo(uvRect: .zero, size: .zero, bearing: .zero) }
-        Self.drawOutlines(runs, in: context, from: bbox.origin, strokeWidth: strokeWidth)
-
-        guard let data = context.data else {
-            return GlyphInfo(uvRect: .zero, size: .zero, bearing: .zero)
-        }
         guard ensureHeight(.grayscale, required: origin.y + height) else {
             // The one eviction path, so the page's rectangle indices return too.
             evict(page)
@@ -275,7 +269,7 @@ nonisolated extension GlyphAtlas {
         }
         texture.replace(
             region: MTLRegionMake2D(origin.x, origin.y, width, height),
-            mipmapLevel: 0, withBytes: data, bytesPerRow: width)
+            mipmapLevel: 0, withBytes: rendered.pointer, bytesPerRow: rendered.bytesPerRow)
 
         return placed(at: origin, width: width, height: height, bearing: bbox.origin, in: page)
     }
@@ -318,22 +312,17 @@ nonisolated extension GlyphAtlas {
         let height = max(1, Int(bbox.height.rounded(.up)))
         guard width <= atlasPixelSize, height <= atlasPixelSize else { return empty }
         guard let origin = allocate(width: width, height: height, in: colorPage),
-            let context = CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8,
-                bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-                    | CGBitmapInfo.byteOrder32Little.rawValue)
+            let rendered = renderIntoContext(width: width, height: height, color: true, draw: { context in
+                Self.drawColorRuns(runs, in: context, from: bbox.origin, scale: fill)
+            })
         else { return empty }
-        Self.drawColorRuns(runs, in: context, from: bbox.origin, scale: fill)
-
-        guard let data = context.data else { return empty }
         guard ensureHeight(.color, required: origin.y + height) else {
             evict(colorPage)
             return empty
         }
         colorTexture.replace(
             region: MTLRegionMake2D(origin.x, origin.y, width, height),
-            mipmapLevel: 0, withBytes: data, bytesPerRow: width * 4)
+            mipmapLevel: 0, withBytes: rendered.pointer, bytesPerRow: rendered.bytesPerRow)
 
         return placed(at: origin, width: width, height: height, bearing: bbox.origin, in: colorPage, isColor: true)
     }
