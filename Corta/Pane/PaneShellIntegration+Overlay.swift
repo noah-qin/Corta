@@ -64,23 +64,35 @@ extension PaneShellIntegration {
                 statusSession = session
                 statusRevision = knownStatusRevision
                 statusByRow.removeAll(keepingCapacity: true)
+                unknownStatusRows.removeAll(keepingCapacity: true)
                 for record in records.recordsInOrder {
-                    if let status = record.exitStatus { statusByRow[record.promptRow] = status }
+                    if let status = record.exitStatus {
+                        statusByRow[record.promptRow] = status
+                        unknownStatusRows.remove(record.promptRow)
+                    } else if record.endedAt != nil {
+                        statusByRow.removeValue(forKey: record.promptRow)
+                        unknownStatusRows.insert(record.promptRow)
+                    }
                 }
             }
             let firstAbsolute = grid.scrollback.totalPushed - scrollOffset
             for row in 0..<grid.rows {
                 let absolute = firstAbsolute + row
                 guard let line = grid.line(atAbsoluteRow: absolute), line.mark.hasOutcome else { continue }
-                let code =
-                    statusByRow[absolute]
-                    ?? (line.mark == .promptSucceeded ? 0 : line.mark == .promptInterrupted ? 130 : 1)
-                let text =
-                    code == 0
-                    ? L10n.text("commandStatus.succeeded")
-                    : code == 130
-                        ? L10n.text("commandHistory.statusInterrupted")
-                        : L10n.format("commandHistory.statusFailed", code)
+                let text: String
+                if unknownStatusRows.contains(absolute) {
+                    text = L10n.text("failure.unknownExit")
+                } else {
+                    let code =
+                        statusByRow[absolute]
+                        ?? (line.mark == .promptSucceeded ? 0 : line.mark == .promptInterrupted ? 130 : 1)
+                    text =
+                        code == 0
+                        ? L10n.text("commandStatus.succeeded")
+                        : code == 130
+                            ? L10n.text("commandHistory.statusInterrupted")
+                            : L10n.format("commandHistory.statusFailed", code)
+                }
                 rows.append(.init(
                     rect: CGRect(
                         x: content.minX - TerminalLayout.statusRuleOffset,

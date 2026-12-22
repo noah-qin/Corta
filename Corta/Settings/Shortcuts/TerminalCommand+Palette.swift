@@ -26,6 +26,7 @@ nonisolated extension TerminalCommand {
     /// replacing that knowledge.
     var category: CommandCategory {
         switch self {
+        case .recentFailures, .findInWorkspace: return .window
         case .newWindow, .newTab, .previousTab, .nextTab, .renameTab, .close, .selectTab1,
             .selectTab2, .selectTab3, .selectTab4, .selectTab5, .selectTab6, .selectTab7,
             .selectTab8, .selectLastTab, .switchWorkspace, .previousWorkspace, .saveWorkspace,
@@ -87,6 +88,8 @@ nonisolated extension TerminalCommand {
         case .focusRight: return 3
         case .focusUp: return 4
         case .focusDown: return 5
+        case .recentFailures: return 22
+        case .findInWorkspace: return 23
         case .nextWaitingPane: return 13
         case .zoomPane: return 6
         case .reopenClosedPane: return 7

@@ -276,6 +276,9 @@ extension AppDelegate {
         agents.submenu = AgentDirectory.menu()
         menu.addItem(agents)
         menu.addItem(item(for: .nextWaitingPane))
+        menu.addItem(.separator())
+        menu.addItem(item(for: .recentFailures))
+        menu.addItem(item(for: .findInWorkspace))
         menu.addItem(withTitle: L10n.text("menu.bringAllToFront"), action: #selector(NSApplication.arrangeInFront(_:)))
         return menu
     }

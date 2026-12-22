@@ -252,6 +252,9 @@ extension CommandHistoryModel {
         if record.isRunning {
             symbolName = "ellipsis.circle"
             statusDescription = L10n.text("commandHistory.statusRunning")
+        } else if record.exitStatus == nil {
+            symbolName = "questionmark.circle"
+            statusDescription = L10n.text("failure.unknownExit")
         } else if record.exitStatus == 130 {
             symbolName = "minus.circle"
             statusDescription = L10n.text("commandHistory.statusInterrupted")

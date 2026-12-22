@@ -54,6 +54,9 @@ extension AppDelegate {
         switch action {
         case #selector(switchWorkspace(_:)), #selector(manageWorkspaces(_:)):
             return window?.attachedSheet == nil && !(window is WorkspaceBrowser)
+        case #selector(findInWorkspace(_:)):
+            guard let source else { return false }
+            return LiveWorkspaceSearch(source) != nil
         case #selector(previousWorkspace(_:)):
             return workspaces.previous(from: source) != nil
         case #selector(saveWorkspace(_:)), #selector(updateWorkspace(_:)), #selector(saveWorkspaceAs(_:)):

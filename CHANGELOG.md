@@ -45,6 +45,15 @@ Versioning for compatibility changes.
   Press Tab to reach a pane and Space to review its start options.
   Save As preserves the old layout and keeps the window running
   ([#682](https://github.com/noah-qin/Corta/issues/682)).
+- Search terminal text from **Window ▸ Find in Workspace…**. A saved
+  workspace searches its live panes; an ordinary window searches its own
+  tabs. Select a matching line to reveal it in the original pane. Use
+  **Search Older** to replace the page with older retained output
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
+- Find recently failed commands across live windows from **Window ▸
+  Recent Failures…**. See the workspace, tab, pane and reported status.
+  Jump back to the original prompt without typing or running anything
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
 - Workspace windows check that every saved tab fits before opening.
   When several tabs need more space, scroll through their names and
   minimum sizes with Retry and Cancel always in reach.
@@ -68,6 +77,15 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Command history, failed-command jumps, status tooltips, VoiceOver
+  and long-task notices treat exit 130 as interrupted and a missing or
+  out-of-range OSC 133 status as unknown, instead of listing the
+  interrupt as a failure or inventing a status code
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
+- Find in Workspace keeps a pane that is on the alternate screen
+  pending, so Search Older can read it after the shell returns. Recent
+  Failures shows the outcome counts without opening Details
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
 - Saving a workspace now stops if the selected tab or focused pane
   changed, reports a name that another layout already took, and does
   not call the save finished unless the window is bound to the record

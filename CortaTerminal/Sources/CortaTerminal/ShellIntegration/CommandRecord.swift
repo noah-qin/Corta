@@ -29,6 +29,7 @@ public struct CommandRecord: Sendable, Equatable, Identifiable {
     public var endRow: Int?
     public var startedAt: Date
     public var endedAt: Date?
+    /// The reported status. A completed OSC 133 D may omit this.
     public var exitStatus: Int?
     /// Where the prompt started, not re-read at the end: a command that
     /// changed directory is found under where it was launched. Local only.
@@ -41,7 +42,9 @@ public struct CommandRecord: Sendable, Equatable, Identifiable {
     public var promptEndColumn: Int?
 
     public var isRunning: Bool { endedAt == nil }
-    public var didFail: Bool { exitStatus.map { $0 != 0 } ?? false }
+    /// A reported nonzero status other than 130. Interruptions and a
+    /// missing status are not failures.
+    public var didFail: Bool { exitStatus.map { $0 != 0 && $0 != 130 } ?? false }
 }
 
 /// The bounded, append-only command history.
@@ -66,6 +69,9 @@ public struct CommandRecordStore: Sendable, Equatable {
     private var storage: [CommandRecord] = []
     private var head = 0
     private var nextID = 0
+    /// Clearing or resetting the terminal starts the sequence at zero.
+    /// A click on a result from an earlier sequence must never match.
+    private(set) var historyGeneration: UInt64 = 0
     /// Changes when the row-to-exit-status index needs rebuilding.
     public private(set) var statusRevision: UInt64 = 0
 
@@ -81,6 +87,7 @@ public struct CommandRecordStore: Sendable, Equatable {
         storage.removeAll()
         head = 0
         nextID = 0
+        historyGeneration &+= 1
         statusRevision &+= 1
     }
 
@@ -138,7 +145,7 @@ public struct CommandRecordStore: Sendable, Equatable {
         storage[storage.count - 1].promptEndColumn = column
     }
 
-    mutating func finish(exitStatus: Int, endRow: Int, at date: Date) {
+    mutating func finish(exitStatus: Int?, endRow: Int, at date: Date) {
         guard head < storage.count else { return }
         statusRevision &+= 1
         let last = storage.count - 1

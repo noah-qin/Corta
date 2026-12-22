@@ -55,7 +55,7 @@ struct OutputAnnouncementTests {
 
     private static func announcement(
         _ policy: inout OutputAnnouncementPolicy, terminal: Terminal, record: CommandRecord,
-        exitStatus: Int, isAlternateScreen: Bool = false, now: TimeInterval = 100
+        exitStatus: Int?, isAlternateScreen: Bool = false, now: TimeInterval = 100
     ) -> String? {
         policy.announcement(
             grid: terminal.grid, record: record, exitStatus: exitStatus,
@@ -199,5 +199,16 @@ struct OutputAnnouncementTests {
         #expect(
             Self.announcement(&policy, terminal: terminal, record: record, exitStatus: 0)
                 == "new output")
+    }
+
+    @Test func aMissingExitStatusIsAnnouncedAsUnknown() throws {
+        var terminal = Terminal()
+        terminal.feed(Array("\u{1B}]133;A\u{7}$ run\r\n\u{1B}]133;C\u{7}done\r\n\u{1B}]133;D\u{7}".utf8))
+        terminal.feed(Array("\u{1B}]133;A\u{7}$ ".utf8))
+        let record = try #require(terminal.commandRecords.records.first { !$0.isRunning })
+        var policy = OutputAnnouncementPolicy()
+        #expect(
+            Self.announcement(&policy, terminal: terminal, record: record, exitStatus: nil)
+                == "done\n" + L10n.text("failure.unknownExit"))
     }
 }

@@ -2070,3 +2070,36 @@ correctness fix, #609, measured as bytes rather than time: F13 now sends
 The pixel and texture budgets are 512 MB each. The 15 fps of a window in the
 background is unchanged.
 
+### 5.31 Find in Workspace (#686)
+
+A search takes one pane snapshot at a time. Each visit processes up to
+100,000 rows plus the end of a soft wrap. The matcher batches at most
+256 single-row lines or one wrap chain, with a shared limit of 16,384
+cells. Chains longer than 1,024 rows or the cell budget are skipped and
+reported. Cancellation and the clock are checked between batches.
+
+A page has up to 100 matching lines, one hit per logical line, with at
+most 256 UTF-8 bytes of excerpt plus a trailing ellipsis per hit.
+A query can use up to 512 UTF-8 bytes. A 500 ms slice is shared across
+the panes. A completely empty slice can continue up to three more times
+per request. A batch in progress may finish after its deadline. Search
+Older replaces the page using the remaining cursors.
+
+For a local arm64 macOS test, a staged application compiled with Swift
+`-O` ran the workspace search model over four synthetic 80 × 24 grids,
+each holding 100,000 history rows. Each grid held one matching ASCII
+line at the oldest position and 99,999 identical nonmatching lines.
+The timing covers the search request through publication of all four
+hits. The memory run also fetched ten dense pages of 100 hits each.
+
+| Fresh process | Oldest matches | Peak footprint increase |
+| --- | ---: | ---: |
+| 1 | 183 ms | 27.7 MiB |
+| 2 | 167 ms | 26.6 MiB |
+| 3 | 165 ms | 26.8 MiB |
+
+All four oldest lines appeared on the first request in each run.
+Footprint was sampled every 2 ms from a baseline taken after building
+the histories. These numbers include process noise and may miss
+short-lived peaks. They exclude live shell output and panel rendering.
+

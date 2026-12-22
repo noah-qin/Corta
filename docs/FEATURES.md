@@ -167,6 +167,14 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
 
 ## Shell and remote work
 
+- Find in Workspace searches text in the current window’s live
+  terminal panes on demand. A saved workspace includes every live pane
+  in that workspace. Matching lines link to their original positions,
+  including text that wraps across rows.
+- Recent Failures lists the newest reported errors across live panes
+  and jumps to the matching command. Interrupted commands and missing
+  exit statuses are counted separately. Waiting agents retain their
+  own order and shortcut.
 - OSC 133 shell integration: prompt marks (an empty Return draws none),
   command history, command-output
   copy/export, navigation between commands and long-task notifications.

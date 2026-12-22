@@ -52,6 +52,8 @@ nonisolated extension TerminalCommand {
         case .focusRight: return "command.focusRight"
         case .focusUp: return "command.focusUp"
         case .focusDown: return "command.focusDown"
+        case .recentFailures: return "failure.action"
+        case .findInWorkspace: return "workspaceFind.action"
         case .nextWaitingPane: return "command.nextWaitingPane"
         case .growPaneHorizontally: return "command.growPaneHorizontally"
         case .shrinkPaneHorizontally: return "command.shrinkPaneHorizontally"

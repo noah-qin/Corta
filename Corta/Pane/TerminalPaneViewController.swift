@@ -1159,17 +1159,19 @@ extension TerminalPaneViewController {
         }
         if boundary.hasShellIntegration {
             taskNotifier.noteCommandRunning(
-                boundary.isCommandRunning, exitStatus: finished, commandID: boundary.lastCompletedID,
+                boundary.isCommandRunning,
+                exitStatus: finished == nil ? nil : boundary.lastCompletedExitStatus,
+                commandID: boundary.lastCompletedID,
                 in: view.window)
             // Ranked once a command ran there, not on every `cd`.
             if finished != nil, let directory = session.currentDirectory {
                 DirectoryHistoryStore.shared.record(directory)
             }
         }
-        if let finished, let commandID = boundary.lastCompletedID {
+        if finished != nil, let commandID = boundary.lastCompletedID {
             // Heard rather than seen: one announcement per finished command,
             // and nothing built for it unless VoiceOver is on.
-            outputAnnouncements.noteFinishedCommand(exitStatus: finished, commandID: commandID)
+            outputAnnouncements.noteFinishedCommand(commandID: commandID)
         }
     }
 

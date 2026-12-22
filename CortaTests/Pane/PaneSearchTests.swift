@@ -377,6 +377,12 @@ struct PaneSearchTests {
 }
 
 extension PaneSearchTests {
+    @Test func typingInWorkspaceFindDoesNotStartAWorker() {
+        let search = WorkspaceSearch(scope: TestWorkspaceSearchScope(makeHost()))
+        search.query = "example"
+        #expect(search.task == nil && !search.running && search.rows.isEmpty)
+    }
+
     /// `regex` is a separate local flag from `caseSensitive` with its own
     /// toggle and sweep branch (`PaneSearch.sweep`) — isolating one says
     /// nothing about the other, so it needs its own proof.
