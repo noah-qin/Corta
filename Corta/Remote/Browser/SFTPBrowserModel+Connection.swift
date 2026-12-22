@@ -107,27 +107,31 @@ extension SFTPBrowserModel {
     ) async {
         defer { if generation == connectionGeneration { connectDeadline?.cancel() } }
         guard generation == connectionGeneration else { return }
-        if var selected = projectSelection {
+        if projectSelection != nil {
             let aliases = await projectAliases()
             guard generation == connectionGeneration else { return }
-            // Retry is a new connection too. If an alias vanished, do
-            // not let ssh interpret its old spelling as a bare hostname.
-            // A typed Host that is still in the config is an alias too.
-            if aliases.contains(selected.target.host) {
-                selected = RemoteProject(
-                    workspaceID: selected.workspaceID, target: selected.target,
-                    directory: selected.directory, usesAlias: true)
-                projectSelection = selected
-            }
-            if selected.usesAlias, !aliases.contains(selected.target.host) {
-                let message = L10n.text("project.aliasUnavailable")
-                connectFailure = ConnectFailure(
-                    symbol: "network.slash",
-                    title: L10n.format("sftp.failure.unopened.title", selected.target.displayName),
-                    body: message, details: selected.target.displayName)
-                failConnection(message, client: client, host: name)
-                updateTitle()
-                return
+            // Re-read after suspension: switching projects on the same host
+            // updates `projectSelection` without bumping `connectionGeneration`.
+            if var current = projectSelection {
+                // Retry is a new connection too. If an alias vanished, do
+                // not let ssh interpret its old spelling as a bare hostname.
+                // A typed Host that is still in the config is an alias too.
+                if aliases.contains(current.target.host) {
+                    current = RemoteProject(
+                        workspaceID: current.workspaceID, target: current.target,
+                        directory: current.directory, usesAlias: true)
+                    projectSelection = current
+                }
+                if current.usesAlias, !aliases.contains(current.target.host) {
+                    let message = L10n.text("project.aliasUnavailable")
+                    connectFailure = ConnectFailure(
+                        symbol: "network.slash",
+                        title: L10n.format("sftp.failure.unopened.title", current.target.displayName),
+                        body: message, details: current.target.displayName)
+                    failConnection(message, client: client, host: name)
+                    updateTitle()
+                    return
+                }
             }
         }
         do {

@@ -235,4 +235,23 @@ extension SFTPBrowserModelTests {
         await waitUntil("changed path opens in existing session") { model.currentPath == "/moved project" }
         #expect(model.listingError == nil && fake.connectedHosts == ["build-box"])
     }
+
+    @Test func switchingProjectsDuringAliasCheckDoesNotRestoreOldSelection() async {
+        let fake = FakeSFTPClient()
+        let first = link("/srv/first")
+        let second = RemoteProject(
+            workspaceID: UUID(), target: SSHTarget(host: "build-box"), directory: "/srv/second", usesAlias: true)
+        let model = SFTPBrowserModel(host: "build-box", startDirectory: nil, makeClient: { _ in fake })
+        model.projectAliases = {
+            await Task.yield()
+            return []
+        }
+        defer { model.disconnect() }
+        _ = model.selectProject(first)
+        model.connect()
+        _ = model.selectProject(second)
+        await waitUntil("alias failure stopped connection") { model.connectFailure != nil }
+        #expect(model.projectSelection == second)
+        #expect(model.projectDirectory == "/srv/second")
+    }
 }

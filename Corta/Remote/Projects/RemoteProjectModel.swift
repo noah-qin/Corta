@@ -16,6 +16,7 @@
 
 import Foundation
 import Observation
+import Synchronization
 
 /// Drafts are local to the panel. No suggestion or layout event can start
 /// a connection, save the draft, or affect the workspace's start policy.
@@ -75,10 +76,24 @@ final class RemoteProjectModel {
     private(set) var copies: [RemoteProjectCopy]?
     private(set) var isError = false
     private(set) var copyCheckFailed = false
-    @ObservationIgnored private var revision: UInt64 = 0
+    private(set) var unavailableTypedAlias: String?
+    @ObservationIgnored private var revision: UInt64 = 0 {
+        didSet { revisionMirror.set(revision) }
+    }
+    @ObservationIgnored private nonisolated let revisionMirror = RevisionMirror()
     @ObservationIgnored private var task: Task<Void, Never>?
+
+    private nonisolated final class RevisionMirror: Sendable {
+        private let value = Mutex<UInt64>(0)
+        func set(_ revision: UInt64) { value.withLock { $0 = revision } }
+        func matches(_ expected: UInt64) -> Bool { value.withLock { $0 == expected } }
+    }
+
     var draft = Draft() {
         didSet {
+            if draft.fields.host != oldValue.fields.host || draft.alias != oldValue.alias {
+                unavailableTypedAlias = nil
+            }
             invalidate()
             copies = nil
             showingCopies = false
@@ -98,8 +113,13 @@ final class RemoteProjectModel {
     var saved: RemoteProject? { selection.flatMap { snapshot?[$0] } }
     var canEdit: Bool { selected != nil && layouts.isWritable && snapshot != nil }
     var missingAlias: Bool {
-        guard let alias = draft.alias else { return false }
-        return !aliases.contains(alias)
+        if let alias = draft.alias, !aliases.contains(alias) { return true }
+        if let typed = unavailableTypedAlias,
+            typed == draft.fields.host.trimmingCharacters(in: .whitespacesAndNewlines),
+            !aliases.contains(typed) {
+            return true
+        }
+        return false
     }
 
     var choices: [Choice] {
@@ -210,6 +230,10 @@ final class RemoteProjectModel {
             report("project.stale")
             return nil
         }
+        guard !missingAlias else {
+            report("project.aliasUnavailable")
+            return nil
+        }
         do { return try draft.checked(for: selection, aliases: aliases) } catch { problem(error); return nil }
     }
 
@@ -278,6 +302,10 @@ extension RemoteProjectModel {
                 workspaceID: project.workspaceID, target: project.target,
                 directory: project.directory, usesAlias: true)
         }
+        if checked.usesAlias, !hosts.contains(checked.target.host) {
+            unavailableTypedAlias = checked.target.host
+            throw RemoteProject.Problem.aliasUnavailable
+        }
         _ = try checked.verified(aliases: hosts)
         guard canEdit, let selected, selected.id == project.id, coordinator.snapshot[project.id] == selected
         else { throw RemoteProject.Problem.stale }
@@ -287,7 +315,6 @@ extension RemoteProjectModel {
     private func update(_ project: RemoteProject, removing: Bool) {
         guard let before = snapshot else { return }
         let request = begin(.saving)
-        let expected = selected
         task = Task { [store] in
             defer { if valid(request) { activity = nil } }
             do {
@@ -298,13 +325,22 @@ extension RemoteProjectModel {
                 }
                 guard valid(request) else { return }
                 let pending = before.projects.filter { $0.id != ready.id } + (removing ? [] : [ready])
-                let next = try await Task.detached(priority: .userInitiated) { [self] in
-                    try store.replace(pending, reviewing: before, shouldCommit: {
-                        DispatchQueue.main.sync {
-                            self.revision == request && self.coordinator.snapshot[project.id] == expected
+                let expectedSnapshot = coordinator.snapshot
+                let snapshotMirror = coordinator.snapshotMirror
+                let revisionMirror = self.revisionMirror
+                let next = try await withCheckedThrowingContinuation {
+                    (continuation: CheckedContinuation<RemoteProjectStore.Snapshot, Error>) in
+                    RemoteProjectStore.writeQueue.async {
+                        do {
+                            let result = try store.replace(pending, reviewing: before, shouldCommit: {
+                                revisionMirror.matches(request) && snapshotMirror.matches(expectedSnapshot)
+                            })
+                            continuation.resume(returning: result)
+                        } catch {
+                            continuation.resume(throwing: error)
                         }
-                    })
-                }.value
+                    }
+                }
                 guard valid(request) else { return }
                 snapshot = next
                 select(selection)

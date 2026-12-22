@@ -164,4 +164,28 @@ extension RemoteEditCoordinatorTests {
         #expect(fixture.fake.transferCalls.count == downloaded && fixture.fake.removed.isEmpty)
         #expect(try Data(contentsOf: fixture.localCopyURL) == data)
     }
+
+    @Test func projectReviewEnforcesOneAggregateByteBudget() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let store = fixture.store
+        let project = RemoteProject(
+            workspaceID: UUID(), target: SSHTarget(host: "build-box"), directory: "/srv/app", usesAlias: true)
+        let payload = Data(repeating: 0x41, count: 64)
+        let digest = RemoteEditStore.sha256Hex(payload)
+        for name in ["a.txt", "b.txt"] {
+            let copy = store.recordDownload(
+                host: "build-box", remotePath: "/srv/app/\(name)", remoteSize: 64, remoteMTime: 1,
+                remoteDigest: digest)
+            let url = store.localURL(for: copy)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try payload.write(to: url)
+        }
+        await store.finishManifestWrites()
+        let items = try #require(await store.reviewProject(project, limit: 80))
+        #expect(items.count == 2)
+        #expect(items.filter { $0.content == .unchanged }.count == 1)
+        #expect(items.filter { $0.content == .unverified }.count == 1)
+    }
 }

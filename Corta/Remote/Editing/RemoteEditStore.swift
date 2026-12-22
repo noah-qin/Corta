@@ -77,8 +77,7 @@ final class RemoteEditStore {
     /// during the scan, use its live store and coordinator for activity.
     static func reviewLocalCopies(_ project: RemoteProject) async -> [RemoteProjectCopy]? {
         if let activeShared { return await activeShared.reviewProject(project) }
-        let temporary = RemoteEditStore(rootURL: defaultRootURL, performMaintenance: false)
-        let result = await temporary.reviewProject(project)
+        let result = await Self.reviewOffline(project, rootURL: defaultRootURL)
         if let activeShared { return await activeShared.reviewProject(project) }
         return result
     }
@@ -436,6 +435,8 @@ extension RemoteEditStore {
         case copies([RemoteCopy])
     }
 
+    nonisolated static let maximumManifestBytes = 16 << 20
+
     nonisolated static func read(_ manifestURL: URL) -> LoadOutcome {
         let root = manifestURL.deletingLastPathComponent()
         var info = stat()
@@ -445,7 +446,8 @@ extension RemoteEditStore {
         }
         let data: Data
         do {
-            guard let loaded = try PrivateFile.readBounded(manifestURL) else { return .nothing }
+            guard let loaded = try PrivateFile.readBounded(manifestURL, maximumBytes: maximumManifestBytes)
+            else { return .nothing }
             data = loaded
         } catch {
             return .unreadable(error)

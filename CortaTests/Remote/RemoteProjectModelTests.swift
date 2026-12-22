@@ -273,4 +273,20 @@ struct RemoteProjectModelTests {
         palette.query = command.title
         #expect(palette.selectedCommand == command)
     }
+
+    @Test func removedTypedAliasStaysBlockedOnRepeatedAttempt() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        model.draft.fields.host = "test-box"
+        model.draft.directory = "/srv/app"
+        model.draft.alias = nil
+        model.loadAliases = { [] }
+        model.save()
+        await waitUntil("first save rejected") { model.activity == nil && model.isError }
+        #expect(model.missingAlias)
+        #expect(model.propose(.ssh) == nil)
+        #expect(model.saved == nil)
+        model.draft.fields.host = "other.example"
+        #expect(!model.missingAlias)
+    }
 }

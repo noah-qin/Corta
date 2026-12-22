@@ -21,6 +21,8 @@ import Foundation
 /// session restoration, recent hosts and remote copy metadata.
 nonisolated struct RemoteProjectStore: Sendable {
     static let maximumBytes = 2 << 20
+    /// Serial queue for blocking `remote-projects.json` I/O and `flock`.
+    static let writeQueue = DispatchQueue(label: "Corta.RemoteProjectStore", qos: .userInitiated)
     var directory = AppPaths.applicationSupportDirectory
     var fileURL: URL { directory.appendingPathComponent("remote-projects.json") }
 
@@ -71,9 +73,13 @@ nonisolated struct RemoteProjectStore: Sendable {
         guard data.count <= Self.maximumBytes else { throw RemoteProject.Problem.limit }
         try PrivateFile.createDirectory(at: directory)
         AppPaths.makeOwnerOnly(directory: directory)
-        let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        // Lock a dedicated owner-only file so unrelated stores in the same
+        // Application Support folder do not contend with remote project saves.
+        let lockURL = directory.appendingPathComponent(".remote-projects.lock")
+        let descriptor = open(lockURL.path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw RemoteProject.Problem.unavailable }
         defer { close(descriptor) }
+        _ = makeOwnerOnly(descriptor: descriptor)
         var result: Int32
         repeat { result = flock(descriptor, LOCK_EX | LOCK_NB) } while result < 0 && errno == EINTR
         guard result == 0 else { throw RemoteProject.Problem.stale }
