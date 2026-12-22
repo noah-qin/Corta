@@ -23,9 +23,14 @@ import Observation
 @MainActor
 protocol WorkspaceSearchScope: AnyObject {
     var sources: [WorkspaceSearch.Source]? { get }
+    func isAlternateScreenActive(_ source: WorkspaceSearch.Source) -> Bool?
     func snapshot(_ source: WorkspaceSearch.Source) -> Grid?
     func breadcrumb(_ source: WorkspaceSearch.Source) -> String
     func reveal(_ row: WorkspaceSearch.Row, query: String) -> Bool
+}
+
+extension WorkspaceSearchScope {
+    func isAlternateScreenActive(_ source: WorkspaceSearch.Source) -> Bool? { nil }
 }
 
 @Observable
@@ -42,6 +47,7 @@ final class WorkspaceSearch {
         let source: Source
         let hit: Search.LineHit
         let breadcrumb: String
+        let matchRange: Range<String.Index>?
     }
 
     private struct Visit {
@@ -167,9 +173,9 @@ final class WorkspaceSearch {
         for index in 0..<4 {
             guard !Task.isCancelled else { return }
             let deadline = now() + Search.regexTimeBudget
-            guard let found = await visitPanes(until: deadline), !Task.isCancelled else { return }
+            guard let (found, scannedPrimary) = await visitPanes(until: deadline), !Task.isCancelled else { return }
             guard let original, original == scope.sources else { return invalidate() }
-            if found.isEmpty, !pending.isEmpty, index < 3 { continue }
+            if found.isEmpty, scannedPrimary, !pending.isEmpty, index < 3 { continue }
             rows = found
             selected = found.first?.id
             searched = true
@@ -181,8 +187,9 @@ final class WorkspaceSearch {
 
     /// Share this slice's time and space across panes. Put any unfinished
     /// visits behind the ones that have not had a turn yet.
-    private func visitPanes(until deadline: SuspendingClock.Instant) async -> [Row]? {
+    private func visitPanes(until deadline: SuspendingClock.Instant) async -> ([Row], Bool)? {
         var found: [Row] = []
+        var scannedPrimary = false
         for remaining in stride(from: pending.count, through: 1, by: -1) {
             guard !Task.isCancelled else { return nil }
             guard found.count < Search.pageMatchLimit, now() < deadline else { break }
@@ -205,19 +212,28 @@ final class WorkspaceSearch {
                 pending.append(visit)
                 continue
             }
+            scannedPrimary = true
             skippedAlt.remove(visit.source.pane)
             let location = scope.breadcrumb(visit.source)
-            found += page.hits.map { Row(source: visit.source, hit: $0, breadcrumb: location) }
+            found += page.hits.map { hit in
+                Row(source: visit.source, hit: hit, breadcrumb: location,
+                    matchRange: Self.matchRange(of: query, in: hit.excerpt))
+            }
             skippedLines = skippedLines || page.skippedLongLines
             if let cursor = page.older {
                 visit.cursor = cursor
                 pending.append(visit)
             }
         }
-        return found
+        return (found, scannedPrimary)
     }
 
     private func read(_ visit: Visit, limit: Int, deadline: SuspendingClock.Instant) async -> Search.LinePage? {
+        if scope.isAlternateScreenActive(visit.source) == true {
+            var skipped = Search.LinePage()
+            skipped.skippedAlternate = true
+            return skipped
+        }
         guard let grid = scope.snapshot(visit.source) else { return nil }
         // An alternate screen is skipped for this visit. The pane can be
         // searched again after the shell returns to the primary screen.
@@ -228,6 +244,31 @@ final class WorkspaceSearch {
         }
         return await Self.scan(query, in: grid, from: visit.cursor,
                                budget: (limit, deadline), now: now, gate: scanGate)
+    }
+
+    /// Find the full query or its longest matching prefix using binary search
+    /// on pure `String` slices instead of linear countdown over `AttributedString`.
+    static func matchRange(of query: String, in excerpt: String) -> Range<String.Index>? {
+        guard !query.isEmpty, !excerpt.isEmpty else { return nil }
+        if let full = excerpt.range(of: query, options: [.caseInsensitive, .backwards]) {
+            return full
+        }
+        let maxLength = min(query.count - 1, excerpt.count)
+        guard maxLength >= 1 else { return nil }
+        var low = 1
+        var high = maxLength
+        var best: Range<String.Index>?
+        while low <= high {
+            let mid = (low + high) / 2
+            let end = query.index(query.startIndex, offsetBy: mid)
+            if let match = excerpt.range(of: query[..<end], options: [.caseInsensitive, .backwards]) {
+                best = match
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return best
     }
 
     @concurrent

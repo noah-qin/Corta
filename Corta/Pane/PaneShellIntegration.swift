@@ -153,10 +153,8 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
     /// A cross-pane result is valid only while its recorded prompt
     /// still exists. The caller checks the pane and session first.
     func focusFailure(_ target: RecentCommands.Failure) -> Bool {
-        guard isOperable, session.failureOffset(for: target) != nil,
-            let record = session.commandRecords.records.first(where: { $0.id == target.id })
-        else { return false }
-        land(on: record, in: session.snapshot())
+        guard isOperable, let resolved = session.resolveFailure(for: target) else { return false }
+        land(on: resolved.record, in: resolved.grid)
         return true
     }
 

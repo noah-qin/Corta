@@ -96,6 +96,7 @@ extension TerminalSession {
         public let hasShellIntegration: Bool
         public let isCommandRunning: Bool
         public let lastCompletedID: Int?
+        public let lastCompletedExitStatus: Int?
         /// `CommandRecordStore.statusRevision`, for overlays keyed on it.
         public let statusRevision: UInt64
     }
@@ -106,10 +107,12 @@ extension TerminalSession {
             state.withLock {
                 let finished = $0.terminal.takeFinishedCommand()
                 let records = $0.terminal.commandRecords
+                let lastCompleted = finished != nil ? records.lastCompleted : nil
                 return CommandBoundaryState(
                     finishedExitStatus: finished, hasShellIntegration: $0.terminal.hasShellIntegration,
                     isCommandRunning: $0.terminal.isCommandRunning,
-                    lastCompletedID: finished != nil ? records.lastCompleted?.id : nil,
+                    lastCompletedID: lastCompleted?.id,
+                    lastCompletedExitStatus: lastCompleted?.exitStatus,
                     statusRevision: records.statusRevision)
             }
         }

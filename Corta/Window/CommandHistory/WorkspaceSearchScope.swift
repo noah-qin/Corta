@@ -63,6 +63,10 @@ final class LiveWorkspaceSearch: WorkspaceSearchScope {
         return pane
     }
 
+    func isAlternateScreenActive(_ source: Source) -> Bool? {
+        resolve(source)?.session?.isAlternateScreenActive
+    }
+
     func snapshot(_ source: Source) -> Grid? {
         resolve(source)?.snapshot()
     }

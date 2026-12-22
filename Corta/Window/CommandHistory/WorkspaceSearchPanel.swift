@@ -229,31 +229,15 @@ private struct WorkspaceSearchView: View {
         }
     }
 
-    private func highlighted(_ excerpt: String) -> AttributedString {
-        var value = AttributedString(excerpt)
-        if !search.query.isEmpty {
-            let match = value.range(of: search.query, options: [.caseInsensitive, .backwards])
-                ?? visibleQueryPrefix(in: value)
-            if let match {
-                value[match].inlinePresentationIntent = .stronglyEmphasized
-                value[match].backgroundColor = Color.accentColor.opacity(0.13)
-            }
+    private func highlighted(_ row: WorkspaceSearch.Row) -> AttributedString {
+        var value = AttributedString(row.hit.excerpt)
+        if let match = row.matchRange,
+            let start = AttributedString.Index(match.lowerBound, within: value),
+            let end = AttributedString.Index(match.upperBound, within: value) {
+            value[start..<end].inlinePresentationIntent = .stronglyEmphasized
+            value[start..<end].backgroundColor = Color.accentColor.opacity(0.13)
         }
         return value
-    }
-
-    /// A long query can outgrow the excerpt. Highlight the visible prefix
-    /// rather than leaving the match unmarked.
-    private func visibleQueryPrefix(in value: AttributedString) -> Range<AttributedString.Index>? {
-        var length = search.query.count
-        while length > 0 {
-            let prefix = String(search.query.prefix(length))
-            if let match = value.range(of: prefix, options: [.caseInsensitive, .backwards]) {
-                return match
-            }
-            length -= 1
-        }
-        return nil
     }
 
     private func result(_ row: WorkspaceSearch.Row, selected: Bool) -> some View {
@@ -266,7 +250,7 @@ private struct WorkspaceSearchView: View {
                             .monospacedDigit().layoutPriority(1)
                     }
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                    Text(highlighted(row.hit.excerpt)).font(.system(.body, design: .monospaced)).lineLimit(1)
+                    Text(highlighted(row)).font(.system(.body, design: .monospaced)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if selected { Image(systemName: "return").foregroundStyle(.secondary) }

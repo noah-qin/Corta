@@ -1150,12 +1150,9 @@ extension TerminalPaneViewController {
             windowTitle.apply()
         }
         if boundary.hasShellIntegration {
-            let reported = boundary.lastCompletedID.flatMap { id in
-                session.commandRecords.records.first { $0.id == id }?.exitStatus
-            }
             taskNotifier.noteCommandRunning(
                 boundary.isCommandRunning,
-                exitStatus: finished == nil ? nil : reported,
+                exitStatus: finished == nil ? nil : boundary.lastCompletedExitStatus,
                 commandID: boundary.lastCompletedID,
                 in: view.window)
             // Ranked once a command ran there, not on every `cd`.
@@ -1163,7 +1160,7 @@ extension TerminalPaneViewController {
                 DirectoryHistoryStore.shared.record(directory)
             }
         }
-        if let finished, let commandID = boundary.lastCompletedID {
+        if finished != nil, let commandID = boundary.lastCompletedID {
             // Heard rather than seen: one announcement per finished command,
             // and nothing built for it unless VoiceOver is on.
             outputAnnouncements.noteFinishedCommand(commandID: commandID)

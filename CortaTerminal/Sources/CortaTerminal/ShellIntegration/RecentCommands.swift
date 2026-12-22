@@ -69,10 +69,26 @@ extension Terminal {
         RecentCommands(commandRecords, running: isCommandRunning, integrated: hasShellIntegration)
     }
 
+    public struct ResolvedFailure: Sendable {
+        public let record: CommandRecord
+        public let grid: Grid
+    }
+
     /// Resolve a mark only on a live main screen. A command can still be
     /// in the record store after its prompt was erased, pushed out of
     /// scrollback or overwritten by a subsequent prompt on the same row.
     func failureOffset(for target: RecentCommands.Failure) -> Int? {
+        guard let record = validatedFailureRecord(for: target) else { return nil }
+        return max(0, ScrollbackCoordinates.offset(
+            forRow: record.promptRow, totalPushed: grid.scrollback.totalPushed))
+    }
+
+    func resolveFailure(for target: RecentCommands.Failure) -> ResolvedFailure? {
+        guard let record = validatedFailureRecord(for: target) else { return nil }
+        return ResolvedFailure(record: record, grid: grid)
+    }
+
+    private func validatedFailureRecord(for target: RecentCommands.Failure) -> CommandRecord? {
         guard !grid.isAlternateScreenActive,
               commandRecords.historyGeneration == target.generation else { return nil }
         let records = commandRecords.recordsInOrder
@@ -81,8 +97,7 @@ extension Terminal {
               grid.line(atAbsoluteRow: record.promptRow)?.mark == .promptFailed,
               records.last(where: { $0.promptRow == record.promptRow })?.id == record.id
         else { return nil }
-        return max(0, ScrollbackCoordinates.offset(
-            forRow: record.promptRow, totalPushed: grid.scrollback.totalPushed))
+        return record
     }
 }
 
@@ -101,5 +116,10 @@ extension TerminalSession {
     /// Resolve both the current record and its current row in one read.
     public func failureOffset(for target: RecentCommands.Failure) -> Int? {
         registerStateWaiter { state.withLock { $0.terminal.failureOffset(for: target) } }
+    }
+
+    /// Validate identity and capture the matching record + grid in one lock.
+    public func resolveFailure(for target: RecentCommands.Failure) -> Terminal.ResolvedFailure? {
+        registerStateWaiter { state.withLock { $0.terminal.resolveFailure(for: target) } }
     }
 }
