@@ -18,7 +18,6 @@ import SwiftUI
 
 struct WorkspaceBrowserView: View {
     let selection: WorkspaceSelection
-    let managing: Bool
     let fieldReady: (NSSearchField) -> Void
     let act: (WorkspaceBrowser.Intent) -> Void
 
@@ -88,7 +87,7 @@ struct WorkspaceBrowserView: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(rows) { row in
                 WorkspaceBrowserRow(
-                    item: row, selected: row.id == selection.selected, managing: managing,
+                    item: row, selected: row.id == selection.selected,
                     unavailable: selection.unavailable.contains(row.id), readOnly: selection.readOnly, act: act)
             }
         }
@@ -96,16 +95,14 @@ struct WorkspaceBrowserView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            if !managing {
-                Button {
-                    act(.manage)
-                } label: {
-                    Label(L10n.text("workspace.manageAction"), systemImage: "ellipsis.circle")
-                        .labelStyle(.iconOnly).font(.title3)
-                }
-                .buttonStyle(.plain).help(L10n.text("workspace.manageAction"))
-                .accessibilityIdentifier("workspace.manage")
+            Button { act(.create) } label: {
+                Label(L10n.text("workspace.newAction"), systemImage: "plus")
+                    .lineLimit(1)
             }
+            .buttonStyle(.glass)
+            .disabled(selection.readOnly)
+            .help(L10n.text("workspace.newAction"))
+            .accessibilityIdentifier("workspace.new")
             Spacer(minLength: 0)
             if let footer = selection.footer {
                 Button { act(.review) } label: {
@@ -189,7 +186,6 @@ extension WorkspaceItem {
 private struct WorkspaceBrowserRow: View {
     let item: WorkspaceItem
     let selected: Bool
-    let managing: Bool
     let unavailable: Bool
     let readOnly: Bool
     let act: (WorkspaceBrowser.Intent) -> Void
@@ -217,23 +213,16 @@ private struct WorkspaceBrowserRow: View {
                             Text(verbatim: item.subtitle).truncationMode(.middle)
                         }
                         .font(.callout).foregroundStyle(.secondary)
-                        if managing, item.subtitle != item.countLabel {
-                            Text(verbatim: item.countLabel).font(.caption).foregroundStyle(.secondary)
-                        }
                     }
                     Spacer(minLength: 0)
-                    if managing {
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Text(verbatim: item.action.title)
-                            .font(.callout).foregroundStyle(.secondary).layoutPriority(1)
-                    }
+                    Text(verbatim: item.action.title)
+                        .font(.callout).foregroundStyle(.secondary).layoutPriority(1)
                 }
                 .lineLimit(1).padding(.vertical, 8).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.label(unavailable: unavailable))
-            .accessibilityHint(managing ? L10n.text("workspace.inspect") : item.action.title)
+            .accessibilityHint(item.action.title)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("workspace.row.\(item.id.uuidString)")
             .contextMenu { actions }

@@ -40,7 +40,7 @@ extension TerminalWindowController: NSToolbarDelegate {
         window.toolbar = toolbar
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.cortaTabs, .cortaConnect, .cortaNewTab]
+        [.cortaTabs, .cortaWorkspace, .cortaConnect, .cortaNewTab]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.cortaTabs, .flexibleSpace, .space, .cortaWorkspace, .cortaConnect, .cortaNewTab, .cortaInputSource]

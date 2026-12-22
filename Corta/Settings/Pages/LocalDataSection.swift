@@ -95,13 +95,14 @@ extension SettingsModel {
 
 struct LocalDataSection: View {
     let model: SettingsModel
+    @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
     @State private var savedLayouts = WorkspaceStore.Snapshot()
     @State private var confirmDrops = false
     @State private var preview: RemoteEditStore.Inventory?
 
     var body: some View {
         SettingsSection(L10n.text("settings.section.localData")) {
-            workspaces.settingTarget(.savedWorkspaces)
+            workspaces
             dropped.settingTarget(.droppedCopies)
             remote.settingTarget(.remoteCopies)
             Button {
@@ -163,7 +164,11 @@ struct LocalDataSection: View {
         let app = NSApp.delegate as? AppDelegate
         return HStack {
             Button(L10n.text("workspace.manageShort")) {
-                app?.browseWorkspaces(over: NSApp.keyWindow, managing: true)
+                if let navigation {
+                    navigation.go(to: .workspaces)
+                } else {
+                    SettingsWindowController.shared.open(.workspaces)
+                }
             }
             .accessibilityIdentifier("workspace.manage")
             Button(L10n.text("workspace.clearAction"), role: .destructive) {

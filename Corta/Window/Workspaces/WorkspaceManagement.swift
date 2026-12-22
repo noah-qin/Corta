@@ -18,6 +18,7 @@ import AppKit
 
 extension WorkspaceCoordinator {
     enum Edit: Equatable {
+        case create(Workspace)
         case rename(UUID, String)
         case remove(UUID)
         case clear(Set<UUID>)
@@ -29,6 +30,9 @@ extension WorkspaceCoordinator {
         guard snapshot == previous else { throw WorkspaceStore.Failure.stale }
         var records = previous.records
         switch edit {
+        case .create(let record):
+            guard previous[record.id] == nil else { throw WorkspaceStore.Failure.stale }
+            records.append(try record.checked())
         case let .rename(id, name):
             guard let index = records.firstIndex(where: { $0.id == id }) else { throw WorkspaceStore.Failure.stale }
             records[index].name = Workspace.normalizedName(name)

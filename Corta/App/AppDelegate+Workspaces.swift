@@ -19,7 +19,8 @@ import AppKit
 extension TerminalCommand {
     static let workspaceSaveCommands: [Self] = [.saveWorkspace, .updateWorkspace, .saveWorkspaceAs]
     static let workspaceCommands: [Self] = [
-        .switchWorkspace, .previousWorkspace, .saveWorkspace, .updateWorkspace, .saveWorkspaceAs, .manageWorkspaces,
+        .switchWorkspace, .previousWorkspace, .newWorkspace, .saveWorkspace, .updateWorkspace, .saveWorkspaceAs,
+        .manageWorkspaces,
     ]
 }
 
@@ -28,8 +29,33 @@ extension AppDelegate {
         browseWorkspaces(over: NSApp.keyWindow)
     }
 
+    @objc func newWorkspace(_ sender: Any?) {
+        let host = NSApp.keyWindow
+        let source = host?.windowController as? TerminalWindowController
+        presentNewWorkspace(over: host, source: source)
+    }
+
+    func presentNewWorkspace(over host: NSWindow?, source: TerminalWindowController?) {
+        if let existing = workspaceCreationPanel, existing.isVisible || existing.sheetParent != nil {
+            (existing.attachedSheet ?? existing).makeKeyAndOrderFront(nil)
+            return
+        }
+        guard host?.attachedSheet == nil else {
+            host?.attachedSheet?.makeKeyAndOrderFront(nil)
+            return
+        }
+        let model = WorkspaceCreationModel(coordinator: workspaces)
+        let panel = WorkspaceCreationPanel(model: model, source: source, parent: host)
+        workspaceCreationPanel = panel
+        panel.didDismiss = { [weak self, weak panel] in
+            if self?.workspaceCreationPanel === panel { self?.workspaceCreationPanel = nil }
+        }
+        panel.present(over: host)
+    }
+
     @objc func manageWorkspaces(_ sender: Any?) {
-        browseWorkspaces(over: NSApp.keyWindow, managing: true)
+        workspaceBrowser?.dismiss(restore: false)
+        SettingsWindowController.shared.open(.workspaces)
     }
 
     @objc func previousWorkspace(_ sender: Any?) {
@@ -52,8 +78,12 @@ extension AppDelegate {
     func workspaceAvailability(_ action: Selector?, in window: NSWindow?) -> Bool? {
         let source = window?.windowController as? TerminalWindowController
         switch action {
-        case #selector(switchWorkspace(_:)), #selector(manageWorkspaces(_:)):
+        case #selector(switchWorkspace(_:)):
             return window?.attachedSheet == nil && !(window is WorkspaceBrowser)
+        case #selector(newWorkspace(_:)):
+            return window?.attachedSheet == nil && !(window is WorkspaceBrowser) && workspaces.snapshot.isWritable
+        case #selector(manageWorkspaces(_:)):
+            return true
         case #selector(findInWorkspace(_:)):
             guard let source else { return false }
             return LiveWorkspaceSearch(source) != nil

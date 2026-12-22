@@ -31,7 +31,7 @@ extension WorkspaceDirectoryTests {
     @Test func zeroWindowsAndNoRecordsHideReviewAndNeverPickAClosedWindow() throws {
         let manager = try registry([])
         defer { finish() }
-        let browser = WorkspaceBrowser(coordinator: manager, host: nil, managing: false)
+        let browser = WorkspaceBrowser(coordinator: manager, host: nil)
         defer { browser.dismiss() }
         #expect(browser.canBecomeKey)
         #expect(!browser.styleMask.contains(.titled))
@@ -53,7 +53,7 @@ extension WorkspaceDirectoryTests {
         var opened: [UUID] = []
         manager.present = { record, _ in opened.append(record.id) }
         host.showWindow(nil)
-        let browser = WorkspaceBrowser(coordinator: manager, host: host.window, managing: false)
+        let browser = WorkspaceBrowser(coordinator: manager, host: host.window)
         browser.present()
         defer { browser.dismiss() }
         await waitUntil("workspace search field editor") { browser.search?.currentEditor() != nil }
@@ -90,7 +90,7 @@ extension WorkspaceDirectoryTests {
         selection.reset(manager.items(from: nil))
         var fields = [NSSearchField]()
         let list = WorkspaceBrowserView(
-            selection: selection, managing: false, fieldReady: { field in
+            selection: selection, fieldReady: { field in
                 #expect(field.window != nil)
                 fields.append(field)
             }, act: { _ in })
@@ -112,7 +112,7 @@ extension WorkspaceDirectoryTests {
         // Exercise the real field editor offscreen. A nonactivating panel
         // ordered front can pick up typing or close when another app wins
         // focus during the trip through the details view.
-        let browser = WorkspaceBrowser(coordinator: manager, host: dev.window, managing: false)
+        let browser = WorkspaceBrowser(coordinator: manager, host: dev.window)
         defer { browser.dismiss(restore: false) }
         func ready() -> Bool {
             browser.contentView?.layoutSubtreeIfNeeded()
@@ -148,7 +148,7 @@ extension WorkspaceDirectoryTests {
         let manager = try registry([offline])
         let live = open(offline, manager)
         defer { finish(live) }
-        let browser = WorkspaceBrowser(coordinator: manager, host: nil, managing: false)
+        let browser = WorkspaceBrowser(coordinator: manager, host: nil)
         defer { browser.dismiss() }
         #expect(browser.selection.unavailable.isEmpty)
         manager.detach(live)
@@ -168,7 +168,7 @@ extension WorkspaceDirectoryTests {
         for owner in [dev, ordinary] {
             let window = try #require(owner.window)
             owner.showWindow(nil)
-            let browser = WorkspaceBrowser(coordinator: manager, host: window, managing: false)
+            let browser = WorkspaceBrowser(coordinator: manager, host: window)
             browser.present()
             browser.selection.move(1)
             browser.selection.highlight(second.id)
@@ -183,27 +183,52 @@ extension WorkspaceDirectoryTests {
         }
     }
 
-    @Test func outsideClickClosesOnlyTheSwitcherAndManageUsesAnAttachedSheet() async throws {
+    @Test func outsideClickClosesTheSwitcherAndNewWorkspaceCreatesRecord() async throws {
         let manager = try registry()
         let dev = open(first, manager)
         defer { finish(dev) }
         let window = try #require(dev.window)
         dev.showWindow(nil)
         let before = window.firstResponder
-        let browser = WorkspaceBrowser(coordinator: manager, host: window, managing: false)
+        let browser = WorkspaceBrowser(coordinator: manager, host: window)
         browser.present()
         #expect(!browser.consumeOutsideClick(in: browser))
         #expect(browser.consumeOutsideClick(in: window))
         #expect(!browser.isVisible && window.firstResponder === before)
-        let management = WorkspaceBrowser(coordinator: manager, host: window, managing: true)
-        management.present()
-        defer { management.dismiss() }
-        #expect(window.attachedSheet === management && management.selection.footer == nil)
-        let row = try #require(management.selection.current)
-        management.perform(.select(row))
-        #expect(management.selection.detail?.record == first)
-        management.perform(.back)
-        #expect(management.selection.detail == nil)
-        #expect(!management.consumeOutsideClick(in: window))
+
+        let dir = folder.appendingPathComponent("NewProject", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let creation = WorkspaceCreationModel(coordinator: manager)
+        creation.pickFolder(dir.path)
+        await creation.checkTask?.value
+        #expect(creation.name == "NewProject")
+        #expect(creation.folderAvailable && creation.canCreate)
+        creation.editName("Dev")
+        #expect(creation.nameProblem == L10n.text("workspace.duplicateName"))
+        #expect(!creation.canCreate)
+        creation.editName("a\nb")
+        #expect(creation.nameProblem == L10n.text("workspace.invalidName"))
+        #expect(!creation.canCreate)
+        creation.editName("Fresh Space")
+        #expect(creation.nameProblem == nil && creation.canCreate)
+        let created = try await creation.commit()
+        #expect(created.name == "Fresh Space")
+        #expect(manager.snapshot[created.id]?.panes.first?.start == .localDirectory(dir.path))
+        #expect(store.load()[created.id] == created)
+    }
+
+    @Test func browserCommandNTriggersCreateEvenWhenEmpty() throws {
+        let manager = try registry([])
+        defer { finish() }
+        let browser = WorkspaceBrowser(coordinator: manager, host: nil)
+        defer { browser.dismiss(restore: false) }
+        let cmdN = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command,
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: browser.windowNumber, context: nil, characters: "n",
+            charactersIgnoringModifiers: "n", isARepeat: false, keyCode: 45))
+        #expect(browser.performKeyEquivalent(with: cmdN))
+        #expect(!browser.isVisible)
+        (NSApp.delegate as? AppDelegate)?.workspaceCreationPanel?.dismiss()
     }
 }

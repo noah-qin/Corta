@@ -41,6 +41,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var windowControllers: [NSWindowController] = []
     let workspaces = WorkspaceCoordinator()
     var workspaceBrowser: WorkspaceBrowser?
+    var workspaceCreationPanel: WorkspaceCreationPanel?
     var projectsPanel: RemoteProjectsPanel?
     weak var workspaceMenu: NSMenu?
     var failuresPanel: RecentFailuresPanel?
@@ -143,8 +144,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func track(_ controller: NSWindowController) {
         guard !windowControllers.contains(controller) else { return }
         windowControllers.append(controller)
-        if !workspaces.snapshot.records.isEmpty, let terminal = controller as? TerminalWindowController {
-            terminal.updateWorkspaceToolbar(hasRecords: true)
+        if let terminal = controller as? TerminalWindowController {
+            terminal.updateWorkspaceToolbar(hasRecords: !workspaces.snapshot.records.isEmpty)
         }
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowWillClose(_:)),

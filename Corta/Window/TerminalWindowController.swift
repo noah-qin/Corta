@@ -33,6 +33,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private(set) weak var selectedTab: TerminalTab?
     var isRestoringTabs = false
     var workspaceID: UUID?
+    var hasWorkspaceRecords = false
     weak var workspaceButton: WorkspaceButton?
     weak var workspaceCoordinator: WorkspaceCoordinator?
     var isConfirmingWorkspaceClose = false {

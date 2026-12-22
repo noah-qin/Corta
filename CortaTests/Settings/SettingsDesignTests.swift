@@ -31,7 +31,8 @@ struct SettingsDesignTests {
             (.appearance, "settings.search.fontSize"), (.appearance, "settings.search.textSize"),
             (.themes, "theme.create"), (.terminal, "settings.label.scrollback"),
             (.keyboardMouse, "settings.label.copyOnSelect"),
-            (.connections, "ui.presets.environment"), (.privacy, "settings.label.directoryHistoryClear"),
+            (.connections, "ui.presets.environment"), (.workspaces, "workspace.savedLayouts"),
+            (.workspaces, "project.title"), (.privacy, "settings.label.directoryHistoryClear"),
         ]
         for (category, key) in examples {
             #expect(category.matches(L10n.text(key)))

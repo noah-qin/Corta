@@ -49,11 +49,12 @@ final class WorkspaceNavigationUITests: XCTestCase {
         let app = try launch("workspace-edit")
         defer { app.terminate() }
         UIFixtures.requireFixturePrompt(in: app)
-        XCTAssertFalse(app.buttons["workspace.switch"].exists)
+        let control = app.buttons["workspace.switch"].firstMatch
+        XCTAssertTrue(control.exists)
+        XCTAssertEqual(control.label, "Workspaces")
         app.menuBars.menuBarItems["File"].click()
         app.menuBars.menuItems["Save Current Window as Workspace…"].click()
         save("Dev", in: app)
-        let control = app.buttons["workspace.switch"].firstMatch
         XCTAssertTrue(control.waitForExistence(timeout: 5))
         XCTAssertTrue(control.label.contains("Dev"))
         control.click()

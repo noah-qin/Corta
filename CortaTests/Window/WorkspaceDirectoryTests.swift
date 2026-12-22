@@ -87,6 +87,26 @@ struct WorkspaceDirectoryTests {
         #expect(short["/"] == "/" && short["/Corta"] == "/ Corta" && short["/a/Corta"] == "/ a / Corta")
     }
 
+    @Test func subtitleDeduplicatesMatchingWorkspaceNameAndBasename() throws {
+        defer { finish() }
+        let home = NSHomeDirectory()
+        let homeProject = Self.workspace("Corta", paths: [home + "/Developer/personal/Corta"])
+        let multiProject = Self.workspace("App", paths: [home + "/work/App", home + "/work/Docs"])
+        let manager = try registry([homeProject, multiProject])
+        let items = manager.items(from: nil)
+        #expect(items.first { $0.id == homeProject.id }?.subtitle == "~/Developer/personal/Corta")
+        #expect(items.first { $0.id == multiProject.id }?.subtitle == "~/work/App  +1")
+
+        let caseFolder = FileManager.default.temporaryDirectory.appendingPathComponent("Corta-Browser-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: caseFolder) }
+        let caseStore = WorkspaceStore(directory: caseFolder)
+        let caseManager = WorkspaceCoordinator(store: caseStore)
+        caseManager.install(try caseStore.replace(
+            [Self.workspace("corta", paths: ["/opt/repos/Corta"])], reviewing: .init()))
+        caseManager.finishStartup()
+        #expect(caseManager.items(from: nil).first?.subtitle == "/opt/repos/Corta")
+    }
+
     @Test func groupedSelectionIsStableThroughRenamesCloseAndReordering() async throws {
         let manager = try registry()
         let dev = open(first, manager)
