@@ -25,27 +25,47 @@ enum WorkspaceAlert {
     }
 
     static func list(_ text: String, label: String, height: CGFloat = 140) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = AlertList()
+        let names = NSTextView(frame: NSRect(x: 0, y: 0, width: 310, height: height))
+        names.autoresizingMask = .width
+        names.isVerticallyResizable = true
+        names.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        names.textContainer?.containerSize = names.maxSize
+        scroll.documentView = names
         scroll.frame = NSRect(x: 0, y: 0, width: 310, height: height)
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.wantsLayer = true
+        scroll.layer?.cornerRadius = 12
+        scroll.layer?.cornerCurve = .continuous
+        scroll.layer?.masksToBounds = true
+        scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
-        if let names = scroll.documentView as? NSTextView {
-            names.isEditable = false
-            names.isSelectable = true
-            names.isRichText = false
-            names.isAutomaticLinkDetectionEnabled = false
-            names.isHorizontallyResizable = false
-            names.textContainer?.widthTracksTextView = true
-            names.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-            names.textContainerInset = NSSize(width: 5, height: 6)
-            let style = NSMutableParagraphStyle()
-            style.paragraphSpacing = 5
-            names.defaultParagraphStyle = style
-            names.string = text
-            names.setAccessibilityLabel(label)
-        }
+        names.drawsBackground = false
+        names.isEditable = false
+        names.isSelectable = true
+        names.isRichText = false
+        names.isAutomaticLinkDetectionEnabled = false
+        names.isHorizontallyResizable = false
+        names.textContainer?.widthTracksTextView = true
+        names.font = .systemFont(ofSize: 12)
+        names.textContainerInset = NSSize(width: 7, height: 10)
+        let style = NSMutableParagraphStyle()
+        style.paragraphSpacing = 7
+        names.defaultParagraphStyle = style
+        names.string = text
+        names.setSelectedRange(NSRange(location: 0, length: 0))
+        names.scrollToBeginningOfDocument(nil)
+        names.setAccessibilityLabel(label)
         return scroll
+    }
+
+    private final class AlertList: NSScrollView {
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.labelColor.withAlphaComponent(0.06).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill()
+            super.draw(dirtyRect)
+        }
     }
 
     static func showFullNameIfNeeded(_ name: String, in alert: NSAlert) {
@@ -59,7 +79,8 @@ enum WorkspaceAlert {
         let sizes = problems.map { problem in
             let tab = L10n.format("workspace.tab", problem.tabIndex + 1)
             let name = problem.title == tab || problem.title.isEmpty ? tab : "\(tab) · \(problem.title)"
-            return "\(name)   \(Int(problem.minimum.width)) × \(Int(problem.minimum.height))"
+            let size = "\(Int(problem.minimum.width)) × \(Int(problem.minimum.height))"
+            return name.count > 30 ? "\(tab)   \(size) · \(problem.title)" : "\(name)   \(size)"
         }
         let detail = sizes.joined(separator: "\n")
         if sizes.count > 4 || detail.count > 180 {

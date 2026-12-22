@@ -15,25 +15,83 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Synchronization
 
 extension WorkspaceReview {
-    /// Use a budget of this form's own. The shared probe budget skips a
-    /// path when other checks are outstanding, and a skipped path would
-    /// look missing here. Work in small groups, still with one deadline.
+    nonisolated private static let verifyQueue = DispatchQueue(
+        label: "Corta.WorkspaceVerify", qos: .userInitiated, attributes: .concurrent)
+    nonisolated private static let verifyBudget = PathProbe.Budget(limit: 8)
+    nonisolated private static let inFlightProbes = Mutex<[String: [@Sendable (Bool) -> Void]]>([:])
+
+    /// Shared bounded budget prevents unbounded OS thread leaks on stalled
+    /// mounts. Keeps a key registered until the underlying worker exits so
+    /// repeated checks never spawn duplicate hanging threads.
     nonisolated static func verify(_ paths: Set<String>) -> Set<String> {
-        let all = Array(paths)
+        guard !paths.isEmpty else { return [] }
         let deadline = DispatchTime.now() + .seconds(2)
-        let budget = PathProbe.Budget(limit: 8)
-        var result = Set<String>()
-        for i in stride(from: 0, to: all.count, by: 8) {
-            let now = DispatchTime.now()
-            guard now < deadline, !Task.isCancelled else { break }
-            let nanos = min(500_000_000, Int(deadline.uptimeNanoseconds - now.uptimeNanoseconds))
-            result.formUnion(PathProbe.directories(
-                among: all[i..<min(i + 8, all.count)], timeout: .nanoseconds(nanos),
-                isDirectory: { PaneSpawn.directoryError($0) == 0 }, budget: budget))
+        let group = DispatchGroup()
+        let available = Mutex<Set<String>>([])
+        for path in paths {
+            group.enter()
+            probeSingle(path, deadline: deadline) { ok in
+                if ok { _ = available.withLock { $0.insert(path) } }
+                group.leave()
+            }
         }
-        return result
+        _ = group.wait(timeout: deadline + .milliseconds(50))
+        return available.withLock { $0 }
+    }
+
+    nonisolated static func verifyAsync(_ paths: Set<String>) async -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        return await withCheckedContinuation { continuation in
+            verifyQueue.async {
+                continuation.resume(returning: verify(paths))
+            }
+        }
+    }
+
+    nonisolated private static func probeSingle(
+        _ path: String, deadline: DispatchTime, completion: @escaping @Sendable (Bool) -> Void
+    ) {
+        let finished = Atomic(false)
+        let finish: @Sendable (Bool) -> Void = { ok in
+            if finished.exchange(true, ordering: .acquiringAndReleasing) == false {
+                completion(ok)
+            }
+        }
+        let now = DispatchTime.now()
+        guard now < deadline else {
+            finish(false)
+            return
+        }
+        let shouldStart = inFlightProbes.withLock { table in
+            if table[path] != nil {
+                table[path]?.append(finish)
+                return false
+            }
+            table[path] = [finish]
+            return true
+        }
+        let remaining = Int(deadline.uptimeNanoseconds - now.uptimeNanoseconds)
+        verifyQueue.asyncAfter(deadline: .now() + .nanoseconds(remaining)) {
+            finish(false)
+        }
+        guard shouldStart else { return }
+        PathProbe.run {
+            let ok = PathProbe.answer(
+                timeout: .nanoseconds(remaining), budget: verifyBudget
+            ) { PaneSpawn.directoryError(path) == 0 } ?? false
+            let waiters = inFlightProbes.withLock { $0.removeValue(forKey: path) ?? [] }
+            for waiter in waiters { waiter(ok) }
+        }
+    }
+
+    func scheduleDirectoryCheck() {
+        directoryCheckTask?.cancel()
+        directoryCheckTask = Task { [weak self] in
+            await self?.checkDirectories()
+        }
     }
 
     /// A switcher hint is only for a folder the probe actually answered.
@@ -68,12 +126,30 @@ extension WorkspaceReview {
 
     func checkDirectories() async {
         guard !obsolete else { return }
+        checkGeneration += 1
+        let generation = checkGeneration
         isChecking = true
-        defer { isChecking = false }
-        let paths = Set(rows.compactMap { $0.choice?.directory })
-        let available = await Task.detached(priority: .userInitiated) { Self.verify(paths) }.value
-        guard !obsolete, !Task.isCancelled else { return }
+        defer { if generation == checkGeneration { isChecking = false } }
+        let paths = Set(rows.compactMap { $0.choice?.directory ?? $0.suggestedPath })
+        let available = await Self.verifyAsync(paths)
+        guard generation == checkGeneration, !obsolete, !Task.isCancelled else { return }
         for index in rows.indices { rows[index].check(available) }
+    }
+
+    func checkDirectory(at row: Int) async {
+        guard !obsolete, rows.indices.contains(row) else { return }
+        var paths = Set<String>()
+        if let dir = rows[row].choice?.directory { paths.insert(dir) }
+        if let suggested = rows[row].suggestedPath { paths.insert(suggested) }
+        let rowID = rows[row].id
+        checkGeneration += 1
+        let generation = checkGeneration
+        isChecking = true
+        defer { if generation == checkGeneration { isChecking = false } }
+        let available = await Self.verifyAsync(paths)
+        guard generation == checkGeneration, !obsolete, !Task.isCancelled,
+            let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+        rows[index].check(available)
     }
 
     private var isCurrent: Bool {
@@ -104,24 +180,43 @@ extension WorkspaceReview {
         }
         let pending = records
         let paths = Set(rows.compactMap { $0.keepOffline ? nil : $0.choice?.directory })
-        let available = await Task.detached(priority: .userInitiated) { Self.verify(paths) }.value
+        let available = await Self.verifyAsync(paths)
         guard paths == available else {
             for index in rows.indices where !rows[index].keepOffline { rows[index].check(available) }
             throw Problem.unavailable
         }
         guard isCurrent, !Task.isCancelled else { throw Problem.sourceChanged }
-        let next = try await Task.detached(priority: .userInitiated) { [self] in
-            try store.replace(pending, reviewing: previous, shouldCommit: {
-                DispatchQueue.main.sync { self.isCurrent }
-            })
-        }.value
-        coordinator.install(next)
-        // Check the live window before bind: Save As clears pane IDs.
-        guard let source, capture.stillMatches(source),
+        let next = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<WorkspaceStore.Snapshot, Error>) in
+            WorkspaceStore.writeQueue.async {
+                do {
+                    // Runs on the dedicated serial GCD queue, never Swift's
+                    // cooperative pool, so checking live state just before
+                    // rename cannot starve async workers.
+                    let result = try store.replace(pending, reviewing: previous, shouldCommit: {
+                        DispatchQueue.main.sync { self.isCurrent }
+                    })
+                    continuation.resume(returning: result)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+        if !coordinator.install(next, replacing: previous) {
+            let reloadStore = coordinator.store
+            Task {
+                let latest = await withCheckedContinuation { continuation in
+                    WorkspaceStore.writeQueue.async { continuation.resume(returning: reloadStore.load()) }
+                }
+                if latest.isWritable { coordinator.install(latest) }
+            }
+        }
+        // Disk already holds `proposed`. Bind/stamp only if the live window
+        // still matches this capture so we never corrupt a changed window.
+        if !obsolete, let source, capture.stillMatches(source),
             coordinator.bind(proposed.id, to: source),
-            capture.stamp(source, record: proposed)
-        else { throw Problem.sourceChanged }
-        source.refreshWorkspaceCards()
+            capture.stamp(source, record: proposed) {
+            source.refreshWorkspaceCards()
+        }
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
         return proposed
     }

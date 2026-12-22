@@ -232,4 +232,48 @@ struct WorkspaceRestoreTests {
         #expect(repaired.firstWorkspaceSlot?.pending == .localDirectory("/no/such/workspace-dir"))
         #expect(repaired.firstWorkspaceSlot?.id == slot.id)
     }
+
+    @Test func unreadableAndPartialSnapshotsNeverDetachBoundOwners() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = example()
+        let other = Workspace(
+            name: "Other", size: record.size,
+            tabs: [WorkspaceTab(layout: .pane(.init(isFocused: true, start: .localDirectory("/tmp"))))],
+            selectedTabIndex: 0)
+        let coordinator = WorkspaceCoordinator()
+        coordinator.install(try library(record))
+        let window = TerminalWindowController(setup: .init(restore: pending(record)))
+        defer {
+            window.tabs.forEach { $0.split.teardown() }
+            window.window?.close()
+        }
+        #expect(coordinator.bind(record.id, to: window))
+
+        coordinator.install(.failed(.unreadable))
+        #expect(coordinator.owner(record.id) === window)
+        #expect(window.workspaceID == record.id)
+
+        let goodJSON = String(decoding: try JSONEncoder().encode(other), as: UTF8.self)
+        let partialJSON = #"{"version":1,"workspaces":[\#(goodJSON),null]}"#
+        let store = WorkspaceStore(directory: directory)
+        try PrivateFile.write(Data(partialJSON.utf8), to: store.fileURL)
+        let partial = store.load()
+        #expect(!partial.records.isEmpty && !partial.problems.isEmpty && !partial.canRejectMissingClaims)
+        coordinator.install(partial)
+        #expect(coordinator.owner(record.id) === window)
+        #expect(window.workspaceID == record.id)
+
+        coordinator.install(.init())
+        #expect(coordinator.owner(record.id) == nil)
+        #expect(window.workspaceID == nil)
+    }
+
+    @Test func restoreArchiveCapsDecodedEntries() throws {
+        let state = pending(example())
+        let item = String(decoding: try JSONEncoder().encode(state), as: UTF8.self)
+        let array = "[" + Array(repeating: item, count: RestoreArchive.maximumStates + 2).joined(separator: ",") + "]"
+        let archive = try JSONDecoder().decode(RestoreArchive.self, from: Data(array.utf8))
+        #expect(archive.states.count == RestoreArchive.maximumStates)
+        #expect(archive.hasUnsupportedState)
+    }
 }

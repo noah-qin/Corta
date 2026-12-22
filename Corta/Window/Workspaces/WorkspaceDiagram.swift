@@ -93,12 +93,11 @@ struct WorkspaceDiagrams: View {
                     VStack(alignment: .leading, spacing: 6) {
                         caption("workspace.before", selected: before.selectedTabIndex)
                         HStack(alignment: .top, spacing: 9) {
-                            ForEach(before.tabs.indices, id: \.self) { index in
-                                let tab = before.tabs[index]
+                            ForEach(review.originalDiagrams.indices, id: \.self) { index in
+                                let diagram = review.originalDiagrams[index]
                                 WorkspaceDiagram(
-                                    title: tab.displayName(index: index), selected: index == before.selectedTabIndex,
-                                    shape: WorkspaceShape(tab.layout),
-                                    focus: tab.layout.panes.firstIndex(where: \.isFocused) ?? 0)
+                                    title: diagram.title, selected: index == before.selectedTabIndex,
+                                    shape: diagram.shape, focus: diagram.focus)
                             }
                         }
                     }
