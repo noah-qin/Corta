@@ -65,6 +65,8 @@ Versioning for compatibility changes.
   ([#682](https://github.com/noah-qin/Corta/issues/682)).
 - Moving a pane across a zoomed split no longer requests a redraw
   at an invalid size while the split is collapsed.
+- The SFTP browser keeps the same title bar height when a connection
+  opens, so the file list can appear without changing the window chrome.
 - Quitting or failing to read saved workspaces no longer drops a
   restored window’s workspace identity, so the next launch can bind
   that window again.
