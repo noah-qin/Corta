@@ -104,8 +104,14 @@ frame budget immediately.
   `CTFontGetGlyphsForCharacters`. This is the single largest text
   rendering win available, and it covers the overwhelming majority of
   terminal content.
-- **Everything else goes through a shaping cache**, keyed by (run, font,
-  attributes). Shape once, reuse across frames.
+- **Single BMP non-ASCII scalars take a direct fast path** — check a
+  2048-slot L1 direct-mapped cache (`shapedDirectCache`) first and, on a
+  miss, look glyphs up via `CTFontGetGlyphsForCharacters` against the
+  primary font and a pre-resolved outline fallback table (rasterized
+  through reusable grayscale/colour scratch `CGContext`s), bypassing
+  `NSAttributedString` / `CTLine` bridging.
+- **Multi-scalar clusters, emoji/colour glyphs and fallback misses** shape
+  through `CTLine` and reuse the atlas cache across frames.
 
 ---
 
@@ -147,14 +153,19 @@ each row's full `Line` value against the cache but a `UInt64` stamp (`Grid.lineR
 `ScreenLines` on every row it touches: `ScreenLines.swift`). The
 granularity is unchanged, still one row, not one cell; only the cost of
 asking "did this row change" dropped, from an `O(row length)` comparison
-to one integer compare. Scrolled into history the rows come from
-immutable scrollback storage with no such stamp, so that path still
-compares `Line` values directly (`TerminalRenderer.rebuildDamagedRows`).
-The shell takes one `session.snapshot()` + diff per frame, in
+to one integer compare. The renderer stores `cachedRowMarks: [LineMark]`
+rather than `Line` copies for live rows, eliminating cross-thread
+copy-on-write reallocations when the reader mutates the screen. Scrolled
+into history the rows come from immutable scrollback storage with no such
+stamp, so that path still tracks history marks (`TerminalRenderer.rebuildDamagedRows`).
+The shell takes one `session.snapshot()` and consolidates per-frame
+session state reads into a single lock acquisition (`takeFrameBundle`) in
 `PaneFrameLoop.prepareFrame`, and releases it there: `render` draws the
 renderer's cached instances and reads no grid. A second snapshot would
 diff a grid the first had just diffed in the same vsync callback, and one
 held until the next frame would cost the reader a scrollback copy (§5.9).
+During instance generation, contiguous same-colour background runs
+coalesce into a single `QuadInstance`.
 
 Because a `ScreenLines` swap (an alternate-screen enter/exit, a column
 resize replacing `lines` outright) restarts row revisions from small
@@ -174,8 +185,9 @@ mutations that omit Y adjustment or journal replay.
 
 History caches track `scrollback.totalPushed - offset`, the top document row.
 A viewport movement shifts retained rows in either direction; output with an
-unchanged document top rebuilds no history rows. Value comparisons still catch
-live rows at the bottom of a partly scrolled viewport. Retained history rows
+unchanged document top rebuilds no history rows. Live rows at the bottom of a
+partly scrolled viewport use `Grid.lineRevision(_:)` directly so no `Line`
+array is retained in the renderer. Retained history rows
 check only their mutable mark, without copying cells out of the arena. Eviction of the cached top forces a full rebuild. Kitty placements
 entirely inside a scroll region move and permanently clip their source pixels
 at its margins; placements straddling a margin stay fixed, following the
@@ -2102,4 +2114,72 @@ All four oldest lines appeared on the first request in each run.
 Footprint was sampled every 2 ms from a baseline taken after building
 the histories. These numbers include process noise and may miss
 short-lived peaks. They exclude live shell output and panel rendering.
+
+### 5.32 Hot-path parsing, scrolling, PTY draining and rendering (#714, 2026-12-23)
+
+This batch targets the remaining bottlenecks identified in §5.5's
+attribution (`scrolling_*_region`, `sync_medium_cells`, `unicode`, and
+live-output lock/memory overhead):
+
+- **Core (`CortaTerminal`)**:
+  - Single-buffer-borrow region rotations with bitwise `memmove` for
+    single-step shifts (`ScreenLines.rotate`, `shiftLeftByOne` /
+    `shiftRightByOne`, `withLine(at:_:)`).
+  - Fast-path scanners for simple CSI sequences and ASCII runs
+    (`Parser+Runs.swift`), minimal `Parameters.reset()`, zero-allocation
+    OSC `1337;File=` prefix checks, guarded subparameter scans, and
+    pre-packed `Pen` cell templates.
+  - A 64 KiB packed `BMPProperties` lookup table, a `hasZWJInGraphemes`
+    gate skipping cluster joins when no ZWJ is present, `writeBMP(_:)`,
+    and wide-pair blanking folded into `Line.overwriteWide`.
+  - Non-blocking direct PTY reads into the preallocated batch buffer
+    without extra `poll(2)` calls between full chunks.
+  - `Scrollback.push(borrowing:)`, batched appends, and head-index deque
+    eviction replacing `removeFirst()`.
+- **Renderer and frame loop (`Corta`)**:
+  - `cachedRowMarks: [LineMark]` replacing `cachedLines: [Line]` so live
+    rows are never retained across threads (eliminating CoW copies during
+    output).
+  - A 2048-slot L1 direct-mapped non-ASCII cache (`shapedDirectCache`),
+    pre-resolved outline fallback table with BMP direct shaping bypassing
+    `CTLine` / `NSAttributedString`, cached `CGColorSpace`, and reusable
+    128 × 128 grayscale/colour scratch `CGContext`s.
+  - `< U+2500` fast reject in `appendGeometry`, consolidated per-frame
+    `session.state` lock acquisition (`takeFrameBundle`), and contiguous
+    same-colour background RLE coalescing.
+  - An optional `Shaders.metal` gamma LUT was intentionally skipped to
+    preserve visual parity on scaled wide glyphs.
+
+**Environment (§5.2):** Apple M5, macOS 27.3 (`26C62`), Xcode 27.3
+(`27C47`), Swift 6.4.4 (`arm64-apple-macosx27.3.0`), **on battery power**
+(recorded explicitly because §5.2's reference baseline uses AC power).
+
+**Core (`corta-bench --unicode`, `-c release`):**
+
+| Workload | Baseline | #714 | Note |
+| --- | ---: | ---: | --- |
+| ASCII parser-only | 635.3 MiB/s | **1050.1 MiB/s** | vs 1.7.0 (§5.6) |
+| ASCII feed | 286.6 MiB/s | **307.7 MiB/s** | vs 1.7.0 (§5.6) |
+| CJK grid | — | **249.0 MiB/s** | new reading |
+| CJK feed | 87.4 MiB/s | **223.8 MiB/s** | vs 1.2.0 (§5.6) |
+| AI CLI ANSI feed | 133.7 MiB/s | **208.3 MiB/s** | vs 1.2.0 (§5.6) |
+
+`HotPathAllocationTests` (`-c release`) passed 7/7; `corta-fuzz --fuzz
+100000 --seed 1 CortaTerminal/Tests/Fuzz/corpus` passed with no crash or
+hang.
+
+**App render suite (`CortaPerformanceTests`, `-testPlan Release
+-configuration Benchmark`, 7/7 passed in 1.113 s):**
+
+| Benchmark | Result |
+| --- | --- |
+| 120 × 40 full rebuild | p50 **0.317 ms**, p95 **0.566 ms** |
+| 4 × 400 × 120 one-row dirty | p50 **0.154 ms** |
+| 4 × 400 × 120 full rebuild | p50 **3.777 ms** (< 4 ms gate) |
+| `RenderAllocationTests.allocationsPerFrame` | passed (zero steady-state frame allocations) |
+| `InstanceUploadBenchmarkTests` (p50) | typing **0.011 ms**, scroll **0.011 ms**, region scroll **0.015 ms**, history scroll **0.008 ms** |
+
+Cross-terminal `vtebench` under §5.5's AC-power environment has not yet
+been re-run against Ghostty 1.4.0 and iTerm2 3.7.8; §5.5 remains the
+latest three-way comparison.
 
