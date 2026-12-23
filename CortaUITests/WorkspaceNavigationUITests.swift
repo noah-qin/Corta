@@ -45,7 +45,7 @@ final class WorkspaceNavigationUITests: XCTestCase {
         XCTAssertTrue(field.waitForNonExistence(timeout: 6))
     }
 
-    @MainActor func testSaveUpdateSaveAsAndCancelRemoval() throws {
+    @MainActor func testSaveAutoSaveSaveAsAndCancelRemoval() throws {
         let app = try launch("workspace-edit")
         defer { app.terminate() }
         UIFixtures.requireFixturePrompt(in: app)
@@ -58,16 +58,10 @@ final class WorkspaceNavigationUITests: XCTestCase {
         XCTAssertTrue(control.waitForExistence(timeout: 5))
         XCTAssertTrue(control.label.contains("Dev"))
         control.click()
-        let footer = app.buttons["workspace.review"].firstMatch
-        XCTAssertTrue(footer.waitForExistence(timeout: 5))
-        XCTAssertTrue(footer.label.contains("Dev"))
-        footer.click()
-        let update = app.buttons["workspace.save"].firstMatch
-        XCTAssertTrue(update.waitForExistence(timeout: 5))
-        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: update)
-        waitForExpectations(timeout: 8)
-        update.click()
-        XCTAssertTrue(update.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.searchFields["workspace.search"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["workspace.review"].firstMatch.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.searchFields["workspace.search"].firstMatch.waitForNonExistence(timeout: 4))
         app.menuBars.menuBarItems["File"].click()
         app.menuBars.menuItems["Save Current Layout As…"].click()
         save("Search", in: app)

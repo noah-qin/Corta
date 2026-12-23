@@ -92,10 +92,17 @@ enum WorkspaceManagement {
         alert.window.initialFirstResponder = field
         alert.addButton(withTitle: L10n.text("workspace.rename"))
         alert.addButton(withTitle: L10n.text("common.cancel"))
+        coordinator.suspendAutoSave()
         alert.present(for: parent) { [weak parent] response in
-            guard response == .alertFirstButtonReturn, let parent else { return }
+            guard response == .alertFirstButtonReturn, let parent else {
+                coordinator.resumeAutoSave()
+                return
+            }
             let name = Workspace.normalizedName(field.stringValue)
-            guard name != row.record.name else { return }
+            guard name != row.record.name else {
+                coordinator.resumeAutoSave()
+                return
+            }
             commit(.rename(row.id, name), previous: previous, using: coordinator, in: parent)
         }
     }
@@ -139,8 +146,12 @@ enum WorkspaceManagement {
         _ edit: WorkspaceCoordinator.Edit, alert: NSAlert, using coordinator: WorkspaceCoordinator, in parent: NSWindow
     ) {
         let previous = coordinator.snapshot
+        coordinator.suspendAutoSave()
         alert.present(for: parent) { [weak parent] response in
-            guard response == .alertSecondButtonReturn, let parent else { return }
+            guard response == .alertSecondButtonReturn, let parent else {
+                coordinator.resumeAutoSave()
+                return
+            }
             commit(edit, previous: previous, using: coordinator, in: parent)
         }
     }
@@ -150,6 +161,7 @@ enum WorkspaceManagement {
         using coordinator: WorkspaceCoordinator, in parent: NSWindow
     ) {
         Task { [weak parent] in
+            defer { coordinator.resumeAutoSave() }
             do {
                 try await coordinator.apply(edit, reviewing: previous)
             } catch {

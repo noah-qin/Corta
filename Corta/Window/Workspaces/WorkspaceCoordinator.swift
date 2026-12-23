@@ -42,9 +42,14 @@ final class WorkspaceCoordinator {
     private(set) var snapshot = WorkspaceStore.Snapshot()
     nonisolated let snapshotMirror = SnapshotMirror()
     private(set) var isStartingUp = true
+    var autoSaveDelay: TimeInterval = 0.5
     private var queued: [UUID] = []
     private var opening: [UUID: Request] = [:]
     private var owners: [UUID: Owner] = [:]
+    var openOwners: [TerminalWindowController] { owners.values.compactMap(\.controller) }
+    var pendingAutoSaves: [UUID: DispatchWorkItem] = [:]
+    var autoSaveSuspensionCount = 0
+    var deferredAutoSaves: Set<UUID> = []
     private(set) var recent: [UUID] = []
 
     /// A presenter can await a user choice. It must check isCurrent before
@@ -163,6 +168,8 @@ final class WorkspaceCoordinator {
 
     func detach(_ controller: TerminalWindowController) {
         guard let id = controller.workspaceID else { return }
+        pendingAutoSaves.removeValue(forKey: id)?.cancel()
+        deferredAutoSaves.remove(id)
         if owner(id) === controller {
             owners.removeValue(forKey: id)
             recent.removeAll { $0 == id }

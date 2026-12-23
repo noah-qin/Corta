@@ -31,11 +31,13 @@ extension WorkspaceCoordinator {
             return nil
         }
         let panel = WorkspaceReviewPanel(review: review, parent: parent)
-        parent.beginSheet(panel) { [weak parent] response in
+        suspendAutoSave()
+        parent.beginSheet(panel) { [weak self, weak parent] response in
+            self?.resumeAutoSave()
             panel.review.obsolete = true
             panel.review.directoryCheckTask?.cancel()
             guard response == .OK, let window = parent else { return }
-            let message = L10n.text(mode == .update ? "workspace.updatedNotice" : "workspace.savedNotice")
+            let message = L10n.text("workspace.savedNotice")
             if let terminal = source.selectedTab?.split.focusedPane?.terminalView {
                 terminal.showToast(message)
             } else {
@@ -56,11 +58,8 @@ final class WorkspaceReviewPanel: NSPanel {
         self.review = review
         let available = parent.contentLayoutRect.size
         let screen = parent.screen?.visibleFrame.size ?? available
-        let decisions = review.rows.filter(\.showInSummary).count
-        let compact = review.mode == .update && review.removed.isEmpty && review.removedTabs.isEmpty
-        let height = compact ? min(610, 260 + CGFloat(decisions) * 98) : 650
-        let size = NSSize(width: min(compact ? 560 : 680, max(380, available.width - 12), screen.width),
-                          height: min(height, max(370, available.height - 10), screen.height - 36))
+        let size = NSSize(width: min(680, max(380, available.width - 12), screen.width),
+                          height: min(650, max(370, available.height - 10), screen.height - 36))
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled],
                    backing: .buffered, defer: false)
         isReleasedWhenClosed = false
@@ -201,7 +200,6 @@ extension WorkspaceReview {
         switch mode {
         case .save: L10n.text("workspace.saveTitle")
         case .saveAs: L10n.text("workspace.saveAsTitle")
-        case .update: L10n.format("workspace.updateTitle", original?.name ?? "")
         }
     }
 

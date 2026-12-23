@@ -153,7 +153,7 @@ final class WorkspaceRecovery {
                 self?.chooseFolder()
             },
             .init(title: L10n.text("workspace.homeOnce"), identifier: "homeOnce") { [weak pane] in
-                pane?.startWorkspaceShell(in: NSHomeDirectory())
+                pane?.startWorkspaceShell(in: NSHomeDirectory(), oneTimeOverride: true)
             },
         ]
         // A remote or preset slot whose local fallback failed still has to

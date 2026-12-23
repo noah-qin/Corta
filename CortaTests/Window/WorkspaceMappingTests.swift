@@ -74,11 +74,6 @@ struct WorkspaceMappingTests {
             selectedTabIndex: 0)
     }
 
-    @Test func guardedAndPendingStartsAreNotPlainFolderSuggestions() {
-        #expect(WorkspaceCapture.Proposal(.mapped(.local, target)).plainLocalDirectory == nil)
-        #expect(WorkspaceCapture.Proposal(.chooseDirectory).plainLocalDirectory == nil)
-    }
-
     @Test func compactPathsRespectDirectoryBoundariesAndRemoteSpellings() {
         #expect(WorkspacePathLabel.short("/srv/app/docs/file", under: "/srv/app") == "docs/file")
         #expect(WorkspacePathLabel.short("/srv/app-old/file", under: "/srv/app") == "…/app-old/file")

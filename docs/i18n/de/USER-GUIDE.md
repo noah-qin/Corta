@@ -194,24 +194,15 @@ Reihenfolge der Anfragen zu den Bereichen, die auf dich warten.
 
 <a id="update-or-reopen-a-layout"></a>
 
-### Layout aktualisieren oder wieder öffnen
+### Live-Speicherung und erneutes Öffnen
 
-Du hast **Dev** mit zwei Tabs gesichert, später einen dritten Tab zum Debuggen geöffnet und
-in einem Bereich `cd build` ausgeführt.
+Geöffnete Arbeitsbereiche werden während der Arbeit automatisch gespeichert (kurz verzögert sowie sofort beim Schließen des Fensters oder Beenden).
+Neue oder geschlossene Tabs, Splits, Trennlinienpositionen, Fenstergröße, eigene Tab-Namen, ausgewählter Tab, fokussierter Bereich und bestätigte lokale Arbeitsverzeichnisse (`cd`) bleiben erhalten — ein manueller Aktualisierungsschritt ist nicht nötig.
 
-| Aktion | Was dich in Dev erwartet |
-| --- | --- |
-| Projekt wechseln und zurückkehren | Alle drei Tabs, der Ordner `build` und die laufenden Aufgaben bleiben erhalten. |
-| Das Fenster Dev schließen und den Arbeitsbereich erneut öffnen | Du beginnst mit den zwei gesicherten Tabs. |
-| Corta mit geöffnetem Dev beenden und neu starten | Mit `restore-windows = true` werden die drei Tabs mit neuen Prozessen wiederhergestellt. Das gesicherte Layout hat weiterhin zwei Tabs. |
-
-Um das Layout für das nächste Öffnen zu ändern, wähle unten in der Liste **Layout von „Dev“ aktualisieren …**.
-Der Befehl gilt für das Fenster, aus dem du die Liste geöffnet hast. Prüfe die geänderten,
-übernommenen und entfernten Bereiche. Bestehende Bereiche behalten standardmäßig ihren
-Startordner. Bestätige für jeden neuen Bereich, wie er starten soll. Mit **Tab** und **⇧Tab**
-wechselst du zwischen den Menüs. Öffne ein Menü mit der Leertaste, wähle mit den Pfeiltasten
-und bestätige mit der Eingabetaste. Mit **Ablage ▸ Aktuelles Layout sichern unter…** behältst du das bisherige Layout
-und ordnest das aktuelle Fenster einem neuen Arbeitsbereich zu.
+- **⌘W** schließt den aktuellen Bereich oder Tab und entfernt ihn aus dem Arbeitsbereich. Beim letzten Bereich wird das Fenster geschlossen und der Bereich bleibt erhalten.
+- **⇧⌘W** oder der Schließen-Button legt den gesamten Arbeitsbereich samt allen offenen Tabs ab, damit du ihn über **⌥⌘P** wieder öffnen kannst.
+- Remote-Verbindungen und Voreinstellungen bleiben manuell; fehlende Ordner, Einmal-Overrides („Einmalig Benutzerordner verwenden“) und manuell gestartetes `ssh` lassen den gespeicherten Start unverändert.
+- Mit **Ablage ▸ Aktuelles Layout sichern unter…** behältst du das bisherige Layout und ordnest das aktuelle Fenster einem neuen Arbeitsbereich zu.
 
 Vor dem Öffnen prüft Corta, ob alle Tabs auf den Bildschirm passen. Bei Platzmangel siehst du
 Nummer, Namen und Mindestgröße der betroffenen Tabs. Verkleinere die Schrift oder wechsle
@@ -219,8 +210,8 @@ auf einen größeren Bildschirm und versuche es erneut. Fehlt ein Ordner, kannst
 betroffenen Bereich erneut versuchen, einen anderen Ordner wählen oder einmalig den
 Benutzerordner verwenden. Verbindungen und Voreinstellungen wählst du selbst. In einem
 Ersatzordner startet eine lokale Shell. Auch auf der Karte wählst du mit **Tab** und **⇧Tab**
-eine Aktion und bestätigst mit der Eingabetaste. Die Wahl gilt nur diesmal. Offene Entscheidungen
-bleiben beim Wiederherstellen des Fensters erhalten.
+eine Aktion und bestätigst mit der Eingabetaste. Einmalige Auswahlen lassen den gespeicherten Start
+unverändert. Offene Entscheidungen bleiben beim Wiederherstellen des Fensters erhalten.
 
 <a id="reuse-a-layout-in-another-folder"></a>
 

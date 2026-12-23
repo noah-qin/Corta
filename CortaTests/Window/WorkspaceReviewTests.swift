@@ -89,92 +89,6 @@ struct WorkspaceReviewTests {
     }
 
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
-    func selectiveUpdateKeepsTwoUnchangedAndOpensFiveConfirmedStarts() async throws {
-        try prepare()
-        defer { clean() }
-        let source = await development()
-        var closedSource = false
-        defer { if !closedSource { close(source) } }
-        let before = try await save(source)
-        #expect(before.name == "Dev" && before.panes.count == 4)
-        #expect(coordinator.owner(before.id) === source)
-        let panes = source.tabs[0].split.panesInLayoutOrder
-        _ = panes[0].session?.write(Array("cd build\n".utf8))
-        _ = panes[1].session?.write(Array("cd Tests\n".utf8))
-        await waitUntil("two temporary directory changes") {
-            panes[0].workspaceProposal.directory == folder("build")
-                && panes[1].workspaceProposal.directory == folder("CortaTerminal/Tests")
-        }
-        let debug = source.addTab(setup: .init(workingDirectory: folder("build")))
-        debug.customTitle = "Debug"
-        let form = try await review(source, .update)
-        try #require(form.rows.count == 5)
-        #expect(form.rows.filter(\.directoryChanged).count == 2)
-        #expect(form.rows.filter(\.unchanged).count == 2)
-        #expect(form.rows.filter(\.showInSummary).count == 3)
-        #expect(form.rows[4].needsConfirmation && form.remaining == 1 && !form.canSave)
-        #expect(form.rows[0].choice == .localDirectory(root.path))
-        #expect(form.rows[1].choice == .localDirectory(folder("CortaTerminal")))
-        #expect(store.load()[before.id] == before)
-        form.rows[1].select(try #require(form.rows[1].current.start))
-        form.rows[4].select(.localDirectory(root.path))
-        #expect(form.canSave)
-        _ = panes[1].session?.write(Array("cd ..\n".utf8))
-        await waitUntil("cd during review") { panes[1].workspaceProposal.directory == folder("CortaTerminal") }
-        let updated = try await form.commit(to: store)
-        #expect(updated.id == before.id && updated.tabs.count == 3 && updated.selectedTabIndex == 2)
-        #expect(updated.panes[1].start == .localDirectory(folder("CortaTerminal/Tests")))
-        #expect(updated.panes.prefix(4).map(\.id) == before.panes.map(\.id))
-        close(source)
-        closedSource = true
-        try FileManager.default.removeItem(atPath: folder("build"))
-        let reopened = open(updated.manualStates(frame: frame), workspace: updated.id)
-        defer { close(reopened) }
-        let leaves = reopened.tabs.flatMap { $0.split.panesInLayoutOrder }
-        await waitUntil("all five local panes start") { leaves.filter(\.isOperable).count == 5 }
-        #expect(leaves.map(\.launchDirectory) == updated.panes.map(\.start.directory))
-        #expect(leaves.allSatisfy { $0.pendingWorkspaceStart == nil })
-        #expect(reopened.selectedTab?.customTitle == "Debug")
-    }
-
-    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
-    func swapAndCrossTabMoveKeepTheOriginalIDsThroughRelaunch() async throws {
-        try prepare()
-        defer { clean() }
-        let source = await development()
-        var closedSource = false
-        defer { if !closedSource { close(source) } }
-        let split = source.tabs[0].split
-        let selected = try #require(split.focusedPane)
-        split.zoomFocusedPane()
-        let saved = try await save(source)
-        #expect(saved.tabs[0].layout.panes.count == 3 && split.zoomedPane === selected)
-        #expect(selected.workspacePaneID == saved.panes[0].id)
-        split.swapPaneRight(nil)
-        // A restored pane can move from full height to half height before
-        // its first frame. The toolbar badge must not constrain its grid.
-        #expect(selected.terminalView.frame == selected.view.bounds)
-        let firstReview = try await review(source, .update)
-        #expect(firstReview.rows.filter(\.moved).count >= 2)
-        split.moveFocusedPane(to: source.tabs[1])
-        let id = try #require(selected.workspacePaneID)
-        let layout = source.restorableStates
-        close(source)
-        closedSource = true
-        let restored = WorkspaceRestore.resolve([layout], in: store.load(), live: [])
-        let group = try #require(restored.first)
-        let live = open(group.states, workspace: group.workspaceID)
-        defer { close(live) }
-        await waitUntil("the moved layout restores") { live.tabs.flatMap { $0.split.panes }.allSatisfy(\.isOperable) }
-        let next = try await review(live, .update)
-        let moved = try #require(next.rows.first { $0.id == id })
-        #expect(moved.moved && moved.previous?.place.index == 0 && moved.place.index == 1)
-        #expect(moved.saved == saved.panes[0].start && moved.choice == moved.saved)
-        #expect(next.remaining == 0 && next.removed.isEmpty)
-        #expect(store.load()[saved.id] == saved)
-    }
-
-    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
     func staleTopologyOrSourceNeverWrites() async throws {
         try prepare()
         defer { clean() }
@@ -241,7 +155,8 @@ struct WorkspaceReviewTests {
         #expect(Set(result.panes.map(\.id)).isDisjoint(with: first.panes.map(\.id)))
         let after = source.tabs.flatMap { $0.split.panes }.compactMap(\.session)
         #expect(sessions.elementsEqual(after, by: { $0 === $1 }))
-        let edit = try await review(source, .update)
+        let edit = try await review(source, .saveAs)
+        edit.name = "另一个副本"
         var external = store.load().records
         external[1].name = "External"
         let latest = try store.replace(external, reviewing: store.load())

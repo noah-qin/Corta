@@ -10,6 +10,15 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Changed
+
+- Open workspaces now auto-save live changes (tabs, splits, window size,
+  custom tab titles, selected tab, focused pane and kernel-confirmed
+  local working directories) with debouncing and flush on window close
+  and quit, replacing the manual **Update Workspace Layout…** step.
+  Pending offline recovery cards, one-time local overrides and manual
+  remote/preset slots remain preserved.
+
 ### Added
 
 - Automatic cleanup at launch removes retired Corta-owned files

@@ -114,5 +114,6 @@ extension AppDelegate {
         isTerminating = true
         didQueueTerminationSave = true
         saveWindowStates()
+        workspaces.flushAllAutoSaves()
     }
 }

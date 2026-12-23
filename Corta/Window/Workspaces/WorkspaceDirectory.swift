@@ -40,7 +40,6 @@ struct WorkspaceItem: Identifiable, Equatable {
     let record: Workspace
     let action: Action
     let owner: ObjectIdentifier?
-    let liveTabs: Int?
     let subtitle: String
     let paths: [String]
     var id: UUID { record.id }
@@ -138,7 +137,7 @@ extension WorkspaceCoordinator {
             }
             if directories.count > 1 { subtitle += "  +\(directories.count - 1)" }
             return WorkspaceItem(record: record, action: action(record.id, from: source),
-                                 owner: owner.map(ObjectIdentifier.init), liveTabs: owner?.tabs.count,
+                                 owner: owner.map(ObjectIdentifier.init),
                                  subtitle: subtitle, paths: directories)
         }
         func rank(_ row: WorkspaceItem) -> Int {

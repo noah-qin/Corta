@@ -188,6 +188,7 @@ final class WorkspaceCreationPanel: NSPanel, NSWindowDelegate {
     }
 
     func present(over parent: NSWindow?) {
+        model.coordinator.suspendAutoSave()
         if let parent, parent.isVisible, parent.attachedSheet == nil {
             parent.beginSheet(self) { [weak self] _ in
                 self?.finish(in: parent)
@@ -291,6 +292,7 @@ final class WorkspaceCreationPanel: NSPanel, NSWindowDelegate {
     private func finish(in parent: NSWindow?) {
         guard !dismissed else { return }
         dismissed = true
+        model.coordinator.resumeAutoSave()
         model.checkTask?.cancel()
         let created = createdRecord
         createdRecord = nil

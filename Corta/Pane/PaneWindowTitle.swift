@@ -42,6 +42,7 @@ final class PaneWindowTitle {
     /// focused. An unfocused pane's title applies on focus.
     var canApplyDeferred: () -> Bool = { false }
     var refreshBackgroundPresentation: () -> Void = {}
+    var onDirectoryChanged: (() -> Void)?
     /// Whether a path is a directory — a `stat`, which can block on a mount
     /// that never answers, so it runs off the main actor.
     private let isDirectory: @Sendable (String) -> Bool
@@ -343,6 +344,7 @@ final class PaneWindowTitle {
         if directory != cachedDirectory {
             cachedDirectory = directory
             probeRepresentedDirectory(directory)
+            onDirectoryChanged?()
         }
         cachedRemoteState = resolveRemoteState()
     }

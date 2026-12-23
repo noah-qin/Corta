@@ -245,24 +245,25 @@ widths. You can open the switcher from the Window menu with no terminal open.
   finally closes the switcher. Clicking outside dismisses it without
   clicking into the terminal. **⇧⌘P** also finds workspaces as you type.
 
-### Update or reopen a layout
+### Live saving and reopening
 
-Suppose you saved **Dev** with two tabs, then opened a third tab for debugging
-and ran `cd build`. Switching away and back keeps the third tab and the
-`build` directory. Close the window and open **Dev** to start with the saved
-two tabs. Quit with the third tab open and `restore-windows = true` to bring
-back that three-tab arrangement on relaunch. Window restoration starts fresh
-processes and keeps the association with **Dev**. The saved two-tab layout
-remains available until you explicitly update it.
+Open workspaces save automatically as you work (after a short debounce, and
+immediately when closing the window or quitting). New tabs, splits, divider
+proportions, window size, custom tab names, selected tab, focused pane and
+confirmed local working directories (`cd`) stay with the workspace — no
+manual update step is required.
 
-Choose **Update “Dev” Layout…** at the bottom of the switcher to change future
-opens. This action always applies to the window that opened the switcher.
-Review changed, imported and removed items. Existing panes keep their saved
-starts by default. Choose a different folder for individual panes as needed
-and confirm the starts for new panes. Use **Tab** or **Shift-Tab** to move
-between start menus. **Space** opens the focused menu. Choose with the arrow
-keys and press Return. Use **File ▸ Save Current Layout As…** to keep the
-original and associate the current window with a new workspace.
+- Close an individual tab or pane with **⌘W** to remove it from the
+  workspace. Closing the last pane closes the window while keeping that
+  pane in the workspace.
+- Close the window (**⇧⌘W** or the red close button) to put the whole
+  workspace away with all its open tabs intact, ready to reopen from the
+  switcher (**⌥⌘P**).
+- Remote connection and preset panes stay manual across reopens, and
+  offline recovery cards or one-time local overrides keep their saved
+  starts intact.
+- Use **File ▸ Save Current Layout As…** to keep a separate copy and
+  associate the current window with the new workspace.
 
 When opening a closed workspace, Corta checks that all tabs fit the current
 display. If a tab needs more space, check its number, name and minimum
@@ -278,8 +279,7 @@ window restoration.
 ### Reuse a layout in another folder
 
 Choose **… ▸ Reuse Layout in Another Folder…** on a workspace with saved
-folders. The preview starts from the last saved layout. An extra debugging
-tab in a running window stays there.
+folders. The preview starts from the workspace’s saved layout.
 
 Select a **Source folder** and an existing **Target folder**. For example,
 pick the Corta project in one checkout and the Corta project in a second
@@ -312,15 +312,17 @@ Corta creates no Git worktrees and moves no project files.
 
 Tear a tab out of a multi-tab window to give it an ordinary window. Dragging
 the only tab into empty space moves the window. Drop a tab into another
-workspace to move its running sessions there. If the last tab leaves, its
-old workspace closes. Moved tabs appear as imports on the next layout review.
+workspace to move its running sessions there; both workspaces save their
+updated tabs automatically. If the last tab leaves, its old workspace
+closes with its previous tab intact.
 
 **Window ▸ Merge All Windows** keeps the current tab selected and skips
 windows with open sheets. Ordinary windows merge immediately. When a
 workspace is involved, check the destination and the list of workspaces
 that will close. In a mixed group, an ordinary window offers **Merge Ordinary
-Windows Only** first. Tasks keep running in the destination and the saved
-layouts stay intact.
+Windows Only** first. Tasks keep running in the destination; imported tabs
+are saved automatically into a destination workspace, and closed source
+workspaces keep their own layouts.
 
 Open the **…** menu on a row or choose **Window ▸ Workspaces ▸ Manage
 Workspaces…**. Inspect the saved layout and full paths (⌘I), rename (⌘R) or

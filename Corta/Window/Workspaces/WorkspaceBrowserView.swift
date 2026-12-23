@@ -176,8 +176,7 @@ private struct WorkspaceSearchField: NSViewRepresentable {
 
 extension WorkspaceItem {
     var countLabel: String {
-        if let liveTabs { return L10n.format("workspace.liveCount", record.tabs.count, liveTabs) }
-        return L10n.format("workspace.counts", record.tabs.count, record.panes.count)
+        L10n.format("workspace.counts", record.tabs.count, record.panes.count)
     }
 
     func label(unavailable: Bool) -> String {

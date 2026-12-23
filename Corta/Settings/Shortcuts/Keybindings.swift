@@ -168,7 +168,6 @@ nonisolated enum TerminalCommand: String, CaseIterable, Sendable {
     case previousWorkspace = "previous-workspace"
     case newWorkspace = "new-workspace"
     case saveWorkspace = "save-workspace"
-    case updateWorkspace = "update-workspace"
     case saveWorkspaceAs = "save-workspace-as"
     case manageWorkspaces = "manage-workspaces"
     case remoteProjects = "remote-projects"
@@ -294,7 +293,6 @@ nonisolated extension TerminalCommand {
         case .previousWorkspace: return #selector(AppDelegate.previousWorkspace(_:))
         case .newWorkspace: return #selector(AppDelegate.newWorkspace(_:))
         case .saveWorkspace: return #selector(AppDelegate.saveWorkspace(_:))
-        case .updateWorkspace: return #selector(AppDelegate.updateWorkspace(_:))
         case .saveWorkspaceAs: return #selector(AppDelegate.saveWorkspaceAs(_:))
         case .manageWorkspaces: return #selector(AppDelegate.manageWorkspaces(_:))
         case .remoteProjects: return #selector(AppDelegate.remoteProjects(_:))

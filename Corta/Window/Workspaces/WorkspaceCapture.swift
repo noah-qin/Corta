@@ -46,12 +46,6 @@ struct WorkspaceCapture {
             case .preset: .manualPreset(fallbackDirectory: directory)
             }
         }
-
-        /// Only a plain local start may use the one-click directory suggestion.
-        var plainLocalDirectory: String? {
-            guard case .localDirectory(let path) = start else { return nil }
-            return path
-        }
     }
 
     struct Pane: Identifiable {
@@ -158,7 +152,7 @@ struct WorkspaceCapture {
 
     /// Bind the live window to the IDs just written. Call this after
     /// `bind`, which clears the previous IDs on Save As. A partial stamp
-    /// would leave the next update matching the wrong panes.
+    /// would leave the next auto-save matching the wrong panes.
     @discardableResult
     func stamp(_ source: TerminalWindowController, record: Workspace) -> Bool {
         guard source.tabs.count == tabs.count else { return false }
@@ -174,6 +168,8 @@ struct WorkspaceCapture {
             live.workspaceTabID = tab.id
             live.isWorkspaceImport = false
             live.split.lastClosedPane?.workspacePaneID = nil
+            live.split.lastClosedPane?.localOverride = false
+            live.split.lastClosedPane?.mappedStart = nil
             for (pane, child) in zip(tab.panes, live.split.panesInLayoutOrder) {
                 child.workspacePaneID = pane.id
                 child.isWorkspaceImport = false

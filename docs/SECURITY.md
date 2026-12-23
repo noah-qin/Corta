@@ -787,15 +787,25 @@ state file an older build left wider is tightened, its ACL cleared, as it loads.
 
 **Saved workspaces contain local plaintext metadata.** Corta writes
 `workspaces.json` in Application Support with mode `0600` on explicit
-save, update, rename, removal or clear. Workspace names, user-assigned tab
-names and confirmed local directories can reveal project information.
+save, save as, rename, relocation, removal or clear, and auto-saves open
+workspaces (debounced, plus on window close and quit) independently of
+the restore switches. Workspace names, user-assigned tab names and
+confirmed local directories can reveal project information.
 The layout also records identifiers, window size, split proportions,
 initial focus, and manual connection or preset choices with optional
-local fallback folders. The file omits window coordinates, terminal
-output, commands, drafts, credentials, environment variables, host
-targets and preset definitions. Both restore switches are independent
-of this file. Inspect or remove layouts under **Privacy & Security ▸
-Local Data**. Removing them keeps other stores and running windows intact.
+local fallback folders. Auto-save only persists kernel-confirmed local
+directories, never creates missing directories or writes when nothing
+changed, preserves pending recovery cards and one-time local overrides
+(including Use Home Once on an offline local folder and hand-typed `ssh`
+in a local shell), keeps remote and preset slots manual, strips local
+fallbacks from imported pending manual panes, pauses during workspace
+sheets/alerts, detaches any open window when relocating paths, merges
+strictly into the latest record on disk under lock (preserving concurrent
+renames and never resurrecting deleted entries), and omits window
+coordinates, terminal output, commands, drafts, credentials, environment
+variables, host targets and preset definitions. Inspect or remove layouts
+under **Privacy & Security ▸ Local Data**. Removing them keeps other
+stores and running windows intact.
 
 Opening a saved layout requires the designated local start directory to
 be usable when spawning its shell. An unavailable directory leaves that

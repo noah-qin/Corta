@@ -53,8 +53,6 @@ struct WorkspaceStartRow: View {
     let reveal: () -> Void
     let chooseFolder: (WorkspacePaneStart.Kind) -> Void
 
-    @State private var expanded = false
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
@@ -73,13 +71,6 @@ struct WorkspaceStartRow: View {
                         .accessibilityLabel(L10n.text("workspace.initial"))
                 }
                 Spacer(minLength: 4)
-                if row.canUseCurrent, let current = row.current.start {
-                    Button(L10n.text("workspace.useCurrent")) { row.select(current) }
-                        .buttonStyle(.glass)
-                        .tint(.accentColor)
-                        .accessibilityLabel(L10n.text("workspace.useCurrent") + " · " + row.place.label)
-                        .accessibilityIdentifier("workspace.useCurrent")
-                }
                 choices
             }
             if !changes.isEmpty {
@@ -88,36 +79,15 @@ struct WorkspaceStartRow: View {
                     .foregroundStyle(row.needsConfirmation ? Color.accentColor : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if row.moved, let old = row.previous, old.place.label != row.place.label {
-                Text(verbatim: old.place.label + " → " + row.place.label).font(.caption).foregroundStyle(.secondary)
-            }
-            if row.updating, row.saved == nil, row.current.kind == .local,
-               let path = row.current.directory, row.choice == nil || row.choice == row.current.start {
-                DisclosureGroup(isExpanded: $expanded) {
-                    Text(verbatim: path).font(.callout.monospaced()).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } label: {
-                    Text(verbatim: L10n.text(row.choice == nil ? "workspace.current" : "workspace.next")
-                         + "  " + WorkspacePathLabel.short(path))
-                        .font(.callout).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle).help(path).accessibilityLabel(path)
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+                if showsCurrent {
+                    target("workspace.current", row.current)
                 }
-            } else {
-                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
-                    if let saved = row.saved, saved != row.choice {
-                        target("workspace.before", WorkspaceCapture.Proposal(saved))
-                    }
-                    if showsCurrent {
-                        target("workspace.current", row.current)
-                    }
-                    if let choice = row.choice {
-                        let same = row.updating && choice == row.saved
-                        target(row.updating ? "workspace.next" : "workspace.startAt",
-                               WorkspaceCapture.Proposal(choice), kept: same)
-                    }
+                if let choice = row.choice {
+                    target("workspace.startAt", WorkspaceCapture.Proposal(choice))
                 }
-                .font(.callout)
             }
+            .font(.callout)
             if row.unavailable != nil || row.keepOffline {
                 Label(L10n.text("workspace.offline"), systemImage: "externaldrive.badge.questionmark")
                     .font(.caption)
@@ -142,7 +112,6 @@ struct WorkspaceStartRow: View {
     private var accessibilityName: String {
         var parts = [row.place.label]
         if row.pane.focused { parts.append(L10n.text("workspace.initial")) }
-        if row.needsConfirmation && row.updating { parts.append(L10n.text("workspace.required")) }
         if !changes.isEmpty { parts.append(changes) }
         return parts.joined(separator: ", ")
     }
@@ -153,24 +122,16 @@ struct WorkspaceStartRow: View {
 
     private var changes: String {
         var values = [String]()
-        if row.needsConfirmation && !row.updating { values.append(L10n.text("workspace.required")) }
+        if row.needsConfirmation { values.append(L10n.text("workspace.required")) }
         if row.pane.imported {
             values.append(L10n.text("workspace.importedPane"))
-        } else if row.updating && row.saved == nil {
-            values.append(L10n.text("workspace.addedPane"))
         }
-        if row.typeChanged {
-            values.append(L10n.text(row.pane.localOverride ? "workspace.once" : "workspace.changedType"))
-        }
-        if row.directoryChanged { values.append(L10n.text("workspace.changedFolder")) }
-        if row.moved { values.append(L10n.text("workspace.moved")) }
-        if row.focusedDifferently { values.append(L10n.text("workspace.changedFocus")) }
         return values.joined(separator: " · ")
     }
 
-    private func target(_ key: String, _ value: WorkspaceCapture.Proposal, kept: Bool = false) -> some View {
+    private func target(_ key: String, _ value: WorkspaceCapture.Proposal) -> some View {
         GridRow(alignment: .firstTextBaseline) {
-            Text(verbatim: kept ? L10n.text("workspace.before") + " · " + L10n.text(key) : L10n.text(key))
+            Text(verbatim: L10n.text(key))
                 .foregroundStyle(.secondary)
             Text(verbatim: value.description)
                 .font(value.kind == .local ? .system(.callout, design: .monospaced) : .callout)
@@ -198,8 +159,6 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
         let id: UUID
         let placeLabel: String
         let needsConfirmation: Bool
-        let canUseCurrent: Bool
-        let saved: WorkspacePaneStart?
         let retainable: WorkspacePaneStart?
         let unavailable: String?
         let keepOffline: Bool
@@ -235,11 +194,11 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
             super.keyDown(with: event)
         }
 
-        func reset(symbol: String, compact: Bool) {
+        func reset(symbol: String) {
             actions.removeAll()
             let menu = NSMenu()
             menu.autoenablesItems = false
-            let header = NSMenuItem(title: compact ? "" : L10n.text("workspace.choose"), action: nil, keyEquivalent: "")
+            let header = NSMenuItem(title: L10n.text("workspace.choose"), action: nil, keyEquivalent: "")
             header.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             menu.addItem(header)
             self.menu = menu
@@ -273,21 +232,17 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
         let enabled = context.environment.isEnabled
         let key = MenuKey(
             id: row.id, placeLabel: row.place.label, needsConfirmation: row.needsConfirmation,
-            canUseCurrent: row.canUseCurrent, saved: row.saved, retainable: row.retainable,
-            unavailable: row.unavailable, keepOffline: row.keepOffline, current: row.current,
-            manualKind: manualKind, isEnabled: enabled)
+            retainable: row.retainable, unavailable: row.unavailable, keepOffline: row.keepOffline,
+            current: row.current, manualKind: manualKind, isEnabled: enabled)
         guard button.lastMenuKey != key else { return }
         button.lastMenuKey = key
         button.isBordered = row.needsConfirmation
         button.contentTintColor = row.needsConfirmation ? .controlAccentColor : nil
         button.isEnabled = enabled
         let symbol = row.needsConfirmation ? "exclamationmark.circle" : "pencil"
-        button.reset(symbol: row.canUseCurrent ? "ellipsis" : symbol, compact: row.canUseCurrent)
+        button.reset(symbol: symbol)
         button.toolTip = L10n.text("workspace.choose")
         button.cell?.setAccessibilityLabel(L10n.text("workspace.choose") + " · " + row.place.label)
-        if let saved = row.saved {
-            button.append(L10n.text("workspace.keep")) { row.select(saved) }
-        }
         if let known = row.retainable, known.directory != nil,
             row.unavailable == known.directory || row.keepOffline {
             button.append(L10n.text("workspace.keepOffline")) { row.select(known, offline: true) }
@@ -297,7 +252,7 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
                 : L10n.format("workspace.confirmType", current.kind.workspaceLabel)
             button.append(title) { row.select(current) }
         }
-        if !row.current.kind.isManual || row.saved?.kind.isManual == false {
+        if !row.current.kind.isManual {
             if button.numberOfItems > 1 { button.menu?.addItem(.separator()) }
             button.append(L10n.text("workspace.chooseFolder")) { chooseFolder(.local) }
             button.append(L10n.text("workspace.home")) { row.select(.localDirectory(NSHomeDirectory())) }
@@ -313,8 +268,6 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
     }
 
     private var manualKind: WorkspacePaneStart.Kind? {
-        if row.current.kind.isManual { return row.current.kind }
-        if let saved = row.saved?.kind, saved.isManual { return saved }
-        return nil
+        row.current.kind.isManual ? row.current.kind : nil
     }
 }
