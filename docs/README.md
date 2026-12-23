@@ -35,6 +35,7 @@ for cursor defaults, the optional system bar, host details and graphical themes.
 | [Testing](TESTING.md) | Local setup, focused suites, golden fixtures, fuzzing and reporting results. |
 | [Decisions](DECISIONS.md) | The settled decisions, one record each: what, why, and what reopening costs. Read before proposing an architecture change. |
 | [Design](DESIGN.md) | Goals, the architecture, every module and its boundaries, the non-goals. |
+| [Design system](DESIGN-SYSTEM.md) | Corta's unified macOS 26 Liquid Glass tokens, corner scale, button hierarchy, and reusable components. |
 | [Conformance](CONFORMANCE.md) | Feature priorities (P0/P1/P2), the daily-driver checklist, the test strategy — esctest, the fuzz harness, and the launched-app check every app-layer change gets. |
 | [Performance](PERFORMANCE.md) | Targets, the hot-path rules, how each number is measured, and the numbers. |
 | [Security](SECURITY.md) | The threat model, escape-sequence injection, resource caps, process safety and the four trust boundaries. A change's security reasoning lives in its pull request; the earlier S-series log is linked from §8. |

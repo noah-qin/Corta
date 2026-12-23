@@ -19,10 +19,12 @@ import CortaIPC
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Compact popover listing installed apps on the active simulator with quick
-/// launch, uninstall, search, system-app filtering, and `.app` bundle installation.
+/// Compact Liquid Glass popover listing installed apps on the active simulator
+/// or emulator with quick launch, uninstall, search, system-app filtering, and
+/// `.app` / `.apk` installation.
 struct SimulatorAppsPopover: View {
     let udid: String
+    let isAndroid: Bool
     let onLaunchedBundle: (String) -> Void
     let onToast: (String) -> Void
     let onAfterChange: () -> Void
@@ -61,32 +63,51 @@ struct SimulatorAppsPopover: View {
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
 
-                Button {
-                    pickAndInstallApp()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.plain)
-                .help(L10n.text("simulator.apps.install"))
-                .disabled(isInstalling)
+                GlassEffectContainer(spacing: 6) {
+                    HStack(spacing: 6) {
+                        CortaCircularGlassButton(
+                            symbol: "plus",
+                            help: L10n.text(isAndroid ? "simulator.apps.installAPK" : "simulator.apps.install"),
+                            size: CortaDesign.Metrics.circularButtonSmall,
+                            iconSize: 11,
+                            disabled: isInstalling,
+                            action: pickAndInstallApp)
 
-                Button {
-                    Task { await reloadApps() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .frame(width: 22, height: 22)
+                        CortaCircularGlassButton(
+                            symbol: "arrow.trianglehead.2.clockwise",
+                            help: L10n.text("simulator.sidebar.refreshDevices"),
+                            size: CortaDesign.Metrics.circularButtonSmall,
+                            iconSize: 11,
+                            disabled: isLoading
+                        ) {
+                            Task { await reloadApps() }
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .help(L10n.text("simulator.sidebar.refreshDevices"))
-                .disabled(isLoading)
             }
 
-            TextField(L10n.text("simulator.apps.searchPlaceholder"), text: $searchText)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                TextField(L10n.text("simulator.apps.searchPlaceholder"), text: $searchText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(CortaDesign.Colors.surfaceFill, in: .capsule)
+            .overlay(Capsule().strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5))
 
             Divider()
 
@@ -114,7 +135,7 @@ struct SimulatorAppsPopover: View {
                     .frame(maxWidth: .infinity)
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 2) {
+                        LazyVStack(spacing: 4) {
                             ForEach(filteredApps) { app in
                                 appRow(app)
                             }
@@ -122,24 +143,25 @@ struct SimulatorAppsPopover: View {
                     }
                 }
             }
-            .frame(height: 220)
+            .frame(height: 224)
 
             Divider()
 
             if let errorMessage {
                 Text(errorMessage)
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(CortaDesign.Colors.statusError)
                     .lineLimit(2)
             } else {
-                Text(L10n.text("simulator.apps.dropHint"))
+                Text(L10n.text(isAndroid ? "simulator.apps.dropHintAPK" : "simulator.apps.dropHint"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
         }
         .padding(14)
-        .frame(width: 320)
+        .frame(width: 332)
+        .tint(CortaDesign.Colors.accent)
         .task(id: udid) {
             await reloadApps()
         }
@@ -170,43 +192,46 @@ struct SimulatorAppsPopover: View {
             if isBusy {
                 ProgressView()
                     .controlSize(.small)
-                    .frame(width: 20, height: 20)
+                    .frame(width: 24, height: 24)
             } else {
-                Button {
-                    launch(app)
-                } label: {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 10.5))
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help(L10n.text("simulator.apps.launch"))
-
-                if !app.isSystem {
-                    Button {
-                        uninstall(app)
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 10.5))
-                            .frame(width: 22, height: 22)
+                HStack(spacing: 4) {
+                    CortaContentIconButton(
+                        symbol: "play.fill",
+                        help: L10n.text("simulator.apps.launch"),
+                        size: 24,
+                        iconSize: 9.5
+                    ) {
+                        launch(app)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.red.opacity(0.85))
-                    .help(L10n.text("simulator.apps.uninstall"))
+
+                    if !app.isSystem {
+                        CortaContentIconButton(
+                            symbol: "trash",
+                            help: L10n.text("simulator.apps.uninstall"),
+                            size: 24,
+                            iconSize: 9.5,
+                            role: .destructive
+                        ) {
+                            uninstall(app)
+                        }
+                    }
                 }
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .background(Color.primary.opacity(0.035), in: .rect(cornerRadius: 6))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            CortaDesign.Colors.surfaceFill,
+            in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
     }
 
     private func reloadApps() async {
         isLoading = true
         errorMessage = nil
         do {
-            apps = try await SimctlManager.listInstalledApps(udid: udid)
+            apps = isAndroid
+                ? try await AndroidEmulatorManager.listInstalledApps(udid: udid)
+                : try await SimctlManager.listInstalledApps(udid: udid)
         } catch {
             errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
         }
@@ -218,7 +243,11 @@ struct SimulatorAppsPopover: View {
         errorMessage = nil
         Task {
             do {
-                try await SimctlManager.launchApp(udid: udid, bundleId: app.bundleID)
+                if isAndroid {
+                    try await AndroidEmulatorManager.launchApp(udid: udid, bundleId: app.bundleID)
+                } else {
+                    try await SimctlManager.launchApp(udid: udid, bundleId: app.bundleID)
+                }
                 onLaunchedBundle(app.bundleID)
                 onAfterChange()
             } catch {
@@ -233,7 +262,11 @@ struct SimulatorAppsPopover: View {
         errorMessage = nil
         Task {
             do {
-                try await SimctlManager.uninstallApp(udid: udid, bundleId: app.bundleID)
+                if isAndroid {
+                    try await AndroidEmulatorManager.uninstallApp(udid: udid, bundleId: app.bundleID)
+                } else {
+                    try await SimctlManager.uninstallApp(udid: udid, bundleId: app.bundleID)
+                }
                 apps.removeAll { $0.bundleID == app.bundleID }
                 onToast(L10n.format("simulator.apps.uninstalledToast", app.name))
                 onAfterChange()
@@ -250,15 +283,25 @@ struct SimulatorAppsPopover: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.treatsFilePackagesAsDirectories = false
-        panel.allowedContentTypes = [UTType.applicationBundle]
+        if isAndroid {
+            panel.allowedContentTypes = [UTType(filenameExtension: "apk") ?? .data]
+        } else {
+            panel.allowedContentTypes = [UTType.applicationBundle]
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         isInstalling = true
         errorMessage = nil
         Task {
             do {
-                let bundleID = try await SimctlManager.installAndLaunch(
-                    udid: udid, appPath: url.path, bundleId: nil)
+                let bundleID: String
+                if isAndroid {
+                    bundleID = try await AndroidEmulatorManager.installAndLaunch(
+                        udid: udid, apkPath: url.path, packageName: nil)
+                } else {
+                    bundleID = try await SimctlManager.installAndLaunch(
+                        udid: udid, appPath: url.path, bundleId: nil)
+                }
                 onLaunchedBundle(bundleID)
                 onToast(L10n.format("simulator.apps.installedToast", url.lastPathComponent))
                 onAfterChange()

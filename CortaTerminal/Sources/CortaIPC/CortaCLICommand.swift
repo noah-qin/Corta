@@ -21,8 +21,8 @@ public enum CortaCLICommand: Equatable, Sendable {
     case help
     case version
     case simHelp
-    case simList(bootedOnly: Bool, json: Bool)
-    case simRun(device: String?, udid: String?, app: String?, bundleId: String?, json: Bool)
+    case simList(bootedOnly: Bool, platform: String?, json: Bool)
+    case simRun(device: String?, udid: String?, platform: String?, app: String?, bundleId: String?, json: Bool)
     case simScreenshot(out: String?, udid: String?, json: Bool)
     case simTap(x: Double, y: Double, udid: String?, json: Bool)
     case simSwipe(fromX: Double, fromY: Double, toX: Double, toY: Double, duration: Double?, udid: String?, json: Bool)
@@ -43,11 +43,11 @@ public enum CortaCLICommand: Equatable, Sendable {
     public static let rootHelp = """
         usage: corta sim <command> [options]
 
-        Control Corta's built-in iOS Simulator sidebar from inside a Corta terminal.
+        Control Corta's built-in iOS Simulator & Android Emulator sidebar from inside a Corta terminal.
 
         Commands:
-          sim list          List available iOS Simulator devices
-          sim run           Open the sidebar, boot a simulator, and optionally install/launch an app
+          sim list          List available iOS Simulator and Android Emulator devices
+          sim run           Open the sidebar, boot a simulator/emulator, and optionally install/launch an app
           sim screenshot    Capture the simulator screen as a PNG file
           sim tap           Tap at normalized (0...1) or pixel coordinates
           sim swipe         Swipe between normalized (0...1) or pixel coordinates
@@ -60,13 +60,12 @@ public enum CortaCLICommand: Equatable, Sendable {
         usage: corta sim <command> [options]
 
         Commands:
-          list [--booted] [--json]
-              List available iOS Simulator devices. Pass --booted to show only
-              currently booted simulators.
+          list [--booted] [--platform ios|android|all] [--json]
+              List available iOS Simulator and Android Emulator devices.
 
-          run [--device <name>] [--udid <udid>] [--app <path>] [--bundle-id <id>] [--json]
-              Open Corta's iOS Simulator sidebar, boot the selected device, and
-              optionally install and launch a .app bundle.
+          run [--device <name>] [--udid <udid>] [--platform ios|android] [--app <path>] [--bundle-id <id>] [--json]
+              Open Corta's simulator sidebar, boot the selected device, and
+              optionally install and launch a .app bundle (iOS) or .apk (Android).
 
           screenshot [--out <path>] [--udid <udid>] [--json]
               Capture the current simulator screen to a PNG file. When --out is
@@ -132,22 +131,41 @@ public enum CortaCLICommand: Equatable, Sendable {
 
     private static func parseSimList(_ arguments: [String]) -> Result<CortaCLICommand, ParseError> {
         var bootedOnly = false
+        var platform: String?
         var json = false
-        for arg in arguments {
+        var index = 0
+        while index < arguments.count {
+            let arg = arguments[index]
             switch arg {
-            case "--booted": bootedOnly = true
-            case "--json": json = true
-            case "--help", "-h": return .success(.simHelp)
+            case "--booted":
+                bootedOnly = true
+                index += 1
+            case "--json":
+                json = true
+                index += 1
+            case "--platform":
+                guard let value = value(at: index + 1, in: arguments, flag: arg)?.lowercased(),
+                    ["ios", "android", "all"].contains(value)
+                else {
+                    return .failure(ParseError(
+                        message: "Invalid value for '--platform'. Expected 'ios', 'android', or 'all'.",
+                        usage: simHelpText))
+                }
+                platform = value
+                index += 2
+            case "--help", "-h":
+                return .success(.simHelp)
             default:
                 return .failure(ParseError(message: "Unknown option '\(arg)' for 'sim list'.", usage: simHelpText))
             }
         }
-        return .success(.simList(bootedOnly: bootedOnly, json: json))
+        return .success(.simList(bootedOnly: bootedOnly, platform: platform, json: json))
     }
 
     private static func parseSimRun(_ arguments: [String]) -> Result<CortaCLICommand, ParseError> {
         var device: String?
         var udid: String?
+        var platform: String?
         var app: String?
         var bundleId: String?
         var json = false
@@ -160,6 +178,16 @@ public enum CortaCLICommand: Equatable, Sendable {
             case "--json":
                 json = true
                 index += 1
+            case "--platform":
+                guard let value = value(at: index + 1, in: arguments, flag: arg)?.lowercased(),
+                    ["ios", "android"].contains(value)
+                else {
+                    return .failure(ParseError(
+                        message: "Invalid value for '--platform'. Expected 'ios' or 'android'.",
+                        usage: simHelpText))
+                }
+                platform = value
+                index += 2
             case "--device":
                 guard let value = value(at: index + 1, in: arguments, flag: arg) else {
                     return .failure(ParseError(message: "Missing value for '--device'.", usage: simHelpText))
@@ -188,7 +216,7 @@ public enum CortaCLICommand: Equatable, Sendable {
                 return .failure(ParseError(message: "Unknown option '\(arg)' for 'sim run'.", usage: simHelpText))
             }
         }
-        return .success(.simRun(device: device, udid: udid, app: app, bundleId: bundleId, json: json))
+        return .success(.simRun(device: device, udid: udid, platform: platform, app: app, bundleId: bundleId, json: json))
     }
 
     private static func parseSimScreenshot(_ arguments: [String]) -> Result<CortaCLICommand, ParseError> {

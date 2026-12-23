@@ -78,23 +78,25 @@ nonisolated enum AIRuleStatus: Equatable, Sendable {
 /// - When Corta creates a brand-new file, it prepends `createdHeader` so
 ///   removing the rule deletes the file cleanly, leaving zero residue.
 nonisolated struct AIRulesManager: Sendable {
-    static let templateVersion = 1
+    static let templateVersion = 2
     static let startMarkerPrefix = "<!-- corta-sim-start"
     static let startMarker = "<!-- corta-sim-start v\(templateVersion) -->"
     static let endMarker = "<!-- corta-sim-end -->"
     static let createdHeader =
-        "<!-- Created by Corta for iOS Simulator AI rules; removing it in Corta Settings deletes this file. -->"
+        "<!-- Created by Corta for Mobile Simulator AI rules; removing it in Corta Settings deletes this file. -->"
 
-    /// English-only prompt strictly gated on `$CORTA_SOCKET` and iOS projects.
+    /// English-only prompt strictly gated on `$CORTA_SOCKET` and mobile app projects.
     static let promptBody = """
-        ## Corta Built-in iOS Simulator (Corta Terminals Only)
+        ## Corta Built-in iOS & Android Simulator (Corta Terminals Only)
 
-        > **Scope**: Apply these instructions **only** when the environment variable `CORTA_SOCKET` is set **and** you are working on an iOS app project. If `CORTA_SOCKET` is unset (or you are in another terminal), ignore this section completely and use `xcrun simctl` directly.
+        > **Scope**: Apply these instructions **only** when the environment variable `CORTA_SOCKET` is set **and** you are working on an iOS or Android app project. If `CORTA_SOCKET` is unset (or you are in another terminal), ignore this section completely and use `xcrun simctl` or `adb` directly.
 
-        This terminal is running inside **Corta** with its opt-in iOS Simulator sidebar enabled. Control it using the bundled `corta sim` CLI (no Xcode GUI needed):
+        This terminal is running inside **Corta** with its opt-in Simulator sidebar enabled. Control both iOS Simulators (`.app`) and Android Emulators (`.apk`) using the bundled `corta sim` CLI (no Xcode or Android Studio GUI needed):
 
-        - List available simulators: `corta sim list` (or `corta sim list --booted`)
-        - Open sidebar, boot device, install and launch app: `corta sim run --device "iPhone 17" --app <path/to/MyApp.app>`
+        - List available devices: `corta sim list` (or `--platform ios`, `--platform android`, `--booted`)
+        - Open sidebar, boot device, install and launch app:
+          - iOS: `corta sim run --platform ios --device "iPhone 17" --app <path/to/MyApp.app>`
+          - Android: `corta sim run --platform android --device "Medium Phone" --app <path/to/MyApp.apk>`
         - Capture a screenshot (returns PNG path in Corta's private temp folder): `corta sim screenshot`
         - Save screenshot to a specific path: `corta sim screenshot --out <path.png>`
         - Tap screen (0...1 normalized or pixel coordinates): `corta sim tap --x 0.5 --y 0.5`
@@ -103,7 +105,7 @@ nonisolated struct AIRulesManager: Sendable {
         - Show help: `corta sim --help`
 
         ### Verification Workflow
-        1. After changing iOS UI code and building the `.app` bundle, run `corta sim run` to preview the app in Corta's sidebar.
+        1. After changing mobile UI code and building the `.app` or `.apk`, run `corta sim run` to preview the app in Corta's sidebar.
         2. Run `corta sim screenshot`, inspect the returned PNG image for layout defects or runtime errors, and fix any issues before reporting completion.
         """
 

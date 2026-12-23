@@ -18,6 +18,7 @@ import AppKit
 import CortaIPC
 import IOSurface
 import SwiftUI
+import Synchronization
 import UniformTypeIdentifiers
 
 /// Observable state backing the trailing iOS Simulator floating card sidebar.
@@ -43,6 +44,7 @@ final class SimulatorSidebarModel {
     var isSlowAnimationsEnabled = false
     var activeLocationID: String = "none"
     var customLocationText: String = ""
+    var isShowingDevicePicker = false
     var isShowingInspector = false
     var isShowingApps = false
     var lastError: String?
@@ -65,10 +67,16 @@ final class SimulatorSidebarModel {
     var onToggleRecording: (() -> Void)?
     var onRotate: ((SimctlManager.RotationDirection) -> Void)?
     var onPressHome: (() -> Void)?
+    var onPressBack: (() -> Void)?
+    var onPressRecents: (() -> Void)?
     var onPressHIDButton: ((UInt32, UInt32) -> Void)?
     var onTouch: ((CGPoint, SimulatorHIDBridge.TouchPhase) -> Void)?
     var onShutdownDevice: (() -> Void)?
     var onClose: ((Bool) -> Void)?
+
+    var isAndroid: Bool {
+        device?.platform == "android"
+    }
 
     var selectedDevice: CortaIPCDevice? {
         if let selectedDeviceUDID,
@@ -101,7 +109,9 @@ final class SimulatorSidebarViewController: NSViewController {
     var onOrientationChanged: ((Bool, Bool) -> Void)?
 
     private var screenStream: SimulatorScreenStream?
+    private var androidScreenStream: AndroidScreenStream?
     private var activeRecorder: SimulatorVideoRecorder?
+    private var activeAndroidRecorder: AndroidVideoRecorder?
     private var refreshTimer: Timer?
     private var captureTask: Task<Void, Never>?
     private var bootTask: Task<Void, Never>?
@@ -109,6 +119,7 @@ final class SimulatorSidebarViewController: NSViewController {
     private var externalSyncTask: Task<Void, Never>?
     private var chromeTask: Task<Void, Never>?
     private var deviceSetObserverToken: UInt64?
+    private var avdWatcher: DispatchSourceFileSystemObject?
     private var keyboardEventMonitor: Any?
     private var mouseOutsideMonitor: Any?
     private var lastModifierFlags: NSEvent.ModifierFlags = []
@@ -121,6 +132,8 @@ final class SimulatorSidebarViewController: NSViewController {
     isolated deinit {
         setKeyboardCapture(false)
         stopObservingDeviceSet()
+        avdWatcher?.cancel()
+        avdWatcher = nil
         externalSyncTask?.cancel()
         chromeTask?.cancel()
     }
@@ -140,13 +153,26 @@ final class SimulatorSidebarViewController: NSViewController {
         }
         model.onToggleSlowAnimations = { [weak self] enabled in
             guard let self, let udid = self.model.device?.udid, self.model.isActiveBooted else { return }
-            SimulatorHIDBridge.shared.postDarwinNotification(
-                udid: udid,
-                name: "com.apple.UIKit.SimulatorToggleSlowAnimations"
-            ) { [weak self] message in
-                Task { @MainActor [weak self] in
-                    self?.model.hidError = message
-                    self?.model.isSlowAnimationsEnabled = !enabled
+            if AndroidEmulatorManager.isAndroidUDID(udid) {
+                Task { [weak self] in
+                    do {
+                        try await AndroidEmulatorManager.setSlowAnimations(udid: udid, enabled: enabled)
+                    } catch {
+                        await MainActor.run {
+                            self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                            self?.model.isSlowAnimationsEnabled = !enabled
+                        }
+                    }
+                }
+            } else {
+                SimulatorHIDBridge.shared.postDarwinNotification(
+                    udid: udid,
+                    name: "com.apple.UIKit.SimulatorToggleSlowAnimations"
+                ) { [weak self] message in
+                    Task { @MainActor [weak self] in
+                        self?.model.hidError = message
+                        self?.model.isSlowAnimationsEnabled = !enabled
+                    }
                 }
             }
             self.refreshPreviewSoon()
@@ -157,6 +183,16 @@ final class SimulatorSidebarViewController: NSViewController {
         model.onToggleRecording = { [weak self] in self?.toggleRecording() }
         model.onRotate = { [weak self] direction in self?.rotateDevice(direction) }
         model.onPressHome = { [weak self] in self?.pressHardwareButton(.home) }
+        model.onPressBack = { [weak self] in
+            guard let self, let udid = self.model.device?.udid, self.model.isActiveBooted else { return }
+            AndroidEmulatorManager.pressKeyEvent(udid: udid, keyCode: 4)
+            self.refreshPreviewSoon()
+        }
+        model.onPressRecents = { [weak self] in
+            guard let self, let udid = self.model.device?.udid, self.model.isActiveBooted else { return }
+            AndroidEmulatorManager.pressKeyEvent(udid: udid, keyCode: 187)
+            self.refreshPreviewSoon()
+        }
         model.onPressHIDButton = { [weak self] usagePage, usage in
             self?.pressHIDButton(usagePage: usagePage, usage: usage)
         }
@@ -231,7 +267,9 @@ final class SimulatorSidebarViewController: NSViewController {
             stopLiveStream()
             stopPolling()
         } else if device.state == "Booted" {
-            SimulatorHIDBridge.shared.warmUp(udid: device.udid)
+            if !AndroidEmulatorManager.isAndroidUDID(device.udid) {
+                SimulatorHIDBridge.shared.warmUp(udid: device.udid)
+            }
             startLiveStream(for: device.udid)
         }
         refreshDevices(autoAttachBooted: false)
@@ -246,9 +284,12 @@ final class SimulatorSidebarViewController: NSViewController {
 
     func stop() {
         setKeyboardCapture(false)
+        model.isShowingDevicePicker = false
         model.isShowingInspector = false
         model.isShowingApps = false
         stopObservingDeviceSet()
+        avdWatcher?.cancel()
+        avdWatcher = nil
         externalSyncTask?.cancel()
         externalSyncTask = nil
         chromeTask?.cancel()
@@ -302,7 +343,25 @@ final class SimulatorSidebarViewController: NSViewController {
                 return event
             }
             switch event.type {
-            case .keyDown, .keyUp:
+            case .keyDown:
+                if AndroidEmulatorManager.isAndroidUDID(udid) {
+                    AndroidEmulatorManager.sendMacKeyEvent(
+                        udid: udid,
+                        keyCode: event.keyCode,
+                        characters: event.characters,
+                        modifiers: event.modifierFlags)
+                    return nil
+                }
+                SimulatorHIDBridge.shared.sendKeyEvent(udid: udid, event: event) { [weak self] message in
+                    Task { @MainActor [weak self] in
+                        self?.model.hidError = message
+                    }
+                }
+                return nil
+            case .keyUp:
+                if AndroidEmulatorManager.isAndroidUDID(udid) {
+                    return nil
+                }
                 SimulatorHIDBridge.shared.sendKeyEvent(udid: udid, event: event) { [weak self] message in
                     Task { @MainActor [weak self] in
                         self?.model.hidError = message
@@ -310,6 +369,10 @@ final class SimulatorSidebarViewController: NSViewController {
                 }
                 return nil
             case .flagsChanged:
+                if AndroidEmulatorManager.isAndroidUDID(udid) {
+                    self.lastModifierFlags = event.modifierFlags
+                    return nil
+                }
                 let nextFlags = event.modifierFlags
                 SimulatorHIDBridge.shared.sendModifierChange(
                     udid: udid,
@@ -343,6 +406,13 @@ final class SimulatorSidebarViewController: NSViewController {
     }
 
     private func startObservingDeviceSet() {
+        if avdWatcher == nil {
+            avdWatcher = AndroidEmulatorManager.startAVDDirectoryWatcher { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.scheduleExternalSyncRefresh()
+                }
+            }
+        }
         guard deviceSetObserverToken == nil, !isRegisteringObserver else { return }
         isRegisteringObserver = true
         SimulatorHIDBridge.shared.registerDeviceSetObserver(
@@ -410,6 +480,86 @@ final class SimulatorSidebarViewController: NSViewController {
     }
 
     private func startLiveStream(for udid: String) {
+        if AndroidEmulatorManager.isAndroidUDID(udid) {
+            if androidScreenStream?.udid == udid { return }
+            stopLiveStream()
+            guard liveDisplayController.isMetalAvailable else {
+                startPolling()
+                capturePreviewNow()
+                return
+            }
+            Task { [weak self] in
+                guard let serial = await AndroidEmulatorManager.resolvedSerial(for: udid) else {
+                    await MainActor.run {
+                        guard let self, self.model.device?.udid == udid else { return }
+                        self.startPolling()
+                        self.capturePreviewNow()
+                    }
+                    return
+                }
+                let initialOrientation = await AndroidEmulatorManager.currentOrientation(udid: udid) ?? .portrait
+                let meta = AndroidEmulatorManager.metadata(for: udid)
+                let streamSize = CGSize(width: meta?.lcdWidth ?? 1080, height: meta?.lcdHeight ?? 2400)
+                await MainActor.run {
+                    guard let self, self.model.device?.udid == udid, self.model.isActiveBooted else { return }
+                    self.setOrientation(initialOrientation, animated: false, forceNotify: true)
+                    let renderer = self.liveDisplayController.renderer
+                    let reportState = Mutex<(hasSurface: Bool, size: CGSize)>((false, .zero))
+                    let stream = AndroidScreenStream(
+                        udid: udid,
+                        serial: serial,
+                        streamSize: streamSize,
+                        onSurfaceUpdate: { [weak self] surface, _ in
+                            let size = surface.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
+                            let hasSurface = surface != nil
+                            renderer.update(surface: surface)
+                            let changed = reportState.withLock { state -> Bool in
+                                if state.hasSurface == hasSurface && state.size == size {
+                                    return false
+                                }
+                                state.hasSurface = hasSurface
+                                state.size = size
+                                return true
+                            }
+                            guard changed else { return }
+                            Task { @MainActor [weak self] in
+                                guard let self, self.androidScreenStream?.udid == udid else { return }
+                                if self.model.hasLiveStream != hasSurface {
+                                    self.model.hasLiveStream = hasSurface
+                                }
+                                if hasSurface {
+                                    self.stopPolling()
+                                    if self.model.liveSurfaceSize != size {
+                                        self.model.liveSurfaceSize = size
+                                    }
+                                    self.model.lastError = nil
+                                }
+                            }
+                        },
+                        onFrame: {
+                            renderer.notifyFrame()
+                        },
+                        onFailure: { [weak self] _ in
+                            Task { @MainActor [weak self] in
+                                guard let self, self.androidScreenStream?.udid == udid else { return }
+                                self.androidScreenStream?.stop()
+                                self.androidScreenStream = nil
+                                self.liveDisplayController.update(surface: nil)
+                                self.model.hasLiveStream = false
+                                self.scheduleExternalSyncRefresh()
+                                if self.model.isActiveBooted, self.refreshTimer == nil {
+                                    self.startPolling()
+                                    self.capturePreviewNow()
+                                }
+                            }
+                        })
+                    self.androidScreenStream = stream
+                    stream.start()
+                }
+            }
+            return
+        }
+
         let normalized = udid.uppercased()
         if screenStream?.udid == normalized { return }
         stopLiveStream()
@@ -528,6 +678,8 @@ final class SimulatorSidebarViewController: NSViewController {
     private func stopLiveStream() {
         screenStream?.stop()
         screenStream = nil
+        androidScreenStream?.stop()
+        androidScreenStream = nil
         liveDisplayController.update(surface: nil)
         if model.hasLiveStream {
             model.hasLiveStream = false
@@ -570,77 +722,104 @@ final class SimulatorSidebarViewController: NSViewController {
         model.isLoadingDevices = true
         pendingRefresh = false
         Task { [weak self] in
-            do {
-                let devices = try await SimctlManager.listDevices()
-                await MainActor.run {
-                    guard let self else { return }
-                    self.model.isLoadingDevices = false
-                    self.model.availableDevices = devices
+            async let iosResult: Result<[CortaIPCDevice], Error> = {
+                do {
+                    return .success(try await SimctlManager.listDevices())
+                } catch {
+                    return .failure(error)
+                }
+            }()
+            async let androidList = AndroidEmulatorManager.listDevices()
 
-                    if let preferredUDID,
-                        let preferred = devices.first(where: { $0.udid.caseInsensitiveCompare(preferredUDID) == .orderedSame })
-                    {
-                        self.selectDevice(preferred)
-                        self.drainPendingRefreshIfNeeded()
-                        return
-                    }
+            let (iosRes, androidDevices) = await (iosResult, androidList)
+            let iosDevices: [CortaIPCDevice]
+            let iosError: Error?
+            switch iosRes {
+            case .success(let list):
+                iosDevices = list
+                iosError = nil
+            case .failure(let error):
+                iosDevices = []
+                iosError = error
+            }
+            let devices = (iosDevices + androidDevices).sorted { lhs, rhs in
+                let lhsBooted = lhs.state == "Booted"
+                let rhsBooted = rhs.state == "Booted"
+                if lhsBooted != rhsBooted { return lhsBooted }
+                if lhs.platform != rhs.platform { return lhs.platform == "ios" }
+                return false
+            }
 
-                    if let current = self.model.device,
-                        let refreshed = devices.first(where: { $0.udid == current.udid })
-                    {
-                        self.model.device = refreshed
-                        self.updateChromeProfile(for: refreshed)
-                        if refreshed.state == "Booted", !self.model.isBooting,
-                            self.screenStream?.udid != refreshed.udid.uppercased()
-                        {
+            await MainActor.run {
+                guard let self else { return }
+                self.model.isLoadingDevices = false
+                if devices.isEmpty, let iosError {
+                    self.model.lastError = (iosError as? CortaIPCError)?.message ?? iosError.localizedDescription
+                }
+                self.model.availableDevices = devices
+
+                if let preferredUDID,
+                    let preferred = devices.first(where: { $0.udid.caseInsensitiveCompare(preferredUDID) == .orderedSame })
+                {
+                    self.selectDevice(preferred)
+                    self.drainPendingRefreshIfNeeded()
+                    return
+                }
+
+                if let current = self.model.device,
+                    let refreshed = devices.first(where: { $0.udid == current.udid })
+                {
+                    self.model.device = refreshed
+                    self.updateChromeProfile(for: refreshed)
+                    let activeStreamMatches = AndroidEmulatorManager.isAndroidUDID(refreshed.udid)
+                        ? self.androidScreenStream?.udid == refreshed.udid
+                        : self.screenStream?.udid == refreshed.udid.uppercased()
+                    if refreshed.state == "Booted", !self.model.isBooting, !activeStreamMatches {
+                        if !AndroidEmulatorManager.isAndroidUDID(refreshed.udid) {
                             SimulatorHIDBridge.shared.warmUp(udid: refreshed.udid)
-                            self.startLiveStream(for: refreshed.udid)
-                        } else if refreshed.state != "Booted", !self.model.isBooting {
-                            self.handleExternalShutdown(udid: refreshed.udid)
                         }
-                    } else if self.model.device != nil {
-                        // Current simulator was deleted externally (or via Delete).
-                        if let deleted = self.model.device {
-                            self.handleExternalShutdown(udid: deleted.udid)
-                        }
-                        let next = devices.first(where: { $0.state == "Booted" })
-                            ?? devices.first(where: { $0.name.hasPrefix("iPhone") })
-                            ?? devices.first
-                        self.model.device = next
-                        self.model.selectedDeviceUDID = next?.udid
-                        self.updateChromeProfile(for: next)
-                        if let next, next.state == "Booted" {
-                            SimulatorHIDBridge.shared.warmUp(udid: next.udid)
-                            self.startLiveStream(for: next.udid)
-                        }
-                    } else if autoAttachBooted,
-                        let booted = devices.first(where: { $0.state == "Booted" })
-                    {
-                        self.model.device = booted
-                        self.model.selectedDeviceUDID = booted.udid
-                        self.model.isBooting = false
-                        self.updateChromeProfile(for: booted)
-                        SimulatorHIDBridge.shared.warmUp(udid: booted.udid)
-                        self.startLiveStream(for: booted.udid)
-                    } else if self.model.selectedDeviceUDID == nil {
-                        let preferred = devices.first(where: { $0.state == "Booted" })
-                            ?? devices.first(where: { $0.name.hasPrefix("iPhone") })
-                            ?? devices.first
-                        self.model.selectedDeviceUDID = preferred?.udid
-                        if self.model.device == nil {
-                            self.model.device = preferred
-                        }
-                        self.updateChromeProfile(for: preferred)
+                        self.startLiveStream(for: refreshed.udid)
+                    } else if refreshed.state != "Booted", !self.model.isBooting {
+                        self.handleExternalShutdown(udid: refreshed.udid)
                     }
-                    self.drainPendingRefreshIfNeeded()
+                } else if self.model.device != nil {
+                    if let deleted = self.model.device {
+                        self.handleExternalShutdown(udid: deleted.udid)
+                    }
+                    let next = devices.first(where: { $0.state == "Booted" })
+                        ?? devices.first(where: { $0.name.hasPrefix("iPhone") })
+                        ?? devices.first
+                    self.model.device = next
+                    self.model.selectedDeviceUDID = next?.udid
+                    self.updateChromeProfile(for: next)
+                    if let next, next.state == "Booted" {
+                        if !AndroidEmulatorManager.isAndroidUDID(next.udid) {
+                            SimulatorHIDBridge.shared.warmUp(udid: next.udid)
+                        }
+                        self.startLiveStream(for: next.udid)
+                    }
+                } else if autoAttachBooted,
+                    let booted = devices.first(where: { $0.state == "Booted" })
+                {
+                    self.model.device = booted
+                    self.model.selectedDeviceUDID = booted.udid
+                    self.model.isBooting = false
+                    self.updateChromeProfile(for: booted)
+                    if !AndroidEmulatorManager.isAndroidUDID(booted.udid) {
+                        SimulatorHIDBridge.shared.warmUp(udid: booted.udid)
+                    }
+                    self.startLiveStream(for: booted.udid)
+                } else if self.model.selectedDeviceUDID == nil {
+                    let preferred = devices.first(where: { $0.state == "Booted" })
+                        ?? devices.first(where: { $0.name.hasPrefix("iPhone") })
+                        ?? devices.first
+                    self.model.selectedDeviceUDID = preferred?.udid
+                    if self.model.device == nil {
+                        self.model.device = preferred
+                    }
+                    self.updateChromeProfile(for: preferred)
                 }
-            } catch {
-                await MainActor.run {
-                    guard let self else { return }
-                    self.model.isLoadingDevices = false
-                    self.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                    self.drainPendingRefreshIfNeeded()
-                }
+                self.drainPendingRefreshIfNeeded()
             }
         }
     }
@@ -653,19 +832,24 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func handleExternalShutdown(udid: String) {
         let hadActiveState = screenStream != nil
+            || androidScreenStream != nil
             || refreshTimer != nil
             || activeRecorder != nil
+            || activeAndroidRecorder != nil
             || model.hasLiveStream
             || model.previewImage != nil
             || model.bundleId != nil
         guard hadActiveState else { return }
         stopActiveRecordingIfNeeded()
         setKeyboardCapture(false)
+        model.isShowingDevicePicker = false
         model.isShowingInspector = false
         model.isShowingApps = false
         stopLiveStream()
         stopPolling()
-        SimulatorHIDBridge.shared.invalidate(udid: udid)
+        if !AndroidEmulatorManager.isAndroidUDID(udid) {
+            SimulatorHIDBridge.shared.invalidate(udid: udid)
+        }
         SimulatorLifecycleTracker.shared.markShutdown(udid: udid)
         model.previewImage = nil
         model.bundleId = nil
@@ -691,7 +875,9 @@ final class SimulatorSidebarViewController: NSViewController {
         updateChromeProfile(for: chosen)
         if chosen.state == "Booted" {
             model.isBooting = false
-            SimulatorHIDBridge.shared.warmUp(udid: chosen.udid)
+            if !AndroidEmulatorManager.isAndroidUDID(chosen.udid) {
+                SimulatorHIDBridge.shared.warmUp(udid: chosen.udid)
+            }
             startLiveStream(for: chosen.udid)
         } else {
             stopLiveStream()
@@ -704,6 +890,7 @@ final class SimulatorSidebarViewController: NSViewController {
     private func bootSelectedDevice() {
         guard let target = model.selectedDevice else { return }
         let wasAlreadyBooted = target.state == "Booted"
+        let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
         stopActiveRecordingIfNeeded()
         setKeyboardCapture(false)
         bootTask?.cancel()
@@ -719,7 +906,11 @@ final class SimulatorSidebarViewController: NSViewController {
 
         bootTask = Task { [weak self] in
             do {
-                try await SimctlManager.bootIfNeeded(udid: target.udid)
+                if isAndroid {
+                    _ = try await AndroidEmulatorManager.bootIfNeeded(udid: target.udid)
+                } else {
+                    try await SimctlManager.bootIfNeeded(udid: target.udid)
+                }
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard let self else { return }
@@ -730,7 +921,9 @@ final class SimulatorSidebarViewController: NSViewController {
                     if !wasAlreadyBooted {
                         SimulatorLifecycleTracker.shared.markBootedByCorta(udid: booted.udid)
                     }
-                    SimulatorHIDBridge.shared.warmUp(udid: booted.udid)
+                    if !isAndroid {
+                        SimulatorHIDBridge.shared.warmUp(udid: booted.udid)
+                    }
                     self.startLiveStream(for: booted.udid)
                     self.refreshDevices(autoAttachBooted: false)
                 }
@@ -747,13 +940,17 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func shutdownActiveDevice() {
         guard let active = model.device else { return }
+        let isAndroid = AndroidEmulatorManager.isAndroidUDID(active.udid)
         stopActiveRecordingIfNeeded()
         setKeyboardCapture(false)
+        model.isShowingDevicePicker = false
         model.isShowingInspector = false
         model.isShowingApps = false
         stopLiveStream()
         stopPolling()
-        SimulatorHIDBridge.shared.invalidate(udid: active.udid)
+        if !isAndroid {
+            SimulatorHIDBridge.shared.invalidate(udid: active.udid)
+        }
         SimulatorLifecycleTracker.shared.markShutdown(udid: active.udid)
         model.previewImage = nil
         model.lastError = nil
@@ -762,7 +959,11 @@ final class SimulatorSidebarViewController: NSViewController {
         model.activeLocationID = "none"
         Task { [weak self] in
             do {
-                try await SimctlManager.shutdown(udid: active.udid)
+                if isAndroid {
+                    try await AndroidEmulatorManager.shutdown(udid: active.udid)
+                } else {
+                    try await SimctlManager.shutdown(udid: active.udid)
+                }
                 await MainActor.run {
                     guard let self else { return }
                     var shut = active
@@ -803,12 +1004,16 @@ final class SimulatorSidebarViewController: NSViewController {
         guard let active = model.device, model.isActiveBooted else { return }
         stopActiveRecordingIfNeeded()
         setKeyboardCapture(false)
+        model.isShowingDevicePicker = false
         model.isShowingInspector = false
         model.isShowingApps = false
+        let isAndroid = AndroidEmulatorManager.isAndroidUDID(active.udid)
         bootTask?.cancel()
         stopLiveStream()
         stopPolling()
-        SimulatorHIDBridge.shared.invalidate(udid: active.udid)
+        if !isAndroid {
+            SimulatorHIDBridge.shared.invalidate(udid: active.udid)
+        }
         model.isBooting = true
         model.previewImage = nil
         model.lastError = nil
@@ -817,7 +1022,11 @@ final class SimulatorSidebarViewController: NSViewController {
 
         bootTask = Task { [weak self] in
             do {
-                try await SimctlManager.restart(udid: active.udid)
+                if isAndroid {
+                    try await AndroidEmulatorManager.restart(udid: active.udid)
+                } else {
+                    try await SimctlManager.restart(udid: active.udid)
+                }
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard let self else { return }
@@ -825,7 +1034,9 @@ final class SimulatorSidebarViewController: NSViewController {
                     booted.state = "Booted"
                     self.model.device = booted
                     self.model.isBooting = false
-                    SimulatorHIDBridge.shared.warmUp(udid: booted.udid)
+                    if !isAndroid {
+                        SimulatorHIDBridge.shared.warmUp(udid: booted.udid)
+                    }
                     self.startLiveStream(for: booted.udid)
                     self.refreshDevices(autoAttachBooted: false)
                 }
@@ -866,11 +1077,18 @@ final class SimulatorSidebarViewController: NSViewController {
                 self.model.isSlowAnimationsEnabled = false
                 self.model.activeLocationID = "none"
             }
-            SimulatorHIDBridge.shared.invalidate(udid: target.udid)
+            let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
+            if !isAndroid {
+                SimulatorHIDBridge.shared.invalidate(udid: target.udid)
+            }
             SimulatorLifecycleTracker.shared.markShutdown(udid: target.udid)
             Task { [weak self] in
                 do {
-                    try await SimctlManager.erase(udid: target.udid)
+                    if isAndroid {
+                        try await AndroidEmulatorManager.erase(udid: target.udid)
+                    } else {
+                        try await SimctlManager.erase(udid: target.udid)
+                    }
                     await MainActor.run {
                         guard let self else { return }
                         self.showToast(L10n.text("simulator.sidebar.deviceErased"))
@@ -897,7 +1115,13 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func showSelectedDeviceInFinder() {
         guard let target = model.selectedDevice else { return }
-        let url = SimulatorHIDBridge.shared.deviceDataDirectoryURL(for: target.udid)
+        let url: URL
+        if AndroidEmulatorManager.isAndroidUDID(target.udid) {
+            guard let avdDir = AndroidEmulatorManager.avdDirectoryURL(for: target.udid) else { return }
+            url = avdDir
+        } else {
+            url = SimulatorHIDBridge.shared.deviceDataDirectoryURL(for: target.udid)
+        }
         if FileManager.default.fileExists(atPath: url.path) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } else {
@@ -907,10 +1131,17 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func installAndLaunchDroppedApp(_ url: URL) {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         Task { [weak self] in
             do {
-                let bundleID = try await SimctlManager.installAndLaunch(
-                    udid: udid, appPath: url.path, bundleId: nil)
+                let bundleID: String
+                if isAndroid {
+                    bundleID = try await AndroidEmulatorManager.installAndLaunch(
+                        udid: udid, apkPath: url.path, packageName: nil)
+                } else {
+                    bundleID = try await SimctlManager.installAndLaunch(
+                        udid: udid, appPath: url.path, bundleId: nil)
+                }
                 await MainActor.run {
                     guard let self else { return }
                     self.model.bundleId = bundleID
@@ -947,11 +1178,18 @@ final class SimulatorSidebarViewController: NSViewController {
                 self.model.previewImage = nil
                 self.model.bundleId = nil
             }
-            SimulatorHIDBridge.shared.invalidate(udid: target.udid)
+            let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
+            if !isAndroid {
+                SimulatorHIDBridge.shared.invalidate(udid: target.udid)
+            }
             SimulatorLifecycleTracker.shared.markShutdown(udid: target.udid)
             Task { [weak self] in
                 do {
-                    try await SimctlManager.deleteDevice(udid: target.udid)
+                    if isAndroid {
+                        try await AndroidEmulatorManager.deleteAVD(udid: target.udid)
+                    } else {
+                        try await SimctlManager.deleteDevice(udid: target.udid)
+                    }
                     await MainActor.run {
                         guard let self else { return }
                         self.showToast(L10n.text("simulator.sidebar.deviceDeleted"))
@@ -985,9 +1223,12 @@ final class SimulatorSidebarViewController: NSViewController {
         else { return }
         isCapturing = true
         let udid = active.udid
+        let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         captureTask = Task { [weak self] in
             do {
-                let image = try await SimctlManager.capturePreviewImage(udid: udid)
+                let image = isAndroid
+                    ? try await AndroidEmulatorManager.capturePreviewImage(udid: udid)
+                    : try await SimctlManager.capturePreviewImage(udid: udid)
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard let self else { return }
@@ -1010,9 +1251,12 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func captureScreenshotToDesktop() {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         Task { [weak self] in
             do {
-                let path = try await SimctlManager.captureScreenshotToDesktop(udid: udid)
+                let path = isAndroid
+                    ? try await AndroidEmulatorManager.captureScreenshotToDesktop(udid: udid)
+                    : try await SimctlManager.captureScreenshotToDesktop(udid: udid)
                 await MainActor.run {
                     if self?.model.hasLiveStream == false {
                         self?.updatePreview(from: path)
@@ -1039,7 +1283,35 @@ final class SimulatorSidebarViewController: NSViewController {
             }
             return
         }
+        if let recorder = activeAndroidRecorder {
+            activeAndroidRecorder = nil
+            model.isRecording = false
+            Task { [weak self] in
+                _ = await recorder.stop()
+                await MainActor.run {
+                    self?.showToast(L10n.text("simulator.sidebar.recordingSaved"))
+                }
+            }
+            return
+        }
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        if AndroidEmulatorManager.isAndroidUDID(udid) {
+            Task { [weak self] in
+                do {
+                    let recorder = try await AndroidEmulatorManager.startRecordingToDesktop(udid: udid)
+                    await MainActor.run {
+                        self?.activeAndroidRecorder = recorder
+                        self?.model.isRecording = true
+                        self?.model.hidError = nil
+                    }
+                } catch {
+                    await MainActor.run {
+                        self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                    }
+                }
+            }
+            return
+        }
         do {
             activeRecorder = try SimctlManager.startRecordingToDesktop(udid: udid)
             model.isRecording = true
@@ -1050,16 +1322,30 @@ final class SimulatorSidebarViewController: NSViewController {
     }
 
     private func stopActiveRecordingIfNeeded() {
-        guard let recorder = activeRecorder else { return }
-        activeRecorder = nil
-        model.isRecording = false
-        Task {
-            _ = await recorder.stop()
+        if let recorder = activeRecorder {
+            activeRecorder = nil
+            model.isRecording = false
+            Task { _ = await recorder.stop() }
+        }
+        if let recorder = activeAndroidRecorder {
+            activeAndroidRecorder = nil
+            model.isRecording = false
+            Task { _ = await recorder.stop() }
         }
     }
 
     private func handleTouch(normalizedPoint: CGPoint, phase: SimulatorHIDBridge.TouchPhase) {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        if AndroidEmulatorManager.isAndroidUDID(udid) {
+            AndroidEmulatorManager.enqueueTouch(
+                udid: udid,
+                normalizedPoint: normalizedPoint,
+                phase: phase)
+            if !model.hasLiveStream, phase == .ended {
+                refreshPreviewSoon()
+            }
+            return
+        }
         SimulatorHIDBridge.shared.enqueueTouch(
             udid: udid,
             normalizedPoint: normalizedPoint,
@@ -1098,6 +1384,17 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func pressHardwareButton(_ button: SimulatorHIDBridge.HardwareButton) {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        if AndroidEmulatorManager.isAndroidUDID(udid) {
+            let keyCode: Int = switch button {
+            case .home: 3
+            case .lock: 26
+            case .volumeUp: 24
+            case .volumeDown: 25
+            }
+            AndroidEmulatorManager.pressKeyEvent(udid: udid, keyCode: keyCode)
+            if !model.hasLiveStream { refreshPreviewSoon() }
+            return
+        }
         SimulatorHIDBridge.shared.pressButton(udid: udid, button: button) { [weak self] message in
             Task { @MainActor [weak self] in
                 self?.model.hidError = message
@@ -1110,6 +1407,20 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func pressHIDButton(usagePage: UInt32, usage: UInt32) {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        if AndroidEmulatorManager.isAndroidUDID(udid) {
+            let keyCode: Int? = switch (usagePage, usage) {
+            case (12, 48): 26   // Power
+            case (12, 233): 24  // Volume Up
+            case (12, 234): 25  // Volume Down
+            case (12, 64): 3    // Home
+            default: nil
+            }
+            if let keyCode {
+                AndroidEmulatorManager.pressKeyEvent(udid: udid, keyCode: keyCode)
+                if !model.hasLiveStream { refreshPreviewSoon() }
+            }
+            return
+        }
         SimulatorHIDBridge.shared.pressHIDUsage(
             udid: udid,
             usagePage: usagePage,
@@ -1126,6 +1437,7 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func rotateDevice(_ direction: SimctlManager.RotationDirection) {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         let previous = model.orientation
         let predicted = previous.rotated(direction)
         let delta: Double = direction == .right ? 90 : -90
@@ -1133,7 +1445,9 @@ final class SimulatorSidebarViewController: NSViewController {
         setOrientation(predicted, animated: true, preferredDelta: delta)
         Task { [weak self] in
             do {
-                let actual = try await SimctlManager.rotate(udid: udid, direction: direction)
+                let actual: SimctlManager.PhysicalOrientation? = isAndroid
+                    ? try await AndroidEmulatorManager.rotate(udid: udid, direction: direction)
+                    : try await SimctlManager.rotate(udid: udid, direction: direction)
                 await MainActor.run {
                     guard let self else { return }
                     self.isRotatingLocally = false
@@ -1403,12 +1717,51 @@ private struct HardwareSideButton: View {
     }
 }
 
+// MARK: - Cached Official Android Skin Image Loader
+
+@MainActor
+private enum OfficialSkinImageCache {
+    private static var cache: [String: NSImage] = [:]
+
+    static func image(at path: String, rotateCCW: Bool) -> NSImage? {
+        let key = rotateCCW ? "\(path)#ccw90" : path
+        if let cached = cache[key] {
+            return cached
+        }
+        guard let raw = NSImage(contentsOfFile: path) else { return nil }
+        let resolved = rotateCCW ? rotated90CCW(raw) : raw
+        cache[key] = resolved
+        return resolved
+    }
+
+    private static func rotated90CCW(_ source: NSImage) -> NSImage {
+        let srcSize = source.size
+        guard srcSize.width > 0, srcSize.height > 0 else { return source }
+        let destSize = NSSize(width: srcSize.height, height: srcSize.width)
+        let output = NSImage(size: destSize)
+        output.lockFocus()
+        if let ctx = NSGraphicsContext.current?.cgContext {
+            ctx.translateBy(x: srcSize.height, y: 0)
+            ctx.rotate(by: .pi / 2)
+            source.draw(
+                in: NSRect(origin: .zero, size: srcSize),
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1.0)
+        }
+        output.unlockFocus()
+        return output
+    }
+}
+
 // MARK: - Minimal Floating Card View
 
 private struct SimulatorSidebarView: View {
     @Bindable var model: SimulatorSidebarModel
     let liveDisplayController: SimulatorLiveDisplayController
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var isDropTargeted = false
 
     private var cardBackground: Color {
@@ -1434,74 +1787,89 @@ private struct SimulatorSidebarView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 6) {
             devicePicker
             Spacer(minLength: 4)
-            headerIconButton(
-                symbol: "keyboard",
-                help: L10n.text(
-                    model.isCapturingKeyboard
-                        ? "simulator.sidebar.captureKeyboardActive"
-                        : "simulator.sidebar.captureKeyboard"),
-                disabled: !model.isActiveBooted,
-                isActive: model.isCapturingKeyboard
-            ) {
-                model.onToggleKeyboardCapture?()
-            }
-            headerIconButton(
-                symbol: "square.grid.2x2",
-                help: L10n.text("simulator.sidebar.apps"),
-                disabled: !model.isActiveBooted,
-                isActive: model.isShowingApps
-            ) {
-                model.isShowingInspector = false
-                model.isShowingApps.toggle()
-            }
-            .popover(isPresented: $model.isShowingApps, arrowEdge: .bottom) {
-                if let udid = model.device?.udid {
-                    SimulatorAppsPopover(
-                        udid: udid,
-                        onLaunchedBundle: { bundleID in
-                            model.bundleId = bundleID
-                        },
-                        onToast: { message in
-                            model.onShowToast?(message)
-                        },
-                        onAfterChange: {
-                            model.onRefreshDevices?()
-                        })
+            GlassEffectContainer(spacing: 5) {
+                HStack(spacing: 5) {
+                    CortaCircularGlassButton(
+                        symbol: "keyboard",
+                        help: L10n.text(
+                            model.isCapturingKeyboard
+                                ? "simulator.sidebar.captureKeyboardActive"
+                                : "simulator.sidebar.captureKeyboard"),
+                        size: CortaDesign.Metrics.circularButtonSmall,
+                        iconSize: 11.5,
+                        isActive: model.isCapturingKeyboard,
+                        disabled: !model.isActiveBooted
+                    ) {
+                        model.onToggleKeyboardCapture?()
+                    }
+                    CortaCircularGlassButton(
+                        symbol: "square.grid.2x2",
+                        help: L10n.text("simulator.sidebar.apps"),
+                        size: CortaDesign.Metrics.circularButtonSmall,
+                        iconSize: 11.5,
+                        isActive: model.isShowingApps,
+                        disabled: !model.isActiveBooted
+                    ) {
+                        model.isShowingDevicePicker = false
+                        model.isShowingInspector = false
+                        model.isShowingApps.toggle()
+                    }
+                    .popover(isPresented: $model.isShowingApps, arrowEdge: .bottom) {
+                        if let udid = model.device?.udid {
+                            SimulatorAppsPopover(
+                                udid: udid,
+                                isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
+                                onLaunchedBundle: { bundleID in
+                                    model.bundleId = bundleID
+                                },
+                                onToast: { message in
+                                    model.onShowToast?(message)
+                                },
+                                onAfterChange: {
+                                    model.onRefreshDevices?()
+                                })
+                        }
+                    }
+                    CortaCircularGlassButton(
+                        symbol: "slider.horizontal.3",
+                        help: L10n.text("simulator.sidebar.inspector"),
+                        size: CortaDesign.Metrics.circularButtonSmall,
+                        iconSize: 11.5,
+                        isActive: model.isShowingInspector,
+                        disabled: !model.isActiveBooted
+                    ) {
+                        model.isShowingDevicePicker = false
+                        model.isShowingApps = false
+                        model.isShowingInspector.toggle()
+                    }
+                    .popover(isPresented: $model.isShowingInspector, arrowEdge: .bottom) {
+                        if let udid = model.device?.udid {
+                            SimulatorInspectorPopover(
+                                udid: udid,
+                                isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
+                                isSlowAnimationsEnabled: $model.isSlowAnimationsEnabled,
+                                activeLocationID: $model.activeLocationID,
+                                customLocationText: $model.customLocationText,
+                                onToggleSlowAnimations: { enabled in
+                                    model.onToggleSlowAnimations?(enabled)
+                                },
+                                onAfterChange: {
+                                    model.onRefreshDevices?()
+                                })
+                        }
+                    }
+                    CortaCircularGlassButton(
+                        symbol: "xmark",
+                        help: L10n.text("common.close"),
+                        size: CortaDesign.Metrics.circularButtonSmall,
+                        iconSize: 10.5
+                    ) {
+                        model.onClose?(false)
+                    }
                 }
-            }
-            headerIconButton(
-                symbol: "slider.horizontal.3",
-                help: L10n.text("simulator.sidebar.inspector"),
-                disabled: !model.isActiveBooted,
-                isActive: model.isShowingInspector
-            ) {
-                model.isShowingApps = false
-                model.isShowingInspector.toggle()
-            }
-            .popover(isPresented: $model.isShowingInspector, arrowEdge: .bottom) {
-                if let udid = model.device?.udid {
-                    SimulatorInspectorPopover(
-                        udid: udid,
-                        isSlowAnimationsEnabled: $model.isSlowAnimationsEnabled,
-                        activeLocationID: $model.activeLocationID,
-                        customLocationText: $model.customLocationText,
-                        onToggleSlowAnimations: { enabled in
-                            model.onToggleSlowAnimations?(enabled)
-                        },
-                        onAfterChange: {
-                            model.onRefreshDevices?()
-                        })
-                }
-            }
-            headerIconButton(
-                symbol: "xmark",
-                help: L10n.text("common.close"),
-                disabled: false
-            ) {
-                model.onClose?(false)
             }
         }
         .padding(.horizontal, 14)
@@ -1510,106 +1878,71 @@ private struct SimulatorSidebarView: View {
     }
 
     private var devicePicker: some View {
-        Menu {
-            if model.availableDevices.isEmpty {
-                Text(L10n.text("simulator.sidebar.noDevices"))
-            } else {
-                ForEach(model.availableDevices) { item in
-                    Button {
-                        model.onSelectDevice?(item)
-                    } label: {
-                        Text(item.state == "Booted"
-                            ? "● \(item.name)  (\(item.runtime))"
-                            : "\(item.name)  (\(item.runtime))")
-                    }
-                }
-            }
-            Divider()
-            Button {
-                model.onCreateDevice?()
-            } label: {
-                Label(L10n.text("simulator.sidebar.createDevice"), systemImage: "plus")
-            }
-            Button {
-                model.onRestartDevice?()
-            } label: {
-                Label(L10n.text("simulator.sidebar.restart"), systemImage: "arrow.clockwise")
-            }
-            .disabled(!model.isActiveBooted)
-            Button {
-                model.onShowInFinder?()
-            } label: {
-                Label(L10n.text("simulator.sidebar.showInFinder"), systemImage: "folder")
-            }
-            .disabled(model.selectedDevice == nil)
-            if let selected = model.selectedDevice {
-                Divider()
-                Button(role: .destructive) {
-                    model.onEraseDevice?()
-                } label: {
-                    Label(L10n.text("simulator.sidebar.eraseDevice"), systemImage: "eraser")
-                }
-                Button(role: .destructive) {
-                    model.onDeleteSelectedDevice?()
-                } label: {
-                    Label(
-                        L10n.format("simulator.sidebar.deleteDevice", selected.name),
-                        systemImage: "trash")
-                }
-            }
-            Divider()
-            Button(L10n.text("simulator.sidebar.refreshDevices")) {
-                model.onRefreshDevices?()
-            }
+        Button {
+            model.isShowingApps = false
+            model.isShowingInspector = false
+            model.isShowingDevicePicker.toggle()
         } label: {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 7, height: 7)
+            HStack(spacing: 4) {
+                CortaStatusDot(state: statusDotState)
                 Text(model.selectedDevice?.name ?? L10n.text("simulator.sidebar.chooseDevice"))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
-            .contentShape(.rect)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize(horizontal: true, vertical: true)
-    }
-
-    private var statusDotColor: Color {
-        if model.isBooting { return .orange }
-        if model.device?.state == "Booted" { return .green }
-        return Color.secondary.opacity(0.45)
-    }
-
-    private func headerIconButton(
-        symbol: String,
-        help: String,
-        disabled: Bool,
-        isActive: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .frame(width: 24, height: 24)
-                .background(
-                    isActive ? Color.accentColor.opacity(0.18) : Color.clear,
-                    in: .circle)
-                .contentShape(.circle)
+            .padding(.leading, 5)
+            .padding(.trailing, 10)
+            .frame(height: CortaDesign.Metrics.circularButtonSmall)
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(
-            disabled
-                ? Color.secondary.opacity(0.35)
-                : (isActive ? Color.accentColor : Color.secondary))
-        .help(help)
-        .disabled(disabled)
+        .cortaInteractiveGlass(
+            in: .capsule,
+            opaque: reduceTransparency,
+            increaseContrast: contrast == .increased)
+        .popover(isPresented: $model.isShowingDevicePicker, arrowEdge: .bottom) {
+            SimulatorDevicePickerPopover(
+                devices: model.availableDevices,
+                selectedDevice: model.selectedDevice,
+                isActiveBooted: model.isActiveBooted,
+                isLoading: model.isLoadingDevices,
+                onSelect: { chosen in
+                    model.isShowingDevicePicker = false
+                    model.onSelectDevice?(chosen)
+                },
+                onCreate: {
+                    model.isShowingDevicePicker = false
+                    model.onCreateDevice?()
+                },
+                onRestart: {
+                    model.isShowingDevicePicker = false
+                    model.onRestartDevice?()
+                },
+                onShowInFinder: {
+                    model.isShowingDevicePicker = false
+                    model.onShowInFinder?()
+                },
+                onErase: {
+                    model.isShowingDevicePicker = false
+                    model.onEraseDevice?()
+                },
+                onDelete: {
+                    model.isShowingDevicePicker = false
+                    model.onDeleteSelectedDevice?()
+                },
+                onRefresh: {
+                    model.onRefreshDevices?()
+                })
+        }
+    }
+
+    private var statusDotState: CortaStatusDot.State {
+        if model.isBooting { return .booting }
+        if model.device?.state == "Booted" { return .running }
+        return .idle
     }
 
     private var portraitAspectSize: CGSize {
@@ -1634,10 +1967,17 @@ private struct SimulatorSidebarView: View {
                     let landscapeAvailW = max(80, min(proxy.size.width, model.landscapeTargetWidth - totalHorizontalOverhead))
                     let availH = max(80, proxy.size.height - buttonAllowance)
 
-                    let basePortraitOuter = fittedScreenSize(
-                        for: portraitAspectSize,
-                        in: CGSize(width: portraitAvailW, height: availH))
                     let profile = model.chromeProfile
+                    let basePortraitOuter: CGSize = {
+                        if let skin = profile.officialSkin {
+                            return fittedScreenSize(
+                                for: skin.layoutSize,
+                                in: CGSize(width: portraitAvailW, height: availH))
+                        }
+                        return fittedScreenSize(
+                            for: portraitAspectSize,
+                            in: CGSize(width: portraitAvailW, height: availH))
+                    }()
                     let shortEdge = min(basePortraitOuter.width, basePortraitOuter.height)
                     let bezel = max(5, shortEdge * profile.bezelRatio)
                     let screenWidth = max(40, basePortraitOuter.width - bezel * 2)
@@ -1654,6 +1994,7 @@ private struct SimulatorSidebarView: View {
                     }()
 
                     deviceMockup(
+                        outerSizeHint: basePortraitOuter,
                         screenSize: CGSize(width: screenWidth, height: screenHeight),
                         screenRadius: screenRadius,
                         bezel: bezel,
@@ -1708,17 +2049,21 @@ private struct SimulatorSidebarView: View {
                 .allowsHitTesting(false)
             }
             if isDropTargeted && model.isActiveBooted {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: CortaDesign.Radius.card, style: .continuous)
                     .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                    .foregroundStyle(Color.accentColor)
-                    .background(Color.accentColor.opacity(0.08), in: .rect(cornerRadius: 12))
+                    .foregroundStyle(CortaDesign.Colors.accent)
+                    .background(
+                        CortaDesign.Colors.accent.opacity(0.08),
+                        in: .rect(cornerRadius: CortaDesign.Radius.card, style: .continuous))
                     .overlay {
-                        Label(L10n.text("simulator.apps.dropOverlay"), systemImage: "arrow.down.app")
+                        Label(
+                            L10n.text(model.isAndroid ? "simulator.apps.dropOverlayAPK" : "simulator.apps.dropOverlay"),
+                            systemImage: "arrow.down.app")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .background(Color.accentColor, in: .capsule)
+                            .background(CortaDesign.Colors.accent, in: .capsule)
                     }
                     .padding(12)
                     .allowsHitTesting(false)
@@ -1737,10 +2082,11 @@ private struct SimulatorSidebarView: View {
                 $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
             })
         else { return false }
+        let expectedExtension = model.isAndroid ? "apk" : "app"
         provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
             guard let data,
                 let url = URL(dataRepresentation: data, relativeTo: nil),
-                url.pathExtension.lowercased() == "app"
+                url.pathExtension.lowercased() == expectedExtension
             else { return }
             Task { @MainActor in
                 model.onDropAppBundle?(url)
@@ -1757,53 +2103,119 @@ private struct SimulatorSidebarView: View {
         return CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
     }
 
+    @ViewBuilder
     private func deviceMockup(
+        outerSizeHint: CGSize,
         screenSize: CGSize,
         screenRadius: CGFloat,
         bezel: CGFloat,
         profile: SimulatorDeviceChromeProfile
     ) -> some View {
-        let outerSize = CGSize(width: screenSize.width + bezel * 2, height: screenSize.height + bezel * 2)
-        let outerRadius = screenRadius + bezel
+        if let skin = profile.officialSkin,
+            let backImage = OfficialSkinImageCache.image(
+                at: skin.backgroundImagePath,
+                rotateCCW: skin.rotateImagesCCW),
+            outerSizeHint.width > 0, outerSizeHint.height > 0,
+            skin.layoutSize.width > 0, skin.layoutSize.height > 0
+        {
+            let scale = outerSizeHint.width / skin.layoutSize.width
+            let displayRect = CGRect(
+                x: skin.screenRect.minX * scale,
+                y: skin.screenRect.minY * scale,
+                width: skin.screenRect.width * scale,
+                height: skin.screenRect.height * scale)
+            let cornerRadius = skin.screenCornerRadius * scale
+            let maskImage = skin.maskImagePath.flatMap {
+                OfficialSkinImageCache.image(at: $0, rotateCCW: skin.rotateImagesCCW)
+            }
 
-        return ZStack {
             ZStack {
-                if model.hasLiveStream {
-                    SimulatorLiveDisplayView(controller: liveDisplayController)
-                        .frame(width: screenSize.width, height: screenSize.height)
-                } else if let image = model.previewImage {
-                    Image(nsImage: image)
+                ZStack {
+                    if model.hasLiveStream {
+                        SimulatorLiveDisplayView(controller: liveDisplayController)
+                            .frame(width: displayRect.width, height: displayRect.height)
+                    } else if let image = model.previewImage {
+                        Image(nsImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: displayRect.width, height: displayRect.height)
+                    }
+
+                    SimulatorTouchOverlayView(
+                        screenSize: displayRect.size,
+                        onTouch: model.onTouch)
+                }
+                .frame(width: displayRect.width, height: displayRect.height)
+                .background(Color.black)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .position(x: displayRect.midX, y: displayRect.midY)
+
+                if let maskImage {
+                    Image(nsImage: maskImage)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: screenSize.width, height: screenSize.height)
+                        .frame(width: displayRect.width, height: displayRect.height)
+                        .position(x: displayRect.midX, y: displayRect.midY)
+                        .allowsHitTesting(false)
                 }
 
-                SimulatorTouchOverlayView(
-                    screenSize: screenSize,
-                    onTouch: model.onTouch)
-            }
-            .frame(width: screenSize.width, height: screenSize.height)
-            .clipShape(RoundedRectangle(cornerRadius: screenRadius, style: .continuous))
-            .padding(bezel)
-            .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: outerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing),
-                        lineWidth: 1)
-            }
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
+                Image(nsImage: backImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: outerSizeHint.width, height: outerSizeHint.height)
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
+                    .allowsHitTesting(false)
 
-            hardwareBezelButtons(
-                outerSize: outerSize,
-                screenSize: screenSize,
-                outerRadius: outerRadius,
-                profile: profile)
+                hardwareBezelButtons(
+                    outerSize: outerSizeHint,
+                    screenSize: displayRect.size,
+                    outerRadius: cornerRadius + min(displayRect.minX, displayRect.minY),
+                    profile: profile)
+            }
+            .frame(width: outerSizeHint.width, height: outerSizeHint.height)
+        } else {
+            let outerSize = CGSize(width: screenSize.width + bezel * 2, height: screenSize.height + bezel * 2)
+            let outerRadius = screenRadius + bezel
+
+            ZStack {
+                ZStack {
+                    if model.hasLiveStream {
+                        SimulatorLiveDisplayView(controller: liveDisplayController)
+                            .frame(width: screenSize.width, height: screenSize.height)
+                    } else if let image = model.previewImage {
+                        Image(nsImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: screenSize.width, height: screenSize.height)
+                    }
+
+                    SimulatorTouchOverlayView(
+                        screenSize: screenSize,
+                        onTouch: model.onTouch)
+                }
+                .frame(width: screenSize.width, height: screenSize.height)
+                .clipShape(RoundedRectangle(cornerRadius: screenRadius, style: .continuous))
+                .padding(bezel)
+                .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: outerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing),
+                            lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
+
+                hardwareBezelButtons(
+                    outerSize: outerSize,
+                    screenSize: screenSize,
+                    outerRadius: outerRadius,
+                    profile: profile)
+            }
+            .frame(width: outerSize.width, height: outerSize.height)
         }
-        .frame(width: outerSize.width, height: outerSize.height)
     }
 
     /// Universal portrait-space bezel buttons placed along any edge directly
@@ -1879,67 +2291,88 @@ private struct SimulatorSidebarView: View {
         }
     }
 
-    /// DeviceHub-inspired floating action bar: left pill (Home, Screenshot, Record)
-    /// plus detached circular Rotate button (click rotates CW, Option-click CCW).
+    /// DeviceHub-inspired Liquid Glass floating action bar: left pill
+    /// (Back/Home/Recents or Home, Screenshot, Record) plus detached circular
+    /// Rotate button (click rotates CW, Option-click CCW).
     private var floatingActionBar: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                actionBarIconButton(
-                    symbol: "square.grid.3x3.fill",
-                    tint: .primary,
-                    help: L10n.text("simulator.sidebar.home")
-                ) {
-                    model.onPressHome?()
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack(spacing: 2) {
+                    if model.isAndroid {
+                        actionBarIconButton(
+                            symbol: "chevron.backward",
+                            tint: .primary,
+                            help: L10n.text("simulator.sidebar.back")
+                        ) {
+                            model.onPressBack?()
+                        }
+                        actionBarIconButton(
+                            symbol: "circle",
+                            tint: .primary,
+                            help: L10n.text("simulator.sidebar.home")
+                        ) {
+                            model.onPressHome?()
+                        }
+                        actionBarIconButton(
+                            symbol: "square.on.square",
+                            tint: .primary,
+                            help: L10n.text("simulator.sidebar.recents")
+                        ) {
+                            model.onPressRecents?()
+                        }
+                    } else {
+                        actionBarIconButton(
+                            symbol: "square.grid.3x3.fill",
+                            tint: .primary,
+                            help: L10n.text("simulator.sidebar.home")
+                        ) {
+                            model.onPressHome?()
+                        }
+                    }
+                    actionBarIconButton(
+                        symbol: "camera.viewfinder",
+                        tint: .primary,
+                        help: L10n.text("simulator.sidebar.screenshot")
+                    ) {
+                        model.onCaptureScreenshot?()
+                    }
+                    actionBarIconButton(
+                        symbol: model.isRecording ? "stop.circle.fill" : "record.circle",
+                        tint: model.isRecording ? CortaDesign.Colors.statusError : .primary,
+                        help: model.isRecording
+                            ? L10n.text("simulator.sidebar.recordStop")
+                            : L10n.text("simulator.sidebar.recordStart")
+                    ) {
+                        model.onToggleRecording?()
+                    }
                 }
-                actionBarIconButton(
-                    symbol: "camera.viewfinder",
-                    tint: .primary,
-                    help: L10n.text("simulator.sidebar.screenshot")
-                ) {
-                    model.onCaptureScreenshot?()
-                }
-                actionBarIconButton(
-                    symbol: model.isRecording ? "stop.circle.fill" : "record.circle",
-                    tint: model.isRecording ? .red : .primary,
-                    help: model.isRecording
-                        ? L10n.text("simulator.sidebar.recordStop")
-                        : L10n.text("simulator.sidebar.recordStart")
-                ) {
-                    model.onToggleRecording?()
-                }
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(
-                Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045),
-                in: .capsule
-            )
-            .overlay {
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), lineWidth: 0.5)
-            }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .cortaInteractiveGlass(
+                    in: .capsule,
+                    opaque: reduceTransparency,
+                    increaseContrast: contrast == .increased)
 
-            Button {
-                let direction: SimctlManager.RotationDirection =
-                    NSEvent.modifierFlags.contains(.option) ? .left : .right
-                model.onRotate?(direction)
-            } label: {
-                Image(systemName: "rectangle.portrait.rotate")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 32, height: 32)
-                    .contentShape(.circle)
+                Button {
+                    let direction: SimctlManager.RotationDirection =
+                        NSEvent.modifierFlags.contains(.option) ? .left : .right
+                    model.onRotate?(direction)
+                } label: {
+                    Image(systemName: "rectangle.portrait.rotate")
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(
+                            width: CortaDesign.Metrics.circularButtonRegular,
+                            height: CortaDesign.Metrics.circularButtonRegular)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+                .cortaInteractiveGlass(
+                    in: .circle,
+                    opaque: reduceTransparency,
+                    increaseContrast: contrast == .increased)
+                .help(L10n.text("simulator.sidebar.rotate"))
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.primary)
-            .background(
-                Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045),
-                in: .circle
-            )
-            .overlay {
-                Circle()
-                    .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), lineWidth: 0.5)
-            }
-            .help(L10n.text("simulator.sidebar.rotate"))
         }
         .padding(.top, 4)
         .padding(.bottom, 6)
@@ -1984,8 +2417,7 @@ private struct SimulatorSidebarView: View {
                         .font(.system(size: 12, weight: .medium))
                         .padding(.horizontal, 8)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+                .cortaPrimaryGlassButton()
                 .controlSize(.regular)
             } else {
                 Text(L10n.text("simulator.sidebar.noDevices"))
@@ -1996,6 +2428,7 @@ private struct SimulatorSidebarView: View {
                 Button(L10n.text("simulator.sidebar.refreshDevices")) {
                     model.onRefreshDevices?()
                 }
+                .cortaSecondaryGlassButton()
                 .controlSize(.small)
                 .disabled(model.isLoadingDevices)
             }
@@ -2020,15 +2453,16 @@ private struct SimulatorSidebarView: View {
             }
 
             if model.isActiveBooted {
-                Button(role: .destructive) {
-                    model.onShutdownDevice?()
-                } label: {
-                    Text(L10n.text("simulator.sidebar.shutdown"))
-                        .font(.system(size: 11, weight: .medium))
+                GlassEffectContainer(spacing: 8) {
+                    Button(role: .destructive) {
+                        model.onShutdownDevice?()
+                    } label: {
+                        Text(L10n.text("simulator.sidebar.shutdown"))
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .cortaSecondaryGlassButton()
+                    .controlSize(.small)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
             }
         }
         .padding(.horizontal, 14)

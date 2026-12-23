@@ -104,10 +104,16 @@ extension AppDelegate {
         // externally managed Xcode/DeviceHub instances.
         let ownedUDIDs = SimulatorLifecycleTracker.shared.drainOwnedUDIDs()
         for udid in ownedUDIDs {
-            SimulatorHIDBridge.shared.invalidate(udid: udid)
+            if !AndroidEmulatorManager.isAndroidUDID(udid) {
+                SimulatorHIDBridge.shared.invalidate(udid: udid)
+            }
             writes.enter()
             DispatchQueue.global(qos: .userInitiated).async {
-                SimctlManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
+                if AndroidEmulatorManager.isAndroidUDID(udid) {
+                    AndroidEmulatorManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
+                } else {
+                    SimctlManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
+                }
                 writes.leave()
             }
         }

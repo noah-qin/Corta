@@ -29,15 +29,43 @@ nonisolated enum CortaIPCRouter {
         do {
             switch action {
             case .simList:
-                let devices = try await SimctlManager.listDevices()
+                let filter = params.platform?.lowercased()
+                let includeIOS = (filter == nil || filter == "all" || filter == "ios")
+                let includeAndroid = (filter == nil || filter == "all" || filter == "android")
+                var devices: [CortaIPCDevice] = []
+                if includeIOS {
+                    let iosDevices = (try? await SimctlManager.listDevices()) ?? []
+                    devices.append(contentsOf: iosDevices)
+                }
+                if includeAndroid {
+                    let androidDevices = await AndroidEmulatorManager.listDevices()
+                    devices.append(contentsOf: androidDevices)
+                }
                 return .success(
-                    message: "Found \(devices.count) iOS simulator(s).",
+                    message: "Found \(devices.count) simulator(s).",
                     data: CortaIPCData(devices: devices))
 
             case .simRun:
-                let devices = try await SimctlManager.listDevices()
+                let inferredPlatform: String? = {
+                    if let explicit = params.platform?.lowercased(), explicit == "ios" || explicit == "android" {
+                        return explicit
+                    }
+                    if let udid = params.udid, AndroidEmulatorManager.isAndroidUDID(udid) {
+                        return "android"
+                    }
+                    if let app = params.app?.lowercased() {
+                        if app.hasSuffix(".apk") { return "android" }
+                        if app.hasSuffix(".app") { return "ios" }
+                    }
+                    return nil
+                }()
+
+                let iosDevices = (inferredPlatform == "android") ? [] : ((try? await SimctlManager.listDevices()) ?? [])
+                let androidDevices = (inferredPlatform == "ios") ? [] : (await AndroidEmulatorManager.listDevices())
+                let allDevices = iosDevices + androidDevices
                 var device = try SimctlManager.resolveDevice(
-                    from: devices, device: params.device, udid: params.udid)
+                    from: allDevices, device: params.device, udid: params.udid)
+                let isAndroid = device.platform == "android"
 
                 await MainActor.run {
                     guard let windowController = targetWindowController(paneID: request.paneId) else { return }
@@ -46,7 +74,11 @@ nonisolated enum CortaIPCRouter {
                 }
 
                 let wasAlreadyBooted = device.state == "Booted"
-                try await SimctlManager.bootIfNeeded(udid: device.udid)
+                if isAndroid {
+                    _ = try await AndroidEmulatorManager.bootIfNeeded(udid: device.udid)
+                } else {
+                    try await SimctlManager.bootIfNeeded(udid: device.udid)
+                }
                 device.state = "Booted"
                 if !wasAlreadyBooted {
                     await MainActor.run {
@@ -56,11 +88,16 @@ nonisolated enum CortaIPCRouter {
 
                 var launchedBundleId: String?
                 if let appPath = params.app, !appPath.isEmpty {
-                    launchedBundleId = try await SimctlManager.installAndLaunch(
-                        udid: device.udid, appPath: appPath, bundleId: params.bundleId)
+                    launchedBundleId = isAndroid
+                        ? try await AndroidEmulatorManager.installAndLaunch(
+                            udid: device.udid, apkPath: appPath, packageName: params.bundleId)
+                        : try await SimctlManager.installAndLaunch(
+                            udid: device.udid, appPath: appPath, bundleId: params.bundleId)
                 }
 
-                let initialImage = try? await SimctlManager.capturePreviewImage(udid: device.udid)
+                let initialImage = isAndroid
+                    ? (try? await AndroidEmulatorManager.capturePreviewImage(udid: device.udid))
+                    : (try? await SimctlManager.capturePreviewImage(udid: device.udid))
 
                 await MainActor.run {
                     guard let windowController = targetWindowController(paneID: request.paneId) else { return }
@@ -84,8 +121,9 @@ nonisolated enum CortaIPCRouter {
 
             case .simScreenshot:
                 let targetUDID = try await resolveTargetUDID(requested: params.udid, paneID: request.paneId)
-                let capture = try await SimctlManager.captureScreenshot(
-                    udid: targetUDID, outputPath: params.out)
+                let capture = AndroidEmulatorManager.isAndroidUDID(targetUDID)
+                    ? try await AndroidEmulatorManager.captureScreenshot(udid: targetUDID, outputPath: params.out)
+                    : try await SimctlManager.captureScreenshot(udid: targetUDID, outputPath: params.out)
                 await MainActor.run {
                     guard let windowController = targetWindowController(paneID: request.paneId) else { return }
                     windowController.updateSimulatorPreview(from: capture.path)
@@ -105,7 +143,11 @@ nonisolated enum CortaIPCRouter {
                 let targetUDID = try await resolveTargetUDID(requested: params.udid, paneID: request.paneId)
                 let screenSize = await screenSizeIfNeeded(coords: [x, y], udid: targetUDID)
                 let point = SimulatorHIDBridge.normalize(x: x, y: y, screenSize: screenSize)
-                try await SimulatorHIDBridge.shared.tap(udid: targetUDID, normalizedPoint: point)
+                if AndroidEmulatorManager.isAndroidUDID(targetUDID) {
+                    try await AndroidEmulatorManager.tap(udid: targetUDID, normalizedPoint: point, screenSize: screenSize)
+                } else {
+                    try await SimulatorHIDBridge.shared.tap(udid: targetUDID, normalizedPoint: point)
+                }
                 await MainActor.run {
                     targetWindowController(paneID: request.paneId)?.container.simulatorSidebar?.refreshPreviewSoon()
                 }
@@ -125,8 +167,17 @@ nonisolated enum CortaIPCRouter {
                 let screenSize = await screenSizeIfNeeded(coords: [fromX, fromY, toX, toY], udid: targetUDID)
                 let fromPoint = SimulatorHIDBridge.normalize(x: fromX, y: fromY, screenSize: screenSize)
                 let toPoint = SimulatorHIDBridge.normalize(x: toX, y: toY, screenSize: screenSize)
-                try await SimulatorHIDBridge.shared.swipe(
-                    udid: targetUDID, from: fromPoint, to: toPoint, duration: params.duration ?? 0.28)
+                if AndroidEmulatorManager.isAndroidUDID(targetUDID) {
+                    try await AndroidEmulatorManager.swipe(
+                        udid: targetUDID,
+                        from: fromPoint,
+                        to: toPoint,
+                        duration: params.duration ?? 0.28,
+                        screenSize: screenSize)
+                } else {
+                    try await SimulatorHIDBridge.shared.swipe(
+                        udid: targetUDID, from: fromPoint, to: toPoint, duration: params.duration ?? 0.28)
+                }
                 await MainActor.run {
                     targetWindowController(paneID: request.paneId)?.container.simulatorSidebar?.refreshPreviewSoon()
                 }
@@ -145,11 +196,15 @@ nonisolated enum CortaIPCRouter {
                     return udid
                 }
                 if shutdown, let closedUDID {
-                    SimulatorHIDBridge.shared.invalidate(udid: closedUDID)
                     await MainActor.run {
                         SimulatorLifecycleTracker.shared.markShutdown(udid: closedUDID)
                     }
-                    try await SimctlManager.shutdown(udid: closedUDID)
+                    if AndroidEmulatorManager.isAndroidUDID(closedUDID) {
+                        try await AndroidEmulatorManager.shutdown(udid: closedUDID)
+                    } else {
+                        SimulatorHIDBridge.shared.invalidate(udid: closedUDID)
+                        try await SimctlManager.shutdown(udid: closedUDID)
+                    }
                 }
                 let message = shutdown && closedUDID != nil
                     ? "Closed simulator sidebar and shut down device \(closedUDID!)."
@@ -170,17 +225,24 @@ nonisolated enum CortaIPCRouter {
         if let activeUDID = await activeSidebarUDID(paneID: paneID) {
             return activeUDID
         }
-        let devices = try await SimctlManager.listDevices()
-        guard let booted = devices.first(where: { $0.state == "Booted" }) else {
-            throw CortaIPCError(
-                code: "NO_BOOTED_DEVICE",
-                message: "No booted iOS Simulator found. Run 'corta sim run' first.")
+        let iosDevices = (try? await SimctlManager.listDevices()) ?? []
+        if let booted = iosDevices.first(where: { $0.state == "Booted" }) {
+            return booted.udid
         }
-        return booted.udid
+        let androidDevices = await AndroidEmulatorManager.listDevices()
+        if let booted = androidDevices.first(where: { $0.state == "Booted" }) {
+            return booted.udid
+        }
+        throw CortaIPCError(
+            code: "NO_BOOTED_DEVICE",
+            message: "No booted iOS Simulator or Android Emulator found. Run 'corta sim run' first.")
     }
 
     private static func screenSizeIfNeeded(coords: [Double], udid: String) async -> CGSize? {
         guard coords.contains(where: { $0 > 1 }) else { return nil }
+        if AndroidEmulatorManager.isAndroidUDID(udid) {
+            return try? await AndroidEmulatorManager.capturePreviewImage(udid: udid)?.size
+        }
         return try? await SimctlManager.capturePreviewImage(udid: udid)?.size
     }
 

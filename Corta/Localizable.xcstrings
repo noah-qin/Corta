@@ -68916,22 +68916,16 @@
     },
     "simulator.aiRules.malformedDetail": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Found incomplete or duplicate corta-sim markers. Edit the file manually before retrying."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检测到不完整或重复的 corta-sim 标记，请先手动修复文件后再重试。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Unvollständige oder doppelte corta-sim-Markierungen gefunden. Bearbeite die Datei manuell, bevor du es erneut versuchst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found incomplete or duplicate corta-sim markers. Edit the file manually before retrying."
           }
         },
         "es": {
@@ -68964,6 +68958,12 @@
             "value": "Marcadores corta-sim incompletos ou duplicados foram encontrados. Edite o arquivo manualmente antes de tentar novamente."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到不完整或重复的 corta-sim 标记，请先手动修复文件后再重试。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -68974,22 +68974,16 @@
     },
     "simulator.aiRules.preview": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview English Prompt"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "预览英文提示词"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Englischen Prompt anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview English Prompt"
           }
         },
         "es": {
@@ -69022,6 +69016,12 @@
             "value": "Pré-visualizar prompt em inglês"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览英文提示词"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69032,22 +69032,16 @@
     },
     "simulator.aiRules.refresh": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "刷新"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Aktualisieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
           }
         },
         "es": {
@@ -69080,6 +69074,12 @@
             "value": "Atualizar"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69090,22 +69090,16 @@
     },
     "simulator.aiRules.removeAll": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove All AI Rules"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一键移除所有 AI 规则"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Alle KI-Regeln entfernen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove All AI Rules"
           }
         },
         "es": {
@@ -69138,6 +69132,12 @@
             "value": "Remover todas as regras de IA"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键移除所有 AI 规则"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69148,22 +69148,16 @@
     },
     "simulator.aiRules.removeFailed": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Failed to remove rules from: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "以下文件移除失败：%@"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Regeln konnten nicht entfernt werden aus: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to remove rules from: %@"
           }
         },
         "es": {
@@ -69196,6 +69190,12 @@
             "value": "Falha ao remover regras de: %@"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下文件移除失败：%@"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69206,22 +69206,16 @@
     },
     "simulator.aiRules.removedAll": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Removed all Corta simulator AI rules."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已移除全部 Corta 模拟器 AI 规则。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Alle Corta-Simulator-KI-Regeln entfernt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed all Corta simulator AI rules."
           }
         },
         "es": {
@@ -69254,6 +69248,12 @@
             "value": "Todas as regras de IA do simulador Corta foram removidas."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除全部 Corta 模拟器 AI 规则。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69264,22 +69264,16 @@
     },
     "simulator.aiRules.removedOne": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Removed Corta simulator rules from %@."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已从 %@ 移除 Corta 模拟器规则。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Corta-Simulatorregeln aus %@ entfernt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed Corta simulator rules from %@."
           }
         },
         "es": {
@@ -69312,6 +69306,12 @@
             "value": "Regras do simulador Corta removidas de %@."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从 %@ 移除 Corta 模拟器规则。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69322,22 +69322,16 @@
     },
     "simulator.aiRules.statusDetected": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detected"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已探测"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Erkannt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected"
           }
         },
         "es": {
@@ -69370,6 +69364,12 @@
             "value": "Detectado"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已探测"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69380,22 +69380,16 @@
     },
     "simulator.aiRules.statusInstalled": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installed"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已写入"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Installiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed"
           }
         },
         "es": {
@@ -69428,6 +69422,12 @@
             "value": "Instalado"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已写入"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69438,22 +69438,16 @@
     },
     "simulator.aiRules.statusMalformed": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marker conflict"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标记冲突"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Markierungskonflikt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marker conflict"
           }
         },
         "es": {
@@ -69486,6 +69480,12 @@
             "value": "Conflito de marcadores"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记冲突"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69496,22 +69496,16 @@
     },
     "simulator.aiRules.statusNotFound": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not found"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未创建"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nicht gefunden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not found"
           }
         },
         "es": {
@@ -69544,6 +69538,12 @@
             "value": "Não encontrado"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未创建"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69554,22 +69554,16 @@
     },
     "simulator.aiRules.statusOutdated": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Update available"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可更新"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Update verfügbar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update available"
           }
         },
         "es": {
@@ -69602,6 +69596,12 @@
             "value": "Atualização disponível"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可更新"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69612,22 +69612,16 @@
     },
     "simulator.aiRules.statusUnreadable": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unreadable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法读取"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nicht lesbar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreadable"
           }
         },
         "es": {
@@ -69660,6 +69654,12 @@
             "value": "Ilegível"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69670,22 +69670,16 @@
     },
     "simulator.aiRules.timedOut": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Timed out accessing AI rule files."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "访问 AI 规则文件超时。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zeitüberschreitung beim Zugriff auf KI-Regeldateien."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out accessing AI rule files."
           }
         },
         "es": {
@@ -69718,6 +69712,12 @@
             "value": "Tempo esgotado ao acessar os arquivos de regras de IA."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "访问 AI 规则文件超时。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69728,22 +69728,16 @@
     },
     "simulator.aiRules.updated": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI rules updated."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI 规则已更新。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "KI-Regeln aktualisiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI rules updated."
           }
         },
         "es": {
@@ -69776,6 +69770,12 @@
             "value": "Regras de IA atualizadas."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 规则已更新。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69786,22 +69786,16 @@
     },
     "simulator.aiRules.write": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Write"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "写入"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Schreiben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write"
           }
         },
         "es": {
@@ -69834,6 +69828,12 @@
             "value": "Escrever"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69844,28 +69844,16 @@
     },
     "simulator.apps.dropHint": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tip: Drag any .app bundle onto the simulator to install and launch."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "提示：将 .app 文件直接拖入模拟器画面即可安装并启动。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "提示：將 .app 檔案直接拖曳到模擬器畫面即可安裝並啟動。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Tipp: Ziehe ein .app-Bundle auf den Simulator, um es zu installieren und zu starten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tip: Drag any .app bundle onto the simulator to install and launch."
           }
         },
         "es": {
@@ -69897,33 +69885,91 @@
             "state": "translated",
             "value": "Dica: arraste um pacote .app para o simulador para instalar e abrir."
           }
-        }
-      }
-    },
-    "simulator.apps.dropOverlay": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drop to install & launch"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "松开以安装并启动"
+            "value": "提示：将 .app 文件直接拖入模拟器画面即可安装并启动。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "放開以安裝並啟動"
+            "value": "提示：將 .app 檔案直接拖曳到模擬器畫面即可安裝並啟動。"
+          }
+        }
+      }
+    },
+    "simulator.apps.dropHintAPK": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipp: Ziehe eine .apk-Datei auf den Emulator, um sie zu installieren und zu starten."
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tip: Drag any .apk file onto the emulator to install and launch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consejo: arrastra un archivo .apk al emulador para instalarlo y abrirlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Astuce : glissez un fichier .apk sur l’émulateur pour l’installer et le lancer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヒント: .apkをエミュレータへドラッグするとインストールして起動できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "팁: .apk 파일을 에뮬레이터로 끌어다 놓으면 설치 및 실행됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dica: arraste um arquivo .apk para o emulador para instalar e abrir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示：将 .apk 文件直接拖入模拟器画面即可安装并启动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示：將 .apk 檔案直接拖曳到模擬器畫面即可安裝並啟動。"
+          }
+        }
+      }
+    },
+    "simulator.apps.dropOverlay": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zum Installieren & Starten ablegen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop to install & launch"
           }
         },
         "es": {
@@ -69955,33 +70001,91 @@
             "state": "translated",
             "value": "Solte para instalar e abrir"
           }
-        }
-      }
-    },
-    "simulator.apps.empty": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No apps found."
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未找到应用。"
+            "value": "松开以安装并启动"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "找不到 App。"
+            "value": "放開以安裝並啟動"
+          }
+        }
+      }
+    },
+    "simulator.apps.dropOverlayAPK": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APK ablegen zum Installieren & Starten"
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop APK to install & launch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soltar APK para instalar y abrir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déposer l’APK pour installer et lancer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APKをドロップしてインストールして起動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APK를 놓아서 설치 및 실행"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solte o APK para instalar e abrir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "松开以安装并启动 APK"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放開以安裝並啟動 APK"
+          }
+        }
+      }
+    },
+    "simulator.apps.empty": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Keine Apps gefunden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No apps found."
           }
         },
         "es": {
@@ -70013,33 +70117,33 @@
             "state": "translated",
             "value": "Nenhum app encontrado."
           }
-        }
-      }
-    },
-    "simulator.apps.install": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install .app…"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "安装 .app…"
+            "value": "未找到应用。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "安裝 .app…"
+            "value": "找不到 App。"
           }
-        },
+        }
+      }
+    },
+    "simulator.apps.install": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": ".app installieren …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install .app…"
           }
         },
         "es": {
@@ -70071,33 +70175,91 @@
             "state": "translated",
             "value": "Instalar .app…"
           }
-        }
-      }
-    },
-    "simulator.apps.installedToast": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installed %@"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已安装 %@"
+            "value": "安装 .app…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已安裝 %@"
+            "value": "安裝 .app…"
+          }
+        }
+      }
+    },
+    "simulator.apps.installAPK": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".apk installieren …"
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install .apk…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalar .apk…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installer .apk…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".apkをインストール…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".apk 설치…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalar .apk…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装 .apk…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝 .apk…"
+          }
+        }
+      }
+    },
+    "simulator.apps.installedToast": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ installiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed %@"
           }
         },
         "es": {
@@ -70129,33 +70291,33 @@
             "state": "translated",
             "value": "%@ instalado"
           }
-        }
-      }
-    },
-    "simulator.apps.launch": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Launch"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启动"
+            "value": "已安装 %@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "啟動"
+            "value": "已安裝 %@"
           }
-        },
+        }
+      }
+    },
+    "simulator.apps.launch": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Starten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launch"
           }
         },
         "es": {
@@ -70187,33 +70349,33 @@
             "state": "translated",
             "value": "Abrir"
           }
-        }
-      }
-    },
-    "simulator.apps.searchPlaceholder": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filter by name or bundle ID"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按名称或 Bundle ID 筛选"
+            "value": "启动"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "依名稱或 Bundle ID 篩選"
+            "value": "啟動"
           }
-        },
+        }
+      }
+    },
+    "simulator.apps.searchPlaceholder": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nach Name oder Bundle-ID filtern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter by name or bundle ID"
           }
         },
         "es": {
@@ -70245,30 +70407,30 @@
             "state": "translated",
             "value": "Filtrar por nome ou Bundle ID"
           }
-        }
-      }
-    },
-    "simulator.apps.showSystem": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "系统"
+            "value": "按名称或 Bundle ID 筛选"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "系統"
+            "value": "依名稱或 Bundle ID 篩選"
+          }
+        }
+      }
+    },
+    "simulator.apps.showSystem": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
           }
         },
-        "de": {
+        "en": {
           "stringUnit": {
             "state": "translated",
             "value": "System"
@@ -70303,33 +70465,33 @@
             "state": "translated",
             "value": "Sistema"
           }
-        }
-      }
-    },
-    "simulator.apps.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installed Apps"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已安装应用"
+            "value": "系统"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已安裝 App"
+            "value": "系統"
           }
-        },
+        }
+      }
+    },
+    "simulator.apps.title": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Installierte Apps"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed Apps"
           }
         },
         "es": {
@@ -70361,33 +70523,33 @@
             "state": "translated",
             "value": "Apps Instalados"
           }
-        }
-      }
-    },
-    "simulator.apps.uninstall": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uninstall"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "卸载"
+            "value": "已安装应用"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "解除安裝"
+            "value": "已安裝 App"
           }
-        },
+        }
+      }
+    },
+    "simulator.apps.uninstall": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Deinstallieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall"
           }
         },
         "es": {
@@ -70419,33 +70581,33 @@
             "state": "translated",
             "value": "Desinstalar"
           }
-        }
-      }
-    },
-    "simulator.apps.uninstalledToast": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uninstalled %@"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已卸载 %@"
+            "value": "卸载"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已解除安裝 %@"
+            "value": "解除安裝"
           }
-        },
+        }
+      }
+    },
+    "simulator.apps.uninstalledToast": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ deinstalliert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstalled %@"
           }
         },
         "es": {
@@ -70477,33 +70639,33 @@
             "state": "translated",
             "value": "%@ desinstalado"
           }
-        }
-      }
-    },
-    "simulator.create.create": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "创建"
+            "value": "已卸载 %@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "建立"
+            "value": "已解除安裝 %@"
           }
-        },
+        }
+      }
+    },
+    "simulator.create.create": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Erstellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
           }
         },
         "es": {
@@ -70535,33 +70697,91 @@
             "state": "translated",
             "value": "Criar"
           }
-        }
-      }
-    },
-    "simulator.create.loading": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading available runtimes and models…"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在加载可用运行时与机型…"
+            "value": "创建"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在載入可用的執行環境與機型…"
+            "value": "建立"
+          }
+        }
+      }
+    },
+    "simulator.create.deviceProfile": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geräteprofil"
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device Profile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perfil del dispositivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil d’appareil"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバイスプロファイル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기 프로필"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perfil do Dispositivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "机型预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "機型預設"
+          }
+        }
+      }
+    },
+    "simulator.create.loading": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Verfügbare Runtimes und Modelle werden geladen …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading available runtimes and models…"
           }
         },
         "es": {
@@ -70593,33 +70813,33 @@
             "state": "translated",
             "value": "Carregando runtimes e modelos disponíveis…"
           }
-        }
-      }
-    },
-    "simulator.create.model": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "机型"
+            "value": "正在加载可用运行时与机型…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "機型"
+            "value": "正在載入可用的執行環境與機型…"
           }
-        },
+        }
+      }
+    },
+    "simulator.create.model": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Modell"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
           }
         },
         "es": {
@@ -70651,30 +70871,30 @@
             "state": "translated",
             "value": "Modelo"
           }
-        }
-      }
-    },
-    "simulator.create.name": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "名称"
+            "value": "机型"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "名稱"
+            "value": "機型"
+          }
+        }
+      }
+    },
+    "simulator.create.name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
           }
         },
-        "de": {
+        "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Name"
@@ -70709,33 +70929,33 @@
             "state": "translated",
             "value": "Nome"
           }
-        }
-      }
-    },
-    "simulator.create.noRuntimes": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No available iOS simulator runtimes were found. Install an iOS runtime in Xcode Settings."
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未找到可用的 iOS 模拟器运行时，请在 Xcode 设置中安装 iOS 运行时。"
+            "value": "名称"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "找不到可用的 iOS 模擬器執行環境，請在 Xcode 設定中安裝 iOS 執行環境。"
+            "value": "名稱"
           }
-        },
+        }
+      }
+    },
+    "simulator.create.noRuntimes": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Es wurden keine verfügbaren iOS-Simulator-Runtimes gefunden. Installiere eine iOS-Runtime in den Xcode-Einstellungen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No available iOS simulator runtimes were found. Install an iOS runtime in Xcode Settings."
           }
         },
         "es": {
@@ -70767,33 +70987,91 @@
             "state": "translated",
             "value": "Nenhum runtime de simulador iOS disponível foi encontrado. Instale um nos Ajustes do Xcode."
           }
-        }
-      }
-    },
-    "simulator.create.osVersion": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OS Version"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "系统版本"
+            "value": "未找到可用的 iOS 模拟器运行时，请在 Xcode 设置中安装 iOS 运行时。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "系統版本"
+            "value": "找不到可用的 iOS 模擬器執行環境，請在 Xcode 設定中安裝 iOS 執行環境。"
+          }
+        }
+      }
+    },
+    "simulator.create.noSystemImages": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurden keine Android-Systemabbilder gefunden. Installiere eines im SDK Manager von Android Studio."
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Android system images were found. Install one in Android Studio SDK Manager."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron imágenes del sistema Android. Instala una en el SDK Manager de Android Studio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune image système Android trouvée. Installez-en une dans le SDK Manager d’Android Studio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Androidシステムイメージが見つかりません。Android StudioのSDK Managerからインストールしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 시스템 이미지를 찾을 수 없습니다. Android Studio의 SDK Manager에서 설치하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma imagem do sistema Android encontrada. Instale uma no SDK Manager do Android Studio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到 Android 系统镜像，请在 Android Studio 的 SDK Manager 中安装。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到 Android 系統映像檔，請在 Android Studio 的 SDK Manager 中安裝。"
+          }
+        }
+      }
+    },
+    "simulator.create.osVersion": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "OS-Version"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OS Version"
           }
         },
         "es": {
@@ -70825,33 +71103,149 @@
             "state": "translated",
             "value": "Versão do SO"
           }
-        }
-      }
-    },
-    "simulator.create.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New Simulator"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新建模拟器"
+            "value": "系统版本"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新增模擬器"
+            "value": "系統版本"
+          }
+        }
+      }
+    },
+    "simulator.create.platform": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plattform"
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platform"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plataforma"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plateforme"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プラットフォーム"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "플랫폼"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plataforma"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平台"
+          }
+        }
+      }
+    },
+    "simulator.create.systemImage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemabbild"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Image"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagen del sistema"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image système"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システムイメージ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 이미지"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagem do Sistema"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统镜像"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統映像檔"
+          }
+        }
+      }
+    },
+    "simulator.create.title": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Neuer Simulator"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Simulator"
           }
         },
         "es": {
@@ -70883,27 +71277,33 @@
             "state": "translated",
             "value": "Novo Simulador"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建模拟器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增模擬器"
+          }
         }
       }
     },
     "simulator.disable.andRemoveRules": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disable & Remove AI Rules"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭并移除 AI 规则"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Deaktivieren & KI-Regeln entfernen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable & Remove AI Rules"
           }
         },
         "es": {
@@ -70936,6 +71336,12 @@
             "value": "Desativar e remover regras de IA"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭并移除 AI 规则"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -70946,22 +71352,16 @@
     },
     "simulator.disable.message": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Some AI agent rule files still contain Corta's iOS Simulator instructions. Remove them too for a clean state?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检测到部分 AI 规则文件中仍保留着 Corta 模拟器指令。是否一并移除以保持干净？"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Einige KI-Regeldateien enthalten noch Cortas iOS-Simulator-Anweisungen. Für einen sauberen Zustand ebenfalls entfernen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some AI agent rule files still contain Corta's iOS Simulator instructions. Remove them too for a clean state?"
           }
         },
         "es": {
@@ -70994,6 +71394,12 @@
             "value": "Alguns arquivos de regras de IA ainda contêm as instruções do simulador iOS do Corta. Removê-los também?"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到部分 AI 规则文件中仍保留着 Corta 模拟器指令。是否一并移除以保持干净？"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71004,22 +71410,16 @@
     },
     "simulator.disable.only": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disable Only"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅关闭"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nur deaktivieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable Only"
           }
         },
         "es": {
@@ -71052,6 +71452,12 @@
             "value": "Apenas desativar"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅关闭"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71062,22 +71468,16 @@
     },
     "simulator.disable.title": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disable iOS Simulator CLI?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭 iOS 模拟器 CLI？"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "iOS-Simulator-CLI deaktivieren?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable iOS Simulator CLI?"
           }
         },
         "es": {
@@ -71110,6 +71510,12 @@
             "value": "Desativar CLI do Simulador iOS?"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 iOS 模拟器 CLI？"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71120,22 +71526,16 @@
     },
     "simulator.guide.aiRulesBody": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose which global AI rule files should receive Corta's English instructions. Each block is strictly scoped to CORTA_SOCKET and can be removed cleanly anytime."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择要写入英文提示词的全局 AI 规则文件。规则块严格限定仅在 CORTA_SOCKET 存在时生效，且可随时无痕移除。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wähle die globalen KI-Regeldateien aus, die Cortas englische Anweisungen erhalten sollen. Jeder Block gilt nur bei gesetztem CORTA_SOCKET und lässt sich jederzeit sauber entfernen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which global AI rule files should receive Corta's English instructions. Each block is strictly scoped to CORTA_SOCKET and can be removed cleanly anytime."
           }
         },
         "es": {
@@ -71168,6 +71568,12 @@
             "value": "Escolha quais arquivos globais de regras de IA receberão as instruções em inglês do Corta. Cada bloco é restrito a CORTA_SOCKET e removível a qualquer momento."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择要写入英文提示词的全局 AI 规则文件。规则块严格限定仅在 CORTA_SOCKET 存在时生效，且可随时无痕移除。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71178,22 +71584,16 @@
     },
     "simulator.guide.aiRulesTitle": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configure AI Prompts (English)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配置 AI 提示词（英文）"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "KI-Prompts konfigurieren (Englisch)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure AI Prompts (English)"
           }
         },
         "es": {
@@ -71226,6 +71626,12 @@
             "value": "Configurar prompts de IA (inglês)"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置 AI 提示词（英文）"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71236,22 +71642,16 @@
     },
     "simulator.guide.applyAndContinue": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Write Selected & Continue"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "写入所选并继续"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Auswahl schreiben & weiter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write Selected & Continue"
           }
         },
         "es": {
@@ -71284,6 +71684,12 @@
             "value": "Escrever selecionados e continuar"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入所选并继续"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71294,22 +71700,16 @@
     },
     "simulator.guide.back": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上一步"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zurück"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
           }
         },
         "es": {
@@ -71342,6 +71742,12 @@
             "value": "Voltar"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一步"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71352,22 +71758,16 @@
     },
     "simulator.guide.bulletBundledDetail": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "corta lives inside Corta.app/Contents/Resources/bin and is added only while enabled. No /usr/local/bin symlink."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "corta 位于 Corta.app/Contents/Resources/bin，仅在开启时注入新建 Shell 的 PATH，不写入 /usr/local/bin。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "corta liegt in Corta.app/Contents/Resources/bin und wird nur bei Aktivierung hinzugefügt. Kein /usr/local/bin-Symlink."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "corta lives inside Corta.app/Contents/Resources/bin and is added only while enabled. No /usr/local/bin symlink."
           }
         },
         "es": {
@@ -71400,6 +71800,12 @@
             "value": "corta fica em Corta.app/Contents/Resources/bin e só é adicionado quando ativado. Sem link em /usr/local/bin."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "corta 位于 Corta.app/Contents/Resources/bin，仅在开启时注入新建 Shell 的 PATH，不写入 /usr/local/bin。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71410,22 +71816,16 @@
     },
     "simulator.guide.bulletBundledTitle": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bundled CLI, Runtime PATH Only"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内置 CLI，仅运行时注入 PATH"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Gebündelte CLI, nur Laufzeit-PATH"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundled CLI, Runtime PATH Only"
           }
         },
         "es": {
@@ -71458,6 +71858,12 @@
             "value": "CLI integrada, apenas PATH em execução"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内置 CLI，仅运行时注入 PATH"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71468,22 +71874,16 @@
     },
     "simulator.guide.bulletCleanDetail": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Temporary screenshots and sockets live inside Corta's private temp folders and are removed automatically on disable or quit."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "临时截图和 Socket 均保存在 Corta 私有临时目录中，关闭或退出时自动清理。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Temporäre Screenshots und Sockets liegen in Cortas privaten Temp-Ordnern und werden beim Deaktivieren oder Beenden entfernt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary screenshots and sockets live inside Corta's private temp folders and are removed automatically on disable or quit."
           }
         },
         "es": {
@@ -71516,6 +71916,12 @@
             "value": "Capturas temporárias e sockets ficam nas pastas privadas do Corta e são removidos ao desativar ou sair."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "临时截图和 Socket 均保存在 Corta 私有临时目录中，关闭或退出时自动清理。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71526,22 +71932,16 @@
     },
     "simulator.guide.bulletCleanTitle": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drag to Trash, Zero Residue"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拖入废纸篓，彻底零残留"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "In den Papierkorb, null Rückstände"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to Trash, Zero Residue"
           }
         },
         "es": {
@@ -71574,6 +71974,12 @@
             "value": "Para o Lixo, zero resíduos"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖入废纸篓，彻底零残留"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71584,22 +71990,16 @@
     },
     "simulator.guide.bulletPrivateDetail": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0700 directory, 0600 socket, same-UID check, and random per-run bearer token. Nothing listens when off."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0700 目录、0600 Socket、同 UID 校验及随机令牌保护；关闭开关时零监听。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "0700-Ordner, 0600-Socket, UID-Prüfung und zufälliges Token pro Lauf. Im ausgeschalteten Zustand lauscht nichts."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0700 directory, 0600 socket, same-UID check, and random per-run bearer token. Nothing listens when off."
           }
         },
         "es": {
@@ -71632,6 +72032,12 @@
             "value": "Pasta 0700, socket 0600, verificação de UID e token aleatório por execução. Nada escuta quando desativado."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0700 目录、0600 Socket、同 UID 校验及随机令牌保护；关闭开关时零监听。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71642,22 +72048,16 @@
     },
     "simulator.guide.bulletPrivateTitle": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Private Local Unix Socket"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "私有本地 Unix Socket"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Privater lokaler Unix-Socket"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Local Unix Socket"
           }
         },
         "es": {
@@ -71690,6 +72090,12 @@
             "value": "Socket Unix local privado"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "私有本地 Unix Socket"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71700,22 +72106,16 @@
     },
     "simulator.guide.cliEnabled": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS Simulator CLI is enabled"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器 CLI 已启用"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "iOS-Simulator-CLI ist aktiviert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Simulator CLI is enabled"
           }
         },
         "es": {
@@ -71748,6 +72148,12 @@
             "value": "CLI do Simulador iOS ativada"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 模拟器 CLI 已启用"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71758,22 +72164,16 @@
     },
     "simulator.guide.copyCommand": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy command"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "复制命令"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Befehl kopieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy command"
           }
         },
         "es": {
@@ -71806,6 +72206,12 @@
             "value": "Copiar comando"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制命令"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71816,22 +72222,16 @@
     },
     "simulator.guide.done": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Done"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完成"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Fertig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
           }
         },
         "es": {
@@ -71864,6 +72264,12 @@
             "value": "Concluído"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71874,22 +72280,16 @@
     },
     "simulator.guide.enableNow": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enable Now"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "立即启用"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Jetzt aktivieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Now"
           }
         },
         "es": {
@@ -71922,6 +72322,12 @@
             "value": "Ativar agora"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即启用"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71932,22 +72338,16 @@
     },
     "simulator.guide.next": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Next"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下一步"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Weiter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
           }
         },
         "es": {
@@ -71980,6 +72380,12 @@
             "value": "Avançar"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -71990,22 +72396,16 @@
     },
     "simulator.guide.overviewBody": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Let coding agents inside Corta boot, preview, and screenshot iOS Simulators right beside your terminal—without modifying your system."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "让运行在 Corta 终端内的 AI Agent 直接在右侧栏启动、预览和截取 iOS 模拟器，无需改动系统环境。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Lass Coding-Agents in Corta iOS-Simulatoren direkt neben deinem Terminal starten, anzeigen und aufnehmen – ohne dein System zu verändern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let coding agents inside Corta boot, preview, and screenshot iOS Simulators right beside your terminal—without modifying your system."
           }
         },
         "es": {
@@ -72038,6 +72438,12 @@
             "value": "Permita que agentes de código no Corta iniciem, visualizem e capturem simuladores iOS ao lado do terminal sem modificar seu sistema."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让运行在 Corta 终端内的 AI Agent 直接在右侧栏启动、预览和截取 iOS 模拟器，无需改动系统环境。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -72048,22 +72454,16 @@
     },
     "simulator.guide.overviewTitle": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zero-Residue Local Control"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "零残留本地控制"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Rückstandsfreie lokale Steuerung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zero-Residue Local Control"
           }
         },
         "es": {
@@ -72096,6 +72496,12 @@
             "value": "Controle local sem resíduos"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "零残留本地控制"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -72106,22 +72512,16 @@
     },
     "simulator.guide.promptPreviewLabel": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prompt Preview (English)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "提示词预览（英文）"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Prompt-Vorschau (Englisch)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt Preview (English)"
           }
         },
         "es": {
@@ -72154,6 +72554,12 @@
             "value": "Pré-visualização do prompt (inglês)"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示词预览（英文）"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -72164,22 +72570,16 @@
     },
     "simulator.guide.readyBody": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open a new terminal tab so your shell picks up CORTA_SOCKET and corta in PATH, then try:"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请新建一个终端标签页以加载 CORTA_SOCKET 和 corta 命令，然后可以尝试："
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Öffne einen neuen Terminal-Tab, damit die Shell CORTA_SOCKET und corta im PATH übernimmt, und teste dann:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a new terminal tab so your shell picks up CORTA_SOCKET and corta in PATH, then try:"
           }
         },
         "es": {
@@ -72212,6 +72612,12 @@
             "value": "Abra uma nova aba de terminal para que o shell carregue CORTA_SOCKET e corta no PATH e tente:"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请新建一个终端标签页以加载 CORTA_SOCKET 和 corta 命令，然后可以尝试："
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -72222,22 +72628,16 @@
     },
     "simulator.guide.readyNote": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can reopen this guide or remove all AI rules anytime in Settings ▸ iOS Simulator."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你随时可以在「设置 ▸ iOS 模拟器」中重新打开本引导，或一键移除全部 AI 规则。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Du kannst diese Anleitung jederzeit unter Einstellungen ▸ iOS-Simulator erneut öffnen oder alle KI-Regeln entfernen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can reopen this guide or remove all AI rules anytime in Settings ▸ iOS Simulator."
           }
         },
         "es": {
@@ -72270,6 +72670,12 @@
             "value": "Você pode reabrir este guia ou remover todas as regras de IA em Ajustes ▸ Simulador iOS."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你随时可以在「设置 ▸ iOS 模拟器」中重新打开本引导，或一键移除全部 AI 规则。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -72280,22 +72686,16 @@
     },
     "simulator.guide.readyTitle": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You're Ready"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配置完成"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Einsatzbereit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're Ready"
           }
         },
         "es": {
@@ -72328,6 +72728,12 @@
             "value": "Tudo pronto"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置完成"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -72338,22 +72744,16 @@
     },
     "simulator.guide.skip": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skip"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跳过"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Überspringen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
           }
         },
         "es": {
@@ -72386,6 +72786,12 @@
             "value": "Pular"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -72396,22 +72802,16 @@
     },
     "simulator.guide.stepCounter": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Step %d of %d"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "第 %d / %d 步"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Schritt %d von %d"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %d of %d"
           }
         },
         "es": {
@@ -72444,6 +72844,12 @@
             "value": "Etapa %d de %d"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %d / %d 步"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -72454,22 +72860,16 @@
     },
     "simulator.guide.title": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS Simulator Setup Guide"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器配置引导"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "iOS-Simulator-Einrichtung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Simulator Setup Guide"
           }
         },
         "es": {
@@ -72502,6 +72902,12 @@
             "value": "Guia do Simulador iOS"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 模拟器配置引导"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -72512,28 +72918,16 @@
     },
     "simulator.inspector.appearance": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appearance"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外观"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外觀"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Erscheinungsbild"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
           }
         },
         "es": {
@@ -72565,33 +72959,33 @@
             "state": "translated",
             "value": "Aparência"
           }
-        }
-      }
-    },
-    "simulator.inspector.dark": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dark"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "深色"
+            "value": "外观"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "深色"
+            "value": "外觀"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.dark": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Dunkel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
           }
         },
         "es": {
@@ -72623,33 +73017,33 @@
             "state": "translated",
             "value": "Escuro"
           }
-        }
-      }
-    },
-    "simulator.inspector.increaseContrast": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Increase Contrast"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "增强对比度"
+            "value": "深色"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "增加對比度"
+            "value": "深色"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.increaseContrast": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Kontrast erhöhen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase Contrast"
           }
         },
         "es": {
@@ -72681,33 +73075,33 @@
             "state": "translated",
             "value": "Aumentar Contraste"
           }
-        }
-      }
-    },
-    "simulator.inspector.light": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Light"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "浅色"
+            "value": "增强对比度"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "淺色"
+            "value": "增加對比度"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.light": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Hell"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
           }
         },
         "es": {
@@ -72739,33 +73133,33 @@
             "state": "translated",
             "value": "Claro"
           }
-        }
-      }
-    },
-    "simulator.inspector.location": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Location"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "模拟定位"
+            "value": "浅色"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "模擬定位"
+            "value": "淺色"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.location": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Standort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location"
           }
         },
         "es": {
@@ -72797,33 +73191,33 @@
             "state": "translated",
             "value": "Localização"
           }
-        }
-      }
-    },
-    "simulator.inspector.locationApply": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apply"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "应用"
+            "value": "模拟定位"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "套用"
+            "value": "模擬定位"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.locationApply": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Anwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
           }
         },
         "es": {
@@ -72855,33 +73249,33 @@
             "state": "translated",
             "value": "Aplicar"
           }
-        }
-      }
-    },
-    "simulator.inspector.locationCustom": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom…"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自定义…"
+            "value": "应用"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "自訂…"
+            "value": "套用"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.locationCustom": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Eigener …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom…"
           }
         },
         "es": {
@@ -72913,33 +73307,33 @@
             "state": "translated",
             "value": "Personalizada…"
           }
-        }
-      }
-    },
-    "simulator.inspector.locationInvalid": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter valid coordinates as “lat, lon” (e.g. 37.3346, -122.0090)."
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请输入合法的“纬度, 经度”（例如 37.3346, -122.0090）。"
+            "value": "自定义…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請輸入有效的「緯度, 經度」（例如 37.3346, -122.0090）。"
+            "value": "自訂…"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.locationInvalid": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Gib gültige Koordinaten als „Breitengrad, Längengrad“ ein (z. B. 37.3346, -122.0090)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter valid coordinates as “lat, lon” (e.g. 37.3346, -122.0090)."
           }
         },
         "es": {
@@ -72971,33 +73365,33 @@
             "state": "translated",
             "value": "Digite coordenadas válidas como “lat, lon” (ex.: 37.3346, -122.0090)."
           }
-        }
-      }
-    },
-    "simulator.inspector.locationNone": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "None"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无"
+            "value": "请输入合法的“纬度, 经度”（例如 37.3346, -122.0090）。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無"
+            "value": "請輸入有效的「緯度, 經度」（例如 37.3346, -122.0090）。"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.locationNone": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ohne"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
           }
         },
         "es": {
@@ -73029,33 +73423,92 @@
             "state": "translated",
             "value": "Nenhuma"
           }
-        }
-      }
-    },
-    "simulator.inspector.reduceMotion": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reduce Motion"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "减弱动态效果"
+            "value": "无"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "減少動態效果"
+            "value": "無"
+          }
+        }
+      }
+    },
+    "simulator.inspector.locationSelect": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standort wählen"
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Location"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleccionar ubicación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un lieu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置を選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위치 선택"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecionar local"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择位置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇位置"
+          }
+        }
+      }
+    },
+    "simulator.inspector.reduceMotion": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Bewegung reduzieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce Motion"
           }
         },
         "es": {
@@ -73087,33 +73540,33 @@
             "state": "translated",
             "value": "Reduzir Movimento"
           }
-        }
-      }
-    },
-    "simulator.inspector.reset": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reset"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重置"
+            "value": "减弱动态效果"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "重設"
+            "value": "減少動態效果"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.reset": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zurücksetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
           }
         },
         "es": {
@@ -73145,33 +73598,33 @@
             "state": "translated",
             "value": "Redefinir"
           }
-        }
-      }
-    },
-    "simulator.inspector.slowAnimations": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slow Animations"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "慢速动画"
+            "value": "重置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "慢速動畫"
+            "value": "重設"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.slowAnimations": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Langsame Animationen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slow Animations"
           }
         },
         "es": {
@@ -73203,33 +73656,33 @@
             "state": "translated",
             "value": "Animações Lentas"
           }
-        }
-      }
-    },
-    "simulator.inspector.textSize": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text Size"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "字体大小"
+            "value": "慢速动画"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "文字大小"
+            "value": "慢速動畫"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.textSize": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Textgröße"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text Size"
           }
         },
         "es": {
@@ -73261,33 +73714,33 @@
             "state": "translated",
             "value": "Tamanho do Texto"
           }
-        }
-      }
-    },
-    "simulator.inspector.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inspector"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调试面板"
+            "value": "字体大小"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "除錯面板"
+            "value": "文字大小"
           }
-        },
+        }
+      }
+    },
+    "simulator.inspector.title": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Inspektor"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspector"
           }
         },
         "es": {
@@ -73319,27 +73772,151 @@
             "state": "translated",
             "value": "Inspetor"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调试面板"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除錯面板"
+          }
         }
       }
     },
-    "simulator.settings.cliBundled": {
+    "simulator.picker.runningBadge": {
+      "extractionState": "manual",
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiv"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bundled in app (runtime PATH)"
+            "value": "Running"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actif"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実行中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 중"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativo"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内置于应用（运行时 PATH）"
+            "value": "运行中"
           }
         },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行中"
+          }
+        }
+      }
+    },
+    "simulator.picker.searchPlaceholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geräte suchen…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search devices…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar dispositivos…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher un appareil…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバイスを検索…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기 검색…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar dispositivos…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索设备…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋裝置…"
+          }
+        }
+      }
+    },
+    "simulator.settings.cliBundled": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "In App gebündelt (Laufzeit-PATH)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundled in app (runtime PATH)"
           }
         },
         "es": {
@@ -73372,6 +73949,12 @@
             "value": "Integrada ao app (PATH em execução)"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内置于应用（运行时 PATH）"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73382,22 +73965,16 @@
     },
     "simulator.settings.cliLocation": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CLI Exposure"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CLI 暴露方式"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "CLI-Bereitstellung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI Exposure"
           }
         },
         "es": {
@@ -73430,6 +74007,12 @@
             "value": "Exposição da CLI"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI 暴露方式"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73440,22 +74023,16 @@
     },
     "simulator.settings.cliMissing": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not bundled"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未找到内置 CLI"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nicht gebündelt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not bundled"
           }
         },
         "es": {
@@ -73488,6 +74065,12 @@
             "value": "Não integrada"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到内置 CLI"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73498,22 +74081,16 @@
     },
     "simulator.settings.enable": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enable iOS Simulator CLI"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启用 iOS 模拟器 CLI"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "iOS-Simulator-CLI aktivieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable iOS Simulator CLI"
           }
         },
         "es": {
@@ -73546,6 +74123,12 @@
             "value": "Ativar CLI do Simulador iOS"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用 iOS 模拟器 CLI"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73556,22 +74139,16 @@
     },
     "simulator.settings.enableHelp": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starts a private local Unix socket and injects the bundled corta CLI into new Corta shells' PATH. Default off."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启动私有本地 Unix Socket，并将内置 corta CLI 动态注入新建 Corta Shell 的 PATH。默认关闭。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Startet einen privaten lokalen Unix-Socket und fügt die gebündelte corta-CLI dem PATH neuer Corta-Shells hinzu. Standardmäßig aus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts a private local Unix socket and injects the bundled corta CLI into new Corta shells' PATH. Default off."
           }
         },
         "es": {
@@ -73604,6 +74181,12 @@
             "value": "Inicia um socket Unix local privado e adiciona a CLI corta integrada ao PATH de novos shells do Corta. Desativado por padrão."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动私有本地 Unix Socket，并将内置 corta CLI 动态注入新建 Corta Shell 的 PATH。默认关闭。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73614,22 +74197,16 @@
     },
     "simulator.settings.listening": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listening"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "监听中"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Lauscht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening"
           }
         },
         "es": {
@@ -73662,6 +74239,12 @@
             "value": "Escutando"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "监听中"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73672,22 +74255,16 @@
     },
     "simulator.settings.openGuide": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Setup Guide…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "引导配置…"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Einrichtungshilfe…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup Guide…"
           }
         },
         "es": {
@@ -73720,6 +74297,12 @@
             "value": "Guia de configuração…"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引导配置…"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73730,22 +74313,16 @@
     },
     "simulator.settings.section.aiRules": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI Agent Rules (English Prompt)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI 规则管理（英文提示词）"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "KI-Agent-Regeln (Englischer Prompt)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Agent Rules (English Prompt)"
           }
         },
         "es": {
@@ -73778,6 +74355,12 @@
             "value": "Regras de agente de IA (prompt em inglês)"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 规则管理（英文提示词）"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73788,22 +74371,16 @@
     },
     "simulator.settings.section.cli": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS Simulator CLI (Zero-Residue)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器 CLI（零残留）"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "iOS-Simulator-CLI (rückstandsfrei)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Simulator CLI (Zero-Residue)"
           }
         },
         "es": {
@@ -73836,6 +74413,12 @@
             "value": "CLI do Simulador iOS (sem resíduos)"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 模拟器 CLI（零残留）"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73846,22 +74429,16 @@
     },
     "simulator.settings.socketStatus": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Socket Status"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Socket 状态"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Socket-Status"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Socket Status"
           }
         },
         "es": {
@@ -73894,6 +74471,12 @@
             "value": "Status do socket"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Socket 状态"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73904,22 +74487,16 @@
     },
     "simulator.settings.stopped": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stopped"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已停止"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Gestoppt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
           }
         },
         "es": {
@@ -73952,6 +74529,12 @@
             "value": "Parado"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -73962,22 +74545,16 @@
     },
     "simulator.settings.tab": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS Simulator"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "iOS-Simulator"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Simulator"
           }
         },
         "es": {
@@ -74010,6 +74587,12 @@
             "value": "Simulador iOS"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 模拟器"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -74020,22 +74603,16 @@
     },
     "simulator.settings.zeroResidueNote": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No /usr/local/bin symlink or ~/.zshrc edit is created. Disabling removes the socket and temporary screenshots; dragging Corta.app to Trash leaves zero residue."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不会创建 /usr/local/bin 软链，也不会修改 ~/.zshrc。关闭开关会立即删除 Socket 与临时截图；将 Corta.app 拖入废纸篓即可零残留卸载。"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Es werden weder /usr/local/bin-Symlinks noch Änderungen an ~/.zshrc erstellt. Deaktivieren entfernt Socket und temporäre Screenshots; Corta.app in den Papierkorb zu ziehen hinterlässt keine Rückstände."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No /usr/local/bin symlink or ~/.zshrc edit is created. Disabling removes the socket and temporary screenshots; dragging Corta.app to Trash leaves zero residue."
           }
         },
         "es": {
@@ -74068,6 +74645,12 @@
             "value": "Nenhum link em /usr/local/bin nem edição de ~/.zshrc é criado. Desativar remove o socket e capturas temporárias; arrastar Corta.app para o Lixo não deixa resíduos."
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不会创建 /usr/local/bin 软链，也不会修改 ~/.zshrc。关闭开关会立即删除 Socket 与临时截图；将 Corta.app 拖入废纸篓即可零残留卸载。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -74078,28 +74661,16 @@
     },
     "simulator.sidebar.actionButton": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Action Button"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "操作按钮"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動作按鈕"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Aktionstaste"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action Button"
           }
         },
         "es": {
@@ -74131,30 +74702,30 @@
             "state": "translated",
             "value": "Botão de Ação"
           }
-        }
-      }
-    },
-    "simulator.sidebar.apps": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apps"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "应用列表"
+            "value": "操作按钮"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "App 列表"
+            "value": "動作按鈕"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.apps": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps"
           }
         },
-        "de": {
+        "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Apps"
@@ -74189,33 +74760,91 @@
             "state": "translated",
             "value": "Apps"
           }
-        }
-      }
-    },
-    "simulator.sidebar.boot": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Boot Simulator"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启动模拟器"
+            "value": "应用列表"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "啟動模擬器"
+            "value": "App 列表"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.back": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück"
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atrás"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻る"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뒤로"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voltar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.boot": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Simulator starten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boot Simulator"
           }
         },
         "es": {
@@ -74247,33 +74876,33 @@
             "state": "translated",
             "value": "Iniciar simulador"
           }
-        }
-      }
-    },
-    "simulator.sidebar.booting": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Booting %@…"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在启动 %@…"
+            "value": "启动模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在啟動 %@…"
+            "value": "啟動模擬器"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.booting": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ wird gestartet…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Booting %@…"
           }
         },
         "es": {
@@ -74305,33 +74934,33 @@
             "state": "translated",
             "value": "Iniciando %@…"
           }
-        }
-      }
-    },
-    "simulator.sidebar.captureKeyboard": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Capture Keyboard"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "捕获键盘输入"
+            "value": "正在启动 %@…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "擷取鍵盤輸入"
+            "value": "正在啟動 %@…"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.captureKeyboard": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Tastatur erfassen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture Keyboard"
           }
         },
         "es": {
@@ -74363,33 +74992,33 @@
             "state": "translated",
             "value": "Capturar Teclado"
           }
-        }
-      }
-    },
-    "simulator.sidebar.captureKeyboardActive": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keyboard captured — click terminal to release"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已捕获键盘 — 点击终端即可释放"
+            "value": "捕获键盘输入"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已擷取鍵盤 — 點擊終端機即可釋放"
+            "value": "擷取鍵盤輸入"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.captureKeyboardActive": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Tastatur erfasst — Terminal anklicken zum Freigeben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard captured — click terminal to release"
           }
         },
         "es": {
@@ -74421,33 +75050,33 @@
             "state": "translated",
             "value": "Teclado capturado — clique no terminal para liberar"
           }
-        }
-      }
-    },
-    "simulator.sidebar.chooseDevice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose Simulator"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择模拟器"
+            "value": "已捕获键盘 — 点击终端即可释放"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇模擬器"
+            "value": "已擷取鍵盤 — 點擊終端機即可釋放"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.chooseDevice": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Simulator wählen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Simulator"
           }
         },
         "es": {
@@ -74479,33 +75108,33 @@
             "state": "translated",
             "value": "Escolher simulador"
           }
-        }
-      }
-    },
-    "simulator.sidebar.createDevice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New Simulator…"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新建模拟器…"
+            "value": "选择模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新增模擬器…"
+            "value": "選擇模擬器"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.createDevice": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Neuer Simulator …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Simulator…"
           }
         },
         "es": {
@@ -74537,33 +75166,33 @@
             "state": "translated",
             "value": "Novo Simulador…"
           }
-        }
-      }
-    },
-    "simulator.sidebar.deleteConfirmAction": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除"
+            "value": "新建模拟器…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "刪除"
+            "value": "新增模擬器…"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.deleteConfirmAction": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
           }
         },
         "es": {
@@ -74595,33 +75224,33 @@
             "state": "translated",
             "value": "Apagar"
           }
-        }
-      }
-    },
-    "simulator.sidebar.deleteConfirmMessage": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This permanently removes the simulator and all apps and data stored inside it."
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此操作将永久移除该模拟器及其中的所有应用和数据。"
+            "value": "删除"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此操作會永久移除此模擬器以及其中所有的 App 和資料。"
+            "value": "刪除"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.deleteConfirmMessage": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Dadurch werden der Simulator sowie alle darin gespeicherten Apps und Daten dauerhaft entfernt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This permanently removes the simulator and all apps and data stored inside it."
           }
         },
         "es": {
@@ -74653,33 +75282,33 @@
             "state": "translated",
             "value": "Isso remove permanentemente o simulador e todos os apps e dados armazenados nele."
           }
-        }
-      }
-    },
-    "simulator.sidebar.deleteConfirmTitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete simulator “%@”?"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "确定删除模拟器“%@”？"
+            "value": "此操作将永久移除该模拟器及其中的所有应用和数据。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "確定要刪除模擬器「%@」嗎？"
+            "value": "此操作會永久移除此模擬器以及其中所有的 App 和資料。"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.deleteConfirmTitle": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Simulator „%@“ löschen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete simulator “%@”?"
           }
         },
         "es": {
@@ -74711,33 +75340,33 @@
             "state": "translated",
             "value": "Apagar o simulador “%@”?"
           }
-        }
-      }
-    },
-    "simulator.sidebar.deleteDevice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete “%@”…"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除“%@”…"
+            "value": "确定删除模拟器“%@”？"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "刪除「%@」…"
+            "value": "確定要刪除模擬器「%@」嗎？"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.deleteDevice": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ löschen …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”…"
           }
         },
         "es": {
@@ -74769,33 +75398,33 @@
             "state": "translated",
             "value": "Apagar “%@”…"
           }
-        }
-      }
-    },
-    "simulator.sidebar.deviceCreated": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulator created"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已创建模拟器"
+            "value": "删除“%@”…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已建立模擬器"
+            "value": "刪除「%@」…"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.deviceCreated": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Simulator erstellt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator created"
           }
         },
         "es": {
@@ -74827,33 +75456,33 @@
             "state": "translated",
             "value": "Simulador criado"
           }
-        }
-      }
-    },
-    "simulator.sidebar.deviceDeleted": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulator deleted"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已删除模拟器"
+            "value": "已创建模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已刪除模擬器"
+            "value": "已建立模擬器"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.deviceDeleted": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Simulator gelöscht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator deleted"
           }
         },
         "es": {
@@ -74885,33 +75514,33 @@
             "state": "translated",
             "value": "Simulador apagado"
           }
-        }
-      }
-    },
-    "simulator.sidebar.deviceErased": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulator reset"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已抹掉模拟器"
+            "value": "已删除模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已清除模擬器"
+            "value": "已刪除模擬器"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.deviceErased": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Simulator zurückgesetzt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator reset"
           }
         },
         "es": {
@@ -74943,27 +75572,33 @@
             "state": "translated",
             "value": "Simulador redefinido"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已抹掉模拟器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清除模擬器"
+          }
         }
       }
     },
     "simulator.sidebar.empty": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No simulator active"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无运行中的模拟器"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Kein aktiver Simulator"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No simulator active"
           }
         },
         "es": {
@@ -74996,6 +75631,12 @@
             "value": "Nenhum simulador ativo"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无运行中的模拟器"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -75006,28 +75647,16 @@
     },
     "simulator.sidebar.eraseConfirmAction": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reset"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "抹掉"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zurücksetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
           }
         },
         "es": {
@@ -75059,33 +75688,33 @@
             "state": "translated",
             "value": "Redefinir"
           }
-        }
-      }
-    },
-    "simulator.sidebar.eraseConfirmMessage": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All apps, media, and settings on this simulator will be erased and restored to defaults."
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此模拟器上的所有应用、数据与设置将被清空并恢复为初始状态。"
+            "value": "抹掉"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此模擬器上的所有 App、資料與設定將被清除並回復為預設值。"
+            "value": "清除"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.eraseConfirmMessage": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Alle Apps, Medien und Einstellungen in diesem Simulator werden gelöscht und auf Standardwerte zurückgesetzt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All apps, media, and settings on this simulator will be erased and restored to defaults."
           }
         },
         "es": {
@@ -75117,33 +75746,33 @@
             "state": "translated",
             "value": "Todos os apps, mídias e ajustes deste simulador serão apagados e restaurados aos padrões."
           }
-        }
-      }
-    },
-    "simulator.sidebar.eraseConfirmTitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reset “%@”?"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "确定抹掉“%@”的所有内容和设置？"
+            "value": "此模拟器上的所有应用、数据与设置将被清空并恢复为初始状态。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "確定要清除「%@」的所有內容和設定嗎？"
+            "value": "此模擬器上的所有 App、資料與設定將被清除並回復為預設值。"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.eraseConfirmTitle": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ zurücksetzen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset “%@”?"
           }
         },
         "es": {
@@ -75175,33 +75804,33 @@
             "state": "translated",
             "value": "Redefinir “%@”?"
           }
-        }
-      }
-    },
-    "simulator.sidebar.eraseDevice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reset Content and Settings…"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "抹掉所有内容和设置…"
+            "value": "确定抹掉“%@”的所有内容和设置？"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "清除所有內容和設定…"
+            "value": "確定要清除「%@」的所有內容和設定嗎？"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.eraseDevice": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Inhalte & Einstellungen zurücksetzen …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Content and Settings…"
           }
         },
         "es": {
@@ -75233,33 +75862,33 @@
             "state": "translated",
             "value": "Redefinir Conteúdo e Ajustes…"
           }
-        }
-      }
-    },
-    "simulator.sidebar.home": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Home"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "回到主界面"
+            "value": "抹掉所有内容和设置…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "回到主畫面"
+            "value": "清除所有內容和設定…"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.home": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Home-Bildschirm"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
           }
         },
         "es": {
@@ -75291,33 +75920,33 @@
             "state": "translated",
             "value": "Início"
           }
-        }
-      }
-    },
-    "simulator.sidebar.inspector": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inspector"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调试面板"
+            "value": "回到主界面"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "除錯面板"
+            "value": "回到主畫面"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.inspector": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Inspektor"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspector"
           }
         },
         "es": {
@@ -75349,33 +75978,33 @@
             "state": "translated",
             "value": "Inspetor"
           }
-        }
-      }
-    },
-    "simulator.sidebar.interact": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interact"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "交互窗口"
+            "value": "调试面板"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "互動視窗"
+            "value": "除錯面板"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.interact": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Interagieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interact"
           }
         },
         "es": {
@@ -75407,33 +76036,33 @@
             "state": "translated",
             "value": "Interagir"
           }
-        }
-      }
-    },
-    "simulator.sidebar.interactHelp": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Simulator.app focused on this device for touch and swipe input"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开系统 Simulator 窗口以进行点击和滑动操作"
+            "value": "交互窗口"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟系統 Simulator 視窗以進行點擊和滑動操作"
+            "value": "互動視窗"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.interactHelp": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Simulator.app für Touch- und Wischgesten auf diesem Gerät öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Simulator.app focused on this device for touch and swipe input"
           }
         },
         "es": {
@@ -75465,33 +76094,33 @@
             "state": "translated",
             "value": "Abrir o Simulator.app neste dispositivo para toque e deslize"
           }
-        }
-      }
-    },
-    "simulator.sidebar.interactHint": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click Interact below to tap or swipe in Simulator.app"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点击下方「交互窗口」可在系统模拟器中点击和滑动"
+            "value": "打开系统 Simulator 窗口以进行点击和滑动操作"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "點擊下方「互動視窗」可在系統模擬器中點擊和滑動"
+            "value": "開啟系統 Simulator 視窗以進行點擊和滑動操作"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.interactHint": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Klicke unten auf „Interagieren“, um in Simulator.app zu tippen oder zu wischen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Interact below to tap or swipe in Simulator.app"
           }
         },
         "es": {
@@ -75523,33 +76152,33 @@
             "state": "translated",
             "value": "Clique em “Interagir” abaixo para tocar ou deslizar no Simulator.app"
           }
-        }
-      }
-    },
-    "simulator.sidebar.lock": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lock / Wake"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "锁屏 / 唤醒"
+            "value": "点击下方「交互窗口」可在系统模拟器中点击和滑动"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "鎖定 / 喚醒"
+            "value": "點擊下方「互動視窗」可在系統模擬器中點擊和滑動"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.lock": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Sperren / Aufwecken"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock / Wake"
           }
         },
         "es": {
@@ -75581,33 +76210,33 @@
             "state": "translated",
             "value": "Bloquear / Ativar"
           }
-        }
-      }
-    },
-    "simulator.sidebar.muteSwitch": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ring/Silent Switch"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "响铃/静音开关"
+            "value": "锁屏 / 唤醒"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "響鈴/靜音開關"
+            "value": "鎖定 / 喚醒"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.muteSwitch": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Klingelton-/Lautlosschalter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring/Silent Switch"
           }
         },
         "es": {
@@ -75639,33 +76268,33 @@
             "state": "translated",
             "value": "Botão Tocar/Silencioso"
           }
-        }
-      }
-    },
-    "simulator.sidebar.noDevices": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No available iOS Simulators"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未找到可用的 iOS 模拟器"
+            "value": "响铃/静音开关"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "找不到可用的 iOS 模擬器"
+            "value": "響鈴/靜音開關"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.noDevices": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Keine verfügbaren iOS-Simulatoren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No available iOS Simulators"
           }
         },
         "es": {
@@ -75697,33 +76326,91 @@
             "state": "translated",
             "value": "Nenhum simulador iOS disponível"
           }
-        }
-      }
-    },
-    "simulator.sidebar.recordStart": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Record Screen"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开始录屏"
+            "value": "未找到可用的 iOS 模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開始錄影"
+            "value": "找不到可用的 iOS 模擬器"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.recents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt verwendet"
           }
         },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent Apps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps recientes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps récentes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近のアプリ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 앱"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps Recentes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近应用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近使用的 App"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.recordStart": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Bildschirm aufnehmen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record Screen"
           }
         },
         "es": {
@@ -75755,33 +76442,33 @@
             "state": "translated",
             "value": "Gravar tela"
           }
-        }
-      }
-    },
-    "simulator.sidebar.recordStop": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop Recording"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "停止录屏"
+            "value": "开始录屏"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "停止錄影"
+            "value": "開始錄影"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.recordStop": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahme stoppen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Recording"
           }
         },
         "es": {
@@ -75813,33 +76500,33 @@
             "state": "translated",
             "value": "Parar gravação"
           }
-        }
-      }
-    },
-    "simulator.sidebar.recordingSaved": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recording saved to Desktop"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录屏已保存到桌面"
+            "value": "停止录屏"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "錄影已儲存到桌面"
+            "value": "停止錄影"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.recordingSaved": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahme auf dem Schreibtisch gesichert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording saved to Desktop"
           }
         },
         "es": {
@@ -75871,27 +76558,33 @@
             "state": "translated",
             "value": "Gravação salva na Mesa"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录屏已保存到桌面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "錄影已儲存到桌面"
+          }
         }
       }
     },
     "simulator.sidebar.refresh": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh Preview"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "刷新预览"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Vorschau aktualisieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Preview"
           }
         },
         "es": {
@@ -75924,6 +76617,12 @@
             "value": "Atualizar pré-visualização"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新预览"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -75934,28 +76633,16 @@
     },
     "simulator.sidebar.refreshDevices": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh Devices"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "刷新设备列表"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重新整理裝置列表"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Geräte aktualisieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Devices"
           }
         },
         "es": {
@@ -75987,33 +76674,33 @@
             "state": "translated",
             "value": "Atualizar dispositivos"
           }
-        }
-      }
-    },
-    "simulator.sidebar.restart": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restart"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重启模拟器"
+            "value": "刷新设备列表"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新啟動模擬器"
+            "value": "重新整理裝置列表"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.restart": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Neu starten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart"
           }
         },
         "es": {
@@ -76045,33 +76732,33 @@
             "state": "translated",
             "value": "Reiniciar"
           }
-        }
-      }
-    },
-    "simulator.sidebar.rotate": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rotate"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "旋转方向"
+            "value": "重启模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "旋轉方向"
+            "value": "重新啟動模擬器"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.rotate": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Drehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate"
           }
         },
         "es": {
@@ -76103,33 +76790,33 @@
             "state": "translated",
             "value": "Girar"
           }
-        }
-      }
-    },
-    "simulator.sidebar.rotateLeft": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rotate Left"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "向左旋转"
+            "value": "旋转方向"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "向左旋轉"
+            "value": "旋轉方向"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.rotateLeft": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nach links drehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate Left"
           }
         },
         "es": {
@@ -76161,33 +76848,33 @@
             "state": "translated",
             "value": "Girar para a esquerda"
           }
-        }
-      }
-    },
-    "simulator.sidebar.rotateRight": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rotate Right"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "向右旋转"
+            "value": "向左旋转"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "向右旋轉"
+            "value": "向左旋轉"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.rotateRight": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nach rechts drehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate Right"
           }
         },
         "es": {
@@ -76219,33 +76906,33 @@
             "state": "translated",
             "value": "Girar para a direita"
           }
-        }
-      }
-    },
-    "simulator.sidebar.savedToDesktop": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved to Desktop"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已保存至桌面"
+            "value": "向右旋转"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已儲存至桌面"
+            "value": "向右旋轉"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.savedToDesktop": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Auf dem Schreibtisch gesichert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to Desktop"
           }
         },
         "es": {
@@ -76277,33 +76964,33 @@
             "state": "translated",
             "value": "Salvo na Mesa"
           }
-        }
-      }
-    },
-    "simulator.sidebar.screenshot": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save Screenshot to Desktop"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "截图并保存到桌面"
+            "value": "已保存至桌面"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "截圖並儲存至桌面"
+            "value": "已儲存至桌面"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.screenshot": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Screenshot auf dem Schreibtisch sichern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Screenshot to Desktop"
           }
         },
         "es": {
@@ -76335,33 +77022,33 @@
             "state": "translated",
             "value": "Salvar captura na Mesa"
           }
-        }
-      }
-    },
-    "simulator.sidebar.screenshotCopied": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Screenshot path copied"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已复制截图路径"
+            "value": "截图并保存到桌面"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已複製截圖路徑"
+            "value": "截圖並儲存至桌面"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.screenshotCopied": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Screenshot-Pfad kopiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot path copied"
           }
         },
         "es": {
@@ -76393,33 +77080,33 @@
             "state": "translated",
             "value": "Caminho da captura copiado"
           }
-        }
-      }
-    },
-    "simulator.sidebar.shake": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shake Gesture"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "摇一摇"
+            "value": "已复制截图路径"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "搖一搖"
+            "value": "已複製截圖路徑"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.shake": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Schüttelgeste"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shake Gesture"
           }
         },
         "es": {
@@ -76451,33 +77138,33 @@
             "state": "translated",
             "value": "Gesto de agitar"
           }
-        }
-      }
-    },
-    "simulator.sidebar.showInFinder": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show in Finder"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在访达中显示"
+            "value": "摇一摇"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Finder 中顯示"
+            "value": "搖一搖"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.showInFinder": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Im Finder anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
           }
         },
         "es": {
@@ -76509,33 +77196,33 @@
             "state": "translated",
             "value": "Mostrar no Finder"
           }
-        }
-      }
-    },
-    "simulator.sidebar.shutdown": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shut Down"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭模拟器"
+            "value": "在访达中显示"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "關閉模擬器"
+            "value": "在 Finder 中顯示"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.shutdown": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ausschalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut Down"
           }
         },
         "es": {
@@ -76567,27 +77254,33 @@
             "state": "translated",
             "value": "Desligar"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭模拟器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉模擬器"
+          }
         }
       }
     },
     "simulator.sidebar.shutdownClose": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shut Down & Close"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关机并关闭"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ausschalten & schließen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut Down & Close"
           }
         },
         "es": {
@@ -76620,6 +77313,12 @@
             "value": "Desligar e fechar"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关机并关闭"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -76630,28 +77329,16 @@
     },
     "simulator.sidebar.statusBooted": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Booted"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "运行中"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "執行中"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Gestartet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Booted"
           }
         },
         "es": {
@@ -76683,33 +77370,33 @@
             "state": "translated",
             "value": "Iniciado"
           }
-        }
-      }
-    },
-    "simulator.sidebar.statusBooting": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Booting…"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "启动中…"
+            "value": "运行中"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "啟動中…"
+            "value": "執行中"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.statusBooting": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Startet…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Booting…"
           }
         },
         "es": {
@@ -76741,33 +77428,33 @@
             "state": "translated",
             "value": "Iniciando…"
           }
-        }
-      }
-    },
-    "simulator.sidebar.statusShutdown": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shutdown"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未启动"
+            "value": "启动中…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "未啟動"
+            "value": "啟動中…"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.statusShutdown": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Aus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shutdown"
           }
         },
         "es": {
@@ -76799,27 +77486,33 @@
             "state": "translated",
             "value": "Desligado"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未啟動"
+          }
         }
       }
     },
     "simulator.sidebar.title": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS Simulator"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "iOS-Simulator"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Simulator"
           }
         },
         "es": {
@@ -76852,6 +77545,12 @@
             "value": "Simulador iOS"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 模拟器"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -76862,28 +77561,16 @@
     },
     "simulator.sidebar.toggleAppearance": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toggle Light / Dark Mode"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "切换浅色 / 深色外观"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "切換淺色 / 深色外觀"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Hell-/Dunkelmodus umschalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle Light / Dark Mode"
           }
         },
         "es": {
@@ -76915,33 +77602,33 @@
             "state": "translated",
             "value": "Alternar modo claro / escuro"
           }
-        }
-      }
-    },
-    "simulator.sidebar.volumeDown": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volume Down"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调低音量"
+            "value": "切换浅色 / 深色外观"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "調低音量"
+            "value": "切換淺色 / 深色外觀"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.volumeDown": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Leiser"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume Down"
           }
         },
         "es": {
@@ -76973,33 +77660,33 @@
             "state": "translated",
             "value": "Diminuir volume"
           }
-        }
-      }
-    },
-    "simulator.sidebar.volumeUp": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volume Up"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调高音量"
+            "value": "调低音量"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "調高音量"
+            "value": "調低音量"
           }
-        },
+        }
+      }
+    },
+    "simulator.sidebar.volumeUp": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Lauter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume Up"
           }
         },
         "es": {
@@ -77031,27 +77718,33 @@
             "state": "translated",
             "value": "Aumentar volume"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调高音量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "調高音量"
+          }
         }
       }
     },
     "simulator.sidebar.waiting": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for simulator frame…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在获取模拟器画面…"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Warte auf Simulatorbild…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for simulator frame…"
           }
         },
         "es": {
@@ -77084,6 +77777,12 @@
             "value": "Aguardando imagem do simulador…"
           }
         },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在获取模拟器画面…"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -77094,28 +77793,16 @@
     },
     "simulator.toolbar.toggle": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS Simulator"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模擬器"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "iOS-Simulator"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS Simulator"
           }
         },
         "es": {
@@ -77147,33 +77834,33 @@
             "state": "translated",
             "value": "Simulador iOS"
           }
-        }
-      }
-    },
-    "simulator.toolbar.toggleHelp": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show or hide the iOS Simulator sidebar"
-          }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "显示或隐藏 iOS 模拟器侧边栏"
+            "value": "iOS 模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "顯示或隱藏 iOS 模擬器側邊欄"
+            "value": "iOS 模擬器"
           }
-        },
+        }
+      }
+    },
+    "simulator.toolbar.toggleHelp": {
+      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "iOS-Simulator-Seitenleiste ein- oder ausblenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide the iOS Simulator sidebar"
           }
         },
         "es": {
@@ -77204,6 +77891,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mostrar ou ocultar a barra lateral do Simulador iOS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示或隐藏 iOS 模拟器侧边栏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示或隱藏 iOS 模擬器側邊欄"
           }
         }
       }

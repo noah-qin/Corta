@@ -267,8 +267,8 @@ enum CLICommand: Equatable, Sendable {
     case help
     case version
     case simHelp
-    case simList(bootedOnly: Bool, json: Bool)
-    case simRun(device: String?, udid: String?, app: String?, bundleId: String?, json: Bool)
+    case simList(bootedOnly: Bool, platform: String?, json: Bool)
+    case simRun(device: String?, udid: String?, platform: String?, app: String?, bundleId: String?, json: Bool)
     case simScreenshot(out: String?, udid: String?, json: Bool)
     case simTap(x: Double, y: Double, udid: String?, json: Bool)
     case simSwipe(fromX: Double, fromY: Double, toX: Double, toY: Double, duration: Double?, udid: String?, json: Bool)
@@ -284,11 +284,11 @@ enum CLICommand: Equatable, Sendable {
     static let rootHelp = """
         usage: corta sim <command> [options]
 
-        Control Corta's built-in iOS Simulator sidebar from inside a Corta terminal.
+        Control Corta's built-in iOS Simulator & Android Emulator sidebar from inside a Corta terminal.
 
         Commands:
-          sim list          List available iOS Simulator devices
-          sim run           Open the sidebar, boot a simulator, and optionally install/launch an app
+          sim list          List available iOS Simulator and Android Emulator devices
+          sim run           Open the sidebar, boot a simulator/emulator, and optionally install/launch an app
           sim screenshot    Capture the simulator screen as a PNG file
           sim tap           Tap at normalized (0...1) or pixel coordinates
           sim swipe         Swipe between normalized (0...1) or pixel coordinates
@@ -301,13 +301,12 @@ enum CLICommand: Equatable, Sendable {
         usage: corta sim <command> [options]
 
         Commands:
-          list [--booted] [--json]
-              List available iOS Simulator devices. Pass --booted to show only
-              currently booted simulators.
+          list [--booted] [--platform ios|android|all] [--json]
+              List available iOS Simulator and Android Emulator devices.
 
-          run [--device <name>] [--udid <udid>] [--app <path>] [--bundle-id <id>] [--json]
-              Open Corta's iOS Simulator sidebar, boot the selected device, and
-              optionally install and launch a .app bundle.
+          run [--device <name>] [--udid <udid>] [--platform ios|android] [--app <path>] [--bundle-id <id>] [--json]
+              Open Corta's simulator sidebar, boot the selected device, and
+              optionally install and launch a .app bundle (iOS) or .apk (Android).
 
           screenshot [--out <path>] [--udid <udid>] [--json]
               Capture the current simulator screen to a PNG file. When --out is
@@ -363,22 +362,41 @@ enum CLICommand: Equatable, Sendable {
 
     private static func parseSimList(_ arguments: [String]) -> Result<CLICommand, ParseError> {
         var bootedOnly = false
+        var platform: String?
         var json = false
-        for arg in arguments {
+        var index = 0
+        while index < arguments.count {
+            let arg = arguments[index]
             switch arg {
-            case "--booted": bootedOnly = true
-            case "--json": json = true
-            case "--help", "-h": return .success(.simHelp)
+            case "--booted":
+                bootedOnly = true
+                index += 1
+            case "--json":
+                json = true
+                index += 1
+            case "--platform":
+                guard let value = value(at: index + 1, in: arguments)?.lowercased(),
+                    ["ios", "android", "all"].contains(value)
+                else {
+                    return .failure(ParseError(
+                        message: "Invalid value for '--platform'. Expected 'ios', 'android', or 'all'.",
+                        usage: simHelpText))
+                }
+                platform = value
+                index += 2
+            case "--help", "-h":
+                return .success(.simHelp)
             default:
                 return .failure(ParseError(message: "Unknown option '\(arg)' for 'sim list'.", usage: simHelpText))
             }
         }
-        return .success(.simList(bootedOnly: bootedOnly, json: json))
+        return .success(.simList(bootedOnly: bootedOnly, platform: platform, json: json))
     }
 
     private static func parseSimRun(_ arguments: [String]) -> Result<CLICommand, ParseError> {
         var device: String?
         var udid: String?
+        var platform: String?
         var app: String?
         var bundleId: String?
         var json = false
@@ -390,6 +408,16 @@ enum CLICommand: Equatable, Sendable {
             case "--json":
                 json = true
                 index += 1
+            case "--platform":
+                guard let value = value(at: index + 1, in: arguments)?.lowercased(),
+                    ["ios", "android"].contains(value)
+                else {
+                    return .failure(ParseError(
+                        message: "Invalid value for '--platform'. Expected 'ios' or 'android'.",
+                        usage: simHelpText))
+                }
+                platform = value
+                index += 2
             case "--device":
                 guard let value = value(at: index + 1, in: arguments) else {
                     return .failure(ParseError(message: "Missing value for '--device'.", usage: simHelpText))
@@ -418,7 +446,7 @@ enum CLICommand: Equatable, Sendable {
                 return .failure(ParseError(message: "Unknown option '\(arg)' for 'sim run'.", usage: simHelpText))
             }
         }
-        return .success(.simRun(device: device, udid: udid, app: app, bundleId: bundleId, json: json))
+        return .success(.simRun(device: device, udid: udid, platform: platform, app: app, bundleId: bundleId, json: json))
     }
 
     private static func parseSimScreenshot(_ arguments: [String]) -> Result<CLICommand, ParseError> {
@@ -575,11 +603,13 @@ enum CLITableFormatter {
         let filtered = bootedOnly ? devices.filter { $0.state == "Booted" } : devices
         guard !filtered.isEmpty else {
             return bootedOnly
-                ? "No booted iOS Simulator devices."
-                : "No available iOS Simulator devices found."
+                ? "No booted simulator or emulator devices."
+                : "No available simulator or emulator devices found."
         }
 
         let displayNames = filtered.map { truncate($0.name, maxWidth: maxDeviceWidth) }
+        let platformLabels = filtered.map { $0.platform == "android" ? "Android" : "iOS" }
+        let platformWidth = max(displayWidth("PLATFORM"), platformLabels.map(displayWidth).max() ?? 0)
         let nameWidth = max(displayWidth("DEVICE"), displayNames.map(displayWidth).max() ?? 0)
         let runtimeWidth = max(displayWidth("RUNTIME"), filtered.map { displayWidth($0.runtime) }.max() ?? 0)
         let stateLabels = filtered.map { device -> String in
@@ -597,6 +627,7 @@ enum CLITableFormatter {
 
         var lines: [String] = []
         let header = [
+            pad("PLATFORM", to: platformWidth),
             pad("DEVICE", to: nameWidth),
             pad("RUNTIME", to: runtimeWidth),
             pad("STATE", to: stateWidth),
@@ -606,6 +637,7 @@ enum CLITableFormatter {
 
         for index in filtered.indices {
             let device = filtered[index]
+            let platformCell = pad(platformLabels[index], to: platformWidth)
             let nameCell = pad(displayNames[index], to: nameWidth)
             let runtimeCell = pad(device.runtime, to: runtimeWidth)
             let plainState = pad(stateLabels[index], to: stateWidth)
@@ -618,7 +650,7 @@ enum CLITableFormatter {
                 styledState = plainState
             }
             let udidCell = color ? "\(dim)\(device.udid)\(reset)" : device.udid
-            lines.append("\(nameCell)  \(runtimeCell)  \(styledState)  \(udidCell)")
+            lines.append("\(platformCell)  \(nameCell)  \(runtimeCell)  \(styledState)  \(udidCell)")
         }
 
         if color {

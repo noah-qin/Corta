@@ -73,17 +73,18 @@ struct CortaIPCTests {
         #expect(try CortaCLICommand.parse(["--help"]).get() == .help)
         #expect(try CortaCLICommand.parse(["--version"]).get() == .version)
         #expect(try CortaCLICommand.parse(["sim", "--help"]).get() == .simHelp)
-        #expect(try CortaCLICommand.parse(["sim", "list"]).get() == .simList(bootedOnly: false, json: false))
-        #expect(try CortaCLICommand.parse(["sim", "list", "--booted"]).get() == .simList(bootedOnly: true, json: false))
+        #expect(try CortaCLICommand.parse(["sim", "list"]).get() == .simList(bootedOnly: false, platform: nil, json: false))
+        #expect(try CortaCLICommand.parse(["sim", "list", "--booted"]).get() == .simList(bootedOnly: true, platform: nil, json: false))
         #expect(
-            try CortaCLICommand.parse(["sim", "list", "--booted", "--json"]).get()
-                == .simList(bootedOnly: true, json: true))
-        #expect(try CortaCLICommand.parse(["sim", "list", "--json"]).get() == .simList(bootedOnly: false, json: true))
+            try CortaCLICommand.parse(["sim", "list", "--platform", "android", "--booted", "--json"]).get()
+                == .simList(bootedOnly: true, platform: "android", json: true))
+        #expect(try CortaCLICommand.parse(["sim", "list", "--platform", "ios", "--json"]).get() == .simList(bootedOnly: false, platform: "ios", json: true))
         #expect(
             try CortaCLICommand.parse([
                 "sim", "run",
                 "--device", "iPhone 16",
                 "--udid", "ABCD-1234",
+                "--platform", "ios",
                 "--app", "/path/MyApp.app",
                 "--bundle-id", "com.example.App",
                 "--json",
@@ -91,9 +92,23 @@ struct CortaIPCTests {
                 == .simRun(
                     device: "iPhone 16",
                     udid: "ABCD-1234",
+                    platform: "ios",
                     app: "/path/MyApp.app",
                     bundleId: "com.example.App",
                     json: true))
+        #expect(
+            try CortaCLICommand.parse([
+                "sim", "run",
+                "--platform", "android",
+                "--app", "/tmp/app.apk",
+            ]).get()
+                == .simRun(
+                    device: nil,
+                    udid: nil,
+                    platform: "android",
+                    app: "/tmp/app.apk",
+                    bundleId: nil,
+                    json: false))
         #expect(
             try CortaCLICommand.parse(["sim", "screenshot", "--out", "/tmp/a.png"]).get()
                 == .simScreenshot(out: "/tmp/a.png", udid: nil, json: false))
@@ -122,6 +137,8 @@ struct CortaIPCTests {
             ["sim", "run", "--app"],
             ["sim", "screenshot", "--out"],
             ["sim", "list", "--nope"],
+            ["sim", "list", "--platform", "windows"],
+            ["sim", "run", "--platform", "all"],
         ] {
             if case .success = CortaCLICommand.parse(badArgs) {
                 Issue.record("Expected parse error for \(badArgs)")

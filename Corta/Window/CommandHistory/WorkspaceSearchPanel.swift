@@ -171,7 +171,7 @@ private struct WorkspaceSearchView: View {
                     Button(L10n.text("common.cancel")) { search.reset() }.buttonStyle(.glass)
                 } else {
                     Button(L10n.text("search.placeholder")) { search.start() }
-                        .buttonStyle(.glassProminent).tint(.blue)
+                        .buttonStyle(.glassProminent)
                         .disabled(!search.canSearch).accessibilityIdentifier("workspaceFind.submit")
                 }
             }

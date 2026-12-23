@@ -628,7 +628,11 @@ extension TerminalWindowController {
         }
         if shutdown, let udid {
             Task {
-                try? await SimctlManager.shutdown(udid: udid)
+                if AndroidEmulatorManager.isAndroidUDID(udid) {
+                    try? await AndroidEmulatorManager.shutdown(udid: udid)
+                } else {
+                    try? await SimctlManager.shutdown(udid: udid)
+                }
             }
         }
     }

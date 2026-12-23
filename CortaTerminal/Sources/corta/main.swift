@@ -33,8 +33,8 @@ private func writeStdout(_ text: String) {
 }
 
 private let notInCortaMessage =
-    "Error: Not running inside a Corta terminal with iOS Simulator CLI enabled "
-    + "(CORTA_SOCKET unavailable). Use native 'xcrun simctl' instead."
+    "Error: Not running inside a Corta terminal with Simulator CLI enabled "
+    + "(CORTA_SOCKET unavailable). Use native 'xcrun simctl' or 'adb' instead."
 
 private func printResponse(_ response: CLIResponse, action: CLIAction, bootedOnly: Bool, json: Bool) -> Int32 {
     if json {
@@ -105,17 +105,17 @@ private func run() -> Int32 {
     case .simHelp:
         writeStdout(CLICommand.simHelpText)
         return ExitCode.ok
-    case .simList(let onlyBooted, let wantsJSON):
+    case .simList(let onlyBooted, let platform, let wantsJSON):
         action = .simList
-        params = CLIParams(platform: "ios")
+        params = CLIParams(platform: platform)
         bootedOnly = onlyBooted
         json = wantsJSON
-    case .simRun(let device, let udid, let app, let bundleId, let wantsJSON):
+    case .simRun(let device, let udid, let platform, let app, let bundleId, let wantsJSON):
         action = .simRun
         let resolvedApp = app.map { path -> String in
             URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.path
         }
-        params = CLIParams(device: device, udid: udid, app: resolvedApp, bundleId: bundleId)
+        params = CLIParams(device: device, udid: udid, app: resolvedApp, bundleId: bundleId, platform: platform)
         json = wantsJSON
     case .simScreenshot(let out, let udid, let wantsJSON):
         action = .simScreenshot

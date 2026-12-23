@@ -48,10 +48,8 @@ struct SimulatorSettingsView: View {
                 .settingTarget(.simulatorCLI)
 
                 LabeledContent(L10n.text("simulator.settings.socketStatus")) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(model.simulatorSocketRunning ? Color.green : Color.secondary.opacity(0.5))
-                            .frame(width: 8, height: 8)
+                    HStack(spacing: 4) {
+                        CortaStatusDot(state: model.simulatorSocketRunning ? .running : .idle)
                         Text(model.simulatorSocketRunning
                             ? L10n.text("simulator.settings.listening")
                             : L10n.text("simulator.settings.stopped"))
@@ -69,6 +67,7 @@ struct SimulatorSettingsView: View {
                         Button(L10n.text("simulator.settings.openGuide")) {
                             showOnboarding = true
                         }
+                        .cortaSecondaryGlassButton()
                         .controlSize(.small)
                     }
                 }
@@ -93,7 +92,13 @@ struct SimulatorSettingsView: View {
                             .padding(10)
                     }
                     .frame(maxHeight: 200)
-                    .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 8))
+                    .background(
+                        CortaDesign.Colors.surfaceFill,
+                        in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
+                            .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5)
+                    }
                     .padding(.top, 4)
                 }
 
@@ -101,20 +106,24 @@ struct SimulatorSettingsView: View {
                     StatusRowView(status: model.aiRulesNotice, action: nil)
                 }
 
-                HStack {
-                    Button(L10n.text("simulator.aiRules.refresh")) {
-                        model.refreshSimulatorState()
-                    }
-                    .controlSize(.small)
-                    .disabled(model.isCheckingAIRules)
+                GlassEffectContainer(spacing: 8) {
+                    HStack {
+                        Button(L10n.text("simulator.aiRules.refresh")) {
+                            model.refreshSimulatorState()
+                        }
+                        .cortaSecondaryGlassButton()
+                        .controlSize(.small)
+                        .disabled(model.isCheckingAIRules)
 
-                    Spacer()
+                        Spacer()
 
-                    Button(L10n.text("simulator.aiRules.removeAll"), role: .destructive) {
-                        model.removeAllAIRules()
+                        Button(L10n.text("simulator.aiRules.removeAll"), role: .destructive) {
+                            model.removeAllAIRules()
+                        }
+                        .cortaSecondaryGlassButton()
+                        .controlSize(.small)
+                        .disabled(model.isCheckingAIRules || !model.hasAnyInstalledAIRule)
                     }
-                    .controlSize(.small)
-                    .disabled(model.isCheckingAIRules || !model.hasAnyInstalledAIRule)
                 }
             }
         }
@@ -190,25 +199,33 @@ struct SimulatorSettingsView: View {
             Button(L10n.text("simulator.aiRules.write")) {
                 model.installOrUpdateAIRules([agent], enableCLI: false)
             }
+            .cortaSecondaryGlassButton()
             .controlSize(.small)
             .disabled(model.isCheckingAIRules)
         case .installed:
             Button(L10n.text("settings.action.remove")) {
                 model.removeAIRule(agent)
             }
+            .cortaSecondaryGlassButton()
             .controlSize(.small)
             .disabled(model.isCheckingAIRules)
         case .outdated:
-            Button(L10n.text("settings.action.update")) {
-                model.installOrUpdateAIRules([agent], enableCLI: false)
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 6) {
+                    Button(L10n.text("settings.action.update")) {
+                        model.installOrUpdateAIRules([agent], enableCLI: false)
+                    }
+                    .cortaSecondaryGlassButton()
+                    .controlSize(.small)
+                    .disabled(model.isCheckingAIRules)
+                    Button(L10n.text("settings.action.remove")) {
+                        model.removeAIRule(agent)
+                    }
+                    .cortaSecondaryGlassButton()
+                    .controlSize(.small)
+                    .disabled(model.isCheckingAIRules)
+                }
             }
-            .controlSize(.small)
-            .disabled(model.isCheckingAIRules)
-            Button(L10n.text("settings.action.remove")) {
-                model.removeAIRule(agent)
-            }
-            .controlSize(.small)
-            .disabled(model.isCheckingAIRules)
         case .malformed, .unreadable:
             EmptyView()
         }

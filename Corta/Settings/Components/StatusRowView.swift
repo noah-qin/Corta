@@ -106,7 +106,7 @@ struct StatusRowView: View {
     private var tint: AnyShapeStyle {
         switch status.kind {
         case .none, .saved: AnyShapeStyle(.secondary)
-        case .adjusted: AnyShapeStyle(SwiftUI.Color.blue)
+        case .adjusted: AnyShapeStyle(CortaDesign.Colors.accent)
         case .failed: AnyShapeStyle(SwiftUI.Color.orange)
         }
     }

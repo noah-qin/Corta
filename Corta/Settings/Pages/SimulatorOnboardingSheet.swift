@@ -73,7 +73,7 @@ struct SimulatorOnboardingSheet: View {
         HStack(spacing: 12) {
             Image(systemName: "iphone.badge.play")
                 .font(.system(size: 24))
-                .foregroundStyle(.teal)
+                .foregroundStyle(CortaDesign.Colors.accent)
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.text("simulator.guide.title"))
                     .font(.system(size: 16, weight: .semibold))
@@ -129,7 +129,7 @@ struct SimulatorOnboardingSheet: View {
                         Button(L10n.text("simulator.guide.enableNow")) {
                             model.setSimulatorCLI(true)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .cortaPrimaryGlassButton()
                     }
                 }
                 .padding(.top, 8)
@@ -170,7 +170,13 @@ struct SimulatorOnboardingSheet: View {
                     }
                 }
                 .padding(10)
-                .background(Color.primary.opacity(0.035), in: .rect(cornerRadius: 8))
+                .background(
+                    CortaDesign.Colors.surfaceFill,
+                    in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
+                        .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5)
+                }
 
                 Text(L10n.text("simulator.guide.promptPreviewLabel"))
                     .font(.system(size: 11, weight: .semibold))
@@ -184,7 +190,13 @@ struct SimulatorOnboardingSheet: View {
                         .padding(10)
                 }
                 .frame(height: 130)
-                .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 8))
+                .background(
+                    CortaDesign.Colors.surfaceFill,
+                    in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
+                        .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -215,7 +227,7 @@ struct SimulatorOnboardingSheet: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol)
                 .font(.system(size: 14))
-                .foregroundStyle(.teal)
+                .foregroundStyle(CortaDesign.Colors.accent)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13, weight: .medium))
@@ -258,61 +270,73 @@ struct SimulatorOnboardingSheet: View {
                 .font(.system(size: 11.5, design: .monospaced))
                 .textSelection(.enabled)
             Spacer()
-            Button {
+            CortaContentIconButton(
+                symbol: "doc.on.doc",
+                help: L10n.text("simulator.guide.copyCommand"),
+                size: 24,
+                iconSize: 10.5
+            ) {
                 AppPasteboard.clipboard.clearContents()
                 AppPasteboard.clipboard.setString(command, forType: .string)
-            } label: {
-                Image(systemName: "doc.on.doc")
             }
-            .buttonStyle(.borderless)
-            .help(L10n.text("simulator.guide.copyCommand"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 8))
+        .background(
+            CortaDesign.Colors.surfaceFill,
+            in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
+                .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5)
+        }
     }
 
     private var stepFooter: some View {
-        HStack {
-            if step != .overview {
-                Button(L10n.text("simulator.guide.back")) {
-                    step = Step(rawValue: step.rawValue - 1) ?? .overview
-                }
-            } else {
-                Button(L10n.text("common.close")) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-            }
-            Spacer()
-            switch step {
-            case .overview:
-                Button(L10n.text("simulator.guide.next")) {
-                    if !model.configuration.simulatorCLI {
-                        model.setSimulatorCLI(true)
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                if step != .overview {
+                    Button(L10n.text("simulator.guide.back")) {
+                        step = Step(rawValue: step.rawValue - 1) ?? .overview
                     }
-                    step = .aiRules
-                }
-                .buttonStyle(.borderedProminent)
-            case .aiRules:
-                Button(L10n.text("simulator.guide.skip")) {
-                    step = .ready
-                }
-                Button(L10n.text("simulator.guide.applyAndContinue")) {
-                    didApplyRules = true
-                    if !selectedAgents.isEmpty {
-                        model.installOrUpdateAIRules(Array(selectedAgents), enableCLI: true)
+                    .cortaSecondaryGlassButton()
+                } else {
+                    Button(L10n.text("common.close")) {
+                        dismiss()
                     }
-                    step = .ready
+                    .cortaSecondaryGlassButton()
+                    .keyboardShortcut(.cancelAction)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(selectedAgents.isEmpty || model.isCheckingAIRules)
-            case .ready:
-                Button(L10n.text("simulator.guide.done")) {
-                    dismiss()
+                Spacer()
+                switch step {
+                case .overview:
+                    Button(L10n.text("simulator.guide.next")) {
+                        if !model.configuration.simulatorCLI {
+                            model.setSimulatorCLI(true)
+                        }
+                        step = .aiRules
+                    }
+                    .cortaPrimaryGlassButton()
+                case .aiRules:
+                    Button(L10n.text("simulator.guide.skip")) {
+                        step = .ready
+                    }
+                    .cortaSecondaryGlassButton()
+                    Button(L10n.text("simulator.guide.applyAndContinue")) {
+                        didApplyRules = true
+                        if !selectedAgents.isEmpty {
+                            model.installOrUpdateAIRules(Array(selectedAgents), enableCLI: true)
+                        }
+                        step = .ready
+                    }
+                    .cortaPrimaryGlassButton()
+                    .disabled(selectedAgents.isEmpty || model.isCheckingAIRules)
+                case .ready:
+                    Button(L10n.text("simulator.guide.done")) {
+                        dismiss()
+                    }
+                    .cortaPrimaryGlassButton()
+                    .keyboardShortcut(.defaultAction)
                 }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(.horizontal, 24)
