@@ -257,7 +257,9 @@ struct WorkspacesSettingsView: View {
             let review = WorkspaceMappingReview(item.record, coordinator: coordinator, relocating: relocating)
         else { return }
         let panel = WorkspaceMappingPanel(review: review, parent: window)
+        coordinator.suspendAutoSave()
         window.beginSheet(panel) { _ in
+            coordinator.resumeAutoSave()
             guard panel.result != nil else { review.cancel(); return }
             if let temporary = panel.temporaryWindow {
                 temporary.window?.makeKeyAndOrderFront(nil)

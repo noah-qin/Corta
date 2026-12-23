@@ -229,6 +229,10 @@ final class WorkspaceMappingReview {
         }
         if !coordinator.install(next, replacing: library) {
             Task { await coordinator.refreshFromDisk() }
+        } else if relocating, let live = coordinator.owner(proposed.id) {
+            // Detach the running window so its old shells cannot overwrite
+            // the newly relocated start directories via auto-save.
+            coordinator.detach(live)
         }
         return proposed
     }

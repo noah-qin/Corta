@@ -126,9 +126,13 @@ extension WorkspaceDirectoryTests {
         #expect(tab.isWorkspaceImport && tab.workspaceTabID == nil && pane.isWorkspaceImport)
         #expect(pane.pendingWorkspaceStart == original && pane.workspacePaneID == nil && pane.session == nil)
         #expect(AgentDirectory.breadcrumb(for: pane).hasPrefix("Dev › Build › "))
-        let review = try #require(WorkspaceReview(dev, mode: .update, coordinator: manager))
-        #expect(review.rows.count == 3 && review.rows.filter(\.pane.imported).count == 2)
-        #expect(review.remaining == 2)
+        let group = DispatchGroup()
+        manager.flushAutoSave(for: dev, completion: group)
+        #expect(group.wait(timeout: .now() + .seconds(5)) == .success)
+        let updated = store.load()
+        #expect(updated[first.id]?.tabs.count == 3)
+        #expect(updated[first.id]?.tabs[1].layout.panes.first?.start == original)
+        #expect(updated[second.id] == saved[second.id])
     }
 
     @Test func waitingTargetsFollowTheirPaneAcrossRenameAndMergeWithoutRedirecting() async throws {

@@ -61,6 +61,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Set once `beginTerminationSave()` queues the final snapshot write so
     /// `applicationWillTerminate` can wait on that write without writing twice.
     var didQueueTerminationSave = false
+    /// Set while opening or clamping a workspace window to the current display
+    /// so passive screen adjustments do not overwrite its saved size.
+    var isClampingWorkspaceFrame = false
     /// A quit confirmation sheet is up; see `applicationShouldTerminate`.
     var isAskingToTerminate = false
     /// A folder was named from outside before the first windows opened
@@ -151,16 +154,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             self, selector: #selector(windowWillClose(_:)),
             name: NSWindow.willCloseNotification, object: controller.window)
         // Moves, resizes and a change of selected tab (the tab's window
-        // becomes main) coalesce into one debounced write.
+        // becomes main) coalesce into one debounced session-restore write.
+        // Only user window resizes trigger workspace auto-save.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowDidResizeForPersistence(_:)),
+            name: NSWindow.didResizeNotification, object: controller.window)
         for name in [
-            NSWindow.didResizeNotification, NSWindow.didMoveNotification,
+            NSWindow.didMoveNotification,
             NSWindow.didBecomeMainNotification,
         ] {
             NotificationCenter.default.addObserver(
-                self, selector: #selector(noteLayoutChanged), name: name,
+                self, selector: #selector(noteSessionStateChanged), name: name,
                 object: controller.window)
         }
-        noteLayoutChanged()
+        noteSessionStateChanged()
     }
 
     @objc private func windowWillClose(_ note: Notification) {
@@ -171,6 +178,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Quit saves after this close on some paths. Clearing identity
             // here would write the restored window back as unbound.
             if !isTerminating, let controller = window.windowController as? TerminalWindowController {
+                workspaces.flushAutoSave(for: controller)
                 workspaces.detach(controller)
             }
             for split in window.terminalSplits { split.teardown() }
@@ -183,7 +191,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             NotificationCenter.default.removeObserver(self, name: name, object: window)
         }
         // Not at quit, where the last close would save an empty arrangement.
-        if !isTerminating { noteLayoutChanged() }
+        if !isTerminating { noteSessionStateChanged() }
     }
 
     // MARK: - Settings
@@ -563,9 +571,32 @@ extension AppDelegate {
     /// and a crash loses at most the last gesture.
     private static let layoutSaveDelay: TimeInterval = 0.5
 
-    /// Schedules a debounced write. Saving only at quit lost everything on a
-    /// crash — the case restore exists for.
+    /// Schedules a debounced session-restore write and, when a specific
+    /// workspace window changed, a debounced workspace auto-save.
     @objc func noteLayoutChanged() {
+        noteSessionStateChanged()
+    }
+
+    func noteLayoutChanged(for controller: TerminalWindowController) {
+        noteSessionStateChanged()
+        if controller.workspaceID != nil {
+            workspaces.scheduleAutoSave(for: controller)
+        }
+    }
+
+    @objc private func windowDidResizeForPersistence(_ note: Notification) {
+        noteSessionStateChanged()
+        guard !isClampingWorkspaceFrame,
+            let window = note.object as? NSWindow,
+            let controller = window.windowController as? TerminalWindowController,
+            controller.workspaceID != nil
+        else { return }
+        workspaces.scheduleAutoSave(for: controller)
+    }
+
+    /// Schedules a debounced `SessionRestore` write. Saving only at quit lost
+    /// everything on a crash — the case restore exists for.
+    @objc func noteSessionStateChanged() {
         guard Self.isRestoreEnabled else { return }
         pendingLayoutSave?.cancel()
         let item = DispatchWorkItem { [weak self] in

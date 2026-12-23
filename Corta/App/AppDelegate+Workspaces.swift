@@ -17,9 +17,9 @@
 import AppKit
 
 extension TerminalCommand {
-    static let workspaceSaveCommands: [Self] = [.saveWorkspace, .updateWorkspace, .saveWorkspaceAs]
+    static let workspaceSaveCommands: [Self] = [.saveWorkspace, .saveWorkspaceAs]
     static let workspaceCommands: [Self] = [
-        .switchWorkspace, .previousWorkspace, .newWorkspace, .saveWorkspace, .updateWorkspace, .saveWorkspaceAs,
+        .switchWorkspace, .previousWorkspace, .newWorkspace, .saveWorkspace, .saveWorkspaceAs,
         .manageWorkspaces,
     ]
 }
@@ -65,7 +65,6 @@ extension AppDelegate {
     }
 
     @objc func saveWorkspace(_ sender: Any?) { reviewWorkspace(.save) }
-    @objc func updateWorkspace(_ sender: Any?) { reviewWorkspace(.update) }
     @objc func saveWorkspaceAs(_ sender: Any?) { reviewWorkspace(.saveAs) }
 
     private func reviewWorkspace(_ mode: WorkspaceReview.Mode) {
@@ -89,7 +88,7 @@ extension AppDelegate {
             return LiveWorkspaceSearch(source) != nil
         case #selector(previousWorkspace(_:)):
             return workspaces.previous(from: source) != nil
-        case #selector(saveWorkspace(_:)), #selector(updateWorkspace(_:)), #selector(saveWorkspaceAs(_:)):
+        case #selector(saveWorkspace(_:)), #selector(saveWorkspaceAs(_:)):
             guard let source, !source.busyForMerge, window?.isVisible == true else { return false }
             return (source.workspaceID == nil) == (action == #selector(saveWorkspace(_:)))
         default: return nil

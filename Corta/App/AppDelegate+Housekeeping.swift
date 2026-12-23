@@ -119,6 +119,11 @@ extension AppDelegate {
         pendingLayoutSave?.cancel()
         pendingLayoutSave = nil
         saveWindowStates(completion: writes)
+        if didQueueTerminationSave {
+            WorkspaceStore.writeQueue.async(group: writes) {}
+        } else {
+            workspaces.flushAllAutoSaves(into: writes)
+        }
         DirectoryHistoryStore.shared.flush(into: writes, deadline: deadline)
         RecentHostsStore.flushSharedAtQuit(into: writes, deadline: deadline)
         RemoteEditStore.flushSharedAtQuit(into: writes)

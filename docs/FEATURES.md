@@ -78,9 +78,10 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   before opening a temporary window, saving a new workspace or relocating
   start folders after a move.
 - Drag tabs between projects or merge windows while keeping their tasks
-  running. Review imported tabs before updating a saved layout. Rename
-  or remove layouts from the switcher, or review all saved layouts in
-  **Privacy & Security ▸ Local Data**.
+  running. Open workspaces auto-save live changes (tabs, splits, window
+  size, custom tab titles and confirmed local directories) without a
+  manual update step. Rename or remove layouts from the switcher, or
+  review all saved layouts in **Privacy & Security ▸ Local Data**.
 - Split panes, pane zoom, font zoom and restoration of window arrangements
   and working directories. Reopening a closed pane restores its arrangement,
   not the terminated process.

@@ -57,7 +57,7 @@ extension TerminalWindowController {
         controller.showWindow(nil)
         controller.window?.makeKeyAndOrderFront(nil)
         controller.selectTab(tab)
-        delegate.noteLayoutChanged()
+        delegate.noteLayoutChanged(for: controller)
         AgentDirectory.breadcrumbsChanged()
         return controller
     }

@@ -35,7 +35,9 @@ extension WorkspaceBrowser {
         guard attachedSheet == nil, let review = WorkspaceMappingReview(
             item.record, coordinator: coordinator, relocating: relocating) else { refresh(); return }
         let panel = WorkspaceMappingPanel(review: review, parent: self)
+        coordinator.suspendAutoSave()
         beginSheet(panel) { [weak self] _ in
+            self?.coordinator.resumeAutoSave()
             guard let self, let saved = panel.result else { review.cancel(); return }
             if let temporary = panel.temporaryWindow {
                 self.dismiss(restore: false)

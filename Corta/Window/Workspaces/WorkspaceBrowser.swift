@@ -59,7 +59,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
     private var pathCheck: Task<Void, Never>?
     private var checkedStarts = [UUID: [String]]()
     private var listHeight: CGFloat = 0
-    private var reviewMode: WorkspaceReview.Mode?
+    private var canSaveCurrentWindow = false
     var didDismiss: (() -> Void)?
 
     init(coordinator: WorkspaceCoordinator, host: NSWindow?) {
@@ -168,16 +168,12 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         if reset { selection.reset(items) } else { selection.refresh(items) }
         fitDetails()
         selection.readOnly = !coordinator.snapshot.isWritable
-        reviewMode = nil
+        canSaveCurrentWindow = false
         selection.footer = nil
-        if let source, source.window === host, !source.isConfirmingWorkspaceClose {
-            if let name = source.workspaceName {
-                selection.footer = L10n.format("workspace.updateAction", name)
-                reviewMode = .update
-            } else {
-                selection.footer = L10n.text("workspace.saveAction")
-                reviewMode = .save
-            }
+        if let source, source.window === host, !source.isConfirmingWorkspaceClose,
+            source.workspaceName == nil {
+            selection.footer = L10n.text("workspace.saveAction")
+            canSaveCurrentWindow = true
         }
         checkStarts(items)
     }
@@ -239,9 +235,9 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
             selection.inspecting = nil
             fitDetails()
         case .review:
-            guard let source, source.window === host, let reviewMode, !selection.readOnly else { return }
+            guard let source, source.window === host, canSaveCurrentWindow, !selection.readOnly else { return }
             dismiss()
-            coordinator.review(source, mode: reviewMode)
+            coordinator.review(source, mode: .save)
         case .create:
             guard !selection.readOnly else { return }
             let origin = host

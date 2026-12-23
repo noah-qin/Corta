@@ -256,15 +256,14 @@ struct WorkspaceDirectoryTests {
         let menu = try #require(app.fileMenu)
         app.hideWorkspaceFileItems(in: menu)
         let save = try #require(menu.items.first { $0.action == TerminalCommand.saveWorkspace.action })
-        let update = try #require(menu.items.first { $0.action == TerminalCommand.updateWorkspace.action })
         let saveAs = try #require(menu.items.first { $0.action == TerminalCommand.saveWorkspaceAs.action })
         let source = NSApp.keyWindow?.windowController as? TerminalWindowController
         if source == nil {
-            #expect(save.isHidden && update.isHidden && saveAs.isHidden)
+            #expect(save.isHidden && saveAs.isHidden)
         } else if source?.workspaceID == nil {
-            #expect(!save.isHidden && update.isHidden && saveAs.isHidden)
+            #expect(!save.isHidden && saveAs.isHidden)
         } else {
-            #expect(save.isHidden && !update.isHidden && !saveAs.isHidden)
+            #expect(save.isHidden && !saveAs.isHidden)
         }
     }
 }

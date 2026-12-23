@@ -92,7 +92,6 @@ extension AppDelegate {
         menu.addItem(item(for: .close))
         menu.addItem(.separator())
         menu.addItem(item(for: .saveWorkspace))
-        menu.addItem(item(for: .updateWorkspace))
         menu.addItem(item(for: .saveWorkspaceAs))
         menu.addItem(.separator())
         menu.addItem(item(for: .exportText))

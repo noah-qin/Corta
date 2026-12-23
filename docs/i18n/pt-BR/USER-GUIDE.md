@@ -186,22 +186,15 @@ na ordem em que entraram na fila.
 
 <a id="update-or-reopen-a-layout"></a>
 
-### Atualizar ou reabrir um layout
+### Salvamento em tempo real e reabertura
 
-Suponha que você tenha salvo **Dev** com duas abas, aberto uma terceira aba chamada Debug e
-executado `cd build` em um dos painéis.
+Os espaços de trabalho abertos são salvos automaticamente conforme você trabalha (após uma breve pausa e imediatamente ao fechar a janela ou sair).
+Abas adicionadas ou fechadas, divisões, proporções, tamanho da janela, títulos personalizados, aba selecionada, painel em foco e diretórios locais confirmados (`cd`) são mantidos sem atualização manual.
 
-| Ação | O que você encontra ao voltar ao Dev |
-| --- | --- |
-| Alternar para outro projeto e voltar | As três abas, a pasta `build` e as tarefas em andamento continuam como estavam. |
-| Fechar a janela Dev e reabrir o espaço | Você começa com as duas abas salvas. |
-| Encerrar o Corta com o Dev aberto e iniciar o app de novo | Com `restore-windows = true`, as três abas voltam com processos novos. O layout salvo continua com duas abas. |
-
-Para mudar o layout das próximas aberturas, escolha **Atualizar layout de “Dev”…** no fim da lista. Essa ação se aplica
-à janela de onde você abriu a lista. Confira os painéis alterados, importados e removidos. Por padrão,
-os existentes mantêm o local de início salvo. Confirme o início de cada painel novo. Use **Tab** e
-**⇧Tab** para percorrer os menus, a barra de espaço para abrir, as setas para escolher e Return para
-confirmar. Para manter o original e associar a janela a um novo espaço, escolha **Arquivo ▸ Salvar layout atual como…**.
+- **⌘W** fecha o painel ou a aba atual e o remove do espaço. Fechar o último painel fecha a janela mantendo-o.
+- **⇧⌘W** ou o botão de fechar fecha todo o espaço com todas as abas abertas, pronto para reabrir em **⌥⌘P**.
+- Conexões remotas e predefinições continuam manuais; cartões offline, o uso único da pasta de início e um `ssh` digitado manualmente preservam a configuração salva.
+- Para manter uma cópia independente e associar a janela a um novo espaço, escolha **Arquivo ▸ Salvar layout atual como…**.
 
 Antes de reabrir o espaço, o Corta verifica se todas as abas cabem na tela. Se faltar espaço, confira o
 número, o nome e as dimensões mínimas das abas afetadas. Diminua a fonte ou tente de novo em uma

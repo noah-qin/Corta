@@ -38,18 +38,14 @@ struct WorkspaceReviewSheet: View {
                             Text(L10n.format("workspace.saveAsNote", original.name))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        if review.mode == .update {
-                            updateSummary(scroll)
-                        } else {
-                            diagrams
-                            ForEach(review.rows.indices, id: \.self) { index in
-                                let row = review.rows[index]
-                                if row.place.ordinal == 0 && review.capture.tabs[row.place.index].imported {
-                                    Label(L10n.text("workspace.importedTab") + " · " + row.place.title,
-                                          systemImage: "rectangle.badge.plus").font(.callout)
-                                }
-                                start(index, in: scroll)
+                        diagrams
+                        ForEach(review.rows.indices, id: \.self) { index in
+                            let row = review.rows[index]
+                            if row.place.ordinal == 0 && review.capture.tabs[row.place.index].imported {
+                                Label(L10n.text("workspace.importedTab") + " · " + row.place.title,
+                                      systemImage: "rectangle.badge.plus").font(.callout)
                             }
+                            start(index, in: scroll)
                         }
                         Text(L10n.text("workspace.privacy"))
                             .font(.caption).foregroundStyle(.secondary)
@@ -76,37 +72,6 @@ struct WorkspaceReviewSheet: View {
             .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))
     }
 
-    @ViewBuilder
-    private func updateSummary(_ scroll: ScrollViewProxy) -> some View {
-        let other = review.rows.indices.filter { !review.rows[$0].showInSummary }
-        ForEach(review.rows.indices.filter { review.rows[$0].showInSummary }, id: \.self) {
-            start($0, in: scroll)
-        }
-        removed
-        DisclosureGroup(isExpanded: $review.showingLayout) {
-            diagrams
-            ForEach(review.capture.tabs.indices, id: \.self) { index in
-                let tab = review.capture.tabs[index]
-                if tab.imported || review.original?.tabs.contains(where: { $0.id == tab.id }) != true {
-                    let kind = L10n.text(tab.imported ? "workspace.importedTab" : "workspace.addedTab")
-                    let title = tab.customTitle ?? L10n.format("workspace.tab", index + 1)
-                    Label(kind + " · " + title, systemImage: "rectangle.badge.plus")
-                        .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            ForEach(other, id: \.self) { start($0, in: scroll) }
-        } label: {
-            Text(L10n.text("workspace.layoutDetails"))
-                .fontWeight(.medium)
-            if !other.isEmpty {
-                Text(L10n.format("workspace.keptStarts", other.count))
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 8)
-        .accessibilityIdentifier("workspace.layoutDetails")
-    }
-
     private func start(_ index: Int, in scroll: ScrollViewProxy) -> some View {
         let id = review.rows[index].id
         return VStack(alignment: .leading, spacing: 0) {
@@ -116,32 +81,6 @@ struct WorkspaceReviewSheet: View {
                 chooseFolder: { kind in choose(index, kind) })
         }
         .id(id)
-    }
-
-    @ViewBuilder
-    private var removed: some View {
-        if !review.removed.isEmpty || !review.removedTabs.isEmpty {
-            Divider()
-            Label(L10n.text("workspace.removed"), systemImage: "minus.circle")
-                .fontWeight(.semibold)
-            Text(L10n.format("workspace.removedCounts", review.removedTabs.count, review.removed.count))
-                .font(.callout.weight(.medium))
-            ForEach(review.removedTabs) { tab in
-                let index = review.original?.tabs.firstIndex { $0.id == tab.id } ?? 0
-                Text(verbatim: tab.displayName(index: index) + " · " + L10n.format("workspace.tab", index + 1))
-            }
-            ForEach(review.removed) { entry in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: entry.place.label)
-                    Text(verbatim: WorkspaceCapture.Proposal(entry.pane.start).description)
-                        .textSelection(.enabled)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityElement(children: .combine)
-            }
-            Text(L10n.text("workspace.removedNote")).font(.caption).foregroundStyle(.secondary)
-        }
     }
 }
 
@@ -189,28 +128,21 @@ private struct WorkspaceReviewHeader: View {
                     .accessibilityIdentifier("workspace.nextChoice")
                 }
             }
-            if review.mode != .update {
-                HStack(spacing: 12) {
-                    Text(L10n.text("workspace.name")).font(.body.weight(.medium))
-                    WorkspaceNameField(text: $review.name, fieldReady: fieldReady, save: save)
-                        .frame(height: 28)
-                        .disabled(review.isSaving || review.obsolete)
-                }
-                if let problem = review.nameProblem {
-                    Text(verbatim: problem).font(.caption).foregroundStyle(.red)
-                        .accessibilityIdentifier("workspace.nameProblem")
-                }
+            HStack(spacing: 12) {
+                Text(L10n.text("workspace.name")).font(.body.weight(.medium))
+                WorkspaceNameField(text: $review.name, fieldReady: fieldReady, save: save)
+                    .frame(height: 28)
+                    .disabled(review.isSaving || review.obsolete)
+            }
+            if let problem = review.nameProblem {
+                Text(verbatim: problem).font(.caption).foregroundStyle(.red)
+                    .accessibilityIdentifier("workspace.nameProblem")
             }
         }
     }
 
     private var counts: String {
-        let next = L10n.format("workspace.counts", review.capture.tabs.count, review.rows.count)
-        guard review.mode == .update, let saved = review.original else { return next }
-        let old = L10n.format("workspace.counts", saved.tabs.count, saved.panes.count)
-        let result = L10n.text("workspace.before") + "  " + old + "   →   " + L10n.text("workspace.after") + "  " + next
-        if review.remaining != 1 { return result }
-        return L10n.format("workspace.remaining", review.remaining) + "  ·  " + result
+        L10n.format("workspace.counts", review.capture.tabs.count, review.rows.count)
     }
 }
 
@@ -246,7 +178,7 @@ private struct WorkspaceReviewFooter: View {
                             .buttonStyle(.glass)
                             .keyboardShortcut(.cancelAction)
                             .disabled(review.isSaving)
-                        Button(L10n.text(review.mode == .update ? "workspace.update" : "ui.common.save"), action: save)
+                        Button(L10n.text("ui.common.save"), action: save)
                             .buttonStyle(.glassProminent)
                             .keyboardShortcut(.defaultAction)
                             .disabled(!review.canSave)

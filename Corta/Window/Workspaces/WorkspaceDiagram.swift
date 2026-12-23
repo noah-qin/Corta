@@ -86,48 +86,19 @@ struct WorkspaceDiagrams: View {
     let review: WorkspaceReview
 
     var body: some View {
-        let before = review.mode == .update ? review.original : nil
         ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 18) {
-                if let before {
-                    VStack(alignment: .leading, spacing: 6) {
-                        caption("workspace.before", selected: before.selectedTabIndex)
-                        HStack(alignment: .top, spacing: 9) {
-                            ForEach(review.originalDiagrams.indices, id: \.self) { index in
-                                let diagram = review.originalDiagrams[index]
-                                WorkspaceDiagram(
-                                    title: diagram.title, selected: index == before.selectedTabIndex,
-                                    shape: diagram.shape, focus: diagram.focus)
-                            }
-                        }
-                    }
-                    Image(systemName: "arrow.right").foregroundStyle(.secondary).padding(.top, 45)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    if before != nil { caption("workspace.after", selected: review.capture.selected) }
-                    HStack(alignment: .top, spacing: 9) {
-                        ForEach(review.capture.tabs.indices, id: \.self) { index in
-                            let tab = review.capture.tabs[index]
-                            WorkspaceDiagram(
-                                title: tab.customTitle ?? L10n.format("workspace.tab", index + 1),
-                                selected: index == review.capture.selected, shape: tab.shape,
-                                focus: tab.panes.firstIndex(where: \.focused) ?? 0)
-                        }
-                    }
+            HStack(alignment: .top, spacing: 9) {
+                ForEach(review.capture.tabs.indices, id: \.self) { index in
+                    let tab = review.capture.tabs[index]
+                    WorkspaceDiagram(
+                        title: tab.customTitle ?? L10n.format("workspace.tab", index + 1),
+                        selected: index == review.capture.selected, shape: tab.shape,
+                        focus: tab.panes.firstIndex(where: \.focused) ?? 0)
                 }
             }
             .padding(.vertical, 5)
         }
         .scrollIndicators(.automatic)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func caption(_ key: String, selected: Int) -> some View {
-        HStack(spacing: 5) {
-            Text(verbatim: L10n.text(key))
-            Text(verbatim: "· " + L10n.format("workspace.tab", selected + 1))
-                .foregroundStyle(.secondary)
-        }
-        .font(.caption.weight(.medium))
     }
 }

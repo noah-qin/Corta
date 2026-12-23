@@ -48,7 +48,11 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     /// A mapped local start stays guarded after the shell launches, so a
     /// later save still records the reviewed path rather than a plain one.
     var workspaceMappedStart: WorkspacePaneStart?
+    /// The directory this pane was launched in, for workspace capture when
+    /// the shell has not reported a newer one via OSC 7.
     private(set) var launchDirectory: String?
+    /// Last kernel-confirmed working directory observed for workspace auto-save.
+    private var lastWorkspaceDirectory: String?
     var defersInitialShellSpawn = false
     private var restoredShellSpawn: Task<Void, Never>?
     private var restoredInput: [UInt8] = []
@@ -583,7 +587,7 @@ extension TerminalPaneViewController {
             // A renderer failure never started the saved directory. Keep the
             // automatic local start so Try Again retries that path, not a card
             // that claims the folder is unavailable.
-            if !startWorkspaceSession(path: path, chosen: nil),
+            if !startWorkspaceSession(path: path, chosen: nil, oneTimeOverride: false),
                 self.pendingWorkspaceStart != nil, session == nil, failureView != nil
             {
                 startsWorkspaceShell = true
@@ -625,13 +629,13 @@ extension TerminalPaneViewController {
     /// No terminal view or input queue until this exact target succeeds.
     /// The unresolved intent remains the source of truth throughout startup.
     @discardableResult
-    func startWorkspaceShell(in path: String) -> Bool {
-        startWorkspaceSession(path: path, chosen: nil)
+    func startWorkspaceShell(in path: String, oneTimeOverride: Bool = false) -> Bool {
+        startWorkspaceSession(path: path, chosen: nil, oneTimeOverride: oneTimeOverride)
     }
 
     @discardableResult
     func startWorkspacePreset(_ preset: Preset) -> Bool {
-        startWorkspaceSession(path: nil, chosen: preset)
+        startWorkspaceSession(path: nil, chosen: preset, oneTimeOverride: false)
     }
 
     func cancelWorkspaceStart() {
@@ -640,7 +644,7 @@ extension TerminalPaneViewController {
     }
 
     @discardableResult
-    private func startWorkspaceSession(path: String?, chosen: Preset?) -> Bool {
+    private func startWorkspaceSession(path: String?, chosen: Preset?, oneTimeOverride: Bool) -> Bool {
         guard !didTeardown, session == nil, pendingWorkspaceStart != nil else { return false }
         let configuration = ConfigurationStore.shared.configuration
         fontStyle = FontStyle(configuration)
@@ -660,7 +664,9 @@ extension TerminalPaneViewController {
             self.restoredShellSpawn = nil
             switch result {
             case .success(let started):
-                self.adoptWorkspace(started, preset: chosen, size: size, configuration: configuration)
+                self.adoptWorkspace(
+                    started, preset: chosen, size: size, configuration: configuration,
+                    oneTimeOverride: oneTimeOverride)
             case .failure(let error):
                 self.workspaceStartError = error
                 self.workspaceRecovery.failed(path: path, error: error)
@@ -670,12 +676,13 @@ extension TerminalPaneViewController {
     }
 
     private func adoptWorkspace(
-        _ started: PaneSpawn.Started, preset: Preset?, size: TerminalSize, configuration: Configuration
+        _ started: PaneSpawn.Started, preset: Preset?, size: TerminalSize,
+        configuration: Configuration, oneTimeOverride: Bool
     ) {
         let window = view.window
         let focused = holdsWindowFocus && (workspaceRecovery.card?.containsResponder == true
             || window?.firstResponder == nil || window?.firstResponder === window)
-        workspaceLocalOverride = preset == nil && pendingWorkspaceStart?.kind.isManual == true
+        workspaceLocalOverride = preset == nil && (oneTimeOverride || pendingWorkspaceStart?.kind.isManual == true)
         if pendingWorkspaceStart?.isMapped == true, pendingWorkspaceStart?.kind == .local {
             workspaceMappedStart = pendingWorkspaceStart
         } else {
@@ -829,6 +836,7 @@ extension TerminalPaneViewController {
     private func adopt(_ started: PaneSpawn.Started, size: TerminalSize) {
         session = started.session
         launchDirectory = started.directory
+        lastWorkspaceDirectory = started.directory
         removeBootstrapFolder()
         bootstrapFolder = started.bootstrapFolder
         launchedCommand = (started.executable, started.arguments)
@@ -1115,6 +1123,15 @@ extension TerminalPaneViewController {
             self.paneHeader.refresh()
             (self.view.window?.windowController as? TerminalWindowController)?.refreshTabTitle()
         }
+        title.onDirectoryChanged = { [weak self] in
+            guard let self, !self.didTeardown,
+                let controller = self.viewIfLoaded?.window?.windowController as? TerminalWindowController
+            else { return }
+            let directory = self.session?.workingDirectory
+            guard directory != self.lastWorkspaceDirectory else { return }
+            self.lastWorkspaceDirectory = directory
+            controller.workspaceCoordinator?.scheduleAutoSave(for: controller)
+        }
         return title
     }
 
@@ -1188,6 +1205,16 @@ extension TerminalPaneViewController {
             // Ranked once a command ran there, not on every `cd`.
             if finished != nil, let directory = session.currentDirectory {
                 DirectoryHistoryStore.shared.record(directory)
+            }
+        }
+        if finished != nil,
+            let controller = viewIfLoaded?.window?.windowController as? TerminalWindowController,
+            controller.workspaceID != nil
+        {
+            let directory = session.workingDirectory
+            if directory != lastWorkspaceDirectory {
+                lastWorkspaceDirectory = directory
+                controller.workspaceCoordinator?.scheduleAutoSave(for: controller)
             }
         }
         if finished != nil, let commandID = boundary.lastCompletedID {
@@ -1462,6 +1489,9 @@ extension TerminalPaneViewController {
         self.preset = preset
         launchedCommand = nil
         rebuildPane(strictRespawn: true, showsReconnectNotice: false)
+        if let controller = viewIfLoaded?.window?.windowController as? TerminalWindowController {
+            controller.workspaceCoordinator?.scheduleAutoSave(for: controller)
+        }
     }
 
     /// Behind Try Again (the ladder) and Reconnect (the exact command).
@@ -1567,5 +1597,8 @@ extension TerminalPaneViewController {
         launchedCommand = nil
         restoredRemote = nil
         rebuildPane(strictRespawn: false, showsReconnectNotice: false)
+        if let controller = viewIfLoaded?.window?.windowController as? TerminalWindowController {
+            controller.workspaceCoordinator?.scheduleAutoSave(for: controller)
+        }
     }
 }

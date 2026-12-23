@@ -418,7 +418,11 @@ final class SplitViewController: NSViewController {
     func noteLayoutChanged() {
         notePanesRearranged()
         refreshWorkspaceCards()
-        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
+        if let controller = view.window?.windowController as? TerminalWindowController {
+            (NSApp.delegate as? AppDelegate)?.noteLayoutChanged(for: controller)
+        } else {
+            (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
+        }
     }
 }
 

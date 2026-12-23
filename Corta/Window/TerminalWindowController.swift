@@ -190,7 +190,7 @@ extension TerminalWindowController {
             refreshTabStrip()
         }
         refreshWorkspaceCards()
-        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
+        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged(for: self)
         return tab
     }
 
@@ -217,7 +217,7 @@ extension TerminalWindowController {
             // Focus reports (?1004) for the tab left and the tab shown: a
             // program in a hidden tab is not focused, whatever its split says.
             for pane in (leaving?.split.panes ?? []) + tab.split.panes { pane.focus.reportIfNeeded() }
-            (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
+            (NSApp.delegate as? AppDelegate)?.noteLayoutChanged(for: self)
         }
     }
 
@@ -245,7 +245,7 @@ extension TerminalWindowController {
         refreshTabStrip()
         AgentDirectory.breadcrumbsChanged()
         refreshWorkspaceCards()
-        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
+        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged(for: self)
     }
 
     /// Closes `tab`, asking first when something runs in it; the last tab is
@@ -290,7 +290,7 @@ extension TerminalWindowController {
             refreshTabStrip()
         }
         refreshWorkspaceCards()
-        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
+        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged(for: self)
         return true
     }
 
@@ -318,7 +318,7 @@ extension TerminalWindowController {
         tab.split.rejoinWindow(window)
         if select { selectTab(tab) } else { refreshTabStrip() }
         refreshWorkspaceCards()
-        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
+        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged(for: self)
     }
 
     /// Closes `tab` without asking; the last tab closes the window.
@@ -341,7 +341,7 @@ extension TerminalWindowController {
             refreshTabStrip()
         }
         refreshWorkspaceCards()
-        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
+        (NSApp.delegate as? AppDelegate)?.noteLayoutChanged(for: self)
     }
 
     /// Closes every tab but `keep`, asking once for all of them: one sheet

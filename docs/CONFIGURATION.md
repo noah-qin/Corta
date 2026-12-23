@@ -577,7 +577,6 @@ the key against both rows, which is how you spot it.
 | `previous-workspace` | Switch to Previous Workspace | `alt+cmd+b` |
 | `new-workspace` | New Workspace… | *(none)* |
 | `save-workspace` | Save Current Window as Workspace… | *(none)* |
-| `update-workspace` | Update Workspace Layout… | *(none)* |
 | `save-workspace-as` | Save Current Layout As… | *(none)* |
 | `manage-workspaces` | Manage Workspaces… | *(none)* |
 | `remote-projects` | Remote Projects… | *(none)* |

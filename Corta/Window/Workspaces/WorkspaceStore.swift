@@ -178,20 +178,19 @@ nonisolated struct WorkspaceStore: Sendable {
         return snapshot
     }
 
-    /// Called only for an explicit save, update, rename, removal or clear.
     /// Serialize cooperating writers across processes on the stable parent
     /// descriptor. Locking the replaced inode would leave a race after rename.
-    func replace(
-        _ records: [Workspace], reviewing previous: Snapshot, shouldCommit: () -> Bool = { true }
-    ) throws -> Snapshot {
-        guard previous.isWritable else { throw Failure.unreadable }
-        let next = try encode(records)
-        guard let data = next.revision else { throw Failure.invalid }
+    private func withExclusiveLock<T>(createDirectory: Bool = true, _ body: () throws -> T) throws -> T {
         do {
-            try PrivateFile.createDirectory(at: directory)
-            AppPaths.makeOwnerOnly(directory: directory)
+            if createDirectory {
+                try PrivateFile.createDirectory(at: directory)
+                AppPaths.makeOwnerOnly(directory: directory)
+            }
             let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard descriptor >= 0 else { throw Failure.writeFailed }
+            guard descriptor >= 0 else {
+                if !createDirectory, errno == ENOENT { throw POSIXError(.ENOENT) }
+                throw Failure.writeFailed
+            }
             defer { close(descriptor) }
             // A child can momentarily share a description until exec
             // closes its inherited descriptors. Explicitly unlock before
@@ -200,6 +199,26 @@ nonisolated struct WorkspaceStore: Sendable {
             repeat { result = flock(descriptor, LOCK_EX | LOCK_NB) } while result < 0 && errno == EINTR
             guard result == 0 else { throw errno == EWOULDBLOCK ? Failure.stale : Failure.writeFailed }
             defer { flock(descriptor, LOCK_UN) }
+            return try body()
+        } catch let error as POSIXError where error.code == .ECANCELED {
+            throw Failure.stale
+        } catch let error as POSIXError where !createDirectory && error.code == .ENOENT {
+            throw error
+        } catch let error as Failure {
+            throw error
+        } catch {
+            throw Failure.writeFailed
+        }
+    }
+
+    /// Called for an explicit save, save as, rename, relocation, removal or clear.
+    func replace(
+        _ records: [Workspace], reviewing previous: Snapshot, shouldCommit: () -> Bool = { true }
+    ) throws -> Snapshot {
+        guard previous.isWritable else { throw Failure.unreadable }
+        let next = try encode(records)
+        guard let data = next.revision else { throw Failure.invalid }
+        return try withExclusiveLock {
             try PrivateFile.replace(at: fileURL, with: data, shouldCommit: {
                 do {
                     guard try read(fileURL, Self.maximumBytes) == previous.revision else { return false }
@@ -207,12 +226,45 @@ nonisolated struct WorkspaceStore: Sendable {
                 } catch { return false }
             }, prepare: prepare)
             return next
-        } catch let error as POSIXError where error.code == .ECANCELED {
-            throw Failure.stale
-        } catch let error as Failure {
-            throw error
-        } catch {
-            throw Failure.writeFailed
+        }
+    }
+
+    /// Atomically merges an auto-saved workspace layout into the latest file
+    /// on disk without creating missing directories, resurrecting deleted
+    /// entries, overwriting a concurrent rename, or touching corrupt/unsupported revisions.
+    func updateRecord(
+        _ id: UUID,
+        apply: (Workspace) -> Workspace?,
+        shouldCommit: () -> Bool = { true }
+    ) throws -> Snapshot? {
+        var info = stat()
+        guard lstat(fileURL.path, &info) == 0 else { return nil }
+        do {
+            return try withExclusiveLock(createDirectory: false) {
+                let latest = load()
+                guard latest.isWritable,
+                    let index = latest.records.firstIndex(where: { $0.id == id })
+                else { return nil }
+                let current = latest.records[index]
+                guard var updated = apply(current) else { return latest }
+                updated.id = id
+                updated.name = current.name
+                updated = try updated.checked()
+                if updated == current { return latest }
+                var records = latest.records
+                records[index] = updated
+                let next = try encode(records)
+                guard let data = next.revision else { throw Failure.invalid }
+                try PrivateFile.replace(at: fileURL, with: data, shouldCommit: {
+                    do {
+                        guard try read(fileURL, Self.maximumBytes) == latest.revision else { return false }
+                        return shouldCommit()
+                    } catch { return false }
+                }, prepare: prepare)
+                return next
+            }
+        } catch let error as POSIXError where error.code == .ENOENT {
+            return nil
         }
     }
 }

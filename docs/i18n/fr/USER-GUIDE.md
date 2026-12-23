@@ -192,23 +192,15 @@ votre intervention, dans l’ordre d’arrivée des demandes.
 
 <a id="update-or-reopen-a-layout"></a>
 
-### Modifier ou rouvrir une disposition
+### Enregistrement en temps réel et réouverture
 
-Vous avez enregistré **Dev** avec deux onglets. Vous ouvrez ensuite un onglet Debug et
-exécutez `cd build` dans un volet.
+Les espaces de travail ouverts sont enregistrés automatiquement à mesure que vous travaillez (avec un léger délai, puis immédiatement à la fermeture de la fenêtre ou à la sortie).
+Onglets ajoutés ou fermés, divisions, proportions, taille de la fenêtre, titres personnalisés, onglet sélectionné, volet actif et dossiers locaux confirmés (`cd`) sont mémorisés sans mise à jour manuelle.
 
-| Action | Au retour dans Dev |
-| --- | --- |
-| Changer de projet puis revenir | Vous retrouvez les trois onglets, le dossier `build` et les tâches en cours. |
-| Fermer la fenêtre Dev puis rouvrir l’espace | Vous repartez des deux onglets enregistrés. |
-| Quitter Corta en laissant Dev ouvert, puis relancer Corta | Avec `restore-windows = true`, les trois onglets sont restaurés avec de nouveaux processus. La disposition enregistrée conserve deux onglets. |
-
-Pour modifier les prochaines ouvertures, choisissez **Mettre à jour la disposition de « Dev »…** au bas de la liste.
-Cette action concerne la fenêtre depuis laquelle vous avez ouvert la liste. Vérifiez les changements,
-les imports et les suppressions. Les volets existants gardent leur dossier de départ par défaut.
-Confirmez le démarrage de chaque nouveau volet. Passez d’un menu à l’autre avec **Tab** et **⇧Tab**.
-Ouvrez le menu avec Espace, utilisez les flèches et validez avec Retour. Pour garder la disposition
-initiale et associer la fenêtre à un nouvel espace, choisissez **Fichier ▸ Enregistrer la disposition actuelle sous…**.
+- **⌘W** ferme le volet ou l’onglet actif et le retire de l’espace. Fermer le dernier volet ferme la fenêtre en le conservant.
+- **⇧⌘W** ou le bouton de fermeture range tout l’espace avec ses onglets ouverts, prêt à être rouvert via **⌥⌘P**.
+- Les connexions distantes et préréglages restent manuels ; les cartes hors ligne, l’utilisation ponctuelle du dossier de départ et un `ssh` saisi manuellement conservent le démarrage enregistré.
+- Pour garder une copie distincte et associer la fenêtre à un nouvel espace, choisissez **Fichier ▸ Enregistrer la disposition actuelle sous…**.
 
 Avant de rouvrir l’espace, Corta vérifie que chaque onglet tient à l’écran. Au besoin, consultez le numéro,
 le nom et les dimensions minimales des onglets concernés. Réduisez la taille des caractères ou réessayez

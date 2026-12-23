@@ -181,32 +181,11 @@ extension WorkspaceReview {
         let generation = checkGeneration
         isChecking = true
         defer { if generation == checkGeneration { isChecking = false } }
-        let paths = Set(rows.compactMap { $0.choice?.directory ?? $0.suggestedPath })
-        let equivalencePairs: [(UUID, String, String)] = rows.compactMap { row in
-            guard let saved = row.saved, saved.kind == .local, row.current.kind == .local,
-                let currentDirectory = row.current.directory, let savedDirectory = saved.directory,
-                currentDirectory != savedDirectory else { return nil }
-            return (row.id, currentDirectory, savedDirectory)
-        }
-        async let availableTask = Self.verifyAsync(paths)
-        async let matchesTask: [UUID: Bool] = equivalencePairs.isEmpty ? [:] : withCheckedContinuation { continuation in
-            Self.verifyQueue.async {
-                var resolved = [UUID: Bool]()
-                for (id, current, saved) in equivalencePairs {
-                    resolved[id] = PathProbe.answer(timeout: .milliseconds(500), budget: Self.verifyBudget) {
-                        WorkspaceCapture.Proposal.sameDirectory(current, saved)
-                    } ?? false
-                }
-                continuation.resume(returning: resolved)
-            }
-        }
-        let (available, matches) = await (availableTask, matchesTask)
+        let paths = Set(rows.compactMap { $0.choice?.directory })
+        let available = await Self.verifyAsync(paths)
         guard generation == checkGeneration, !obsolete, !Task.isCancelled else { return }
         for index in rows.indices {
             rows[index].check(available)
-            if let same = matches[rows[index].id] {
-                rows[index].sameAsSavedDirectory = same
-            }
         }
     }
 
@@ -214,7 +193,6 @@ extension WorkspaceReview {
         guard !obsolete, rows.indices.contains(row) else { return }
         var paths = Set<String>()
         if let dir = rows[row].choice?.directory { paths.insert(dir) }
-        if let suggested = rows[row].suggestedPath { paths.insert(suggested) }
         let rowID = rows[row].id
         checkGeneration += 1
         let generation = checkGeneration
@@ -246,13 +224,7 @@ extension WorkspaceReview {
         defer { isSaving = false }
         errorMessage = nil
         let previous = library
-        var records = previous.records
-        if let index = records.firstIndex(where: { $0.id == proposed.id }) {
-            records[index] = proposed
-        } else {
-            records.append(proposed)
-        }
-        let pending = records
+        let pending = previous.records + [proposed]
         let paths = Set(rows.compactMap { $0.keepOffline ? nil : $0.choice?.directory })
         let available = await Self.verifyAsync(paths)
         guard paths == available else {

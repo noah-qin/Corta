@@ -159,28 +159,35 @@ extension WorkspaceDirectoryTests {
         #expect(browser.selection.unavailable.isEmpty)
     }
 
-    @Test func reviewActionUsesTheOpenerAfterHighlightMoves() async throws {
+    @Test func reviewActionUsesTheOpenerAfterHighlightMovesAndHidesForBoundWorkspace() async throws {
         let manager = try registry()
         let dev = open(first, manager)
         let search = open(second, manager)
         let ordinary = open(third, manager, ordinary: true)
         defer { finish(dev, search, ordinary) }
-        for owner in [dev, ordinary] {
-            let window = try #require(owner.window)
-            owner.showWindow(nil)
-            let browser = WorkspaceBrowser(coordinator: manager, host: window)
-            browser.present()
-            browser.selection.move(1)
-            browser.selection.highlight(second.id)
-            #expect(browser.selection.current?.id == second.id)
-            browser.perform(.review)
-            let sheet = try #require(window.attachedSheet as? WorkspaceReviewPanel)
-            #expect(sheet.review.source === owner)
-            #expect(sheet.review.mode == (owner === dev ? .update : .save))
-            #expect(search.window?.attachedSheet == nil)
-            sheet.dismissReview()
-            await waitUntil("sheet dismissed") { window.attachedSheet == nil }
-        }
+        let devWindow = try #require(dev.window)
+        dev.showWindow(nil)
+        let devBrowser = WorkspaceBrowser(coordinator: manager, host: devWindow)
+        devBrowser.present()
+        #expect(devBrowser.selection.footer == nil)
+        devBrowser.perform(.review)
+        #expect(devWindow.attachedSheet == nil)
+        devBrowser.dismiss()
+
+        let ordinaryWindow = try #require(ordinary.window)
+        ordinary.showWindow(nil)
+        let browser = WorkspaceBrowser(coordinator: manager, host: ordinaryWindow)
+        browser.present()
+        browser.selection.move(1)
+        browser.selection.highlight(second.id)
+        #expect(browser.selection.current?.id == second.id)
+        browser.perform(.review)
+        let sheet = try #require(ordinaryWindow.attachedSheet as? WorkspaceReviewPanel)
+        #expect(sheet.review.source === ordinary)
+        #expect(sheet.review.mode == .save)
+        #expect(search.window?.attachedSheet == nil)
+        sheet.dismissReview()
+        await waitUntil("sheet dismissed") { ordinaryWindow.attachedSheet == nil }
     }
 
     @Test func outsideClickClosesTheSwitcherAndNewWorkspaceCreatesRecord() async throws {

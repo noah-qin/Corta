@@ -188,22 +188,15 @@ tu intervención por orden de llegada.
 
 <a id="update-or-reopen-a-layout"></a>
 
-### Actualizar o volver a abrir una disposición
+### Guardado en tiempo real y reapertura
 
-Supón que guardas **Dev** con dos pestañas. Después añades una pestaña Debug y ejecutas
-`cd build` en un panel.
+Los espacios de trabajo abiertos se guardan automáticamente mientras trabajas (con una breve pausa y al instante al cerrar la ventana o salir).
+Las pestañas nuevas o cerradas, divisiones, proporciones, tamaño de ventana, títulos personalizados, pestaña seleccionada, panel activo y directorios locales confirmados (`cd`) se conservan sin necesidad de actualización manual.
 
-| Acción | Al volver a Dev |
-| --- | --- |
-| Cambiar de proyecto y volver | Se mantienen las tres pestañas, la carpeta `build` y las tareas en curso. |
-| Cerrar la ventana Dev y volver a abrir el espacio | Empiezas con las dos pestañas guardadas. |
-| Salir de Corta con Dev abierto y volver a iniciar la app | Con `restore-windows = true` se restauran las tres pestañas con procesos nuevos. La disposición guardada sigue teniendo dos. |
-
-Para cambiar las próximas aperturas, elige **Actualizar la disposición de «Dev»…** al pie de la lista. Se aplica a la ventana
-desde la que abriste la lista. Revisa los cambios, las importaciones y las eliminaciones.
-Los paneles existentes conservan su inicio guardado por omisión. Confirma el inicio de cada panel nuevo.
-Usa **Tab** o **⇧Tab** para moverte entre menús, la barra espaciadora para abrirlos, las flechas para
-elegir y Retorno para confirmar. Elige **Archivo ▸ Guardar la disposición actual como…** para conservar el original y asociar la ventana a un espacio nuevo.
+- **⌘W** cierra el panel o la pestaña actual y lo quita del espacio de trabajo. Al cerrar el último panel se cierra la ventana conservándolo.
+- **⇧⌘W** o el botón de cierre guarda y cierra el espacio entero con todas sus pestañas abiertas para reabrirlo desde **⌥⌘P**.
+- Las conexiones remotas y los preajustes siguen siendo manuales; las tarjetas sin conexión, el uso único de la carpeta de inicio y un `ssh` escrito a mano preservan el inicio guardado.
+- Elige **Archivo ▸ Guardar la disposición actual como…** para conservar una copia independiente y asociar la ventana a un espacio nuevo.
 
 Antes de abrir un espacio, Corta comprueba que todas las pestañas quepan en la pantalla. Si falta sitio,
 consulta el número, el nombre y el tamaño mínimo de cada pestaña afectada. Reduce el tamaño de letra o

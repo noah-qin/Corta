@@ -136,9 +136,9 @@ extension AppDelegate {
     private func verifyWorkspace(_ record: Workspace, request: WorkspaceCoordinator.Request) {
         let before = workspaces.snapshot
         let store = workspaces.store
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        WorkspaceStore.writeQueue.async { [weak self] in
             let latest = store.load()
-            Task { @MainActor [weak self] in
+            DispatchQueue.main.async { [weak self] in
                 guard let self, self.workspaces.isCurrent(request) else { return }
                 if before == self.workspaces.snapshot, latest.isWritable, latest != before {
                     self.workspaces.install(latest)
@@ -185,10 +185,12 @@ extension AppDelegate {
             controller.window?.close()
             return
         }
+        isClampingWorkspaceFrame = true
+        defer { isClampingWorkspaceFrame = false }
         controller.window?.setFrame(geometry.frame, display: false)
         controller.showWindow(nil)
         controller.window?.makeKeyAndOrderFront(nil)
-        noteLayoutChanged()
+        noteSessionStateChanged()
     }
 
     private func presentOpenFailure(_ record: Workspace) {
@@ -214,6 +216,8 @@ extension AppDelegate {
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
+        isClampingWorkspaceFrame = true
+        defer { isClampingWorkspaceFrame = false }
         for controller in terminalWindowControllers where controller.workspaceID != nil {
             guard let window = controller.window, !window.styleMask.contains(.fullScreen) else { continue }
             let next = WindowState.Frame(window.frame).onScreen(minimumSize: .zero)
