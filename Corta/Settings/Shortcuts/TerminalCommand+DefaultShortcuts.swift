@@ -27,7 +27,7 @@ nonisolated extension TerminalCommand {
         case .newTab: return Shortcut("t", .command)
         case .switchWorkspace: return Shortcut("p", [.command, .option])
         case .previousWorkspace: return Shortcut("b", [.command, .option])
-        case .saveWorkspace, .updateWorkspace, .saveWorkspaceAs, .manageWorkspaces, .remoteProjects: return nil
+        case .newWorkspace, .saveWorkspace, .updateWorkspace, .saveWorkspaceAs, .manageWorkspaces, .remoteProjects: return nil
         case .previousTab: return Shortcut("[", [.command, .shift])
         case .nextTab: return Shortcut("]", [.command, .shift])
         case .renameTab: return nil

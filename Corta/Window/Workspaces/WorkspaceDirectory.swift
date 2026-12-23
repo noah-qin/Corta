@@ -94,6 +94,16 @@ nonisolated enum WorkspacePaths {
         }
         return results
     }
+
+    static func abbreviated(_ path: String, home: String = NSHomeDirectory()) -> String {
+        let normalizedHome = home.hasSuffix("/") && home.count > 1 ? String(home.dropLast()) : home
+        guard !normalizedHome.isEmpty, normalizedHome != "/" else { return path }
+        if path == normalizedHome { return "~" }
+        if path.hasPrefix(normalizedHome + "/") {
+            return "~" + path.dropFirst(normalizedHome.count)
+        }
+        return path
+    }
 }
 
 extension WorkspaceCoordinator {
@@ -113,8 +123,19 @@ extension WorkspaceCoordinator {
         let all = records.map { record in
             let directories = paths[record.id] ?? []
             let owner = owner(record.id)
-            var subtitle = directories.first.flatMap { subtitles[$0] }
-                ?? L10n.format("workspace.counts", record.tabs.count, record.panes.count)
+            var subtitle: String
+            if let firstPath = directories.first, let candidate = subtitles[firstPath] {
+                if Workspace.nameKey(candidate) == Workspace.nameKey(record.name) {
+                    let abbreviated = WorkspacePaths.abbreviated(firstPath)
+                    subtitle = Workspace.nameKey(abbreviated) == Workspace.nameKey(record.name)
+                        ? L10n.format("workspace.counts", record.tabs.count, record.panes.count)
+                        : abbreviated
+                } else {
+                    subtitle = candidate
+                }
+            } else {
+                subtitle = L10n.format("workspace.counts", record.tabs.count, record.panes.count)
+            }
             if directories.count > 1 { subtitle += "  +\(directories.count - 1)" }
             return WorkspaceItem(record: record, action: action(record.id, from: source),
                                  owner: owner.map(ObjectIdentifier.init), liveTabs: owner?.tabs.count,

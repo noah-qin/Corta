@@ -26,7 +26,7 @@ struct SettingsView: View {
 
     enum Category: String, CaseIterable, Identifiable {
         case general, appearance, themes, terminal, keyboardMouse, shortcuts
-        case connections, privacy
+        case connections, workspaces, privacy
         var id: String { rawValue }
 
         var title: String { L10n.text(titleKey) }
@@ -40,6 +40,7 @@ struct SettingsView: View {
             case .keyboardMouse: "settings.tab.keyboardMouse"
             case .shortcuts: "settings.tab.shortcuts"
             case .connections: "ui.category.connections"
+            case .workspaces: "workspace.group"
             case .privacy: "settings.tab.privacy"
             }
         }
@@ -54,6 +55,7 @@ struct SettingsView: View {
             case .keyboardMouse: .blue
             case .shortcuts: .orange
             case .connections: .green
+            case .workspaces: .indigo
             case .privacy: .blue
             }
         }
@@ -68,6 +70,7 @@ struct SettingsView: View {
             case .keyboardMouse: "keyboard.fill"
             case .shortcuts: "command"
             case .connections: "network"
+            case .workspaces: "square.grid.2x2"
             case .privacy: "hand.raised.fill"
             }
         }
@@ -104,12 +107,19 @@ struct SettingsView: View {
                 isPresented: Binding(
                     get: { navigation.showHostDetails }, set: { navigation.showHostDetails = $0 })
             ) {
-                VStack {
+                VStack(spacing: 0) {
                     SystemStatusDetails(
                         metrics: SystemMetricsStore.shared.snapshot, showMetrics: false, info: LocalHostInfo.read())
-                    Button(L10n.text("common.close")) { navigation.showHostDetails = false }
-                        .keyboardShortcut(.cancelAction)
-                }.padding(.bottom, 16)
+                    Divider()
+                    HStack {
+                        Spacer()
+                        Button(L10n.text("common.close")) { navigation.showHostDetails = false }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                            .keyboardShortcut(.cancelAction)
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                }
             }
     }
 
@@ -123,6 +133,7 @@ struct SettingsView: View {
         case .keyboardMouse: keyboardMousePage
         case .shortcuts: shortcutsPage
         case .connections: PresetSettingsView(model: model)
+        case .workspaces: WorkspacesSettingsView(model: model)
         case .privacy: privacyPage
         }
     }
@@ -421,6 +432,7 @@ extension SettingsView {
                     .accessibilityLabel(L10n.text("settings.footer.pathLabel"))
                 Spacer(minLength: 12)
                 Button(L10n.text("settings.footer.reveal")) { model.revealConfigFile() }
+                    .buttonStyle(.glass)
             }
             .settingTarget(.config)
         }

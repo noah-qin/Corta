@@ -29,7 +29,7 @@ nonisolated extension TerminalCommand {
         case .recentFailures, .findInWorkspace: return .window
         case .newWindow, .newTab, .previousTab, .nextTab, .renameTab, .close, .selectTab1,
             .selectTab2, .selectTab3, .selectTab4, .selectTab5, .selectTab6, .selectTab7,
-            .selectTab8, .selectLastTab, .switchWorkspace, .previousWorkspace, .saveWorkspace,
+            .selectTab8, .selectLastTab, .switchWorkspace, .previousWorkspace, .newWorkspace, .saveWorkspace,
             .updateWorkspace, .saveWorkspaceAs, .manageWorkspaces, .remoteProjects:
             return .window
         case .splitRight, .splitDown, .focusLeft, .focusRight, .focusUp, .focusDown, .nextWaitingPane,
@@ -72,11 +72,12 @@ nonisolated extension TerminalCommand {
         case .close: return 2
         case .switchWorkspace: return 3
         case .previousWorkspace: return 16
-        case .saveWorkspace: return 17
-        case .updateWorkspace: return 18
-        case .saveWorkspaceAs: return 19
-        case .manageWorkspaces: return 20
-        case .remoteProjects: return 21
+        case .newWorkspace: return 17
+        case .saveWorkspace: return 18
+        case .updateWorkspace: return 19
+        case .saveWorkspaceAs: return 20
+        case .manageWorkspaces: return 21
+        case .remoteProjects: return 22
         case .previousTab: return 4
         case .nextTab: return 5
         case .renameTab: return 6
@@ -89,8 +90,8 @@ nonisolated extension TerminalCommand {
         case .focusRight: return 3
         case .focusUp: return 4
         case .focusDown: return 5
-        case .recentFailures: return 22
-        case .findInWorkspace: return 23
+        case .recentFailures: return 23
+        case .findInWorkspace: return 24
         case .nextWaitingPane: return 13
         case .zoomPane: return 6
         case .reopenClosedPane: return 7

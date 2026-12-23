@@ -37,6 +37,9 @@ nonisolated enum FileDropStorage {
         AppPaths.applicationSupportDirectory.appendingPathComponent("SFTPDragStaging", isDirectory: true)
     }
 
+    /// Released copies older than this are pruned automatically.
+    static let maxCopyAge: TimeInterval = 24 * 3600
+
     /// Tells this run from an earlier process that had the same pid.
     private static let launchID = UUID().uuidString
 
@@ -69,6 +72,7 @@ nonisolated enum FileDropStorage {
             throw error
         }
         pinned.withLock { _ = $0.insert(directory.standardizedFileURL.path) }
+        pruneExpired(in: root)
         return directory
     }
 
@@ -134,8 +138,11 @@ nonisolated enum FileDropStorage {
         values.isExcludedFromBackup = true
         try? root.setResourceValues(values)
     }
+}
 
-    // MARK: - Cleaning up
+// MARK: - Cleaning up
+
+nonisolated extension FileDropStorage {
 
     /// What earlier runs left. Run once, in the background, as the app starts;
     /// also what a crash, a force-quit or an older version's copies wait for.
@@ -144,9 +151,65 @@ nonisolated enum FileDropStorage {
     static func pruneAbandoned(in root: URL) {
         if isDirectory(root) { excludeFromBackup(root) }
         for child in children(of: root) {
-            if child.lastPathComponent.hasPrefix(".removing-") || !isDirectory(child) { remove(child); continue }
-            if owner(of: child) == .gone, !isYoungAndUnrecorded(child) { remove(child) }
+            if child.lastPathComponent.hasPrefix(".removing-") || !isDirectory(child) {
+                remove(child, pruneRoot: root)
+                continue
+            }
+            if owner(of: child) == .gone, !isYoungAndUnrecorded(child) {
+                remove(child, pruneRoot: root)
+            }
         }
+        pruneEmptyRoot(root)
+    }
+
+    /// Removes released copies that do not belong to another live instance and
+    /// have sat at least `maxAge`. Leaves pinned directories (being received,
+    /// uploaded, or awaiting confirmation) and live siblings untouched.
+    static func pruneExpired(
+        in root: URL, olderThan maxAge: TimeInterval = maxCopyAge, now: Date = Date()
+    ) {
+        let held = pinned.withLock { $0 }
+        for child in children(of: root) {
+            if child.lastPathComponent.hasPrefix(".removing-") || !isDirectory(child) {
+                remove(child, pruneRoot: root)
+                continue
+            }
+            guard !held.contains(child.standardizedFileURL.path),
+                owner(of: child) != .otherLive
+            else { continue }
+            var info = stat()
+            guard lstat(child.path, &info) == 0,
+                now.timeIntervalSince1970 - TimeInterval(info.st_mtimespec.tv_sec) >= maxAge
+            else { continue }
+            remove(child, pruneRoot: root)
+        }
+        pruneEmptyRoot(root)
+    }
+
+    static func pruneExpiredCopies(now: Date = Date()) {
+        pruneExpired(in: root, now: now)
+        pruneExpired(in: dragRoot, now: now)
+    }
+
+    /// Reclaims an empty staging root using atomic `rmdir`, refusing symlinks
+    /// and directories owned by another user. Non-empty roots return `ENOTEMPTY`
+    /// and stay untouched.
+    static func pruneEmptyRoot(_ root: URL, expectedUID: uid_t = getuid()) {
+        var info = stat()
+        guard lstat(root.path, &info) == 0,
+            info.st_mode & S_IFMT == S_IFDIR,
+            info.st_uid == expectedUID
+        else { return }
+        _ = rmdir(root.path)
+    }
+
+    private static func managedRootIfParent(of url: URL) -> URL? {
+        let parent = url.deletingLastPathComponent()
+        let name = parent.lastPathComponent
+        if name == root.lastPathComponent || name == dragRoot.lastPathComponent {
+            return parent
+        }
+        return nil
     }
 
     private static func isYoungAndUnrecorded(_ directory: URL) -> Bool {
@@ -160,7 +223,9 @@ nonisolated enum FileDropStorage {
     /// Everything this launch has to tidy, called off the main thread.
     static func cleanUpAtLaunch() {
         pruneAbandoned(in: root)
+        pruneExpired(in: root)
         pruneAbandoned(in: dragRoot)
+        pruneExpired(in: dragRoot)
         if AppPaths.stageDirectory == nil { removeLegacyDragStaging() }
     }
 
@@ -198,10 +263,11 @@ nonisolated enum FileDropStorage {
             for root in directories {
                 for child in children(of: root)
                 where child.lastPathComponent.hasPrefix(".removing-") || owner(of: child) == .thisRun {
-                    remove(child, qos: .userInitiated)
+                    remove(child, pruneRoot: root, qos: .userInitiated)
                 }
             }
             _ = removals.wait(timeout: deadline)
+            for root in directories { pruneEmptyRoot(root) }
             group.leave()
         }
     }
@@ -212,9 +278,15 @@ nonisolated enum FileDropStorage {
         let held = pinned.withLock { $0 }
         for root in roots ?? [root, dragRoot] {
             for child in children(of: root) {
-                if child.lastPathComponent.hasPrefix(".removing-") || !isDirectory(child) { remove(child); continue }
-                if owner(of: child) != .otherLive, !held.contains(child.standardizedFileURL.path) { remove(child) }
+                if child.lastPathComponent.hasPrefix(".removing-") || !isDirectory(child) {
+                    remove(child, pruneRoot: root)
+                    continue
+                }
+                if owner(of: child) != .otherLive, !held.contains(child.standardizedFileURL.path) {
+                    remove(child, pruneRoot: root)
+                }
             }
+            pruneEmptyRoot(root)
         }
     }
 
@@ -317,15 +389,19 @@ nonisolated enum FileDropStorage {
     /// Gone from its path at once, deleted off the caller's thread: this runs
     /// on the main actor, and a promised folder can hold any number of files.
     /// A link is removed as a link; nothing it points at is touched.
-    static func remove(_ url: URL?, qos: DispatchQoS.QoSClass = .utility) {
+    /// Reclaims `pruneRoot` (or a managed `DroppedFiles`/`SFTPDragStaging`
+    /// parent) via atomic `rmdir` after the async removal finishes.
+    static func remove(_ url: URL?, pruneRoot: URL? = nil, qos: DispatchQoS.QoSClass = .utility) {
         guard let url else { return }
         release(url)
+        let rootToPrune = pruneRoot ?? managedRootIfParent(of: url)
         let doomed = url.deletingLastPathComponent()
             .appendingPathComponent(".removing-" + UUID().uuidString)
         let target: URL
         if rename(url.path, doomed.path) == 0 {
             target = doomed
         } else if errno == ENOENT {
+            if let rootToPrune { pruneEmptyRoot(rootToPrune) }
             return
         } else {
             target = url
@@ -333,6 +409,7 @@ nonisolated enum FileDropStorage {
         removals.enter()
         DispatchQueue.global(qos: qos).async {
             try? FileManager.default.removeItem(at: target)
+            if let rootToPrune { pruneEmptyRoot(rootToPrune) }
             removals.leave()
         }
     }

@@ -286,6 +286,31 @@ public final class PTY: @unchecked Sendable {
         return result
     }
 
+    /// Reads without waiting on `EAGAIN`, returning `nil` when no bytes are
+    /// ready right now, `0` at end of file (including Darwin's `EIO`), or the
+    /// byte count read. Used after a ready read inside a batch drain to avoid
+    /// an extra readiness `poll(2)` per chunk.
+    public func readNonBlocking(into buffer: UnsafeMutableRawBufferPointer) throws(PTYError) -> Int? {
+        guard let base = buffer.baseAddress, !buffer.isEmpty else {
+            guard !descriptor.isClosed else { throw .closed }
+            return 0
+        }
+        let result = try descriptor.withNumber { fd throws(PTYError) -> Int? in
+            while true {
+                let count = Darwin.read(fd, base, buffer.count)
+                if count >= 0 { return count }
+                switch errno {
+                case EINTR: continue
+                case EIO: return 0
+                case EAGAIN: return nil
+                case let code: throw .ioFailed(code: code)
+                }
+            }
+        }
+        guard let result else { throw .closed }
+        return result
+    }
+
     public func write(_ bytes: UnsafeRawBufferPointer) throws(PTYError) -> Int {
         guard let base = bytes.baseAddress, !bytes.isEmpty else {
             guard !descriptor.isClosed else { throw .closed }

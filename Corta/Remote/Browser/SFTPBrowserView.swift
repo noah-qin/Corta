@@ -176,9 +176,12 @@ struct SFTPBrowserView: View {
                         Button(L10n.text(edit)) {
                             model.editConnection()
                         }
+                        .buttonStyle(.glass)
                         Button(L10n.text("failure.button.retry")) { model.retry() }
+                            .buttonStyle(.glassProminent)
                             .keyboardShortcut(.defaultAction)
                     }
+                    .buttonBorderShape(.capsule)
                     .controlSize(.large)
                     .padding(.top, 10)
                 }
@@ -206,6 +209,8 @@ struct SFTPBrowserView: View {
             Text(L10n.format("sftp.connecting", model.displayHost ?? ""))
                 .foregroundStyle(.secondary)
             Button(L10n.text("common.cancel")) { model.cancelConnect() }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
                 .keyboardShortcut(.cancelAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -98,8 +98,15 @@ public struct Line: Equatable, Sendable {
         cells.append(contentsOf: contents)
     }
 
-    /// Install a wide pair with one growth and one mutable-buffer borrow.
-    mutating func overwriteWide(_ lead: Cell, spacer: Cell, at column: Int) {
+    /// Install a wide pair with one growth and one mutable-buffer borrow,
+    /// blanking any wide-pair half stranded at either edge.
+    mutating func overwriteWide(_ lead: Cell, spacer: Cell, at column: Int, width: Int, pen: Pen) {
+        if column < cells.count, cells[column].attributes.contains(.wideSpacer), column > 0 {
+            cells[column - 1] = pen.eraseCell
+        }
+        if column + 1 < cells.count, cells[column + 1].attributes.contains(.wide), column + 2 < width {
+            self[column + 2] = pen.eraseCell
+        }
         grow(to: column + 2)
         cells.withUnsafeMutableBufferPointer { buffer in
             buffer[column] = lead

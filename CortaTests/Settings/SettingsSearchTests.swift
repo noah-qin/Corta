@@ -299,12 +299,13 @@ extension SettingsSearchTests {
         window.setContentSize(NSSize(width: 760, height: 520))
         let root = try #require(window.contentView?.superview)
         root.layoutSubtreeIfNeeded()
-        #expect(Setting.savedWorkspaces.keys.isEmpty)
+        #expect(Setting.savedWorkspaces.keys.isEmpty && Setting.remoteProjects.keys.isEmpty)
         #expect(Setting.remoteCopies.keys.isEmpty && Setting.droppedCopies.keys.isEmpty)
         for (setting, terms) in [
             (Setting.copyOnSelectLocalOnly, ["copy-on-select-local-only", "自动复制仅限本机",
                                              "Keep automatic copies on this Mac only"]),
             (.savedWorkspaces, ["Saved Workspaces", "已保存的工作区"]),
+            (.remoteProjects, ["Remote Projects", "远程项目"]),
             (.remoteCopies, ["Remote edit copies", "远程编辑副本", "Clean up safe copies", "清理可安全删除的副本"]),
             (.droppedCopies, ["Dropped file copies", "拖放文件副本", "Clean Now…", "立即清理…"]),
         ] {

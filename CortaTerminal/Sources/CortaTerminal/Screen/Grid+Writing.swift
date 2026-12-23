@@ -24,17 +24,19 @@ extension Grid {
             writeNarrow(scalar)
             return
         }
+        if scalar < 0x10000 {
+            writeBMP(scalar)
+            return
+        }
         // A control has width 0 and would corrupt the combining path.
         guard let value = Unicode.Scalar(scalar), !Self.isControl(value) else { return }
-        // Drawn, not folded invisibly into the previous cell: invisible is
-        // what makes a bidi override or a hidden ZWSP work (`SECURITY.md` §2.5).
         if ConcealingScalars.contains(scalar), !continuesFlagTagSequence(scalar) {
             writeNarrow(UTF8Decoder.replacement)
             return
         }
-        // After a ZWJ, the scalar continues the cluster: an emoji ZWJ sequence
-        // is one wide cell, not a pair per emoji.
-        if scalar != 0x200D, let target = clusterJoinTarget(), clusterEndsWithZWJ(target) {
+        if hasZWJInGraphemes, scalar != 0x200D, let target = clusterJoinTarget(),
+            clusterEndsWithZWJ(target)
+        {
             combine(scalar, row: target.row, column: target.column)
             return
         }
@@ -56,6 +58,36 @@ extension Grid {
         default:
             // A one-column screen cannot hold a pair; the wide scalar falls
             // back to a single cramped cell rather than vanishing.
+            writeNarrow(scalar)
+        }
+    }
+
+    @inline(__always)
+    private mutating func writeBMP(_ scalar: UInt32) {
+        let props = bmpProperties(for: scalar)
+        // Controls and surrogates have no drawable cell and would corrupt
+        // the combining path.
+        if props & BMPProperty.controlOrSurrogate != 0 { return }
+        // Drawn, not folded invisibly into the previous cell: invisible is
+        // what makes a bidi override or a hidden ZWSP work (`SECURITY.md` §2.5).
+        if props & BMPProperty.concealing != 0, !continuesFlagTagSequence(scalar) {
+            writeNarrow(UTF8Decoder.replacement)
+            return
+        }
+        if hasZWJInGraphemes, scalar != 0x200D, let target = clusterJoinTarget(),
+            clusterEndsWithZWJ(target)
+        {
+            combine(scalar, row: target.row, column: target.column)
+            return
+        }
+        switch props & BMPProperty.widthMask {
+        case 0:
+            writeZeroWidth(scalar)
+        case 2 where columns >= 2:
+            writeWide(scalar)
+        case 1 where ambiguousIsWide && columns >= 2 && (props & BMPProperty.ambiguous != 0):
+            writeWide(scalar)
+        default:
             writeNarrow(scalar)
         }
     }
@@ -246,14 +278,11 @@ extension Grid {
         }
         // Make room for both columns, or the second overwrites what shifted.
         if insertMode { insertBlankCells(2, row: cursor.row, column: cursor.column) }
-        blankWidePairHalves(row: cursor.row, column: cursor.column)
-        // The spacer may land on the lead of a later pair; blank it too.
-        blankWidePairHalves(row: cursor.row, column: cursor.column + 1)
         var lead = pen.cell(scalar)
         lead.attributes.insert(.wide)
         var spacer = pen.cell(0x20)
         spacer.attributes.insert(.wideSpacer)
-        lines[cursor.row].overwriteWide(lead, spacer: spacer, at: cursor.column)
+        lines[cursor.row].overwriteWide(lead, spacer: spacer, at: cursor.column, width: columns, pen: pen)
         if cursor.column + 2 >= columns {
             // The pair ended in the last column: the cursor rests on the
             // spacer with the wrap armed, exactly as a narrow write does.
@@ -390,6 +419,7 @@ extension Grid {
             id = graphemes.intern(extending: cell.grapheme, base: cell.scalar, with: scalar)
         }
         guard let id else { return }
+        if scalar == 0x200D { hasZWJInGraphemes = true }
         var updated = cell
         updated.grapheme = id
         lines[row][column] = updated

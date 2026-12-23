@@ -84,13 +84,16 @@ enum Setting: String, CaseIterable {
     case ssh
     case preset
 
+    // workspaces
+    case savedWorkspaces
+    case remoteProjects
+
     // privacy
     case allowClipboardWrite = "allow-clipboard-write"
     case secureKeyboardEntry = "secure-keyboard-entry"
     case directoryHistory = "directory-history"
     case clearHistory
     case recentHosts
-    case savedWorkspaces
     case droppedCopies
     case remoteCopies
     case copyOnSelectLocalOnly = "copy-on-select-local-only"
@@ -99,7 +102,7 @@ enum Setting: String, CaseIterable {
         switch self {
         case .columns: ["columns", "rows"]
         case .config, .host, .darkTheme, .shellIntegration, .ssh, .preset, .clearHistory,
-             .recentHosts, .savedWorkspaces, .droppedCopies, .remoteCopies:
+             .recentHosts, .savedWorkspaces, .remoteProjects, .droppedCopies, .remoteCopies:
             []
         default: [rawValue]
         }
@@ -227,7 +230,9 @@ enum Setting: String, CaseIterable {
         case .clearHistory: Details(.privacy, "settings.label.directoryHistoryClear")
         case .recentHosts: Details(.privacy, "settings.label.recentHosts")
         case .savedWorkspaces:
-            Details(.privacy, "workspace.savedLayouts", "settings.section.localData", "workspace.group")
+            Details(.workspaces, "workspace.savedLayouts", "workspace.group", "workspace.newAction")
+        case .remoteProjects:
+            Details(.workspaces, "project.title", "project.command")
         case .droppedCopies:
             Details(.privacy, "settings.label.droppedCopies", "settings.section.localData", "settings.action.cleanNow")
         case .remoteCopies:

@@ -269,6 +269,7 @@ extension AppDelegate {
         workspaces.addItem(item(for: .switchWorkspace))
         workspaces.addItem(item(for: .previousWorkspace))
         workspaces.addItem(.separator())
+        workspaces.addItem(item(for: .newWorkspace))
         workspaces.addItem(item(for: .manageWorkspaces))
         menu.addSubmenu(workspaces)
         workspaceMenu = workspaces

@@ -421,6 +421,7 @@ extension WorkspaceRecoveryTests {
         let controller = open(record(pane(remote, focus: true)))
         defer { close(controller) }
         let window = try #require(controller.window)
+        window.makeKeyAndOrderFront(nil)
         let pane = try #require(controller.selectedTab?.split.focusedPane)
         let release = try key(code, in: window, type: .keyUp)
         defer { NSApp.sendEvent(release) }
@@ -432,6 +433,8 @@ extension WorkspaceRecoveryTests {
             pane.terminalView != nil && window.firstResponder === pane.terminalView
         }
         let terminal = try #require(pane.terminalView)
+        // NSApp routes synthetic key events to the current key window.
+        window.makeKeyAndOrderFront(nil)
         var bytes: [UInt8] = []
         terminal.onKeyBytes = { bytes += $0 }
         for _ in 0..<3 { NSApp.sendEvent(try key(code, in: window, repeated: true)) }

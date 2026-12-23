@@ -58,10 +58,17 @@ final class WorkspaceButton: NSButton {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(name: String?, windowWidth: CGFloat, badge: Bool) {
+    func update(name: String?, hasRecords: Bool = true, windowWidth: CGFloat, badge: Bool) {
         var changed = false
-        if name != fullName || toolTip == nil {
-            let description = name.map { L10n.format("workspace.toolbarName", $0) } ?? L10n.text("workspace.toolbarLabel")
+        let description: String
+        if let name {
+            description = L10n.format("workspace.toolbarName", name)
+        } else if hasRecords {
+            description = L10n.text("workspace.toolbarLabel")
+        } else {
+            description = L10n.text("workspace.group")
+        }
+        if name != fullName || toolTip != description {
             toolTip = description
             setAccessibilityLabel(description)
             fullName = name
@@ -123,7 +130,7 @@ final class WorkspaceButton: NSButton {
 extension TerminalWindowController {
     func makeWorkspaceItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: .cortaWorkspace)
-        item.label = L10n.text("workspace.toolbarLabel")
+        item.label = L10n.text("workspace.group")
         item.paletteLabel = item.label
         let button = WorkspaceButton(target: self, action: #selector(browseFromToolbar(_:)))
         item.isBordered = false
@@ -135,14 +142,11 @@ extension TerminalWindowController {
     }
 
     func updateWorkspaceToolbar(hasRecords: Bool) {
+        hasWorkspaceRecords = hasRecords
         guard let toolbar = window?.toolbar else { return }
-        let index = toolbar.items.firstIndex { $0.itemIdentifier == .cortaWorkspace }
-        if hasRecords, index == nil,
+        if !toolbar.items.contains(where: { $0.itemIdentifier == .cortaWorkspace }),
             let before = toolbar.items.firstIndex(where: { $0.itemIdentifier == .cortaConnect }) {
             toolbar.insertItem(withItemIdentifier: .cortaWorkspace, at: before)
-        } else if !hasRecords, let index {
-            toolbar.removeItem(at: index)
-            workspaceButton = nil
         }
         resizeWorkspaceButton()
         selectedTab?.split.applyWindowTitle()
@@ -151,7 +155,8 @@ extension TerminalWindowController {
     func resizeWorkspaceButton() {
         guard let window, let workspaceButton else { return }
         let badge = window.toolbar?.items.contains { $0.itemIdentifier == .cortaInputSource } == true
-        workspaceButton.update(name: workspaceName, windowWidth: window.frame.width, badge: badge)
+        workspaceButton.update(
+            name: workspaceName, hasRecords: hasWorkspaceRecords, windowWidth: window.frame.width, badge: badge)
     }
 
     func windowDidResize(_ notification: Notification) { resizeWorkspaceButton() }

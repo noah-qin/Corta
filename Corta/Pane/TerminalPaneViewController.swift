@@ -1059,8 +1059,23 @@ extension TerminalPaneViewController {
     private func makeFrameLoop() -> PaneFrameLoop {
         let loop = PaneFrameLoop()
         loop.onBell = { [weak self] in self?.handleBell() }
-        loop.onOutputBatch = { [weak self] in self?.noteOutputBatch() }
+        loop.onOutputBatch = { [weak self, weak loop] in
+            let metadata = loop?.prefetchedOutputMetadata
+            self?.noteOutputBatch(
+                prefetchedBoundary: metadata?.boundary,
+                clipboardRequests: metadata?.clipboardRequests)
+        }
+        loop.includeInputLineInFrame = {
+            ConfigurationStore.shared.configuration.inputSourceIndicator != .off
+        }
         loop.content = { [weak self] hasOutput in self?.frameContent(hasOutput: hasOutput) }
+        loop.contentWithPrefetchedGrid = { [weak self] hasOutput, grid, hasIntegration, promptRow in
+            self?.frameContent(
+                hasOutput: hasOutput,
+                prefetchedGrid: grid,
+                hasIntegration: hasIntegration,
+                promptRow: promptRow)
+        }
         loop.onNeedsDisplay = { [weak self] in self?.terminalView?.setNeedsRedraw() }
         loop.onRenderingFailure = { [weak self] error in
             guard let self, !self.didTeardown, self.failureView == nil else { return }
@@ -1107,7 +1122,10 @@ extension TerminalPaneViewController {
     /// directory and process all arrive as output, so this keeps the window
     /// and tab title current without a timer; an unfocused pane's applies on
     /// focus.
-    private func noteOutputBatch() {
+    private func noteOutputBatch(
+        prefetchedBoundary: TerminalSession.CommandBoundaryState? = nil,
+        clipboardRequests: [ClipboardCopyRequest]? = nil
+    ) {
         guard session != nil else { return }
         if !drewFirstOutput {
             drewFirstOutput = true
@@ -1139,16 +1157,20 @@ extension TerminalPaneViewController {
         // String-free, rate-limited and snapshot-lazy inside the call; posted
         // whether or not a client is known to be attached (D32).
         terminalView?.noteAccessibilityValueChanged()
-        shell.drainClipboardRequests()
-        noteCommandBoundaries()
+        if let clipboardRequests {
+            shell.drainClipboardRequests(clipboardRequests)
+        } else {
+            shell.drainClipboardRequests()
+        }
+        noteCommandBoundaries(prefetched: prefetchedBoundary)
     }
 
     /// What the shell reported of its commands since the last look; from a
     /// frame or, in a tab that draws none, from the output signal.
-    private func noteCommandBoundaries() {
+    private func noteCommandBoundaries(prefetched: TerminalSession.CommandBoundaryState? = nil) {
         guard let session else { return }
         // One lock for what used to take four.
-        let boundary = session.takeCommandBoundaryState()
+        let boundary = prefetched ?? session.takeCommandBoundaryState()
         shell.noteCommandState(statusRevision: boundary.statusRevision, isCommandRunning: boundary.isCommandRunning)
         let finished = boundary.finishedExitStatus
         // The prompt's return is the moment the program left: the title
@@ -1230,16 +1252,29 @@ extension TerminalPaneViewController {
             drawsCommandMarks: config.commandStatusMarks)
     }
 
-    private func frameContent(hasOutput: Bool) -> PaneFrameLoop.Content? {
+    private func frameContent(
+        hasOutput: Bool,
+        prefetchedGrid: Grid? = nil,
+        hasIntegration: Bool = false,
+        promptRow: Int? = nil
+    ) -> PaneFrameLoop.Content? {
         guard let session, let terminalRenderer else { return nil }
         let revision = focus.handoffSignal.snapshot.outputRevision
-        let inputSnapshot =
-            ConfigurationStore.shared.configuration.inputSourceIndicator != .off
-            ? session.inputLineSnapshot() : nil
-        let grid = inputSnapshot?.grid ?? session.snapshot()
-        let metadata = inputSnapshot.map {
-            RenderInputSourceMetadata(
-                hasIntegration: $0.hasIntegration, promptRow: $0.promptRow)
+        let wantsInputSource = ConfigurationStore.shared.configuration.inputSourceIndicator != .off
+        let grid: Grid
+        let metadata: RenderInputSourceMetadata?
+        if let prefetchedGrid {
+            grid = prefetchedGrid
+            metadata = wantsInputSource
+                ? RenderInputSourceMetadata(hasIntegration: hasIntegration, promptRow: promptRow)
+                : nil
+        } else {
+            let inputSnapshot = wantsInputSource ? session.inputLineSnapshot() : nil
+            grid = inputSnapshot?.grid ?? session.snapshot()
+            metadata = inputSnapshot.map {
+                RenderInputSourceMetadata(
+                    hasIntegration: $0.hasIntegration, promptRow: $0.promptRow)
+            }
         }
         afterFrame(
             grid: grid, hasOutput: hasOutput, cursorRevision: revision, inputMetadata: metadata)

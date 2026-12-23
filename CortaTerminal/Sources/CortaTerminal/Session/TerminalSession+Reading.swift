@@ -24,48 +24,52 @@ import Synchronization
 extension TerminalSession {
     func runReaderLoop() {
         let source = readerSource ?? liveReaderSource
-        let buffer = UnsafeMutableRawBufferPointer.allocate(
-            byteCount: Self.readChunkSize, alignment: MemoryLayout<UInt8>.alignment
-        )
-        defer { buffer.deallocate() }
-        var batch = [UInt8]()
-        batch.reserveCapacity(Self.batchByteCap)
+        var batch = [UInt8](repeating: 0, count: Self.batchByteCap)
         var sizer = FeedSliceSizer(ceiling: Self.feedLockSliceSize)
 
         while !stopped.withLock({ $0 }) {
             applyReaderPriority()
             // Between batches too: a flood is mostly single-slice batches.
             yieldToStateWaiters()
-            batch.removeAll(keepingCapacity: true)
-            let reachedEOF = readBatch(into: &batch, from: source, through: buffer)
+            let (count, reachedEOF) = readBatch(into: &batch, from: source)
             applyReaderPriority()
-            if !batch.isEmpty { apply(batch, sizer: &sizer) }
+            if count > 0 { apply(batch[..<count], sizer: &sizer) }
             if reachedEOF { break }
         }
         finishReading()
     }
 
-    /// Reads until a batch is full, a read comes up short, or nothing more
-    /// is ready. Returns whether the stream ended.
+    /// Reads directly into the preallocated batch storage until full, a read
+    /// comes up short, or nothing more is ready. Returns the byte count and
+    /// whether the stream ended.
     private func readBatch(
-        into batch: inout [UInt8], from source: ReaderSource, through buffer: UnsafeMutableRawBufferPointer
-    ) -> Bool {
-        while batch.count < Self.batchByteCap {
-            let read: Int
+        into batch: inout [UInt8], from source: ReaderSource
+    ) -> (count: Int, reachedEOF: Bool) {
+        var count = 0
+        while count < Self.batchByteCap {
+            let chunkLength = min(Self.readChunkSize, Self.batchByteCap - count)
+            let result: Int?
             do {
-                read = try source.read(buffer)
+                result = try batch.withUnsafeMutableBytes { raw -> Int? in
+                    let slice = UnsafeMutableRawBufferPointer(rebasing: raw[count..<(count + chunkLength)])
+                    if count > 0, let nonBlocking = source.readNonBlocking {
+                        return try nonBlocking(slice)
+                    }
+                    return try source.read(slice)
+                }
             } catch {
                 reportIOFailure(error, operation: .read)
-                return true
+                return (count, true)
             }
-            if read == 0 { return true }
-            batch.append(contentsOf: UnsafeRawBufferPointer(rebasing: buffer[..<read]))
-            if read < Self.readChunkSize { return false }
-            // Ask readiness rather than block: an exact chunk-multiple burst
-            // would otherwise sit unapplied until the child speaks again.
-            if !source.isReadable() { return false }
+            guard let read = result else { return (count, false) }
+            if read == 0 { return (count, true) }
+            count += read
+            if read < chunkLength { return (count, false) }
+            // Without a non-blocking reader (tests), ask readiness rather than
+            // block on an exact chunk-multiple burst.
+            if source.readNonBlocking == nil, !source.isReadable() { return (count, false) }
         }
-        return false
+        return (count, false)
     }
 
     /// Feeds one batch to the terminal under the lock, in slices, so a
@@ -94,17 +98,19 @@ extension TerminalSession {
         var commandDirectory: (recordID: Int, path: String)?
     }
 
-    private func apply(_ batch: [UInt8], sizer: inout FeedSliceSizer) {
+    private func apply(_ batch: ArraySlice<UInt8>, sizer: inout FeedSliceSizer) {
         var responses: [UInt8] = []
         var episode: Int?
         var offset = 0
         var decoded: DecodedImageTransmission?
-        while offset < batch.count || decoded != nil {
-            var end = min(offset + sizer.limit, batch.count)
+        let baseIndex = batch.startIndex
+        let batchCount = batch.count
+        while offset < batchCount || decoded != nil {
+            var end = min(offset + sizer.limit, batchCount)
             // Never end a slice on an ESC: a deferred image's ST must stop
             // the parse in ground, or a RIS in the pause strands its `\`.
-            if end < batch.count, batch[end - 1] == 0x1B { end += 1 }
-            let slice = batch[offset..<end]
+            if end < batchCount, batch[baseIndex + end - 1] == 0x1B { end += 1 }
+            let slice = batch[(baseIndex + offset)..<(baseIndex + end)]
             let finished = decoded
             decoded = nil
             let outcome = applySlice(slice, completing: finished)
@@ -302,6 +308,9 @@ extension TerminalSession {
             isReadable: { [pty] in
                 // Any revents count; the read observes end of file.
                 (try? pty.waitUntilReadable(timeoutMilliseconds: 0)) ?? true
+            },
+            readNonBlocking: { [pty] buffer in
+                try pty.readNonBlocking(into: buffer)
             }
         )
     }

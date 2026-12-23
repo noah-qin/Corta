@@ -152,6 +152,7 @@ extension Grid {
         lines = ScreenLines(repeating: Line(), count: rows)
         scrollback = Scrollback(limit: 0)
         graphemes = GraphemeTable()
+        hasZWJInGraphemes = false
         // One pane budget across both screens: the parked main screen keeps
         // its images, so the alternate screen gets only what they left —
         // a table of its own doubled what one hostile stream could retain.

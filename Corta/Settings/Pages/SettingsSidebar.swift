@@ -202,7 +202,8 @@ struct SettingsSidebar: View {
     }
 
     private let groups: [[SettingsView.Category]] = [
-        [.general, .appearance, .themes], [.terminal, .keyboardMouse, .shortcuts], [.connections, .privacy],
+        [.general, .appearance, .themes], [.terminal, .keyboardMouse, .shortcuts],
+        [.connections, .workspaces, .privacy],
     ]
 
     private func row(_ result: SettingsDestination, searching: Bool) -> some View {

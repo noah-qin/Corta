@@ -229,11 +229,14 @@ struct Performer: ParserPerformer, Sendable {
         }
 
         var index = 0
+        let hasSubparameters = parameters.hasSubparameters
         while index < parameters.count {
             let code = parameters[index]
             // The colon-joined parameters after `code`, which belong to it.
             var subparameterCount = 0
-            while parameters.isSubparameter(index + 1 + subparameterCount) { subparameterCount += 1 }
+            if hasSubparameters {
+                while parameters.isSubparameter(index + 1 + subparameterCount) { subparameterCount += 1 }
+            }
             switch code {
             case 0: grid.pen.reset()
             case 1: grid.pen.attributes.insert(.bold)

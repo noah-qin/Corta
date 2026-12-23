@@ -65,6 +65,7 @@ struct WorkspaceReviewSheet: View {
             }
         }
         .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .buttonBorderShape(.capsule)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workspace.review")
     }
@@ -239,14 +240,19 @@ private struct WorkspaceReviewFooter: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Button(L10n.text("common.cancel"), action: cancel)
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(review.isSaving)
-                Button(L10n.text(review.mode == .update ? "workspace.update" : "ui.common.save"), action: save)
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!review.canSave)
-                    .accessibilityIdentifier("workspace.save")
+                GlassEffectContainer(spacing: 12) {
+                    HStack(spacing: 12) {
+                        Button(L10n.text("common.cancel"), action: cancel)
+                            .buttonStyle(.glass)
+                            .keyboardShortcut(.cancelAction)
+                            .disabled(review.isSaving)
+                        Button(L10n.text(review.mode == .update ? "workspace.update" : "ui.common.save"), action: save)
+                            .buttonStyle(.glassProminent)
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(!review.canSave)
+                            .accessibilityIdentifier("workspace.save")
+                    }
+                }
             }
             .controlSize(.large)
         }

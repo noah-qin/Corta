@@ -205,6 +205,7 @@ private struct WorkspaceSearchView: View {
                 .padding(12)
             }
         }
+        .buttonBorderShape(.capsule)
         .onAppear { editing = true }
     }
 

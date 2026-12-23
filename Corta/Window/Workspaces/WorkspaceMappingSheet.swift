@@ -56,6 +56,7 @@ struct WorkspaceMappingSheet: View {
             footer(scroll)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .buttonBorderShape(.capsule)
         .onChange(of: review.mapping != nil) { editRoots = false }
     }
 
@@ -158,6 +159,7 @@ struct WorkspaceMappingSheet: View {
         Button { pick(picker) } label: {
             Image(systemName: "folder")
         }
+        .buttonStyle(.glass)
         .help(L10n.text("workspace.chooseFolder"))
         .accessibilityLabel(L10n.text(label) + " · " + L10n.text("workspace.chooseFolder"))
     }

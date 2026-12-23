@@ -180,23 +180,32 @@ public nonisolated enum QuadPipelineCache {
         return archive >= executable
     }
 
-    /// Best-effort removal of the old, per-build archive names. Leave other
-    /// users of the cache directory alone.
-    private static func pruneStaleBinaryArchives(in directory: URL) {
+    /// Best-effort removal of retired shader libraries, per-build archive
+    /// names, and stale temporary files. Rejects symlinks and non-regular
+    /// entries, and leaves active archives, system caches and Sparkle alone.
+    static func pruneStaleBinaryArchives(
+        in directory: URL, now: Date = Date(), expectedUID: uid_t = getuid()
+    ) {
         guard
             let entries = try? FileManager.default.contentsOfDirectory(
                 at: directory, includingPropertiesForKeys: nil)
         else { return }
         for entry in entries {
-            if entry.pathExtension == "metallib-archive", entry.lastPathComponent.hasPrefix("QuadPipelines-") {
-                try? FileManager.default.removeItem(at: entry)
-            } else if entry.pathExtension == "tmp",
-                UUID(uuidString: entry.deletingPathExtension().lastPathComponent) != nil,
-                let modified = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?
-                    .contentModificationDate,
-                Date().timeIntervalSince(modified) > 24 * 3600
+            var info = stat()
+            guard lstat(entry.path, &info) == 0,
+                info.st_mode & S_IFMT == S_IFREG,
+                info.st_uid == expectedUID
+            else { continue }
+            let ext = entry.pathExtension
+            let stem = entry.deletingPathExtension().lastPathComponent
+            if ext == "metallib", UUID(uuidString: stem) != nil {
+                _ = unlink(entry.path)
+            } else if ext == "metallib-archive", entry.lastPathComponent.hasPrefix("QuadPipelines-") {
+                _ = unlink(entry.path)
+            } else if ext == "tmp", UUID(uuidString: stem) != nil,
+                now.timeIntervalSince1970 - TimeInterval(info.st_mtimespec.tv_sec) > 24 * 3600
             {
-                try? FileManager.default.removeItem(at: entry)
+                _ = unlink(entry.path)
             }
         }
     }

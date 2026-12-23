@@ -16,13 +16,34 @@
 
 /// What SGR sets and new cells inherit.
 public struct Pen: Equatable, Sendable {
-    public var foreground: Color
-    public var background: Color
-    public var attributes: CellAttributes
+    public var foreground: Color {
+        didSet { template.foreground = foreground }
+    }
+    public var background: Color {
+        didSet {
+            template.background = background
+            eraseTemplate.background = background
+        }
+    }
+    public var attributes: CellAttributes {
+        didSet {
+            template.attributes = attributes
+            template.underlineColorID = attributes.contains(.underline) ? underlineColorID : 0
+        }
+    }
     /// SGR 58's colour (`UnderlineColorTable`); SGR 0 and 59 reset it.
-    public var underlineColorID: UInt16 = 0
+    public var underlineColorID: UInt16 = 0 {
+        didSet {
+            template.underlineColorID = attributes.contains(.underline) ? underlineColorID : 0
+        }
+    }
     /// Not reset by SGR 0: recolouring link text has not ended the link.
-    public var hyperlink: HyperlinkID
+    public var hyperlink: HyperlinkID {
+        didSet { template.hyperlink = hyperlink }
+    }
+
+    private var template: Cell
+    private var eraseTemplate: Cell
 
     public init(
         foreground: Color = .default,
@@ -34,6 +55,15 @@ public struct Pen: Equatable, Sendable {
         self.background = background
         self.attributes = attributes
         self.hyperlink = hyperlink
+        self.template = Cell(
+            scalar: 0x20,
+            foreground: foreground,
+            background: background,
+            attributes: attributes,
+            hyperlink: hyperlink,
+            underlineColorID: 0
+        )
+        self.eraseTemplate = Cell(background: background)
     }
 
     public mutating func reset() {
@@ -42,22 +72,23 @@ public struct Pen: Equatable, Sendable {
 
     @inline(__always)
     public func cell(_ scalar: UInt32) -> Cell {
-        Cell(
-            scalar: scalar,
-            foreground: foreground,
-            background: background,
-            attributes: attributes,
-            hyperlink: hyperlink,
-            // SGR 58 outlives SGR 24, but a cell without an underline has
-            // nothing to colour: carrying the id made blank cells non-blank.
-            underlineColorID: attributes.contains(.underline) ? underlineColorID : 0
-        )
+        var result = template
+        result.scalar = scalar
+        return result
     }
 
     /// BCE: the background only — an erased cell has no character, so colour or
     /// underline would invent ink.
     @inline(__always)
     public var eraseCell: Cell {
-        Cell(background: background)
+        eraseTemplate
+    }
+
+    public static func == (lhs: Pen, rhs: Pen) -> Bool {
+        lhs.foreground == rhs.foreground
+            && lhs.background == rhs.background
+            && lhs.attributes == rhs.attributes
+            && lhs.underlineColorID == rhs.underlineColorID
+            && lhs.hyperlink == rhs.hyperlink
     }
 }

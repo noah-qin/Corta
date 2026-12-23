@@ -89,6 +89,64 @@ extension TerminalSession {
         }
     }
 
+    /// Everything one render tick needs from the session, collected under a
+    /// single lock acquisition instead of separate bell, command-boundary,
+    /// clipboard and snapshot locks.
+    public struct FrameBundle: Sendable {
+        public let frameState: FrameState
+        public let commandBoundary: CommandBoundaryState?
+        public let clipboardRequests: [ClipboardCopyRequest]
+        public let grid: Grid?
+        public let hasIntegration: Bool
+        public let promptRow: Int?
+    }
+
+    public func takeFrameBundle(
+        takeOutputMetadata: Bool, includeGrid: Bool, includeInputLine: Bool
+    ) -> FrameBundle {
+        registerStateWaiter {
+            state.withLock { current in
+                let isSync = current.terminal.isSynchronizedOutputEnabled
+                let frameState = FrameState(
+                    rangBell: current.terminal.takeBell(),
+                    isSynchronizedOutputEnabled: isSync,
+                    colors: FrameColors(
+                        indexedPalette: current.terminal.indexedPalette,
+                        dynamicColors: current.terminal.dynamicColors,
+                        selectionBackground: current.terminal.selectionBackground,
+                        selectionForeground: current.terminal.selectionForeground))
+                var boundary: CommandBoundaryState?
+                var clipboardRequests: [ClipboardCopyRequest] = []
+                if takeOutputMetadata {
+                    let finished = current.terminal.takeFinishedCommand()
+                    let records = current.terminal.commandRecords
+                    let lastCompleted = finished != nil ? records.lastCompleted : nil
+                    boundary = CommandBoundaryState(
+                        finishedExitStatus: finished,
+                        hasShellIntegration: current.terminal.hasShellIntegration,
+                        isCommandRunning: current.terminal.isCommandRunning,
+                        lastCompletedID: lastCompleted?.id,
+                        lastCompletedExitStatus: lastCompleted?.exitStatus,
+                        statusRevision: records.statusRevision)
+                    while let request = current.terminal.takeClipboardCopyRequest() {
+                        clipboardRequests.append(request)
+                    }
+                }
+                let shouldSnapshot = includeGrid && !isSync
+                let grid = shouldSnapshot ? current.terminal.grid : nil
+                let hasIntegration = shouldSnapshot && includeInputLine ? current.terminal.hasShellIntegration : false
+                let promptRow = shouldSnapshot && includeInputLine ? current.terminal.inputPromptRow : nil
+                return FrameBundle(
+                    frameState: frameState,
+                    commandBoundary: boundary,
+                    clipboardRequests: clipboardRequests,
+                    grid: grid,
+                    hasIntegration: hasIntegration,
+                    promptRow: promptRow)
+            }
+        }
+    }
+
     /// What an output batch reads of the shell's commands, in one lock.
     public struct CommandBoundaryState: Sendable {
         /// `takeFinishedCommand()`: a finished command's status, once.

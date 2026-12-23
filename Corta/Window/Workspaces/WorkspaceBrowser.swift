@@ -18,28 +18,18 @@ import AppKit
 import SwiftUI
 
 extension AppDelegate {
-    func browseWorkspaces(over host: NSWindow?, managing: Bool = false) {
+    func browseWorkspaces(over host: NSWindow?) {
         if let browser = workspaceBrowser,
             browser.isVisible || browser.attachedSheet != nil || browser.sheetParent != nil {
             if let sheet = browser.attachedSheet {
                 sheet.makeKeyAndOrderFront(nil)
                 return
             }
-            if browser.managing == managing {
-                browser.makeKeyAndOrderFront(nil)
-                return
-            }
-            // A sheet finishes on the next turn. Re-enter after it is gone
-            // so the other browser is not blocked by the host's attached sheet.
-            let origin = host
-            browser.dismiss()
-            DispatchQueue.main.async { [weak self] in
-                self?.browseWorkspaces(over: origin, managing: managing)
-            }
+            browser.makeKeyAndOrderFront(nil)
             return
         }
         guard host?.attachedSheet == nil else { host?.attachedSheet?.makeKeyAndOrderFront(nil); return }
-        let browser = WorkspaceBrowser(coordinator: workspaces, host: host, managing: managing)
+        let browser = WorkspaceBrowser(coordinator: workspaces, host: host)
         workspaceBrowser = browser
         browser.didDismiss = { [weak self, weak browser] in
             if self?.workspaceBrowser === browser { self?.workspaceBrowser = nil }
@@ -49,19 +39,17 @@ extension AppDelegate {
 }
 
 /// A transient panel never participates in the terminal's view hierarchy.
-/// A manager opened over a window attaches as a sheet. Both use the same
-/// snapshots, search field and row actions, even with no terminal open.
+/// Uses live snapshots, a search field and per-row actions, even with no terminal open.
 final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
     enum Intent {
         case project(WorkspaceItem)
         case select(WorkspaceItem), inspect(WorkspaceItem), rename(WorkspaceItem), remove(WorkspaceItem)
         case reuse(WorkspaceItem), relocate(WorkspaceItem)
-        case review, manage, back, dismiss
+        case create, review, back, dismiss
     }
 
     let coordinator: WorkspaceCoordinator
     let selection = WorkspaceSelection()
-    let managing: Bool
     private(set) weak var host: NSWindow?
     private(set) weak var source: TerminalWindowController?
     private(set) weak var search: NSSearchField?
@@ -74,37 +62,31 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
     private var reviewMode: WorkspaceReview.Mode?
     var didDismiss: (() -> Void)?
 
-    init(coordinator: WorkspaceCoordinator, host: NSWindow?, managing: Bool) {
+    init(coordinator: WorkspaceCoordinator, host: NSWindow?) {
         self.coordinator = coordinator
         self.host = host
         source = host?.windowController as? TerminalWindowController
         priorFocus = host?.firstResponder
-        self.managing = managing
         let screen = (host?.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 800, height: 640)
-        let limit = managing ? host?.contentLayoutRect.size ?? screen.size : screen.size
-        let size = NSSize(width: min(564, max(370, limit.width - 14), screen.width),
-                          height: min(492, max(320, limit.height - 12), screen.height - 40))
-        let style: NSWindow.StyleMask = managing && host != nil
-            ? [.titled] : [.borderless, .nonactivatingPanel]
-        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
+        let size = NSSize(width: min(564, max(370, screen.width - 14), screen.width),
+                          height: min(492, max(320, screen.height - 12), screen.height - 40))
+        super.init(contentRect: NSRect(origin: .zero, size: size),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         delegate = self
         isReleasedWhenClosed = false
-        identifier = .init(managing ? "Corta.ManageWorkspaces" : "Corta.SwitchWorkspace")
-        title = L10n.text(managing ? "workspace.manageTitle" : "workspace.group")
-        if !managing || host == nil {
-            isOpaque = false
-            backgroundColor = .clear
-            hasShadow = true
-            hidesOnDeactivate = true
-            level = .floating
-            collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace, .transient]
-        }
+        identifier = .init("Corta.SwitchWorkspace")
+        title = L10n.text("workspace.group")
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        hidesOnDeactivate = true
+        level = .floating
+        collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace, .transient]
         refresh(reset: true)
         let view = WorkspaceBrowserView(
-            selection: selection, managing: managing, fieldReady: { [weak self] in self?.focusSearch($0) },
+            selection: selection, fieldReady: { [weak self] in self?.focusSearch($0) },
             act: { [weak self] in self?.perform($0) })
-        let radius: CGFloat = style.contains(.titled) ? 0 : 22
-        let controller = NSHostingController(rootView: view.clipShape(.rect(cornerRadius: radius)))
+        let controller = NSHostingController(rootView: view.clipShape(.rect(cornerRadius: 22)))
         controller.sizingOptions = []
         contentViewController = controller
         setContentSize(size)
@@ -133,27 +115,23 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
             notifications.addObserver(self, selector: #selector(hostClosing),
                                       name: NSWindow.willCloseNotification, object: host)
         }
-        if let host, managing {
-            host.beginSheet(self) { [weak self] _ in self?.finish() }
+        if let host {
+            var box = frame
+            box.origin.x = host.frame.midX - box.width / 2
+            box.origin.y = host.frame.maxY - box.height - host.frame.height / 7
+            setFrame(WindowState.Frame(box).onScreen(minimumSize: .zero), display: false)
         } else {
-            if let host {
-                var box = frame
-                box.origin.x = host.frame.midX - box.width / 2
-                box.origin.y = host.frame.maxY - box.height - host.frame.height / 7
-                setFrame(WindowState.Frame(box).onScreen(minimumSize: .zero), display: false)
-            } else {
-                center()
-            }
-            notifications.addObserver(self, selector: #selector(deactivated),
-                                      name: NSApplication.didResignActiveNotification, object: NSApp)
-            outsideClick = NSEvent.addLocalMonitorForEvents(
-                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-            ) { [weak self] event in
-                guard let self, self.consumeOutsideClick(in: event.window) else { return event }
-                return nil
-            }
-            makeKeyAndOrderFront(nil)
+            center()
         }
+        notifications.addObserver(self, selector: #selector(deactivated),
+                                  name: NSApplication.didResignActiveNotification, object: NSApp)
+        outsideClick = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] event in
+            guard let self, self.consumeOutsideClick(in: event.window) else { return event }
+            return nil
+        }
+        makeKeyAndOrderFront(nil)
         if let search { focusSearch(search) }
         // Startup already has a read in flight, followed by an install
         // notification. Avoid racing it with an independent selection.
@@ -192,7 +170,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         selection.readOnly = !coordinator.snapshot.isWritable
         reviewMode = nil
         selection.footer = nil
-        if !managing, let source, source.window === host, !source.isConfirmingWorkspaceClose {
+        if let source, source.window === host, !source.isConfirmingWorkspaceClose {
             if let name = source.workspaceName {
                 selection.footer = L10n.format("workspace.updateAction", name)
                 reviewMode = .update
@@ -240,7 +218,6 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         switch action {
         case .select(let row):
             guard coordinator.accepts(row, from: source) else { refresh(); return }
-            if managing { perform(.inspect(row)); return }
             dismiss()
             coordinator.choose(row, from: source)
         case .project(let row):
@@ -265,10 +242,12 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
             guard let source, source.window === host, let reviewMode, !selection.readOnly else { return }
             dismiss()
             coordinator.review(source, mode: reviewMode)
-        case .manage:
+        case .create:
+            guard !selection.readOnly else { return }
             let origin = host
-            dismiss()
-            (NSApp.delegate as? AppDelegate)?.browseWorkspaces(over: origin, managing: true)
+            let windowSource = source
+            dismiss(restore: false)
+            (NSApp.delegate as? AppDelegate)?.presentNewWorkspace(over: origin, source: windowSource)
         case .dismiss:
             dismiss()
         }

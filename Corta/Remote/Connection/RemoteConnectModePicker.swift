@@ -17,39 +17,43 @@
 import AppKit
 import SwiftUI
 
-/// A single choice with a capsule for both the track and the selection.
-/// Keep the native segmented picker as the accessibility representation.
+/// A single choice with a capsule track and one crisp `NSGlassEffectView` pill
+/// driven by Core Animation for a sharp, 120fps slide with no glass-merging
+/// bleed. Keep the native segmented picker as the accessibility representation.
 struct RemoteConnectModePicker: View {
     @Binding var selection: RemoteConnectMode
     let isCompact: Bool
 
     @FocusState private var focused: RemoteConnectMode?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         let terminal = L10n.text("ui.connect.mode.terminal")
         let files = L10n.text("ui.connect.mode.files")
+        let right = direction == .leftToRight ? selection == .sftp : selection == .ssh
         HStack(spacing: 0) {
             segment(.ssh, title: terminal)
             segment(.sftp, title: files)
         }
-        .overlay {
-            let right = direction == .leftToRight ? selection == .sftp : selection == .ssh
-            ModeOverlay(right: right, reduceMotion: reduceMotion) {
-                HStack(spacing: 0) {
-                    label(terminal)
-                    label(files)
-                }
-                .environment(\.layoutDirection, direction)
-                .foregroundStyle(.white)
-                .background(Color(nsColor: .controlAccentColor))
-            }
+        .background {
+            SlidingGlassPill(
+                right: right,
+                reduceMotion: reduceMotion,
+                reduceTransparency: reduceTransparency
+            )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
         .padding(2)
         .background(.fill.tertiary, in: .capsule)
+        .overlay {
+            Capsule()
+                .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .frame(maxWidth: isCompact ? 224 : 240)
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             let leading = direction == .leftToRight ? KeyEquivalent.leftArrow : .rightArrow
@@ -68,20 +72,22 @@ struct RemoteConnectModePicker: View {
         }
     }
 
-    private func label(_ title: String) -> some View {
-        // Both layers must use identical glyphs at identical positions.
+    private func label(_ title: String, selected: Bool) -> some View {
         Text(title)
             .font(isCompact ? .body : .title3)
             .fontWeight(.medium)
             .lineLimit(1)
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selection)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: isCompact ? 20 : 24)
+            .contentShape(.capsule)
     }
 
     private func segment(_ mode: RemoteConnectMode, title: String) -> some View {
         Button {
             selection = mode
         } label: {
-            label(title).contentShape(.capsule)
+            label(title, selected: selection == mode)
         }
         .buttonStyle(.plain)
         .buttonBorderShape(.capsule)
@@ -89,71 +95,112 @@ struct RemoteConnectModePicker: View {
     }
 }
 
-/// Composite just the moving mask. The two sets of glyphs stay at fixed
-/// positions, even when a second click reverses a slide in progress.
-private struct ModeOverlay<Content: View>: NSViewRepresentable {
+private struct SlidingGlassPill: NSViewRepresentable {
     let right: Bool
     let reduceMotion: Bool
-    @ViewBuilder let content: () -> Content
+    let reduceTransparency: Bool
 
-    func makeNSView(context: Context) -> Labels {
-        let view = Labels(rootView: content())
-        view.wantsLayer = true
-        view.sizingOptions = []
+    func makeNSView(context: Context) -> TrackView {
+        let view = TrackView()
+        view.update(right: right, animated: false, reduceTransparency: reduceTransparency)
         return view
     }
 
-    func updateNSView(_ view: Labels, context: Context) {
-        view.rootView = content()
-        view.select(right: right, animated: !reduceMotion)
+    func updateNSView(_ view: TrackView, context: Context) {
+        view.update(right: right, animated: !reduceMotion, reduceTransparency: reduceTransparency)
     }
 
-    final class Labels: NSHostingView<Content> {
-        private let capsule = CALayer()
+    final class TrackView: NSView {
+        private let glass = NSGlassEffectView()
+        private let opaquePill = NSView()
+        private var lastSize: CGSize = .zero
         private var right = false
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            wantsLayer = true
+            glass.wantsLayer = true
+            glass.style = .regular
+            glass.tintColor = .controlAccentColor
+            opaquePill.wantsLayer = true
+            addSubview(glass)
+            addSubview(opaquePill)
+            refreshColors()
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            refreshColors()
+        }
+
+        private func refreshColors() {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                glass.tintColor = .controlAccentColor
+                opaquePill.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+            }
+        }
+
         override func layout() {
             super.layout()
-            guard let layer else { return }
-            let size = CGSize(width: bounds.width / 2, height: bounds.height)
-            guard layer.mask !== capsule || capsule.bounds.size != size else { return }
+            guard !bounds.isEmpty, bounds.size != lastSize else { return }
+            lastSize = bounds.size
+            let half = bounds.width / 2
+            let target = CGRect(x: right ? half : 0, y: 0, width: half, height: bounds.height)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            capsule.removeAnimation(forKey: "slide")
-            capsule.backgroundColor = NSColor.white.cgColor
-            capsule.cornerRadius = size.height / 2
-            capsule.frame = CGRect(origin: CGPoint(x: right ? size.width : 0, y: 0), size: size)
-            layer.mask = capsule
+            glass.layer?.removeAnimation(forKey: "slide")
+            opaquePill.layer?.removeAnimation(forKey: "slide")
+            glass.cornerRadius = bounds.height / 2
+            opaquePill.layer?.cornerRadius = bounds.height / 2
+            glass.frame = target
+            opaquePill.frame = target
             CATransaction.commit()
         }
 
-        func select(right: Bool, animated: Bool) {
+        func update(right: Bool, animated: Bool, reduceTransparency: Bool) {
+            glass.isHidden = reduceTransparency
+            opaquePill.isHidden = !reduceTransparency
             guard right != self.right else {
-                if !animated { capsule.removeAnimation(forKey: "slide") }
+                if !animated {
+                    glass.layer?.removeAnimation(forKey: "slide")
+                    opaquePill.layer?.removeAnimation(forKey: "slide")
+                }
                 return
             }
             self.right = right
-            guard let layer, layer.mask === capsule, !bounds.isEmpty else { return }
-            // On a reversal the model already holds the previous destination.
-            let start = (capsule.presentation() ?? capsule).position.x
-            let end = bounds.width * (right ? 0.75 : 0.25)
+            guard !bounds.isEmpty else { return }
+            let activeLayer = (reduceTransparency ? opaquePill : glass).layer
+            let startX = (activeLayer?.presentation() ?? activeLayer)?.position.x
+            let half = bounds.width / 2
+            let target = CGRect(x: right ? half : 0, y: 0, width: half, height: bounds.height)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             defer { CATransaction.commit() }
-            capsule.position.x = end
-            capsule.removeAnimation(forKey: "slide")
-            guard animated, window?.isVisible == true, abs(start - end) > 0.5 else { return }
-            let slide = CABasicAnimation(keyPath: "position.x")
-            slide.fromValue = start
-            slide.toValue = end
-            slide.duration = 0.2
-            slide.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            glass.layer?.removeAnimation(forKey: "slide")
+            opaquePill.layer?.removeAnimation(forKey: "slide")
+            glass.frame = target
+            opaquePill.frame = target
+            let endX = activeLayer?.position.x
+            guard animated, window?.isVisible == true,
+                let startX, let endX, abs(startX - endX) > 0.5
+            else { return }
+            let slide = CASpringAnimation(keyPath: "position.x")
+            slide.fromValue = startX
+            slide.toValue = endX
+            slide.mass = 1
+            slide.stiffness = 380
+            slide.damping = 32
+            slide.duration = slide.settlingDuration
             if let rate = window?.screen?.maximumFramesPerSecond, rate >= 60 {
                 slide.preferredFrameRateRange = .init(minimum: 60, maximum: Float(rate), preferred: Float(rate))
             }
-            capsule.add(slide, forKey: "slide")
+            glass.layer?.add(slide, forKey: "slide")
+            opaquePill.layer?.add(slide, forKey: "slide")
         }
     }
 }

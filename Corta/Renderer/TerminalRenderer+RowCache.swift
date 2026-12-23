@@ -26,11 +26,10 @@ nonisolated extension TerminalRenderer {
         backgroundCounts.removeAll(keepingCapacity: true)
         glyphCounts.removeAll(keepingCapacity: true)
         colorGlyphCounts.removeAll(keepingCapacity: true)
-        cachedLines.removeAll(keepingCapacity: true)
+        cachedRowMarks.removeAll(keepingCapacity: true)
         cachedRevisions.removeAll(keepingCapacity: true)
         cachedBackground.reserveCapacity(grid.rows * grid.columns / 4 + 2)
         cachedGlyphs.reserveCapacity(grid.rows * grid.columns / 2)
-        let liveScreen = offset == 0
         deferredRows.removeAll(keepingCapacity: true)
         for row in 0..<grid.rows {
             let line = Self.visibleLine(grid: grid, row: row, offset: offset)
@@ -46,8 +45,8 @@ nonisolated extension TerminalRenderer {
             backgroundCounts.append(cachedBackground.count - backgroundStart)
             glyphCounts.append(cachedGlyphs.count - glyphStart)
             colorGlyphCounts.append(cachedColorGlyphs.count - colorGlyphStart)
-            cachedLines.append(line)
-            cachedRevisions.append(liveScreen ? grid.lineRevision(row) : 0)
+            cachedRowMarks.append(line.mark)
+            cachedRevisions.append(row >= offset ? grid.lineRevision(row - offset) : .max)
         }
         overlayCount = 0
         invalidRows.removeAll(keepingCapacity: true)
@@ -70,7 +69,6 @@ nonisolated extension TerminalRenderer {
     func rebuildDamagedRows(
         grid: Grid, offset: Int, previousBlockCursor: BlockCursor?
     ) -> Bool {
-        let liveScreen = offset == 0
         deferredRows.removeAll(keepingCapacity: true)
         let moved = shiftRetainedRows(grid: grid, offset: offset, previousBlockCursor: previousBlockCursor)
         forcedRowA = -1
@@ -87,24 +85,23 @@ nonisolated extension TerminalRenderer {
         var glyphStart = 0
         var colorGlyphStart = 0
         for row in 0..<grid.rows {
-            let revision = liveScreen ? grid.lineRevision(row) : 0
+            let isLiveRow = row >= offset
+            let revision = isLiveRow ? grid.lineRevision(row - offset) : .max
             let forced = row == forcedRowA || row == forcedRowB
             // Retained history cells never change; only marks can be edited.
             // A formerly live row may have changed before entering history,
-            // so compare that transition by value rather than assuming it froze.
-            let unchangedHistory = !liveScreen && row < offset && row < moved.retainedHistoryRows
+            // so `invalidRows` or `retainedHistoryRows` forces a rebuild.
+            let unchangedHistory = !isLiveRow && row < moved.retainedHistoryRows
                 && !invalidRows[row]
-                && grid.scrollback.mark(at: grid.scrollback.count - offset + row) == cachedLines[row].mark
+                && grid.scrollback.mark(at: grid.scrollback.count - offset + row) == cachedRowMarks[row]
             let possiblyChanged = forced || invalidRows[row]
-                || (liveScreen ? revision != cachedRevisions[row] : !unchangedHistory)
+                || (isLiveRow ? revision != cachedRevisions[row] : !unchangedHistory)
             if possiblyChanged {
                 let line = Self.visibleLine(grid: grid, row: row, offset: offset)
-                if liveScreen || forced || invalidRows[row] || line != cachedLines[row] {
-                    rebuildRow(
-                        row, line: line, revision: revision, graphemes: grid.graphemes,
-                        cachedStarts: CachedStarts(
-                            background: backgroundStart, glyphs: glyphStart, colorGlyphs: colorGlyphStart))
-                }
+                rebuildRow(
+                    row, line: line, revision: revision, graphemes: grid.graphemes,
+                    cachedStarts: CachedStarts(
+                        background: backgroundStart, glyphs: glyphStart, colorGlyphs: colorGlyphStart))
             }
             backgroundStart += backgroundCounts[row]
             glyphStart += glyphCounts[row]
@@ -216,7 +213,7 @@ nonisolated extension TerminalRenderer {
                 glyphs: starts.1..<rowGlyphs.count, colorGlyphs: starts.2..<rowColorGlyphs.count,
                 cachedBackgroundStart: cachedStarts.background, cachedGlyphStart: cachedStarts.glyphs,
                 cachedColorGlyphStart: cachedStarts.colorGlyphs))
-        cachedLines[row] = line
+        cachedRowMarks[row] = line.mark
         cachedRevisions[row] = revision
         invalidRows[row] = false
     }
@@ -303,20 +300,20 @@ nonisolated extension TerminalRenderer {
         moveInstances(&cachedColorGlyphs, counts: &colorGlyphCounts)
         if delta > 0 {
             for row in top..<(bottom - count + 1) {
-                cachedLines[row] = cachedLines[row + count]
+                cachedRowMarks[row] = cachedRowMarks[row + count]
                 cachedRevisions[row] = cachedRevisions[row + count]
                 invalidRows[row] = invalidRows[row + count]
             }
         } else {
             for row in stride(from: bottom, through: top + count, by: -1) {
-                cachedLines[row] = cachedLines[row - count]
+                cachedRowMarks[row] = cachedRowMarks[row - count]
                 cachedRevisions[row] = cachedRevisions[row - count]
                 invalidRows[row] = invalidRows[row - count]
             }
         }
         let exposed = delta > 0 ? (bottom - count + 1)...bottom : top...(top + count - 1)
         for row in exposed {
-            cachedLines[row] = Line()
+            cachedRowMarks[row] = .none
             cachedRevisions[row] = .max
             invalidRows[row] = true
         }

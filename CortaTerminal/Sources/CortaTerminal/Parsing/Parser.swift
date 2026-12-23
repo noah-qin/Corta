@@ -84,9 +84,9 @@ public struct Parser: Sendable {
 
     public private(set) var state: State = .ground
 
-    private var parameters = Parameters()
-    private var intermediates = Intermediates()
-    private var privateMarker: UInt8 = 0
+    var parameters = Parameters()
+    var intermediates = Intermediates()
+    var privateMarker: UInt8 = 0
     private var stringBuffer: [UInt8] = []
     private var decoder = UTF8Decoder()
     /// An APC string was dispatched by the byte just advanced; read and
@@ -150,6 +150,7 @@ public struct Parser: Sendable {
             performer.oscDiscarded()
             stringBuffer.removeAll(keepingCapacity: stringBuffer.count <= Self.maxStringLength)
             if state == .groundUTF8 { endTruncatedSequence(performer: &performer) }
+            if state != .ground { clear() }
             state = .ground
             performer.execute(byte)
             return
@@ -158,7 +159,7 @@ public struct Parser: Sendable {
             if state == .groundUTF8 { endTruncatedSequence(performer: &performer) }
             if state == .oscString { dispatchString(performer: &performer) }
             if state == .apcString { dispatchAPCString(performer: &performer) }
-            clear()
+            if state != .ground { clear() }
             state = .escape
             return
         default:
@@ -266,6 +267,7 @@ extension Parser {
             if byte == 0x63 || (byte == 0x38 && intermediates.count == 1 && intermediates[0] == 0x23) {
                 dispatchedAPC = true
             }
+            if intermediates.count > 0 { intermediates.reset() }
             state = .ground
         }
     }
@@ -285,6 +287,7 @@ extension Parser {
             if byte == 0x63 || (byte == 0x38 && intermediates.count == 1 && intermediates[0] == 0x23) {
                 dispatchedAPC = true
             }
+            intermediates.reset()
             state = .ground
         }
     }
@@ -361,6 +364,7 @@ extension Parser {
         case 0x00...0x17, 0x19, 0x1C...0x1F:
             performer.execute(byte)
         case 0x40...0x7E:
+            clear()
             state = .ground
         default:
             break
@@ -376,11 +380,11 @@ extension Parser {
             break  // Controls inside a string are dropped, not executed.
         default:
             if stringBuffer.count == 20 {
-                if stringBuffer.starts(with: Array("1337;File=".utf8)) {
+                if stringBuffer.starts(with: "1337;File=".utf8) {
                     oscStringLimit = min(Self.maxInlineImageStringLength, performer.inlineImageStringLimit())
-                } else if stringBuffer.starts(with: Array("1337;FilePart=".utf8)) {
+                } else if stringBuffer.starts(with: "1337;FilePart=".utf8) {
                     oscStringLimit = 1024 * 1024
-                } else if stringBuffer.starts(with: Array("5522;type=wdata".utf8)) {
+                } else if stringBuffer.starts(with: "5522;type=wdata".utf8) {
                     oscStringLimit = 8192
                 }
             }
@@ -510,7 +514,7 @@ extension Parser {
         dispatchedAPC = true
     }
 
-    private mutating func clear() {
+    mutating func clear() {
         parameters.reset()
         intermediates.reset()
         privateMarker = 0

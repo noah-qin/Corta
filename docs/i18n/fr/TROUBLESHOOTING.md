@@ -157,6 +157,8 @@ Les fichiers que seule une autre app peut fournir, comme une photo ou une pièce
 
 Si Corta a planté ou a été désinstallé et ne sera plus ouvert, plus rien ne nettoie. Après avoir quitté Corta, vous pouvez supprimer ces dossiers à la main : `~/Library/Application Support/Corta/DroppedFiles/` et `~/Library/Application Support/Corta/SFTPDragStaging/`. Les versions de développement utilisent `~/Library/Application Support/Corta Dev/ApplicationSupport/` à la place du dossier `Corta`.
 
+Pendant l'utilisation, les copies libérées expirent aussi automatiquement après 24 heures (au lancement, toutes les heures en arrière-plan et à chaque nouveau dépôt), et les dossiers vides sont supprimés automatiquement.
+
 ### Une copie de fichier distant reste après le nettoyage
 
 Dans Confidentialité et sécurité, actualisez les données locales avec ⌘R. Dépliez les modifications en attente pour vérifier les hôtes et les chemins. L’aperçu indique les copies inutilisées identiques au dernier transfert. La suppression laisse les fichiers du serveur intacts.

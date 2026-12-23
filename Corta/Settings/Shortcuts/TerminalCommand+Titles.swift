@@ -33,6 +33,7 @@ nonisolated extension TerminalCommand {
         case .newTab: return "command.newTab"
         case .switchWorkspace: return "workspace.switchAction"
         case .previousWorkspace: return "workspace.previousAction"
+        case .newWorkspace: return "workspace.newAction"
         case .saveWorkspace: return "workspace.saveAction"
         case .updateWorkspace: return "workspace.updateCommand"
         case .saveWorkspaceAs: return "workspace.saveAsTitle"

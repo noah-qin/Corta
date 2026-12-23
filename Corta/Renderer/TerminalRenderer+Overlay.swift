@@ -107,8 +107,8 @@ nonisolated extension TerminalRenderer {
         let width = Float(TerminalLayout.statusRuleWidth) * point
         // At least a point, however small the font.
         let height = max(point, cellHeight - 4 * point)
-        for row in cachedLines.indices {
-            let mark = cachedLines[row].mark
+        for row in cachedRowMarks.indices {
+            let mark = cachedRowMarks[row]
             guard mark.hasOutcome else { continue }
             let color = Self.markColor(mark, frameOverlay)
             let top = Float(row) * cellHeight + 2 * point

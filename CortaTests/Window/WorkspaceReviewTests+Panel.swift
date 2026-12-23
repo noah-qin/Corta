@@ -48,7 +48,8 @@ extension WorkspaceReviewTests {
         }
         let added = try #require(addedMenu)
         try tab(to: added, in: panel)
-        try tab(to: actions[1], in: panel)
+        let other = try #require(actions.first { $0 !== added })
+        try tab(to: other, in: panel)
         try tab(to: added, in: panel, backwards: true)
         #expect(!panel.review.canSave)
         let menu = try #require(added.menu)
@@ -80,11 +81,12 @@ extension WorkspaceReviewTests {
         })
         panel.review.showingLayout = true
         await waitUntil("expanded saved starts") { self.startMenus(in: root).count == panel.review.rows.count }
-        let actions = self.startMenus(in: root).filter { action in
-            rows.contains { action.cell?.accessibilityLabel()?.contains($0.place.label) == true }
+        let menus = self.startMenus(in: root)
+        let actions = rows.compactMap { row in
+            menus.first { $0.cell?.accessibilityLabel()?.contains(row.place.label) == true }
         }
         try #require(actions.count == rows.count)
-        for (row, action) in zip(rows.reversed(), actions) {
+        for (row, action) in zip(rows, actions) {
             let cell = try #require(action.cell)
             #expect(cell.accessibilityIdentifier() == "workspace.chooseStart")
             #expect(cell.accessibilityLabel()?.contains(row.place.label) == true)

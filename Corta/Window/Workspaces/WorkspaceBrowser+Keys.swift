@@ -109,6 +109,10 @@ extension WorkspaceBrowser {
             if !event.isARepeat { dismiss() }
             return true
         }
+        if event.charactersIgnoringModifiers == "n", !selection.readOnly {
+            if !event.isARepeat { perform(.create) }
+            return true
+        }
         guard let row = selection.detail ?? selection.current else { return false }
         switch event.charactersIgnoringModifiers {
         case "i": if !event.isARepeat { perform(.inspect(row)) }

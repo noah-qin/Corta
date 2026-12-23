@@ -80,6 +80,9 @@ public struct Grid: Sendable {
     /// Grapheme clusters too large for a cell's single scalar
     /// (`DECISIONS.md` D05): combining-mark clusters and emoji ZWJ sequences.
     public var graphemes: GraphemeTable
+    /// Fast gate for `clusterEndsWithZWJ`: false until a ZWJ is written on
+    /// this screen, skipping two table lookups on every non-ASCII write.
+    var hasZWJInGraphemes = false
 
     /// Underline rendition ids travel with cells; the table follows each screen.
     public var underlineColors = UnderlineColorTable()

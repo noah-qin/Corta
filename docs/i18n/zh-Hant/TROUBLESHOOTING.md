@@ -141,6 +141,8 @@ Corta 會保留已有的設定，並拒絕寫入這個檔案，因為寫入會�
 
 如果 Corta 當機或已解除安裝、不會再打開，就沒有什麼會清理它們了。結束 Corta 後可以手動刪除這兩個資料夾：`~/Library/Application Support/Corta/DroppedFiles/` 和 `~/Library/Application Support/Corta/SFTPDragStaging/`。開發版用 `~/Library/Application Support/Corta Dev/ApplicationSupport/` 代替 `Corta` 資料夾。
 
+正常執行時，已釋放的暫存副本也會在 24 小時後自動過期清理（啟動時、背景每小時以及有新檔案拖入時觸發），清空後的暫存目錄會自動回收。
+
 ### 遠端編輯副本未清除
 
 在「隱私權與安全性」的本機資料區按 ⌘R 重新整理，展開待處理項目查看主機和路徑。清除前可預覽，只有未使用且內容與上次傳輸相同的副本才可刪除。伺服器上的檔案不受影響。

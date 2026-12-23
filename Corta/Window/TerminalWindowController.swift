@@ -33,6 +33,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private(set) weak var selectedTab: TerminalTab?
     var isRestoringTabs = false
     var workspaceID: UUID?
+    var hasWorkspaceRecords = false
     weak var workspaceButton: WorkspaceButton?
     weak var workspaceCoordinator: WorkspaceCoordinator?
     var isConfirmingWorkspaceClose = false {
@@ -71,6 +72,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         adopt(tab)
         container.add(tab.split, hidden: false)
         tab.split.rejoinWindow(window)
+        if let target = tab.split.focusedPane?.keyboardTarget {
+            window.makeFirstResponder(target)
+        }
         selectedTab = tab
         refreshTabStrip()
     }

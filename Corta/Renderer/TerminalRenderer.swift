@@ -86,8 +86,11 @@ public nonisolated final class TerminalRenderer: @unchecked Sendable {
     /// Earliest time this cached grid could contain an echo. Set before snapshotting,
     /// never at submission: output may arrive while older instances are encoded.
     var echoSnapshotAt: TimeInterval?
-    var cachedLines: [Line] = []
-    /// Live-screen fast path only; meaningless for rows rebuilt in history.
+    /// Per-row OSC 133 marks and row count. On the live screen no `Line` is
+    /// retained here, so the reader thread never triggers cross-thread CoW
+    /// when recycling or overwriting rows.
+    var cachedRowMarks: [LineMark] = []
+    /// Live-screen fast path only; `UInt64.max` for history rows.
     var cachedRevisions: [UInt64] = []
     var backgroundCounts: [Int] = []
     var glyphCounts: [Int] = []
@@ -183,6 +186,7 @@ public nonisolated final class TerminalRenderer: @unchecked Sendable {
         var cachedColorGlyphStart: Int
     }
     var overlayScratch: ContiguousArray<QuadInstance> = []
+    var rowDecorations: ContiguousArray<QuadInstance> = []
 
     /// One test rejects nearly every cell.
     static let ruleAttributes: CellAttributes = [.underline, .strikethrough, .invisible]
@@ -229,7 +233,7 @@ public nonisolated final class TerminalRenderer: @unchecked Sendable {
     public var uploadedRectangleBytes: Int { backend.uploadedRectangleBytes }
 
     /// Rows in the cached frame: the grid height `draw` lays out.
-    var cachedRowCount: Int { cachedLines.count }
+    var cachedRowCount: Int { cachedRowMarks.count }
 
     /// Per-row counts as well as instance order belong to the cache contract.
     var cachedInstanceCounts: [[Int]] { [backgroundCounts, glyphCounts, colorGlyphCounts] }
@@ -487,7 +491,7 @@ nonisolated extension TerminalRenderer {
     /// or the palette changed.
     private func cacheIsStale(for grid: Grid, indexedOverridesGeneration: UInt64) -> Bool {
         needsFullRebuild
-            || cachedLines.count != grid.rows
+            || cachedRowMarks.count != grid.rows
             || cachedColumns != grid.columns
             || cachedLinesGeneration != grid.linesGeneration
             || (cachedOffset > 0 && cachedDocumentTop < grid.scrollback.totalPushed - grid.scrollback.count)
@@ -601,7 +605,7 @@ nonisolated extension TerminalRenderer {
         }
         if cachedImagePlacements.placementCount > 0 {
             let viewport = KittyImageRenderer.ImageViewport(
-                rows: cachedLines.count, offset: cachedOffset, scrollbackTotalPushed: cachedScrollbackTotalPushed,
+                rows: cachedRowMarks.count, offset: cachedOffset, scrollbackTotalPushed: cachedScrollbackTotalPushed,
                 cellWidth: Float(metricsValue.cellWidth), cellHeight: Float(metricsValue.cellHeight))
             kittyImageRenderer.draw(
                 table: cachedImagePlacements, viewport: viewport, rect: rect, drawableSize: drawableSize,

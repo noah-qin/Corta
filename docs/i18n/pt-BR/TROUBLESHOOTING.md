@@ -152,6 +152,8 @@ Arquivos que só outro app pode fornecer, como uma foto ou um anexo do Mail, che
 
 Se o Corta travou ou foi desinstalado e não será aberto de novo, nada limpará essas pastas. Depois de encerrar o Corta, você pode removê-las manualmente: `~/Library/Application Support/Corta/DroppedFiles/` e `~/Library/Application Support/Corta/SFTPDragStaging/`. Builds de desenvolvimento usam `~/Library/Application Support/Corta Dev/ApplicationSupport/` no lugar da pasta `Corta`.
 
+Com o Corta aberto, cópias liberadas também expiram automaticamente após 24 horas (na inicialização, a cada hora em segundo plano e em novos arquivos soltos), e pastas temporárias vazias são removidas automaticamente.
+
 ### Uma cópia local permanece após a limpeza
 
 Em Privacidade e Segurança, atualize os dados locais com ⌘R. Expanda as alterações pendentes para ver hosts e caminhos. A prévia mostra as cópias sem uso que correspondem à última transferência. A limpeza preserva os arquivos do servidor.
