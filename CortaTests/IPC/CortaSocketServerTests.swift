@@ -1,0 +1,112 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import CortaIPC
+import Darwin
+import Foundation
+import Testing
+
+@testable import Corta
+
+@Suite("CortaSocketServer")
+struct CortaSocketServerTests {
+    @Test("start creates 0700 directory and 0600 socket, stop removes both and allows restart")
+    func lifecycleAndPermissions() throws {
+        let baseDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ci-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: baseDir) }
+
+        let server = CortaSocketServer(baseDirectory: baseDir.path) { _ in
+            .success(message: "ok")
+        }
+        #expect(server.start())
+        let socketPath = try #require(server.activeSocketPath)
+        let directoryPath = (socketPath as NSString).deletingLastPathComponent
+
+        var dirInfo = stat()
+        #expect(lstat(directoryPath, &dirInfo) == 0)
+        #expect((dirInfo.st_mode & 0o777) == 0o700)
+
+        var socketInfo = stat()
+        #expect(lstat(socketPath, &socketInfo) == 0)
+        #expect((socketInfo.st_mode & 0o777) == 0o600)
+
+        server.stop()
+        #expect(!server.isRunning)
+        #expect(!FileManager.default.fileExists(atPath: socketPath))
+        #expect(!FileManager.default.fileExists(atPath: directoryPath))
+
+        // Hot restart works after stop().
+        #expect(server.start())
+        #expect(server.isRunning)
+        server.stop()
+    }
+
+    @Test("accepts valid token and rejects wrong token")
+    func authenticationEnforcement() throws {
+        let baseDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ca-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: baseDir) }
+
+        let server = CortaSocketServer(baseDirectory: baseDir.path) { request in
+            .success(message: "handled:\(request.action)", data: CortaIPCData(deviceName: request.paneId))
+        }
+        #expect(server.start())
+        defer { server.stop() }
+
+        let socketPath = try #require(server.activeSocketPath)
+        let token = try #require(server.activeToken)
+
+        let okResult = CortaIPCSocket.send(
+            request: CortaIPCRequest(token: token, paneId: "pane-42", action: CortaIPCAction.simList.rawValue),
+            to: socketPath,
+            timeoutSeconds: 5)
+        let okResponse = try okResult.get()
+        #expect(okResponse.ok)
+        #expect(okResponse.message == "handled:sim.list")
+        #expect(okResponse.data?.deviceName == "pane-42")
+
+        let badResult = CortaIPCSocket.send(
+            request: CortaIPCRequest(token: "wrong-token", action: CortaIPCAction.simList.rawValue),
+            to: socketPath,
+            timeoutSeconds: 5)
+        let badResponse = try badResult.get()
+        #expect(!badResponse.ok)
+        #expect(badResponse.error?.code == "UNAUTHORIZED")
+    }
+
+    @Test("pruneAbandoned removes dead PID dirs and preserves live PID dirs")
+    func pruneAbandonedDirs() throws {
+        let baseDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cp-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: baseDir) }
+
+        let deadDir = baseDir.appendingPathComponent("c-ipc.999999.abcdef", isDirectory: true)
+        let liveDir = baseDir.appendingPathComponent("c-ipc.\(getpid()).123456", isDirectory: true)
+        try FileManager.default.createDirectory(at: deadDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: liveDir, withIntermediateDirectories: true)
+        try Data().write(to: deadDir.appendingPathComponent("s"))
+        try Data().write(to: liveDir.appendingPathComponent("s"))
+
+        CortaSocketServer.pruneAbandoned(in: baseDir.path)
+
+        #expect(!FileManager.default.fileExists(atPath: deadDir.path))
+        #expect(FileManager.default.fileExists(atPath: liveDir.path))
+    }
+}

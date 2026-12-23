@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Cocoa
+import CortaIPC
 
 /// The window controller behind every terminal window: it builds the window
 /// with its final style mask, owns the window's tabs (D30) and the toolbar
@@ -506,6 +507,9 @@ extension TerminalWindowController {
     func windowDidBecomeKey(_ notification: Notification) {
         workspaceCoordinator?.activate(self)
         updateSecureInputIndicator()
+        if container.isSimulatorSidebarVisible {
+            container.simulatorSidebar?.refreshDevicesIfVisible()
+        }
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -579,5 +583,64 @@ extension TerminalWindowController: TabStripDelegate {
     func tabStrip(_: TabStripView, moveToNewWindow index: Int) {
         guard tabs.indices.contains(index) else { return }
         moveToNewWindow(tabs[index])
+    }
+}
+
+// MARK: - iOS Simulator Sidebar
+
+extension TerminalWindowController {
+    @objc func toggleSimulatorSidebar(_ sender: Any?) {
+        if container.isSimulatorSidebarVisible {
+            closeSimulatorSidebar(shutdown: false)
+        } else {
+            openSimulatorSidebarManually()
+        }
+    }
+
+    func openSimulatorSidebarManually() {
+        let sidebar = container.simulatorSidebar ?? makeSimulatorSidebar()
+        let wasVisible = container.isSimulatorSidebarVisible
+        container.setSimulatorSidebar(sidebar, visible: true, animated: !wasVisible)
+        sidebar.openManually()
+    }
+
+    func showSimulatorSidebar(device: CortaIPCDevice, bundleId: String?, initialImage: NSImage?, isBooting: Bool) {
+        let sidebar = container.simulatorSidebar ?? makeSimulatorSidebar()
+        let wasVisible = container.isSimulatorSidebarVisible
+        container.setSimulatorSidebar(sidebar, visible: true, animated: !wasVisible)
+        sidebar.show(device: device, bundleId: bundleId, initialImage: initialImage, isBooting: isBooting)
+    }
+
+    func updateSimulatorPreview(from screenshotPath: String) {
+        container.simulatorSidebar?.updatePreview(from: screenshotPath)
+    }
+
+    func currentSimulatorUDID() -> String? {
+        guard container.isSimulatorSidebarVisible else { return nil }
+        return container.simulatorSidebar?.currentDeviceUDID()
+    }
+
+    func closeSimulatorSidebar(shutdown: Bool) {
+        guard let sidebar = container.simulatorSidebar else { return }
+        let udid = sidebar.currentDeviceUDID()
+        container.setSimulatorSidebar(sidebar, visible: false, animated: true) { [weak sidebar] in
+            sidebar?.stop()
+        }
+        if shutdown, let udid {
+            Task {
+                try? await SimctlManager.shutdown(udid: udid)
+            }
+        }
+    }
+
+    private func makeSimulatorSidebar() -> SimulatorSidebarViewController {
+        let sidebar = SimulatorSidebarViewController()
+        sidebar.onCloseRequested = { [weak self] shutdown in
+            self?.closeSimulatorSidebar(shutdown: shutdown)
+        }
+        sidebar.onOrientationChanged = { [weak self] isLandscape, animated in
+            self?.container.setSimulatorSidebarLandscape(isLandscape, animated: animated)
+        }
+        return sidebar
     }
 }

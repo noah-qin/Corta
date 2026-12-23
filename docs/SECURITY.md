@@ -765,6 +765,28 @@ edits before saving. Input-source badges use OS metadata, not keystroke contents
 private IME modes are deliberately left unknown. Neither feature changes the
 execution or clipboard trust boundaries described above.
 
+### 4.10 Opt-in local iOS Simulator IPC (`simulator-cli`)
+
+Disabled by default (`simulator-cli = false`). When off, Corta creates no
+socket, temporary directory, `CORTA_*` variable, or `PATH` entry. When enabled:
+
+- The bundled `corta` executable stays inside `Corta.app/Contents/Resources/bin`
+  and is appended to child `PATH` only at runtime (no `/usr/local/bin` symlink
+  and no edits to `~/.zshrc`).
+- The Unix domain socket sits inside a fresh `0700` directory created by
+  `mkdtemp` in `NSTemporaryDirectory()` (`c-ipc.<pid>.XXXXXX/s`, mode `0600`).
+- Connections are verified with `getpeereid` (same effective UID) and a per-run
+  32-byte random bearer token (`CORTA_IPC_TOKEN`) compared in constant time.
+- Requests are bounded (64 KiB line, 5 s read timeout, 16 concurrent readers)
+  and accept only fixed simulator actions (`sim.list`, `sim.run`,
+  `sim.screenshot`, `sim.close`); they never write to any pane's PTY stdin or
+  execute arbitrary shell commands.
+- `xcrun simctl` is invoked directly with argument arrays. Screenshot `--out`
+  paths reject symlinks, directories, control characters, sensitive dotfiles
+  and config folders, and paths outside home or temporary directories; omitted
+  `--out` writes to a private `0700` directory removed when disabled or at quit.
+- Live sidebar previews stream PNG bytes over stdout and write nothing to disk.
+
 ## 5. Data at Rest
 
 **Terminal contents are not automatically persisted.** Scrollback routinely

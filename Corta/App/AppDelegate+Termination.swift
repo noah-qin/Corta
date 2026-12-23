@@ -90,12 +90,26 @@ extension AppDelegate {
         ZshBootstrap.removeGeneratedFiles()
         // The askpass socket and its directory.
         SSHAskpassBroker.shared.stop()
+        // The opt-in simulator CLI socket, its directory, and temp screenshots.
+        CortaSocketServer.shared.stop()
         // The secure-input count must reach zero before exit.
         SecureInput.shared.disengage()
         // Not every quit path reaches `windowWillClose`; tear down explicitly
         // rather than leave children to SIGHUP.
         for controller in windowControllers {
+            (controller as? TerminalWindowController)?.container.simulatorSidebar?.stop()
             for split in controller.window?.terminalSplits ?? [] { split.teardown() }
+        }
+        // Shut down simulators that Corta itself booted without interrupting
+        // externally managed Xcode/DeviceHub instances.
+        let ownedUDIDs = SimulatorLifecycleTracker.shared.drainOwnedUDIDs()
+        for udid in ownedUDIDs {
+            SimulatorHIDBridge.shared.invalidate(udid: udid)
+            writes.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                SimctlManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
+                writes.leave()
+            }
         }
         // Not left to the panes' background removals: the process is ending.
         // The wait starts now, after the teardown, so the time it took does

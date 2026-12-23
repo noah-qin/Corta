@@ -181,6 +181,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 workspaces.flushAutoSave(for: controller)
                 workspaces.detach(controller)
             }
+            if let controller = window.windowController as? TerminalWindowController {
+                let udid = controller.currentSimulatorUDID()
+                let isUsedElsewhere = udid.map { target in
+                    terminalWindowControllers.contains { other in
+                        other !== controller
+                            && other.currentSimulatorUDID()?.caseInsensitiveCompare(target) == .orderedSame
+                    }
+                } ?? false
+                let shouldShutdown = udid.map {
+                    !isUsedElsewhere && SimulatorLifecycleTracker.shared.isOwnedByCorta(udid: $0)
+                } ?? false
+                if shouldShutdown, let udid {
+                    SimulatorLifecycleTracker.shared.markShutdown(udid: udid)
+                }
+                controller.closeSimulatorSidebar(shutdown: shouldShutdown)
+            }
             for split in window.terminalSplits { split.teardown() }
         }
         windowControllers.removeAll { $0.window === window }
@@ -288,6 +304,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     var stallTimer: Timer?
     var droppedFilesExpiryTimer: Timer?
+    private var simulatorCLIObserver: NSObjectProtocol?
     /// Saved windows are about to open (`openInitialWindows`).
     var isWaitingForRestore = false
     func applicationDidFinishLaunching(_ aNotification: Notification) {
@@ -306,6 +323,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if AppPaths.stageDirectory == nil {
             DispatchQueue.global(qos: .utility).async { ZshBootstrap.removeStaleFolders() }
             DispatchQueue.global(qos: .utility).async { SSHAskpassBroker.pruneAbandoned() }
+            DispatchQueue.global(qos: .utility).async { CortaSocketServer.pruneAbandoned() }
+            DispatchQueue.global(qos: .utility).async { SimulatorTempStorage.pruneAbandoned() }
+        }
+        syncSimulatorCLIServer()
+        simulatorCLIObserver = NotificationCenter.default.addObserver(
+            forName: ConfigurationStore.didChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncSimulatorCLIServer() }
         }
         DispatchQueue.global(qos: .utility).async { FileDropStorage.cleanUpAtLaunch() }
         startDroppedFilesExpiryTimer()
@@ -314,6 +339,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // A notification click jumps back to its command
         // (`AppDelegate+Notifications.swift`).
         UNUserNotificationCenter.current().delegate = self
+    }
+
+    /// Starts or stops the opt-in local IPC socket server to match `simulator-cli`.
+    func syncSimulatorCLIServer() {
+        if ConfigurationStore.shared.configuration.simulatorCLI {
+            CortaSocketServer.shared.start()
+        } else {
+            CortaSocketServer.shared.stop()
+        }
     }
 
     // MARK: - Reopening

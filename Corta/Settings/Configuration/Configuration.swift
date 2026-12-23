@@ -245,6 +245,11 @@ nonisolated struct Configuration: Equatable, Sendable {
     /// Reopen last run's windows, splits and directories.
     var restoreWindows: Bool = true
     var restoreSSHDestinations = false
+    /// Whether Corta runs its opt-in local Unix socket IPC server and injects
+    /// the bundled `corta` CLI into newly spawned shells' `PATH`. Off by
+    /// default so users who do not need simulator control get zero sockets,
+    /// zero env vars, and zero temporary files.
+    var simulatorCLI: Bool = false
     /// Ask before closing a pane with a running child process.
     var confirmClose: Bool = true
     /// Share the room equally as panes open and close, keeping placed dividers.

@@ -88,6 +88,10 @@ enum Setting: String, CaseIterable {
     case savedWorkspaces
     case remoteProjects
 
+    // simulator
+    case simulatorCLI = "simulator-cli"
+    case aiRules
+
     // privacy
     case allowClipboardWrite = "allow-clipboard-write"
     case secureKeyboardEntry = "secure-keyboard-entry"
@@ -102,7 +106,8 @@ enum Setting: String, CaseIterable {
         switch self {
         case .columns: ["columns", "rows"]
         case .config, .host, .darkTheme, .shellIntegration, .ssh, .preset, .clearHistory,
-             .recentHosts, .savedWorkspaces, .remoteProjects, .droppedCopies, .remoteCopies:
+             .recentHosts, .savedWorkspaces, .remoteProjects, .droppedCopies, .remoteCopies,
+             .aiRules:
             []
         default: [rawValue]
         }
@@ -237,6 +242,10 @@ enum Setting: String, CaseIterable {
             Details(.privacy, "settings.label.droppedCopies", "settings.section.localData", "settings.action.cleanNow")
         case .remoteCopies:
             Details(.privacy, "settings.label.remoteCopies", "settings.copies.clean", "settings.copies.help")
+        case .simulatorCLI:
+            Details(.simulator, "simulator.settings.enable", "simulator.settings.section.cli", "corta")
+        case .aiRules:
+            Details(.simulator, "simulator.settings.section.aiRules", "simulator.aiRules.preview")
         case .copyOnSelectLocalOnly: Details(.privacy, "settings.label.copyOnSelectLocalOnly")
         }
     }

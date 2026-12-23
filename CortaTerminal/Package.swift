@@ -38,6 +38,8 @@ let package = Package(
         .library(name: "CortaTerminal", targets: ["CortaTerminal"]),
         .library(name: "CortaSFTP", targets: ["CortaSFTP"]),
         .library(name: "CortaPOSIX", targets: ["CortaPOSIX"]),
+        .library(name: "CortaIPC", targets: ["CortaIPC"]),
+        .executable(name: "corta", targets: ["corta"]),
         .executable(name: "corta-dump", targets: ["corta-dump"]),
         .executable(name: "corta-record", targets: ["corta-record"]),
         .executable(name: "corta-bench", targets: ["corta-bench"]),
@@ -159,6 +161,26 @@ let package = Package(
             // Golden and recorded inputs and expectations. The tests read
             // these from the source directory through `#filePath`.
             exclude: ["Golden", "Recordings"],
+            swiftSettings: swiftSettings
+        ),
+        // Shared NDJSON protocol, POSIX Unix socket helpers and CLI parser
+        // for the opt-in local iOS Simulator control plane. Zero dependencies
+        // so the CLI stays lightweight and independent of the terminal core.
+        .target(
+            name: "CortaIPC",
+            swiftSettings: swiftSettings
+        ),
+        // Self-contained zero-dependency CLI executable embedded under
+        // `Contents/Resources/bin/corta` (matching `corta-exec` and
+        // `corta-image-decoder` so Xcode does not turn `CortaIPC` into an
+        // embedded dynamic framework).
+        .executableTarget(
+            name: "corta",
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "CortaIPCTests",
+            dependencies: ["CortaIPC"],
             swiftSettings: swiftSettings
         ),
         .testTarget(

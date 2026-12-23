@@ -38,6 +38,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var terminalView: TerminalView!
     var terminalRenderer: TerminalRenderer!
     var session: TerminalSession!
+    let ipcPaneID = UUID()
     var workspacePaneID: UUID?
     var isWorkspaceImport = false
     var pendingWorkspaceStart: WorkspacePaneStart?
@@ -707,12 +708,13 @@ extension TerminalPaneViewController {
         let checked = inheritedDirectoryChecked
         inheritedDirectoryChecked = false
         let preset = preset
+        let paneID = ipcPaneID.uuidString
         restoredShellSpawn = Task { [weak self] in
             // This task begins after the synchronous layout restoration.
             guard !Task.isCancelled, let size = self?.restoredGridSize() else { return }
             guard let result = await PaneSpawn.startRestored(
                 size: size, directory: directory, directoryChecked: checked,
-                configuration: configuration, preset: preset) else { return }
+                configuration: configuration, preset: preset, paneID: paneID) else { return }
             guard !Task.isCancelled, let self, !self.didTeardown else {
                 if case .success(let started) = result {
                     started.discard()
@@ -807,7 +809,7 @@ extension TerminalPaneViewController {
             if strictRespawn, let command = remote.reconnectCommand {
                 return try PaneSpawn.respawn(
                     command, size: size, configuration: configuration, preset: preset,
-                    workingDirectory: inheritedWorkingDirectory)
+                    workingDirectory: inheritedWorkingDirectory, paneID: ipcPaneID.uuidString)
             }
             defer { inheritedDirectoryChecked = false }
             return try PaneSpawn.start(
@@ -815,7 +817,8 @@ extension TerminalPaneViewController {
                 scrollbackLimit: configuration.scrollbackLines,
                 commandHistoryLimit: configuration.commandHistoryLimit, preset: preset,
                 directoryCompletion: configuration.directoryCompletion,
-                historySuggestions: configuration.historySuggestions)
+                historySuggestions: configuration.historySuggestions,
+                paneID: ipcPaneID.uuidString)
         } catch {
             presentSpawnFailure(error)
             return nil

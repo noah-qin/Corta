@@ -246,6 +246,7 @@ nonisolated extension Configuration {
             .flag("update-auto-check", \.updateAutoCheck),
             .flag("suggest-applications-folder", \.suggestApplicationsFolder),
             .flag("secure-keyboard-entry", \.secureKeyboardEntry),
+            .flag("simulator-cli", \.simulatorCLI),
         ]),
 
         ("# Notifications", [

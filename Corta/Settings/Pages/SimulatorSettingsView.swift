@@ -1,0 +1,216 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import SwiftUI
+
+struct SimulatorSettingsView: View {
+    @Bindable var model: SettingsModel
+
+    @State private var showOnboarding = false
+    @State private var showPromptPreview = false
+    @State private var showDisableAlert = false
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection(L10n.text("simulator.settings.section.cli")) {
+                Toggle(
+                    L10n.text("simulator.settings.enable"),
+                    isOn: Binding(
+                        get: { model.configuration.simulatorCLI },
+                        set: { newValue in
+                            if newValue {
+                                model.setSimulatorCLI(true)
+                                if !model.hasAnyInstalledAIRule {
+                                    showOnboarding = true
+                                }
+                            } else if model.hasAnyInstalledAIRule {
+                                showDisableAlert = true
+                            } else {
+                                model.setSimulatorCLI(false)
+                            }
+                        })
+                )
+                .accessibilityIdentifier("simulator-cli-toggle")
+                .help(L10n.text("simulator.settings.enableHelp"))
+                .settingTarget(.simulatorCLI)
+
+                LabeledContent(L10n.text("simulator.settings.socketStatus")) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(model.simulatorSocketRunning ? Color.green : Color.secondary.opacity(0.5))
+                            .frame(width: 8, height: 8)
+                        Text(model.simulatorSocketRunning
+                            ? L10n.text("simulator.settings.listening")
+                            : L10n.text("simulator.settings.stopped"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                LabeledContent(L10n.text("simulator.settings.cliLocation")) {
+                    HStack(spacing: 8) {
+                        Text(model.simulatorCLIBundled
+                            ? L10n.text("simulator.settings.cliBundled")
+                            : L10n.text("simulator.settings.cliMissing"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Button(L10n.text("simulator.settings.openGuide")) {
+                            showOnboarding = true
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
+                Text(L10n.text("simulator.settings.zeroResidueNote"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            SettingsSection(L10n.text("simulator.settings.section.aiRules")) {
+                ForEach(AIAgentKind.allCases) { agent in
+                    agentRow(agent)
+                }
+                .settingTarget(.aiRules)
+
+                DisclosureGroup(L10n.text("simulator.aiRules.preview"), isExpanded: $showPromptPreview) {
+                    ScrollView {
+                        Text(verbatim: AIRulesManager.managedBlock)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                    }
+                    .frame(maxHeight: 200)
+                    .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 8))
+                    .padding(.top, 4)
+                }
+
+                if model.aiRulesNotice.kind != .none {
+                    StatusRowView(status: model.aiRulesNotice, action: nil)
+                }
+
+                HStack {
+                    Button(L10n.text("simulator.aiRules.refresh")) {
+                        model.refreshSimulatorState()
+                    }
+                    .controlSize(.small)
+                    .disabled(model.isCheckingAIRules)
+
+                    Spacer()
+
+                    Button(L10n.text("simulator.aiRules.removeAll"), role: .destructive) {
+                        model.removeAllAIRules()
+                    }
+                    .controlSize(.small)
+                    .disabled(model.isCheckingAIRules || !model.hasAnyInstalledAIRule)
+                }
+            }
+        }
+        .onAppear {
+            model.refreshSimulatorState()
+        }
+        .sheet(isPresented: $showOnboarding) {
+            SimulatorOnboardingSheet(model: model)
+        }
+        .alert(L10n.text("simulator.disable.title"), isPresented: $showDisableAlert) {
+            Button(L10n.text("simulator.disable.andRemoveRules"), role: .destructive) {
+                model.setSimulatorCLI(false)
+                model.removeAllAIRules()
+            }
+            Button(L10n.text("simulator.disable.only")) {
+                model.setSimulatorCLI(false)
+            }
+            Button(L10n.text("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("simulator.disable.message"))
+        }
+    }
+
+    private func agentRow(_ agent: AIAgentKind) -> some View {
+        let status = model.aiRuleStatuses[agent] ?? .notInstalled(directoryExists: false)
+        return LabeledContent {
+            HStack(spacing: 8) {
+                statusLabel(status)
+                actionButtons(agent: agent, status: status)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: agent.displayName)
+                Text(verbatim: "~/" + agent.relativeFilePath)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func statusLabel(_ status: AIRuleStatus) -> some View {
+        switch status {
+        case .notInstalled(let directoryExists):
+            Text(directoryExists
+                ? L10n.text("simulator.aiRules.statusDetected")
+                : L10n.text("simulator.aiRules.statusNotFound"))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        case .installed:
+            Text(L10n.text("simulator.aiRules.statusInstalled"))
+                .font(.system(size: 11))
+                .foregroundStyle(.green)
+        case .outdated:
+            Text(L10n.text("simulator.aiRules.statusOutdated"))
+                .font(.system(size: 11))
+                .foregroundStyle(.orange)
+        case .malformed:
+            Text(L10n.text("simulator.aiRules.statusMalformed"))
+                .font(.system(size: 11))
+                .foregroundStyle(.red)
+        case .unreadable:
+            Text(L10n.text("simulator.aiRules.statusUnreadable"))
+                .font(.system(size: 11))
+                .foregroundStyle(.red)
+        }
+    }
+
+    @ViewBuilder
+    private func actionButtons(agent: AIAgentKind, status: AIRuleStatus) -> some View {
+        switch status {
+        case .notInstalled:
+            Button(L10n.text("simulator.aiRules.write")) {
+                model.installOrUpdateAIRules([agent], enableCLI: false)
+            }
+            .controlSize(.small)
+            .disabled(model.isCheckingAIRules)
+        case .installed:
+            Button(L10n.text("settings.action.remove")) {
+                model.removeAIRule(agent)
+            }
+            .controlSize(.small)
+            .disabled(model.isCheckingAIRules)
+        case .outdated:
+            Button(L10n.text("settings.action.update")) {
+                model.installOrUpdateAIRules([agent], enableCLI: false)
+            }
+            .controlSize(.small)
+            .disabled(model.isCheckingAIRules)
+            Button(L10n.text("settings.action.remove")) {
+                model.removeAIRule(agent)
+            }
+            .controlSize(.small)
+            .disabled(model.isCheckingAIRules)
+        case .malformed, .unreadable:
+            EmptyView()
+        }
+    }
+}

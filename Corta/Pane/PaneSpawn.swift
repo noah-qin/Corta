@@ -45,8 +45,11 @@ nonisolated enum PaneSpawn {
         return AppPaths.stageDirectory?.appendingPathComponent("Shell-" + UUID().uuidString, isDirectory: true)
     }()
 
-    private static func shellEnvironment(for preset: Preset?) throws(PTYError) -> [String: String] {
+    private static func shellEnvironment(
+        for preset: Preset?, paneID: String? = nil
+    ) throws(PTYError) -> (environment: [String: String], cliBinDirectory: String?) {
         var environment: [String: String]
+        var cliBinDirectory: String?
         if let testHome {
             do {
                 try FileManager.default.createDirectory(
@@ -60,10 +63,24 @@ nonisolated enum PaneSpawn {
             ])
         } else {
             environment = ChildEnvironment.default()
+            // Inject opt-in IPC variables after `ChildEnvironment.sanitized`,
+            // which strips inherited `CORTA_*` variables.
+            let ipc = CortaSocketServer.shared.childEnvironment(paneID: paneID ?? "")
+            for (key, value) in ipc.variables {
+                environment[key] = value
+            }
+            if let binDir = ipc.cliBinDirectory {
+                cliBinDirectory = binDir
+                let currentPath = environment["PATH"] ?? ""
+                let segments = currentPath.split(separator: ":").map(String.init)
+                if !segments.contains(binDir) {
+                    environment["PATH"] = currentPath.isEmpty ? binDir : "\(currentPath):\(binDir)"
+                }
+            }
         }
         // A preset adds and overrides, never removes (`SECURITY.md` §4.3).
         for (key, value) in preset?.environment ?? [:] { environment[key] = value }
-        return environment
+        return (environment, cliBinDirectory)
     }
 
     struct Attempt {
@@ -141,12 +158,13 @@ nonisolated enum PaneSpawn {
         // Test seams: production callers leave the defaults in place.
         probe: @escaping @Sendable (String) -> Int32 = directoryError,
         beforeSpawn: ((Attempt) throws(PTYError) -> Void)? = nil, exactPreset: Bool = false,
-        requireResolvedDirectory: Bool = false
+        requireResolvedDirectory: Bool = false,
+        paneID: String? = nil
     ) throws(PTYError) -> Started {
         guard !requireResolvedDirectory || strictDirectory else { throw .spawnFailed(code: EINVAL) }
         guard !strictDirectory || (directory != nil && preset == nil) else { throw .spawnFailed(code: EINVAL) }
         // An uninstalled preset shell degrades to a working terminal.
-        let environment = try shellEnvironment(for: preset)
+        let (environment, cliBinDirectory) = try shellEnvironment(for: preset, paneID: paneID)
         let configured = preset?.shell ?? configuredShell ?? (testHome == nil
             ? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh" : "/bin/sh")
         let arguments = preset.map { $0.arguments.isEmpty ? ["-l"] : $0.arguments } ?? ["-l"]
@@ -164,9 +182,10 @@ nonisolated enum PaneSpawn {
             else { continue }
             // Only for the preset's own shell; a fallback may not understand them.
             let attemptArguments = attempt.shell == configured ? arguments : ["-l"]
-            let prepared = directoryCompletion || historySuggestions
+            let prepared = directoryCompletion || historySuggestions || cliBinDirectory != nil
                 ? ZshBootstrap.prepare(environment, executable: attempt.shell, arguments: attemptArguments,
-                    directoryCompletion: directoryCompletion, historySuggestions: historySuggestions)
+                    directoryCompletion: directoryCompletion, historySuggestions: historySuggestions,
+                    extraPathDirectory: cliBinDirectory)
                 : ZshBootstrap.Prepared(environment: environment)
             do throws(PTYError) {
                 var resolved: ResolvedDirectory?
@@ -214,7 +233,7 @@ nonisolated enum PaneSpawn {
     static func startRestored(
         size: TerminalSize, directory: String?, directoryChecked: Bool,
         configuration: Configuration, preset: Preset?, strictDirectory: Bool = false, exactPreset: Bool = false,
-        requireResolvedDirectory: Bool = false
+        requireResolvedDirectory: Bool = false, paneID: String? = nil
     ) async -> Result<Started, PTYError>? {
         let cancelled = Atomic(false)
         return await withTaskCancellationHandler {
@@ -233,7 +252,8 @@ nonisolated enum PaneSpawn {
                             historySuggestions: configuration.historySuggestions, strictDirectory: strictDirectory,
                             beforeSpawn: { (_) throws(PTYError) in
                                 if cancelled.load(ordering: .relaxed) { throw .spawnFailed(code: ECANCELED) }
-                            }, exactPreset: exactPreset, requireResolvedDirectory: requireResolvedDirectory)
+                            }, exactPreset: exactPreset, requireResolvedDirectory: requireResolvedDirectory,
+                            paneID: paneID)
                     }
                     continuation.resume(returning: result)
                 }
@@ -248,16 +268,18 @@ nonisolated enum PaneSpawn {
     static func respawn(
         _ command: (executable: String, arguments: [String]),
         size: TerminalSize, configuration: Configuration, preset: Preset?,
-        workingDirectory: String?
+        workingDirectory: String?, paneID: String? = nil
     ) throws(PTYError) -> Started {
-        var environment = try shellEnvironment(for: preset)
+        let (baseEnvironment, cliBinDirectory) = try shellEnvironment(for: preset, paneID: paneID)
+        var environment = baseEnvironment
         var folder: URL?
         var token: String?
-        if configuration.directoryCompletion || configuration.historySuggestions {
+        if configuration.directoryCompletion || configuration.historySuggestions || cliBinDirectory != nil {
             let prepared = ZshBootstrap.prepare(
                 environment, executable: command.executable, arguments: command.arguments,
                 directoryCompletion: configuration.directoryCompletion,
-                historySuggestions: configuration.historySuggestions)
+                historySuggestions: configuration.historySuggestions,
+                extraPathDirectory: cliBinDirectory)
             environment = prepared.environment
             folder = prepared.folder
             token = prepared.token

@@ -124,6 +124,7 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | `link-activation` | `command`, `click` | `command` | `command` opens a link on ⌘-click. `click` opens a URL on a plain click and underlines it under the pointer; dragging across a URL still selects it. A `path:line` reference takes ⌘ either way, since it starts your editor. |
 | `allow-clipboard-write` | boolean | `false` | Whether OSC 52 may put text on the system clipboard — the only route from inside `tmux` or an `ssh` session. Off by default because *any* output could use it. The **read** direction does not exist under any setting (`SECURITY.md` §6). |
 | `secure-keyboard-entry` | boolean | `false` | Secure Keyboard Entry: while a Corta terminal window is key and Corta is the active application, the system stops delivering keystrokes to any other process — event taps, keyloggers, macro tools and accessibility clients alike. Shell ▸ Secure Keyboard Entry toggles this key and shows a checkmark; a lock in the titlebar shows when it is *actually engaged*, which is not while another app is frontmost or Settings is key. Off by default because it is system-wide and also silences the tools a person may rely on (`SECURITY.md` §4.5). |
+| `simulator-cli` | boolean | `false` | Opt-in local Unix domain socket IPC server and bundled `corta` CLI injection for controlling Corta's iOS Simulator sidebar from inside a Corta terminal. When `false`, no socket, temporary directory, `CORTA_*` variable, or `PATH` entry is created. Toggling it off removes the socket and temporary screenshots immediately (`SECURITY.md` §4.10). |
 
 #### Following a file reference
 
@@ -378,6 +379,7 @@ mouse-override-modifier = option
 link-activation = command
 allow-clipboard-write = false
 secure-keyboard-entry = false
+simulator-cli = false
 
 # Notifications
 notify-from-programs = false

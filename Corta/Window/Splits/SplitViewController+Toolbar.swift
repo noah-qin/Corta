@@ -20,6 +20,7 @@ extension NSToolbarItem.Identifier {
     static let cortaWorkspace = Self("corta.workspace")
     static let cortaConnect = Self("corta.connect")
     static let cortaNewTab = Self("corta.new-tab")
+    static let cortaSimulator = Self("corta.simulator")
     static let cortaInputSource = Self("corta.input-source")
     static let cortaTabs = Self("corta.tabs")
 }
@@ -40,10 +41,11 @@ extension TerminalWindowController: NSToolbarDelegate {
         window.toolbar = toolbar
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.cortaTabs, .cortaWorkspace, .cortaConnect, .cortaNewTab]
+        [.cortaTabs, .cortaWorkspace, .cortaConnect, .cortaNewTab, .cortaSimulator]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.cortaTabs, .flexibleSpace, .space, .cortaWorkspace, .cortaConnect, .cortaNewTab, .cortaInputSource]
+        [.cortaTabs, .flexibleSpace, .space, .cortaWorkspace, .cortaConnect, .cortaNewTab,
+         .cortaSimulator, .cortaInputSource]
     }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -93,6 +95,16 @@ extension TerminalWindowController: NSToolbarDelegate {
             let button = TitlebarButton(symbol: "network", label: item.label, target: self,
                                         action: #selector(connectRemote(_:)))
             button.toolTip = L10n.text("ui.toolbar.connectHelp")
+            item.view = button
+            item.isBordered = false
+            return item
+        case .cortaSimulator:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = L10n.text("simulator.toolbar.toggle")
+            item.paletteLabel = item.label
+            let button = TitlebarButton(symbol: "iphone", label: item.label, target: self,
+                                        action: #selector(toggleSimulatorSidebar(_:)))
+            button.toolTip = L10n.text("simulator.toolbar.toggleHelp")
             item.view = button
             item.isBordered = false
             return item

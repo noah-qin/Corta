@@ -1,0 +1,145 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Testing
+
+@testable import CortaIPC
+
+@Suite("CortaIPC")
+struct CortaIPCTests {
+    @Test("request and response round-trip as single-line NDJSON")
+    func ndjsonRoundTrip() throws {
+        let request = CortaIPCRequest(
+            token: "abc123",
+            paneId: "pane-1",
+            action: CortaIPCAction.simRun.rawValue,
+            params: CortaIPCParams(device: "iPhone 16", app: "/tmp/MyApp.app"))
+        let encodedRequest = try request.encodeLine()
+        #expect(encodedRequest.last == 0x0A)
+        let body = encodedRequest.dropLast()
+        #expect(!body.contains(0x0A))
+        let decodedRequest = try JSONDecoder().decode(CortaIPCRequest.self, from: Data(body))
+        #expect(decodedRequest == request)
+
+        let response = CortaIPCResponse.success(
+            message: "Launched",
+            data: CortaIPCData(
+                udid: "1111-2222",
+                deviceName: "iPhone 16",
+                runtime: "iOS 26.0",
+                bundleId: "com.example.App",
+                screenshot: "/tmp/shot.png",
+                width: 1179,
+                height: 2556))
+        let encodedResponse = try response.encodeLine()
+        #expect(encodedResponse.last == 0x0A)
+        let decodedResponse = try JSONDecoder().decode(
+            CortaIPCResponse.self, from: Data(encodedResponse.dropLast()))
+        #expect(decodedResponse == response)
+    }
+
+    @Test("socketAddress enforces macOS sun_path length limit")
+    func socketAddressLengthLimit() {
+        #expect(CortaIPCSocket.socketAddress("") == nil)
+        #expect(CortaIPCSocket.socketAddress("/tmp/c.sock") != nil)
+        let tooLong = "/" + String(repeating: "a", count: 104)
+        #expect(CortaIPCSocket.socketAddress(tooLong) == nil)
+    }
+
+    @Test("constantTimeEqual compares tokens accurately")
+    func constantTimeEqualCheck() {
+        #expect(CortaIPCSocket.constantTimeEqual("deadbeef", "deadbeef"))
+        #expect(!CortaIPCSocket.constantTimeEqual("deadbeef", "deadbeee"))
+        #expect(!CortaIPCSocket.constantTimeEqual("short", "longer-token"))
+    }
+
+    @Test("CLI parser handles all valid commands and flags")
+    func cliParserValidCommands() throws {
+        #expect(try CortaCLICommand.parse([]).get() == .help)
+        #expect(try CortaCLICommand.parse(["--help"]).get() == .help)
+        #expect(try CortaCLICommand.parse(["--version"]).get() == .version)
+        #expect(try CortaCLICommand.parse(["sim", "--help"]).get() == .simHelp)
+        #expect(try CortaCLICommand.parse(["sim", "list"]).get() == .simList(bootedOnly: false, json: false))
+        #expect(try CortaCLICommand.parse(["sim", "list", "--booted"]).get() == .simList(bootedOnly: true, json: false))
+        #expect(
+            try CortaCLICommand.parse(["sim", "list", "--booted", "--json"]).get()
+                == .simList(bootedOnly: true, json: true))
+        #expect(try CortaCLICommand.parse(["sim", "list", "--json"]).get() == .simList(bootedOnly: false, json: true))
+        #expect(
+            try CortaCLICommand.parse([
+                "sim", "run",
+                "--device", "iPhone 16",
+                "--udid", "ABCD-1234",
+                "--app", "/path/MyApp.app",
+                "--bundle-id", "com.example.App",
+                "--json",
+            ]).get()
+                == .simRun(
+                    device: "iPhone 16",
+                    udid: "ABCD-1234",
+                    app: "/path/MyApp.app",
+                    bundleId: "com.example.App",
+                    json: true))
+        #expect(
+            try CortaCLICommand.parse(["sim", "screenshot", "--out", "/tmp/a.png"]).get()
+                == .simScreenshot(out: "/tmp/a.png", udid: nil, json: false))
+        #expect(
+            try CortaCLICommand.parse(["sim", "tap", "--x", "0.5", "--y", "0.75", "--json"]).get()
+                == .simTap(x: 0.5, y: 0.75, udid: nil, json: true))
+        #expect(
+            try CortaCLICommand.parse([
+                "sim", "swipe",
+                "--from-x", "0.8", "--from-y", "0.5",
+                "--to-x", "0.2", "--to-y", "0.5",
+                "--duration", "0.35",
+            ]).get()
+                == .simSwipe(fromX: 0.8, fromY: 0.5, toX: 0.2, toY: 0.5, duration: 0.35, udid: nil, json: false))
+        #expect(
+            try CortaCLICommand.parse(["sim", "close", "--shutdown", "--json"]).get()
+                == .simClose(shutdown: true, json: true))
+    }
+
+    @Test("CLI parser rejects unknown commands and missing flag values")
+    func cliParserErrors() {
+        for badArgs in [
+            ["unknown"],
+            ["sim", "bogus"],
+            ["sim", "run", "--device"],
+            ["sim", "run", "--app"],
+            ["sim", "screenshot", "--out"],
+            ["sim", "list", "--nope"],
+        ] {
+            if case .success = CortaCLICommand.parse(badArgs) {
+                Issue.record("Expected parse error for \(badArgs)")
+            }
+        }
+    }
+
+    @Test("displayWidth counts CJK characters as two columns so tables align")
+    func cjkDisplayWidthAlignment() {
+        let cjk = "Same Sky · 中文检查"
+        let ascii = "Same Sky · Demo"
+        // "Same Sky · " (11) + 4 CJK chars * 2 (8) = 19
+        #expect(CortaCLITableLayout.displayWidth(cjk) == 19)
+        // "Same Sky · Demo" = 15
+        #expect(CortaCLITableLayout.displayWidth(ascii) == 15)
+        let paddedCJK = CortaCLITableLayout.pad(cjk, to: 24)
+        let paddedASCII = CortaCLITableLayout.pad(ascii, to: 24)
+        #expect(CortaCLITableLayout.displayWidth(paddedCJK) == 24)
+        #expect(CortaCLITableLayout.displayWidth(paddedASCII) == 24)
+    }
+}
