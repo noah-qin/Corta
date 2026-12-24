@@ -168,14 +168,33 @@ nonisolated struct AndroidDeviceSkin: Sendable, Equatable {
         return roots.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// The skin for a panel of `panel` pixels: the AVD's own if it fits,
-    /// otherwise the installed skin whose screen is closest to the panel. The
-    /// result's screen has exactly the panel's aspect ratio.
+    /// One installed skin the user can put around this panel.
+    struct Choice: Sendable, Equatable, Identifiable {
+        var id: String
+        var title: String
+    }
+
+    /// Skins that can frame `panel` without stretching past the aspect limit,
+    /// newest Pixel first. Folders are the official device-art names.
+    static func choices(panel: CGSize, roots: [URL]) -> [Choice] {
+        catalog(panel: panel, roots: roots).map {
+            Choice(id: $0.name, title: displayName(for: $0.name))
+        }
+    }
+
+    /// The skin for a panel of `panel` pixels.
+    ///
+    /// A name the user picked wins. Otherwise the AVD's own skin or device
+    /// name is used when that artwork fits. Otherwise the newest installed
+    /// Pixel that fits is used, so a generic 1080×2400 phone is not framed
+    /// as a Pixel 6 just because that skin's pixels match exactly.
+    /// The result's screen has exactly the panel's aspect ratio.
     static func resolve(
         panel: CGSize,
         skinPath: String?,
         names: [String],
-        roots: [URL]
+        roots: [URL],
+        preferredName: String? = nil
     ) -> AndroidDeviceSkin? {
         guard panel.width > 0, panel.height > 0 else { return nil }
         func load(_ directory: URL) -> AndroidDeviceSkin? {
@@ -188,10 +207,16 @@ nonisolated struct AndroidDeviceSkin: Sendable, Equatable {
         }
 
         var chosen: AndroidDeviceSkin?
-        if let skinPath, skinPath.hasPrefix("/") {
+        if let preferredName, isPlainFileName(preferredName) {
+            chosen = roots.lazy
+                .map { $0.appendingPathComponent(preferredName, isDirectory: true) }
+                .compactMap(load)
+                .first
+        }
+        if chosen == nil, preferredName == nil, let skinPath, skinPath.hasPrefix("/") {
             chosen = load(URL(fileURLWithPath: skinPath, isDirectory: true))
         }
-        if chosen == nil {
+        if chosen == nil, preferredName == nil {
             let folders = names.map { $0.lowercased().replacingOccurrences(of: " ", with: "_") }
                 .filter { !$0.isEmpty && isPlainFileName($0) }
             chosen = roots.lazy
@@ -200,21 +225,43 @@ nonisolated struct AndroidDeviceSkin: Sendable, Equatable {
                 .first
         }
         if chosen == nil {
-            let excluded = ["wear", "tv_", "automotive", "watch", "ai_glasses", "desktop", "xr"]
-            chosen = roots
-                .flatMap { root in
-                    (try? FileManager.default.contentsOfDirectory(
-                        at: root, includingPropertiesForKeys: nil)) ?? []
-                }
-                .filter { directory in
-                    !excluded.contains { directory.lastPathComponent.hasPrefix($0) }
-                }
-                .compactMap(load)
-                .min { $0.rank(for: panel) < $1.rank(for: panel) }
+            chosen = catalog(panel: panel, roots: roots).first
         }
         guard var skin = chosen else { return nil }
         skin.buttons = buttons(for: skin)
         return skin.fitting(aspectOf: panel)
+    }
+
+    static func displayName(for folder: String) -> String {
+        folder.split(separator: "_").map { part in
+            let text = String(part)
+            if text.allSatisfy(\.isNumber) { return text }
+            if text == "xl" || text == "a" { return text.uppercased() }
+            return text.prefix(1).uppercased() + text.dropFirst()
+        }.joined(separator: " ")
+    }
+
+    private static func catalog(panel: CGSize, roots: [URL]) -> [AndroidDeviceSkin] {
+        let excluded = ["wear", "tv_", "automotive", "watch", "ai_glasses", "desktop", "xr"]
+        var seen = Set<String>()
+        var skins: [AndroidDeviceSkin] = []
+        for root in roots {
+            let directories =
+                (try? FileManager.default.contentsOfDirectory(
+                    at: root, includingPropertiesForKeys: nil)) ?? []
+            for directory in directories {
+                let name = directory.lastPathComponent
+                guard seen.insert(name).inserted,
+                    !excluded.contains(where: { name.hasPrefix($0) }),
+                    let text = try? String(
+                        contentsOf: directory.appendingPathComponent("layout"), encoding: .utf8),
+                    let skin = parse(layout: text, directory: directory),
+                    skin.aspectError(for: panel) <= aspectTolerance
+                else { continue }
+                skins.append(skin)
+            }
+        }
+        return skins.sorted { $0.rank(for: panel) < $1.rank(for: panel) }
     }
 
     func aspectError(for panel: CGSize) -> Double {
@@ -223,16 +270,22 @@ nonisolated struct AndroidDeviceSkin: Sendable, Equatable {
         return abs(Double(mine / wanted) - 1)
     }
 
-    /// Lower is better: the aspect ratio, then the pixel size, then the newest
-    /// Pixel.
-    private func rank(for panel: CGSize) -> (Double, Double, Int, String) {
+    /// Lower is better: the newest Pixel, then the closest screen size, then
+    /// aspect. Generation beats an exact older match so a modern shell wins,
+    /// and a Pro skin does not replace the base model just because its aspect
+    /// happens to be a little closer.
+    private func rank(for panel: CGSize) -> (Int, Double, Double, String) {
         let generation = name.split(separator: "_")
             .dropFirst().first
             .flatMap { Int($0.prefix(while: \.isNumber)) } ?? 0
+        let pixelRank = name.hasPrefix("pixel") ? generation + 1 : 0
+        let sizeDelta =
+            abs(Double(screenRect.width - panel.width))
+            + abs(Double(screenRect.height - panel.height))
         return (
+            -pixelRank,
+            sizeDelta,
             (aspectError(for: panel) * 1_000).rounded(),
-            abs(Double(screenRect.width - panel.width)),
-            -(name.hasPrefix("pixel") ? generation + 1 : 0),
             name)
     }
 

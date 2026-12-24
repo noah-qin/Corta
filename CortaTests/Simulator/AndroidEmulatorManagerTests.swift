@@ -212,6 +212,31 @@ struct AndroidEmulatorManagerTests {
         }
     }
 
+    @Test("a generic phone defaults to the newest fitting Pixel, and a chosen shell wins")
+    func prefersModernShellAndHonorsChoice() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-skin-rank-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeSkin(named: "pixel_6", width: 1080, height: 2400, under: root)
+        try writeSkin(named: "pixel_10", width: 1080, height: 2424, under: root)
+        let panel = CGSize(width: 1080, height: 2400)
+        let automatic = try #require(
+            AndroidDeviceSkin.resolve(
+                panel: panel, skinPath: nil, names: [], roots: [root]))
+        #expect(automatic.name == "pixel_10")
+        let chosen = try #require(
+            AndroidDeviceSkin.resolve(
+                panel: panel, skinPath: nil, names: [], roots: [root], preferredName: "pixel_6"))
+        #expect(chosen.name == "pixel_6")
+        let matched = try #require(
+            AndroidDeviceSkin.resolve(
+                panel: panel, skinPath: nil, names: ["pixel_6"], roots: [root]))
+        #expect(matched.name == "pixel_6")
+        #expect(AndroidDeviceSkin.choices(panel: panel, roots: [root]).map(\.id) == ["pixel_10", "pixel_6"])
+        #expect(AndroidDeviceSkin.displayName(for: "pixel_10_pro_xl") == "Pixel 10 Pro XL")
+    }
+
     @Test("artwork protrusions become power and volume buttons")
     func detectsShellButtons() {
         // Body inset by 8 px, with two right-edge bumps: a short power key
@@ -293,6 +318,18 @@ struct AndroidEmulatorManagerTests {
         let payload = try #require(decodeJWTPart(String(parts[1])))
         #expect(payload["iss"] as? String == "android-studio")
         #expect((payload["aud"] as? [String]) == [method])
+    }
+
+    private func writeSkin(named name: String, width: Int, height: Int, under root: URL) throws {
+        let directory = root.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let png = try #require(onePixelPNG())
+        try png.write(to: directory.appendingPathComponent("back.png"))
+        let layout = """
+            parts { device { display { width \(width) height \(height) } } portrait { background { image back.png } } }
+            layouts { portrait { width \(width + 40) height \(height + 40) part1 { name portrait x 0 y 0 } part2 { name device x 20 y 20 } } }
+            """
+        try layout.write(to: directory.appendingPathComponent("layout"), atomically: true, encoding: .utf8)
     }
 
     private func skinDirectory(width: Int, height: Int) throws -> URL {

@@ -33,6 +33,12 @@ final class SimulatorSidebarModel {
     var hasLiveStream = false
     var liveSurfaceSize: CGSize = .zero
     var chromeProfile: SimulatorDeviceChromeProfile = .defaultPhone
+    /// Folder name of the shell the user picked, or nil for the automatic choice.
+    var androidSkinChoice: String?
+    /// Display name of the shell Automatic would use, even while a manual choice is active.
+    var androidAutomaticSkinTitle: String?
+    var androidSkinChoices: [AndroidDeviceSkin.Choice] = []
+    var isShowingSkinPicker = false
     var orientation: SimctlManager.PhysicalOrientation = .portrait
     var rotationDegrees: Double = 0
     var portraitTargetWidth: CGFloat = SimulatorSidebarViewController.defaultWidth
@@ -73,6 +79,7 @@ final class SimulatorSidebarModel {
     var onTouch: ((CGPoint, SimulatorHIDBridge.TouchPhase) -> Void)?
     var onAndroidKey: ((AndroidEmulatorManager.HardwareKey, AndroidEmulatorMessages.KeyAction) -> Void)?
     var onAndroidDisplaySize: ((CGSize) -> Void)?
+    var onSelectAndroidSkin: ((String?) -> Void)?
     var onShutdownDevice: (() -> Void)?
     var onClose: ((Bool) -> Void)?
 
@@ -112,6 +119,8 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private var screenStream: SimulatorScreenStream?
     private var androidScreenStream: AndroidScreenStream?
+    /// Shell folder the user picked for an Android device, kept for this window.
+    private var preferredAndroidSkins: [String: String] = [:]
     /// Set while a stream is being set up, so a refresh cannot start a second.
     private var pendingAndroidStreamUDID: String?
     private var androidDisplayPixelSize: CGSize = .zero
@@ -197,6 +206,9 @@ final class SimulatorSidebarViewController: NSViewController {
         model.onAndroidDisplaySize = { [weak self] size in
             self?.androidDisplayPixelSize = size
             self?.androidScreenStream?.setDisplayPixelSize(size)
+        }
+        model.onSelectAndroidSkin = { [weak self] name in
+            self?.selectAndroidSkin(name)
         }
         occlusionObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main
@@ -465,6 +477,17 @@ final class SimulatorSidebarViewController: NSViewController {
         }
     }
 
+    private func selectAndroidSkin(_ name: String?) {
+        guard let udid = model.device?.udid, AndroidEmulatorManager.isAndroidUDID(udid) else { return }
+        if let name, !name.isEmpty {
+            preferredAndroidSkins[udid] = name
+        } else {
+            preferredAndroidSkins[udid] = nil
+        }
+        model.isShowingSkinPicker = false
+        updateChromeProfile(for: model.device)
+    }
+
     private func updateChromeProfile(for device: CortaIPCDevice?) {
         chromeTask?.cancel()
         guard let device else {
@@ -473,8 +496,21 @@ final class SimulatorSidebarViewController: NSViewController {
         }
         let udid = device.udid
         let typeID = SimctlManager.deviceTypeIdentifier(for: udid)
+        let preferredSkin = preferredAndroidSkins[udid]
         chromeTask = Task.detached(priority: .userInitiated) { [weak self] in
-            let resolved = SimulatorDeviceChrome.resolve(udid: udid, deviceTypeIdentifier: typeID)
+            let resolved = SimulatorDeviceChrome.resolve(
+                udid: udid, deviceTypeIdentifier: typeID, preferredAndroidSkin: preferredSkin)
+            let automatic = preferredSkin == nil
+                ? resolved
+                : SimulatorDeviceChrome.resolve(
+                    udid: udid, deviceTypeIdentifier: typeID, preferredAndroidSkin: nil)
+            let panel = resolved.androidPanelSize
+            let choices = AndroidDeviceSkin.choices(
+                panel: panel,
+                roots: AndroidDeviceSkin.searchRoots(sdkRoot: AndroidSDKLocator.locate()?.sdkRoot))
+            let automaticTitle = automatic.androidSkin.map {
+                AndroidDeviceSkin.displayName(for: $0.name)
+            }
             await MainActor.run { [weak self] in
                 guard let self,
                     self.model.selectedDevice?.udid.uppercased() == udid.uppercased()
@@ -482,6 +518,9 @@ final class SimulatorSidebarViewController: NSViewController {
                 if self.model.chromeProfile != resolved {
                     self.model.chromeProfile = resolved
                 }
+                self.model.androidSkinChoice = preferredSkin
+                self.model.androidAutomaticSkinTitle = automaticTitle
+                self.model.androidSkinChoices = choices
             }
         }
     }
@@ -1835,6 +1874,30 @@ private struct SimulatorSidebarView: View {
                                 },
                                 onAfterChange: {
                                     model.onRefreshDevices?()
+                                })
+                        }
+                    }
+                    if model.isAndroid {
+                        CortaCircularGlassButton(
+                            symbol: "iphone.gen3",
+                            help: L10n.text("simulator.sidebar.shell"),
+                            size: CortaDesign.Metrics.circularButtonSmall,
+                            iconSize: 11.5,
+                            isActive: model.isShowingSkinPicker,
+                            disabled: model.androidSkinChoices.isEmpty
+                        ) {
+                            model.isShowingDevicePicker = false
+                            model.isShowingInspector = false
+                            model.isShowingApps = false
+                            model.isShowingSkinPicker.toggle()
+                        }
+                        .popover(isPresented: $model.isShowingSkinPicker, arrowEdge: .bottom) {
+                            AndroidSkinPickerPopover(
+                                choices: model.androidSkinChoices,
+                                selected: model.androidSkinChoice,
+                                automaticTitle: model.androidAutomaticSkinTitle,
+                                onSelect: { name in
+                                    model.onSelectAndroidSkin?(name)
                                 })
                         }
                     }
