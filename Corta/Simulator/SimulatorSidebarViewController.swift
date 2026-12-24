@@ -126,7 +126,7 @@ final class SimulatorSidebarViewController: NSViewController {
     private var externalSyncTask: Task<Void, Never>?
     private var chromeTask: Task<Void, Never>?
     private var deviceSetObserverToken: UInt64?
-    private var avdWatcher: DispatchSourceFileSystemObject?
+    private var studioWatcher: AndroidStudioSyncWatcher?
     private var keyboardEventMonitor: Any?
     private var mouseOutsideMonitor: Any?
     private var lastModifierFlags: NSEvent.ModifierFlags = []
@@ -139,8 +139,8 @@ final class SimulatorSidebarViewController: NSViewController {
     isolated deinit {
         setKeyboardCapture(false)
         stopObservingDeviceSet()
-        avdWatcher?.cancel()
-        avdWatcher = nil
+        studioWatcher?.cancel()
+        studioWatcher = nil
         externalSyncTask?.cancel()
         chromeTask?.cancel()
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
@@ -253,6 +253,7 @@ final class SimulatorSidebarViewController: NSViewController {
     }
 
     func refreshDevicesIfVisible() {
+        startObservingDeviceSet()
         refreshDevices(autoAttachBooted: false)
     }
 
@@ -299,8 +300,8 @@ final class SimulatorSidebarViewController: NSViewController {
         model.isShowingInspector = false
         model.isShowingApps = false
         stopObservingDeviceSet()
-        avdWatcher?.cancel()
-        avdWatcher = nil
+        studioWatcher?.cancel()
+        studioWatcher = nil
         externalSyncTask?.cancel()
         externalSyncTask = nil
         chromeTask?.cancel()
@@ -417,12 +418,14 @@ final class SimulatorSidebarViewController: NSViewController {
     }
 
     private func startObservingDeviceSet() {
-        if avdWatcher == nil {
-            avdWatcher = AndroidEmulatorManager.startAVDDirectoryWatcher { [weak self] in
+        if studioWatcher == nil {
+            studioWatcher = AndroidEmulatorManager.startStudioSyncWatcher { [weak self] in
                 Task { @MainActor [weak self] in
                     self?.scheduleExternalSyncRefresh()
                 }
             }
+        } else {
+            studioWatcher?.rearm()
         }
         guard deviceSetObserverToken == nil, !isRegisteringObserver else { return }
         isRegisteringObserver = true

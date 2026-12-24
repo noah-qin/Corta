@@ -153,7 +153,9 @@ nonisolated struct AndroidDeviceSkin: Sendable, Equatable {
 
     // MARK: - Choosing a skin
 
-    static func searchRoots(sdkRoot: URL?) -> [URL] {
+    /// Official skin folders Corta looks in, including ones that are not
+    /// installed yet, so a later Studio or SDK install can be noticed.
+    static func expectedSearchRoots(sdkRoot: URL?) -> [URL] {
         var roots = [
             "/Applications",
             FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path,
@@ -165,7 +167,11 @@ nonisolated struct AndroidDeviceSkin: Sendable, Equatable {
             }
         }
         if let sdkRoot { roots.append(sdkRoot.appendingPathComponent("skins", isDirectory: true)) }
-        return roots.filter { FileManager.default.fileExists(atPath: $0.path) }
+        return roots
+    }
+
+    static func searchRoots(sdkRoot: URL?) -> [URL] {
+        expectedSearchRoots(sdkRoot: sdkRoot).filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// The skin for a panel of `panel` pixels.

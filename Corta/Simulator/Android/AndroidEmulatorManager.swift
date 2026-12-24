@@ -1296,20 +1296,74 @@ nonisolated enum AndroidEmulatorManager {
         }
     }
 
-    /// Watches `~/.android/avd` for AVD additions/deletions with zero polling.
-    static func startAVDDirectoryWatcher(onChange: @escaping @Sendable () -> Void) -> DispatchSourceFileSystemObject? {
-        guard let sdk = AndroidSDKLocator.locate() else { return nil }
-        let path = sdk.avdRootDirectory.path
-        let fd = open(path, O_EVTONLY)
-        guard fd >= 0 else { return nil }
-        let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: fd,
-            eventMask: [.write, .delete, .rename],
-            queue: DispatchQueue.global(qos: .utility))
-        source.setEventHandler { onChange() }
-        source.setCancelHandler { close(fd) }
-        source.resume()
-        return source
+    /// Paths whose changes mean Android Studio added, renamed, deleted, or
+    /// reconfigured an AVD, or installed a new official skin.
+    ///
+    /// Watching only the AVD root misses edits inside `Name.avd/config.ini`,
+    /// which is where Studio stores the display name and the device skin.
+    static func studioSyncWatchURLs(
+        avdRoot: URL?,
+        skinRoots: [URL],
+        fileManager: FileManager = .default
+    ) -> [URL] {
+        var urls: [URL] = []
+        var seen = Set<String>()
+        func add(_ url: URL) {
+            let path = url.standardizedFileURL.path
+            guard seen.insert(path).inserted else { return }
+            urls.append(URL(fileURLWithPath: path))
+        }
+        func addExistingOrAncestor(_ url: URL) {
+            if fileManager.fileExists(atPath: url.path) {
+                add(url)
+                return
+            }
+            var ancestor = url.deletingLastPathComponent()
+            while ancestor.pathComponents.count > 1, !fileManager.fileExists(atPath: ancestor.path) {
+                ancestor = ancestor.deletingLastPathComponent()
+            }
+            if fileManager.fileExists(atPath: ancestor.path) { add(ancestor) }
+        }
+
+        if let avdRoot {
+            addExistingOrAncestor(avdRoot)
+            if let entries = try? fileManager.contentsOfDirectory(
+                at: avdRoot, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+            {
+                for entry in entries {
+                    if entry.pathExtension == "ini" {
+                        add(entry)
+                        if let text = try? String(contentsOf: entry, encoding: .utf8),
+                            let explicit = parseIniProperties(text)["path"], !explicit.isEmpty
+                        {
+                            let avdDir = URL(fileURLWithPath: explicit, isDirectory: true)
+                            addExistingOrAncestor(avdDir)
+                            let config = avdDir.appendingPathComponent("config.ini")
+                            if fileManager.fileExists(atPath: config.path) { add(config) }
+                        }
+                    } else if entry.lastPathComponent.hasSuffix(".avd") {
+                        add(entry)
+                        let config = entry.appendingPathComponent("config.ini")
+                        if fileManager.fileExists(atPath: config.path) { add(config) }
+                    }
+                }
+            }
+        }
+        for root in skinRoots {
+            addExistingOrAncestor(root)
+        }
+        return urls
+    }
+
+    /// Watches Android Studio's AVD files and official skin folders. The
+    /// returned watcher re-arms itself after each change, including atomic
+    /// replacements of `config.ini`.
+    static func startStudioSyncWatcher(
+        onChange: @escaping @Sendable () -> Void
+    ) -> AndroidStudioSyncWatcher {
+        let watcher = AndroidStudioSyncWatcher(onChange: onChange)
+        watcher.start()
+        return watcher
     }
 
     // MARK: - Helpers
@@ -1497,5 +1551,72 @@ nonisolated final class AndroidVideoRecorder: @unchecked Sendable {
             environment: sdk.environment,
             timeoutSeconds: 5)
         return outputURL
+    }
+}
+
+/// Live watch of the AVD directory, each AVD `config.ini`, and official skin
+/// folders. Mirrors the iOS `SimDeviceSet` observer: a change notifies Corta,
+/// which re-lists devices and re-resolves the shell.
+nonisolated final class AndroidStudioSyncWatcher: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "dev.noahqin.Corta.android-studio-sync", qos: .utility)
+    private let onChange: @Sendable () -> Void
+    private let avdRootOverride: URL?
+    private let skinRootsOverride: [URL]?
+    private var sources: [DispatchSourceFileSystemObject] = []
+    private var cancelled = false
+
+    init(
+        avdRoot: URL? = nil,
+        skinRoots: [URL]? = nil,
+        onChange: @escaping @Sendable () -> Void
+    ) {
+        self.avdRootOverride = avdRoot
+        self.skinRootsOverride = skinRoots
+        self.onChange = onChange
+    }
+
+    func start() {
+        queue.sync { rearmOnQueue() }
+    }
+
+    func rearm() {
+        queue.async { [weak self] in self?.rearmOnQueue() }
+    }
+
+    func cancel() {
+        queue.sync {
+            cancelled = true
+            cancelSources()
+        }
+    }
+
+    private func rearmOnQueue() {
+        guard !cancelled else { return }
+        cancelSources()
+        let sdk = AndroidSDKLocator.locate()
+        let urls = AndroidEmulatorManager.studioSyncWatchURLs(
+            avdRoot: avdRootOverride ?? sdk?.avdRootDirectory,
+            skinRoots: skinRootsOverride ?? AndroidDeviceSkin.expectedSearchRoots(sdkRoot: sdk?.sdkRoot))
+        for url in urls {
+            let fd = open(url.path, O_EVTONLY)
+            guard fd >= 0 else { continue }
+            let source = DispatchSource.makeFileSystemObjectSource(
+                fileDescriptor: fd,
+                eventMask: [.write, .delete, .rename, .extend, .attrib, .link, .revoke],
+                queue: queue)
+            source.setEventHandler { [weak self] in
+                guard let self, !self.cancelled else { return }
+                self.onChange()
+                self.rearmOnQueue()
+            }
+            source.setCancelHandler { close(fd) }
+            source.resume()
+            sources.append(source)
+        }
+    }
+
+    private func cancelSources() {
+        for source in sources { source.cancel() }
+        sources.removeAll(keepingCapacity: true)
     }
 }

@@ -231,6 +231,103 @@ struct AndroidEmulatorManagerTests {
         #expect(matched.name == "pixel_6")
     }
 
+    @Test("a newly installed newer Pixel skin is discovered without a model list")
+    func discoversNewlyInstalledNewerSkin() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-skin-new-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeSkin(named: "pixel_10", width: 1080, height: 2424, under: root)
+        let panel = CGSize(width: 1080, height: 2400)
+        let before = try #require(
+            AndroidDeviceSkin.resolve(
+                panel: panel, skinPath: nil, names: [], roots: [root]))
+        #expect(before.name == "pixel_10")
+
+        try writeSkin(named: "pixel_11", width: 1080, height: 2424, under: root)
+        let after = try #require(
+            AndroidDeviceSkin.resolve(
+                panel: panel, skinPath: nil, names: [], roots: [root]))
+        #expect(after.name == "pixel_11")
+
+        let named = try #require(
+            AndroidDeviceSkin.resolve(
+                panel: panel, skinPath: nil, names: ["pixel_11"], roots: [root]))
+        #expect(named.name == "pixel_11")
+    }
+
+    @Test("Studio sync watches AVD config files and official skin folders")
+    func studioSyncWatchPathsIncludeConfigAndSkins() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-avd-watch-\(UUID().uuidString)", isDirectory: true)
+        let avd = root.appendingPathComponent("Pixel_11.avd", isDirectory: true)
+        let skins = root.appendingPathComponent("skins", isDirectory: true)
+        try FileManager.default.createDirectory(at: avd, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: skins, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "path=\(avd.path)\n".write(
+            to: root.appendingPathComponent("Pixel_11.ini"), atomically: true, encoding: .utf8)
+        try "avd.ini.displayname=Pixel 11\nskin.name=pixel_11\n".write(
+            to: avd.appendingPathComponent("config.ini"), atomically: true, encoding: .utf8)
+
+        let paths = Set(
+            AndroidEmulatorManager.studioSyncWatchURLs(avdRoot: root, skinRoots: [skins]).map(\.path))
+        #expect(paths.contains(root.path))
+        #expect(paths.contains(root.appendingPathComponent("Pixel_11.ini").path))
+        #expect(paths.contains(avd.path))
+        #expect(paths.contains(avd.appendingPathComponent("config.ini").path))
+        #expect(paths.contains(skins.path))
+    }
+
+    @Test("editing an AVD config.ini notifies the Studio sync watcher")
+    func studioWatcherNoticesConfigEdit() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-avd-notify-\(UUID().uuidString)", isDirectory: true)
+        let avd = root.appendingPathComponent("probe.avd", isDirectory: true)
+        try FileManager.default.createDirectory(at: avd, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config = avd.appendingPathComponent("config.ini")
+        try "avd.ini.displayname=Probe\nskin.name=pixel_6\n".write(
+            to: config, atomically: true, encoding: .utf8)
+        try "path=\(avd.path)\n".write(
+            to: root.appendingPathComponent("probe.ini"), atomically: true, encoding: .utf8)
+
+        let seen = WatchFlag()
+        let watcher = AndroidStudioSyncWatcher(avdRoot: root, skinRoots: []) {
+            seen.mark()
+        }
+        watcher.start()
+        defer { watcher.cancel() }
+        try await Task.sleep(for: .milliseconds(50))
+        try "avd.ini.displayname=Probe Renamed\nskin.name=pixel_10\n".write(
+            to: config, atomically: true, encoding: .utf8)
+
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ContinuousClock.now < deadline, !seen.value {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(seen.value)
+    }
+
+    @Test("a config.ini skin change is visible on the next resolve")
+    func rereadsAVDSkinAfterStudioEdit() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-skin-edit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeSkin(named: "pixel_6", width: 1080, height: 2400, under: root)
+        try writeSkin(named: "pixel_10", width: 1080, height: 2424, under: root)
+        let panel = CGSize(width: 1080, height: 2400)
+        let automatic = try #require(
+            AndroidDeviceSkin.resolve(
+                panel: panel, skinPath: nil, names: [], roots: [root]))
+        #expect(automatic.name == "pixel_10")
+        let afterStudioEdit = try #require(
+            AndroidDeviceSkin.resolve(
+                panel: panel, skinPath: nil, names: ["pixel_6"], roots: [root]))
+        #expect(afterStudioEdit.name == "pixel_6")
+    }
+
     @Test("artwork protrusions become power and volume buttons")
     func detectsShellButtons() {
         // Body inset by 8 px, with two right-edge bumps: a short power key
@@ -342,6 +439,13 @@ struct AndroidEmulatorManagerTests {
             base64Encoded:
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
         )
+    }
+
+    private final class WatchFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var flagged = false
+        var value: Bool { lock.withLock { flagged } }
+        func mark() { lock.withLock { flagged = true } }
     }
 
     private func decodeJWTPart(_ part: String) -> [String: Any]? {
