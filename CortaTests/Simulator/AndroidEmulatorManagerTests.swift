@@ -212,8 +212,8 @@ struct AndroidEmulatorManagerTests {
         }
     }
 
-    @Test("a generic phone defaults to the newest fitting Pixel, and a chosen shell wins")
-    func prefersModernShellAndHonorsChoice() throws {
+    @Test("a generic phone defaults to the newest fitting Pixel, and the AVD device wins when it fits")
+    func prefersModernShellAndMatchesAVD() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("corta-skin-rank-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -225,16 +225,10 @@ struct AndroidEmulatorManagerTests {
             AndroidDeviceSkin.resolve(
                 panel: panel, skinPath: nil, names: [], roots: [root]))
         #expect(automatic.name == "pixel_10")
-        let chosen = try #require(
-            AndroidDeviceSkin.resolve(
-                panel: panel, skinPath: nil, names: [], roots: [root], preferredName: "pixel_6"))
-        #expect(chosen.name == "pixel_6")
         let matched = try #require(
             AndroidDeviceSkin.resolve(
                 panel: panel, skinPath: nil, names: ["pixel_6"], roots: [root]))
         #expect(matched.name == "pixel_6")
-        #expect(AndroidDeviceSkin.choices(panel: panel, roots: [root]).map(\.id) == ["pixel_10", "pixel_6"])
-        #expect(AndroidDeviceSkin.displayName(for: "pixel_10_pro_xl") == "Pixel 10 Pro XL")
     }
 
     @Test("artwork protrusions become power and volume buttons")

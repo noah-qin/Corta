@@ -168,33 +168,18 @@ nonisolated struct AndroidDeviceSkin: Sendable, Equatable {
         return roots.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// One installed skin the user can put around this panel.
-    struct Choice: Sendable, Equatable, Identifiable {
-        var id: String
-        var title: String
-    }
-
-    /// Skins that can frame `panel` without stretching past the aspect limit,
-    /// newest Pixel first. Folders are the official device-art names.
-    static func choices(panel: CGSize, roots: [URL]) -> [Choice] {
-        catalog(panel: panel, roots: roots).map {
-            Choice(id: $0.name, title: displayName(for: $0.name))
-        }
-    }
-
     /// The skin for a panel of `panel` pixels.
     ///
-    /// A name the user picked wins. Otherwise the AVD's own skin or device
-    /// name is used when that artwork fits. Otherwise the newest installed
-    /// Pixel that fits is used, so a generic 1080×2400 phone is not framed
-    /// as a Pixel 6 just because that skin's pixels match exactly.
-    /// The result's screen has exactly the panel's aspect ratio.
+    /// The AVD's own skin or device name is used when that artwork fits.
+    /// Otherwise the newest installed Pixel that fits is used, so a generic
+    /// 1080×2400 phone is not framed as a Pixel 6 just because that skin's
+    /// pixels match exactly. The result's screen has exactly the panel's
+    /// aspect ratio.
     static func resolve(
         panel: CGSize,
         skinPath: String?,
         names: [String],
-        roots: [URL],
-        preferredName: String? = nil
+        roots: [URL]
     ) -> AndroidDeviceSkin? {
         guard panel.width > 0, panel.height > 0 else { return nil }
         func load(_ directory: URL) -> AndroidDeviceSkin? {
@@ -207,16 +192,10 @@ nonisolated struct AndroidDeviceSkin: Sendable, Equatable {
         }
 
         var chosen: AndroidDeviceSkin?
-        if let preferredName, isPlainFileName(preferredName) {
-            chosen = roots.lazy
-                .map { $0.appendingPathComponent(preferredName, isDirectory: true) }
-                .compactMap(load)
-                .first
-        }
-        if chosen == nil, preferredName == nil, let skinPath, skinPath.hasPrefix("/") {
+        if let skinPath, skinPath.hasPrefix("/") {
             chosen = load(URL(fileURLWithPath: skinPath, isDirectory: true))
         }
-        if chosen == nil, preferredName == nil {
+        if chosen == nil {
             let folders = names.map { $0.lowercased().replacingOccurrences(of: " ", with: "_") }
                 .filter { !$0.isEmpty && isPlainFileName($0) }
             chosen = roots.lazy
@@ -230,15 +209,6 @@ nonisolated struct AndroidDeviceSkin: Sendable, Equatable {
         guard var skin = chosen else { return nil }
         skin.buttons = buttons(for: skin)
         return skin.fitting(aspectOf: panel)
-    }
-
-    static func displayName(for folder: String) -> String {
-        folder.split(separator: "_").map { part in
-            let text = String(part)
-            if text.allSatisfy(\.isNumber) { return text }
-            if text == "xl" || text == "a" { return text.uppercased() }
-            return text.prefix(1).uppercased() + text.dropFirst()
-        }.joined(separator: " ")
     }
 
     private static func catalog(panel: CGSize, roots: [URL]) -> [AndroidDeviceSkin] {

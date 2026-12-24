@@ -249,66 +249,6 @@ private struct AndroidShellButton: View {
     }
 }
 
-/// Picks which official shell frames the running Android device.
-struct AndroidSkinPickerPopover: View {
-    let choices: [AndroidDeviceSkin.Choice]
-    let selected: String?
-    let automaticTitle: String?
-    let onSelect: (String?) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(L10n.text("simulator.sidebar.shell"))
-                .font(.system(size: 12, weight: .semibold))
-                .padding(.horizontal, 10)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
-            row(
-                title: automaticLabel,
-                selected: selected == nil
-            ) { onSelect(nil) }
-            Divider().padding(.vertical, 4)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(choices) { choice in
-                        row(title: choice.title, selected: selected == choice.id) {
-                            onSelect(choice.id)
-                        }
-                    }
-                }
-            }
-            .frame(maxHeight: 280)
-        }
-        .padding(.bottom, 8)
-        .frame(width: 220)
-    }
-
-    private var automaticLabel: String {
-        let base = L10n.text("simulator.sidebar.shellAutomatic")
-        guard let automaticTitle, !automaticTitle.isEmpty else { return base }
-        return "\(base) · \(automaticTitle)"
-    }
-
-    private func row(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.primary)
-                Spacer()
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .semibold))
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 @MainActor
 private enum AndroidSkinImages {
     private static var cache: [String: NSImage] = [:]

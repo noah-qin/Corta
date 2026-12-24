@@ -151,11 +151,10 @@ nonisolated enum SimulatorDeviceChrome {
     static func resolve(
         udid: String?,
         deviceTypeIdentifier: String?,
-        bundlePathHint: String? = nil,
-        preferredAndroidSkin: String? = nil
+        bundlePathHint: String? = nil
     ) -> SimulatorDeviceChromeProfile {
         if let udid, AndroidEmulatorManager.isAndroidUDID(udid) {
-            return resolveAndroid(udid: udid, preferredSkin: preferredAndroidSkin)
+            return resolveAndroid(udid: udid)
         }
         let resolvedBundlePath: String? = {
             if let bundlePathHint, !bundlePathHint.isEmpty {
@@ -207,7 +206,7 @@ nonisolated enum SimulatorDeviceChrome {
         return resolved
     }
 
-    static func resolveAndroid(udid: String, preferredSkin: String? = nil) -> SimulatorDeviceChromeProfile {
+    static func resolveAndroid(udid: String) -> SimulatorDeviceChromeProfile {
         let meta = AndroidEmulatorManager.metadata(for: udid)
         let panel = AndroidEmulatorManager.panelSize(for: udid)
         let density = max(1, CGFloat(meta?.lcdDensity ?? 420))
@@ -216,8 +215,7 @@ nonisolated enum SimulatorDeviceChrome {
             panel: panel,
             skinPath: meta?.skinPath,
             names: [meta?.skinName, meta?.deviceName].compactMap { $0 },
-            roots: AndroidDeviceSkin.searchRoots(sdkRoot: AndroidSDKLocator.locate()?.sdkRoot),
-            preferredName: preferredSkin)
+            roots: AndroidDeviceSkin.searchRoots(sdkRoot: AndroidSDKLocator.locate()?.sdkRoot))
 
         return SimulatorDeviceChromeProfile(
             logicalScreenSize: CGSize(
