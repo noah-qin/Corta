@@ -15,8 +15,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CoreGraphics
+import CoreVideo
 import CortaIPC
 import Foundation
+import IOSurface
+import Metal
 import Testing
 
 @testable import Corta
@@ -294,12 +297,15 @@ struct SimctlManagerTests {
         #expect(tablet.isTablet == true)
         #expect(tablet.logicalScreenSize == CGSize(width: 820, height: 1180))
         #expect(tablet.screenCornerRadiusPoints == 18)
-        #expect(tablet.buttons.count == 2)
+        #expect(tablet.buttons.count == 3)
         #expect(tablet.buttons[0].edge == .right)
         #expect(tablet.buttons[0].lengthPoints == 52)
         #expect(tablet.buttons[1].edge == .top)
         #expect(tablet.buttons[1].alignment == .trailing)
         #expect(tablet.buttons[1].lengthPoints == 63)
+        #expect(tablet.buttons[2].id == "home")
+        #expect(tablet.buttons[2].drawsOnTop == true)
+        #expect(tablet.officialAppleChrome == nil)
 
         let phoneProfilePlist = try PropertyListSerialization.data(
             fromPropertyList: ["supportedProductFamilyIDs": [1]],
@@ -312,6 +318,36 @@ struct SimctlManagerTests {
         #expect(phoneFallback.isTablet == false)
         #expect(phoneFallback.buttons.contains { $0.id == "volume-up" && $0.edge == .left })
         #expect(phoneFallback.buttons.contains { $0.id == "power" && $0.edge == .right })
+    }
+
+    @Test("SimulatorDeviceChrome loads installed Apple DeviceKit chrome for iPhone 18 Pro")
+    func loadsInstalledAppleChromeForIPhone18Pro() throws {
+        let deviceType = "/Library/Developer/CoreSimulator/Profiles/DeviceTypes/iPhone 18 Pro.simdevicetype"
+        let chrome = "/Library/Developer/DeviceKit/Chrome/phone11.devicechrome"
+        try #require(FileManager.default.fileExists(atPath: deviceType))
+        try #require(FileManager.default.fileExists(atPath: chrome))
+
+        let resources = URL(fileURLWithPath: deviceType).appendingPathComponent("Contents/Resources")
+        let capabilities = try Data(contentsOf: resources.appendingPathComponent("capabilities.plist"))
+        let profile = try Data(contentsOf: resources.appendingPathComponent("profile.plist"))
+        let parsed = try #require(SimulatorDeviceChrome.parseProfile(
+            capabilitiesPlistData: capabilities,
+            profilePlistData: profile,
+            chromeBundleURL: URL(fileURLWithPath: chrome),
+            deviceResourcesURL: resources))
+
+        let apple = try #require(parsed.officialAppleChrome)
+        #expect(parsed.logicalScreenSize == CGSize(width: 402, height: 874))
+        #expect(apple.canvasSize == CGSize(width: 436, height: 908))
+        #expect(abs(apple.screenRect.minX - 17) < 0.01)
+        #expect(abs(apple.screenRect.minY - 17) < 0.01)
+        #expect(apple.screenRect.size == CGSize(width: 402, height: 874))
+        #expect(apple.compositePDFPath?.hasSuffix("PhoneComposite.pdf") == true)
+        #expect(apple.framebufferMaskPath?.hasSuffix(".pdf") == true)
+        #expect(parsed.buttons.contains { $0.id == "action" && $0.usagePage == 11 && $0.usage == 45 })
+        #expect(parsed.buttons.contains { $0.id == "volume-up" && $0.canvasOrigin != nil })
+        #expect(parsed.buttons.contains { $0.id == "power" && $0.edge == .right })
+        #expect(!parsed.buttons.contains { $0.id.lowercased().contains("camera") })
     }
 
     @Test("SimulatorLifecycleTracker tracks Corta-owned UDIDs case-insensitively")
@@ -379,5 +415,24 @@ struct SimctlManagerTests {
         #expect(SimctlManager.parseCoordinates("0, 200") == nil)
         #expect(SimctlManager.parseCoordinates("invalid") == nil)
         #expect(SimctlManager.parseCoordinates("") == nil)
+    }
+
+    @Test("Metal texture format follows the IOSurface pixel format")
+    func metalTextureFormatFollowsIOSurface() throws {
+        let bgra = try #require(IOSurface(properties: [
+            .width: 8,
+            .height: 8,
+            .bytesPerElement: 4,
+            .pixelFormat: kCVPixelFormatType_32BGRA,
+        ]))
+        #expect(SimulatorMetalRenderer.textureFormat(for: bgra) == .bgra8Unorm)
+
+        let rgba = try #require(IOSurface(properties: [
+            .width: 8,
+            .height: 8,
+            .bytesPerElement: 4,
+            .pixelFormat: kCVPixelFormatType_32RGBA,
+        ]))
+        #expect(SimulatorMetalRenderer.textureFormat(for: rgba) == .rgba8Unorm)
     }
 }

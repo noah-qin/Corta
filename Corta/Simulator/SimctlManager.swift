@@ -534,7 +534,7 @@ nonisolated enum SimctlManager {
     // MARK: - Live xcrun simctl commands
 
     static func listDevices() async throws -> [CortaIPCDevice] {
-        let output = try await runSimctl(["list", "devices", "available", "-j"], timeoutSeconds: 10)
+        let output = try await runSimctl(["list", "devices", "available", "-j"], timeoutSeconds: 30)
         guard output.status == 0 else {
             throw simctlError(code: "SIMCTL_LIST_FAILED", stderr: output.stderr, fallback: "simctl list failed.")
         }
@@ -1062,16 +1062,36 @@ nonisolated enum SimctlManager {
                     try? await Task.sleep(for: .milliseconds(50))
                 }
                 if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                stdoutPipe.fileHandleForReading.closeFile()
+                stderrPipe.fileHandleForReading.closeFile()
                 throw CortaIPCError(
                     code: "SIMCTL_TIMEOUT",
-                    message: "xcrun simctl timed out after \(Int(timeoutSeconds))s.")
+                    message: "xcrun timed out after \(Int(timeoutSeconds))s.")
             }
 
             process.waitUntilExit()
-            await withCheckedContinuation { continuation in
+            let drainState = Mutex(false)
+            let drained = await withCheckedContinuation { continuation in
                 group.notify(queue: .global(qos: .userInitiated)) {
-                    continuation.resume()
+                    let shouldResume = drainState.withLock { resumed -> Bool in
+                        if resumed { return false }
+                        resumed = true
+                        return true
+                    }
+                    if shouldResume { continuation.resume(returning: true) }
                 }
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 2) {
+                    let shouldResume = drainState.withLock { resumed -> Bool in
+                        if resumed { return false }
+                        resumed = true
+                        return true
+                    }
+                    if shouldResume { continuation.resume(returning: false) }
+                }
+            }
+            if !drained {
+                stdoutPipe.fileHandleForReading.closeFile()
+                stderrPipe.fileHandleForReading.closeFile()
             }
             let captured = outputBuffer.withLock { $0 }
             return CommandOutput(status: process.terminationStatus, stdout: captured.stdout, stderr: captured.stderr)

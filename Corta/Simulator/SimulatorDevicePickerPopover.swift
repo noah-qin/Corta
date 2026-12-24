@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import CortaIPC
 import SwiftUI
 
@@ -201,6 +202,8 @@ struct SimulatorDevicePickerPopover: View {
         }
         .padding(14)
         .frame(width: 344)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .presentationBackground(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             guard !didInitializeExpansion else { return }
             didInitializeExpansion = true

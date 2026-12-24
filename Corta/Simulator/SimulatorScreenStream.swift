@@ -381,9 +381,12 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         var cachedSurfaceID: IOSurfaceID = 0
         var cachedWidth = 0
         var cachedHeight = 0
+        var cachedPixelFormat: MTLPixelFormat = .bgra8Unorm
+        var lastSeed: UInt32 = 0
         var drawableSize: CGSize = .zero
         var needsRender = false
         var isRendering = false
+        var paused = false
         var layer: CAMetalLayer?
     }
 
@@ -407,7 +410,7 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
 
     /// iOS simulator surfaces are BGRA. Android frames stay RGBA so the
     /// screenshot buffer can be copied without a channel swap.
-    private static func textureFormat(for surface: IOSurface) -> MTLPixelFormat {
+    static func textureFormat(for surface: IOSurface) -> MTLPixelFormat {
         surface.pixelFormat == kCVPixelFormatType_32RGBA ? .rgba8Unorm : .bgra8Unorm
     }
 
@@ -431,22 +434,39 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         }
     }
 
+    func setPaused(_ paused: Bool) {
+        let shouldRender = lock.withLock { () -> Bool in
+            state.paused = paused
+            guard !paused else { return false }
+            return state.surface != nil && state.drawableSize.width >= 1 && state.drawableSize.height >= 1
+        }
+        if shouldRender { scheduleRender(force: true) }
+    }
+
     func attach(layer: CAMetalLayer?) {
         let shouldRender = lock.withLock { () -> Bool in
             state.layer = layer
-            return state.surface != nil && state.drawableSize.width >= 1 && state.drawableSize.height >= 1
+            return !state.paused && state.surface != nil && state.drawableSize.width >= 1 && state.drawableSize.height >= 1
         }
-        if shouldRender { scheduleRender() }
+        if shouldRender { scheduleRender(force: true) }
     }
 
     func updateDrawableSize(_ size: CGSize) {
         let shouldRender = lock.withLock { () -> Bool in
             let rounded = CGSize(width: max(0, size.width.rounded()), height: max(0, size.height.rounded()))
+            // SwiftUI layout can jitter the Metal view by a pixel while the
+            // panel settles. Re-presenting the same IOSurface for that wastes GPU.
+            if state.drawableSize.width >= 1, state.drawableSize.height >= 1,
+                abs(state.drawableSize.width - rounded.width) <= 1,
+                abs(state.drawableSize.height - rounded.height) <= 1
+            {
+                return false
+            }
             guard state.drawableSize != rounded else { return false }
             state.drawableSize = rounded
-            return state.surface != nil && rounded.width >= 1 && rounded.height >= 1
+            return !state.paused && state.surface != nil && rounded.width >= 1 && rounded.height >= 1
         }
-        if shouldRender { scheduleRender() }
+        if shouldRender { scheduleRender(force: true) }
     }
 
     func update(surface: IOSurface?) {
@@ -457,24 +477,29 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
                 state.cachedSurfaceID = 0
                 state.cachedWidth = 0
                 state.cachedHeight = 0
+                state.lastSeed = 0
                 return false
             }
-            return state.drawableSize.width >= 1 && state.drawableSize.height >= 1
+            return !state.paused && state.drawableSize.width >= 1 && state.drawableSize.height >= 1
         }
-        if shouldRender { scheduleRender() }
+        if shouldRender { scheduleRender(force: true) }
     }
 
     func notifyFrame() {
-        scheduleRender()
+        scheduleRender(force: false)
     }
 
-    private func scheduleRender() {
+    private func scheduleRender(force: Bool) {
         let shouldLaunch = lock.withLock { () -> Bool in
-            guard state.surface != nil,
+            guard !state.paused,
+                let surface = state.surface,
                 state.layer != nil,
                 state.drawableSize.width >= 1,
                 state.drawableSize.height >= 1
             else { return false }
+            if !force, IOSurfaceGetSeed(surface) == state.lastSeed {
+                return false
+            }
             state.needsRender = true
             guard !state.isRendering else { return false }
             state.isRendering = true
@@ -506,9 +531,11 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
                 let surfaceID = IOSurfaceGetID(surface)
                 let width = surface.width
                 let height = surface.height
+                let pixelFormat = Self.textureFormat(for: surface)
                 let reusable = (state.cachedSurfaceID == surfaceID
                     && state.cachedWidth == width
-                    && state.cachedHeight == height)
+                    && state.cachedHeight == height
+                    && state.cachedPixelFormat == pixelFormat)
                     ? state.cachedTexture
                     : nil
                 return (surface, layer, reusable)
@@ -534,13 +561,15 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         if let reusableTexture {
             texture = reusableTexture
         } else {
+            let pixelFormat = Self.textureFormat(for: surface)
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: Self.textureFormat(for: surface),
+                pixelFormat: pixelFormat,
                 width: surface.width,
                 height: surface.height,
                 mipmapped: false)
             descriptor.usage = [.shaderRead]
             guard let created = device.makeTexture(descriptor: descriptor, iosurface: surface, plane: 0) else {
+                Self.logger.error("Failed to wrap simulator IOSurface as a Metal texture")
                 return
             }
             let surfaceID = IOSurfaceGetID(surface)
@@ -552,6 +581,7 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
                     state.cachedSurfaceID = surfaceID
                     state.cachedWidth = width
                     state.cachedHeight = height
+                    state.cachedPixelFormat = pixelFormat
                 }
             }
             texture = created
@@ -559,7 +589,9 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
 
         guard let drawable = layer.nextDrawable(),
             let commandBuffer = commandQueue.makeCommandBuffer()
-        else { return }
+        else {
+            return
+        }
 
         let passDescriptor = MTLRenderPassDescriptor()
         passDescriptor.colorAttachments[0].texture = drawable.texture
@@ -576,6 +608,12 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
 
         commandBuffer.present(drawable)
         commandBuffer.commit()
+        let seed = IOSurfaceGetSeed(surface)
+        lock.withLock {
+            if state.surface === surface {
+                state.lastSeed = seed
+            }
+        }
     }
 }
 
@@ -604,6 +642,10 @@ final class SimulatorLiveDisplayController {
     func notifyFrame() {
         renderer.notifyFrame()
     }
+
+    func setPaused(_ paused: Bool) {
+        renderer.setPaused(paused)
+    }
 }
 
 /// Hardware-accelerated `CAMetalLayer` view presenting a simulator `IOSurface`
@@ -629,7 +671,9 @@ final class SimulatorMetalSurfaceView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        // CAMetalLayer presents drawables itself. Asking AppKit to redraw only
+        // on setNeedsDisplay leaves the last CPU snapshot on screen.
+        layerContentsRedrawPolicy = .never
         configureMetalLayer()
     }
 
@@ -663,15 +707,22 @@ final class SimulatorMetalSurfaceView: NSView {
             metalLayer.device = renderer?.device ?? MTLCreateSystemDefaultDevice()
         }
         metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.framebufferOnly = false
+        metalLayer.framebufferOnly = true
         metalLayer.isOpaque = true
-        metalLayer.displaySyncEnabled = false
+        metalLayer.displaySyncEnabled = true
         metalLayer.maximumDrawableCount = 3
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
         metalLayer.contentsScale = scale
-        let drawableSize = CGSize(
+        var drawableSize = CGSize(
             width: max(0, (bounds.width * scale).rounded()),
             height: max(0, (bounds.height * scale).rounded()))
+        let previous = metalLayer.drawableSize
+        if previous.width >= 1, previous.height >= 1,
+            abs(previous.width - drawableSize.width) <= 1,
+            abs(previous.height - drawableSize.height) <= 1
+        {
+            drawableSize = previous
+        }
         if metalLayer.drawableSize != drawableSize, drawableSize.width >= 1, drawableSize.height >= 1 {
             metalLayer.drawableSize = drawableSize
         }

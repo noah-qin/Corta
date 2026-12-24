@@ -42,6 +42,14 @@ nonisolated struct SimulatorHardwareButtonSpec: Sendable, Hashable, Identifiable
     let lengthPoints: CGFloat
     let usagePage: UInt32
     let usage: UInt32
+    /// DeviceKit button art, loaded at runtime from the installed chrome bundle.
+    var imagePath: String? = nil
+    var imageDownPath: String? = nil
+    var imageSize: CGSize = .zero
+    /// Top-left origin of the button art inside the official chrome canvas.
+    var canvasOrigin: CGPoint? = nil
+    var rolloverOrigin: CGPoint? = nil
+    var drawsOnTop: Bool = false
 }
 
 /// Universal hardware geometry and bezel button layout for any iPhone or iPad
@@ -56,6 +64,7 @@ nonisolated struct SimulatorDeviceChromeProfile: Sendable, Equatable {
     var androidSkin: AndroidDeviceSkin? = nil
     /// The Android panel in its natural orientation, in pixels.
     var androidPanelSize: CGSize = .zero
+    var officialAppleChrome: SimulatorOfficialAppleChrome? = nil
 
     var screenRadiusRatio: CGFloat {
         let shortEdge = max(1, min(logicalScreenSize.width, logicalScreenSize.height))
@@ -200,7 +209,8 @@ nonisolated enum SimulatorDeviceChrome {
         let resolved = parseProfile(
             capabilitiesPlistData: capabilitiesData,
             profilePlistData: profileData,
-            chromeBundleURL: chromeBundleURL) ?? .defaultPhone
+            chromeBundleURL: chromeBundleURL,
+            deviceResourcesURL: resourcesURL) ?? .defaultPhone
 
         cache.withLock { $0[bundlePath] = resolved }
         return resolved
@@ -232,7 +242,8 @@ nonisolated enum SimulatorDeviceChrome {
     static func parseProfile(
         capabilitiesPlistData: Data?,
         profilePlistData: Data?,
-        chromeBundleURL: URL?
+        chromeBundleURL: URL?,
+        deviceResourcesURL: URL? = nil
     ) -> SimulatorDeviceChromeProfile? {
         let capabilitiesPlist = capabilitiesPlistData.flatMap {
             try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
@@ -299,13 +310,16 @@ nonisolated enum SimulatorDeviceChrome {
         let shortEdge = max(1, min(logicalScreenSize.width, logicalScreenSize.height))
         var bezelRatio: CGFloat = isTablet ? 0.028 : 0.030
         var buttons: [SimulatorHardwareButtonSpec] = []
+        var officialAppleChrome: SimulatorOfficialAppleChrome?
+        var chromeInputs: [ChromeJSON.Input] = []
 
         if let chromeBundleURL {
-            let chromeResources = chromeBundleURL.appendingPathComponent("Contents/Resources", isDirectory: true)
-            let chromeJSONURL = chromeResources.appendingPathComponent("chrome.json")
+            let resources = chromeBundleURL.appendingPathComponent("Contents/Resources", isDirectory: true)
+            let chromeJSONURL = resources.appendingPathComponent("chrome.json")
             if let jsonData = try? Data(contentsOf: chromeJSONURL),
                 let chrome = try? JSONDecoder().decode(ChromeJSON.self, from: jsonData)
             {
+                chromeInputs = chrome.inputs ?? []
                 if let sizing = chrome.images?.sizing {
                     let paddingW = CGFloat(chrome.images?.devicePadding?.left ?? 0)
                     let paddingR = CGFloat(chrome.images?.devicePadding?.right ?? 0)
@@ -317,10 +331,16 @@ nonisolated enum SimulatorDeviceChrome {
                         bezelRatio = min(max(computed, 0.022), 0.048)
                     }
                 }
+                officialAppleChrome = makeOfficialAppleChrome(
+                    chrome: chrome,
+                    chromeResources: resources,
+                    logicalScreenSize: logicalScreenSize,
+                    screenCornerRadiusPoints: screenCornerRadiusPoints,
+                    profilePlistData: profilePlistData,
+                    deviceResourcesURL: deviceResourcesURL)
                 if let inputs = chrome.inputs {
                     for input in inputs {
-                        guard input.onTop != true,
-                            let name = input.name,
+                        guard let name = input.name,
                             let anchorRaw = input.anchor?.lowercased(),
                             let edge = SimulatorHardwareButtonSpec.Edge(rawValue: anchorRaw),
                             let usagePage = input.usagePage,
@@ -333,11 +353,16 @@ nonisolated enum SimulatorDeviceChrome {
                         case .left, .right: CGFloat(normal?.y ?? 0)
                         case .top, .bottom: CGFloat(normal?.x ?? 0)
                         }
-                        let measuredLength = input.image.flatMap { imageName in
-                            measurePDFLongEdge(at: chromeResources.appendingPathComponent("\(imageName).pdf"))
-                        }
+                        let imageURL = input.image.map { resources.appendingPathComponent("\($0).pdf") }
+                        let imageDownURL = input.imageDown.map { resources.appendingPathComponent("\($0).pdf") }
+                        let imageSize = imageURL.flatMap { SimulatorAppleChromeRasterizer.pdfSize(at: $0.path) } ?? .zero
+                        let measuredLength = imageSize == .zero
+                            ? input.image.flatMap { imageName in
+                                measurePDFLongEdge(at: resources.appendingPathComponent("\(imageName).pdf"))
+                            }
+                            : max(imageSize.width, imageSize.height)
                         let lengthPoints = measuredLength ?? fallbackButtonLength(name: name)
-                        buttons.append(SimulatorHardwareButtonSpec(
+                        var spec = SimulatorHardwareButtonSpec(
                             id: name,
                             accessibilityTitle: input.accessibilityTitle ?? name,
                             edge: edge,
@@ -345,7 +370,16 @@ nonisolated enum SimulatorDeviceChrome {
                             offsetPoints: offsetPoints,
                             lengthPoints: lengthPoints,
                             usagePage: usagePage,
-                            usage: usage))
+                            usage: usage)
+                        if let imageURL, FileManager.default.fileExists(atPath: imageURL.path) {
+                            spec.imagePath = imageURL.path
+                        }
+                        if let imageDownURL, FileManager.default.fileExists(atPath: imageDownURL.path) {
+                            spec.imageDownPath = imageDownURL.path
+                        }
+                        spec.imageSize = imageSize
+                        spec.drawsOnTop = input.onTop == true
+                        buttons.append(spec)
                     }
                 }
             }
@@ -355,12 +389,179 @@ nonisolated enum SimulatorDeviceChrome {
             buttons = SimulatorDeviceChromeProfile.fallbackButtons(isTablet: isTablet)
         }
 
-        return SimulatorDeviceChromeProfile(
+        if let chrome = officialAppleChrome {
+            buttons = buttons.map { spec in
+                var placed = spec
+                if let input = chromeInputs.first(where: { $0.name == spec.id }) {
+                    placed.canvasOrigin = buttonOrigin(
+                        input: input,
+                        imageSize: spec.imageSize == .zero
+                            ? CGSize(width: spec.lengthPoints, height: spec.lengthPoints)
+                            : spec.imageSize,
+                        canvas: chrome.canvasSize,
+                        rollover: false)
+                    placed.rolloverOrigin = buttonOrigin(
+                        input: input,
+                        imageSize: spec.imageSize == .zero
+                            ? CGSize(width: spec.lengthPoints, height: spec.lengthPoints)
+                            : spec.imageSize,
+                        canvas: chrome.canvasSize,
+                        rollover: true)
+                }
+                return placed
+            }
+        }
+
+        var profile = SimulatorDeviceChromeProfile(
             logicalScreenSize: logicalScreenSize,
             screenCornerRadiusPoints: screenCornerRadiusPoints,
             bezelRatio: bezelRatio,
             isTablet: isTablet,
             buttons: buttons)
+        profile.officialAppleChrome = officialAppleChrome
+        return profile
+    }
+
+    /// Builds the official DeviceKit canvas from a composite PDF or 9-slice
+    /// parts. Returns `nil` when the installed chrome is incomplete so the
+    /// synthetic fallback can still draw.
+    private static func makeOfficialAppleChrome(
+        chrome: ChromeJSON,
+        chromeResources: URL,
+        logicalScreenSize: CGSize,
+        screenCornerRadiusPoints: CGFloat,
+        profilePlistData: Data?,
+        deviceResourcesURL: URL?
+    ) -> SimulatorOfficialAppleChrome? {
+        let images = chrome.images
+        let sizing = images?.sizing
+        let left = CGFloat(sizing?.leftWidth ?? 0)
+        let right = CGFloat(sizing?.rightWidth ?? 0)
+        let top = CGFloat(sizing?.topHeight ?? 0)
+        let bottom = CGFloat(sizing?.bottomHeight ?? 0)
+        guard left + right + top + bottom > 0 else { return nil }
+
+        let compositePath: String? = {
+            guard let name = images?.composite, !name.isEmpty else { return nil }
+            let path = chromeResources.appendingPathComponent("\(name).pdf").path
+            return FileManager.default.fileExists(atPath: path) ? path : nil
+        }()
+
+        let slice: SimulatorOfficialAppleChrome.Slice? = {
+            guard let topLeft = images?.topLeft,
+                let topName = images?.top,
+                let topRight = images?.topRight,
+                let leftName = images?.left,
+                let rightName = images?.right,
+                let bottomLeft = images?.bottomLeft,
+                let bottomName = images?.bottom,
+                let bottomRight = images?.bottomRight
+            else { return nil }
+            func pdf(_ name: String) -> String? {
+                let path = chromeResources.appendingPathComponent("\(name).pdf").path
+                return FileManager.default.fileExists(atPath: path) ? path : nil
+            }
+            guard let tl = pdf(topLeft), let t = pdf(topName), let tr = pdf(topRight),
+                let l = pdf(leftName), let r = pdf(rightName),
+                let bl = pdf(bottomLeft), let b = pdf(bottomName), let br = pdf(bottomRight)
+            else { return nil }
+            return SimulatorOfficialAppleChrome.Slice(
+                topLeft: tl, top: t, topRight: tr, left: l, right: r,
+                bottomLeft: bl, bottom: b, bottomRight: br)
+        }()
+
+        guard compositePath != nil || slice != nil else { return nil }
+
+        let canvasSize: CGSize = {
+            if let compositePath, let size = SimulatorAppleChromeRasterizer.pdfSize(at: compositePath) {
+                return size
+            }
+            var width = logicalScreenSize.width + left + right
+            var height = logicalScreenSize.height + top + bottom
+            if let slice {
+                let tl = SimulatorAppleChromeRasterizer.pdfSize(at: slice.topLeft) ?? .zero
+                let tr = SimulatorAppleChromeRasterizer.pdfSize(at: slice.topRight) ?? .zero
+                let bl = SimulatorAppleChromeRasterizer.pdfSize(at: slice.bottomLeft) ?? .zero
+                let br = SimulatorAppleChromeRasterizer.pdfSize(at: slice.bottomRight) ?? .zero
+                width = max(width, tl.width + tr.width)
+                height = max(height, tl.height + bl.height, tr.height + br.height)
+            }
+            return CGSize(width: width, height: height)
+        }()
+
+        let screenX = left + (canvasSize.width - logicalScreenSize.width - left - right) / 2
+        let screenY = top + (canvasSize.height - logicalScreenSize.height - top - bottom) / 2
+        let screenRect = CGRect(
+            x: screenX,
+            y: screenY,
+            width: logicalScreenSize.width,
+            height: logicalScreenSize.height)
+
+        let maskPath: String? = {
+            guard let deviceResourcesURL,
+                let profilePlistData,
+                let plist = try? PropertyListSerialization.propertyList(from: profilePlistData, format: nil) as? [String: Any],
+                let maskID = plist["framebufferMask"] as? String,
+                !maskID.isEmpty
+            else { return nil }
+            let path = deviceResourcesURL.appendingPathComponent("\(maskID).pdf").path
+            return FileManager.default.fileExists(atPath: path) ? path : nil
+        }()
+
+        return SimulatorOfficialAppleChrome(
+            canvasSize: canvasSize,
+            screenRect: screenRect,
+            compositePDFPath: compositePath,
+            slice: slice,
+            framebufferMaskPath: maskPath,
+            screenCornerRadiusPoints: screenCornerRadiusPoints)
+    }
+
+    /// Places a DeviceKit input in canvas points with a top-left origin.
+    private static func buttonOrigin(
+        input: ChromeJSON.Input,
+        imageSize: CGSize,
+        canvas: CGSize,
+        rollover: Bool
+    ) -> CGPoint {
+        let offset = rollover ? (input.offsets?.rollover ?? input.offsets?.normal) : input.offsets?.normal
+        let ox = CGFloat(offset?.x ?? 0)
+        let oy = CGFloat(offset?.y ?? 0)
+        let anchor = (input.anchor ?? "left").lowercased()
+        let align = (input.align ?? "leading").lowercased()
+        let width = max(1, imageSize.width)
+        let height = max(1, imageSize.height)
+
+        switch anchor {
+        case "left":
+            let y: CGFloat = switch align {
+            case "trailing": canvas.height + oy - height
+            case "center": canvas.height * 0.5 + oy - height * 0.5
+            default: oy
+            }
+            return CGPoint(x: ox, y: y)
+        case "right":
+            let y: CGFloat = switch align {
+            case "trailing": canvas.height + oy - height
+            case "center": canvas.height * 0.5 + oy - height * 0.5
+            default: oy
+            }
+            return CGPoint(x: canvas.width + ox - width, y: y)
+        case "top":
+            let x: CGFloat = switch align {
+            case "trailing": canvas.width + ox - width
+            case "center": canvas.width * 0.5 + ox - width * 0.5
+            default: ox
+            }
+            return CGPoint(x: x, y: oy)
+        default:
+            let x: CGFloat = switch align {
+            case "trailing": canvas.width + ox - width
+            case "center": canvas.width * 0.5 + ox - width * 0.5
+            default: ox
+            }
+            return CGPoint(x: x, y: canvas.height + oy - height)
+        }
     }
 
     private static func extractChromeIdentifier(
@@ -453,6 +654,15 @@ nonisolated enum SimulatorDeviceChrome {
             }
             let sizing: Sizing?
             let devicePadding: Padding?
+            let composite: String?
+            let topLeft: String?
+            let top: String?
+            let topRight: String?
+            let left: String?
+            let right: String?
+            let bottomLeft: String?
+            let bottom: String?
+            let bottomRight: String?
         }
 
         struct Input: Decodable {
@@ -462,12 +672,14 @@ nonisolated enum SimulatorDeviceChrome {
                     let y: Double?
                 }
                 let normal: Point?
+                let rollover: Point?
             }
             let name: String?
             let accessibilityTitle: String?
             let usagePage: UInt32?
             let usage: UInt32?
             let image: String?
+            let imageDown: String?
             let onTop: Bool?
             let anchor: String?
             let align: String?

@@ -461,45 +461,48 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
         usage: UInt32,
         onError: (@Sendable (String) -> Void)? = nil
     ) {
+        setHIDUsage(udid: udid, usagePage: usagePage, usage: usage, down: true, onError: onError)
+        touchQueue.async { [weak self] in
+            Thread.sleep(forTimeInterval: 0.055)
+            self?.setHIDUsage(udid: udid, usagePage: usagePage, usage: usage, down: false, onError: onError)
+        }
+    }
+
+    /// Holds or releases a hardware button so the shell control can track
+    /// mouse-down / mouse-up, including long-press.
+    func setHIDUsage(
+        udid: String,
+        usagePage: UInt32,
+        usage: UInt32,
+        down: Bool,
+        onError: (@Sendable (String) -> Void)? = nil,
+        onSuccess: (@Sendable () -> Void)? = nil
+    ) {
         let key = udid.uppercased()
         touchQueue.async { [weak self] in
             guard let self else { return }
             do {
                 let (symbols, client) = try self.ensureClient(for: key)
-                guard let downMsg = Self.makeHIDButtonMessage(
-                    symbols: symbols, usagePage: usagePage, usage: usage, op: 1)
+                guard let message = Self.makeHIDButtonMessage(
+                    symbols: symbols, usagePage: usagePage, usage: usage, op: down ? 1 : 2)
                 else {
                     throw CortaIPCError(
                         code: "HID_EVENT_FAILED",
-                        message: "Failed to build hardware button down event (\(usagePage), \(usage)).")
+                        message: "Failed to build hardware button \(down ? "down" : "up") event (\(usagePage), \(usage)).")
                 }
-                symbols.sendIMP(client, symbols.sendSel, downMsg, true, self.sendQueue) { [weak self] error in
+                symbols.sendIMP(client, symbols.sendSel, message, true, self.sendQueue) { [weak self] error in
                     if let error {
                         Self.logger.error(
-                            "HID button down failed for \(key, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                            "HID button \(down ? "down" : "up", privacy: .public) failed for \(key, privacy: .public): \(error.localizedDescription, privacy: .public)")
                         self?.invalidate(udid: key)
                         onError?(error.localizedDescription)
-                    }
-                }
-                Thread.sleep(forTimeInterval: 0.055)
-                guard let upMsg = Self.makeHIDButtonMessage(
-                    symbols: symbols, usagePage: usagePage, usage: usage, op: 2)
-                else {
-                    throw CortaIPCError(
-                        code: "HID_EVENT_FAILED",
-                        message: "Failed to build hardware button up event (\(usagePage), \(usage)).")
-                }
-                symbols.sendIMP(client, symbols.sendSel, upMsg, true, self.sendQueue) { [weak self] error in
-                    if let error {
-                        Self.logger.error(
-                            "HID button up failed for \(key, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                        self?.invalidate(udid: key)
-                        onError?(error.localizedDescription)
+                    } else {
+                        onSuccess?()
                     }
                 }
             } catch {
                 let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                Self.logger.error("pressHIDUsage failed for \(key, privacy: .public): \(message, privacy: .public)")
+                Self.logger.error("setHIDUsage failed for \(key, privacy: .public): \(message, privacy: .public)")
                 onError?(message)
             }
         }

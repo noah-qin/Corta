@@ -623,9 +623,8 @@ extension TerminalWindowController {
     func closeSimulatorSidebar(shutdown: Bool) {
         guard let sidebar = container.simulatorSidebar else { return }
         let udid = sidebar.currentDeviceUDID()
-        container.setSimulatorSidebar(sidebar, visible: false, animated: true) { [weak sidebar] in
-            sidebar?.stop()
-        }
+        sidebar.stop()
+        container.setSimulatorSidebar(sidebar, visible: false, animated: true)
         if shutdown, let udid {
             Task {
                 if AndroidEmulatorManager.isAndroidUDID(udid) {

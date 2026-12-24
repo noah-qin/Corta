@@ -12,6 +12,20 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- The iOS Simulator sidebar now draws each device with Apple's installed
+  DeviceKit chrome and places the live screen in that chrome's display
+  hole, including the hardware buttons listed in `chrome.json`.
+- The iOS Simulator sidebar keeps the last device list when `simctl`
+  times out, follows the live framebuffer orientation rather than the
+  device accelerometer, and falls back to screenshot preview if the
+  first live frame does not arrive.
+- The iOS Simulator device switcher popover uses an opaque window
+  background so the device list stays readable over the terminal in
+  light and dark appearance.
+- The iOS Simulator sidebar presents live frames from the simulator
+  `IOSurface` through Metal, skips redraws when the surface seed is
+  unchanged, and stops the stream while the window is hidden or the
+  panel is closed.
 - Open workspaces now auto-save live changes (tabs, splits, window size,
   custom tab titles, selected tab, focused pane and kernel-confirmed
   local working directories) with debouncing and flush on window close
