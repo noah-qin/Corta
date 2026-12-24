@@ -15,12 +15,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CoreGraphics
+import CryptoKit
 import Foundation
 import Testing
 
 @testable import Corta
 
-@Suite("AndroidEmulatorManager & AnnexBNALParser")
+@Suite("AndroidEmulatorManager")
 struct AndroidEmulatorManagerTests {
     @Test("parseIniProperties parses key-value pairs and ignores comments")
     func parsesIniProperties() {
@@ -96,29 +97,6 @@ struct AndroidEmulatorManagerTests {
         #expect(AndroidEmulatorManager.sanitizeAVDIdentifier("My-AVD.37") == "My-AVD.37")
     }
 
-    @Test("AnnexBNALParser splits 3-byte and 4-byte start codes across chunk boundaries")
-    func parsesAnnexBChunks() {
-        var parser = AnnexBNALParser()
-        let sps = Data([0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1E])
-        let pps = Data([0x00, 0x00, 0x01, 0x68, 0xCE, 0x38, 0x80])
-        let idr = Data([0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00])
-        let sentinel = Data([0x00, 0x00, 0x00, 0x01, 0x41, 0x01])
-
-        let stream = sps + pps + idr + sentinel
-        var collected: [Data] = []
-        // Feed in 3-byte fragments to stress boundary splitting.
-        var offset = 0
-        while offset < stream.count {
-            let end = min(stream.count, offset + 3)
-            collected.append(contentsOf: parser.append(Data(stream[offset..<end])))
-            offset = end
-        }
-        #expect(collected.count == 3)
-        #expect(collected[0] == Data([0x67, 0x42, 0x00, 0x1E]))
-        #expect(collected[1] == Data([0x68, 0xCE, 0x38, 0x80]))
-        #expect(collected[2] == Data([0x65, 0x88, 0x84, 0x00]))
-    }
-
     @Test("createAVD and deleteAVD leave zero residue in temp directory")
     func createAndDeleteAVD() async throws {
         let tempRoot = FileManager.default.temporaryDirectory
@@ -144,49 +122,50 @@ struct AndroidEmulatorManagerTests {
         #expect(!FileManager.default.fileExists(atPath: tempRoot.appendingPathComponent("Test_Phone.avd").path))
     }
 
-    @Test("AndroidScreenStream aligns dimensions to multiples of 16 while preserving aspect ratio")
-    func alignsStreamSize() {
-        #expect(AndroidScreenStream.alignedStreamSize(CGSize(width: 1080, height: 2400)) == CGSize(width: 576, height: 1280))
-        #expect(AndroidScreenStream.alignedStreamSize(CGSize(width: 1344, height: 2992)) == CGSize(width: 496, height: 1104))
-        #expect(AndroidScreenStream.alignedStreamSize(CGSize(width: 2560, height: 1600)) == CGSize(width: 1280, height: 800))
-        #expect(AndroidScreenStream.alignedStreamSize(.zero) == .zero)
+    @Test("requested frame size keeps the panel aspect and never exceeds the long edge")
+    func requestsPanelAspect() {
+        let phone = AndroidScreenStream.requestedFrameSize(
+            displaySize: CGSize(width: 1080, height: 2400), longEdge: 1280)
+        #expect(phone.height == 1280)
+        #expect(phone.width == 576)
+        let tablet = AndroidScreenStream.requestedFrameSize(
+            displaySize: CGSize(width: 2560, height: 1600), longEdge: 1280)
+        #expect(tablet.width == 1280)
+        #expect(tablet.height == 800)
+        #expect(
+            AndroidScreenStream.quantizedLongEdge(900, displaySize: CGSize(width: 1080, height: 2400))
+                == 1024)
     }
 
-    @Test("SimulatorDeviceChrome parses portrait Pixel and landscape Pixel Tablet official skin layouts")
+    @Test("official skin layout places the screen on the device part")
     func parsesOfficialAndroidSkinLayout() throws {
-        let fm = FileManager.default
-        let tempDir = fm.temporaryDirectory.appendingPathComponent("corta-skin-test-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: tempDir) }
-        try Data().write(to: tempDir.appendingPathComponent("back.webp"))
-        try Data().write(to: tempDir.appendingPathComponent("mask.webp"))
-
-        let pixelLayout = """
+        let tempDir = try skinDirectory(width: 1209, height: 2553)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let layout = """
             parts {
               device {
                 display {
-                  width 1344
-                  height 2992
+                  width 1080
+                  height 2400
                   x 0
                   y 0
-                  corner_radius 108
+                  corner_radius 48
                 }
               }
               portrait {
                 background {
-                  image back.webp
+                  image back.png
                 }
                 foreground {
-                  mask mask.webp
+                  mask mask.png
                   cutout hole
                 }
               }
             }
             layouts {
               portrait {
-                width 1466
-                height 3101
-                event EV_SW:0:1
+                width 1209
+                height 2553
                 part1 {
                   name portrait
                   x 0
@@ -194,80 +173,150 @@ struct AndroidEmulatorManagerTests {
                 }
                 part2 {
                   name device
-                  x 60
-                  y 55
+                  x 64
+                  y 76
                 }
               }
             }
             """
-        let pixelSkin = try #require(SimulatorDeviceChrome.parseAndroidSkinLayout(pixelLayout, skinDirectory: tempDir))
-        #expect(pixelSkin.layoutSize == CGSize(width: 1466, height: 3101))
-        #expect(pixelSkin.screenRect == CGRect(x: 60, y: 55, width: 1344, height: 2992))
-        #expect(pixelSkin.screenCornerRadius == 108)
-        #expect(pixelSkin.rotateImagesCCW == false)
-        #expect(pixelSkin.maskImagePath != nil)
+        let skin = try #require(AndroidDeviceSkin.parse(layout: layout, directory: tempDir))
+        #expect(skin.layoutSize == CGSize(width: 1209, height: 2553))
+        #expect(skin.screenRect == CGRect(x: 64, y: 76, width: 1080, height: 2400))
+        #expect(skin.screenCornerRadius == 48)
+        #expect(skin.maskImagePath != nil)
 
-        let tabletLayout = """
-            parts {
-              device {
-                display {
-                  width 2560
-                  height 1600
-                  x 0
-                  y 0
-                }
-              }
-              portrait {
-                background {
-                  image back.webp
-                }
-                foreground {
-                  mask mask.webp
-                }
-              }
-            }
-            layouts {
-              landscape {
-                width 2798
-                height 1837
-                event EV_SW:0:1
-                part1 {
-                  name portrait
-                  x 0
-                  y 0
-                }
-                part2 {
-                  name device
-                  x 119
-                  y 117
-                }
-              }
-            }
+        let fitted = skin.fitting(aspectOf: CGSize(width: 1080, height: 2424))
+        let aspect = fitted.screenRect.width / fitted.screenRect.height
+        #expect(abs(aspect - 1080 / 2424) < 0.0001)
+    }
+
+    @Test("skin geometry snaps the screen to whole device pixels at several scales")
+    func snapsScreenToDevicePixels() throws {
+        let tempDir = try skinDirectory(width: 1209, height: 2553)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let layout = """
+            parts { device { display { width 1080 height 2400 } } portrait { background { image back.png } } }
+            layouts { portrait { width 1209 height 2553 part1 { name portrait x 0 y 0 } part2 { name device x 64 y 76 } } }
             """
-        let tabletSkin = try #require(SimulatorDeviceChrome.parseAndroidSkinLayout(tabletLayout, skinDirectory: tempDir))
-        #expect(tabletSkin.layoutSize == CGSize(width: 1837, height: 2798))
-        #expect(tabletSkin.screenRect == CGRect(x: 117, y: 119, width: 1600, height: 2560))
-        #expect(tabletSkin.rotateImagesCCW == true)
+        let skin = try #require(AndroidDeviceSkin.parse(layout: layout, directory: tempDir))
+        for scale: CGFloat in [1, 2] {
+            for room in [CGSize(width: 280, height: 620), CGSize(width: 420, height: 900)] {
+                let geometry = AndroidSkinGeometry(skin: skin, available: room, backingScale: scale)
+                let pixels = geometry.screen.width * scale
+                #expect(pixels == pixels.rounded())
+                #expect(geometry.screen.width <= room.width)
+                #expect(geometry.screen.height <= room.height)
+                let aspect = geometry.screen.width / geometry.screen.height
+                #expect(abs(aspect - 1080 / 2400) < 0.01)
+            }
+        }
     }
 
-    @Test("AndroidConsoleClient parses emulator serial ports and formats mouse events")
-    func consoleClientHelpers() {
-        #expect(AndroidConsoleClient.port(fromSerial: "emulator-5554") == 5554)
-        #expect(AndroidConsoleClient.port(fromSerial: "emulator-5556") == 5556)
-        #expect(AndroidConsoleClient.port(fromSerial: "R5CX123") == nil)
-        #expect(AndroidConsoleClient.port(fromSerial: "emulator-0") == nil)
-        #expect(AndroidConsoleClient.formatMouseEvent(x: 540, y: 1200, pressed: true) == "event mouse 540 1200 0 1")
-        #expect(AndroidConsoleClient.formatMouseEvent(x: 540, y: 1200, pressed: false) == "event mouse 540 1200 0 0")
+    @Test("artwork protrusions become power and volume buttons")
+    func detectsShellButtons() {
+        // Body inset by 8 px, with two right-edge bumps: a short power key
+        // above a longer volume rocker.
+        let width = 40
+        let height = 200
+        var alpha = [UInt8](repeating: 0, count: width * height)
+        for row in 0..<height {
+            let bump = (30..<48).contains(row) || (70..<110).contains(row)
+            let inset = bump ? 2 : 8
+            for column in inset..<(width - inset) {
+                alpha[row * width + column] = 255
+            }
+        }
+        let right = AndroidDeviceSkin.protrusions(alpha, width: width, height: height, fromRight: true)
+        #expect(right.count == 2)
+        if right.count == 2 {
+            #expect(right[0].end - right[0].start < right[1].end - right[1].start)
+        }
     }
 
-    @Test("AnnexBNALParser.flushTrailing emits a final frame without waiting for a sentinel")
-    func flushesTrailingNAL() {
-        var parser = AnnexBNALParser()
-        let singleFrame = Data([0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x10])
-        #expect(parser.append(singleFrame).isEmpty)
-        #expect(parser.hasBufferedData)
-        #expect(parser.flushTrailing() == Data([0x65, 0x88, 0x84, 0x10]))
-        #expect(!parser.hasBufferedData)
-        #expect(parser.flushTrailing() == nil)
+    @Test("protobuf touch, key and screenshot messages round-trip their fields")
+    func encodesEmulatorMessages() {
+        let touch = AndroidEmulatorMessages.touch(x: 540, y: 1200, pressed: true)
+        #expect(!touch.isEmpty)
+        let key = AndroidEmulatorMessages.key("Power", action: .down)
+        #expect(String(decoding: key, as: UTF8.self).contains("Power"))
+        let format = AndroidEmulatorMessages.imageFormat(
+            width: 540, height: 1200, mmapURL: "file:///tmp/frame")
+        #expect(String(decoding: format, as: UTF8.self).contains("file:///tmp/frame"))
+
+        // Image { format { width: 540, height: 1200 } seq: 7 }
+        var image: [UInt8] = [0x0A, 0x06, 0x18, 0x9C, 0x04, 0x20, 0xB0, 0x09, 0x28, 0x07]
+        let frame = AndroidEmulatorMessages.frame(from: image[...])
+        #expect(frame?.width == 540)
+        #expect(frame?.height == 1200)
+        #expect(frame?.sequence == 7)
+        image.removeAll()
+    }
+
+    @Test("discovery reads the gRPC port and key directory for a live emulator serial")
+    func discoversEmulatorEndpoint() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-emu-ini-\(UUID().uuidString)", isDirectory: true)
+        let jwks = root.appendingPathComponent("jwks", isDirectory: true)
+        try FileManager.default.createDirectory(at: jwks, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let active = jwks.appendingPathComponent("active.jwk")
+        try Data("{}".utf8).write(to: active)
+        let ini = """
+            port.serial=5554
+            grpc.port=8554
+            grpc.token=ignored
+            grpc.jwks=\(jwks.path)
+            grpc.jwk_active=\(active.path)
+            """
+        try ini.write(to: root.appendingPathComponent("pid_4242.ini"), atomically: true, encoding: .utf8)
+        let endpoint = AndroidEmulatorDiscovery.endpoint(
+            forSerial: "emulator-5554", directory: root, isProcessAlive: { $0 == 4242 })
+        #expect(endpoint?.port == 8554)
+        #expect(endpoint?.jwksDirectory.standardizedFileURL == jwks.standardizedFileURL)
+        #expect(
+            AndroidEmulatorDiscovery.endpoint(
+                forSerial: "emulator-5556", directory: root, isProcessAlive: { _ in true }) == nil)
+    }
+
+    @Test("emulator JWT has no typ header and names the method in aud")
+    func signsEmulatorToken() throws {
+        let key = P256.Signing.PrivateKey()
+        let method = "/android.emulation.control.EmulatorController/streamScreenshot"
+        let token = try #require(
+            AndroidEmulatorAuth.token(key: key, kid: "corta-test", method: method, now: 1_700_000_000))
+        let parts = token.split(separator: ".")
+        #expect(parts.count == 3)
+        let header = try #require(decodeJWTPart(String(parts[0])))
+        #expect(header["alg"] as? String == "ES256")
+        #expect(header["kid"] as? String == "corta-test")
+        #expect(header["typ"] == nil)
+        let payload = try #require(decodeJWTPart(String(parts[1])))
+        #expect(payload["iss"] as? String == "android-studio")
+        #expect((payload["aud"] as? [String]) == [method])
+    }
+
+    private func skinDirectory(width: Int, height: Int) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-skin-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let png = try #require(onePixelPNG())
+        try png.write(to: directory.appendingPathComponent("back.png"))
+        try png.write(to: directory.appendingPathComponent("mask.png"))
+        _ = (width, height)
+        return directory
+    }
+
+    private func onePixelPNG() -> Data? {
+        Data(
+            base64Encoded:
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        )
+    }
+
+    private func decodeJWTPart(_ part: String) -> [String: Any]? {
+        var encoded = part.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while encoded.count % 4 != 0 { encoded.append("=") }
+        guard let data = Data(base64Encoded: encoded) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 }

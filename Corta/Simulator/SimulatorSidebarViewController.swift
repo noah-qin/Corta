@@ -71,6 +71,8 @@ final class SimulatorSidebarModel {
     var onPressRecents: (() -> Void)?
     var onPressHIDButton: ((UInt32, UInt32) -> Void)?
     var onTouch: ((CGPoint, SimulatorHIDBridge.TouchPhase) -> Void)?
+    var onAndroidKey: ((AndroidEmulatorManager.HardwareKey, AndroidEmulatorMessages.KeyAction) -> Void)?
+    var onAndroidDisplaySize: ((CGSize) -> Void)?
     var onShutdownDevice: (() -> Void)?
     var onClose: ((Bool) -> Void)?
 
@@ -110,6 +112,11 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private var screenStream: SimulatorScreenStream?
     private var androidScreenStream: AndroidScreenStream?
+    /// Set while a stream is being set up, so a refresh cannot start a second.
+    private var pendingAndroidStreamUDID: String?
+    private var androidDisplayPixelSize: CGSize = .zero
+    private var reportedLandscape = false
+    private var occlusionObserver: (any NSObjectProtocol)?
     private var activeRecorder: SimulatorVideoRecorder?
     private var activeAndroidRecorder: AndroidVideoRecorder?
     private var refreshTimer: Timer?
@@ -136,6 +143,7 @@ final class SimulatorSidebarViewController: NSViewController {
         avdWatcher = nil
         externalSyncTask?.cancel()
         chromeTask?.cancel()
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
     }
 
     override func loadView() {
@@ -183,15 +191,18 @@ final class SimulatorSidebarViewController: NSViewController {
         model.onToggleRecording = { [weak self] in self?.toggleRecording() }
         model.onRotate = { [weak self] direction in self?.rotateDevice(direction) }
         model.onPressHome = { [weak self] in self?.pressHardwareButton(.home) }
-        model.onPressBack = { [weak self] in
-            guard let self, let udid = self.model.device?.udid, self.model.isActiveBooted else { return }
-            AndroidEmulatorManager.pressKeyEvent(udid: udid, keyCode: 4)
-            self.refreshPreviewSoon()
+        model.onPressBack = { [weak self] in self?.pressAndroidKey(.back) }
+        model.onPressRecents = { [weak self] in self?.pressAndroidKey(.overview) }
+        model.onAndroidKey = { [weak self] key, action in self?.pressAndroidKey(key, action: action) }
+        model.onAndroidDisplaySize = { [weak self] size in
+            self?.androidDisplayPixelSize = size
+            self?.androidScreenStream?.setDisplayPixelSize(size)
         }
-        model.onPressRecents = { [weak self] in
-            guard let self, let udid = self.model.device?.udid, self.model.isActiveBooted else { return }
-            AndroidEmulatorManager.pressKeyEvent(udid: udid, keyCode: 187)
-            self.refreshPreviewSoon()
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            let changed = (notification.object as? NSWindow).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated { self?.windowOcclusionChanged(changed) }
         }
         model.onPressHIDButton = { [weak self] usagePage, usage in
             self?.pressHIDButton(usagePage: usagePage, usage: usage)
@@ -481,82 +492,7 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func startLiveStream(for udid: String) {
         if AndroidEmulatorManager.isAndroidUDID(udid) {
-            if androidScreenStream?.udid == udid { return }
-            stopLiveStream()
-            guard liveDisplayController.isMetalAvailable else {
-                startPolling()
-                capturePreviewNow()
-                return
-            }
-            Task { [weak self] in
-                guard let serial = await AndroidEmulatorManager.resolvedSerial(for: udid) else {
-                    await MainActor.run {
-                        guard let self, self.model.device?.udid == udid else { return }
-                        self.startPolling()
-                        self.capturePreviewNow()
-                    }
-                    return
-                }
-                let initialOrientation = await AndroidEmulatorManager.currentOrientation(udid: udid) ?? .portrait
-                let meta = AndroidEmulatorManager.metadata(for: udid)
-                let streamSize = CGSize(width: meta?.lcdWidth ?? 1080, height: meta?.lcdHeight ?? 2400)
-                await MainActor.run {
-                    guard let self, self.model.device?.udid == udid, self.model.isActiveBooted else { return }
-                    self.setOrientation(initialOrientation, animated: false, forceNotify: true)
-                    let renderer = self.liveDisplayController.renderer
-                    let reportState = Mutex<(hasSurface: Bool, size: CGSize)>((false, .zero))
-                    let stream = AndroidScreenStream(
-                        udid: udid,
-                        serial: serial,
-                        streamSize: streamSize,
-                        onSurfaceUpdate: { [weak self] surface, _ in
-                            let size = surface.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
-                            let hasSurface = surface != nil
-                            renderer.update(surface: surface)
-                            let changed = reportState.withLock { state -> Bool in
-                                if state.hasSurface == hasSurface && state.size == size {
-                                    return false
-                                }
-                                state.hasSurface = hasSurface
-                                state.size = size
-                                return true
-                            }
-                            guard changed else { return }
-                            Task { @MainActor [weak self] in
-                                guard let self, self.androidScreenStream?.udid == udid else { return }
-                                if self.model.hasLiveStream != hasSurface {
-                                    self.model.hasLiveStream = hasSurface
-                                }
-                                if hasSurface {
-                                    self.stopPolling()
-                                    if self.model.liveSurfaceSize != size {
-                                        self.model.liveSurfaceSize = size
-                                    }
-                                    self.model.lastError = nil
-                                }
-                            }
-                        },
-                        onFrame: {
-                            renderer.notifyFrame()
-                        },
-                        onFailure: { [weak self] _ in
-                            Task { @MainActor [weak self] in
-                                guard let self, self.androidScreenStream?.udid == udid else { return }
-                                self.androidScreenStream?.stop()
-                                self.androidScreenStream = nil
-                                self.liveDisplayController.update(surface: nil)
-                                self.model.hasLiveStream = false
-                                self.scheduleExternalSyncRefresh()
-                                if self.model.isActiveBooted, self.refreshTimer == nil {
-                                    self.startPolling()
-                                    self.capturePreviewNow()
-                                }
-                            }
-                        })
-                    self.androidScreenStream = stream
-                    stream.start()
-                }
-            }
+            startAndroidLiveStream(for: udid)
             return
         }
 
@@ -635,12 +571,121 @@ final class SimulatorSidebarViewController: NSViewController {
         stream.start()
     }
 
+    private func startAndroidLiveStream(for udid: String) {
+        if androidScreenStream?.udid == udid || pendingAndroidStreamUDID == udid { return }
+        stopLiveStream()
+        guard liveDisplayController.isMetalAvailable else {
+            startPolling()
+            capturePreviewNow()
+            return
+        }
+        // Nothing to draw into while hidden; `windowOcclusionChanged` starts it.
+        guard view.window?.occlusionState.contains(.visible) != false else { return }
+        pendingAndroidStreamUDID = udid
+        Task { [weak self] in
+            let serial = await AndroidEmulatorManager.resolvedSerial(for: udid)
+            let initialOrientation = await AndroidEmulatorManager.currentOrientation(udid: udid) ?? .portrait
+            await MainActor.run {
+                guard let self, self.pendingAndroidStreamUDID == udid else { return }
+                self.pendingAndroidStreamUDID = nil
+                guard self.model.device?.udid == udid, self.model.isActiveBooted else { return }
+                guard let serial else {
+                    self.startPolling()
+                    self.capturePreviewNow()
+                    return
+                }
+                self.setOrientation(initialOrientation, animated: false, forceNotify: true)
+                self.openAndroidStream(udid: udid, serial: serial)
+            }
+        }
+    }
+
+    private func openAndroidStream(udid: String, serial: String) {
+        let renderer = liveDisplayController.renderer
+        let reportState = Mutex<(hasSurface: Bool, size: CGSize)>((false, .zero))
+        let stream = AndroidScreenStream(
+            udid: udid,
+            serial: serial,
+            displaySize: AndroidEmulatorManager.panelSize(for: udid),
+            onSurfaceUpdate: { [weak self] surface, _ in
+                let size = surface.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
+                let hasSurface = surface != nil
+                renderer.update(surface: surface)
+                let changed = reportState.withLock { state -> Bool in
+                    if state.hasSurface == hasSurface && state.size == size {
+                        return false
+                    }
+                    state.hasSurface = hasSurface
+                    state.size = size
+                    return true
+                }
+                guard changed else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.androidScreenStream?.udid == udid else { return }
+                    if self.model.hasLiveStream != hasSurface {
+                        self.model.hasLiveStream = hasSurface
+                    }
+                    if hasSurface {
+                        self.stopPolling()
+                        if self.model.liveSurfaceSize != size {
+                            self.model.liveSurfaceSize = size
+                        }
+                        self.model.lastError = nil
+                    }
+                }
+            },
+            onFrame: {
+                renderer.notifyFrame()
+            },
+            onFailure: { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.androidScreenStream?.udid == udid else { return }
+                    self.androidScreenStream?.stop()
+                    self.androidScreenStream = nil
+                    self.liveDisplayController.update(surface: nil)
+                    self.model.hasLiveStream = false
+                    self.scheduleExternalSyncRefresh()
+                    if self.model.isActiveBooted, self.refreshTimer == nil {
+                        self.startPolling()
+                        self.capturePreviewNow()
+                    }
+                }
+            })
+        androidScreenStream = stream
+        if androidDisplayPixelSize != .zero { stream.setDisplayPixelSize(androidDisplayPixelSize) }
+        stream.start()
+    }
+
+    /// A covered or minimised window stops pulling Android frames; the last one
+    /// stays on screen.
+    private func windowOcclusionChanged(_ changed: ObjectIdentifier?) {
+        guard let window = view.window, changed == ObjectIdentifier(window),
+            let udid = model.device?.udid, AndroidEmulatorManager.isAndroidUDID(udid)
+        else { return }
+        if window.occlusionState.contains(.visible) {
+            if model.isActiveBooted, androidScreenStream == nil, refreshTimer == nil {
+                startAndroidLiveStream(for: udid)
+            }
+        } else {
+            pendingAndroidStreamUDID = nil
+            androidScreenStream?.stop()
+            androidScreenStream = nil
+        }
+    }
+
+    /// The displayed shape: an Android tablet's natural orientation is already
+    /// landscape, so turning it makes it tall.
+    private var isAndroidNaturalLandscape: Bool {
+        model.isAndroid && model.chromeProfile.androidPanelSize.width > model.chromeProfile.androidPanelSize.height
+    }
+
     private func setOrientation(
         _ target: SimctlManager.PhysicalOrientation,
         animated: Bool,
         preferredDelta: Double? = nil,
         forceNotify: Bool = false
     ) {
+        let naturalLandscape = isAndroidNaturalLandscape
         let landscapeChanged = model.orientation.isLandscape != target.isLandscape
         model.orientation = target
         let nextDegrees: Double
@@ -655,7 +700,8 @@ final class SimulatorSidebarViewController: NSViewController {
             model.rotationDegrees = nextDegrees
         }
         if landscapeChanged || forceNotify {
-            onOrientationChanged?(target.isLandscape, animated)
+            reportedLandscape = target.isLandscape != naturalLandscape
+            onOrientationChanged?(reportedLandscape, animated)
         }
     }
 
@@ -680,6 +726,7 @@ final class SimulatorSidebarViewController: NSViewController {
         screenStream = nil
         androidScreenStream?.stop()
         androidScreenStream = nil
+        pendingAndroidStreamUDID = nil
         liveDisplayController.update(surface: nil)
         if model.hasLiveStream {
             model.hasLiveStream = false
@@ -687,9 +734,10 @@ final class SimulatorSidebarViewController: NSViewController {
         if model.liveSurfaceSize != .zero {
             model.liveSurfaceSize = .zero
         }
-        if model.orientation != .portrait || model.rotationDegrees != 0 {
+        if reportedLandscape || model.orientation != .portrait || model.rotationDegrees != 0 {
             model.orientation = .portrait
             model.rotationDegrees = 0
+            reportedLandscape = false
             onOrientationChanged?(false, false)
         }
     }
@@ -1385,14 +1433,13 @@ final class SimulatorSidebarViewController: NSViewController {
     private func pressHardwareButton(_ button: SimulatorHIDBridge.HardwareButton) {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
         if AndroidEmulatorManager.isAndroidUDID(udid) {
-            let keyCode: Int = switch button {
-            case .home: 3
-            case .lock: 26
-            case .volumeUp: 24
-            case .volumeDown: 25
+            let key: AndroidEmulatorManager.HardwareKey = switch button {
+            case .home: .home
+            case .lock: .power
+            case .volumeUp: .volumeUp
+            case .volumeDown: .volumeDown
             }
-            AndroidEmulatorManager.pressKeyEvent(udid: udid, keyCode: keyCode)
-            if !model.hasLiveStream { refreshPreviewSoon() }
+            pressAndroidKey(key)
             return
         }
         SimulatorHIDBridge.shared.pressButton(udid: udid, button: button) { [weak self] message in
@@ -1407,20 +1454,6 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func pressHIDButton(usagePage: UInt32, usage: UInt32) {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
-        if AndroidEmulatorManager.isAndroidUDID(udid) {
-            let keyCode: Int? = switch (usagePage, usage) {
-            case (12, 48): 26   // Power
-            case (12, 233): 24  // Volume Up
-            case (12, 234): 25  // Volume Down
-            case (12, 64): 3    // Home
-            default: nil
-            }
-            if let keyCode {
-                AndroidEmulatorManager.pressKeyEvent(udid: udid, keyCode: keyCode)
-                if !model.hasLiveStream { refreshPreviewSoon() }
-            }
-            return
-        }
         SimulatorHIDBridge.shared.pressHIDUsage(
             udid: udid,
             usagePage: usagePage,
@@ -1433,6 +1466,15 @@ final class SimulatorSidebarViewController: NSViewController {
         if !model.hasLiveStream {
             refreshPreviewSoon()
         }
+    }
+
+    private func pressAndroidKey(
+        _ key: AndroidEmulatorManager.HardwareKey,
+        action: AndroidEmulatorMessages.KeyAction = .press
+    ) {
+        guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        AndroidEmulatorManager.press(udid: udid, key, action: action)
+        if action != .down { refreshPreviewSoon() }
     }
 
     private func rotateDevice(_ direction: SimctlManager.RotationDirection) {
@@ -1517,7 +1559,7 @@ final class SimulatorSidebarViewController: NSViewController {
 
 /// Separate view owning high-frequency hover/drag `@State` so 120 Hz pointer
 /// movement never re-evaluates `SimulatorSidebarView` or `SimulatorLiveDisplayView`.
-private struct SimulatorTouchOverlayView: View {
+struct SimulatorTouchOverlayView: View {
     private static let transparentCursor: NSCursor = {
         let image = NSImage(size: NSSize(width: 1, height: 1))
         return NSCursor(image: image, hotSpot: .zero)
@@ -1714,43 +1756,6 @@ private struct HardwareSideButton: View {
                 isPressed: false)
                 .onHover { isHovered = $0 }
         }
-    }
-}
-
-// MARK: - Cached Official Android Skin Image Loader
-
-@MainActor
-private enum OfficialSkinImageCache {
-    private static var cache: [String: NSImage] = [:]
-
-    static func image(at path: String, rotateCCW: Bool) -> NSImage? {
-        let key = rotateCCW ? "\(path)#ccw90" : path
-        if let cached = cache[key] {
-            return cached
-        }
-        guard let raw = NSImage(contentsOfFile: path) else { return nil }
-        let resolved = rotateCCW ? rotated90CCW(raw) : raw
-        cache[key] = resolved
-        return resolved
-    }
-
-    private static func rotated90CCW(_ source: NSImage) -> NSImage {
-        let srcSize = source.size
-        guard srcSize.width > 0, srcSize.height > 0 else { return source }
-        let destSize = NSSize(width: srcSize.height, height: srcSize.width)
-        let output = NSImage(size: destSize)
-        output.lockFocus()
-        if let ctx = NSGraphicsContext.current?.cgContext {
-            ctx.translateBy(x: srcSize.height, y: 0)
-            ctx.rotate(by: .pi / 2)
-            source.draw(
-                in: NSRect(origin: .zero, size: srcSize),
-                from: .zero,
-                operation: .sourceOver,
-                fraction: 1.0)
-        }
-        output.unlockFocus()
-        return output
     }
 }
 
@@ -1956,7 +1961,9 @@ private struct SimulatorSidebarView: View {
 
     private var previewStage: some View {
         ZStack {
-            if model.hasLiveStream || model.previewImage != nil {
+            if model.isAndroid, model.hasLiveStream || model.previewImage != nil {
+                AndroidDeviceStage(model: model, liveDisplayController: liveDisplayController)
+            } else if model.hasLiveStream || model.previewImage != nil {
                 GeometryReader { proxy in
                     let cardHorizontalMargins = max(0, PaneSurfaceView.gap - PaneSurfaceView.margin) + PaneSurfaceView.margin
                     let stageHorizontalPadding: CGFloat = 24
@@ -1968,16 +1975,9 @@ private struct SimulatorSidebarView: View {
                     let availH = max(80, proxy.size.height - buttonAllowance)
 
                     let profile = model.chromeProfile
-                    let basePortraitOuter: CGSize = {
-                        if let skin = profile.officialSkin {
-                            return fittedScreenSize(
-                                for: skin.layoutSize,
-                                in: CGSize(width: portraitAvailW, height: availH))
-                        }
-                        return fittedScreenSize(
-                            for: portraitAspectSize,
-                            in: CGSize(width: portraitAvailW, height: availH))
-                    }()
+                    let basePortraitOuter = fittedScreenSize(
+                        for: portraitAspectSize,
+                        in: CGSize(width: portraitAvailW, height: availH))
                     let shortEdge = min(basePortraitOuter.width, basePortraitOuter.height)
                     let bezel = max(5, shortEdge * profile.bezelRatio)
                     let screenWidth = max(40, basePortraitOuter.width - bezel * 2)
@@ -1994,7 +1994,6 @@ private struct SimulatorSidebarView: View {
                     }()
 
                     deviceMockup(
-                        outerSizeHint: basePortraitOuter,
                         screenSize: CGSize(width: screenWidth, height: screenHeight),
                         screenRadius: screenRadius,
                         bezel: bezel,
@@ -2103,119 +2102,53 @@ private struct SimulatorSidebarView: View {
         return CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
     }
 
-    @ViewBuilder
     private func deviceMockup(
-        outerSizeHint: CGSize,
         screenSize: CGSize,
         screenRadius: CGFloat,
         bezel: CGFloat,
         profile: SimulatorDeviceChromeProfile
     ) -> some View {
-        if let skin = profile.officialSkin,
-            let backImage = OfficialSkinImageCache.image(
-                at: skin.backgroundImagePath,
-                rotateCCW: skin.rotateImagesCCW),
-            outerSizeHint.width > 0, outerSizeHint.height > 0,
-            skin.layoutSize.width > 0, skin.layoutSize.height > 0
-        {
-            let scale = outerSizeHint.width / skin.layoutSize.width
-            let displayRect = CGRect(
-                x: skin.screenRect.minX * scale,
-                y: skin.screenRect.minY * scale,
-                width: skin.screenRect.width * scale,
-                height: skin.screenRect.height * scale)
-            let cornerRadius = skin.screenCornerRadius * scale
-            let maskImage = skin.maskImagePath.flatMap {
-                OfficialSkinImageCache.image(at: $0, rotateCCW: skin.rotateImagesCCW)
-            }
+        let outerSize = CGSize(width: screenSize.width + bezel * 2, height: screenSize.height + bezel * 2)
+        let outerRadius = screenRadius + bezel
 
+        return ZStack {
             ZStack {
-                ZStack {
-                    if model.hasLiveStream {
-                        SimulatorLiveDisplayView(controller: liveDisplayController)
-                            .frame(width: displayRect.width, height: displayRect.height)
-                    } else if let image = model.previewImage {
-                        Image(nsImage: image)
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: displayRect.width, height: displayRect.height)
-                    }
-
-                    SimulatorTouchOverlayView(
-                        screenSize: displayRect.size,
-                        onTouch: model.onTouch)
-                }
-                .frame(width: displayRect.width, height: displayRect.height)
-                .background(Color.black)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .position(x: displayRect.midX, y: displayRect.midY)
-
-                if let maskImage {
-                    Image(nsImage: maskImage)
+                if model.hasLiveStream {
+                    SimulatorLiveDisplayView(controller: liveDisplayController)
+                        .frame(width: screenSize.width, height: screenSize.height)
+                } else if let image = model.previewImage {
+                    Image(nsImage: image)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: displayRect.width, height: displayRect.height)
-                        .position(x: displayRect.midX, y: displayRect.midY)
-                        .allowsHitTesting(false)
+                        .frame(width: screenSize.width, height: screenSize.height)
                 }
 
-                Image(nsImage: backImage)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: outerSizeHint.width, height: outerSizeHint.height)
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
-                    .allowsHitTesting(false)
-
-                hardwareBezelButtons(
-                    outerSize: outerSizeHint,
-                    screenSize: displayRect.size,
-                    outerRadius: cornerRadius + min(displayRect.minX, displayRect.minY),
-                    profile: profile)
-            }
-            .frame(width: outerSizeHint.width, height: outerSizeHint.height)
-        } else {
-            let outerSize = CGSize(width: screenSize.width + bezel * 2, height: screenSize.height + bezel * 2)
-            let outerRadius = screenRadius + bezel
-
-            ZStack {
-                ZStack {
-                    if model.hasLiveStream {
-                        SimulatorLiveDisplayView(controller: liveDisplayController)
-                            .frame(width: screenSize.width, height: screenSize.height)
-                    } else if let image = model.previewImage {
-                        Image(nsImage: image)
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: screenSize.width, height: screenSize.height)
-                    }
-
-                    SimulatorTouchOverlayView(
-                        screenSize: screenSize,
-                        onTouch: model.onTouch)
-                }
-                .frame(width: screenSize.width, height: screenSize.height)
-                .clipShape(RoundedRectangle(cornerRadius: screenRadius, style: .continuous))
-                .padding(bezel)
-                .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: outerRadius, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing),
-                            lineWidth: 1)
-                }
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
-
-                hardwareBezelButtons(
-                    outerSize: outerSize,
+                SimulatorTouchOverlayView(
                     screenSize: screenSize,
-                    outerRadius: outerRadius,
-                    profile: profile)
+                    onTouch: model.onTouch)
             }
-            .frame(width: outerSize.width, height: outerSize.height)
+            .frame(width: screenSize.width, height: screenSize.height)
+            .clipShape(RoundedRectangle(cornerRadius: screenRadius, style: .continuous))
+            .padding(bezel)
+            .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: outerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing),
+                        lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
+
+            hardwareBezelButtons(
+                outerSize: outerSize,
+                screenSize: screenSize,
+                outerRadius: outerRadius,
+                profile: profile)
         }
+        .frame(width: outerSize.width, height: outerSize.height)
     }
 
     /// Universal portrait-space bezel buttons placed along any edge directly

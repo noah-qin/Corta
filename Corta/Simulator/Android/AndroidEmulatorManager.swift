@@ -121,7 +121,10 @@ nonisolated enum AndroidEmulatorManager {
     static func avdName(from udid: String) -> String? {
         guard udid.hasPrefix(udidPrefix) else { return nil }
         let name = String(udid.dropFirst(udidPrefix.count))
-        return name.isEmpty ? nil : name
+        // The name becomes a path under the AVD root, so it must stay one
+        // component of it.
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else { return nil }
+        return name
     }
 
     static func isAndroidUDID(_ udid: String) -> Bool {
@@ -210,6 +213,15 @@ nonisolated enum AndroidEmulatorManager {
         guard let end = rest.firstIndex(of: "'") else { return nil }
         let value = String(rest[..<end])
         return value.isEmpty ? nil : value
+    }
+
+    /// `adb shell` joins its arguments into one command line for the device's
+    /// shell, so names that go there must be plain Java identifiers.
+    static func isValidAndroidName(_ name: String) -> Bool {
+        !name.isEmpty && name.unicodeScalars.allSatisfy {
+            (0x30...0x39).contains($0.value) || (0x41...0x5A).contains($0.value)
+                || (0x61...0x7A).contains($0.value) || $0 == "." || $0 == "_" || $0 == "$"
+        }
     }
 
     static func parsePackagesOutput(_ text: String, isSystem: Bool) -> [SimulatorInstalledApp] {
@@ -458,12 +470,8 @@ nonisolated enum AndroidEmulatorManager {
         guard let sdk = AndroidSDKLocator.locate(),
             let name = avdName(from: udid)
         else { return }
-        guard let serial = await resolvedSerial(for: udid) else {
-            AndroidInputSession.shared.invalidateAll(for: name)
-            return
-        }
-        AndroidInputSession.shared.invalidate(serial: serial)
-        AndroidConsoleClient.shared.invalidate(serial: serial)
+        guard let serial = await resolvedSerial(for: udid) else { return }
+        AndroidEmulatorInput.shared.invalidate(serial: serial)
         screenSizeBySerialCache.withLock { _ = $0.removeValue(forKey: serial) }
         _ = try? await runProcess(
             executable: sdk.adbPath,
@@ -478,8 +486,7 @@ nonisolated enum AndroidEmulatorManager {
             let name = avdName(from: udid),
             let serial = serialByAVDCache.withLock({ $0[name] })
         else { return }
-        AndroidInputSession.shared.invalidate(serial: serial)
-        AndroidConsoleClient.shared.invalidate(serial: serial)
+        AndroidEmulatorInput.shared.invalidate(serial: serial)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: sdk.adbPath)
         process.arguments = ["-s", serial, "emu", "kill"]
@@ -548,7 +555,9 @@ nonisolated enum AndroidEmulatorManager {
         systemImage: AndroidSystemImage,
         avdRootOverride: URL? = nil
     ) async throws -> String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = String(String.UnicodeScalarView(
+            name.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0) }))
+            .trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else {
             throw CortaIPCError(code: "INVALID_PARAMS", message: "AVD name cannot be empty.")
         }
@@ -756,120 +765,62 @@ nonisolated enum AndroidEmulatorManager {
 
     // MARK: - Touch, swipe, hardware keys, & keyboard
 
-    private static let touchState = Mutex<AndroidTouchTracker>(AndroidTouchTracker())
+    private static let gestureStart = Mutex<(point: CGPoint, time: ContinuousClock.Instant)?>(nil)
 
-    private struct AndroidTouchTracker: Sendable {
-        var lastMoveTime: ContinuousClock.Instant = .now
-        var fallbackDragStart: (point: CGPoint, time: ContinuousClock.Instant)?
-        var useFallbackForCurrentGesture = false
-    }
-
+    /// A touch from the sidebar, in the panel's natural orientation.
     static func enqueueTouch(
         udid: String,
         normalizedPoint: CGPoint,
-        phase: SimulatorHIDBridge.TouchPhase,
-        screenSize: CGSize? = nil
+        phase: SimulatorHIDBridge.TouchPhase
     ) {
-        if let serial = cachedSerial(for: udid) {
-            dispatchTouch(udid: udid, serial: serial, normalizedPoint: normalizedPoint, phase: phase, screenSize: screenSize)
-            return
+        guard let serial = cachedSerial(for: udid) else { return }
+        let start = gestureStart.withLock { start -> (point: CGPoint, time: ContinuousClock.Instant)? in
+            if phase == .began { start = (normalizedPoint, .now) }
+            defer { if phase == .ended { start = nil } }
+            return start
         }
-        guard phase == .ended || phase == .began else { return }
-        Task {
-            guard let serial = await resolvedSerial(for: udid) else { return }
-            dispatchTouch(udid: udid, serial: serial, normalizedPoint: normalizedPoint, phase: phase, screenSize: screenSize)
+        let pixel = panelPixel(normalizedPoint, size: panelSize(for: udid))
+        var fallback: (@Sendable () -> Void)?
+        if phase == .ended, let start {
+            fallback = { sendAsShellGesture(udid: udid, from: start, to: normalizedPoint) }
         }
+        AndroidEmulatorInput.shared.send(
+            serial: serial,
+            .touch(x: pixel.x, y: pixel.y, pressed: phase != .ended, isDrag: phase == .moved),
+            onUnavailable: fallback)
     }
 
-    private static func dispatchTouch(
+    static func panelSize(for udid: String) -> CGSize {
+        if let meta = metadata(for: udid), meta.lcdWidth > 0, meta.lcdHeight > 0 {
+            return CGSize(width: meta.lcdWidth, height: meta.lcdHeight)
+        }
+        return CGSize(width: 1080, height: 2400)
+    }
+
+    static func panelPixel(_ normalized: CGPoint, size: CGSize) -> (x: Int, y: Int) {
+        let x = Int((min(max(normalized.x, 0), 1) * size.width).rounded())
+        let y = Int((min(max(normalized.y, 0), 1) * size.height).rounded())
+        return (min(x, max(0, Int(size.width) - 1)), min(y, max(0, Int(size.height) - 1)))
+    }
+
+    /// Without the emulator's control service a drag can only be replayed
+    /// through `input` once it ends.
+    private static func sendAsShellGesture(
         udid: String,
-        serial: String,
-        normalizedPoint: CGPoint,
-        phase: SimulatorHIDBridge.TouchPhase,
-        screenSize: CGSize?
+        from start: (point: CGPoint, time: ContinuousClock.Instant),
+        to end: CGPoint
     ) {
-        let now = ContinuousClock.now
-        let decision: (
-            shouldSendConsole: Bool,
-            fallbackStart: (point: CGPoint, time: ContinuousClock.Instant)?,
-            gestureStart: (point: CGPoint, time: ContinuousClock.Instant)?
-        ) =
-            touchState.withLock { state in
-                switch phase {
-                case .began:
-                    state.lastMoveTime = now
-                    state.fallbackDragStart = (normalizedPoint, now)
-                    state.useFallbackForCurrentGesture = false
-                    return (true, nil, nil)
-                case .moved:
-                    if state.useFallbackForCurrentGesture {
-                        return (false, nil, nil)
-                    }
-                    if now - state.lastMoveTime < .milliseconds(8) {
-                        return (false, nil, nil)
-                    }
-                    state.lastMoveTime = now
-                    return (true, nil, nil)
-                case .ended:
-                    let start = state.fallbackDragStart
-                    state.fallbackDragStart = nil
-                    let usedFallback = state.useFallbackForCurrentGesture
-                    state.useFallbackForCurrentGesture = false
-                    return (!usedFallback, usedFallback ? start : nil, start)
-                }
-            }
-
-        let lcdSize: CGSize = {
-            if let screenSize, screenSize.width >= 100, screenSize.height >= 100 {
-                return screenSize
-            }
-            if let meta = metadata(for: udid), meta.lcdWidth > 0, meta.lcdHeight > 0 {
-                return CGSize(width: meta.lcdWidth, height: meta.lcdHeight)
-            }
-            return CGSize(width: 1080, height: 2400)
-        }()
-
-        let px = min(max(Int((min(max(normalizedPoint.x, 0), 1) * lcdSize.width).rounded()), 0), max(0, Int(lcdSize.width) - 1))
-        let py = min(max(Int((min(max(normalizedPoint.y, 0), 1) * lcdSize.height).rounded()), 0), max(0, Int(lcdSize.height) - 1))
-
-        if decision.shouldSendConsole {
-            let pressed = phase != .ended
-            let savedStart = decision.gestureStart
-            AndroidConsoleClient.shared.enqueueMouseEvent(serial: serial, x: px, y: py, pressed: pressed) { ok in
-                if !ok {
-                    touchState.withLock { state in
-                        if state.fallbackDragStart != nil {
-                            state.useFallbackForCurrentGesture = true
-                        }
-                    }
-                    if phase == .ended {
-                        Task {
-                            if let start = savedStart {
-                                let dist = hypot(normalizedPoint.x - start.point.x, normalizedPoint.y - start.point.y)
-                                if dist < 0.025 {
-                                    try? await tap(udid: udid, normalizedPoint: normalizedPoint, screenSize: lcdSize)
-                                } else {
-                                    let elapsed = start.time.duration(to: now)
-                                    let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-                                    try? await swipe(udid: udid, from: start.point, to: normalizedPoint, duration: min(max(seconds, 0.12), 1.5), screenSize: lcdSize)
-                                }
-                            } else {
-                                try? await tap(udid: udid, normalizedPoint: normalizedPoint, screenSize: lcdSize)
-                            }
-                        }
-                    }
-                }
-            }
-        } else if let start = decision.fallbackStart {
-            let dist = hypot(normalizedPoint.x - start.point.x, normalizedPoint.y - start.point.y)
-            let elapsed = start.time.duration(to: now)
-            let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-            Task {
-                if dist < 0.025 {
-                    try? await tap(udid: udid, normalizedPoint: normalizedPoint, screenSize: lcdSize)
-                } else {
-                    try? await swipe(udid: udid, from: start.point, to: normalizedPoint, duration: min(max(seconds, 0.12), 1.5), screenSize: lcdSize)
-                }
+        let held = start.time.duration(to: .now)
+        Task {
+            let size = panelSize(for: udid)
+            if hypot(end.x - start.point.x, end.y - start.point.y) < 0.025 {
+                try? await tap(udid: udid, normalizedPoint: end, screenSize: size)
+            } else {
+                let seconds = Double(held.components.seconds)
+                    + Double(held.components.attoseconds) / 1e18
+                try? await swipe(
+                    udid: udid, from: start.point, to: end,
+                    duration: min(max(seconds, 0.12), 1.5), screenSize: size)
             }
         }
     }
@@ -881,7 +832,7 @@ nonisolated enum AndroidEmulatorManager {
         let size = await resolveDisplayPixelSize(serial: serial, udid: udid, hint: screenSize)
         let px = Int((min(max(normalizedPoint.x, 0), 1) * size.width).rounded())
         let py = Int((min(max(normalizedPoint.y, 0), 1) * size.height).rounded())
-        AndroidInputSession.shared.send(serial: serial, command: "input tap \(px) \(py)")
+        try await runADBInput(serial: serial, ["tap", "\(px)", "\(py)"])
     }
 
     static func swipe(
@@ -900,51 +851,121 @@ nonisolated enum AndroidEmulatorManager {
         let x2 = Int((min(max(to.x, 0), 1) * size.width).rounded())
         let y2 = Int((min(max(to.y, 0), 1) * size.height).rounded())
         let ms = max(50, min(5000, Int((duration * 1000).rounded())))
-        AndroidInputSession.shared.send(serial: serial, command: "input swipe \(x1) \(y1) \(x2) \(y2) \(ms)")
+        try await runADBInput(serial: serial, ["swipe", "\(x1)", "\(y1)", "\(x2)", "\(y2)", "\(ms)"])
     }
 
-    static func pressKeyEvent(udid: String, keyCode: Int) {
+    private static func runADBInput(serial: String, _ arguments: [String]) async throws {
+        guard let sdk = AndroidSDKLocator.locate() else {
+            throw CortaIPCError(code: "ANDROID_SDK_MISSING", message: "Android SDK was not found.")
+        }
+        let output = try await runProcess(
+            executable: sdk.adbPath,
+            arguments: ["-s", serial, "shell", "input"] + arguments,
+            environment: sdk.environment,
+            timeoutSeconds: 10)
+        guard output.status == 0 else {
+            throw processError(
+                code: "ADB_INPUT_FAILED", stderr: output.stderr, fallback: "Failed to send Android input.")
+        }
+    }
+
+    /// A button on the device or its navigation bar. `key` is the W3C name the
+    /// emulator takes; `keyCode` serves the `adb` fallback.
+    enum HardwareKey: CaseIterable, Sendable {
+        case power, volumeUp, volumeDown, back, home, overview
+
+        var key: String {
+            switch self {
+            case .power: "Power"
+            case .volumeUp: "AudioVolumeUp"
+            case .volumeDown: "AudioVolumeDown"
+            case .back: "GoBack"
+            case .home: "GoHome"
+            case .overview: "AppSwitch"
+            }
+        }
+
+        var keyCode: Int {
+            switch self {
+            case .power: 26
+            case .volumeUp: 24
+            case .volumeDown: 25
+            case .back: 4
+            case .home: 3
+            case .overview: 187
+            }
+        }
+    }
+
+    /// Sends a press, or one half of it so a held button long-presses.
+    static func press(
+        udid: String, _ button: HardwareKey,
+        action: AndroidEmulatorMessages.KeyAction = .press
+    ) {
+        sendKey(
+            udid: udid, key: button.key, action: action,
+            fallbackKeyCode: action == .down ? nil : button.keyCode)
+    }
+
+    private static func sendKey(
+        udid: String, key: String, action: AndroidEmulatorMessages.KeyAction,
+        fallbackKeyCode: Int?
+    ) {
+        dispatch(udid: udid, .key(key, action)) { serial in
+            guard let fallbackKeyCode else { return }
+            Task { try? await runADBInput(serial: serial, ["keyevent", "\(fallbackKeyCode)"]) }
+        }
+    }
+
+    private static func dispatch(
+        udid: String, _ event: AndroidEmulatorInput.Event,
+        onUnavailable: @escaping @Sendable (String) -> Void
+    ) {
+        if let serial = cachedSerial(for: udid) {
+            AndroidEmulatorInput.shared.send(serial: serial, event) { onUnavailable(serial) }
+            return
+        }
         Task {
             guard let serial = await resolvedSerial(for: udid) else { return }
-            AndroidInputSession.shared.send(serial: serial, command: "input keyevent \(keyCode)")
+            AndroidEmulatorInput.shared.send(serial: serial, event) { onUnavailable(serial) }
         }
     }
 
     static func sendMacKeyEvent(udid: String, keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags) {
-        let specialKey: Int? = switch keyCode {
-        case 36, 76: 66   // Return / Enter
-        case 51: 67       // Backspace
-        case 117: 112     // Forward Delete
-        case 48: 61       // Tab
-        case 53: 111      // Escape
-        case 49: 62       // Space
-        case 126: 19      // Up
-        case 125: 20      // Down
-        case 123: 21      // Left
-        case 124: 22      // Right
+        let special: (key: String, keyCode: Int)? = switch keyCode {
+        case 36, 76: ("Enter", 66)
+        case 51: ("Backspace", 67)
+        case 117: ("Delete", 112)
+        case 48: ("Tab", 61)
+        case 53: ("Escape", 111)
+        case 126: ("ArrowUp", 19)
+        case 125: ("ArrowDown", 20)
+        case 123: ("ArrowLeft", 21)
+        case 124: ("ArrowRight", 22)
         default: nil
         }
 
-        if let specialKey {
-            pressKeyEvent(udid: udid, keyCode: specialKey)
+        if let special {
+            sendKey(udid: udid, key: special.key, action: .press, fallbackKeyCode: special.keyCode)
             return
         }
         guard !modifiers.contains(.command), !modifiers.contains(.control),
-            let characters, !characters.isEmpty
+            let characters
         else { return }
-        let ascii = characters.filter { ch in
-            guard let scalar = ch.unicodeScalars.first, ch.unicodeScalars.count == 1 else { return false }
-            return scalar.value >= 0x20 && scalar.value <= 0x7E
+        let text = printableASCII(characters)
+        guard !text.isEmpty else { return }
+        dispatch(udid: udid, .text(text)) { serial in
+            // `input text` runs in the device's shell: quote it, and spell
+            // spaces the way `input` expects.
+            let escaped = text
+                .replacingOccurrences(of: "'", with: "'\\''")
+                .replacingOccurrences(of: " ", with: "%s")
+            Task { try? await runADBInput(serial: serial, ["text", "'\(escaped)'"]) }
         }
-        guard !ascii.isEmpty else { return }
-        let escaped = ascii
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "'", with: "'\\''")
-            .replacingOccurrences(of: " ", with: "%s")
-        Task {
-            guard let serial = await resolvedSerial(for: udid) else { return }
-            AndroidInputSession.shared.send(serial: serial, command: "input text '\(escaped)'")
-        }
+    }
+
+    static func printableASCII(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.filter { (0x20...0x7E).contains($0.value) }))
     }
 
     static func resolveDisplayPixelSize(serial: String, udid: String, hint: CGSize?) async -> CGSize {
@@ -1222,10 +1243,11 @@ nonisolated enum AndroidEmulatorManager {
         guard let pkg = resolvedPackage else {
             return apkURL.deletingPathExtension().lastPathComponent
         }
-        if let activity = resolvedActivity {
+        try requireAndroidName(pkg)
+        if let activity = resolvedActivity, isValidAndroidName(activity) {
             _ = try? await runProcess(
                 executable: sdk.adbPath,
-                arguments: ["-s", serial, "shell", "am", "start", "-n", "\(pkg)/\(activity)"],
+                arguments: ["-s", serial, "shell", "am", "start", "-n", "'\(pkg)/\(activity)'"],
                 environment: sdk.environment,
                 timeoutSeconds: 15)
         } else {
@@ -1234,7 +1256,14 @@ nonisolated enum AndroidEmulatorManager {
         return pkg
     }
 
+    private static func requireAndroidName(_ name: String) throws {
+        guard isValidAndroidName(name) else {
+            throw CortaIPCError(code: "INVALID_PARAMS", message: "Not an Android package name: \(name)")
+        }
+    }
+
     static func launchApp(udid: String, bundleId: String) async throws {
+        try requireAndroidName(bundleId)
         guard let sdk = AndroidSDKLocator.locate(),
             let serial = await resolvedSerial(for: udid)
         else {
@@ -1251,6 +1280,7 @@ nonisolated enum AndroidEmulatorManager {
     }
 
     static func uninstallApp(udid: String, bundleId: String) async throws {
+        try requireAndroidName(bundleId)
         guard let sdk = AndroidSDKLocator.locate(),
             let serial = await resolvedSerial(for: udid)
         else {
@@ -1413,245 +1443,6 @@ nonisolated enum AndroidEmulatorManager {
             let captured = buffer.withLock { $0 }
             return CommandOutput(status: process.terminationStatus, stdout: captured.stdout, stderr: captured.stderr)
         }.value
-    }
-}
-
-// MARK: - QEMU Console TCP Touch Client (Sub-Millisecond)
-
-/// Maintains an authenticated, `TCP_NODELAY` connection to the Android
-/// emulator's local console port (`127.0.0.1:<port>`) so drag/scroll gestures
-/// inject real-time kernel multi-touch events in under a millisecond.
-nonisolated final class AndroidConsoleClient: @unchecked Sendable {
-    static let shared = AndroidConsoleClient()
-
-    private let queue = DispatchQueue(label: "dev.noahqin.Corta.android-console", qos: .userInteractive)
-    private var sockets: [String: Int32] = [:]
-
-    static func port(fromSerial serial: String) -> UInt16? {
-        guard serial.hasPrefix("emulator-") else { return nil }
-        let suffix = serial.dropFirst("emulator-".count)
-        guard let value = UInt16(suffix), value > 0 else { return nil }
-        return value
-    }
-
-    static func formatMouseEvent(x: Int, y: Int, pressed: Bool) -> String {
-        "event mouse \(x) \(y) 0 \(pressed ? 1 : 0)"
-    }
-
-    func enqueueMouseEvent(
-        serial: String,
-        x: Int,
-        y: Int,
-        pressed: Bool,
-        completion: (@Sendable (Bool) -> Void)? = nil
-    ) {
-        queue.async { [weak self] in
-            let ok = self?.sendMouseEventSync(serial: serial, x: x, y: y, pressed: pressed) ?? false
-            completion?(ok)
-        }
-    }
-
-    func sendMouseEvent(serial: String, x: Int, y: Int, pressed: Bool) -> Bool {
-        queue.sync {
-            sendMouseEventSync(serial: serial, x: x, y: y, pressed: pressed)
-        }
-    }
-
-    func invalidate(serial: String) {
-        queue.async { [weak self] in
-            self?.closeSocket(serial: serial)
-        }
-    }
-
-    func invalidateAll() {
-        queue.async { [weak self] in
-            guard let self else { return }
-            for serial in Array(self.sockets.keys) {
-                self.closeSocket(serial: serial)
-            }
-        }
-    }
-
-    private func sendMouseEventSync(serial: String, x: Int, y: Int, pressed: Bool) -> Bool {
-        guard let fd = ensureConnected(serial: serial) else { return false }
-        let line = Self.formatMouseEvent(x: x, y: y, pressed: pressed) + "\r\n"
-        guard writeAll(fd: fd, text: line) else {
-            closeSocket(serial: serial)
-            return false
-        }
-        drainAvailable(fd: fd)
-        return true
-    }
-
-    private func ensureConnected(serial: String) -> Int32? {
-        if let existing = sockets[serial], existing >= 0 {
-            return existing
-        }
-        guard let port = Self.port(fromSerial: serial) else { return nil }
-        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { return nil }
-
-        var noDelay: Int32 = 1
-        _ = setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &noDelay, socklen_t(MemoryLayout<Int32>.size))
-        var noSigPipe: Int32 = 1
-        _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
-
-        var tv = timeval(tv_sec: 0, tv_usec: 350_000)
-        _ = setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-        _ = setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-
-        var addr = sockaddr_in()
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = port.bigEndian
-        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
-
-        let connectResult = withUnsafePointer(to: &addr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                Darwin.connect(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
-            }
-        }
-        guard connectResult == 0 else {
-            Darwin.close(fd)
-            return nil
-        }
-
-        // Read initial banner.
-        _ = readUntilTerminator(fd: fd)
-
-        // Authenticate using ~/.emulator_console_auth_token if present.
-        let tokenURL = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".emulator_console_auth_token")
-        if let token = try? String(contentsOf: tokenURL, encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !token.isEmpty
-        {
-            guard writeAll(fd: fd, text: "auth \(token)\r\n") else {
-                Darwin.close(fd)
-                return nil
-            }
-            let reply = readUntilTerminator(fd: fd)
-            if reply.contains("KO:") {
-                Darwin.close(fd)
-                return nil
-            }
-        }
-
-        sockets[serial] = fd
-        return fd
-    }
-
-    private func writeAll(fd: Int32, text: String) -> Bool {
-        let bytes = Array(text.utf8)
-        var written = 0
-        while written < bytes.count {
-            let n = bytes.withUnsafeBufferPointer { ptr in
-                guard let base = ptr.baseAddress else { return -1 }
-                return Darwin.send(fd, base.advanced(by: written), bytes.count - written, 0)
-            }
-            if n <= 0 { return false }
-            written += n
-        }
-        return true
-    }
-
-    private func readUntilTerminator(fd: Int32) -> String {
-        var buffer = [UInt8](repeating: 0, count: 1024)
-        var accumulated = Data()
-        for _ in 0..<8 {
-            let n = Darwin.recv(fd, &buffer, buffer.count, 0)
-            if n <= 0 { break }
-            accumulated.append(buffer, count: n)
-            let text = String(decoding: accumulated, as: UTF8.self)
-            if text.contains("OK\r\n") || text.contains("KO:") {
-                return text
-            }
-        }
-        return String(decoding: accumulated, as: UTF8.self)
-    }
-
-    private func drainAvailable(fd: Int32) {
-        var scratch = [UInt8](repeating: 0, count: 1024)
-        while Darwin.recv(fd, &scratch, scratch.count, MSG_DONTWAIT) > 0 {}
-    }
-
-    private func closeSocket(serial: String) {
-        guard let fd = sockets.removeValue(forKey: serial) else { return }
-        Darwin.close(fd)
-    }
-}
-
-// MARK: - Persistent Low-Latency Input Session
-
-/// Keeps one persistent `adb -s <serial> shell` process per active Android
-/// emulator so taps, swipes, and key events execute in milliseconds.
-nonisolated final class AndroidInputSession: @unchecked Sendable {
-    static let shared = AndroidInputSession()
-
-    private struct Session {
-        let process: Process
-        let stdin: FileHandle
-    }
-
-    private let queue = DispatchQueue(label: "dev.noahqin.Corta.android-input", qos: .userInteractive)
-    private var sessions: [String: Session] = [:]
-
-    func send(serial: String, command: String) {
-        queue.async { [weak self] in
-            guard let self, let session = self.ensureSession(serial: serial) else { return }
-            guard let data = (command + "\n").data(using: .utf8) else { return }
-            do {
-                try session.stdin.write(contentsOf: data)
-            } catch {
-                self.closeSession(serial: serial)
-                if let retry = self.ensureSession(serial: serial) {
-                    try? retry.stdin.write(contentsOf: data)
-                }
-            }
-        }
-    }
-
-    func invalidate(serial: String) {
-        queue.async { [weak self] in
-            self?.closeSession(serial: serial)
-        }
-    }
-
-    func invalidateAll(for avdName: String) {
-        queue.async { [weak self] in
-            guard let self else { return }
-            for serial in Array(self.sessions.keys) {
-                self.closeSession(serial: serial)
-            }
-        }
-    }
-
-    private func ensureSession(serial: String) -> Session? {
-        if let existing = sessions[serial], existing.process.isRunning {
-            return existing
-        }
-        closeSession(serial: serial)
-        guard let sdk = AndroidSDKLocator.locate() else { return nil }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: sdk.adbPath)
-        process.arguments = ["-s", serial, "shell"]
-        process.environment = sdk.environment
-        let pipe = Pipe()
-        process.standardInput = pipe
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return nil }
-        let session = Session(process: process, stdin: pipe.fileHandleForWriting)
-        sessions[serial] = session
-        return session
-    }
-
-    private func closeSession(serial: String) {
-        guard let session = sessions.removeValue(forKey: serial) else { return }
-        try? session.stdin.close()
-        if session.process.isRunning {
-            session.process.terminate()
-        }
     }
 }
 
