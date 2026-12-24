@@ -14,7 +14,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import Accelerate
 import CoreVideo
 import Darwin
 import Foundation
@@ -215,7 +214,7 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         if surfaces.count < 3 {
             let properties: [IOSurfacePropertyKey: any Sendable] = [
                 .width: width, .height: height, .bytesPerElement: 4,
-                .pixelFormat: kCVPixelFormatType_32BGRA,
+                .pixelFormat: kCVPixelFormatType_32RGBA,
             ]
             guard let surface = IOSurface(properties: properties) else { return nil }
             surfaces.append(surface)
@@ -226,23 +225,37 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         return surfaces[surfaceIndex]
     }
 
-    /// Copies RGBA rows into a BGRA surface with opaque alpha; `nil` paints black.
+    /// Copies the emulator's RGBA rows into an RGBA surface. The screenshot
+    /// API has no BGRA format, so a channel swap would be a second CPU pass.
+    /// `nil` paints black.
     static func fill(_ surface: IOSurface, from rgba: UnsafeRawPointer?, width: Int, height: Int) {
         surface.lock(options: [], seed: nil)
         defer { surface.unlock(options: [], seed: nil) }
-        var destination = vImage_Buffer(
-            data: surface.baseAddress, height: vImagePixelCount(height),
-            width: vImagePixelCount(width), rowBytes: surface.bytesPerRow)
-        let black: [UInt8] = [0, 0, 0, 255]
+        let destination = surface.baseAddress
+        let destinationStride = surface.bytesPerRow
+        let sourceStride = width * 4
         guard let rgba else {
-            vImageBufferFill_ARGB8888(&destination, black, vImage_Flags(kvImageNoFlags))
+            for row in 0..<height {
+                let line = destination.advanced(by: row * destinationStride)
+                    .assumingMemoryBound(to: UInt8.self)
+                for column in 0..<width {
+                    let pixel = line.advanced(by: column * 4)
+                    pixel[0] = 0
+                    pixel[1] = 0
+                    pixel[2] = 0
+                    pixel[3] = 255
+                }
+            }
             return
         }
-        var source = vImage_Buffer(
-            data: UnsafeMutableRawPointer(mutating: rgba), height: vImagePixelCount(height),
-            width: vImagePixelCount(width), rowBytes: width * 4)
-        vImagePermuteChannelsWithMaskedInsert_ARGB8888(
-            &source, &destination, [2, 1, 0, 3], 0x1, black, vImage_Flags(kvImageNoFlags))
+        if destinationStride == sourceStride {
+            destination.copyMemory(from: rgba, byteCount: sourceStride * height)
+            return
+        }
+        for row in 0..<height {
+            destination.advanced(by: row * destinationStride)
+                .copyMemory(from: rgba.advanced(by: row * sourceStride), byteCount: sourceStride)
+        }
     }
 
     /// The shared file the emulator writes frames into, private to this user.

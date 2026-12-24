@@ -17,6 +17,7 @@
 import AppKit
 import CoreGraphics
 import CortaIPC
+import CoreVideo
 import Foundation
 import IOSurface
 import Metal
@@ -404,6 +405,12 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         self.pipelineState = device.flatMap { Self.makePipelineState(device: $0) }
     }
 
+    /// iOS simulator surfaces are BGRA. Android frames stay RGBA so the
+    /// screenshot buffer can be copied without a channel swap.
+    private static func textureFormat(for surface: IOSurface) -> MTLPixelFormat {
+        surface.pixelFormat == kCVPixelFormatType_32RGBA ? .rgba8Unorm : .bgra8Unorm
+    }
+
     private static func makePipelineState(device: MTLDevice) -> MTLRenderPipelineState? {
         do {
             let library = try device.makeLibrary(source: shaderSource, options: nil)
@@ -528,7 +535,7 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
             texture = reusableTexture
         } else {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: .bgra8Unorm,
+                pixelFormat: Self.textureFormat(for: surface),
                 width: surface.width,
                 height: surface.height,
                 mipmapped: false)

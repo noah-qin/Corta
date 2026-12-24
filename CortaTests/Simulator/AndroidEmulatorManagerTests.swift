@@ -97,6 +97,38 @@ struct AndroidEmulatorManagerTests {
         #expect(AndroidEmulatorManager.sanitizeAVDIdentifier("My-AVD.37") == "My-AVD.37")
     }
 
+    @Test("launch arguments require the host hypervisor and GPU")
+    func launchesWithHardwareAcceleration() {
+        let arguments = AndroidEmulatorManager.launchArguments(avdName: "probe")
+        #expect(arguments.firstIndex(of: "-accel").map { arguments[$0 + 1] } == "on")
+        #expect(arguments.firstIndex(of: "-gpu").map { arguments[$0 + 1] } == "host")
+        #expect(!arguments.contains("swiftshader"))
+        #expect(!arguments.contains("tcg"))
+        #expect(AndroidEmulatorManager.isHardwareAcceleratedABI(AndroidEmulatorManager.preferredABI))
+        #expect(!AndroidEmulatorManager.isHardwareAcceleratedABI("x86_64") || AndroidEmulatorManager.preferredABI == "x86_64")
+    }
+
+    @Test("createAVD rejects a system image this Mac cannot accelerate")
+    func rejectsUnacceleratedSystemImage() async throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-avd-abi-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        let foreignABI = AndroidEmulatorManager.preferredABI == "arm64-v8a" ? "x86_64" : "arm64-v8a"
+        let image = AndroidSystemImage(
+            apiLevel: "37.0",
+            tag: "google_apis",
+            abi: foreignABI,
+            relativeSysdir: "system-images/android-37.0/google_apis/\(foreignABI)/")
+        await #expect(throws: Error.self) {
+            try await AndroidEmulatorManager.createAVD(
+                name: "Wrong ABI",
+                preset: AndroidDevicePreset.presets[0],
+                systemImage: image,
+                avdRootOverride: tempRoot)
+        }
+        #expect(!FileManager.default.fileExists(atPath: tempRoot.appendingPathComponent("Wrong_ABI.avd").path))
+    }
+
     @Test("createAVD and deleteAVD leave zero residue in temp directory")
     func createAndDeleteAVD() async throws {
         let tempRoot = FileManager.default.temporaryDirectory

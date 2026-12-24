@@ -36,6 +36,7 @@ nonisolated struct AndroidAVDMetadata: Sendable, Equatable {
     var skinName: String? = nil
     var skinPath: String? = nil
     var deviceName: String? = nil
+    var abi: String? = nil
 
     var isTablet: Bool {
         let smallestWidthDp = (min(lcdWidth, lcdHeight) * 160) / max(1, lcdDensity)
@@ -309,6 +310,8 @@ nonisolated enum AndroidEmulatorManager {
                 let skinName = configProps["skin.name"].flatMap { $0.isEmpty ? nil : $0 }
                 let skinPath = configProps["skin.path"].flatMap { $0.isEmpty ? nil : $0 }
                 let deviceName = configProps["hw.device.name"].flatMap { $0.isEmpty ? nil : $0 }
+                let abi = configProps["abi.type"].flatMap { $0.isEmpty ? nil : $0 }
+                    ?? configProps["image.sysdir.1"].flatMap(abi(fromSysdir:))
 
                 metadataList.append(AndroidAVDMetadata(
                     avdName: avdName,
@@ -321,7 +324,8 @@ nonisolated enum AndroidEmulatorManager {
                     lcdDensity: density,
                     skinName: skinName,
                     skinPath: skinPath,
-                    deviceName: deviceName))
+                    deviceName: deviceName,
+                    abi: abi))
             }
         }
 
@@ -406,16 +410,18 @@ nonisolated enum AndroidEmulatorManager {
             return existing
         }
 
+        if let abi = metadata(for: udid)?.abi ?? abi(forAVD: targetName, sdk: sdk),
+            !isHardwareAcceleratedABI(abi)
+        {
+            throw CortaIPCError(
+                code: "ANDROID_IMAGE_UNSUPPORTED",
+                message:
+                    "Android emulator '\(targetName)' uses \(abi). On this Mac Corta launches only \(preferredABI) system images, which can run with hardware acceleration.")
+        }
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: sdk.emulatorPath)
-        process.arguments = [
-            "-avd", targetName,
-            "-no-window",
-            "-gpu", "host",
-            "-no-audio",
-            "-no-boot-anim",
-            "-no-snapshot-save",
-        ]
+        process.arguments = launchArguments(avdName: targetName)
         process.environment = sdk.environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
@@ -464,6 +470,38 @@ nonisolated enum AndroidEmulatorManager {
         else { return false }
         let value = String(decoding: output.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return value == "1"
+    }
+
+    /// Host ABI the emulator can run with Hypervisor.framework / HVF or the
+    /// Intel equivalent. Apple silicon uses arm64 images only.
+    static var preferredABI: String {
+        #if arch(arm64)
+            "arm64-v8a"
+        #else
+            "x86_64"
+        #endif
+    }
+
+    static func isHardwareAcceleratedABI(_ abi: String) -> Bool {
+        #if arch(arm64)
+            abi.hasPrefix("arm64")
+        #else
+            abi == "x86_64" || abi == "x86"
+        #endif
+    }
+
+    /// `-accel on` refuses to start without the host hypervisor. `-gpu host`
+    /// selects the Mac GPU, which on Apple silicon is the Metal backend.
+    static func launchArguments(avdName: String) -> [String] {
+        [
+            "-avd", avdName,
+            "-no-window",
+            "-accel", "on",
+            "-gpu", "host",
+            "-no-audio",
+            "-no-boot-anim",
+            "-no-snapshot-save",
+        ]
     }
 
     static func shutdown(udid: String) async throws {
@@ -586,6 +624,12 @@ nonisolated enum AndroidEmulatorManager {
         let avdDir = avdRoot.appendingPathComponent("\(avdID).avd", isDirectory: true)
         try fm.createDirectory(at: avdDir, withIntermediateDirectories: true)
 
+        guard isHardwareAcceleratedABI(systemImage.abi) else {
+            throw CortaIPCError(
+                code: "ANDROID_IMAGE_UNSUPPORTED",
+                message:
+                    "Corta creates Android devices only from \(preferredABI) system images, which can run with hardware acceleration.")
+        }
         let cpuArch = systemImage.abi.hasPrefix("arm64") ? "arm64" : "x86_64"
         let playStore = systemImage.tag.contains("playstore") ? "true" : "false"
         let sysdir = systemImage.relativeSysdir.hasSuffix("/")
@@ -1382,6 +1426,26 @@ nonisolated enum AndroidEmulatorManager {
         guard out.status == 0 else {
             throw processError(code: "ADB_SETTING_FAILED", stderr: out.stderr, fallback: fallbackError)
         }
+    }
+
+    private static func abi(forAVD name: String, sdk: AndroidSDKPaths) -> String? {
+        let iniURL = sdk.avdRootDirectory.appendingPathComponent("\(name).ini")
+        let iniProps = (try? String(contentsOf: iniURL, encoding: .utf8)).map(parseIniProperties) ?? [:]
+        let avdDir: URL
+        if let explicitPath = iniProps["path"], !explicitPath.isEmpty {
+            avdDir = URL(fileURLWithPath: explicitPath, isDirectory: true)
+        } else {
+            avdDir = sdk.avdRootDirectory.appendingPathComponent("\(name).avd", isDirectory: true)
+        }
+        let config = (try? String(
+            contentsOf: avdDir.appendingPathComponent("config.ini"), encoding: .utf8))
+            .map(parseIniProperties) ?? [:]
+        return config["abi.type"].flatMap { $0.isEmpty ? nil : $0 }
+            ?? config["image.sysdir.1"].flatMap(abi(fromSysdir:))
+    }
+
+    private static func abi(fromSysdir sysdir: String) -> String? {
+        sysdir.split(separator: "/").map(String.init).last { $0.contains("arm") || $0.contains("x86") }
     }
 
     private static func extractAPILevel(fromSysdir sysdir: String) -> String? {

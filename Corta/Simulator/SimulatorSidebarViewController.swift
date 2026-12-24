@@ -674,6 +674,7 @@ final class SimulatorSidebarViewController: NSViewController {
             pendingAndroidStreamUDID = nil
             androidScreenStream?.stop()
             androidScreenStream = nil
+            stopPolling()
         }
     }
 
@@ -1271,7 +1272,8 @@ final class SimulatorSidebarViewController: NSViewController {
             active.state == "Booted",
             !model.isBooting,
             !model.hasLiveStream,
-            !isCapturing
+            !isCapturing,
+            view.window?.occlusionState.contains(.visible) != false
         else { return }
         isCapturing = true
         let udid = active.udid

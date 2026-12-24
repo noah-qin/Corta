@@ -134,6 +134,8 @@ nonisolated enum AndroidSDKLocator {
             }
         }
 
+        results.removeAll { !AndroidEmulatorManager.isHardwareAcceleratedABI($0.abi) }
+
         return results.sorted { lhs, rhs in
             let apiOrder = compareVersions(lhs.apiLevel, rhs.apiLevel)
             if apiOrder != .orderedSame { return apiOrder == .orderedDescending }
