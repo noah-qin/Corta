@@ -424,6 +424,8 @@ final class TabContainerViewController: NSViewController {
             NSCursor.resizeLeftRight.push()
             defer {
                 NSCursor.pop()
+                NSCursor.arrow.set()
+                window.invalidateCursorRects(for: self)
                 isDragging = false
                 needsDisplay = true
             }
