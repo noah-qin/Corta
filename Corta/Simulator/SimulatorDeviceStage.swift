@@ -82,8 +82,8 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
                 screenRadii = pixelRadii.scaled(by: pxScale, maxRadius: screenShort * 0.25)
             } else {
                 let modernRadius = isTablet
-                    ? min(20, screenShort * 0.042)
-                    : min(34, screenShort * 0.105)
+                    ? min(18, screenShort * 0.036)
+                    : min(21, screenShort * 0.065)
                 screenRadii = .uniform(modernRadius)
             }
         } else {

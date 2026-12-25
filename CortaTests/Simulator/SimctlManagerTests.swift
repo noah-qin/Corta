@@ -476,8 +476,8 @@ struct SimctlManagerTests {
         #expect(phone.hasHardwareButtons == false)
         #expect(phone.outerSize.width <= 308 - phone.edgePadding * 2 + 0.5)
         #expect(phone.outerSize.height <= 700 - phone.edgePadding * 2 + 0.5)
-        #expect(phone.screenCornerRadii.topLeading >= 24)
-        #expect(phone.screenCornerRadii.topLeading <= 34)
+        #expect(phone.screenCornerRadii.topLeading >= 15)
+        #expect(phone.screenCornerRadii.topLeading <= 21)
         #expect(abs((phone.screenSize.width / phone.screenSize.height) - (1080.0 / 2400.0)) < 0.002)
 
         let pixelDisplay = SimulatorDisplaySpec(
