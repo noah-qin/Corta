@@ -599,6 +599,12 @@ nonisolated enum AndroidEmulatorManager {
         guard !trimmed.isEmpty else {
             throw CortaIPCError(code: "INVALID_PARAMS", message: "AVD name cannot be empty.")
         }
+        guard isHardwareAcceleratedABI(systemImage.abi) else {
+            throw CortaIPCError(
+                code: "ANDROID_IMAGE_UNSUPPORTED",
+                message:
+                    "Corta creates Android devices only from \(preferredABI) system images, which can run with hardware acceleration.")
+        }
         let avdRoot: URL
         if let avdRootOverride {
             avdRoot = avdRootOverride
@@ -624,12 +630,6 @@ nonisolated enum AndroidEmulatorManager {
         let avdDir = avdRoot.appendingPathComponent("\(avdID).avd", isDirectory: true)
         try fm.createDirectory(at: avdDir, withIntermediateDirectories: true)
 
-        guard isHardwareAcceleratedABI(systemImage.abi) else {
-            throw CortaIPCError(
-                code: "ANDROID_IMAGE_UNSUPPORTED",
-                message:
-                    "Corta creates Android devices only from \(preferredABI) system images, which can run with hardware acceleration.")
-        }
         let cpuArch = systemImage.abi.hasPrefix("arm64") ? "arm64" : "x86_64"
         let playStore = systemImage.tag.contains("playstore") ? "true" : "false"
         let sysdir = systemImage.relativeSysdir.hasSuffix("/")
@@ -1660,7 +1660,7 @@ nonisolated final class AndroidStudioSyncWatcher: @unchecked Sendable {
         let sdk = AndroidSDKLocator.locate()
         let urls = AndroidEmulatorManager.studioSyncWatchURLs(
             avdRoot: avdRootOverride ?? sdk?.avdRootDirectory,
-            skinRoots: skinRootsOverride ?? AndroidDeviceSkin.expectedSearchRoots(sdkRoot: sdk?.sdkRoot))
+            skinRoots: skinRootsOverride ?? [])
         for url in urls {
             let fd = open(url.path, O_EVTONLY)
             guard fd >= 0 else { continue }

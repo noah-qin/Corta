@@ -297,15 +297,12 @@ struct SimctlManagerTests {
         #expect(tablet.isTablet == true)
         #expect(tablet.logicalScreenSize == CGSize(width: 820, height: 1180))
         #expect(tablet.screenCornerRadiusPoints == 18)
-        #expect(tablet.buttons.count == 3)
+        #expect(tablet.buttons.count == 2)
         #expect(tablet.buttons[0].edge == .right)
         #expect(tablet.buttons[0].lengthPoints == 52)
         #expect(tablet.buttons[1].edge == .top)
         #expect(tablet.buttons[1].alignment == .trailing)
         #expect(tablet.buttons[1].lengthPoints == 63)
-        #expect(tablet.buttons[2].id == "home")
-        #expect(tablet.buttons[2].drawsOnTop == true)
-        #expect(tablet.officialAppleChrome == nil)
 
         let phoneProfilePlist = try PropertyListSerialization.data(
             fromPropertyList: ["supportedProductFamilyIDs": [1]],
@@ -320,8 +317,8 @@ struct SimctlManagerTests {
         #expect(phoneFallback.buttons.contains { $0.id == "power" && $0.edge == .right })
     }
 
-    @Test("SimulatorDeviceChrome loads installed Apple DeviceKit chrome for iPhone 18 Pro")
-    func loadsInstalledAppleChromeForIPhone18Pro() throws {
+    @Test("SimulatorDeviceChrome loads installed DeviceKit metadata for iPhone 18 Pro")
+    func loadsInstalledChromeMetadataForIPhone18Pro() throws {
         let deviceType = "/Library/Developer/CoreSimulator/Profiles/DeviceTypes/iPhone 18 Pro.simdevicetype"
         let chrome = "/Library/Developer/DeviceKit/Chrome/phone11.devicechrome"
         try #require(FileManager.default.fileExists(atPath: deviceType))
@@ -336,18 +333,156 @@ struct SimctlManagerTests {
             chromeBundleURL: URL(fileURLWithPath: chrome),
             deviceResourcesURL: resources))
 
-        let apple = try #require(parsed.officialAppleChrome)
         #expect(parsed.logicalScreenSize == CGSize(width: 402, height: 874))
-        #expect(apple.canvasSize == CGSize(width: 436, height: 908))
-        #expect(abs(apple.screenRect.minX - 17) < 0.01)
-        #expect(abs(apple.screenRect.minY - 17) < 0.01)
-        #expect(apple.screenRect.size == CGSize(width: 402, height: 874))
-        #expect(apple.compositePDFPath?.hasSuffix("PhoneComposite.pdf") == true)
-        #expect(apple.framebufferMaskPath?.hasSuffix(".pdf") == true)
-        #expect(parsed.buttons.contains { $0.id == "action" && $0.usagePage == 11 && $0.usage == 45 })
-        #expect(parsed.buttons.contains { $0.id == "volume-up" && $0.canvasOrigin != nil })
-        #expect(parsed.buttons.contains { $0.id == "power" && $0.edge == .right })
-        #expect(!parsed.buttons.contains { $0.id.lowercased().contains("camera") })
+        #expect(parsed.displays.count == 1)
+        let primary = parsed.display(matching: CGSize(width: 1206, height: 2622))
+        #expect(primary.cornerRadii == .uniform(62))
+        #expect(primary.buttons.contains { $0.id == "action" && $0.usagePage == 11 && $0.usage == 45 })
+        #expect(primary.buttons.contains { $0.id == "volume-up" && $0.edge == .left })
+        #expect(primary.buttons.contains { $0.id == "power" && $0.edge == .right })
+        #expect(!primary.buttons.contains { $0.id.lowercased().contains("camera") })
+    }
+
+    @Test("SimulatorDeviceChrome parses multi-display iPhone Duo and matches active screen")
+    func parsesIPhoneDuoMultiDisplay() throws {
+        let deviceType = "/Library/Developer/CoreSimulator/Profiles/DeviceTypes/iPhone Duo.simdevicetype"
+        try #require(FileManager.default.fileExists(atPath: deviceType))
+
+        let resources = URL(fileURLWithPath: deviceType).appendingPathComponent("Contents/Resources")
+        let capabilities = try Data(contentsOf: resources.appendingPathComponent("capabilities.plist"))
+        let profile = try Data(contentsOf: resources.appendingPathComponent("profile.plist"))
+        let parsed = try #require(SimulatorDeviceChrome.parseProfile(
+            capabilitiesPlistData: capabilities,
+            profilePlistData: profile,
+            chromeBundleURL: nil,
+            deviceResourcesURL: resources))
+
+        #expect(parsed.displays.count == 2)
+
+        let outer = parsed.display(matching: CGSize(width: 1398, height: 2034))
+        #expect(outer.logicalSize == CGSize(width: 466, height: 678))
+        #expect(outer.cornerRadii.topLeading == 8)
+        #expect(outer.cornerRadii.bottomLeading == 8)
+        #expect(outer.cornerRadii.topTrailing == 59)
+        #expect(outer.cornerRadii.bottomTrailing == 59)
+        #expect(outer.buttons.contains { $0.id == "volume-up" && $0.edge == .top })
+        #expect(outer.buttons.contains { $0.id == "power" && $0.edge == .right })
+
+        let inner = parsed.display(matching: CGSize(width: 2007, height: 2853))
+        #expect(inner.logicalSize == CGSize(width: 669, height: 951))
+        #expect(inner.cornerRadii == .uniform(55))
+        #expect(inner.buttons.contains { $0.id == "volume-up" && $0.edge == .left })
+        #expect(inner.buttons.contains { $0.id == "power" && $0.edge == .top })
+    }
+
+    @Test("SimulatorDeviceStageLayout fits rotated iPad Pro at full landscape size without scaling")
+    func stageLayoutFitsLandscapeIPadPro() {
+        let display = SimulatorDisplaySpec(
+            screenID: 1,
+            pixelSize: CGSize(width: 1668, height: 2420),
+            logicalSize: CGSize(width: 834, height: 1210),
+            cornerRadii: .uniform(30),
+            bezelRatio: 0.026,
+            buttons: SimulatorDeviceChromeProfile.fallbackButtons(isTablet: true))
+
+        let portrait = SimulatorDeviceStageLayout(
+            panelAspectSize: CGSize(width: 1668, height: 2420),
+            availableSize: CGSize(width: 308, height: 700),
+            isTurned: false,
+            isAndroid: false,
+            isTablet: true,
+            display: display)
+        #expect(portrait.outerSize.width <= 308 - portrait.edgePadding * 2 + 0.5)
+        #expect(portrait.outerSize.height <= 700 - portrait.edgePadding * 2 + 0.5)
+        #expect(portrait.hasHardwareButtons == true)
+
+        let landscape = SimulatorDeviceStageLayout(
+            panelAspectSize: CGSize(width: 1668, height: 2420),
+            availableSize: CGSize(width: 620, height: 700),
+            isTurned: true,
+            isAndroid: false,
+            isTablet: true,
+            display: display)
+        // Rotated chassis: outer height is horizontal span, outer width is vertical span.
+        #expect(landscape.outerSize.height <= 620 - landscape.edgePadding * 2 + 0.5)
+        #expect(landscape.outerSize.width <= 700 - landscape.edgePadding * 2 + 0.5)
+        // Landscape screen fills the wider panel natively rather than staying portrait-capped.
+        #expect(landscape.screenSize.height > portrait.screenSize.height * 1.3)
+        let aspect = landscape.screenSize.width / landscape.screenSize.height
+        #expect(abs(aspect - (1668.0 / 2420.0)) < 0.002)
+    }
+
+    @Test("SimulatorDeviceStageLayout preserves asymmetric iPhone Duo corners and concentric bezel")
+    func stageLayoutAsymmetricIPhoneDuoCorners() {
+        let outerDisplay = SimulatorDisplaySpec(
+            screenID: 1,
+            pixelSize: CGSize(width: 1398, height: 2034),
+            logicalSize: CGSize(width: 466, height: 678),
+            cornerRadii: SimulatorCornerRadii(
+                topLeading: 8,
+                topTrailing: 59,
+                bottomLeading: 8,
+                bottomTrailing: 59),
+            bezelRatio: 0.028,
+            buttons: SimulatorDeviceChromeProfile.fallbackButtons(isTablet: false))
+
+        let layout = SimulatorDeviceStageLayout(
+            panelAspectSize: outerDisplay.pixelSize,
+            availableSize: CGSize(width: 320, height: 720),
+            isTurned: false,
+            isAndroid: false,
+            isTablet: false,
+            display: outerDisplay)
+
+        #expect(layout.screenCornerRadii.topLeading < layout.screenCornerRadii.topTrailing)
+        #expect(abs(layout.outerCornerRadii.topLeading - (layout.screenCornerRadii.topLeading + layout.bezel)) < 0.001)
+        #expect(abs(layout.outerCornerRadii.topTrailing - (layout.screenCornerRadii.topTrailing + layout.bezel)) < 0.001)
+        #expect(layout.outerCornerRadii.bottomLeading == layout.outerCornerRadii.topLeading)
+        #expect(layout.outerCornerRadii.bottomTrailing == layout.outerCornerRadii.topTrailing)
+    }
+
+    @Test("SimulatorDeviceStageLayout renders Android full-bleed without hardware buttons")
+    func stageLayoutAndroidNoButtonsFullCoverage() {
+        let phoneDisplay = SimulatorDisplaySpec(
+            screenID: 1,
+            pixelSize: CGSize(width: 1080, height: 2400),
+            logicalSize: CGSize(width: 411, height: 914),
+            cornerRadii: .zero,
+            bezelRatio: 0.028,
+            buttons: [])
+
+        let phone = SimulatorDeviceStageLayout(
+            panelAspectSize: CGSize(width: 1080, height: 2400),
+            availableSize: CGSize(width: 308, height: 700),
+            isTurned: false,
+            isAndroid: true,
+            isTablet: false,
+            display: phoneDisplay)
+        #expect(phone.hasHardwareButtons == false)
+        #expect(phone.outerSize.width <= 308 - phone.edgePadding * 2 + 0.5)
+        #expect(phone.outerSize.height <= 700 - phone.edgePadding * 2 + 0.5)
+        #expect(phone.screenCornerRadii.topLeading <= 12)
+        #expect(abs((phone.screenSize.width / phone.screenSize.height) - (1080.0 / 2400.0)) < 0.002)
+
+        let tabletDisplay = SimulatorDisplaySpec(
+            screenID: 1,
+            pixelSize: CGSize(width: 2560, height: 1600),
+            logicalSize: CGSize(width: 1280, height: 800),
+            cornerRadii: .zero,
+            bezelRatio: 0.024,
+            buttons: [])
+        let tablet = SimulatorDeviceStageLayout(
+            panelAspectSize: CGSize(width: 2560, height: 1600),
+            availableSize: CGSize(width: 520, height: 700),
+            isTurned: false,
+            isAndroid: true,
+            isTablet: true,
+            display: tabletDisplay)
+        #expect(tablet.hasHardwareButtons == false)
+        #expect(tablet.outerSize.width <= 520 - tablet.edgePadding * 2 + 0.5)
+        #expect(tablet.outerSize.height <= 700 - tablet.edgePadding * 2 + 0.5)
+        #expect(tablet.screenSize.width > tablet.screenSize.height)
+        #expect(abs((tablet.screenSize.width / tablet.screenSize.height) - (2560.0 / 1600.0)) < 0.002)
     }
 
     @Test("SimulatorLifecycleTracker tracks Corta-owned UDIDs case-insensitively")

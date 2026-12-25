@@ -350,6 +350,11 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         float2 uv;
     };
 
+    struct RenderUniforms {
+        float2 texelSize;
+        float2 pixelScale;
+    };
+
     vertex VertexOut simVertex(uint vid [[vertex_id]]) {
         float2 positions[3] = {
             float2(-1.0,  1.0),
@@ -367,13 +372,43 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         return out;
     }
 
-    fragment float4 simFragment(VertexOut in [[stage_in]], texture2d<float> tex [[texture(0)]]) {
+    fragment float4 simFragment(
+        VertexOut in [[stage_in]],
+        texture2d<float> tex [[texture(0)]],
+        constant RenderUniforms& u [[buffer(0)]]
+    ) {
         constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
-        float4 c = tex.sample(s, in.uv);
-        float3 rgb = c.rgb * c.a;
+        if (max(u.pixelScale.x, u.pixelScale.y) <= 1.15) {
+            float4 c = tex.sample(s, in.uv);
+            return float4(c.rgb * c.a, 1.0);
+        }
+
+        int tapsX = u.pixelScale.x <= 1.15 ? 1 : clamp(int(ceil(u.pixelScale.x * 0.6)), 2, 4);
+        int tapsY = u.pixelScale.y <= 1.15 ? 1 : clamp(int(ceil(u.pixelScale.y * 0.6)), 2, 4);
+        float2 footprint = u.pixelScale * u.texelSize;
+        float2 stepUV = float2(
+            tapsX > 1 ? footprint.x / float(tapsX) : 0.0,
+            tapsY > 1 ? footprint.y / float(tapsY) : 0.0
+        );
+        float2 startUV = in.uv - 0.5 * float2(float(tapsX - 1), float(tapsY - 1)) * stepUV;
+
+        float3 accum = float3(0.0);
+        for (int y = 0; y < tapsY; ++y) {
+            for (int x = 0; x < tapsX; ++x) {
+                float2 sampleUV = startUV + float2(float(x), float(y)) * stepUV;
+                float4 c = tex.sample(s, sampleUV);
+                accum += c.rgb * c.a;
+            }
+        }
+        float3 rgb = accum / float(tapsX * tapsY);
         return float4(rgb, 1.0);
     }
     """
+
+    private struct RenderUniforms {
+        var texelSize: SIMD2<Float>
+        var pixelScale: SIMD2<Float>
+    }
 
     private struct RenderState {
         var surface: IOSurface?
@@ -454,14 +489,6 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
     func updateDrawableSize(_ size: CGSize) {
         let shouldRender = lock.withLock { () -> Bool in
             let rounded = CGSize(width: max(0, size.width.rounded()), height: max(0, size.height.rounded()))
-            // SwiftUI layout can jitter the Metal view by a pixel while the
-            // panel settles. Re-presenting the same IOSurface for that wastes GPU.
-            if state.drawableSize.width >= 1, state.drawableSize.height >= 1,
-                abs(state.drawableSize.width - rounded.width) <= 1,
-                abs(state.drawableSize.height - rounded.height) <= 1
-            {
-                return false
-            }
             guard state.drawableSize != rounded else { return false }
             state.drawableSize = rounded
             return !state.paused && state.surface != nil && rounded.width >= 1 && rounded.height >= 1
@@ -587,6 +614,10 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
             texture = created
         }
 
+        // Capture the seed before encoding so a concurrent update arriving
+        // mid-frame is not swallowed as already rendered.
+        let seed = IOSurfaceGetSeed(surface)
+
         guard let drawable = layer.nextDrawable(),
             let commandBuffer = commandQueue.makeCommandBuffer()
         else {
@@ -601,14 +632,21 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: passDescriptor) else {
             return
         }
+        var uniforms = RenderUniforms(
+            texelSize: SIMD2<Float>(
+                1.0 / Float(max(1, texture.width)),
+                1.0 / Float(max(1, texture.height))),
+            pixelScale: SIMD2<Float>(
+                Float(texture.width) / Float(max(1, drawable.texture.width)),
+                Float(texture.height) / Float(max(1, drawable.texture.height))))
         encoder.setRenderPipelineState(pipelineState)
         encoder.setFragmentTexture(texture, index: 0)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<RenderUniforms>.stride, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
 
         commandBuffer.present(drawable)
         commandBuffer.commit()
-        let seed = IOSurfaceGetSeed(surface)
         lock.withLock {
             if state.surface === surface {
                 state.lastSeed = seed
@@ -696,8 +734,17 @@ final class SimulatorMetalSurfaceView: NSView {
         configureMetalLayer()
     }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        configureMetalLayer()
+    }
+
     override func layout() {
         super.layout()
+        configureMetalLayer()
+    }
+
+    func refreshDrawableSize() {
         configureMetalLayer()
     }
 
@@ -713,16 +760,9 @@ final class SimulatorMetalSurfaceView: NSView {
         metalLayer.maximumDrawableCount = 3
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
         metalLayer.contentsScale = scale
-        var drawableSize = CGSize(
+        let drawableSize = CGSize(
             width: max(0, (bounds.width * scale).rounded()),
             height: max(0, (bounds.height * scale).rounded()))
-        let previous = metalLayer.drawableSize
-        if previous.width >= 1, previous.height >= 1,
-            abs(previous.width - drawableSize.width) <= 1,
-            abs(previous.height - drawableSize.height) <= 1
-        {
-            drawableSize = previous
-        }
         if metalLayer.drawableSize != drawableSize, drawableSize.width >= 1, drawableSize.height >= 1 {
             metalLayer.drawableSize = drawableSize
         }
@@ -743,6 +783,8 @@ struct SimulatorLiveDisplayView: NSViewRepresentable {
     func updateNSView(_ nsView: SimulatorMetalSurfaceView, context: Context) {
         if nsView.renderer !== controller.renderer {
             controller.attach(nsView)
+        } else {
+            nsView.refreshDrawableSize()
         }
     }
 }

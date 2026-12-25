@@ -169,123 +169,13 @@ struct AndroidEmulatorManagerTests {
                 == 1024)
     }
 
-    @Test("official skin layout places the screen on the device part")
-    func parsesOfficialAndroidSkinLayout() throws {
-        let tempDir = try skinDirectory(width: 1209, height: 2553)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let layout = """
-            parts {
-              device {
-                display {
-                  width 1080
-                  height 2400
-                  x 0
-                  y 0
-                  corner_radius 48
-                }
-              }
-              portrait {
-                background {
-                  image back.png
-                }
-                foreground {
-                  mask mask.png
-                  cutout hole
-                }
-              }
-            }
-            layouts {
-              portrait {
-                width 1209
-                height 2553
-                part1 {
-                  name portrait
-                  x 0
-                  y 0
-                }
-                part2 {
-                  name device
-                  x 64
-                  y 76
-                }
-              }
-            }
-            """
-        let skin = try #require(AndroidDeviceSkin.parse(layout: layout, directory: tempDir))
-        #expect(skin.layoutSize == CGSize(width: 1209, height: 2553))
-        #expect(skin.screenRect == CGRect(x: 64, y: 76, width: 1080, height: 2400))
-        #expect(skin.screenCornerRadius == 48)
-        #expect(skin.maskImagePath != nil)
-
-        let fitted = skin.fitting(aspectOf: CGSize(width: 1080, height: 2424))
-        let aspect = fitted.screenRect.width / fitted.screenRect.height
-        #expect(abs(aspect - 1080 / 2424) < 0.0001)
-    }
-
-    @Test("skin geometry snaps the screen to whole device pixels at several scales")
-    func snapsScreenToDevicePixels() throws {
-        let tempDir = try skinDirectory(width: 1209, height: 2553)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let layout = """
-            parts { device { display { width 1080 height 2400 } } portrait { background { image back.png } } }
-            layouts { portrait { width 1209 height 2553 part1 { name portrait x 0 y 0 } part2 { name device x 64 y 76 } } }
-            """
-        let skin = try #require(AndroidDeviceSkin.parse(layout: layout, directory: tempDir))
-        for scale: CGFloat in [1, 2] {
-            for room in [CGSize(width: 280, height: 620), CGSize(width: 420, height: 900)] {
-                let geometry = AndroidSkinGeometry(skin: skin, available: room, backingScale: scale)
-                let pixels = geometry.screen.width * scale
-                #expect(pixels == pixels.rounded())
-                #expect(geometry.screen.width <= room.width)
-                #expect(geometry.screen.height <= room.height)
-                let aspect = geometry.screen.width / geometry.screen.height
-                #expect(abs(aspect - 1080 / 2400) < 0.01)
-            }
-        }
-    }
-
-    @Test("a generic phone defaults to the newest fitting Pixel, and the AVD device wins when it fits")
-    func prefersModernShellAndMatchesAVD() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("corta-skin-rank-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try writeSkin(named: "pixel_6", width: 1080, height: 2400, under: root)
-        try writeSkin(named: "pixel_10", width: 1080, height: 2424, under: root)
-        let panel = CGSize(width: 1080, height: 2400)
-        let automatic = try #require(
-            AndroidDeviceSkin.resolve(
-                panel: panel, skinPath: nil, names: [], roots: [root]))
-        #expect(automatic.name == "pixel_10")
-        let matched = try #require(
-            AndroidDeviceSkin.resolve(
-                panel: panel, skinPath: nil, names: ["pixel_6"], roots: [root]))
-        #expect(matched.name == "pixel_6")
-    }
-
-    @Test("a newly installed newer Pixel skin is discovered without a model list")
-    func discoversNewlyInstalledNewerSkin() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("corta-skin-new-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try writeSkin(named: "pixel_10", width: 1080, height: 2424, under: root)
-        let panel = CGSize(width: 1080, height: 2400)
-        let before = try #require(
-            AndroidDeviceSkin.resolve(
-                panel: panel, skinPath: nil, names: [], roots: [root]))
-        #expect(before.name == "pixel_10")
-
-        try writeSkin(named: "pixel_11", width: 1080, height: 2424, under: root)
-        let after = try #require(
-            AndroidDeviceSkin.resolve(
-                panel: panel, skinPath: nil, names: [], roots: [root]))
-        #expect(after.name == "pixel_11")
-
-        let named = try #require(
-            AndroidDeviceSkin.resolve(
-                panel: panel, skinPath: nil, names: ["pixel_11"], roots: [root]))
-        #expect(named.name == "pixel_11")
+    @Test("resolveAndroid produces a clean bezel profile with no hardware buttons")
+    func resolveAndroidHasNoHardwareButtons() {
+        let profile = SimulatorDeviceChrome.resolveAndroid(udid: "android-nonexistent-test")
+        #expect(profile.buttons.isEmpty)
+        #expect(profile.androidPanelSize.width > 0)
+        #expect(profile.androidPanelSize.height > 0)
+        #expect(profile.screenCornerRadiusPoints == 0)
     }
 
     @Test("Studio sync watches AVD config files and official skin folders")
@@ -339,46 +229,6 @@ struct AndroidEmulatorManagerTests {
             try await Task.sleep(for: .milliseconds(50))
         }
         #expect(seen.value)
-    }
-
-    @Test("a config.ini skin change is visible on the next resolve")
-    func rereadsAVDSkinAfterStudioEdit() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("corta-skin-edit-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try writeSkin(named: "pixel_6", width: 1080, height: 2400, under: root)
-        try writeSkin(named: "pixel_10", width: 1080, height: 2424, under: root)
-        let panel = CGSize(width: 1080, height: 2400)
-        let automatic = try #require(
-            AndroidDeviceSkin.resolve(
-                panel: panel, skinPath: nil, names: [], roots: [root]))
-        #expect(automatic.name == "pixel_10")
-        let afterStudioEdit = try #require(
-            AndroidDeviceSkin.resolve(
-                panel: panel, skinPath: nil, names: ["pixel_6"], roots: [root]))
-        #expect(afterStudioEdit.name == "pixel_6")
-    }
-
-    @Test("artwork protrusions become power and volume buttons")
-    func detectsShellButtons() {
-        // Body inset by 8 px, with two right-edge bumps: a short power key
-        // above a longer volume rocker.
-        let width = 40
-        let height = 200
-        var alpha = [UInt8](repeating: 0, count: width * height)
-        for row in 0..<height {
-            let bump = (30..<48).contains(row) || (70..<110).contains(row)
-            let inset = bump ? 2 : 8
-            for column in inset..<(width - inset) {
-                alpha[row * width + column] = 255
-            }
-        }
-        let right = AndroidDeviceSkin.protrusions(alpha, width: width, height: height, fromRight: true)
-        #expect(right.count == 2)
-        if right.count == 2 {
-            #expect(right[0].end - right[0].start < right[1].end - right[1].start)
-        }
     }
 
     @Test("protobuf touch, key and screenshot messages round-trip their fields")
@@ -441,36 +291,6 @@ struct AndroidEmulatorManagerTests {
         let payload = try #require(decodeJWTPart(String(parts[1])))
         #expect(payload["iss"] as? String == "android-studio")
         #expect((payload["aud"] as? [String]) == [method])
-    }
-
-    private func writeSkin(named name: String, width: Int, height: Int, under root: URL) throws {
-        let directory = root.appendingPathComponent(name, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let png = try #require(onePixelPNG())
-        try png.write(to: directory.appendingPathComponent("back.png"))
-        let layout = """
-            parts { device { display { width \(width) height \(height) } } portrait { background { image back.png } } }
-            layouts { portrait { width \(width + 40) height \(height + 40) part1 { name portrait x 0 y 0 } part2 { name device x 20 y 20 } } }
-            """
-        try layout.write(to: directory.appendingPathComponent("layout"), atomically: true, encoding: .utf8)
-    }
-
-    private func skinDirectory(width: Int, height: Int) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("corta-skin-test-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let png = try #require(onePixelPNG())
-        try png.write(to: directory.appendingPathComponent("back.png"))
-        try png.write(to: directory.appendingPathComponent("mask.png"))
-        _ = (width, height)
-        return directory
-    }
-
-    private func onePixelPNG() -> Data? {
-        Data(
-            base64Encoded:
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
-        )
     }
 
     private final class WatchFlag: @unchecked Sendable {
