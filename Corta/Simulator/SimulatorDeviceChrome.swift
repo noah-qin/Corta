@@ -251,6 +251,33 @@ nonisolated enum SimulatorDeviceChrome {
     private static let chromeIdentifierPrefix = "com.apple.dt.devicekit.chrome."
     private static let cache = Mutex<[String: SimulatorDeviceChromeProfile]>([:])
 
+    /// Fast in-memory lookup for previously resolved iOS chrome profiles with
+    /// zero disk I/O. Returns `nil` for Android or uncached device types.
+    static func cachedProfile(
+        udid: String?,
+        deviceTypeIdentifier: String?
+    ) -> SimulatorDeviceChromeProfile? {
+        if let udid, AndroidEmulatorManager.isAndroidUDID(udid) {
+            return nil
+        }
+        let bundlePath: String? = {
+            if let deviceTypeIdentifier,
+                let cachedPath = SimctlManager.bundlePath(forDeviceTypeIdentifier: deviceTypeIdentifier)
+            {
+                return cachedPath
+            }
+            if let udid,
+                let runtimeTypeID = SimctlManager.deviceTypeIdentifier(for: udid),
+                let cachedPath = SimctlManager.bundlePath(forDeviceTypeIdentifier: runtimeTypeID)
+            {
+                return cachedPath
+            }
+            return nil
+        }()
+        guard let bundlePath else { return nil }
+        return cache.withLock { $0[bundlePath] }
+    }
+
     /// Resolves the universal chrome profile for the specified simulator.
     /// Safe to call from any thread; results are cached by `.simdevicetype` bundle path.
     static func resolve(

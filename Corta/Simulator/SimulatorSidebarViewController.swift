@@ -32,6 +32,8 @@ final class SimulatorSidebarModel {
     var previewImage: NSImage?
     var hasLiveStream = false
     var liveSurfaceSize: CGSize = .zero
+    var transitionOverlay: SimulatorStageTransitionState?
+    var showsWaitingPlaceholder = false
     var chromeProfile: SimulatorDeviceChromeProfile = .defaultPhone
     var orientation: SimctlManager.PhysicalOrientation = .portrait
     var rotationDegrees: Double = 0
@@ -114,7 +116,10 @@ final class SimulatorSidebarViewController: NSViewController {
     private var screenStream: SimulatorScreenStream?
     private var androidScreenStream: AndroidScreenStream?
     /// Set while a stream is being set up, so a refresh cannot start a second.
+    private var pendingIOSStreamUDID: String?
     private var pendingAndroidStreamUDID: String?
+    private var knownOrientations: [String: SimctlManager.PhysicalOrientation] = [:]
+    private var prewarmingOrientationUDIDs: Set<String> = []
     private var androidDisplayPixelSize: CGSize = .zero
     private var reportedLandscape = false
     private var occlusionObserver: (any NSObjectProtocol)?
@@ -124,6 +129,11 @@ final class SimulatorSidebarViewController: NSViewController {
     private var captureTask: Task<Void, Never>?
     private var bootTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
+    private var waitingPlaceholderTask: Task<Void, Never>?
+    private var transitionOverlayTask: Task<Void, Never>?
+    private var pendingIncomingBlurTransition = false
+    private var queuedIncomingSnapshot: SimulatorStageTransitionSnapshot?
+    private var isOutgoingBeatFinished = true
     private var externalSyncTask: Task<Void, Never>?
     private var chromeTask: Task<Void, Never>?
     private var deviceSetObserverToken: UInt64?
@@ -134,10 +144,7 @@ final class SimulatorSidebarViewController: NSViewController {
     private var isRegisteringObserver = false
     private var pendingRefresh = false
     private var isRotatingLocally = false
-    /// Last `uiOrientation` reported by the live framebuffer. Device
-    /// orientation from `devicectl` can disagree with the UI (home screen
-    /// stays portrait), so chrome follows this value.
-    private var lastStreamOrientationRaw: UInt32?
+    private var rotationGeneration: UInt64 = 0
     private var isCapturing = false
     private var lastDragRefresh: ContinuousClock.Instant = .now
 
@@ -148,6 +155,8 @@ final class SimulatorSidebarViewController: NSViewController {
         studioWatcher = nil
         externalSyncTask?.cancel()
         chromeTask?.cancel()
+        waitingPlaceholderTask?.cancel()
+        transitionOverlayTask?.cancel()
         if let occlusionObserver {
             NotificationCenter.default.removeObserver(occlusionObserver)
         }
@@ -286,7 +295,7 @@ final class SimulatorSidebarViewController: NSViewController {
         }
 
         if isBooting {
-            stopLiveStream()
+            stopLiveStream(animateSidebar: true)
             stopPolling()
         } else if device.state == "Booted" {
             if !AndroidEmulatorManager.isAndroidUDID(device.udid) {
@@ -324,6 +333,9 @@ final class SimulatorSidebarViewController: NSViewController {
         bootTask = nil
         toastTask?.cancel()
         toastTask = nil
+        waitingPlaceholderTask?.cancel()
+        waitingPlaceholderTask = nil
+        clearTransitionOverlay()
     }
 
     private func setKeyboardCapture(_ enabled: Bool) {
@@ -487,6 +499,20 @@ final class SimulatorSidebarViewController: NSViewController {
         }
         let udid = device.udid
         let typeID = SimctlManager.deviceTypeIdentifier(for: udid)
+        if let cached = SimulatorDeviceChrome.cachedProfile(
+            udid: udid, deviceTypeIdentifier: typeID)
+        {
+            if model.chromeProfile != cached {
+                model.chromeProfile = cached
+            }
+            return
+        }
+        if !AndroidEmulatorManager.isAndroidUDID(udid) {
+            let looksTablet = device.name.localizedCaseInsensitiveContains("ipad")
+            if model.chromeProfile.isTablet != looksTablet {
+                model.chromeProfile = looksTablet ? .defaultTablet : .defaultPhone
+            }
+        }
         chromeTask = Task.detached(priority: .userInitiated) { [weak self] in
             let resolved = SimulatorDeviceChrome.resolve(
                 udid: udid, deviceTypeIdentifier: typeID)
@@ -505,6 +531,175 @@ final class SimulatorSidebarViewController: NSViewController {
         model.device?.udid
     }
 
+    private func scheduleWaitingPlaceholder() {
+        waitingPlaceholderTask?.cancel()
+        model.showsWaitingPlaceholder = false
+        waitingPlaceholderTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let self, !Task.isCancelled, !self.model.hasLiveStream, self.model.isActiveBooted else { return }
+            self.model.showsWaitingPlaceholder = true
+        }
+    }
+
+    private func prewarmBootedIOSDevices(_ devices: [CortaIPCDevice]) {
+        for device in devices where device.state == "Booted" && device.platform == "ios" {
+            let udid = device.udid
+            let normalized = udid.uppercased()
+            let typeID = SimctlManager.deviceTypeIdentifier(for: udid)
+            if SimulatorDeviceChrome.cachedProfile(udid: udid, deviceTypeIdentifier: typeID) == nil {
+                Task.detached(priority: .utility) {
+                    _ = SimulatorDeviceChrome.resolve(udid: udid, deviceTypeIdentifier: typeID)
+                }
+            }
+            if knownOrientations[normalized] == nil && !prewarmingOrientationUDIDs.contains(normalized) {
+                prewarmingOrientationUDIDs.insert(normalized)
+                Task { [weak self] in
+                    let current = await SimctlManager.currentOrientation(udid: normalized)
+                    await MainActor.run {
+                        guard let self else { return }
+                        self.prewarmingOrientationUDIDs.remove(normalized)
+                        if let current, self.knownOrientations[normalized] == nil {
+                            self.knownOrientations[normalized] = current
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func beginDeviceSwitchTransition(toBooted: Bool) {
+        let outgoing: SimulatorStageTransitionSnapshot?
+        if model.hasLiveStream || model.previewImage != nil,
+            let image = liveDisplayController.captureCurrentSnapshotImage() ?? model.previewImage
+        {
+            let surfaceSize = (model.hasLiveStream && model.liveSurfaceSize.width > 0 && model.liveSurfaceSize.height > 0)
+                ? model.liveSurfaceSize
+                : image.size
+            outgoing = SimulatorStageTransitionSnapshot(
+                image: image,
+                surfaceSize: surfaceSize,
+                chromeProfile: model.chromeProfile,
+                orientation: model.orientation,
+                rotationDegrees: model.hasLiveStream ? model.rotationDegrees : 0,
+                isAndroid: model.isAndroid)
+        } else {
+            outgoing = nil
+        }
+
+        if outgoing == nil && !toBooted {
+            clearTransitionOverlay()
+            return
+        }
+
+        queuedIncomingSnapshot = nil
+        pendingIncomingBlurTransition = toBooted
+        isOutgoingBeatFinished = (outgoing == nil)
+        let state = SimulatorStageTransitionState(
+            outgoing: outgoing,
+            incoming: nil)
+        transitionOverlayTask?.cancel()
+        model.transitionOverlay = state
+
+        if outgoing != nil {
+            // Beat 1: let the outgoing device blur completely out before Beat 2 starts
+            // so differently shaped devices never overlap into ghosting.
+            transitionOverlayTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(195))
+                guard let self, !Task.isCancelled, var cleared = self.model.transitionOverlay,
+                    cleared.id == state.id
+                else { return }
+                if !toBooted {
+                    self.isOutgoingBeatFinished = true
+                    self.model.transitionOverlay = nil
+                    return
+                }
+                cleared.outgoing = nil
+                self.model.transitionOverlay = cleared
+                // Explicit clean breathing gap before Beat 2 blurs in.
+                try? await Task.sleep(for: .milliseconds(110))
+                guard !Task.isCancelled, var current = self.model.transitionOverlay,
+                    current.id == state.id
+                else { return }
+                self.isOutgoingBeatFinished = true
+                if let incoming = self.queuedIncomingSnapshot {
+                    self.queuedIncomingSnapshot = nil
+                    current.incoming = incoming
+                    self.model.transitionOverlay = current
+                    self.scheduleOverlayDismissal(for: current.id, afterMs: 270)
+                } else {
+                    self.scheduleOverlayDismissal(for: current.id, afterMs: 400)
+                }
+            }
+        } else {
+            scheduleOverlayDismissal(for: state.id, afterMs: 480)
+        }
+    }
+
+    private func attachIncomingTransitionSnapshotIfNeeded(surfaceSize: CGSize) {
+        guard pendingIncomingBlurTransition else { return }
+        pendingIncomingBlurTransition = false
+        guard let image = liveDisplayController.captureCurrentSnapshotImage() else {
+            clearTransitionOverlay()
+            return
+        }
+        let resolvedSize = (surfaceSize.width > 0 && surfaceSize.height > 0) ? surfaceSize : image.size
+        let incoming = SimulatorStageTransitionSnapshot(
+            image: image,
+            surfaceSize: resolvedSize,
+            chromeProfile: model.chromeProfile,
+            orientation: model.orientation,
+            rotationDegrees: model.rotationDegrees,
+            isAndroid: model.isAndroid)
+        if !isOutgoingBeatFinished {
+            queuedIncomingSnapshot = incoming
+            return
+        }
+        let stateID: UUID
+        if var state = model.transitionOverlay {
+            state.outgoing = nil
+            state.incoming = incoming
+            stateID = state.id
+            model.transitionOverlay = state
+        } else {
+            let state = SimulatorStageTransitionState(
+                outgoing: nil,
+                incoming: incoming)
+            stateID = state.id
+            model.transitionOverlay = state
+        }
+        scheduleOverlayDismissal(for: stateID, afterMs: 270)
+    }
+
+    private func scheduleOverlayDismissal(for stateID: UUID, afterMs: Int) {
+        transitionOverlayTask?.cancel()
+        transitionOverlayTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(afterMs))
+            guard let self, !Task.isCancelled else { return }
+            if self.model.transitionOverlay?.id == stateID {
+                self.model.transitionOverlay = nil
+            }
+        }
+    }
+
+    private func clearTransitionOverlay() {
+        transitionOverlayTask?.cancel()
+        transitionOverlayTask = nil
+        pendingIncomingBlurTransition = false
+        queuedIncomingSnapshot = nil
+        isOutgoingBeatFinished = true
+        if model.transitionOverlay != nil {
+            model.transitionOverlay = nil
+        }
+    }
+
+    private func clearWaitingPlaceholder() {
+        waitingPlaceholderTask?.cancel()
+        waitingPlaceholderTask = nil
+        if model.showsWaitingPlaceholder {
+            model.showsWaitingPlaceholder = false
+        }
+    }
+
     private func startLiveStream(for udid: String) {
         if AndroidEmulatorManager.isAndroidUDID(udid) {
             startAndroidLiveStream(for: udid)
@@ -512,65 +707,120 @@ final class SimulatorSidebarViewController: NSViewController {
         }
 
         let normalized = udid.uppercased()
-        if screenStream?.udid == normalized { return }
-        stopLiveStream()
+        if screenStream?.udid == normalized || pendingIOSStreamUDID == normalized { return }
+        stopLiveStream(resetOrientation: false)
 
         guard liveDisplayController.isMetalAvailable else {
+            setOrientation(.portrait, animated: false, animateSidebar: true, forceNotify: true)
             startPolling()
             capturePreviewNow()
             return
         }
         // Nothing to draw into while hidden; `windowOcclusionChanged` starts it.
         guard view.window?.occlusionState.contains(.visible) != false else { return }
+        scheduleWaitingPlaceholder()
+        let startGeneration = rotationGeneration
+        if let cached = knownOrientations[normalized] {
+            setOrientation(cached, animated: false, animateSidebar: true, forceNotify: true)
+            openIOSLiveStream(udid: normalized)
+            Task { [weak self] in
+                guard let current = await SimctlManager.currentOrientation(udid: normalized) else { return }
+                await MainActor.run {
+                    guard let self,
+                        self.screenStream?.udid == normalized,
+                        !self.isRotatingLocally,
+                        self.rotationGeneration == startGeneration
+                    else { return }
+                    self.knownOrientations[normalized] = current
+                    if self.model.orientation != current {
+                        self.setOrientation(current, animated: false, animateSidebar: true)
+                    }
+                }
+            }
+        } else {
+            pendingIOSStreamUDID = normalized
+            Task { [weak self] in
+                let current = await SimctlManager.currentOrientation(udid: normalized)
+                await MainActor.run {
+                    guard let self, self.pendingIOSStreamUDID == normalized else { return }
+                    self.pendingIOSStreamUDID = nil
+                    guard self.model.device?.udid.uppercased() == normalized,
+                        self.model.isActiveBooted
+                    else { return }
+                    let initial = current ?? .portrait
+                    self.knownOrientations[normalized] = initial
+                    if self.rotationGeneration == startGeneration {
+                        self.setOrientation(initial, animated: false, animateSidebar: true, forceNotify: true)
+                    }
+                    self.openIOSLiveStream(udid: normalized)
+                }
+            }
+        }
+    }
+
+    private func openIOSLiveStream(udid normalized: String) {
         liveDisplayController.setPaused(false)
         let renderer = liveDisplayController.renderer
-        let reportState = Mutex<(hasSurface: Bool, size: CGSize, orientation: UInt32)>((false, .zero, 0))
+        let reportState = Mutex<(hasSurface: Bool, size: CGSize)>((false, .zero))
         let stream = SimulatorScreenStream(
             udid: normalized,
-            onSurfaceUpdate: { [weak self] surface, orientation in
+            onSurfaceUpdate: { [weak self] surface, _ in
                 let size = surface.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
                 let hasSurface = surface != nil
                 renderer.update(surface: surface)
                 let changed = reportState.withLock { state -> Bool in
-                    if state.hasSurface == hasSurface, state.size == size, state.orientation == orientation {
+                    if state.hasSurface == hasSurface, state.size == size {
                         return false
                     }
                     state.hasSurface = hasSurface
                     state.size = size
-                    state.orientation = orientation
                     return true
                 }
                 guard changed else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.screenStream?.udid == normalized else { return }
-                    if self.model.hasLiveStream != hasSurface {
-                        self.model.hasLiveStream = hasSurface
-                    }
                     if hasSurface {
+                        self.clearWaitingPlaceholder()
                         self.stopPolling()
                         if self.model.liveSurfaceSize != size {
                             self.model.liveSurfaceSize = size
                         }
                         self.model.lastError = nil
-                        self.applyStreamOrientation(orientation)
+                        if !self.model.hasLiveStream {
+                            self.attachIncomingTransitionSnapshotIfNeeded(surfaceSize: size)
+                        }
                     } else {
                         self.scheduleExternalSyncRefresh()
+                    }
+                    if self.model.hasLiveStream != hasSurface {
+                        self.model.hasLiveStream = hasSurface
                     }
                 }
             },
             onFrame: {
                 renderer.notifyFrame()
             },
-            onOrientationChange: { [weak self] orientation in
-                Task { @MainActor [weak self] in
-                    guard let self, self.screenStream?.udid == normalized else { return }
-                    self.applyStreamOrientation(orientation)
+            onOrientationChange: { [weak self] _ in
+                Task { [weak self] in
+                    guard let self else { return }
+                    let rotating = await MainActor.run { self.isRotatingLocally }
+                    guard !rotating else { return }
+                    guard let actual = await SimctlManager.currentOrientation(udid: normalized) else { return }
+                    await MainActor.run {
+                        guard self.screenStream?.udid == normalized,
+                            !self.isRotatingLocally
+                        else { return }
+                        self.knownOrientations[normalized] = actual
+                        if self.model.orientation != actual {
+                            self.setOrientation(actual, animated: true)
+                        }
+                    }
                 }
             },
             onFailure: { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.screenStream?.udid == normalized else { return }
-                    self.stopLiveStream()
+                    self.stopLiveStream(resetOrientation: false)
                     if self.model.isActiveBooted, self.refreshTimer == nil {
                         self.startPolling()
                         self.capturePreviewNow()
@@ -606,22 +856,16 @@ final class SimulatorSidebarViewController: NSViewController {
             }
         } else {
             liveDisplayController.setPaused(true)
+            pendingIOSStreamUDID = nil
             pendingAndroidStreamUDID = nil
+            clearWaitingPlaceholder()
+            clearTransitionOverlay()
             screenStream?.stop()
             screenStream = nil
             androidScreenStream?.stop()
             androidScreenStream = nil
             stopPolling()
         }
-    }
-
-    private func applyStreamOrientation(_ raw: UInt32) {
-        lastStreamOrientationRaw = raw
-        guard !isRotatingLocally,
-            let orientation = SimctlManager.PhysicalOrientation(rawValue: raw),
-            model.orientation != orientation
-        else { return }
-        setOrientation(orientation, animated: true)
     }
 
     private func applyPreviewOrientation(from image: NSImage) {
@@ -639,7 +883,7 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func startAndroidLiveStream(for udid: String) {
         if androidScreenStream?.udid == udid || pendingAndroidStreamUDID == udid { return }
-        stopLiveStream()
+        stopLiveStream(resetOrientation: false)
         guard liveDisplayController.isMetalAvailable else {
             startPolling()
             capturePreviewNow()
@@ -647,6 +891,7 @@ final class SimulatorSidebarViewController: NSViewController {
         }
         // Nothing to draw into while hidden; `windowOcclusionChanged` starts it.
         guard view.window?.occlusionState.contains(.visible) != false else { return }
+        scheduleWaitingPlaceholder()
         pendingAndroidStreamUDID = udid
         Task { [weak self] in
             let serial = await AndroidEmulatorManager.resolvedSerial(for: udid)
@@ -670,7 +915,8 @@ final class SimulatorSidebarViewController: NSViewController {
                     self.capturePreviewNow()
                     return
                 }
-                self.setOrientation(initialOrientation, animated: false, forceNotify: true)
+                self.knownOrientations[udid.uppercased()] = initialOrientation
+                self.setOrientation(initialOrientation, animated: false, animateSidebar: true, forceNotify: true)
                 self.openAndroidStream(udid: udid, serial: serial)
                 if displayCorners == nil {
                     Task { [weak self] in
@@ -713,15 +959,19 @@ final class SimulatorSidebarViewController: NSViewController {
                 guard changed else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.androidScreenStream?.udid == udid else { return }
-                    if self.model.hasLiveStream != hasSurface {
-                        self.model.hasLiveStream = hasSurface
-                    }
                     if hasSurface {
+                        self.clearWaitingPlaceholder()
                         self.stopPolling()
                         if self.model.liveSurfaceSize != size {
                             self.model.liveSurfaceSize = size
                         }
                         self.model.lastError = nil
+                        if !self.model.hasLiveStream {
+                            self.attachIncomingTransitionSnapshotIfNeeded(surfaceSize: size)
+                        }
+                    }
+                    if self.model.hasLiveStream != hasSurface {
+                        self.model.hasLiveStream = hasSurface
                     }
                 }
             },
@@ -756,6 +1006,7 @@ final class SimulatorSidebarViewController: NSViewController {
     private func setOrientation(
         _ target: SimctlManager.PhysicalOrientation,
         animated: Bool,
+        animateSidebar: Bool? = nil,
         preferredDelta: Double? = nil,
         forceNotify: Bool = false
     ) {
@@ -771,11 +1022,22 @@ final class SimulatorSidebarViewController: NSViewController {
                 from: model.rotationDegrees)
         }
         if model.rotationDegrees != nextDegrees {
-            model.rotationDegrees = nextDegrees
+            if animated {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+                    model.rotationDegrees = nextDegrees
+                }
+            } else {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    model.rotationDegrees = nextDegrees
+                }
+            }
         }
+        let shouldAnimateSidebar = animateSidebar ?? animated
         if landscapeChanged || forceNotify {
             reportedLandscape = target.isLandscape != naturalLandscape
-            onOrientationChanged?(reportedLandscape, animated)
+            onOrientationChanged?(reportedLandscape, shouldAnimateSidebar)
         }
     }
 
@@ -795,10 +1057,13 @@ final class SimulatorSidebarViewController: NSViewController {
         return current + delta
     }
 
-    private func stopLiveStream() {
+    private func stopLiveStream(resetOrientation: Bool = true, animateSidebar: Bool = false) {
         screenStream?.stop()
         screenStream = nil
-        lastStreamOrientationRaw = nil
+        pendingIOSStreamUDID = nil
+        rotationGeneration &+= 1
+        isRotatingLocally = false
+        clearWaitingPlaceholder()
         androidScreenStream?.stop()
         androidScreenStream = nil
         pendingAndroidStreamUDID = nil
@@ -809,11 +1074,15 @@ final class SimulatorSidebarViewController: NSViewController {
         if model.liveSurfaceSize != .zero {
             model.liveSurfaceSize = .zero
         }
-        if reportedLandscape || model.orientation != .portrait || model.rotationDegrees != 0 {
-            model.orientation = .portrait
-            model.rotationDegrees = 0
+        if resetOrientation, reportedLandscape || model.orientation != .portrait || model.rotationDegrees != 0 {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                model.orientation = .portrait
+                model.rotationDegrees = 0
+            }
             reportedLandscape = false
-            onOrientationChanged?(false, false)
+            onOrientationChanged?(false, animateSidebar)
         }
     }
 
@@ -890,6 +1159,7 @@ final class SimulatorSidebarViewController: NSViewController {
                     }
                 }
                 self.model.availableDevices = devices
+                self.prewarmBootedIOSDevices(devices)
 
                 if let preferredUDID,
                     let preferred = devices.first(where: { $0.udid.caseInsensitiveCompare(preferredUDID) == .orderedSame })
@@ -905,8 +1175,8 @@ final class SimulatorSidebarViewController: NSViewController {
                     self.model.device = refreshed
                     self.updateChromeProfile(for: refreshed)
                     let activeStreamMatches = AndroidEmulatorManager.isAndroidUDID(refreshed.udid)
-                        ? self.androidScreenStream?.udid == refreshed.udid
-                        : self.screenStream?.udid == refreshed.udid.uppercased()
+                        ? (self.androidScreenStream?.udid == refreshed.udid || self.pendingAndroidStreamUDID == refreshed.udid)
+                        : (self.screenStream?.udid == refreshed.udid.uppercased() || self.pendingIOSStreamUDID == refreshed.udid.uppercased())
                     if refreshed.state == "Booted", !self.model.isBooting, !activeStreamMatches {
                         if !AndroidEmulatorManager.isAndroidUDID(refreshed.udid) {
                             SimulatorHIDBridge.shared.warmUp(udid: refreshed.udid)
@@ -978,8 +1248,10 @@ final class SimulatorSidebarViewController: NSViewController {
         model.isShowingDevicePicker = false
         model.isShowingInspector = false
         model.isShowingApps = false
-        stopLiveStream()
+        stopLiveStream(animateSidebar: true)
         stopPolling()
+        clearTransitionOverlay()
+        knownOrientations.removeValue(forKey: udid.uppercased())
         if !AndroidEmulatorManager.isAndroidUDID(udid) {
             SimulatorHIDBridge.shared.invalidate(udid: udid)
         }
@@ -993,12 +1265,14 @@ final class SimulatorSidebarViewController: NSViewController {
 
     private func selectDevice(_ chosen: CortaIPCDevice) {
         if model.device?.udid.uppercased() != chosen.udid.uppercased() {
+            beginDeviceSwitchTransition(toBooted: chosen.state == "Booted")
             stopActiveRecordingIfNeeded()
             setKeyboardCapture(false)
             model.isShowingInspector = false
             model.isShowingApps = false
             model.isSlowAnimationsEnabled = false
             model.activeLocationID = "none"
+            model.previewImage = nil
         }
         model.selectedDeviceUDID = chosen.udid
         model.device = chosen
@@ -1013,7 +1287,7 @@ final class SimulatorSidebarViewController: NSViewController {
             }
             startLiveStream(for: chosen.udid)
         } else {
-            stopLiveStream()
+            stopLiveStream(animateSidebar: true)
             stopPolling()
             model.previewImage = nil
             model.isBooting = false
@@ -1027,7 +1301,7 @@ final class SimulatorSidebarViewController: NSViewController {
         stopActiveRecordingIfNeeded()
         setKeyboardCapture(false)
         bootTask?.cancel()
-        stopLiveStream()
+        stopLiveStream(animateSidebar: true)
         stopPolling()
         model.device = target
         model.selectedDeviceUDID = target.udid
@@ -1079,8 +1353,10 @@ final class SimulatorSidebarViewController: NSViewController {
         model.isShowingDevicePicker = false
         model.isShowingInspector = false
         model.isShowingApps = false
-        stopLiveStream()
+        stopLiveStream(animateSidebar: true)
         stopPolling()
+        clearTransitionOverlay()
+        knownOrientations.removeValue(forKey: active.udid.uppercased())
         if !isAndroid {
             SimulatorHIDBridge.shared.invalidate(udid: active.udid)
         }
@@ -1142,8 +1418,10 @@ final class SimulatorSidebarViewController: NSViewController {
         model.isShowingApps = false
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(active.udid)
         bootTask?.cancel()
-        stopLiveStream()
+        stopLiveStream(animateSidebar: true)
         stopPolling()
+        clearTransitionOverlay()
+        knownOrientations.removeValue(forKey: active.udid.uppercased())
         if !isAndroid {
             SimulatorHIDBridge.shared.invalidate(udid: active.udid)
         }
@@ -1203,13 +1481,14 @@ final class SimulatorSidebarViewController: NSViewController {
                 self.setKeyboardCapture(false)
                 self.model.isShowingInspector = false
                 self.model.isShowingApps = false
-                self.stopLiveStream()
+                self.stopLiveStream(animateSidebar: true)
                 self.stopPolling()
                 self.model.previewImage = nil
                 self.model.bundleId = nil
                 self.model.isSlowAnimationsEnabled = false
                 self.model.activeLocationID = "none"
             }
+            knownOrientations.removeValue(forKey: target.udid.uppercased())
             let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
             if !isAndroid {
                 SimulatorHIDBridge.shared.invalidate(udid: target.udid)
@@ -1306,11 +1585,12 @@ final class SimulatorSidebarViewController: NSViewController {
             guard let self else { return }
             if self.model.device?.udid.uppercased() == target.udid.uppercased() {
                 self.stopActiveRecordingIfNeeded()
-                self.stopLiveStream()
+                self.stopLiveStream(animateSidebar: true)
                 self.stopPolling()
                 self.model.previewImage = nil
                 self.model.bundleId = nil
             }
+            knownOrientations.removeValue(forKey: target.udid.uppercased())
             let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
             if !isAndroid {
                 SimulatorHIDBridge.shared.invalidate(udid: target.udid)
@@ -1601,6 +1881,8 @@ final class SimulatorSidebarViewController: NSViewController {
         let previous = model.orientation
         let predicted = previous.rotated(direction)
         let delta: Double = direction == .right ? 90 : -90
+        rotationGeneration &+= 1
+        let generation = rotationGeneration
         isRotatingLocally = true
         setOrientation(predicted, animated: true, preferredDelta: delta)
         Task { [weak self] in
@@ -1609,14 +1891,11 @@ final class SimulatorSidebarViewController: NSViewController {
                     ? try await AndroidEmulatorManager.rotate(udid: udid, direction: direction)
                     : try await SimctlManager.rotate(udid: udid, direction: direction)
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self, self.rotationGeneration == generation else { return }
                     self.isRotatingLocally = false
                     self.model.hidError = nil
-                    if self.model.hasLiveStream, let raw = self.lastStreamOrientationRaw {
-                        // Home Screen and other portrait-locked UI keep the
-                        // framebuffer upright even after the device rotates.
-                        self.applyStreamOrientation(raw)
-                    } else if let actual, actual != predicted {
+                    self.knownOrientations[udid.uppercased()] = actual ?? predicted
+                    if let actual, actual != predicted {
                         self.setOrientation(actual, animated: true)
                     }
                     if !self.model.hasLiveStream {
@@ -1625,7 +1904,7 @@ final class SimulatorSidebarViewController: NSViewController {
                 }
             } catch {
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self, self.rotationGeneration == generation else { return }
                     self.isRotatingLocally = false
                     self.setOrientation(previous, animated: true, preferredDelta: -delta)
                     self.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
@@ -1833,85 +2112,83 @@ private struct SimulatorSidebarView: View {
         HStack(spacing: 6) {
             devicePicker
             Spacer(minLength: 4)
-            GlassEffectContainer(spacing: 5) {
-                HStack(spacing: 5) {
-                    CortaCircularGlassButton(
-                        symbol: "keyboard",
-                        help: L10n.text(
-                            model.isCapturingKeyboard
-                                ? "simulator.sidebar.captureKeyboardActive"
-                                : "simulator.sidebar.captureKeyboard"),
-                        size: CortaDesign.Metrics.circularButtonSmall,
-                        iconSize: 11.5,
-                        isActive: model.isCapturingKeyboard,
-                        disabled: !model.isActiveBooted
-                    ) {
-                        model.onToggleKeyboardCapture?()
+            HStack(spacing: 5) {
+                CortaCircularGlassButton(
+                    symbol: "keyboard",
+                    help: L10n.text(
+                        model.isCapturingKeyboard
+                            ? "simulator.sidebar.captureKeyboardActive"
+                            : "simulator.sidebar.captureKeyboard"),
+                    size: CortaDesign.Metrics.circularButtonSmall,
+                    iconSize: 11.5,
+                    isActive: model.isCapturingKeyboard,
+                    disabled: !model.isActiveBooted
+                ) {
+                    model.onToggleKeyboardCapture?()
+                }
+                CortaCircularGlassButton(
+                    symbol: "square.grid.2x2",
+                    help: L10n.text("simulator.sidebar.apps"),
+                    size: CortaDesign.Metrics.circularButtonSmall,
+                    iconSize: 11.5,
+                    isActive: model.isShowingApps,
+                    disabled: !model.isActiveBooted
+                ) {
+                    model.isShowingDevicePicker = false
+                    model.isShowingInspector = false
+                    model.isShowingApps.toggle()
+                }
+                .popover(isPresented: $model.isShowingApps, arrowEdge: .bottom) {
+                    if let udid = model.device?.udid {
+                        SimulatorAppsPopover(
+                            udid: udid,
+                            isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
+                            onLaunchedBundle: { bundleID in
+                                model.bundleId = bundleID
+                            },
+                            onToast: { message in
+                                model.onShowToast?(message)
+                            },
+                            onAfterChange: {
+                                model.onRefreshDevices?()
+                            })
                     }
-                    CortaCircularGlassButton(
-                        symbol: "square.grid.2x2",
-                        help: L10n.text("simulator.sidebar.apps"),
-                        size: CortaDesign.Metrics.circularButtonSmall,
-                        iconSize: 11.5,
-                        isActive: model.isShowingApps,
-                        disabled: !model.isActiveBooted
-                    ) {
-                        model.isShowingDevicePicker = false
-                        model.isShowingInspector = false
-                        model.isShowingApps.toggle()
+                }
+                CortaCircularGlassButton(
+                    symbol: "slider.horizontal.3",
+                    help: L10n.text("simulator.sidebar.inspector"),
+                    size: CortaDesign.Metrics.circularButtonSmall,
+                    iconSize: 11.5,
+                    isActive: model.isShowingInspector,
+                    disabled: !model.isActiveBooted
+                ) {
+                    model.isShowingDevicePicker = false
+                    model.isShowingApps = false
+                    model.isShowingInspector.toggle()
+                }
+                .popover(isPresented: $model.isShowingInspector, arrowEdge: .bottom) {
+                    if let udid = model.device?.udid {
+                        SimulatorInspectorPopover(
+                            udid: udid,
+                            isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
+                            isSlowAnimationsEnabled: $model.isSlowAnimationsEnabled,
+                            activeLocationID: $model.activeLocationID,
+                            customLocationText: $model.customLocationText,
+                            onToggleSlowAnimations: { enabled in
+                                model.onToggleSlowAnimations?(enabled)
+                            },
+                            onAfterChange: {
+                                model.onRefreshDevices?()
+                            })
                     }
-                    .popover(isPresented: $model.isShowingApps, arrowEdge: .bottom) {
-                        if let udid = model.device?.udid {
-                            SimulatorAppsPopover(
-                                udid: udid,
-                                isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
-                                onLaunchedBundle: { bundleID in
-                                    model.bundleId = bundleID
-                                },
-                                onToast: { message in
-                                    model.onShowToast?(message)
-                                },
-                                onAfterChange: {
-                                    model.onRefreshDevices?()
-                                })
-                        }
-                    }
-                    CortaCircularGlassButton(
-                        symbol: "slider.horizontal.3",
-                        help: L10n.text("simulator.sidebar.inspector"),
-                        size: CortaDesign.Metrics.circularButtonSmall,
-                        iconSize: 11.5,
-                        isActive: model.isShowingInspector,
-                        disabled: !model.isActiveBooted
-                    ) {
-                        model.isShowingDevicePicker = false
-                        model.isShowingApps = false
-                        model.isShowingInspector.toggle()
-                    }
-                    .popover(isPresented: $model.isShowingInspector, arrowEdge: .bottom) {
-                        if let udid = model.device?.udid {
-                            SimulatorInspectorPopover(
-                                udid: udid,
-                                isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
-                                isSlowAnimationsEnabled: $model.isSlowAnimationsEnabled,
-                                activeLocationID: $model.activeLocationID,
-                                customLocationText: $model.customLocationText,
-                                onToggleSlowAnimations: { enabled in
-                                    model.onToggleSlowAnimations?(enabled)
-                                },
-                                onAfterChange: {
-                                    model.onRefreshDevices?()
-                                })
-                        }
-                    }
-                    CortaCircularGlassButton(
-                        symbol: "xmark",
-                        help: L10n.text("common.close"),
-                        size: CortaDesign.Metrics.circularButtonSmall,
-                        iconSize: 10.5
-                    ) {
-                        model.onClose?(false)
-                    }
+                }
+                CortaCircularGlassButton(
+                    symbol: "xmark",
+                    help: L10n.text("common.close"),
+                    size: CortaDesign.Metrics.circularButtonSmall,
+                    iconSize: 10.5
+                ) {
+                    model.onClose?(false)
                 }
             }
         }
@@ -1990,8 +2267,12 @@ private struct SimulatorSidebarView: View {
 
     private var previewStage: some View {
         ZStack {
-            if model.hasLiveStream || model.previewImage != nil {
+            if let overlay = model.transitionOverlay {
+                SimulatorSwitchOverlayView(state: overlay)
+                    .id(overlay.id)
+            } else if model.hasLiveStream || model.previewImage != nil {
                 SimulatorDeviceStage(model: model, liveDisplayController: liveDisplayController)
+                    .id(model.device?.udid)
             } else if model.isBooting {
                 VStack(spacing: 12) {
                     ProgressView()
@@ -2004,16 +2285,20 @@ private struct SimulatorSidebarView: View {
                 }
                 .padding()
             } else if model.isActiveBooted {
-                VStack(spacing: 10) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(L10n.text("simulator.sidebar.waiting"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                if model.showsWaitingPlaceholder {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(L10n.text("simulator.sidebar.waiting"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding()
+                    .transition(.opacity)
                 }
-                .padding()
             } else {
                 emptyState
+                    .transition(.opacity)
             }
 
             if let toast = model.toastMessage {
@@ -2055,6 +2340,7 @@ private struct SimulatorSidebarView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.easeOut(duration: 0.18), value: model.showsWaitingPlaceholder)
         .animation(.easeInOut(duration: 0.2), value: model.toastMessage)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleAppDrop(providers: providers)

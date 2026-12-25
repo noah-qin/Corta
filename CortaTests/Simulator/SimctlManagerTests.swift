@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import CoreGraphics
 import CoreVideo
 import CortaIPC
@@ -605,5 +606,66 @@ struct SimctlManagerTests {
             .pixelFormat: kCVPixelFormatType_32RGBA,
         ]))
         #expect(SimulatorMetalRenderer.textureFormat(for: rgba) == .rgba8Unorm)
+    }
+
+    @Test("PhysicalOrientation parses devicectl output variants and rotates in 4-step cycles")
+    func parsesAndRotatesPhysicalOrientation() {
+        #expect(
+            SimctlManager.PhysicalOrientation.parse(devicectlOutput: "New Device Orientation: landscapeRight")
+                == .landscapeRight)
+        #expect(
+            SimctlManager.PhysicalOrientation.parse(
+                devicectlOutput: "Current Device Non-flat Orientation: landscape left")
+                == .landscapeLeft)
+        #expect(
+            SimctlManager.PhysicalOrientation.parse(
+                devicectlOutput: "Current Device Orientation: portrait_upside_down")
+                == .portraitUpsideDown)
+        #expect(
+            SimctlManager.PhysicalOrientation.parse(
+                devicectlOutput: "Current Device Orientation: portrait")
+                == .portrait)
+        #expect(
+            SimctlManager.PhysicalOrientation.parse(
+                devicectlOutput: "Current Device Orientation: faceUp")
+                == nil)
+        #expect(
+            SimctlManager.PhysicalOrientation.parse(
+                devicectlOutput: "Current Device Orientation: landscape-right")
+                == .landscapeRight)
+
+        var cw = SimctlManager.PhysicalOrientation.portrait
+        cw = cw.rotated(.right)
+        #expect(cw == .landscapeRight)
+        cw = cw.rotated(.right)
+        #expect(cw == .portraitUpsideDown)
+        cw = cw.rotated(.right)
+        #expect(cw == .landscapeLeft)
+        cw = cw.rotated(.right)
+        #expect(cw == .portrait)
+
+        var ccw = SimctlManager.PhysicalOrientation.portrait
+        ccw = ccw.rotated(.left)
+        #expect(ccw == .landscapeLeft)
+        ccw = ccw.rotated(.left)
+        #expect(ccw == .portraitUpsideDown)
+        ccw = ccw.rotated(.left)
+        #expect(ccw == .landscapeRight)
+        ccw = ccw.rotated(.left)
+        #expect(ccw == .portrait)
+    }
+
+    @Test("SimulatorMetalRenderer captures snapshot NSImage from attached IOSurface")
+    func metalRendererCapturesSnapshotImage() throws {
+        let surface = try #require(IOSurface(properties: [
+            .width: 32,
+            .height: 64,
+            .bytesPerElement: 4,
+            .pixelFormat: kCVPixelFormatType_32BGRA,
+        ]))
+        let renderer = SimulatorMetalRenderer()
+        renderer.update(surface: surface)
+        let image = try #require(renderer.captureCurrentSnapshotImage())
+        #expect(image.size == NSSize(width: 32, height: 64))
     }
 }

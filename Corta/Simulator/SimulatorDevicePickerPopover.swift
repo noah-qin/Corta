@@ -312,12 +312,6 @@ private struct DeviceRow: View {
                         .padding(.vertical, 2)
                         .background(CortaDesign.Colors.statusRunning.opacity(0.12), in: .capsule)
                 }
-
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(CortaDesign.Colors.accent)
-                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)

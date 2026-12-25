@@ -156,6 +156,157 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
     }
 }
 
+/// Immutable visual snapshot of a simulator chassis/screen used for
+/// pure-SwiftUI Gaussian blur dissolves when switching devices.
+struct SimulatorStageTransitionSnapshot: Identifiable {
+    let id = UUID()
+    let image: NSImage
+    let surfaceSize: CGSize
+    let chromeProfile: SimulatorDeviceChromeProfile
+    let orientation: SimctlManager.PhysicalOrientation
+    let rotationDegrees: Double
+    let isAndroid: Bool
+}
+
+struct SimulatorStageTransitionState: Identifiable {
+    let id = UUID()
+    var outgoing: SimulatorStageTransitionSnapshot?
+    var incoming: SimulatorStageTransitionSnapshot?
+}
+
+/// Pure-SwiftUI transition view rendering either the departing or arriving
+/// snapshot so the live `CAMetalLayer` is never mounted until the blur
+/// dissolve completes (preventing `NSView` bleed-through and ghosting).
+struct SimulatorSwitchOverlayView: View {
+    let state: SimulatorStageTransitionState
+
+    var body: some View {
+        ZStack {
+            if let outgoing = state.outgoing {
+                SimulatorTransitionStageView(snapshot: outgoing, direction: .outgoing)
+                    .id(outgoing.id)
+            }
+            if let incoming = state.incoming {
+                SimulatorTransitionStageView(snapshot: incoming, direction: .incoming)
+                    .id(incoming.id)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Pure-SwiftUI representation of a departing or arriving device that smoothly
+/// blurs and dissolves without ever touching the live `CAMetalLayer`.
+struct SimulatorTransitionStageView: View {
+    enum Direction {
+        case outgoing
+        case incoming
+    }
+
+    let snapshot: SimulatorStageTransitionSnapshot
+    let direction: Direction
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var animated = false
+
+    private var opacity: Double {
+        switch direction {
+        case .outgoing: animated ? 0 : 1
+        case .incoming: animated ? 1 : 0
+        }
+    }
+
+    private var scale: CGFloat {
+        switch direction {
+        case .outgoing: animated ? 0.96 : 1.0
+        case .incoming: animated ? 1.0 : 0.97
+        }
+    }
+
+    private var blurRadius: CGFloat {
+        switch direction {
+        case .outgoing: animated ? 12 : 0
+        case .incoming: animated ? 0 : 12
+        }
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let profile = snapshot.chromeProfile
+            let surfaceSize = snapshot.surfaceSize
+            let display = profile.display(matching: surfaceSize)
+            let isTurned = snapshot.orientation.isLandscape
+            let panelAspect = snapshot.isAndroid
+                ? surfaceSize
+                : CGSize(
+                    width: min(surfaceSize.width, surfaceSize.height),
+                    height: max(surfaceSize.width, surfaceSize.height))
+            let layout = SimulatorDeviceStageLayout(
+                panelAspectSize: panelAspect,
+                availableSize: proxy.size,
+                isTurned: isTurned,
+                isAndroid: snapshot.isAndroid,
+                isTablet: profile.isTablet,
+                display: display,
+                androidCornerRadiiPixels: profile.androidCornerRadiiPixels,
+                androidPanelSize: profile.androidPanelSize)
+            let screenShape = UnevenRoundedRectangle(
+                topLeadingRadius: layout.screenCornerRadii.topLeading,
+                bottomLeadingRadius: layout.screenCornerRadii.bottomLeading,
+                bottomTrailingRadius: layout.screenCornerRadii.bottomTrailing,
+                topTrailingRadius: layout.screenCornerRadii.topTrailing,
+                style: .continuous)
+            let outerShape = UnevenRoundedRectangle(
+                topLeadingRadius: layout.outerCornerRadii.topLeading,
+                bottomLeadingRadius: layout.outerCornerRadii.bottomLeading,
+                bottomTrailingRadius: layout.outerCornerRadii.bottomTrailing,
+                topTrailingRadius: layout.outerCornerRadii.topTrailing,
+                style: .continuous)
+
+            Image(nsImage: snapshot.image)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: layout.screenSize.width, height: layout.screenSize.height)
+                .background(Color.black)
+                .clipShape(screenShape)
+                .padding(layout.bezel)
+                .background(
+                    LinearGradient(
+                        colors: [Color(white: 0.115), Color(white: 0.075)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing),
+                    in: outerShape)
+                .overlay {
+                    outerShape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing),
+                            lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
+                .rotationEffect(.degrees(snapshot.rotationDegrees))
+                .scaleEffect(scale)
+                .blur(radius: blurRadius)
+                .opacity(opacity)
+                .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .allowsHitTesting(false)
+        .onAppear {
+            let animation: Animation = direction == .outgoing
+                ? .easeIn(duration: 0.18)
+                : .easeOut(duration: 0.24)
+            DispatchQueue.main.async {
+                withAnimation(animation) {
+                    animated = true
+                }
+            }
+        }
+    }
+}
+
 /// Unified simulator preview stage shared by iOS (including multi-display
 /// foldables like iPhone Duo, iPhone Air, and iPad) and Android.
 struct SimulatorDeviceStage: View {
@@ -185,8 +336,9 @@ struct SimulatorDeviceStage: View {
                 height: (layout.screenSize.height * displayScale).rounded())
 
             deviceMockup(layout: layout, display: display)
+                .animation(nil, value: layout)
+                .animation(nil, value: rotationDegrees)
                 .rotationEffect(.degrees(rotationDegrees))
-                .animation(.spring(response: 0.42, dampingFraction: 0.84), value: rotationDegrees)
                 .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
                 .onChange(of: androidPixels, initial: true) {
                     if model.isAndroid {

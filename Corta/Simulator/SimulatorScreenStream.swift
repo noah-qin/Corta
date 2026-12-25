@@ -16,6 +16,7 @@
 
 import AppKit
 import CoreGraphics
+import CoreImage
 import CortaIPC
 import CoreVideo
 import Foundation
@@ -425,6 +426,9 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         var layer: CAMetalLayer?
     }
 
+    private static let snapshotCIContext = CIContext(
+        options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
+
     let device: MTLDevice?
     private let commandQueue: MTLCommandQueue?
     private let pipelineState: MTLRenderPipelineState?
@@ -514,6 +518,25 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
 
     func notifyFrame() {
         scheduleRender(force: false)
+    }
+
+    func captureCurrentSnapshotImage(maxLongEdge: CGFloat = 900) -> NSImage? {
+        guard let surface = lock.withLock({ state.surface }) else { return nil }
+        var ciImage = CIImage(ioSurface: surface)
+        let extent = ciImage.extent
+        guard extent.width > 0, extent.height > 0 else { return nil }
+        let longEdge = max(extent.width, extent.height)
+        if longEdge > maxLongEdge {
+            let scale = maxLongEdge / longEdge
+            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        }
+        let targetExtent = ciImage.extent.integral
+        guard targetExtent.width > 0, targetExtent.height > 0,
+            let cgImage = Self.snapshotCIContext.createCGImage(ciImage, from: targetExtent)
+        else { return nil }
+        return NSImage(
+            cgImage: cgImage,
+            size: NSSize(width: extent.width, height: extent.height))
     }
 
     private func scheduleRender(force: Bool) {
@@ -683,6 +706,10 @@ final class SimulatorLiveDisplayController {
 
     func setPaused(_ paused: Bool) {
         renderer.setPaused(paused)
+    }
+
+    func captureCurrentSnapshotImage() -> NSImage? {
+        renderer.captureCurrentSnapshotImage()
     }
 }
 

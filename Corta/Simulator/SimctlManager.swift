@@ -203,11 +203,12 @@ nonisolated enum SimctlManager {
                     let value = trimmed.dropFirst(prefix.count)
                         .trimmingCharacters(in: .whitespaces)
                         .lowercased()
+                        .filter { $0 != " " && $0 != "_" && $0 != "-" }
                     switch value {
                     case "portrait": return .portrait
-                    case "portraitupsidedown", "portrait_upside_down": return .portraitUpsideDown
-                    case "landscaperight", "landscape_right": return .landscapeRight
-                    case "landscapeleft", "landscape_left": return .landscapeLeft
+                    case "portraitupsidedown": return .portraitUpsideDown
+                    case "landscaperight": return .landscapeRight
+                    case "landscapeleft": return .landscapeLeft
                     default: continue
                     }
                 }
