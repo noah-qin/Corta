@@ -25,7 +25,6 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
     let outerSize: CGSize
     let screenCornerRadii: SimulatorCornerRadii
     let outerCornerRadii: SimulatorCornerRadii
-    let usesCircularCorners: Bool
     let hasHardwareButtons: Bool
     let edgePadding: CGFloat
 
@@ -71,28 +70,26 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
 
         let screenShort = min(fittedScreen.width, fittedScreen.height)
         let screenRadii: SimulatorCornerRadii
-        let circularCorners: Bool
         if isAndroid {
             if let pixelRadii = androidCornerRadiiPixels, !pixelRadii.isZero {
                 let sourcePanel = androidPanelSize.width > 0 && androidPanelSize.height > 0
                     ? androidPanelSize
                     : aspect
                 let panelShort = max(1, min(sourcePanel.width, sourcePanel.height))
-                let pxScale = screenShort / panelShort
+                // Android's DisplayShape squircle (type=2) matches SwiftUI's
+                // continuous rounded rect at ~1.12x the reported corner radius.
+                let pxScale = (screenShort / panelShort) * 1.12
                 screenRadii = pixelRadii.scaled(by: pxScale, maxRadius: screenShort * 0.25)
-                circularCorners = true
             } else {
                 let modernRadius = isTablet
-                    ? min(18, screenShort * 0.036)
-                    : min(26, screenShort * 0.078)
+                    ? min(20, screenShort * 0.042)
+                    : min(34, screenShort * 0.105)
                 screenRadii = .uniform(modernRadius)
-                circularCorners = false
             }
         } else {
             let logicalShort = max(1, min(display.logicalSize.width, display.logicalSize.height))
             let ptScale = screenShort / logicalShort
             screenRadii = display.cornerRadii.scaled(by: ptScale, maxRadius: screenShort * 0.25)
-            circularCorners = false
         }
 
         self.screenSize = fittedScreen
@@ -102,7 +99,6 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
             height: fittedScreen.height + bezelWidth * 2)
         self.screenCornerRadii = screenRadii
         self.outerCornerRadii = screenRadii.inset(by: bezelWidth)
-        self.usesCircularCorners = circularCorners
         self.hasHardwareButtons = hasButtons
         self.edgePadding = padding
     }
@@ -237,19 +233,18 @@ struct SimulatorDeviceStage: View {
         layout: SimulatorDeviceStageLayout,
         display: SimulatorDisplaySpec
     ) -> some View {
-        let cornerStyle: RoundedCornerStyle = layout.usesCircularCorners ? .circular : .continuous
         let screenShape = UnevenRoundedRectangle(
             topLeadingRadius: layout.screenCornerRadii.topLeading,
             bottomLeadingRadius: layout.screenCornerRadii.bottomLeading,
             bottomTrailingRadius: layout.screenCornerRadii.bottomTrailing,
             topTrailingRadius: layout.screenCornerRadii.topTrailing,
-            style: cornerStyle)
+            style: .continuous)
         let outerShape = UnevenRoundedRectangle(
             topLeadingRadius: layout.outerCornerRadii.topLeading,
             bottomLeadingRadius: layout.outerCornerRadii.bottomLeading,
             bottomTrailingRadius: layout.outerCornerRadii.bottomTrailing,
             topTrailingRadius: layout.outerCornerRadii.topTrailing,
-            style: cornerStyle)
+            style: .continuous)
 
         return ZStack {
             ZStack {

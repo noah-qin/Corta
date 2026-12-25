@@ -476,9 +476,8 @@ struct SimctlManagerTests {
         #expect(phone.hasHardwareButtons == false)
         #expect(phone.outerSize.width <= 308 - phone.edgePadding * 2 + 0.5)
         #expect(phone.outerSize.height <= 700 - phone.edgePadding * 2 + 0.5)
-        #expect(phone.usesCircularCorners == false)
-        #expect(phone.screenCornerRadii.topLeading >= 18)
-        #expect(phone.screenCornerRadii.topLeading <= 26)
+        #expect(phone.screenCornerRadii.topLeading >= 24)
+        #expect(phone.screenCornerRadii.topLeading <= 34)
         #expect(abs((phone.screenSize.width / phone.screenSize.height) - (1080.0 / 2400.0)) < 0.002)
 
         let pixelDisplay = SimulatorDisplaySpec(
@@ -497,8 +496,7 @@ struct SimctlManagerTests {
             display: pixelDisplay,
             androidCornerRadiiPixels: .uniform(153),
             androidPanelSize: CGSize(width: 1344, height: 2992))
-        let expectedPixelRadius = (153.0 / 1344.0) * pixel.screenSize.width
-        #expect(pixel.usesCircularCorners == true)
+        let expectedPixelRadius = (153.0 / 1344.0) * 1.12 * pixel.screenSize.width
         #expect(abs(pixel.screenCornerRadii.topLeading - expectedPixelRadius) < 0.05)
         #expect(abs(pixel.outerCornerRadii.topLeading - (pixel.screenCornerRadii.topLeading + pixel.bezel)) < 0.001)
 
