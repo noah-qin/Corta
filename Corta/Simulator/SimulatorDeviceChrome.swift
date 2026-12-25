@@ -110,6 +110,9 @@ nonisolated struct SimulatorDeviceChromeProfile: Sendable, Equatable {
     let buttons: [SimulatorHardwareButtonSpec]
     /// The Android panel in its natural orientation, in pixels.
     var androidPanelSize: CGSize = .zero
+    /// Baked-in rounded corner radii reported by the Android display (or skin
+    /// layout hint prior to live `dumpsys display`), in natural panel pixels.
+    var androidCornerRadiiPixels: SimulatorCornerRadii? = nil
     /// All integrated displays reported by the device profile (1 for standard
     /// devices, 2+ for foldables like iPhone Duo).
     var displays: [SimulatorDisplaySpec] = []
@@ -311,6 +314,7 @@ nonisolated enum SimulatorDeviceChrome {
         let panel = AndroidEmulatorManager.panelSize(for: udid)
         let density = max(1, CGFloat(meta?.lcdDensity ?? 420))
         let isTablet = meta?.isTablet ?? false
+        let skinCornerHint = readSkinCornerRadiusPixels(skinPath: meta?.skinPath)
 
         return SimulatorDeviceChromeProfile(
             logicalScreenSize: CGSize(
@@ -319,7 +323,19 @@ nonisolated enum SimulatorDeviceChrome {
             bezelRatio: isTablet ? 0.024 : 0.028,
             isTablet: isTablet,
             buttons: [],
-            androidPanelSize: panel)
+            androidPanelSize: panel,
+            androidCornerRadiiPixels: skinCornerHint)
+    }
+
+    private static func readSkinCornerRadiusPixels(skinPath: String?) -> SimulatorCornerRadii? {
+        guard let skinPath, skinPath.hasPrefix("/") else { return nil }
+        let layoutURL = URL(fileURLWithPath: skinPath, isDirectory: true).appendingPathComponent("layout")
+        guard let text = try? String(contentsOf: layoutURL, encoding: .utf8),
+            let range = text.range(of: #"corner_radius\s+([0-9]+(?:\.[0-9]+)?)"#, options: .regularExpression)
+        else { return nil }
+        let numberText = text[range].split(whereSeparator: { !$0.isNumber && $0 != "." }).first
+        guard let value = numberText.flatMap({ Double($0) }), value > 0 else { return nil }
+        return .uniform(CGFloat(value))
     }
 
     /// Pure parser for unit testing and runtime resolution.

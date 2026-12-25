@@ -173,12 +173,13 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
     private static let logger = Logger(subsystem: "dev.noahqin.Corta", category: "simulator-hid")
     private static let fallbackTouchTarget: UInt32 = 0x32
     private static let hardwareButtonTarget: UInt32 = 0x33
-    private static let minMoveIntervalNs: UInt64 = 12_000_000
+    private static let minMoveIntervalNs: UInt64 = 8_000_000
     private static let minTapDwellNs: UInt64 = 45_000_000
 
     private let state = Mutex(State())
     private let sendQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-hid")
     private let touchQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-touch", qos: .userInteractive)
+    private let buttonQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-button", qos: .userInteractive)
     private let screenEnumQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-screen-enum", qos: .userInteractive)
     private let notifyQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-notify", qos: .utility)
     // Accessed strictly on `touchQueue`.
@@ -244,13 +245,16 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
     /// for `udid` off the main thread so the first tap or swipe responds immediately.
     func warmUp(udid: String) {
         let key = udid.uppercased()
+        if SimulatorDTUHIDClient.isRequired {
+            DispatchQueue.global(qos: .userInitiated).async {
+                SimulatorDTUHIDClient.shared.warmUp(udid: key)
+            }
+            return
+        }
         touchQueue.async { [weak self] in
             guard let self else { return }
             do {
                 _ = try self.ensureClient(for: key)
-                if SimulatorDTUHIDClient.isRequired {
-                    SimulatorDTUHIDClient.shared.warmUp(udid: key)
-                }
                 Self.logger.info("HID client warmed up for \(key, privacy: .public)")
             } catch {
                 let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
@@ -320,10 +324,8 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
             x: min(max(normalizedPoint.x, 0), 1),
             y: min(max(normalizedPoint.y, 0), 1))
         if SimulatorDTUHIDClient.isRequired {
-            // A contact starting on the bottom edge triggers a Home gesture.
-            let edge: UInt64 = (phase == .began && point.y >= 0.96) ? 3 : 0
             try SimulatorDTUHIDClient.shared.sendTouch(
-                udid: udid, point: point, phase: phase, edge: edge)
+                udid: udid, point: point, phase: phase)
             return
         }
         let (symbols, client) = try ensureClient(for: udid)
@@ -472,10 +474,27 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
         usage: UInt32,
         onError: (@Sendable (String) -> Void)? = nil
     ) {
-        setHIDUsage(udid: udid, usagePage: usagePage, usage: usage, down: true, onError: onError)
-        touchQueue.async { [weak self] in
-            Thread.sleep(forTimeInterval: 0.055)
-            self?.setHIDUsage(udid: udid, usagePage: usagePage, usage: usage, down: false, onError: onError)
+        let key = udid.uppercased()
+        let queue = SimulatorDTUHIDClient.isRequired ? buttonQueue : touchQueue
+        queue.async { [weak self] in
+            guard let self else { return }
+            if SimulatorDTUHIDClient.isRequired {
+                do {
+                    try SimulatorDTUHIDClient.shared.setButton(
+                        udid: key, usagePage: usagePage, usage: usage, down: true)
+                    Thread.sleep(forTimeInterval: 0.025)
+                    try SimulatorDTUHIDClient.shared.setButton(
+                        udid: key, usagePage: usagePage, usage: usage, down: false)
+                } catch {
+                    let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                    Self.logger.error("pressHIDUsage failed for \(key, privacy: .public): \(message, privacy: .public)")
+                    onError?(message)
+                }
+                return
+            }
+            self.setHIDUsage(udid: key, usagePage: usagePage, usage: usage, down: true, onError: onError)
+            Thread.sleep(forTimeInterval: 0.025)
+            self.setHIDUsage(udid: key, usagePage: usagePage, usage: usage, down: false, onError: onError)
         }
     }
 

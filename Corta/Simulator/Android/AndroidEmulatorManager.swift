@@ -1068,6 +1068,76 @@ nonisolated enum AndroidEmulatorManager {
         }
     }
 
+    /// Reads the physical rounded corner radii (in natural panel pixels)
+    /// reported by Android's `dumpsys display`, returning `nil` for generic
+    /// AVDs that have no built-in corner mask.
+    static func displayCornerRadii(for udid: String, serial: String? = nil) async -> SimulatorCornerRadii? {
+        guard let sdk = AndroidSDKLocator.locate() else { return nil }
+        let resolved: String?
+        if let serial {
+            resolved = serial
+        } else {
+            resolved = await resolvedSerial(for: udid)
+        }
+        guard let resolved,
+            let out = try? await runProcess(
+                executable: sdk.adbPath,
+                arguments: ["-s", resolved, "shell", "dumpsys", "display"],
+                environment: sdk.environment,
+                timeoutSeconds: 4),
+            out.status == 0
+        else { return nil }
+        let text = String(decoding: out.stdout, as: UTF8.self)
+        return parseDisplayCornerRadii(from: text)
+    }
+
+    /// Pure parser for Android `dumpsys display` `RoundedCorners{[...]}` output.
+    static func parseDisplayCornerRadii(from dumpsysOutput: String) -> SimulatorCornerRadii? {
+        let blockPattern = #"DisplayDeviceInfo[^\n]*roundedCorners\s+RoundedCorners\{\[([^\]]+)\]\}"#
+        let fallbackPattern = #"roundedCorners\s+RoundedCorners\{\[([^\]]+)\]\}"#
+        let searchText: Substring
+        if let range = dumpsysOutput.range(of: blockPattern, options: .regularExpression) {
+            searchText = dumpsysOutput[range]
+        } else if let range = dumpsysOutput.range(of: fallbackPattern, options: .regularExpression) {
+            searchText = dumpsysOutput[range]
+        } else {
+            return nil
+        }
+
+        let cornerPattern = #"RoundedCorner\{position=(TopLeft|TopRight|BottomLeft|BottomRight),\s*radius=(\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: cornerPattern) else { return nil }
+        let source = String(searchText)
+        let nsRange = NSRange(source.startIndex..., in: source)
+
+        var topLeft: CGFloat = 0
+        var topRight: CGFloat = 0
+        var bottomLeft: CGFloat = 0
+        var bottomRight: CGFloat = 0
+
+        for match in regex.matches(in: source, range: nsRange) {
+            guard match.numberOfRanges == 3,
+                let posRange = Range(match.range(at: 1), in: source),
+                let radRange = Range(match.range(at: 2), in: source),
+                let radius = Double(source[radRange])
+            else { continue }
+            let value = CGFloat(max(0, radius))
+            switch source[posRange] {
+            case "TopLeft": topLeft = value
+            case "TopRight": topRight = value
+            case "BottomLeft": bottomLeft = value
+            case "BottomRight": bottomRight = value
+            default: break
+            }
+        }
+
+        let radii = SimulatorCornerRadii(
+            topLeading: topLeft,
+            topTrailing: topRight,
+            bottomLeading: bottomLeft,
+            bottomTrailing: bottomRight)
+        return radii.isZero ? nil : radii
+    }
+
     static func rotate(
         udid: String,
         direction: SimctlManager.RotationDirection

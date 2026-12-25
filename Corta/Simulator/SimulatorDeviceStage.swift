@@ -25,6 +25,7 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
     let outerSize: CGSize
     let screenCornerRadii: SimulatorCornerRadii
     let outerCornerRadii: SimulatorCornerRadii
+    let usesCircularCorners: Bool
     let hasHardwareButtons: Bool
     let edgePadding: CGFloat
 
@@ -34,7 +35,9 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
         isTurned: Bool,
         isAndroid: Bool,
         isTablet: Bool,
-        display: SimulatorDisplaySpec
+        display: SimulatorDisplaySpec,
+        androidCornerRadiiPixels: SimulatorCornerRadii? = nil,
+        androidPanelSize: CGSize = .zero
     ) {
         let hasButtons = !isAndroid && !display.buttons.isEmpty
         let padding: CGFloat = hasButtons ? 10 : 6
@@ -68,13 +71,28 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
 
         let screenShort = min(fittedScreen.width, fittedScreen.height)
         let screenRadii: SimulatorCornerRadii
+        let circularCorners: Bool
         if isAndroid {
-            let safeRadius = min(isTablet ? 10 : 12, screenShort * (isTablet ? 0.022 : 0.030))
-            screenRadii = .uniform(safeRadius)
+            if let pixelRadii = androidCornerRadiiPixels, !pixelRadii.isZero {
+                let sourcePanel = androidPanelSize.width > 0 && androidPanelSize.height > 0
+                    ? androidPanelSize
+                    : aspect
+                let panelShort = max(1, min(sourcePanel.width, sourcePanel.height))
+                let pxScale = screenShort / panelShort
+                screenRadii = pixelRadii.scaled(by: pxScale, maxRadius: screenShort * 0.25)
+                circularCorners = true
+            } else {
+                let modernRadius = isTablet
+                    ? min(18, screenShort * 0.036)
+                    : min(26, screenShort * 0.078)
+                screenRadii = .uniform(modernRadius)
+                circularCorners = false
+            }
         } else {
             let logicalShort = max(1, min(display.logicalSize.width, display.logicalSize.height))
             let ptScale = screenShort / logicalShort
             screenRadii = display.cornerRadii.scaled(by: ptScale, maxRadius: screenShort * 0.25)
+            circularCorners = false
         }
 
         self.screenSize = fittedScreen
@@ -84,6 +102,7 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
             height: fittedScreen.height + bezelWidth * 2)
         self.screenCornerRadii = screenRadii
         self.outerCornerRadii = screenRadii.inset(by: bezelWidth)
+        self.usesCircularCorners = circularCorners
         self.hasHardwareButtons = hasButtons
         self.edgePadding = padding
     }
@@ -161,7 +180,9 @@ struct SimulatorDeviceStage: View {
                 isTurned: isTurned,
                 isAndroid: model.isAndroid,
                 isTablet: profile.isTablet,
-                display: display)
+                display: display,
+                androidCornerRadiiPixels: profile.androidCornerRadiiPixels,
+                androidPanelSize: profile.androidPanelSize)
             let rotationDegrees = model.hasLiveStream ? model.rotationDegrees : 0
             let androidPixels = CGSize(
                 width: (layout.screenSize.width * displayScale).rounded(),
@@ -216,18 +237,19 @@ struct SimulatorDeviceStage: View {
         layout: SimulatorDeviceStageLayout,
         display: SimulatorDisplaySpec
     ) -> some View {
+        let cornerStyle: RoundedCornerStyle = layout.usesCircularCorners ? .circular : .continuous
         let screenShape = UnevenRoundedRectangle(
             topLeadingRadius: layout.screenCornerRadii.topLeading,
             bottomLeadingRadius: layout.screenCornerRadii.bottomLeading,
             bottomTrailingRadius: layout.screenCornerRadii.bottomTrailing,
             topTrailingRadius: layout.screenCornerRadii.topTrailing,
-            style: .continuous)
+            style: cornerStyle)
         let outerShape = UnevenRoundedRectangle(
             topLeadingRadius: layout.outerCornerRadii.topLeading,
             bottomLeadingRadius: layout.outerCornerRadii.bottomLeading,
             bottomTrailingRadius: layout.outerCornerRadii.bottomTrailing,
             topTrailingRadius: layout.outerCornerRadii.topTrailing,
-            style: .continuous)
+            style: cornerStyle)
 
         return ZStack {
             ZStack {
@@ -242,10 +264,6 @@ struct SimulatorDeviceStage: View {
                         .frame(width: layout.screenSize.width, height: layout.screenSize.height)
                         .allowsHitTesting(false)
                 }
-
-                SimulatorTouchOverlayView(
-                    screenSize: layout.screenSize,
-                    onTouch: model.onTouch)
             }
             .frame(width: layout.screenSize.width, height: layout.screenSize.height)
             .background(Color.black)
@@ -269,6 +287,13 @@ struct SimulatorDeviceStage: View {
                         lineWidth: 1)
             }
             .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
+
+            // Sit above the thin bezel so bottom-edge Home swipes work even
+            // when a drag starts on the bezel right below the screen.
+            SimulatorTouchOverlayView(
+                screenSize: layout.screenSize,
+                bezelPadding: layout.bezel,
+                onTouch: model.onTouch)
 
             if layout.hasHardwareButtons {
                 hardwareBezelButtons(layout: layout, display: display)

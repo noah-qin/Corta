@@ -169,6 +169,19 @@ struct AndroidEmulatorManagerTests {
                 == 1024)
     }
 
+    @Test("parseDisplayCornerRadii extracts Pixel RoundedCorners and returns nil for generic AVDs")
+    func parsesDisplayCornerRadii() {
+        let pixelDump = """
+              DisplayDeviceInfo{"Built-in Screen": uniqueId="local:4619827259835644672", 1344 x 2992, roundedCorners RoundedCorners{[RoundedCorner{position=TopLeft, radius=153, center=Point(153, 153)}, RoundedCorner{position=TopRight, radius=153, center=Point(1191, 153)}, RoundedCorner{position=BottomRight, radius=153, center=Point(1191, 2839)}, RoundedCorner{position=BottomLeft, radius=153, center=Point(153, 2839)}]}, FLAG_TRUSTED}
+            """
+        #expect(AndroidEmulatorManager.parseDisplayCornerRadii(from: pixelDump) == .uniform(153))
+
+        let genericDump = """
+                mBaseDisplayInfo=DisplayInfo{"Built-in Screen", real 1344 x 2992, density 480}
+            """
+        #expect(AndroidEmulatorManager.parseDisplayCornerRadii(from: genericDump) == nil)
+    }
+
     @Test("resolveAndroid produces a clean bezel profile with no hardware buttons")
     func resolveAndroidHasNoHardwareButtons() {
         let profile = SimulatorDeviceChrome.resolveAndroid(udid: "android-nonexistent-test")

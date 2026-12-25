@@ -36,6 +36,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         var digitizer: xpc_connection_t?
         var button: xpc_connection_t?
         var contactDown = false
+        var activeEdge: UInt64 = 0
     }
 
     private let state = Mutex<[String: Connections]>([:])
@@ -44,15 +45,53 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         coreSimulatorVersion() >= 1155
     }
 
+    /// Maps a normalized `[0, 1] x [0, 1]` contact point to
+    /// `CoreDevice.DigitizerEdge` raw values:
+    /// `0` = none, `1` = top, `2` = left, `3` = bottom, `4` = right.
+    static func detectEdge(for point: CGPoint, threshold: CGFloat = 0.06) -> UInt64 {
+        let clampedX = min(max(point.x, 0), 1)
+        let clampedY = min(max(point.y, 0), 1)
+        let candidates: [(edge: UInt64, distance: CGFloat)] = [
+            (1, clampedY),
+            (2, clampedX),
+            (3, 1 - clampedY),
+            (4, 1 - clampedX),
+        ]
+        guard let nearest = candidates.min(by: { $0.distance < $1.distance }),
+            nearest.distance <= threshold
+        else { return 0 }
+        return nearest.edge
+    }
+
     func warmUp(udid: String) {
         let key = udid.uppercased()
-        do {
-            _ = try connection(for: key, service: Self.digitizerService, slot: .digitizer)
-            Self.logger.info("dtuhidd digitizer warmed up for \(key, privacy: .public)")
-        } catch {
-            let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
-            Self.logger.error("dtuhidd warm-up failed for \(key, privacy: .public): \(message, privacy: .public)")
+        let group = DispatchGroup()
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        group.enter()
+        queue.async { [weak self] in
+            defer { group.leave() }
+            guard let self else { return }
+            do {
+                _ = try self.connection(for: key, service: Self.digitizerService, slot: .digitizer)
+                Self.logger.info("dtuhidd digitizer warmed up for \(key, privacy: .public)")
+            } catch {
+                let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                Self.logger.error("dtuhidd digitizer warm-up failed for \(key, privacy: .public): \(message, privacy: .public)")
+            }
         }
+        group.enter()
+        queue.async { [weak self] in
+            defer { group.leave() }
+            guard let self else { return }
+            do {
+                _ = try self.connection(for: key, service: Self.buttonService, slot: .button)
+                Self.logger.info("dtuhidd button warmed up for \(key, privacy: .public)")
+            } catch {
+                let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                Self.logger.error("dtuhidd button warm-up failed for \(key, privacy: .public): \(message, privacy: .public)")
+            }
+        }
+        _ = group.wait(timeout: .now() + 2)
     }
 
     func invalidate(udid: String) {
@@ -63,25 +102,35 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         }
     }
 
-    func sendTouch(udid: String, point: CGPoint, phase: SimulatorHIDBridge.TouchPhase, edge: UInt64) throws {
+    func sendTouch(udid: String, point: CGPoint, phase: SimulatorHIDBridge.TouchPhase) throws {
         let key = udid.uppercased()
         let connection = try connection(for: key, service: Self.digitizerService, slot: .digitizer)
-        let eventType: UInt64 = state.withLock { store in
+        let (eventType, edge): (UInt64, UInt64) = state.withLock { store in
             var connections = store[key] ?? Connections()
             let type: UInt64
+            let edge: UInt64
             switch phase {
             case .began:
-                type = connections.contactDown ? 1 : 0
+                if !connections.contactDown {
+                    connections.activeEdge = Self.detectEdge(for: point)
+                    type = 0
+                } else {
+                    type = 1
+                }
                 connections.contactDown = true
+                edge = connections.activeEdge
             case .moved:
                 type = 1
                 connections.contactDown = true
+                edge = connections.activeEdge
             case .ended:
                 type = 2
+                edge = connections.activeEdge
                 connections.contactDown = false
+                connections.activeEdge = 0
             }
             store[key] = connections
-            return type
+            return (type, edge)
         }
         let payload = xpc_dictionary_create(nil, nil, 0)
         let pointDict = xpc_dictionary_create(nil, nil, 0)
@@ -126,6 +175,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
                 existing = connections.digitizer
                 connections.digitizer = nil
                 connections.contactDown = false
+                connections.activeEdge = 0
             case .button:
                 existing = connections.button
                 connections.button = nil
@@ -231,11 +281,10 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
             }
             semaphore.signal()
         }
-        _ = semaphore.wait(timeout: .now() + 4)
+        _ = semaphore.wait(timeout: .now() + 1.5)
         guard replied.withLock({ $0 }) else {
             throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Simulator HID service \(feature) did not answer.")
         }
-        Thread.sleep(forTimeInterval: 0.2)
     }
 
     private func send(

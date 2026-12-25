@@ -650,11 +650,21 @@ final class SimulatorSidebarViewController: NSViewController {
         pendingAndroidStreamUDID = udid
         Task { [weak self] in
             let serial = await AndroidEmulatorManager.resolvedSerial(for: udid)
-            let initialOrientation = await AndroidEmulatorManager.currentOrientation(udid: udid) ?? .portrait
+            async let orientationTask = AndroidEmulatorManager.currentOrientation(udid: udid)
+            async let cornersTask: SimulatorCornerRadii? = serial != nil
+                ? AndroidEmulatorManager.displayCornerRadii(for: udid, serial: serial)
+                : nil
+            let initialOrientation = await orientationTask ?? .portrait
+            let displayCorners = await cornersTask
             await MainActor.run {
                 guard let self, self.pendingAndroidStreamUDID == udid else { return }
                 self.pendingAndroidStreamUDID = nil
                 guard self.model.device?.udid == udid, self.model.isActiveBooted else { return }
+                if let displayCorners,
+                    self.model.chromeProfile.androidCornerRadiiPixels != displayCorners
+                {
+                    self.model.chromeProfile.androidCornerRadiiPixels = displayCorners
+                }
                 guard let serial else {
                     self.startPolling()
                     self.capturePreviewNow()
@@ -1663,6 +1673,7 @@ struct SimulatorTouchOverlayView: View {
     }()
 
     let screenSize: CGSize
+    var bezelPadding: CGFloat = 0
     let onTouch: ((CGPoint, SimulatorHIDBridge.TouchPhase) -> Void)?
 
     @State private var hoverPoint: CGPoint?
@@ -1671,15 +1682,29 @@ struct SimulatorTouchOverlayView: View {
     @State private var isPointerInside = false
 
     var body: some View {
+        let totalSize = CGSize(
+            width: screenSize.width + bezelPadding * 2,
+            height: screenSize.height + bezelPadding * 2)
+
         ZStack {
             Color.clear
                 .contentShape(Rectangle())
                 .onContinuousHover(coordinateSpace: .local) { phase in
                     switch phase {
                     case .active(let location):
-                        isPointerInside = true
-                        hoverPoint = clamped(location)
-                        Self.transparentCursor.set()
+                        let screenPoint = toScreenPoint(location)
+                        let insideScreen = isInsideScreen(screenPoint)
+                        isPointerInside = insideScreen
+                        if isDragging {
+                            hoverPoint = clamped(screenPoint)
+                            Self.transparentCursor.set()
+                        } else if insideScreen {
+                            hoverPoint = screenPoint
+                            Self.transparentCursor.set()
+                        } else {
+                            hoverPoint = nil
+                            NSCursor.arrow.set()
+                        }
                     case .ended:
                         isPointerInside = false
                         if !isDragging {
@@ -1691,7 +1716,7 @@ struct SimulatorTouchOverlayView: View {
                 .gesture(
                     DragGesture(minimumDistance: 0, coordinateSpace: .local)
                         .onChanged { value in
-                            let local = clamped(value.location)
+                            let local = clamped(toScreenPoint(value.location))
                             hoverPoint = local
                             pressPoint = local
                             Self.transparentCursor.set()
@@ -1700,7 +1725,7 @@ struct SimulatorTouchOverlayView: View {
                             onTouch?(normalized(local), phase)
                         }
                         .onEnded { value in
-                            let local = clamped(value.location)
+                            let local = clamped(toScreenPoint(value.location))
                             isDragging = false
                             pressPoint = nil
                             if isPointerInside {
@@ -1729,11 +1754,19 @@ struct SimulatorTouchOverlayView: View {
                     )
                     .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
                     .frame(width: diameter, height: diameter)
-                    .position(cursor)
+                    .position(x: cursor.x + bezelPadding, y: cursor.y + bezelPadding)
                     .allowsHitTesting(false)
             }
         }
-        .frame(width: screenSize.width, height: screenSize.height)
+        .frame(width: totalSize.width, height: totalSize.height)
+    }
+
+    private func toScreenPoint(_ location: CGPoint) -> CGPoint {
+        CGPoint(x: location.x - bezelPadding, y: location.y - bezelPadding)
+    }
+
+    private func isInsideScreen(_ point: CGPoint) -> Bool {
+        point.x >= 0 && point.x <= screenSize.width && point.y >= 0 && point.y <= screenSize.height
     }
 
     private func clamped(_ point: CGPoint) -> CGPoint {

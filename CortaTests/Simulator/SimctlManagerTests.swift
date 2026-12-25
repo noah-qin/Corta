@@ -375,6 +375,21 @@ struct SimctlManagerTests {
         #expect(inner.buttons.contains { $0.id == "power" && $0.edge == .top })
     }
 
+    @Test("SimulatorDTUHIDClient detects all four edges and interior touches")
+    func detectsDTUHIDEdges() {
+        #expect(SimulatorDTUHIDClient.detectEdge(for: CGPoint(x: 0.5, y: 0.5)) == 0)
+        #expect(SimulatorDTUHIDClient.detectEdge(for: CGPoint(x: 0.5, y: 0.02)) == 1)
+        #expect(SimulatorDTUHIDClient.detectEdge(for: CGPoint(x: 0.02, y: 0.5)) == 2)
+        #expect(SimulatorDTUHIDClient.detectEdge(for: CGPoint(x: 0.5, y: 0.98)) == 3)
+        #expect(SimulatorDTUHIDClient.detectEdge(for: CGPoint(x: 0.5, y: 1.0)) == 3)
+        #expect(SimulatorDTUHIDClient.detectEdge(for: CGPoint(x: 0.98, y: 0.5)) == 4)
+        // Corner tie-break picks the closest edge.
+        #expect(SimulatorDTUHIDClient.detectEdge(for: CGPoint(x: 0.04, y: 0.99)) == 3)
+        #expect(SimulatorDTUHIDClient.detectEdge(for: CGPoint(x: 0.01, y: 0.95)) == 2)
+        // Just beyond threshold is treated as interior.
+        #expect(SimulatorDTUHIDClient.detectEdge(for: CGPoint(x: 0.5, y: 0.92)) == 0)
+    }
+
     @Test("SimulatorDeviceStageLayout fits rotated iPad Pro at full landscape size without scaling")
     func stageLayoutFitsLandscapeIPadPro() {
         let display = SimulatorDisplaySpec(
@@ -461,8 +476,31 @@ struct SimctlManagerTests {
         #expect(phone.hasHardwareButtons == false)
         #expect(phone.outerSize.width <= 308 - phone.edgePadding * 2 + 0.5)
         #expect(phone.outerSize.height <= 700 - phone.edgePadding * 2 + 0.5)
-        #expect(phone.screenCornerRadii.topLeading <= 12)
+        #expect(phone.usesCircularCorners == false)
+        #expect(phone.screenCornerRadii.topLeading >= 18)
+        #expect(phone.screenCornerRadii.topLeading <= 26)
         #expect(abs((phone.screenSize.width / phone.screenSize.height) - (1080.0 / 2400.0)) < 0.002)
+
+        let pixelDisplay = SimulatorDisplaySpec(
+            screenID: 1,
+            pixelSize: CGSize(width: 1344, height: 2992),
+            logicalSize: CGSize(width: 448, height: 997),
+            cornerRadii: .zero,
+            bezelRatio: 0.028,
+            buttons: [])
+        let pixel = SimulatorDeviceStageLayout(
+            panelAspectSize: CGSize(width: 1344, height: 2992),
+            availableSize: CGSize(width: 308, height: 700),
+            isTurned: false,
+            isAndroid: true,
+            isTablet: false,
+            display: pixelDisplay,
+            androidCornerRadiiPixels: .uniform(153),
+            androidPanelSize: CGSize(width: 1344, height: 2992))
+        let expectedPixelRadius = (153.0 / 1344.0) * pixel.screenSize.width
+        #expect(pixel.usesCircularCorners == true)
+        #expect(abs(pixel.screenCornerRadii.topLeading - expectedPixelRadius) < 0.05)
+        #expect(abs(pixel.outerCornerRadii.topLeading - (pixel.screenCornerRadii.topLeading + pixel.bezel)) < 0.001)
 
         let tabletDisplay = SimulatorDisplaySpec(
             screenID: 1,
