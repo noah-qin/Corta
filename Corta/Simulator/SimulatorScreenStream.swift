@@ -724,6 +724,10 @@ final class SimulatorMetalSurfaceView: NSView {
         CAMetalLayer()
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         configureMetalLayer()

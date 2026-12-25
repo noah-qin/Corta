@@ -234,11 +234,13 @@ struct SimulatorDeviceStage: View {
                 if model.hasLiveStream {
                     SimulatorLiveDisplayView(controller: liveDisplayController)
                         .frame(width: layout.screenSize.width, height: layout.screenSize.height)
+                        .allowsHitTesting(false)
                 } else if let image = model.previewImage {
                     Image(nsImage: image)
                         .resizable()
                         .interpolation(.high)
                         .frame(width: layout.screenSize.width, height: layout.screenSize.height)
+                        .allowsHitTesting(false)
                 }
 
                 SimulatorTouchOverlayView(

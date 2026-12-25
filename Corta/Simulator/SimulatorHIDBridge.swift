@@ -230,6 +230,7 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
             _ = $0.clients.removeValue(forKey: key)
             _ = $0.touchTargets.removeValue(forKey: key)
         }
+        SimulatorDTUHIDClient.shared.invalidate(udid: key)
     }
 
     /// Caches the `IndigoHIDTarget` computed from the primary `SimScreen`'s `screenID`
@@ -247,6 +248,9 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
             guard let self else { return }
             do {
                 _ = try self.ensureClient(for: key)
+                if SimulatorDTUHIDClient.isRequired {
+                    SimulatorDTUHIDClient.shared.warmUp(udid: key)
+                }
                 Self.logger.info("HID client warmed up for \(key, privacy: .public)")
             } catch {
                 let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
@@ -312,11 +316,18 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
         phase: TouchPhase,
         onAsyncError: (@Sendable (String) -> Void)? = nil
     ) throws {
-        let (symbols, client) = try ensureClient(for: udid)
-        let target = resolveTouchTarget(for: udid)
         var point = CGPoint(
             x: min(max(normalizedPoint.x, 0), 1),
             y: min(max(normalizedPoint.y, 0), 1))
+        if SimulatorDTUHIDClient.isRequired {
+            // A contact starting on the bottom edge triggers a Home gesture.
+            let edge: UInt64 = (phase == .began && point.y >= 0.96) ? 3 : 0
+            try SimulatorDTUHIDClient.shared.sendTouch(
+                udid: udid, point: point, phase: phase, edge: edge)
+            return
+        }
+        let (symbols, client) = try ensureClient(for: udid)
+        let target = resolveTouchTarget(for: udid)
         let screenSize = CGSize(width: 1, height: 1)
         guard let message = symbols.makeMouse(
             &point, nil, target, phase.eventType, screenSize, 0)
@@ -482,6 +493,12 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
         touchQueue.async { [weak self] in
             guard let self else { return }
             do {
+                if SimulatorDTUHIDClient.isRequired {
+                    try SimulatorDTUHIDClient.shared.setButton(
+                        udid: key, usagePage: usagePage, usage: usage, down: down)
+                    onSuccess?()
+                    return
+                }
                 let (symbols, client) = try self.ensureClient(for: key)
                 guard let message = Self.makeHIDButtonMessage(
                     symbols: symbols, usagePage: usagePage, usage: usage, op: down ? 1 : 2)
@@ -862,7 +879,10 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
             URL(fileURLWithPath: devDir)
                 .deletingLastPathComponent()
                 .appendingPathComponent("SharedFrameworks/SimulatorKit.framework/SimulatorKit").path,
+            URL(fileURLWithPath: devDir)
+                .appendingPathComponent("Library/PrivateFrameworks/SimulatorKit.framework/SimulatorKit").path,
             "/Applications/Xcode.app/Contents/SharedFrameworks/SimulatorKit.framework/SimulatorKit",
+            "/Applications/Xcode.app/Contents/Developer/Library/PrivateFrameworks/SimulatorKit.framework/SimulatorKit",
         ]
         var simKitHandle: UnsafeMutableRawPointer?
         for candidate in simKitCandidates where FileManager.default.fileExists(atPath: candidate) {
