@@ -672,6 +672,21 @@ final class SimulatorSidebarViewController: NSViewController {
                 }
                 self.setOrientation(initialOrientation, animated: false, forceNotify: true)
                 self.openAndroidStream(udid: udid, serial: serial)
+                if displayCorners == nil {
+                    Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(2))
+                        guard let retried = await AndroidEmulatorManager.displayCornerRadii(
+                            for: udid, serial: serial)
+                        else { return }
+                        await MainActor.run {
+                            guard let self,
+                                self.model.device?.udid == udid,
+                                self.model.chromeProfile.androidCornerRadiiPixels != retried
+                            else { return }
+                            self.model.chromeProfile.androidCornerRadiiPixels = retried
+                        }
+                    }
+                }
             }
         }
     }

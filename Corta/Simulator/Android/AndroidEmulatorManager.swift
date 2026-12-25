@@ -99,6 +99,7 @@ nonisolated enum AndroidEmulatorManager {
     private static let serialByAVDCache = Mutex<[String: String]>([:])
     private static let metadataByAVDCache = Mutex<[String: AndroidAVDMetadata]>([:])
     private static let screenSizeBySerialCache = Mutex<[String: CGSize]>([:])
+    private static let cachedCornerRadii = Mutex<[String: SimulatorCornerRadii]>([:])
 
     private static let contentSizeFontScales: [SimulatorContentSize: Double] = [
         .extraSmall: 0.85,
@@ -517,6 +518,7 @@ nonisolated enum AndroidEmulatorManager {
             environment: sdk.environment,
             timeoutSeconds: 8)
         serialByAVDCache.withLock { _ = $0.removeValue(forKey: name) }
+        cacheDisplayCornerRadii(nil, for: udid)
     }
 
     static func shutdownBlocking(udid: String, timeoutSeconds: Double = 2.5) {
@@ -543,6 +545,7 @@ nonisolated enum AndroidEmulatorManager {
             process.waitUntilExit()
         }
         serialByAVDCache.withLock { _ = $0.removeValue(forKey: name) }
+        cacheDisplayCornerRadii(nil, for: udid)
     }
 
     static func restart(udid: String) async throws {
@@ -710,6 +713,7 @@ nonisolated enum AndroidEmulatorManager {
         }
         metadataByAVDCache.withLock { _ = $0.removeValue(forKey: avdName) }
         serialByAVDCache.withLock { _ = $0.removeValue(forKey: avdName) }
+        cacheDisplayCornerRadii(nil, for: udid)
     }
 
     // MARK: - Screenshots, preview, & video recording
@@ -1068,6 +1072,20 @@ nonisolated enum AndroidEmulatorManager {
         }
     }
 
+    static func cachedDisplayCornerRadii(for udid: String) -> SimulatorCornerRadii? {
+        cachedCornerRadii.withLock { $0[udid] }
+    }
+
+    static func cacheDisplayCornerRadii(_ radii: SimulatorCornerRadii?, for udid: String) {
+        cachedCornerRadii.withLock { store in
+            if let radii {
+                store[udid] = radii
+            } else {
+                store.removeValue(forKey: udid)
+            }
+        }
+    }
+
     /// Reads the physical rounded corner radii (in natural panel pixels)
     /// reported by Android's `dumpsys display`, returning `nil` for generic
     /// AVDs that have no built-in corner mask.
@@ -1088,7 +1106,11 @@ nonisolated enum AndroidEmulatorManager {
             out.status == 0
         else { return nil }
         let text = String(decoding: out.stdout, as: UTF8.self)
-        return parseDisplayCornerRadii(from: text)
+        if let radii = parseDisplayCornerRadii(from: text) {
+            cacheDisplayCornerRadii(radii, for: udid)
+            return radii
+        }
+        return nil
     }
 
     /// Pure parser for Android `dumpsys display` `RoundedCorners{[...]}` output.

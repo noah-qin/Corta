@@ -182,6 +182,15 @@ struct AndroidEmulatorManagerTests {
         #expect(AndroidEmulatorManager.parseDisplayCornerRadii(from: genericDump) == nil)
     }
 
+    @Test("resolveAndroid prefers cached live display corner radii over skin hint")
+    func resolveAndroidUsesCachedCornerRadii() {
+        let udid = "android:cache-corner-test-\(UUID().uuidString)"
+        defer { AndroidEmulatorManager.cacheDisplayCornerRadii(nil, for: udid) }
+        AndroidEmulatorManager.cacheDisplayCornerRadii(.uniform(153), for: udid)
+        let profile = SimulatorDeviceChrome.resolveAndroid(udid: udid)
+        #expect(profile.androidCornerRadiiPixels == .uniform(153))
+    }
+
     @Test("resolveAndroid produces a clean bezel profile with no hardware buttons")
     func resolveAndroidHasNoHardwareButtons() {
         let profile = SimulatorDeviceChrome.resolveAndroid(udid: "android-nonexistent-test")

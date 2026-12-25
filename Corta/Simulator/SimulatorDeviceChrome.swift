@@ -314,7 +314,8 @@ nonisolated enum SimulatorDeviceChrome {
         let panel = AndroidEmulatorManager.panelSize(for: udid)
         let density = max(1, CGFloat(meta?.lcdDensity ?? 420))
         let isTablet = meta?.isTablet ?? false
-        let skinCornerHint = readSkinCornerRadiusPixels(skinPath: meta?.skinPath)
+        let cornerRadii = AndroidEmulatorManager.cachedDisplayCornerRadii(for: udid)
+            ?? readSkinCornerRadiusPixels(skinPath: meta?.skinPath)
 
         return SimulatorDeviceChromeProfile(
             logicalScreenSize: CGSize(
@@ -324,7 +325,7 @@ nonisolated enum SimulatorDeviceChrome {
             isTablet: isTablet,
             buttons: [],
             androidPanelSize: panel,
-            androidCornerRadiiPixels: skinCornerHint)
+            androidCornerRadiiPixels: cornerRadii)
     }
 
     private static func readSkinCornerRadiusPixels(skinPath: String?) -> SimulatorCornerRadii? {
