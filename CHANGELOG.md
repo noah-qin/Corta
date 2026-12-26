@@ -12,6 +12,8 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Clearing one saved workspace layout now uses a singular prompt. The
+  confirmation lists the affected names and keeps Cancel focused.
 - Command palette headings, selected commands and unavailable actions now
   expose distinct accessibility states. Find and search fields keep their
   names while typing, including the editable pane search cell.

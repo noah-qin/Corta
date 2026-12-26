@@ -329,7 +329,9 @@ Open the **…** menu on a row or choose **Window ▸ Workspaces ▸ Manage
 Workspaces…**. Inspect the saved layout and full paths (⌘I), rename (⌘R) or
 remove (⌘Delete) the highlighted workspace. **Settings ▸ Privacy & Security ▸
 Local Data** shows the saved count and lets you review all layouts before
-clearing them. Removal leaves running windows open as ordinary windows.
+clearing them. Check the list of names in the confirmation. With multiple
+layouts the title also shows the count. Escape cancels, and pressing Return
+alone never chooses **Clear**. Removal leaves running windows open as ordinary windows.
 Project files, automatic window restoration, history and remote edits stay
 intact. Choose names and paths with care, since both are stored locally in
 [plaintext metadata](SECURITY.md#5-data-at-rest).

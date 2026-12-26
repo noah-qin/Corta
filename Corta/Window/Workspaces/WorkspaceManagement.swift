@@ -117,14 +117,21 @@ enum WorkspaceManagement {
     static func clear(using coordinator: WorkspaceCoordinator, in parent: NSWindow) {
         let records = coordinator.snapshot.records
         guard !records.isEmpty else { return }
-        let title = L10n.format("workspace.clearTitle", records.count)
+        let alert = clearConfirmation(names: records.map(\.name))
+        confirm(.clear(Set(records.map(\.id))), alert: alert, using: coordinator, in: parent)
+    }
+
+    static func clearConfirmation(names: [String]) -> NSAlert {
+        let title = names.count == 1
+            ? L10n.text("workspace.clearSingleTitle")
+            : L10n.format("workspace.clearTitle", names.count)
         let alert = confirmation(title: title, detail: L10n.text("workspace.clearBody"), clear: true)
-        let sorted = records.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let sorted = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let lines = sorted.reduce(0) { $0 + max(1, ($1.count + 29) / 30) }
         alert.accessoryView = WorkspaceAlert.list(
             sorted.joined(separator: "\n"), label: L10n.text("workspace.savedLayouts"),
             height: CGFloat(min(144, 16 * lines + 16)))
-        confirm(.clear(Set(records.map(\.id))), alert: alert, using: coordinator, in: parent)
+        return alert
     }
 
     static func confirmation(title: String, detail: String, clear: Bool) -> NSAlert {
