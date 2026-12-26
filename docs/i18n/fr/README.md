@@ -154,7 +154,7 @@ chaque machine ou charge de travail. Chaque ligne indique la version sur laquell
 
 | Vérification | Résultat enregistré | Mesuré sur | Preuve |
 | :--- | :--- | :--- | :--- |
-| Processus de test du cœur du terminal, 100 000 lignes d’historique, de 120 à 140 colonnes | Empreinte mémoire physique médiane 5 s après recompression, **277,1 → 13,4 Mio** | `8fd5514e` et V2 en développement, 4 essais par version | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
+| Processus de test du cœur du terminal, 100 000 lignes d’historique, de 120 à 140 colonnes | Empreinte mémoire physique médiane 5 s après recompression, **277,0 → 10,7 Mio** | `8fd5514e` et V2 en développement, 4 essais par version | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
 | Débit du cœur (analyseur, grille et historique ; sans PTY ni rendu) | **317,3 Mio/s**, contre 137,2 | 1.2 vs 1.1 | [Performance §5.14](../../PERFORMANCE.md#514-scrolling-without-per-line-screen-allocation-281-283) |
 | Débit analyseur + grille | **355,9 Mio/s**, contre 158,0 | 1.2 vs 1.1 | idem |
 | Mémoire de l’historique, 100 000 × 120 lignes | **11,4 Mio**, contre 185 | 1.2 vs 1.1 | [Performance §5.6](../../PERFORMANCE.md#56-numbers-by-release) |

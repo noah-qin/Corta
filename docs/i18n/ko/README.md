@@ -142,7 +142,7 @@ Corta는 활발히 개발 중이며 알려진 문제도 있습니다. 아래 측
 
 | 검사 | 기록된 결과 | 측정 버전 | 근거 |
 | :--- | :--- | :--- | :--- |
-| 터미널 코어 벤치마크 프로세스, 기록 10만 행, 120열에서 140열로 변경 | 재압축 완료 5초 후 물리 메모리 사용량 중앙값 **277.1 → 13.4 MiB** | `8fd5514e`와 V2 개발 버전 각 4회 | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
+| 터미널 코어 벤치마크 프로세스, 기록 10만 행, 120열에서 140열로 변경 | 재압축 완료 5초 후 물리 메모리 사용량 중앙값 **277.0 → 10.7 MiB** | `8fd5514e`와 V2 개발 버전 각 4회 | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
 | 코어 입력 처리량(파서, 그리드, 스크롤백. PTY와 렌더링 제외) | **317.3 MiB/s**, 기존 137.2 | 1.2 대 1.1 | [Performance §5.14](../../PERFORMANCE.md#514-scrolling-without-per-line-screen-allocation-281-283) |
 | 파서 + 그리드 처리량 | **355.9 MiB/s**, 기존 158.0 | 1.2 대 1.1 | 위와 같음 |
 | 스크롤백 메모리, 10만 줄 × 120열 | **11.4 MiB**, 기존 185 | 1.2 대 1.1 | [Performance §5.6](../../PERFORMANCE.md#56-numbers-by-release) |

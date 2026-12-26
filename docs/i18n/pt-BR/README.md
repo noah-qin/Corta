@@ -150,7 +150,7 @@ para toda máquina ou carga de trabalho. Cada linha diz em qual versão foi medi
 
 | Verificação | Resultado registrado | Medido em | Evidência |
 | :--- | :--- | :--- | :--- |
-| Processo de teste do núcleo do terminal, 100 mil linhas de histórico, de 120 para 140 colunas | Mediana da memória física ocupada 5 s após a recompressão, **277,1 → 13,4 MiB** | `8fd5514e` e V2 em desenvolvimento, 4 execuções por versão | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
+| Processo de teste do núcleo do terminal, 100 mil linhas de histórico, de 120 para 140 colunas | Mediana da memória física ocupada 5 s após a recompressão, **277,0 → 10,7 MiB** | `8fd5514e` e V2 em desenvolvimento, 4 execuções por versão | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
 | Vazão do núcleo (analisador, grade e histórico; sem PTY nem renderização) | **317,3 MiB/s**, antes 137,2 | 1.2 vs 1.1 | [Performance §5.14](../../PERFORMANCE.md#514-scrolling-without-per-line-screen-allocation-281-283) |
 | Vazão de analisador + grade | **355,9 MiB/s**, antes 158,0 | 1.2 vs 1.1 | idem |
 | Memória do histórico, 100 mil × 120 linhas | **11,4 MiB**, antes 185 | 1.2 vs 1.1 | [Performance §5.6](../../PERFORMANCE.md#56-numbers-by-release) |

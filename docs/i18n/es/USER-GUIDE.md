@@ -887,7 +887,7 @@ Corta hace por su cuenta lo que es rápido; nada aquí necesita un ajuste. Esto 
 - **Lectura y visualización tienen ritmos propios.** El lector del PTY sigue analizando y la pantalla presenta el último estado a su ritmo. [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) separa las mediciones de V2 de análisis, entrada PTY y renderizado.
 - **El desplazamiento y los programas de pantalla completa solo redibujan lo que cambió.** vim, less, tmux y una línea de
   estado se desplazan moviendo lo ya dibujado.
-- **El historial se comprime en memoria.** Con 100 000 líneas al pasar de 120 a 140 columnas, la mediana de memoria física del proceso de prueba cinco segundos después de volver a comprimir el historial bajó de 277,1 a 13,4 MiB. El uso depende del texto y del tamaño de la ventana.
+- **El historial se comprime en memoria.** Con 100 000 líneas al pasar de 120 a 140 columnas, la mediana de memoria física del proceso de prueba cinco segundos después de volver a comprimir el historial bajó de 277,0 a 10,7 MiB. El uso depende del texto y del tamaño de la ventana.
 - **En reposo significa en reposo.** Un cursor parpadeante lo anima macOS en lugar de redibujarlo Corta, un shell en
   reposo no provoca despertares periódicos, y una ventana tapada o minimizada deja de dibujar por completo.
 - **Los paneles ocultos ceden el paso.** Dos segundos después de que un panel quede oculto — otra pestaña, una ventana

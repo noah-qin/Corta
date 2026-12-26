@@ -908,7 +908,7 @@ quoi vous attendre.
 - **Lecture et affichage avancent séparément.** Le lecteur PTY poursuit l’analyse et l’écran présente le dernier état à son rythme. [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) distingue les mesures V2 de l’analyse, de l’entrée PTY et du rendu.
 - **Le défilement et les programmes plein écran ne redessinent que ce qui a changé.** vim, less, tmux et une ligne d’état
   défilent en décalant ce qui est déjà dessiné.
-- **L’historique est compressé en mémoire.** Pour 100 000 lignes passées de 120 à 140 colonnes, l’empreinte physique médiane du processus de test cinq secondes après la recompression est passée de 277,1 à 13,4 Mio. Elle varie selon le texte et la taille de la fenêtre.
+- **L’historique est compressé en mémoire.** Pour 100 000 lignes passées de 120 à 140 colonnes, l’empreinte physique médiane du processus de test cinq secondes après la recompression est passée de 277,0 à 10,7 Mio. Elle varie selon le texte et la taille de la fenêtre.
 - **Au repos, c’est vraiment au repos.** Un curseur clignotant est animé par macOS au lieu d’être redessiné par Corta, un
   shell au repos ne provoque aucun réveil périodique, et une fenêtre couverte ou réduite cesse complètement de dessiner.
 - **Les volets masqués cèdent la place.** Deux secondes après qu’un volet est masqué — un autre onglet, une fenêtre

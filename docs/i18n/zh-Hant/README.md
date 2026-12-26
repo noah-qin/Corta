@@ -142,7 +142,7 @@ Corta 仍在積極開發中，也有已知問題。下面的量測是快照，�
 
 | 檢查項目 | 記錄結果 | 量測版本 | 依據 |
 | :--- | :--- | :--- | :--- |
-| 終端機核心基準測試程序，10 萬行記錄從 120 欄調至 140 欄 | 重新壓縮完成 5 秒後，程序實體記憶體用量中位數 **277.1 → 13.4 MiB** | `8fd5514e` 與 V2 開發版各 4 次 | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
+| 終端機核心基準測試程序，10 萬行記錄從 120 欄調至 140 欄 | 重新壓縮完成 5 秒後，程序實體記憶體用量中位數 **277.0 → 10.7 MiB** | `8fd5514e` 與 V2 開發版各 4 次 | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
 | 核心吞吐量（解析器、網格和捲動記錄；不含 PTY 和算繪） | **317.3 MiB/s**，原為 137.2 | 1.2 對比 1.1 | [Performance §5.14](../../PERFORMANCE.md#514-scrolling-without-per-line-screen-allocation-281-283) |
 | 解析器 + 網格吞吐量 | **355.9 MiB/s**，原為 158.0 | 1.2 對比 1.1 | 同上 |
 | 捲動記錄記憶體，10 萬行 × 120 欄 | **11.4 MiB**，原為 185 | 1.2 對比 1.1 | [Performance §5.6](../../PERFORMANCE.md#56-numbers-by-release) |

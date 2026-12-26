@@ -153,7 +153,7 @@ máquina o carga de trabajo. Cada fila indica en qué versión se midió.
 
 | Comprobación | Resultado registrado | Medido en | Prueba |
 | :--- | :--- | :--- | :--- |
-| Proceso de prueba del núcleo del terminal, 100.000 líneas de historial, de 120 a 140 columnas | Mediana de memoria física ocupada 5 s después de la recompresión, **277,1 → 13,4 MiB** | `8fd5514e` y V2 en desarrollo, 4 ejecuciones por versión | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
+| Proceso de prueba del núcleo del terminal, 100.000 líneas de historial, de 120 a 140 columnas | Mediana de memoria física ocupada 5 s después de la recompresión, **277,0 → 10,7 MiB** | `8fd5514e` y V2 en desarrollo, 4 ejecuciones por versión | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
 | Rendimiento del núcleo (analizador, cuadrícula e historial; sin PTY ni renderizado) | **317,3 MiB/s**, antes 137,2 | 1.2 frente a 1.1 | [Performance §5.14](../../PERFORMANCE.md#514-scrolling-without-per-line-screen-allocation-281-283) |
 | Rendimiento de analizador + cuadrícula | **355,9 MiB/s**, antes 158,0 | 1.2 frente a 1.1 | ídem |
 | Memoria del historial, 100.000 × 120 líneas | **11,4 MiB**, antes 185 | 1.2 frente a 1.1 | [Performance §5.6](../../PERFORMANCE.md#56-numbers-by-release) |

@@ -28,9 +28,9 @@ the [user guide](USER-GUIDE.md) says where each feature lives and how to use it.
 
 - V2 reuses packed history when rows still fit and compresses finished
   rows as they wrap. Widening 100,000 lines from 120 to 140 columns took
-  the benchmark process from 277.1 to 13.4 MiB of physical footprint
+  the benchmark process from 277.0 to 10.7 MiB of physical footprint
   five seconds after compression. Narrowing to 80 columns went from
-  169.6 to 16.4 MiB. These are medians of four runs per build.
+  169.6 to 14.8 MiB. These are medians of four runs per build.
   [Performance §5.33](PERFORMANCE.md#533-terminal-v2-measurements) separates
   resize, search, text processing, PTY echo and frame CPU costs.
 - Short keys can reach an idle PTY in one nonblocking write. The ordered

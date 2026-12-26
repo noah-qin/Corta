@@ -152,7 +152,7 @@ Maschine oder Arbeitslast. Jede Zeile nennt die Version, mit der gemessen wurde.
 
 | Prüfung | Gemessenes Ergebnis | Gemessen auf | Beleg |
 | :--- | :--- | :--- | :--- |
-| Benchmarkprozess des Terminalkerns, 100.000 Verlaufszeilen, von 120 auf 140 Spalten | Median des physischen Speicherbedarfs 5 s nach erneuter Komprimierung, **277,1 → 13,4 MiB** | `8fd5514e` und V2-Entwicklungsstand, je 4 Durchläufe | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
+| Benchmarkprozess des Terminalkerns, 100.000 Verlaufszeilen, von 120 auf 140 Spalten | Median des physischen Speicherbedarfs 5 s nach erneuter Komprimierung, **277,0 → 10,7 MiB** | `8fd5514e` und V2-Entwicklungsstand, je 4 Durchläufe | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
 | Kerndurchsatz (Parser, Raster und Verlauf; ohne PTY oder Rendering) | **317,3 MiB/s**, vorher 137,2 | 1.2 vs. 1.1 | [Performance §5.14](../../PERFORMANCE.md#514-scrolling-without-per-line-screen-allocation-281-283) |
 | Durchsatz Parser + Raster | **355,9 MiB/s**, vorher 158,0 | 1.2 vs. 1.1 | ebenda |
 | Speicher für Verlauf, 100.000 × 120 Zeilen | **11,4 MiB**, vorher 185 | 1.2 vs. 1.1 | [Performance §5.6](../../PERFORMANCE.md#56-numbers-by-release) |

@@ -142,7 +142,7 @@ Corta 仍在积极开发中，也有已知问题。下面的测量是快照，�
 
 | 检查项 | 记录结果 | 测量版本 | 依据 |
 | :--- | :--- | :--- | :--- |
-| 终端核心基准进程，10 万行历史从 120 列调至 140 列 | 重新压缩完成 5 秒后，进程物理内存占用中位数 **277.1 → 13.4 MiB** | `8fd5514e` 与 V2 开发版各 4 次 | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
+| 终端核心基准进程，10 万行历史从 120 列调至 140 列 | 重新压缩完成 5 秒后，进程物理内存占用中位数 **277.0 → 10.7 MiB** | `8fd5514e` 与 V2 开发版各 4 次 | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
 | 核心吞吐量（解析器、网格和回滚；不含 PTY 和渲染） | **317.3 MiB/s**，原为 137.2 | 1.2 对比 1.1 | [Performance §5.14](../../PERFORMANCE.md#514-scrolling-without-per-line-screen-allocation-281-283) |
 | 解析器 + 网格吞吐量 | **355.9 MiB/s**，原为 158.0 | 1.2 对比 1.1 | 同上 |
 | 回滚内存，10 万行 × 120 列 | **11.4 MiB**，原为 185 | 1.2 对比 1.1 | [Performance §5.6](../../PERFORMANCE.md#56-numbers-by-release) |

@@ -906,7 +906,7 @@ erwarten kannst.
 - **Lesen und Anzeigen laufen getrennt.** Der PTY-Leser analysiert weiter, während das Display den aktuellen Stand anzeigt. [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) trennt die V2-Messungen für Parser, PTY-Eingabe und Darstellung.
 - **Scrollen und Vollbildprogramme zeichnen nur neu, was sich geändert hat.** vim, less, tmux und eine Statuszeile
   scrollen, indem sie bereits Gezeichnetes verschieben.
-- **Der Verlauf wird im Speicher komprimiert.** Beim Wechsel von 120 auf 140 Spalten bei 100.000 Zeilen sank fünf Sekunden nach der erneuten Komprimierung der Median des physischen Speicherbedarfs des Benchmark-Prozesses von 277,1 auf 13,4 MiB. Der Bedarf hängt von Text und Fenstergröße ab.
+- **Der Verlauf wird im Speicher komprimiert.** Beim Wechsel von 120 auf 140 Spalten bei 100.000 Zeilen sank fünf Sekunden nach der erneuten Komprimierung der Median des physischen Speicherbedarfs des Benchmark-Prozesses von 277,0 auf 10,7 MiB. Der Bedarf hängt von Text und Fenstergröße ab.
 - **Leerlauf heißt Leerlauf.** Ein blinkender Cursor wird von macOS animiert statt von Corta neu gezeichnet, eine Shell im
   Leerlauf verursacht keine periodischen Aufwachvorgänge, und ein verdecktes oder minimiertes Fenster hört ganz auf zu zeichnen.
 - **Verborgene Bereiche treten zurück.** Zwei Sekunden, nachdem ein Bereich verborgen wurde – ein anderer Tab, ein

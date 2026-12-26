@@ -1345,7 +1345,7 @@ what it does, so you know what to expect.
   tmux and a status line scroll by shifting what is already drawn.
 - **Scrollback is compressed in memory.** With 100,000 lines resized from
   120 to 140 columns, the median physical footprint of the benchmark
-  process five seconds after recompression fell from 277.1 MiB to 13.4 MiB
+  process five seconds after recompression fell from 277.0 MiB to 10.7 MiB
   in V2. Actual memory use depends on the text and window size.
 - **Idle means idle.** A blinking cursor is animated by macOS rather than
   redrawn by Corta, an idle shell causes no periodic wakeups, and a window

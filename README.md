@@ -159,7 +159,7 @@ which build was measured.
 
 | Check | Recorded result | Measured on | Evidence |
 | :--- | :--- | :--- | :--- |
-| Terminal core benchmark process, 100,000 lines of history, 120 → 140 columns | Median physical footprint 5 s after recompression, **277.1 → 13.4 MiB** | `8fd5514e` vs V2 development build, 4 runs each | [Performance §5.33](docs/PERFORMANCE.md#533-terminal-v2-measurements) |
+| Terminal core benchmark process, 100,000 lines of history, 120 → 140 columns | Median physical footprint 5 s after recompression, **277.0 → 10.7 MiB** | `8fd5514e` vs V2 development build, 4 runs each | [Performance §5.33](docs/PERFORMANCE.md#533-terminal-v2-measurements) |
 | Keypress to glass, in a window, Typometer, 60 Hz | **21.0 ms** p50, 48.6 ms p99; Ghostty 1.4.0 20.9 / 45.5, iTerm2 3.7.8 22.2 / 55.6 | **1.7.0** vs Ghostty and iTerm2 | [Performance §5.5](docs/PERFORMANCE.md#55-cross-terminal-comparison) |
 | Memory with 100,000 lines of history, whole app | **98 MB**; Ghostty 133 MB, iTerm2 265 MB | **1.7.0** vs Ghostty and iTerm2 | same |
 | Idle, one window, 60 seconds | **0.0%** CPU, 19 wakeups; Ghostty 0.3% / 384, iTerm2 0.9% / 365 | **1.7.0** vs Ghostty and iTerm2 | same |

@@ -15,7 +15,7 @@ Versioning for compatibility changes.
 - Resizing long terminal histories reuses unchanged packed rows and
   compresses rewrapped rows in batches. On a 100,000-line log widened
   from 120 to 140 columns, median process footprint five seconds after
-  compression fell from 277.1 to 13.4 MiB in the
+  compression fell from 277.0 to 10.7 MiB in the
   [core benchmark](docs/PERFORMANCE.md#533-terminal-v2-measurements).
   Inactive panes request fewer frames while editing and scrolling
   retain priority.
