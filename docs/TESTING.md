@@ -506,8 +506,13 @@ root. Failure, cancellation and auth-required lifecycles need separate
 acceptance; this test does not claim them.
 
 The background-safe checks for this integration are `ProgramSignalsTests`
-(core), `PaneAgentsTests`, `ProgramNotificationTests`, `AgentTabViewTests`
-and the notification routing tests under the headless host described below.
+(core), `PaneAgentsTests`, `AgentWaitGateTests`, `ProgramNotificationTests`,
+`AgentTabViewTests` and the notification routing tests under the headless
+host described below. In pane tests, use `deliverAgentTestOutput` before
+simulating a process exit. A title can change while the reader is still
+identifying the foreground program. The output callback carrying that
+title runs after the reader has finished the check.
+
 Wire fixtures independently transcribe 2.1.310's emitters, including BEL/ST,
 all typed states, optional blocked kind, main plus 32 subtasks, and kitty's
 body packet without `d=0` followed by its empty final packet. These distribution-derived fixtures are distinct from the checked-in,
