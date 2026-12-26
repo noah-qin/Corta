@@ -72,23 +72,14 @@ final class SimulatorRecordings {
         let path = out ?? desktop.appendingPathComponent("Corta-\(UUID().uuidString.prefix(12)).mp4").path
         let destination = try SimulatorTempStorage.validateOutputPath(path, fileExtension: "mp4")
         let target = try await androidTarget(udid)
+        let display = try await displayArguments(udid: udid, androidSerial: target?.1)
         try Task.checkCancellation()
         guard !quitting, sessions[udid] == nil, sessions.count < 8 else {
             throw CortaIPCError(code: "RECORD_BUSY", message: "Recording busy or pending retry.")
         }
         let entry = try Session(owner: owner, destination: destination, android: target)
         let process = entry.process
-        if let (sdk, serial) = target {
-            process.executableURL = URL(fileURLWithPath: sdk.adbPath)
-            process.arguments = ["-s", serial, "shell", "screenrecord", "--bit-rate", "8000000", entry.remote]
-            process.environment = sdk.environment
-        } else {
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            process.arguments = ["simctl", "io", udid, "recordVideo", "--codec=h264", entry.local.path]
-        }
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        configureRecorder(entry, udid: udid, display: display)
         do { try process.run() } catch {
             try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
             throw error
@@ -118,6 +109,30 @@ final class SimulatorRecordings {
             stopAll(pane: owner)
             throw CancellationError()
         }
+    }
+
+    private func displayArguments(udid: String, androidSerial: String?) async throws -> [String] {
+        guard let serial = androidSerial else {
+            return await SimulatorHIDBridge.shared.captureDisplayArguments(for: udid)
+        }
+        let id = try await AndroidEmulatorManager.captureDisplayID(udid: udid, serial: serial)
+        return id.map { ["--display-id", String($0)] } ?? []
+    }
+
+    private func configureRecorder(_ entry: Session, udid: String, display: [String]) {
+        let process = entry.process
+        if let (sdk, serial) = entry.android {
+            process.executableURL = URL(fileURLWithPath: sdk.adbPath)
+            process.arguments = ["-s", serial, "shell", "screenrecord", "--bit-rate", "8000000"]
+                + display + [entry.remote]
+            process.environment = sdk.environment
+        } else {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+            process.arguments = ["simctl", "io", udid, "recordVideo", "--codec=h264"] + display + [entry.local.path]
+        }
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
     }
 
     private func androidTarget(_ udid: String) async throws -> (AndroidSDKPaths, String)? {

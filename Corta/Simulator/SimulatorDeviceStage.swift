@@ -173,7 +173,8 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
     func buttonPosition(
         for spec: SimulatorHardwareButtonSpec,
         length: CGFloat,
-        ptScale: CGFloat
+        ptScale: CGFloat,
+        shell: SimulatorShellAsset? = nil
     ) -> CGPoint {
         let isHorizontal = spec.edge == .top || spec.edge == .bottom
         let span = isHorizontal ? outerSize.width : outerSize.height
@@ -196,12 +197,27 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
         let maxPos = span - trailingRadius - length * 0.5 - 2
         let clamped = minPos <= maxPos ? min(max(rawCenter, minPos), maxPos) : span * 0.5
 
+        // The layout reserves the largest bezel on all sides. Physical
+        // shells can have a narrower top rail or a wider hinge on one edge.
+        let distance = 5 + edgeAdjustment(spec.edge, shell: shell)
         return switch spec.edge {
-        case .left: CGPoint(x: -5, y: clamped)
-        case .right: CGPoint(x: outerSize.width + 5, y: clamped)
-        case .top: CGPoint(x: clamped, y: -5)
-        case .bottom: CGPoint(x: clamped, y: outerSize.height + 5)
+        case .left: CGPoint(x: -distance, y: clamped)
+        case .right: CGPoint(x: outerSize.width + distance, y: clamped)
+        case .top: CGPoint(x: clamped, y: -distance)
+        case .bottom: CGPoint(x: clamped, y: outerSize.height + distance)
         }
+    }
+
+    private func edgeAdjustment(_ edge: SimulatorHardwareButtonSpec.Edge, shell: SimulatorShellAsset?) -> CGFloat {
+        guard let shell, shell.screen.width > 0 else { return 0 }
+        let bounds = shell.bodyBounds ?? CGRect(origin: .zero, size: shell.size)
+        let margin = switch edge {
+        case .left: shell.screen.minX - bounds.minX
+        case .right: bounds.maxX - shell.screen.maxX
+        case .top: shell.screen.minY - bounds.minY
+        case .bottom: bounds.maxY - shell.screen.maxY
+        }
+        return margin * screenSize.width / shell.screen.width - bezel - 0.4
     }
 
     private static func normalizedAspectSize(_ candidate: CGSize, fallback: CGSize) -> CGSize {

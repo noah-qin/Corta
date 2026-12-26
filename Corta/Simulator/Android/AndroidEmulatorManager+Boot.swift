@@ -189,7 +189,7 @@ nonisolated extension AndroidEmulatorManager {
             throw CortaIPCError(code: "SHUTDOWN_FAILED", message: "Android shutdown failed.")
         }
         serialByAVDCache.withLock { _ = $0.removeValue(forKey: name) }
-        cacheDisplayCornerRadii(nil, for: udid)
+        cacheGeometry(nil, for: udid)
     }
 
     static func shutdownBlocking(udid: String, timeoutSeconds: Double = 2.5) {
@@ -227,7 +227,7 @@ nonisolated extension AndroidEmulatorManager {
             process.terminate()
         }
         serialByAVDCache.withLock { _ = $0.removeValue(forKey: name) }
-        cacheDisplayCornerRadii(nil, for: udid)
+        cacheGeometry(nil, for: udid)
     }
 
     static func restart(udid: String) async throws {

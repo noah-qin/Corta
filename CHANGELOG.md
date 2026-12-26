@@ -27,6 +27,13 @@ Versioning for compatibility changes.
   fields, and export PNG screenshots and MP4 recordings. Enable
   `simulator-cli` for new panes and set the permissions described in
   [Configuration](docs/CONFIGURATION.md).
+- Android previews now use the matching local SDK skin and its camera
+  mask when available. Without a matching skin, Corta draws the device
+  frame offline. Choose **Slim frame** or **Screen only** in Display options
+  to hide the hardware details.
+- On dual-screen simulators the sidebar and captures now check which
+  built-in display is active. Recordings use the panel active at the
+  start of the recording.
 - Android emulators started by Corta default to 2 GiB of guest RAM with
   the device's original CPU count, resolution and refresh rate. Choose
   Standard in Simulator settings to use the AVD's defaults or Power saver

@@ -224,8 +224,8 @@ extension AndroidEmulatorManagerTests {
     @Test("resolveAndroid prefers cached live display corner radii over skin hint")
     func resolveAndroidUsesCachedCornerRadii() {
         let udid = "android:cache-corner-test-\(UUID().uuidString)"
-        defer { AndroidEmulatorManager.cacheDisplayCornerRadii(nil, for: udid) }
-        AndroidEmulatorManager.cacheDisplayCornerRadii(.uniform(153), for: udid)
+        defer { AndroidEmulatorManager.cacheGeometry(nil, for: udid) }
+        AndroidEmulatorManager.cacheGeometry(AndroidDisplayGeometry(corners: .uniform(153)), for: udid)
         let profile = SimulatorDeviceChrome.resolveAndroid(udid: udid)
         #expect(profile.androidCornerRadiiPixels == .uniform(153))
     }

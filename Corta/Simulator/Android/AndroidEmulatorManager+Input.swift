@@ -50,9 +50,11 @@ nonisolated extension AndroidEmulatorManager {
         guard let serial = await resolvedSerial(for: udid) else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
+        let id = try await captureDisplayID(udid: udid, serial: serial)
+        let selector = id.map { ["-d", String($0)] } ?? []
         let output = try await runProcess(
             executable: sdk.adbPath,
-            arguments: ["-s", serial, "exec-out", "screencap", "-p"],
+            arguments: ["-s", serial, "exec-out", "screencap", "-p"] + selector,
             environment: sdk.environment,
             timeoutSeconds: 15)
         guard output.status == 0, !output.stdout.isEmpty else {
@@ -90,6 +92,7 @@ nonisolated extension AndroidEmulatorManager {
     }
 
     static func panelSize(for udid: String) -> CGSize {
+        if let panel = cachedGeometry(for: udid)?.activePanel { return panel }
         if let meta = metadata(for: udid), meta.lcdWidth > 0, meta.lcdHeight > 0 {
             return CGSize(width: meta.lcdWidth, height: meta.lcdHeight)
         }
@@ -271,6 +274,8 @@ nonisolated extension AndroidEmulatorManager {
         if let hint, hint.width >= 100, hint.height >= 100 {
             return hint
         }
+        if metadata(for: udid)?.hasCoverDisplay == true,
+            let panel = await displayGeometry(for: udid, serial: serial)?.activePanel { return panel }
         if let cached = screenSizeBySerialCache.withLock({ $0[serial] }) {
             return cached
         }

@@ -162,6 +162,19 @@ extension SimctlManagerTests {
         #expect(!primary.buttons.contains { $0.id.lowercased().contains("camera") })
     }
 
+    @Test("The lit integrated panel owns the live stream, captures and touch target")
+    func activePanel() throws {
+        let outer = SimulatorIntegratedPanel(id: 1, type: 0, orientation: 1, lit: false)
+        let inner = SimulatorIntegratedPanel(id: 3, type: 0, orientation: 1, lit: true)
+        let external = SimulatorIntegratedPanel(id: 2, type: 1, orientation: 1, lit: true)
+        let selected = try #require(SimulatorIntegratedPanel.preferred(in: [external, outer, inner]))
+        #expect(selected == inner)
+        #expect(selected.touchTarget == 0x4000_0003)
+        #expect(SimulatorIntegratedPanel.preferred(in: [external, outer])?.touchTarget == 0x4000_0001)
+        #expect(SimulatorIntegratedPanel.preferred(in: [external])?.touchTarget == 1)
+        #expect(SimulatorIntegratedPanel.preferred(in: []) == nil)
+    }
+
     @Test("SimulatorDeviceChrome parses multi-display iPhone Duo and matches active screen")
     func parsesIPhoneDuoMultiDisplay() throws {
         let parsed = try fixtureProfile(displays: [

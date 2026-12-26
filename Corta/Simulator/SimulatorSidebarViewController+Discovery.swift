@@ -101,9 +101,14 @@ extension SimulatorSidebarViewController {
             let resolved = SimulatorDeviceChrome.resolve(
                 udid: udid, deviceTypeIdentifier: typeID)
             await MainActor.run { [weak self] in
-                guard let self,
+                guard let self, !Task.isCancelled,
                     self.model.selectedDevice?.udid.simulatorKey == udid.simulatorKey
                 else { return }
+                var resolved = resolved
+                if let display = AndroidEmulatorManager.cachedGeometry(for: udid) {
+                    resolved.androidCamera = display.camera
+                    resolved.androidCornerRadiiPixels = display.corners ?? resolved.androidSkin?.corners
+                }
                 self.onTabletChange?(resolved.isTablet)
                 if self.model.chromeProfile != resolved {
                     self.model.chromeProfile = resolved

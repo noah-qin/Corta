@@ -86,9 +86,6 @@ nonisolated extension AndroidEmulatorManager {
                     .flatMap { $0.isEmpty ? nil : $0 }
                     ?? avdName.replacingOccurrences(of: "_", with: " ")
                 let apiLevel = apiLevel(ini: iniProps, config: configProps)
-                let width = Int(configProps["hw.lcd.width"] ?? "") ?? 1080
-                let height = Int(configProps["hw.lcd.height"] ?? "") ?? 2400
-                let density = Int(configProps["hw.lcd.density"] ?? "") ?? 420
                 let skinName = configProps["skin.name"].flatMap { $0.isEmpty ? nil : $0 }
                 let skinPath = configProps["skin.path"].flatMap { $0.isEmpty ? nil : $0 }
                 let deviceName = configProps["hw.device.name"].flatMap { $0.isEmpty ? nil : $0 }
@@ -101,13 +98,14 @@ nonisolated extension AndroidEmulatorManager {
                     apiLevel: apiLevel,
                     avdDirectoryURL: avdDir,
                     iniURL: entry,
-                    lcdWidth: width,
-                    lcdHeight: height,
-                    lcdDensity: density,
+                    lcdWidth: Int(configProps["hw.lcd.width"] ?? "") ?? 1080,
+                    lcdHeight: Int(configProps["hw.lcd.height"] ?? "") ?? 2400,
+                    lcdDensity: Int(configProps["hw.lcd.density"] ?? "") ?? 420,
                     skinName: skinName,
                     skinPath: skinPath,
                     deviceName: deviceName,
-                    abi: abi))
+                    abi: abi,
+                    hasCoverDisplay: (Int(configProps["hw.displayRegion.0.1.width"] ?? "") ?? 0) > 0))
             }
         }
         return metadataList

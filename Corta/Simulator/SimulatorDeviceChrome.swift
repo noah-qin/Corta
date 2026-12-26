@@ -96,36 +96,7 @@ nonisolated struct SimulatorShellAsset: Sendable, Equatable {
     let size: CGSize
     let screen: CGRect
     var segments: [URL] = []
-
-    static func android(directory: String?, panel: CGSize) -> Self? {
-        guard let directory, directory.hasPrefix("/") else { return nil }
-        let root = URL(fileURLWithPath: directory).resolvingSymlinksInPath()
-        let image = root.appendingPathComponent("back.webp")
-        let layout = root.appendingPathComponent("layout")
-        guard image.resolvingSymlinksInPath() == image, layout.resolvingSymlinksInPath() == layout,
-            let bytes = try? image.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes <= 8_388_608,
-            let length = try? layout.resourceValues(forKeys: [.fileSizeKey]).fileSize, length <= 262144,
-            let text = try? String(contentsOf: layout, encoding: .utf8),
-            text.contains("back.webp"),
-            let display = text.range(of: #"display\s*\{[^}]*\}"#, options: .regularExpression),
-            let part = text.range(of: #"name\s+device\s+[^}]*\}"#, options: .regularExpression),
-            let source = CGImageSourceCreateWithURL(image as CFURL, nil),
-            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-            let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
-            (1...8192).contains(w), (1...8192).contains(h), w * h <= 16_777_216 else { return nil }
-        func value(_ name: String, in block: Substring) -> CGFloat? {
-            let fields = block.split(whereSeparator: \.isWhitespace)
-            guard let index = fields.firstIndex(of: Substring(name)), index + 1 < fields.count,
-                let result = Int(fields[index + 1]), (0...8192).contains(result) else { return nil }
-            return CGFloat(result)
-        }
-        guard value("width", in: text[display]) == panel.width, value("height", in: text[display]) == panel.height,
-            let x = value("x", in: text[part]), let y = value("y", in: text[part]),
-            panel.width > 0, panel.height > 0, x + panel.width <= CGFloat(w), y + panel.height <= CGFloat(h),
-            panel.width >= CGFloat(w) * 0.75, panel.height >= CGFloat(h) * 0.75 else { return nil }
-        return Self(url: image, size: CGSize(width: w, height: h),
-            screen: CGRect(origin: CGPoint(x: x, y: y), size: panel))
-    }
+    var bodyBounds: CGRect?
 
     static func apple(bundle: URL?, logicalSize: CGSize) -> Self? {
         guard let bundle else { return nil }
@@ -160,7 +131,31 @@ nonisolated struct SimulatorShellAsset: Sendable, Equatable {
                           height: size.height - top.doubleValue - bottom.doubleValue)
         guard rect.width > 0, rect.height > 0, abs(rect.width - logicalSize.width) < 3,
             abs(rect.height - logicalSize.height) < 3 else { return nil }
-        return Self(url: url, size: size, screen: rect)
+        return Self(url: url, size: size, screen: rect, bodyBounds: opaqueBounds(page, size: size, screen: rect))
+    }
+
+    /// DeviceKit includes transparent margins in composite PDFs. Sample
+    /// their straight edges once when resolving the cached profile.
+    private static func opaqueBounds(_ page: CGPDFPage, size: CGSize, screen: CGRect) -> CGRect? {
+        guard (1...2048).contains(size.width), (1...2048).contains(size.height) else { return nil }
+        let width = Int(size.width), height = Int(size.height)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+            let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        context.clear(CGRect(origin: .zero, size: size))
+        context.drawPDFPage(page)
+        return withExtendedLifetime(context) {
+            func opaque(_ pixel: Int) -> Bool { data[4 * pixel + 3] >= 128 }
+            let row = width * (height / 2)
+            let column = width / 2
+            guard let left = (0..<width).first(where: { opaque(row + $0) }),
+                let right = (0..<width).last(where: { opaque(row + $0) }),
+                let top = (0..<height).first(where: { opaque(column + $0 * width) }),
+                let bottom = (0..<height).last(where: { opaque(column + $0 * width) }) else { return nil }
+            let body = CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
+            return body.contains(screen) ? body : nil
+        }
     }
 
     var marginRatio: CGFloat {
@@ -192,7 +187,8 @@ nonisolated struct SimulatorDeviceChromeProfile: Sendable, Equatable {
     let buttons: [SimulatorHardwareButtonSpec]
     /// The Android panel in its natural orientation, in pixels.
     var androidPanelSize: CGSize = .zero
-    var androidShell: SimulatorShellAsset?
+    var androidSkin: AndroidDeviceSkin?
+    var androidCamera: CGRect?
     /// Baked-in rounded corner radii reported by the Android display (or skin
     /// layout hint prior to live `dumpsys display`), in natural panel pixels.
     var androidCornerRadiiPixels: SimulatorCornerRadii?
@@ -214,7 +210,7 @@ nonisolated struct SimulatorDeviceChromeProfile: Sendable, Equatable {
                 logicalSize: logicalScreenSize,
                 cornerRadii: .uniform(screenCornerRadiusPoints),
                 bezelRatio: bezelRatio,
-                buttons: buttons, shell: androidShell)
+                buttons: buttons, shell: androidSkin?.asset)
         }
         guard displays.count > 1, surfaceSize.width > 0, surfaceSize.height > 0 else {
             return displays[0]

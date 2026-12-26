@@ -421,6 +421,23 @@ step leaves their files alone. After a partial write, check the named
 tools and retry the remaining selections. Removing all managed rules
 requires confirmation and leaves other instructions in place.
 
+The Android sidebar starts in **Device frame**. In **Display options**,
+choose **Slim frame** for a narrow bezel or **Screen only** for the raw
+display. The selection stays with that sidebar while switching devices.
+
+Corta looks in the local Android SDK for a skin that matches both the
+AVD and the display dimensions. A skin can include separate open and
+closed layouts. If the files are unavailable or incompatible, Corta draws
+a frame locally and only adds a camera hole when Android reports a
+recognised circular cutout. No skin download or Android Studio installation
+is required. Frame artwork stays out of screenshots and recordings.
+
+On dual-screen devices, start a recording after the display switch
+finishes. The recording stays on the panel selected at the start. Stop
+and restart it to capture the other panel. The sidebar follows display
+changes reported by the simulator. Use the simulator's controls to
+change the hinge angle.
+
 The Android performance setting applies the next time **Corta** boots a
 stopped device. Attaching to an existing emulator leaves its settings alone.
 No mode changes the device resolution, density or saved AVD configuration.

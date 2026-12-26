@@ -43,6 +43,11 @@ extension SimulatorSidebarViewController {
                     guard let self else { return }
                     self.isCapturing = false
                     if let image, self.canStream, self.model.device?.udid == udid, !self.model.hasLiveStream {
+                        if isAndroid, let panel = AndroidEmulatorManager.cachedGeometry(for: udid)?.activePanel,
+                            self.model.chromeProfile.androidPanelSize != panel
+                        {
+                            self.updateChromeProfile(for: active)
+                        }
                         self.model.previewImage = image
                         self.model.lastError = nil
                         self.applyPreviewOrientation(from: image)

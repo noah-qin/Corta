@@ -208,7 +208,7 @@ extension SimulatorSidebarViewController {
         guard !model.hasLiveStream, !isRotatingLocally else { return }
         let size = image.size
         guard size.width > 1, size.height > 1 else { return }
-        if size.width > size.height {
+        if (size.width > size.height) != isAndroidNaturalLandscape {
             if !model.orientation.isLandscape {
                 setOrientation(.landscapeRight, animated: true)
             }

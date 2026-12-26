@@ -94,10 +94,16 @@ struct SimulatorDeviceStage: View {
         layout: SimulatorDeviceStageLayout,
         display: SimulatorDisplaySpec
     ) -> some View {
-        let asset = model.frameStyle == .device ? display.shell : nil
+        let android = AndroidStageFrame(model: model, layout: layout)
+        let asset = model.frameStyle == .device && !model.isAndroid ? display.shell : nil
         let shell = asset.flatMap { SimulatorShellImages.image($0) }
         return ZStack {
-            if let asset, let shell {
+            if let android {
+                android.background
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.22), radius: 10, y: 4)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            } else if let asset, let shell {
                 let scale = layout.screenSize.width / asset.screen.width
                 Image(nsImage: shell)
                     .resizable()
@@ -108,7 +114,10 @@ struct SimulatorDeviceStage: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            displaySurface(layout, hasShell: shell != nil)
+            displaySurface(layout, hasShell: shell != nil || android != nil)
+            if let android {
+                android.foreground.allowsHitTesting(false).accessibilityHidden(true)
+            }
 
             // Sit above the thin bezel so bottom-edge Home swipes work even
             // when a drag starts on the bezel right below the screen.
@@ -117,22 +126,25 @@ struct SimulatorDeviceStage: View {
                 bezelPadding: layout.bezel,
                 onTouch: model.onTouch)
 
-            if model.frameStyle == .device && model.isAndroid {
-                androidButtons(layout)
+            if let android {
+                androidButtons(android)
+                    .frame(width: android.outer.width, height: android.outer.height)
+                    .rotationEffect(.degrees(android.degrees))
             }
             if layout.hasHardwareButtons {
-                hardwareBezelButtons(layout: layout, display: display)
+                hardwareBezelButtons(layout: layout, display: display, shell: shell == nil ? nil : asset)
             }
         }
         .frame(width: layout.outerSize.width, height: layout.outerSize.height)
     }
 
     private func displaySurface(_ layout: SimulatorDeviceStageLayout, hasShell: Bool) -> some View {
+        let radii = layout.screenCornerRadii
         let screenShape = UnevenRoundedRectangle(
-            topLeadingRadius: layout.screenCornerRadii.topLeading,
-            bottomLeadingRadius: layout.screenCornerRadii.bottomLeading,
-            bottomTrailingRadius: layout.screenCornerRadii.bottomTrailing,
-            topTrailingRadius: layout.screenCornerRadii.topTrailing,
+            topLeadingRadius: radii.topLeading,
+            bottomLeadingRadius: radii.bottomLeading,
+            bottomTrailingRadius: radii.bottomTrailing,
+            topTrailingRadius: radii.topTrailing,
             style: .continuous)
         let outerShape = UnevenRoundedRectangle(
             topLeadingRadius: layout.outerCornerRadii.topLeading,
@@ -176,26 +188,30 @@ struct SimulatorDeviceStage: View {
                     lineWidth: 1)
                 .opacity(!hasShell && layout.bezel > 0 ? 1 : 0)
         }
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
+        .shadow(color: model.isAndroid && hasShell ? .clear : .black.opacity(colorScheme == .dark ? 0.55 : 0.22),
+                radius: 14, y: 6)
     }
 
-    private func androidButtons(_ layout: SimulatorDeviceStageLayout) -> some View {
+    private func androidButtons(_ android: AndroidStageFrame) -> some View {
         let keys: [AndroidEmulatorManager.HardwareKey] = [.power, .volumeUp, .volumeDown]
         let labels = ["simulator.sidebar.lock", "simulator.sidebar.volumeUp", "simulator.sidebar.volumeDown"]
-        let length = max(16, min(40, layout.outerSize.height * 0.052))
+        let height = android.outer.height
+        let length = min(54, height * 0.058)
+        let x = android.outer.width + (android.skin == nil ? 4.5 : 0)
         return ForEach(keys.indices, id: \.self) { index in
             let label = L10n.text(labels[index])
-            HardwareSideButton(edge: .right, length: length, help: label) { down in
+            HardwareSideButton(edge: .right, length: length, help: label, embedded: android.skin != nil) { down in
                 model.onAndroidKey?(keys[index], down ? .down : .up)
             }
-            .position(x: layout.outerSize.width, y: layout.outerSize.height * 0.29 + CGFloat(index) * (length + 7))
+            .position(x: x, y: height * [0.29, 0.39, 0.458][index])
             .accessibilityLabel(label)
         }
     }
 
     private func hardwareBezelButtons(
         layout: SimulatorDeviceStageLayout,
-        display: SimulatorDisplaySpec
+        display: SimulatorDisplaySpec,
+        shell: SimulatorShellAsset?
     ) -> some View {
         let ptScale = min(layout.screenSize.width, layout.screenSize.height)
             / max(1, min(display.logicalSize.width, display.logicalSize.height))
@@ -203,7 +219,7 @@ struct SimulatorDeviceStage: View {
         return ZStack {
             ForEach(display.buttons) { spec in
                 let length = max(14, spec.lengthPoints * ptScale)
-                let point = layout.buttonPosition(for: spec, length: length, ptScale: ptScale)
+                let point = layout.buttonPosition(for: spec, length: length, ptScale: ptScale, shell: shell)
                 HardwareSideButton(
                     edge: spec.edge,
                     length: length,
@@ -239,6 +255,7 @@ private struct HardwareSideButtonBody: View {
     let length: CGFloat
     let isHovered: Bool
     let isPressed: Bool
+    let embedded: Bool
 
     private var isHorizontalEdge: Bool {
         edge == .top || edge == .bottom
@@ -278,7 +295,7 @@ private struct HardwareSideButtonBody: View {
         ZStack(alignment: alignment) {
             Color.clear
             Capsule(style: .continuous)
-                .fill(fillColor)
+                .fill(embedded && !isHovered && !isPressed ? Color.clear : fillColor)
                 .frame(
                     width: isHorizontalEdge ? length : protrusion,
                     height: isHorizontalEdge ? protrusion : length)
@@ -303,6 +320,7 @@ private struct HardwareSideButton: View {
     let edge: SimulatorHardwareButtonSpec.Edge
     let length: CGFloat
     let help: String?
+    var embedded = false
     let onPressChanged: (Bool) -> Void
 
     @State private var isHovered = false
@@ -313,7 +331,8 @@ private struct HardwareSideButton: View {
             edge: edge,
             length: length,
             isHovered: isHovered,
-            isPressed: isPressed)
+            isPressed: isPressed,
+            embedded: embedded)
             .onHover { isHovered = $0 }
             .gesture(
                 DragGesture(minimumDistance: 0)

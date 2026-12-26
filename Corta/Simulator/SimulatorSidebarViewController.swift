@@ -28,12 +28,26 @@ final class SimulatorSidebarModel {
     var canvasColor = PaneSurfaceView.canvasColor
     var availableDevices: [CortaIPCDevice] = []
     var selectedDeviceUDID: String?
-    var device: CortaIPCDevice?
+    var device: CortaIPCDevice? {
+        didSet {
+            // A device change can race the asynchronous profile lookup.
+            // Drop the previous panel's mask before its replacement draws.
+            if let oldValue, oldValue.udid != device?.udid,
+                oldValue.platform == "android" || isAndroid
+            {
+                chromeProfile = .defaultPhone
+            }
+        }
+    }
     var bundleId: String?
     var previewImage: NSImage?
     var hasLiveStream = false
     var isPolling = false
-    var frameStyle: SimulatorFrameStyle = .compact
+    private var chosenFrameStyle: SimulatorFrameStyle?
+    var frameStyle: SimulatorFrameStyle {
+        get { chosenFrameStyle ?? (isAndroid ? .device : .compact) }
+        set { chosenFrameStyle = newValue }
+    }
     var zoom: CGFloat = 1
     var isShowingTextInput = false
     var onText: ((String) -> Void)?
