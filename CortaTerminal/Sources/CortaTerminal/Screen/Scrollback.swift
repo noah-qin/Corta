@@ -295,8 +295,11 @@ public struct Scrollback: Sendable {
 
     mutating func push(borrowing line: borrowing Line) {
         guard limit > 0 else { totalPushed += 1; return }
-        let length = line.trimmedCount
+        appendRow(line.cells[..<line.trimmedCount], wrapped: line.wrapped, mark: line.mark)
+    }
 
+    /// Already trimmed. Reflow can copy directly from one logical line.
+    mutating func appendRow(_ cells: ArraySlice<Cell>, wrapped: Bool, mark: LineMark) {
         if batchHead >= batches.count || batches[batches.count - 1].rows.count >= batchSize {
             var batch = Batch(id: totalPushed)
             if batchHead < batches.count {
@@ -306,7 +309,7 @@ public struct Scrollback: Sendable {
             batches.append(batch)
         }
         let tailIndex = batches.count - 1
-        batches[tailIndex].append(cells: line.cells[..<length], wrapped: line.wrapped, mark: line.mark)
+        batches[tailIndex].append(cells: cells, wrapped: wrapped, mark: mark)
 
         totalPushed += 1
         if count < limit {
@@ -466,5 +469,49 @@ extension Scrollback {
             }
         }
         return ids
+    }
+}
+
+extension Scrollback {
+    /// Borrow one packed history row without expanding row and column arrays
+    /// for every byte. Only the simple case has column == offset. Even a
+    /// lone wide spacer must take the position-aware path.
+    func plainASCIIRow(at index: Int, reader: inout ASCIIReader) -> (ContiguousArray<UInt8>, Range<Int>)? {
+        guard index >= 0, index < count else { return nil }
+        let global = index + headSkip
+        let batchIndex = batchHead + global / batchSize
+        let batch = batches[batchIndex]
+        let row = global % batchSize
+        let plane = plane(forBatchIndex: batchIndex, batch: batch, reader: &reader)
+        guard !plane.unsupported[row], plane.nonASCII[row].isEmpty else { return nil }
+        let span = batch.rows[row]
+        let start = Int(span.start)
+        var end = start + Int(span.length)
+        while end > start && plane.bytes[end - 1] == 0x20 { end -= 1 }
+        guard !plane.bytes[start..<end].contains(0x81) else { return nil }
+        return (plane.bytes, start..<end)
+    }
+
+    /// A wider reflow can leave fewer history rows. Keep the absolute
+    /// counter monotonic. Batch ids are opaque cache keys, never coordinates.
+    mutating func finishReflow(minimumPushed: Int) {
+        totalPushed = max(totalPushed, minimumPushed)
+    }
+
+    /// Sum a lower bound on the number of rows in this complete prefix
+    /// without decompressing it. A one-column terminal demotes wide pairs.
+    func reflowPlan(end: Int, width: Int) -> (unchanged: Bool, skip: Int) {
+        var fits = end == count
+        var minimum = 0
+        var length = 0
+        for index in headSkip..<(headSkip + end) {
+            let row = batches[batchHead + index / batchSize].rows[index % batchSize]
+            if row.wrapped || row.length > width { fits = false }
+            length += Int(row.length)
+            if row.wrapped { continue }
+            minimum += width == 1 ? 1 : max(1, (length + width - 1) / width)
+            length = 0
+        }
+        return (fits, max(0, minimum - limit))
     }
 }
