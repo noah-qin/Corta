@@ -120,20 +120,20 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | `open-file-command` | string | *(empty)* | The command run when a `path:line` reference in program output is ⌘-clicked. `{file}`, `{line}` and `{column}` are substituted, one argument at a time. The executable must be an **absolute path** and is run directly — never through a shell — so a path containing `;` or `$(…)` stays a path. For both local and remote references, a nonempty editor command is required. Empty disables opening: system default handlers can execute some file types. The hover tooltip names the required setting. The same template is used for the managed local copy the remote-editing flow downloads — `{file}` is the copy, the line and column are the reference's own. |
 | `search-regex` | boolean | `false` | Whether the search field is read as a regular expression (ICU syntax, as `NSRegularExpression` accepts it). The **`*`** button in the search bar writes this key. Three things are reported rather than shown as "no results": a pattern that does not compile, a pattern whose shape makes a backtracking engine take exponential time (`(a+)+`, `(a*)*`, `(a\|a)+`, `(a\|ab)+` — every one has a linear equivalent, and it is refused *before* it runs because ICU's time limit is not reachable from Swift; a repeated group whose iterations are kept apart, such as `(\d+\.)+\d+` or `(foo\|bar)*`, runs), and a sweep that stopped on its 500 ms budget or on a line longer than 64,000 units, which the match count marks with a `+`. |
 | `search-case-sensitive` | boolean | `false` | Whether scrollback search distinguishes case. Off by default: a person searching a log for `error` wants `Error` and `ERROR` too. The **Match Case** button in the search bar writes this key, so the choice survives closing the bar and restarting. |
-| `paste-warning` | `dangerous`, `always`, `off` | `dangerous` | Warns for shell pipes (and `bash <(curl …)` / `sh -c "$(curl …)"` feeds), sudo, recursive forced deletion, backslash continuations, hidden Unicode characters, and line breaks even with bracketed paste enabled. `always` is a legacy synonym for `dangerous`. With `off`, commands may run immediately without a warning. Applies immediately. “Don’t warn again for this pane” lasts until the pane closes. |
-| `server-environments` | comma-separated rules or `none` | `none` | Mark SSH aliases with `production:api, staging:preview`. A production rule requires confirmation before pasting to a matching host or an unverified remote session, even with paste warnings disabled. |
-| `copy-on-select` | boolean | `true` | A finished selection goes straight to the clipboard. Set `false` to copy manually with ⌘C or Copy. |
+| `paste-warning` | `dangerous`, `always`, `off` | `dangerous` | Warns for shell pipes (and `bash <(curl …)` / `sh -c "$(curl …)"` feeds), sudo, recursive forced deletion, backslash continuations, hidden Unicode characters, and line breaks even with bracketed paste enabled. `always` is a legacy synonym for `dangerous`. With `off`, commands may run immediately without a warning. Applies immediately. “Don’t warn again for this pane” lasts until the pane closes. Production checks still apply in both cases. |
+| `server-environments` | comma-separated rules or `none` | `none` | Enter `production:api, staging:preview` here or in **Shell ▸ Server Environments…**. Match one exact host or SSH alias per rule, ignoring case, username and port. Production rules require confirmation before each paste to a matching or unverified remote destination. See [server safeguards](USER-GUIDE.md#mark-a-production-or-staging-server) for manual SSH, uploads and limits. |
+| `copy-on-select` | boolean | `true` | In regular windows a finished selection goes straight to the clipboard. Set `false` to copy manually with ⌘C or Copy. Private windows always require a manual copy and keep it local. |
 | `copy-on-select-local-only` | boolean | `true` | Excludes automatic selection copies from Universal Clipboard. Local apps may still read them. Does not affect ⌘C, Copy or the separate `allow-clipboard-write` permission for terminal programs. |
 | `mouse-override-modifier` | `option`, `shift`, `control` | `option` | Hold this modifier when beginning a drag to select terminal text while a TUI owns the mouse. Applies immediately. The pane shows a hint on first use; `copy-on-select` controls automatic copying. |
 | `link-activation` | `command`, `click` | `command` | `command` opens a link on ⌘-click. `click` opens a URL on a plain click and underlines it under the pointer; dragging across a URL still selects it. A `path:line` reference takes ⌘ either way, since it starts your editor. |
-| `allow-clipboard-write` | boolean | `false` | Whether OSC 52 may put text on the system clipboard — the only route from inside `tmux` or an `ssh` session. Off by default because *any* output could use it. The **read** direction does not exist under any setting (`SECURITY.md` §6). |
+| `allow-clipboard-write` | boolean | `false` | Let terminal programs, including those inside `tmux` or over `ssh`, write text using OSC 52, iTerm2 Copy or supported OSC 5522 requests in regular windows. Any output may attempt a write. Private windows block writes. Clipboard reads are always denied (`SECURITY.md` §6). |
 | `secure-keyboard-entry` | boolean | `false` | Secure Keyboard Entry: while a Corta terminal window is key and Corta is the active application, the system stops delivering keystrokes to any other process — event taps, keyloggers, macro tools and accessibility clients alike. Shell ▸ Secure Keyboard Entry toggles this key and shows a checkmark; a lock in the titlebar shows when it is *actually engaged*, which is not while another app is frontmost or Settings is key. Off by default because it is system-wide and also silences the tools a person may rely on (`SECURITY.md` §4.5). |
 | `android-performance` | `compact`, `standard`, `power-saver` | `compact` | Controls memory and refresh settings when Corta starts an Android emulator. |
 | `simulator-cli` | boolean | `false` | Exposes the bundled CLI and basic device discovery to new regular shells. The Shell menu grants additional access per pane for 15 minutes. Disabling revokes tokens, cancels pending commands and removes private screenshots. See `SECURITY.md` §4.10. |
-| `simulator-cli-capture` | boolean | `true` | Allows explicit inspection, waits, PNG screenshots and MP4 recordings when IPC is enabled. |
-| `simulator-cli-input` | boolean | `true` | Allows opening the sidebar, booting devices, launching apps, typing, rotating and gestures. |
-| `simulator-cli-install` | boolean | `true` | Allows installation via `run --app` with input permission. |
-| `simulator-cli-shutdown` | boolean | `false` | Allows `close --shutdown` for an unshared device booted by Corta. |
+| `simulator-cli-capture` | boolean | `true` | Enables the option to grant inspection, waits, PNG screenshots and MP4 recordings. |
+| `simulator-cli-input` | boolean | `true` | Enables the option to grant control, including opening the sidebar, booting devices, launching apps, typing, rotating and gestures. |
+| `simulator-cli-install` | boolean | `true` | Makes installation via `run --app` available for a separate grant. Control is also required. |
+| `simulator-cli-shutdown` | boolean | `false` | Enables the option to grant `close --shutdown` for an unshared device booted by Corta. |
 
 #### Following a file reference
 
@@ -283,7 +283,7 @@ includes command arguments or a program-supplied title (`SECURITY.md` §5).
 | `history-suggestions` | boolean | `true` | Faint suffix from the most recent matching command in local zsh’s in-memory history. Right or End accepts at the end of a nonempty, single-line input; Esc dismisses. Tab, Shift+Tab and Up/Down keep native bindings. `cd ` retains directory-suggestion precedence while `directory-completion` is on. Disabled automatically when zsh-autosuggestions is loaded. No startup-file edits or history-file reads. Restart the shell after enabling. See [History suggestions](USER-GUIDE.md#history-suggestions-zsh). |
 | `directory-completion` | boolean | `true` | Faint folder alternatives below `cd`, with an inline suffix as you narrow the matches in a standard local zsh session. Tab fills the selected path; Left/Right select the previous/next candidate; Esc dismisses. Up/Down retain shell history navigation and Shift+Tab goes to the shell. Set to `false` to disable suggestions and restore native key handling. New sessions load the bundled hooks without editing the user's startup files. Restart the shell after enabling. Bash and fish retain native completion. See [Directory suggestions](USER-GUIDE.md#directory-suggestions-zsh). |
 | `command-status-marks` | boolean | `true` | Show command outcomes in the left margin: green for exit 0, red for other errors, and a split gray line for interruption (exit 130). Hover for the textual outcome. |
-| `directory-history` | boolean | `true` | Whether Corta records the local directories a completed command actually ran in (`OSC 7`). Nothing in the app lists the record yet; Settings ▸ Privacy & Security ▸ History shows its size and clears it. |
+| `directory-history` | boolean | `true` | Record local directories where commands finish in regular panes (`OSC 7`). Find recent folders with **Window ▸ Quick Jump…** (⇧⌘J). **Settings ▸ Privacy & Security ▸ History** shows the count and lets you clear it. |
 
 Not the config file's own state: `directory-history` only gates whether
 `DirectoryHistoryStore` reads and writes its file (Application Support, not
@@ -292,7 +292,7 @@ settings and app-managed state). Turning the key off stops it being read
 *or* written; **Clear** in Settings ▸ Privacy & Security ▸ History empties it (and
 deletes the file) regardless of the setting. Entries are ranked by
 frecency — a visit count that halves every three days — and at most 1,000
-are kept; the ranking has no reader in the app yet.
+are kept. Quick Jump uses the saved directories for its recent folders.
 `DirectoryHistory.projectRoot(for:)` separately finds the nearest ancestor
 directory containing `.git`, for jumping to a project root rather than
 wherever inside it a command happened to run. A directory only ever enters
@@ -670,13 +670,13 @@ Use the same command names and modifier spellings as `bind.`. Separate the two s
 
 ### Importing terminal settings
 
-Open Settings ▸ General ▸ Configuration File or run `import-terminal-settings` in the command palette. Choose a Ghostty config, an iTerm2 profile or Dynamic Profiles JSON file, an iTerm2 preferences plist or an `.itermcolors` palette. Corta accepts regular files up to 1 MiB, up to 64 iTerm2 profiles or up to 4,096 nonempty Ghostty lines. Select one profile if the file contains multiple profiles. The default iTerm2 profile appears first when identified.
+Choose **Corta ▸ Import Terminal Settings…**, open **Settings ▸ General ▸ Configuration File** or find **Import Terminal Settings…** in the command palette. Choose a Ghostty config, an iTerm2 profile or Dynamic Profiles JSON file, an iTerm2 preferences plist or an `.itermcolors` palette. Corta accepts regular files up to 1 MiB, up to 64 iTerm2 profiles or up to 4,096 nonempty Ghostty lines. Select one profile if the file contains multiple profiles. The default iTerm2 profile appears first when identified.
 
 Review the exact Corta lines before applying. The importer recognizes installed monospaced fonts, point sizes from 10 to 24, cursor style and blinking, selection copying, Option behavior, foreground, background, cursor and ANSI colors 0–15, and a limited set of Command shortcuts. Ghostty’s [private selection buffer](https://ghostty.org/docs/config/reference#copy-on-select) is skipped. Only explicit system clipboard modes (`clipboard` or `both`) enable selection copying. Imported colors use a new theme name, preserving existing themes. A key assigned to another command or a customized binding is skipped. The preview separates conflicts from unsupported entries. Corta never runs commands from the file, follows includes or copies environment values, triggers, connection details or payloads into the configuration.
 
 For a single named Ghostty theme, Corta recognizes its own built-in names or reads the color slots from a regular palette file bundled with the installed Ghostty app. Explicit colors take precedence. Custom paths, symlinks, separate light and dark names and missing palettes are skipped.
 
-Changes are appended to Corta’s configuration only after confirmation. Run `undo-terminal-import` to restore the previous contents. Corta holds one backup in memory until it quits. A subsequent edit to the file blocks rollback to protect that edit. If no configuration existed, undo restores defaults with an empty file.
+Changes are appended to Corta’s configuration only after confirmation. Choose **Corta ▸ Undo Terminal Settings Import** to restore the previous contents. Corta holds one backup in memory until it quits. A subsequent edit to the file blocks rollback to protect that edit. If no configuration existed, undo restores defaults with an empty file.
 
 ### Font diagnostics
 
@@ -795,17 +795,32 @@ can be assigned shortcuts with `bind.<command>` in the same way. In the
 switcher, ⌘I shows the saved layout and full paths, ⌘R opens Rename and
 ⌘Delete asks before removal.
 
-`find-in-workspace` opens a literal text search for the current terminal
-window. A saved workspace searches that workspace’s live panes; an
-ordinary window searches its own tabs. Press Return to search. This works
-without shell integration and uses only the text each live pane still
-holds in its primary screen and scrollback. The command has no default
-shortcut.
+`new-private-window` (⇧⌘N) starts a [private session](USER-GUIDE.md#private-sessions-and-sharing).
+New tabs and splits inherit its privacy. Corta excludes these panes from
+shared search, recent lists and agent transfers. Shell scripts and remote
+services can still keep their own records.
 
-`recent-failures` opens an on-demand list of up to 100 failed commands
-across open windows. It reads up to the last 512 retained OSC 133 records
-per live pane. Setting `command-history-limit` to zero disables recording
-for new sessions. Use ⌘R in the list to refresh the snapshot.
+`quick-jump` (⇧⌘J) searches live panes, saved workspaces, failed commands,
+folders and [Git worktrees](USER-GUIDE.md#quick-jump-and-git-worktrees).
+Select a row with the arrow keys and check its action before pressing Return.
+Recent folders require `directory-history`.
+
+`keyboard-copy-mode` and `reuse-argument` are in **Edit**. Use the
+[keyboard controls](USER-GUIDE.md#keyboard-copy-mode) to select and
+copy text, or review [a recent argument](USER-GUIDE.md#reuse-a-recent-argument)
+before adding one quoted word to the current pane’s draft.
+
+`find-in-workspace` searches literal text on the primary screen and in
+scrollback. It starts in the current workspace or window. Choose **All
+windows** to expand the search. Enter words to filter host, folder and
+foreground program, then press Return. **All output** works without shell
+integration. **Failed commands**, **Last command** and copying a complete
+result to this Mac need retained prompt, output-start and completion marks.
+
+`recent-failures` lists up to 100 failures across regular windows. It reads
+up to the last 512 retained OSC 133 records per live pane.
+`command-history-limit = 0` disables recording for new sessions. Use ⌘R
+to refresh, Return to jump or ⌘I to [inspect the selected command](USER-GUIDE.md#inspect-a-failed-command).
 
 `next-waiting-pane` (Window menu and command palette) cycles through blocked
 panes across tabs and windows, in the order they entered waiting. Each pane
@@ -827,13 +842,15 @@ prompt or continued command is excluded from the output. Integration that
 emits no `C` mark falls back to one row after the prompt; only that fallback
 can include part of a multiline prompt or command.
 
-`send-selection-to-agent` and `send-command-output-to-agent` append a
-selection or the same completed output that Copy Last Command Output would
-copy to an agent pane’s Compose Text draft in the same window. Both commands
-are available from Shell and the command palette. Each transfer previews
-the text with **Include source** selected. Choose **Body only** to omit
-the generated header for this transfer, then choose **Add to Draft**.
-Use ⌘Return in the draft to paste it into the agent’s input.
+`send-selection-to-agent` and `send-command-output-to-agent` preview the
+selection or the last completed command’s output for a local agent in the
+same window. Choose **Shell ▸ Commands and Output** or use the command
+palette. **Include source** adds a header. **Body only** omits it.
+By default Corta masks likely secrets and home paths locally. You can hide
+one additional literal path or turn off masking for this transfer. Check
+the entire preview for missed secrets before choosing **Add to Draft**.
+Use ⌘Return in the draft to paste into the agent’s input. Nothing is
+submitted automatically.
 
 `snapshot-running-command-output` is `copy-last-command-output`'s answer for
 a command that has not finished yet: `copy-last-command-output` needs the
@@ -1007,6 +1024,7 @@ search away.
 | `restore-windows` | The next launch. |
 | `secure-keyboard-entry` | Immediately, whenever a terminal window is key. |
 | `recall-hotkey`, `sequence.*` | After a successful configuration reload. A conflicting global shortcut remains unavailable. |
+| `simulator-cli`, `simulator-cli-*` | Open a new regular shell after enabling the CLI. Disabling access revokes it immediately. Use **Shell ▸ Simulator Permissions…** to grant additional rights to a pane for 15 minutes. |
 | `update-auto-check` | Immediately — applied to the live Sparkle updater on every file change. |
 | `suggest-applications-folder` | The next launch. |
 

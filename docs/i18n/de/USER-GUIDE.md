@@ -10,6 +10,7 @@
 > Namen in der Oberfläche folgen Cortas deutscher Oberfläche; Konfigurationsschlüssel, Befehle und Code bleiben im Original.
 > Die Änderungen zu Einfügen, Links und Fernzugriff wurden mit diesem englischen Commit abgeglichen: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > Der Abschnitt [Arbeitsbereiche](../../USER-GUIDE.md#workspaces) entspricht dem englischen Stand von Commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
+> Die V2-Abschnitte entsprechen dem aktuellen Entwicklungszweig.
 
 Alles, was Corta kann, und wie du es erreichst. Jeder Abschnitt sagt, wo die Funktion zu finden ist – ein Menü, ein
 Kurzbefehl, eine Einstellung – und verweist auf die Referenz mit den Details. Die Kurzbefehle sind die Standardwerte,
@@ -18,17 +19,23 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 - [Installieren und aktualisieren](#install-and-update)
 - [Von einem anderen Terminal umsteigen](#coming-from-another-terminal)
 - [Fenster, Tabs und Bereiche](#windows-tabs-and-panes)
+  - [Schnellsprung und Git-Worktrees](#quick-jump-and-git-worktrees)
 - [Arbeitsbereiche](#workspaces)
 - [Text, Schriften und Themen](#text-fonts-and-themes)
+- [Private Sitzungen und Teilen](#private-sessions-and-sharing)
 - [Das Terminal personalisieren](#personalizing-the-terminal)
 - [Wenn eine Sitzung endet](#when-a-session-ends)
 - [Verlauf, Suche und Auswahl](#scrollback-search-and-selection)
+  - [Fehlgeschlagene Befehle untersuchen](#inspect-a-failed-command)
+  - [Kopieren per Tastatur](#keyboard-copy-mode)
+  - [Ein kürzlich verwendetes Argument übernehmen](#reuse-a-recent-argument)
 - [Links und Dateiverweise](#links-and-file-references)
 - [Shell-Integration](#shell-integration)
 - [Das Arbeitsverzeichnis](#the-working-directory)
 - [Verzeichnisvorschläge (zsh)](#directory-suggestions-zsh)
 - [Verlaufsvorschläge (zsh)](#history-suggestions-zsh)
 - [Arbeiten aus der Ferne: SSH und SFTP](#remote-work-ssh-and-sftp)
+  - [Produktions- und Staging-Server kennzeichnen](#mark-a-production-or-staging-server)
 - [Bilder im Terminal](#images-in-the-terminal)
 - [Die Befehlspalette](#the-command-palette)
 - [macOS-Integration](#macos-integration)
@@ -73,13 +80,15 @@ und übersprungene Einträge. Erst nach deiner Bestätigung schreibt Corta die u
 `~/.config/corta/config`. Befehle aus der Quelldatei werden nicht ausgeführt. Den letzten Import kannst du
 in der Befehlspalette (⇧⌘P) rückgängig machen, bis du die Konfiguration änderst oder Corta beendest.
 
+Auch **Corta ▸ Terminaleinstellungen importieren…** öffnet Dateien bis 1 MiB. Wähle bei mehreren iTerm2-Profilen eines aus. Corta überspringt eingebundene Dateien und Umgebungsvariablen. **Corta ▸ Import der Terminaleinstellungen rückgängig machen** stellt die letzte Sicherung aus dem Arbeitsspeicher wieder her.
+
 Du kannst dieselbe Datei auch direkt bearbeiten. Die Tabelle ordnet vertrauten Funktionen die passenden
 Corta-Schlüssel zu. [Configuration](../../CONFIGURATION.md) (Englisch) beschreibt die Werte und wann sie gelten.
 
 | Wenn du dich verlassen hast auf … | In Corta |
 | :--- | :--- |
 | ⌥ als Meta / Alt (iTerm2: *Left Option key: Esc+*, Ghostty: `macos-option-as-alt`) | `option-as-meta = true`. Standardmäßig aus, damit ⌥ wie unter macOS `é`, `ø` und `–` tippt. |
-| Kopieren beim Auswählen | `copy-on-select`, standardmäßig **an**. Setze `false`, um nur mit ⌘C zu kopieren. |
+| Kopieren beim Auswählen | `copy-on-select = true` · [`copy-on-select-local-only = true`](#private-sessions-and-sharing) |
 | Programme, die über `ssh` oder aus `tmux` in die Zwischenablage kopieren (OSC 52) | `allow-clipboard-write = true`. Standardmäßig aus; Lesen der Zwischenablage ist mit keiner Einstellung möglich. |
 | Nachfrage vor dem Schließen eines beschäftigten Fensters | `confirm-close`, standardmäßig an. |
 | Fenster, die dort wieder aufgehen, wo du sie verlassen hast | `restore-windows`, standardmäßig an. Layouts, Tabs und Arbeitsverzeichnisse kommen zurück; Prozesse und Terminaltext nicht. |
@@ -121,6 +130,8 @@ wische darauf oder dreh das Mausrad darüber – und folgt dem Tab, den du ausw�
 | Um … | Verwende |
 | --- | --- |
 | Ein Fenster / einen Tab öffnen | ⌘N / ⌘T |
+| Neues privates Fenster | ⇧⌘N |
+| Schnellwechsel… | ⇧⌘J |
 | Vorheriger / nächster Tab | ⇧⌘[ / ⇧⌘] oder ⇧⌃Tab / ⌃Tab |
 | Tab 1–8 / letzten Tab zeigen | ⌘1–⌘8 / ⌘9 |
 | Den aktuellen Tab umbenennen | Doppelklick auf den Tabtitel oder Rechtsklick ▸ Tab umbenennen… |
@@ -152,6 +163,18 @@ wische darauf oder dreh das Mausrad darüber – und folgt dem Tab, den du ausw�
   in der Konfigurationsdatei. **Shell ▸ Neuer Bereich mit Voreinstellung** öffnet eine; halte ⌥ gedrückt, um sie in
   einem eigenen Fenster zu öffnen ([Presets](../../CONFIGURATION.md#4a-presets)).
 - Neue Fenster öffnen sich mit `columns` × `rows` Zellen (standardmäßig 120 × 30).
+
+Lege unter **Einstellungen  ▸ Tastatur & Maus ▸ Globaler Terminalkurzbefehl** eine Kombination mit ⌘ oder ⌃ fest, alternativ ⌥Leertaste (`recall-hotkey = alt+space`). Die Funktion ist standardmäßig aus. Läuft Corta, holt sie das letzte passende normale Fenster zurück, auch ein minimiertes. Private Fenster und Fenster mit offenem Dialog werden übersprungen. Fehlt ein Ziel, öffnet sich nichts. Drücke im selben Fenster erneut, um zur noch laufenden vorherigen App zurückzukehren.
+
+<a id="quick-jump-and-git-worktrees"></a>
+
+### Schnellsprung und Git-Worktrees
+
+Drücke ⇧⌘J oder wähle **Fenster ▸ Schnellwechsel…**. Gib Projekt, Branch, Programm, Verzeichnis oder SSH-Host ein. Wähle mit ↑↓ und bestätige mit Return die rechts angezeigte Aktion. Du kannst einen Bereich fokussieren, zu einem Fehler springen, einen Arbeitsbereich öffnen oder eine Shell im Ordner starten. Esc schließt die Liste.
+
+**Git-Worktrees** zeigt Checkouts aus bestätigten lokalen Arbeitsverzeichnissen laufender Bereiche. Bei losgelöstem HEAD erscheint die kurze Commit-ID. Corta liest nur Metadaten und führt keine Git-Befehle aus. Zuletzt besuchte Ordner erscheinen nur mit aktiviertem Verzeichnisverlauf.
+
+![Die Git-Worktrees main und fix/login im Schnellsprung](../../brand/quick-jump.png)
 
 <a id="workspaces"></a>
 
@@ -308,6 +331,28 @@ Namen und bestätigte lokale Pfade stehen im Klartext in `workspaces.json`.
   Meta-Tasten im Emacs-Stil.
 - **Signalton.** Ein Aufblitzen des Bereichs (`bell = visual`) oder ein Ton (`bell = audible`).
 
+Unter **Einstellungen  ▸ Tastatur & Maus** folgen beide ⌥-Tasten mit `inherit` dem standardmäßig ausgeschalteten `option-as-meta`. Mit `left-option = meta` sendet die linke ein vorangestelltes Esc. Mit `right-option = text` tippst du rechts Akzente.
+
+**Darstellung ▸ Schriftdiagnose…** zeigt Zellgröße, tatsächlich verwendete Schriften und fehlende Glyphen für acht Beispiele im aktiven Bereich. Geprüft werden lateinische Zeichen, Han, Kana, Hangul, Emoji und drei Symbole aus Nerd Fonts. Zellübergreifende Ligaturen werden nicht unterstützt.
+
+<a id="private-sessions-and-sharing"></a>
+
+## Private Sitzungen und Teilen
+
+Wähle **Ablage ▸ Neues privates Fenster** (⇧⌘N). Neue Tabs und geteilte Bereiche bleiben privat. Corta lässt sie beim Wiederherstellen, Speichern von Layouts, erneuten Öffnen, übergreifenden Suchen und bei letzten Fehlern aus. Verzeichnis- und SSH-Verlauf, Programmmeldungen, Agentenübertragungen und Simulator-CLI-Zugangsdaten entfallen. Corta bittet die Shell, den Verlauf nicht zu speichern. Eigene Skripte und entfernte Dienste können weiterhin mitschreiben.
+
+**Entfernte Projekte…** öffnet sich aus einem privaten Fenster in einem eigenen Panel. SSH und SFTP bleiben privat. Bewusstes Speichern oder Löschen ändert die gemeinsame Projektliste. Die verwaltete Fernbearbeitung ist deaktiviert. Downloads und Exporte bleiben erhalten.
+
+**Einstellungen  ▸ Datenschutz & Sicherheit ▸ Automatische Kopien nur auf diesem Mac behalten**
+
+Automatische Kopien bleiben in normalen Fenstern standardmäßig auf diesem Mac. Mit `copy-on-select = false` kopierst du nur noch manuell. `copy-on-select-local-only = false` erlaubt dafür die universelle Zwischenablage. Privat sind automatische Kopien und Schreibzugriffe durch Programme auch mit `allow-clipboard-write = true` gesperrt. ⌘C kopiert lokal. Andere lokale Apps können die Kopie lesen.
+
+Wähle unter **Shell ▸ Befehle und Ausgabe** entweder **Auswahl an Agentenbereich senden** oder **Ausgabe des letzten Befehls an Agentenbereich senden** und einen lokalen Agenten im selben Fenster. Die Vorschau maskiert gängige Passwörter, Tokens, URLs mit Zugangsdaten, private Schlüssel und Pfade im Benutzerordner lokal. Du kannst die Quelle weglassen, einen weiteren Pfad wörtlich maskieren oder die Maskierung einmalig abschalten. Prüfe alles auf übersehene Daten. Bestätigen ergänzt nur den Entwurf, ohne ihn abzuschicken.
+
+![Vorschau des Agentenentwurfs mit maskiertem Beispieltoken](../../brand/agent-draft.png)
+
+Aktiviere die standardmäßig ausgeschaltete Simulator-CLI unter **Einstellungen  ▸ Simulatoren** und öffne eine neue normale Shell. Zunächst sind Geräteerkennung und begrenzte Statusabfragen möglich. Wähle im betreffenden Bereich unter **Shell ▸ Simulatorberechtigungen…** die Rechte und dann **15 Minuten erlauben**. Installation erfordert auch Steuerung. Dort siehst du die Restzeit und kannst **Zugriff entziehen** wählen. Die Einstellungen begrenzen die Auswahl. Alle Prozesse mit den Zugangsdaten des Bereichs teilen die Freigabe. Eine neue Shell benötigt eine neue Freigabe.
+
 <a id="personalizing-the-terminal"></a>
 
 ## Das Terminal personalisieren
@@ -441,7 +486,7 @@ oder, bei einer Verbindung, **Neu verbinden**; der Fehlertext des Systems steht 
   Konfigurationsdatei (`search-case-sensitive`, `search-regex`). Die Leiste sitzt oben rechts im Bereich und wandert nach
   unten, solange der Cursor oder der aktuelle Treffer darunter läge; in einer schmalen Teilung wird sie schmaler, statt
   den Bereich zu verdecken. Jeder Bereich hat seine eigene Leiste.
-- **Auswählen.** Ziehen zum Auswählen, Doppelklick für ein Wort, Dreifachklick für eine Zeile. Eine fertige Auswahl wird
+- **Auswählen.** Ziehen zum Auswählen, Doppelklick für ein Wort, Dreifachklick für eine Zeile. In normalen Fenstern wird eine fertige Auswahl
   sofort kopiert (`copy-on-select`); ⌘C kopiert ebenfalls. Eine Kopie bestätigt ein Lichtband, das einmal
   über den kopierten Text gleitet (ein einzelnes sanftes Aufleuchten bei Bewegung reduzieren), oder ein Hinweis, wenn der Text
   aus dem Blick gescrollt ist. In einem Programm, das die Maus verwendet – `vim`, `htop` –,
@@ -452,12 +497,11 @@ oder, bei einer Verbindung, **Neu verbinden**; der Fehlertext des Systems steht 
   (oder `bash <(curl …)` und Verwandten), sudo, erzwungenem rekursivem Löschen, einer Fortsetzung mit Backslash oder
   unsichtbaren / bidirektionalen Zeichen. Prüfe die Risikohinweise und die Textvorschau, bevor du **Einfügen** oder
   **Abbrechen** wählst; versteckte Zeichen erscheinen als Codes wie `⟦U+202E⟧`. **Für diesen Bereich nicht mehr warnen**
-  gilt, bis dieser Bereich geschlossen wird. Mit `paste-warning = always` warnt Corta bei jedem mehrzeiligen Einfügen,
-  mit `off` gar nicht. Das sind vorsichtige Muster, kein Shell-Parser und keine Garantie, dass anderer Text sicher ist.
+  gilt, bis dieser Bereich geschlossen wird. Standard ist `paste-warning = dangerous`. Das ältere `always` wirkt genauso. `off` schaltet nur normale Warnungen aus. Für Produktion bleibt die Bestätigung erforderlich. Das sind vorsichtige Muster, kein Shell-Parser und keine Garantie, dass anderer Text sicher ist.
   Eine große Einfügung, die die Shell noch abarbeitet, lässt sich mit ⌃C abbrechen: Der noch nicht gesendete Teil wird
   verworfen, und der Interrupt geht direkt durch.
 
-  Einfügevorgänge über 64 KiB werden im Hintergrund geprüft; das Fenster bleibt bedienbar. Erneutes Einfügen ersetzt den noch geprüften Text. Über 4 MiB wird nichts gesendet und Corta meldet dies. Ein Programm kann Bracketed Paste einschalten, ohne es tatsächlich zu verstehen. Ein Zeilenumbruch wird deshalb vorher angekündigt, ob der Modus an ist oder nicht.
+  Einfügevorgänge über 64 KiB werden im Hintergrund geprüft; das Fenster bleibt bedienbar. Erneutes Einfügen ersetzt den noch geprüften Text. Über 4 MiB wird nichts gesendet und Corta meldet dies.
 - **Dateien ablegen.** Lege Dateien oder von anderen Apps bereitgestellte Dateien auf einem Bereich ab, um ihre Pfade in Anführungszeichen über den Einfügekanal einzutragen, ohne Return. Beim Überfahren beginnt kein Download. Der Empfang läuft asynchron und wartet höchstens 120 Sekunden; Fehler erscheinen im Bereich. Ändert sich währenddessen die Sitzung oder die Vordergrund-Prozessgruppe, verwirft Corta das Ablegen.
 
   **Eine Datei aus dem Finder wird dort verwendet, wo sie liegt, und Corta entfernt sie nie. Eine Datei, die nur eine andere App liefern kann, etwa aus Fotos oder ein Mail-Anhang, kommt als temporäre Kopie an:** Sichere sie an anderer Stelle, wenn du sie behalten willst. Die Kopie verschwindet, wenn ihr Bereich geschlossen wird, auch mit seinem Tab oder Fenster, oder wenn Corta endet. Ein danach noch laufendes Programm kann sie nicht mehr lesen, und ein anderswohin kopierter Pfad gilt nicht mehr. Das gilt auch für alte Pfade im Verlauf und in der Shell-Historie, und ⇧⌘T bringt einen Bereich ohne seine Kopien zurück. Beim Verschieben des Bereichs in einen anderen Tab oder ein anderes Fenster bleiben sie erhalten. Hält ein anderes Programm eine Datei offen oder gibt es einen System-Snapshot, wird der Platz eventuell erst später frei. **Einstellungen ▸ Datenschutz & Sicherheit ▸ Lokale Daten** zeigt den Platz und bietet **Jetzt entfernen …**.
@@ -484,6 +528,26 @@ oder, bei einer Verbindung, **Neu verbinden**; der Fehlertext des Systems steht 
 
   Verlauf löschen und Terminal zurücksetzen fragen zuerst und sagen, wie viele Zeilen sie verwerfen würden – außer
   der Verlauf ist leer oder `confirm-close = false` schaltet die Frage ab.
+
+<a id="inspect-a-failed-command"></a>
+
+### Fehlgeschlagene Befehle untersuchen
+
+Wähle unter **Fenster ▸ Zuletzt fehlgeschlagene Befehle…** mit ↑↓ einen Befehl. ⌘I (**Fehler prüfen**) gruppiert wiederholte Fehler nach Datei mit Zeile und Spalte. Return springt zum Befehl. **Im Editor öffnen** nutzt `open-file-command`. Relative Pfade beziehen sich auf den ursprünglichen lokalen Ordner. Entfernte Dateien erfordern einen absoluten Pfad und dieselbe aktive Hostverbindung. **Kontext kopieren** kopiert nur auf diesen Mac. **Zum KI-Entwurf …** zeigt den maskierten Ausschnitt, Bereichsnamen und Exit-Status vor dem Hinzufügen zum Entwurf.
+
+<a id="keyboard-copy-mode"></a>
+
+### Kopieren per Tastatur
+
+Beende die Zeicheneingabe und schließe **Text verfassen…**. Wähle **Bearbeiten ▸ Tastatur-Kopiermodus umschalten**. Pfeile oder `hjkl` bewegen den Cursor, `w b` springen wortweise, `0 $` zum Zeilenrand, `g G` zum Dokumentrand, Bild auf/ab seitenweise. `v` oder Leertaste, ⇧V und ⌃V wählen Zeichen, logische Zeilen oder Rechtecke. `t` markiert URL, Dateiverweis oder Wort. `[`, `]` und `o` wählen die vorige, nächste oder aktuelle abgeschlossene Befehlsausgabe. `y` oder Return kopiert und beendet, Esc oder `q` beendet ohne Kopie. Scrollposition und noch vorhandene Auswahl werden wiederhergestellt.
+
+<a id="reuse-a-recent-argument"></a>
+
+### Ein kürzlich verwendetes Argument übernehmen
+
+Filtere unter **Bearbeiten ▸ Letztes Argument wiederverwenden …** Pfade, Git-Hashes und Branches, Container, Pods, Ports sowie Anfrage- und Trace-IDs im aktuellen Bereich. Prüfe die Anführungszeichen. **Zum Entwurf hinzufügen** hängt ein Argument an den Entwurf an. Es erfolgt weder eine Shell-Eingabe noch ein eigener Verlauf. Zeilen mit üblichen Hinweisen auf Zugangsdaten entfallen.
+
+Beide Prüfungen lesen auf Abruf bis zu 2.048 physische Zeilen und 384.000 Zellen. Unvollständige logische Zeilen und solche über 4.096 UTF-8-Bytes entfallen. Die Liste enthält bis zu 100 Diagnosen oder 80 verschiedene Argumente. Wähle bei geänderter Quelle oder Sitzung erneut.
 
 <a id="links-and-file-references"></a>
 
@@ -541,6 +605,8 @@ Mit geladenen Hooks, ob automatisch oder über die Startdatei:
   Zeilen werden ebenfalls gemeldet. Hat sich der ursprüngliche Text geändert oder ist er abgelaufen, suche erneut. Ein Suchverlauf
   wird nicht gespeichert.
 
+  **Alle Fenster** schließt weitere Fenster ein. Private Bereiche bleiben ausgeschlossen. Mehrere Wörter filtern Host, Ordner und Vordergrundprogramm. **Fehlgeschlagene Befehle** und **Letzter Befehl** brauchen erhaltene Markierungen für Prompt, Ausgabebeginn und Abschluss. Ohne Ausgabegrenzen bleibt der Text unter **Alle Ausgaben** auffindbar. Die Kopiertaste am Treffer kopiert die zugehörige Ausgabe vollständig auf diesen Mac.
+
 - **Zuletzt fehlgeschlagene Befehle.** Wähle **Fenster ▸ Zuletzt fehlgeschlagene Befehle…** oder suche die Aktion in der
   Befehlspalette. Jede Zeile zeigt Arbeitsbereich (falls vorhanden), Tab, Bereich, gemeldeten Exit-Status und Uhrzeit. Teilen zwei
   Tabs im selben Fenster denselben Titel, unterscheidet sie die Tab-Nummer. Klicke auf eine Zeile oder nutze ↑, ↓ und Return, um
@@ -588,7 +654,7 @@ Aus der Befehlspalette:
 
 Das Ordnersymbol in der Titelleiste steht ebenfalls für das Verzeichnis: Ziehe es oder ⌘-klicke darauf, um den Pfad zu
 sehen. Ist `directory-history` an (Standard), merkt sich Corta die lokalen Verzeichnisse, in denen deine Befehle liefen.
-Noch listet nichts in der App sie auf; **Einstellungen ▸ Datenschutz & Sicherheit ▸ Verlauf** zeigt, wie viele es sind,
+Mit ⇧⌘J findest du die letzten Verzeichnisse. **Einstellungen ▸ Datenschutz & Sicherheit ▸ Verlauf** zeigt, wie viele es sind,
 und löscht sie.
 
 <a id="directory-suggestions-zsh"></a>
@@ -670,6 +736,14 @@ oder speichert vorgeschlagenen Text nie. Reste mit mehr als 128 Unicode-Zeichen 
 
 Corta verwendet das OpenSSH des Systems – deine `~/.ssh/config`, Schlüssel, Agent und `ProxyJump` gelten alle – und hat
 keine eigene SSH-Implementierung.
+
+<a id="mark-a-production-or-staging-server"></a>
+
+### Produktions- und Staging-Server kennzeichnen
+
+Trage unter **Shell ▸ Serverumgebungen…** etwa `production:api, staging:preview` ein oder nutze `server-environments` (Standard `none`). Pro Hostname oder SSH-Alias gilt eine exakte Regel ohne Beachtung von Großschreibung, Benutzer und Port. Von Corta gestartete Verbindungen können rot für Produktion oder orange für Staging markiert sein.
+
+Bestätige jedes Einfügen in Produktion, auch bei abgeschalteten normalen Warnungen. Mit einer Produktionsregel gilt das auch für ungeklärte entfernte Ziele, etwa manuell gestartetes SSH. Wechselt das geschützte Ziel oder die Vordergrundprozessgruppe, wird das Einfügen abgebrochen. Der verwaltete Remote-Editor warnt vor Produktionsuploads und wählt standardmäßig Abbrechen. Direkte Eingaben und Skripte sind ausgenommen.
 
 <a id="link-a-remote-project"></a>
 
@@ -818,14 +892,10 @@ erwarten kannst.
   klassische Queue als Kompatibilitätsmaßnahme gegen einen WindowServer-Absturz (#380); die obigen Latenzwerte wurden auf
   diesem System nicht gemessen. (`CORTA_DIRECT_FULLSCREEN=0` in der Startumgebung deaktiviert die Vollbild-Änderungen,
   aber nicht den Kompatibilitätspfad für macOS 26.)
-- **Ausgabe lesen und anzeigen haben getrennte Takte.** Der PTY-Leser parst weiter, während der Bildschirm den neuesten
-  Zustand im Takt des Displays darstellt. Ein gemessener Benchmark des Kerndurchsatzes erreichte 317,3 MiB/s; diese Zahl
-  schließt PTY-I/O, Rendering und Anzeige aus und ist keine versprochene Geschwindigkeit für ein echtes Build-Log oder `yes`.
+- **Lesen und Anzeigen laufen getrennt.** Der PTY-Leser analysiert weiter, während das Display den aktuellen Stand anzeigt. [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) trennt die V2-Messungen für Parser, PTY-Eingabe und Darstellung.
 - **Scrollen und Vollbildprogramme zeichnen nur neu, was sich geändert hat.** vim, less, tmux und eine Statuszeile
   scrollen, indem sie bereits Gezeichnetes verschieben.
-- **Langer Verlauf bleibt klein.** Der Verlauf wird im Speicher komprimiert, während er hinausscrollt – der gemessene
-  Speicherzuwachs für 100.000 Zeilen mit 120 Spalten lag bei etwa 11 MiB –, und Suche, Kopieren und Größenänderung
-  arbeiten direkt darauf.
+- **Der Verlauf wird im Speicher komprimiert.** Fünf Sekunden nach dem Wechsel von 120 auf 140 Spalten bei 100.000 Zeilen sank der Median des physischen Speicherbedarfs des Benchmark-Prozesses von 277,1 auf 13,4 MiB. Der Bedarf hängt von Text und Fenstergröße ab.
 - **Leerlauf heißt Leerlauf.** Ein blinkender Cursor wird von macOS animiert statt von Corta neu gezeichnet, eine Shell im
   Leerlauf verursacht keine periodischen Aufwachvorgänge, und ein verdecktes oder minimiertes Fenster hört ganz auf zu zeichnen.
 - **Verborgene Bereiche treten zurück.** Zwei Sekunden, nachdem ein Bereich verborgen wurde – ein anderer Tab, ein
@@ -892,6 +962,8 @@ bind.equalize-panes = ctrl+cmd+e
 bind.close =
 ```
 
+Mit `sequence.split-right = ctrl+cmd+k > r` drückst du im Terminal ⌃⌘K und binnen 1,25 Sekunden R. Esc bricht ab. Die erste Kombination muss frei sein und ⌘ enthalten. ⌘D bleibt aktiv. Laufende Zeicheneingabe und der Tastaturkopiermodus haben Vorrang.
+
 **Hilfe ▸ Tastaturkürzel** zeigt die geltenden Kurzbefehle in ausgerichteten Spalten; Befehle ohne Belegung sind mit
 **Nicht festgelegt** beschriftet. Das Kontextmenü des Terminals zeigt dieselben konfigurierten Kurzbefehle.
 
@@ -905,6 +977,9 @@ maßgebliche Liste:
 | Befehl | Kurzbefehl |
 | --- | --- |
 | Neues Fenster / Neuer Tab | ⌘N / ⌘T |
+| Neues privates Fenster | ⇧⌘N |
+| Schnellwechsel… | ⇧⌘J |
+| Zum nächsten wartenden Bereich springen | ⌥⌘J |
 | Schließen | ⌘W |
 | Bereich nach rechts / unten teilen | ⌘D / ⇧⌘D |
 | Fokus verschieben | ⌥⌘ + Pfeil |
