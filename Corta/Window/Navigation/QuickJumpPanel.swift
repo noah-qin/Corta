@@ -32,12 +32,13 @@ extension AppDelegate {
 }
 
 final class QuickJumpPanel: NSPanel, NSWindowDelegate {
-    private let model = QuickJump()
+    private let model: QuickJump
     private weak var owner: AppDelegate?
     private var activating = false
     var didClose: (() -> Void)?
 
-    init() {
+    init(model: QuickJump = QuickJump()) {
+        self.model = model
         let size = NSSize(width: 620, height: 416)
         super.init(contentRect: NSRect(origin: .zero, size: size),
                    styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
