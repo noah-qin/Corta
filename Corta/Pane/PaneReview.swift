@@ -54,6 +54,7 @@ struct PaneReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField(L10n.text("search.placeholder"), text: $query)
+                .accessibilityLabel(L10n.text("search.placeholder"))
                 .textFieldStyle(.roundedBorder)
             results
             Text(verbatim: note).foregroundStyle(.secondary)

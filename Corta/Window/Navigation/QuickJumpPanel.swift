@@ -122,7 +122,9 @@ private struct QuickJumpView: View {
             HStack(spacing: 12) {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     TextField(L10n.text("jump.placeholder"), text: $model.query)
+                        .accessibilityLabel(L10n.text("jump.placeholder"))
                         .textFieldStyle(.plain).focused($editing).autocorrectionDisabled()
                         .accessibilityIdentifier("jump.field")
                 }
@@ -167,13 +169,14 @@ private struct QuickJumpView: View {
         Button { choose(item.id) } label: {
             HStack(spacing: 12) {
                 Image(systemName: item.symbol).foregroundStyle(.secondary).frame(width: 22)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: item.title).font(.body.weight(.medium))
                     Text(verbatim: item.subtitle).font(.callout).foregroundStyle(.secondary).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
                 Text(verbatim: label(item.action)).font(.callout).foregroundStyle(.secondary).layoutPriority(1)
-                if selected { Image(systemName: "return").foregroundStyle(.secondary) }
+                if selected { Image(systemName: "return").foregroundStyle(.secondary).accessibilityHidden(true) }
             }
             .lineLimit(1)
             .padding(.horizontal, 12).padding(.vertical, 8)

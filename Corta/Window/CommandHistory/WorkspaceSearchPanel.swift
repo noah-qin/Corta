@@ -213,6 +213,7 @@ private struct WorkspaceSearchView: View {
                 }
             }.labelsHidden().fixedSize()
             TextField(L10n.text("workspaceFind.metadata"), text: $search.metadata)
+                .accessibilityLabel(L10n.text("workspaceFind.metadata"))
                 .textFieldStyle(.roundedBorder).autocorrectionDisabled()
                 .accessibilityIdentifier("workspaceFind.metadata")
         }
