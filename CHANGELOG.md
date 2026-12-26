@@ -29,6 +29,17 @@ Versioning for compatibility changes.
 - The optional simulator CLI starts with device discovery. Grant control,
   screen access, installation or shutdown to one pane for 15 minutes and
   revoke them from the Shell menu. Installation also requires control.
+- Clearing one saved workspace layout now uses a singular prompt. The
+  confirmation lists the affected names and keeps Cancel focused.
+- Command palette headings, selected commands and unavailable actions now
+  expose distinct accessibility states. Find and search fields keep their
+  names while typing, including the editable pane search cell.
+- The simulator app list names its refresh action in all nine languages.
+  Clearing the filter returns focus to search. Android image choices show
+  the API level, architecture and variant.
+- Recent Failures keeps its actions visible in compact windows and offers
+  Shell Integration when history is missing. Command History separates
+  filling a prompt from running a command.
 - Primary and secondary actions share native glass styles across Settings,
   workspaces, terminal panels, simulators and remote tools. The light accent,
   selection marks, icon targets and content surfaces are more consistent.

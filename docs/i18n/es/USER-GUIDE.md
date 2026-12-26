@@ -37,6 +37,7 @@ Buscar anterior se pueden cambiar ([Atajos de teclado](#keyboard-shortcuts)).
 - [Trabajo remoto: SSH y SFTP](#remote-work-ssh-and-sftp)
   - [Marcar servidores de producción y preproducción](#mark-a-production-or-staging-server)
 - [Imágenes en el terminal](#images-in-the-terminal)
+- [Simuladores](#simulators)
 - [La paleta de comandos](#the-command-palette)
 - [Integración con macOS](#macos-integration)
 - [Velocidad y batería](#speed-and-battery)
@@ -833,6 +834,14 @@ protocolo, como `timg` o `chafa`, también pueden usarlo, siempre que envíen la
 leer una ruta de archivo que nombre un programa, y la animación no es compatible. Una imagen mayor que el panel se escala
 para que quepa.
 
+<a id="simulators"></a>
+
+## Simuladores
+
+En el menú Visualización, elige **Mostrar u ocultar la barra de simuladores**. Selecciona un dispositivo o pulsa **Nuevo simulador**. En Android, comprueba el nivel de API, la arquitectura y la variante de la imagen.
+
+Abre **Apps** con el dispositivo en marcha y escribe parte del nombre o identificador. Al borrar la búsqueda, el campo conserva el foco. Tras instalar una app, elige **Actualizar la lista de apps**.
+
 <a id="the-command-palette"></a>
 
 ## La paleta de comandos
@@ -842,6 +851,8 @@ letras y pulsa Retorno. Las letras coinciden en orden, no necesariamente juntas 
 nombre de un grupo (`panes`) o el nombre de configuración de un comando (`new-tab`) también lo encuentran. Los comandos
 que ejecutaste hace poco aparecen primero. Hacer clic en otra ventana cierra la paleta y deja esa ventana delante. Es la
 forma más rápida de llegar a los comandos que no tienen atajo predeterminado.
+
+Los encabezados agrupan los resultados. Usa las flechas para pasar de un comando disponible a otro. Las funciones de accesibilidad identifican el comando seleccionado por separado.
 
 <a id="macos-integration"></a>
 

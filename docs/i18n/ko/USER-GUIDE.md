@@ -37,6 +37,7 @@ Corta가 할 수 있는 모든 것과 그 위치입니다. 각 절은 기능이 
 - [원격 작업: SSH와 SFTP](#remote-work-ssh-and-sftp)
   - [프로덕션 및 스테이징 서버 표시](#mark-a-production-or-staging-server)
 - [터미널 속 이미지](#images-in-the-terminal)
+- [시뮬레이터](#simulators)
 - [명령 팔레트](#the-command-palette)
 - [macOS 연동](#macos-integration)
 - [속도와 배터리](#speed-and-battery)
@@ -736,6 +737,14 @@ kitten icat --transfer-mode=stream picture.png
 `timg`나 `chafa`도 이미지 자체를 보낸다면 쓸 수 있습니다: Corta는 설계상 프로그램이 지정한 파일 경로를 읽기를 거부하며,
 애니메이션은 지원하지 않습니다. 페인보다 큰 그림은 페인에 맞게 축소됩니다.
 
+<a id="simulators"></a>
+
+## 시뮬레이터
+
+보기 메뉴에서 **시뮬레이터 사이드바 보기 전환**을 선택합니다. 기기를 선택하거나 **새 시뮬레이터**를 클릭합니다. Android의 경우 API 수준, 아키텍처 및 시스템 이미지 종류를 확인합니다.
+
+실행 중인 기기에서 **앱**을 열고 이름이나 식별자의 일부를 입력합니다. 검색어를 지운 뒤 바로 다시 입력할 수 있습니다. 앱을 설치한 후에는 **앱 목록 새로 고침**을 선택합니다.
+
 <a id="the-command-palette"></a>
 
 ## 명령 팔레트
@@ -744,6 +753,8 @@ kitten icat --transfer-mode=stream picture.png
 누르세요. 글자는 순서대로 맞으면 되며 붙어 있을 필요는 없습니다(`spr`로 Split Pane Right를 찾습니다). 그룹 이름(`panes`)이나
 명령의 설정 이름(`new-tab`)으로도 찾을 수 있습니다. 최근에 실행한 명령이 먼저 나옵니다. 다른 윈도우를 클릭하면 팔레트가 닫히고
 그 윈도우가 앞에 남습니다. 기본 단축키가 없는 명령에 닿는 가장 빠른 방법입니다.
+
+제목은 검색 결과의 그룹을 나타냅니다. 방향키로 사용 가능한 명령 사이를 이동합니다. 손쉬운 사용 기능은 선택한 명령을 별도로 식별합니다.
 
 <a id="macos-integration"></a>
 

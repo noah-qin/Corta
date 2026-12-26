@@ -778,8 +778,15 @@ execution or clipboard trust boundaries described above.
 
 ### 4.10 Local simulator IPC (`simulator-cli`)
 
-The CLI is off by default. Enabling it adds `Contents/Resources/bin` to
-new regular shells and exposes a Unix socket in a per-run `0700` directory.
+Opening the sidebar or filtering installed apps leaves CLI access off by
+default. **Enable & Continue** in the setup guide applies the selected
+limits on the permissions a user can grant. The following step can write
+instructions for selected tools. Skip it to leave those files alone.
+After partial success, check which
+files were updated before retrying. See [simulator settings](CONFIGURATION.md#simulator-testing).
+
+Enabling the CLI adds `Contents/Resources/bin` to new regular shells and
+exposes a Unix socket in a per-run `0700` directory.
 The socket mode is `0600`. The server checks the effective UID, a random
 32-byte token scoped to the pane and the live pane identity. Child processes
 inherit this bearer credential and share its grants. Enable the CLI only

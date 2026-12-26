@@ -21,6 +21,7 @@ for the latest published build.
 | [Private sessions and sharing](USER-GUIDE.md#private-sessions-and-sharing) · [Production and staging hosts](USER-GUIDE.md#mark-a-production-or-staging-server) | You want to know what Corta keeps, how to review text before sharing it, or when a paste needs confirmation. |
 | [Features](FEATURES.md) | You want an overview of what the development tree does and its known limits. |
 | [Configuration](CONFIGURATION.md) | You want to change a setting, define a theme, rebind a key, add a preset, or find out when a change takes effect. Every key in `~/.config/corta/config`, in one table each. |
+| [Simulators](USER-GUIDE.md#simulators) | Choose a device, find installed apps, [troubleshoot missing images](TROUBLESHOOTING.md#simulators) or configure [optional CLI access](CONFIGURATION.md#simulator-testing). |
 | [Troubleshooting](TROUBLESHOOTING.md) | Corta will not install, will not start, or does something your last terminal did not. Ends with how to uninstall cleanly. |
 | [Translations](i18n/) | The project overview, the user guide and troubleshooting in Simplified and Traditional Chinese, Japanese, Korean, German, French, Spanish and Brazilian Portuguese, one folder per language — the language bar at the top of each links them. Each names the English commit it was translated from; the English documents remain the reference. |
 | [Changelog](../CHANGELOG.md) | You want to see what shipped in a release and which changes are still in development. |
@@ -42,7 +43,7 @@ for cursor defaults, the optional system bar, host details and graphical themes.
 | [Testing](TESTING.md) | Local setup, focused suites, golden fixtures, fuzzing and reporting results. |
 | [Decisions](DECISIONS.md) | The settled decisions, one record each: what, why, and what reopening costs. Read before proposing an architecture change. |
 | [Design](DESIGN.md) | Goals, the architecture, every module and its boundaries, the non-goals. |
-| [Design system](DESIGN-SYSTEM.md) | Corta's unified macOS 26 Liquid Glass tokens, corner scale, button hierarchy, and reusable components. |
+| [Design system](DESIGN-SYSTEM.md) | Corta's unified macOS 26 Liquid Glass colors and color spaces, spacing, corners, button sizes, keyboard behavior and accessibility labels. |
 | [Conformance](CONFORMANCE.md) | Feature priorities (P0/P1/P2), the daily-driver checklist, the test strategy — esctest, the fuzz harness, and the launched-app check every app-layer change gets. |
 | [Performance](PERFORMANCE.md) | Targets, hot paths, measurement methods and results, including the [Terminal V2 measurements (§5.33)](PERFORMANCE.md#533-terminal-v2-measurements). |
 | [Security](SECURITY.md) | The threat model, escape-sequence injection, resource caps, process safety and the four trust boundaries. A change's security reasoning lives in its pull request; the earlier S-series log is linked from §8. |

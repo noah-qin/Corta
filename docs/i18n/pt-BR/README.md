@@ -78,6 +78,7 @@ Esta seção descreve os recursos em desenvolvimento. O link de download acima l
 | | |
 | :--- | :--- |
 | **Acesso rápido** | **A V2 está em desenvolvimento.** Pressione ⇧⌘J para [localizar um painel, uma área de trabalho ou uma árvore de trabalho do Git](USER-GUIDE.md#quick-jump-and-git-worktrees). Busque na saída de várias janelas e filtre por host, diretório ou programa. |
+| **Simuladores** | Use um simulador de iOS ou emulador de Android ao lado do terminal. Busque apps instalados por nome ou identificador. |
 | **Entrada nativa do Mac** | O AppKit oferece composição CJK por IME, fontes alternativas do Core Text, VoiceOver e entrada segura pelo teclado. Configure cada tecla Option separadamente, defina atalhos em duas etapas ou use um atalho global para voltar a uma janela comum aberta. |
 | **Rápido, com provas** | Ao redimensionar, o Corta reaproveita o histórico que não mudou e comprime em lotes as linhas redistribuídas. Sequências curtas de teclas podem ir direto para um PTY livre. |
 | **Trabalho remoto embutido** | Use a configuração do OpenSSH do sistema, filtre arquivos SFTP com ⌘F e edite-os localmente. O Corta verifica conflitos antes do envio e pede confirmação antes de colar em servidores marcados como produção. |

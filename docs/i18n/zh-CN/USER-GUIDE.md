@@ -37,6 +37,7 @@ Corta 能做的一切，以及从哪里找到它。每一节都会说明功能�
 - [远程工作：SSH 与 SFTP](#remote-work-ssh-and-sftp)
   - [标记生产和预发布服务器](#mark-a-production-or-staging-server)
 - [终端里的图片](#images-in-the-terminal)
+- [模拟器](#simulators)
 - [命令面板](#the-command-palette)
 - [macOS 集成](#macos-integration)
 - [速度与电池](#speed-and-battery)
@@ -737,6 +738,14 @@ kitten icat --transfer-mode=stream picture.png
 只要发送的是图片本身，也可以使用：Corta 按设计拒绝读取程序指定的文件路径，也不支持动画。
 比窗格大的图片会缩放到适合窗格。
 
+<a id="simulators"></a>
+
+## 模拟器
+
+在“显示”菜单中选择“显示或隐藏模拟器侧边栏”，选取设备或点“新建模拟器”。创建 Android 设备前，核对 API 级别、架构和镜像版本。
+
+设备运行后打开“应用列表”，输入名称或标识符的一部分。清空搜索后可直接继续输入。安装应用后，点“刷新应用列表”。
+
 <a id="the-command-palette"></a>
 
 ## 命令面板
@@ -745,6 +754,8 @@ kitten icat --transfer-mode=stream picture.png
 字母按顺序匹配，不必相连（`spr` 能找到 Split Pane Right）；分组名（`panes`）或命令的配置名（`new-tab`）也能找到它。
 最近运行过的命令排在最前。点按另一个窗口会关闭面板，并让那个窗口留在最前。
 它是使用没有默认快捷键的命令最快的方法。
+
+分组标题说明命令的类别。用方向键在可用命令之间移动，辅助功能会单独标记当前选中的命令。
 
 <a id="macos-integration"></a>
 

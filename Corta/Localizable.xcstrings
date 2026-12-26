@@ -3719,6 +3719,65 @@
         }
       }
     },
+    "workspace.clearSingleTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear the saved workspace layout?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空这个已保存的工作区布局？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除這個已儲存的工作區佈局？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存済みのワークスペースのレイアウトを消去しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 작업 공간 레이아웃을 지울까요?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das gesicherte Arbeitsbereichslayout löschen?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer la disposition enregistrée ?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Borrar la disposición guardada?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar o layout salvo do espaço de trabalho?"
+          }
+        }
+      }
+    },
     "workspace.clearTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -3784,7 +3843,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only the layouts listed below will be removed. Open windows keep running. Window restoration, folder history, recent hosts, remote edits and project files stay intact."
+            "value": "Only the items listed below will be removed. Open windows keep running. Window restoration, folder history, recent hosts, remote edits and project files stay intact."
           }
         },
         "zh-Hans": {

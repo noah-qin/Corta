@@ -422,8 +422,15 @@ suggest-applications-folder = true
 ### Simulator testing
 
 Choose **View ▸ Toggle Simulator Sidebar** to show or hide the sidebar.
+The sidebar and its app search work with `simulator-cli` off. To
+[create a device](USER-GUIDE.md#simulators), choose an installed iOS
+runtime or an Android image. Android choices show the API level, CPU
+architecture and variant. Hover for the full name. If no matching image
+is installed, creation stays unavailable.
+
 In **Settings ▸ Simulators**, the setup guide's **Enable & Continue** turns
-on `simulator-cli` with the selected limits for each type of access. The next
+on `simulator-cli` with the selected limits for each type of access. Open
+a new regular terminal so that the shell inherits access. The next
 step offers optional instructions for selected AI tools. Skipping this
 step leaves their files alone. After a partial write, check the named
 tools and retry the remaining selections. Removing all managed rules

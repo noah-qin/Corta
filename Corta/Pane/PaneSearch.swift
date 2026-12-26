@@ -273,18 +273,10 @@ final class PaneSearch: NSObject {
     /// bezel would draw a second rounded rect, focus ring and magnifying
     /// glass inside it.
     private func makeField() -> NSSearchField {
-        let field = NSSearchField()
-        field.placeholderString = L10n.text("search.placeholder")
-        field.setAccessibilityLabel(L10n.text("search.placeholder"))
+        let field = SearchBarView.makeField()
         field.sendsWholeSearchString = false
         field.sendsSearchStringImmediately = true
         field.delegate = self
-        field.isBezeled = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.font = .systemFont(ofSize: 12)
-        (field.cell as? NSSearchFieldCell)?.searchButtonCell = nil
-        (field.cell as? NSSearchFieldCell)?.cancelButtonCell = nil
         return field
     }
 

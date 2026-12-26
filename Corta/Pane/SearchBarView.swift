@@ -164,6 +164,24 @@ struct SearchBarView: View {
         }
     }
 
+    static func makeField() -> NSSearchField {
+        let field = NSSearchField()
+        let name = L10n.text("search.placeholder")
+        field.placeholderString = name
+        field.setAccessibilityLabel(name)
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 12)
+        if let cell = field.cell as? NSSearchFieldCell {
+            // AppKit exposes the cell as the editable element inside the hosting view.
+            cell.setAccessibilityLabel(name)
+            cell.searchButtonCell = nil
+            cell.cancelButtonCell = nil
+        }
+        return field
+    }
+
     /// The bar as an AppKit view for the pane to place: it sizes itself.
     static func hostingView(model: SearchBarModel, field: NSSearchField) -> NSView {
         let hosting = NSHostingView(rootView: SearchBarView(model: model, field: field))

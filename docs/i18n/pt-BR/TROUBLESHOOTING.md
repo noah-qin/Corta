@@ -92,6 +92,14 @@ Apple silicon, e uma linha *Processador* nomeia um da Intel.
 
 ---
 
+<a id="simulators"></a>
+
+## Simuladores
+
+### Não consigo criar um dispositivo ou encontrar um app
+
+Confira se o Xcode tem um ambiente de execução compatível com o iOS ou se o SDK do Android tem a imagem de sistema adequada. Limpe a busca, inclua os apps do sistema se necessário e escolha **Atualizar lista de apps**. A opção **Atualizar dispositivos** recarrega a lista de dispositivos.
+
 <a id="starting"></a>
 
 ## Inicialização

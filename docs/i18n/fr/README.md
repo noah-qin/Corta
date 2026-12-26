@@ -79,6 +79,7 @@ Cette section présente la branche de développement. Le lien de téléchargemen
 | | |
 | :--- | :--- |
 | **Accès rapide** | **La V2 est en développement.** Avec ⇧⌘J, [retrouvez un volet, un espace de travail ou un arbre de travail Git](USER-GUIDE.md#quick-jump-and-git-worktrees). Recherchez des sorties dans plusieurs fenêtres en filtrant par hôte, dossier ou programme. |
+| **Simulateurs** | Utilisez un simulateur iOS ou un émulateur Android à côté du terminal. Recherchez les apps installées par nom ou identifiant. |
 | **Saisie native sur Mac** | AppKit prend en charge la composition CJK, les polices de secours Core Text, VoiceOver et la saisie clavier sécurisée. Réglez chaque touche Option séparément, définissez des raccourcis en deux temps ou rappelez une fenêtre standard avec un raccourci global. |
 | **Rapide, preuves à l’appui** | Lors du redimensionnement, Corta réutilise les lignes inchangées de l’historique et compresse par lots les lignes redistribuées. Les séquences de touches courtes peuvent aller directement à un PTY libre. |
 | **Travail à distance intégré** | Utilisez la configuration OpenSSH de votre Mac, filtrez les fichiers SFTP avec ⌘F et modifiez-les en local. Corta vérifie les conflits avant l’envoi et demande confirmation avant de coller sur les serveurs marqués comme étant en production. |

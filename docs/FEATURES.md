@@ -137,7 +137,7 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   without sending input to the shell. Alternate-screen programs and editors
   whose prompt has scrolled into history are left intact.
 - A command palette (⇧⌘P), configurable shortcuts, themes and a native
-  Settings window — a sidebar of eight categories, System Settings style —
+  Settings window — a sidebar of ten categories, System Settings style —
   backed by `~/.config/corta/config`. Search by configuration key, shortcut
   name or label in English or Simplified Chinese. Choose a match to reveal
   the control or filter the shortcut list.
@@ -148,6 +148,17 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
 - Working-directory commands (reveal, copy, `cd` to the parent or project
   root, open a pane there), shell/directory/environment presets, and local
   `path:line:column` references that can open in an editor.
+
+## Simulators
+
+- [Open the sidebar](USER-GUIDE.md#simulators) to choose or create a local iOS
+  simulator or Android emulator. Android image labels include the API level,
+  architecture and variant. The full name is available on hover and to
+  assistive technology.
+- Filter installed apps by name or identifier. Refresh Apps updates this list
+  separately from device discovery. Uninstalling an app requires confirmation.
+- [Simulator settings](CONFIGURATION.md#simulator-testing) cover display options,
+  recordings and optional local CLI access. The sidebar works with the CLI off.
 
 ## Coding-agent state and generic program notifications
 
@@ -198,8 +209,9 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
 - Inspect errors from a failed command, group diagnostics, jump to a file or add a reviewed excerpt to a local agent draft.
 - Recent Failures lists the newest reported errors across live panes
   and jumps to the matching command. Interrupted commands and missing
-  exit statuses are counted separately. Waiting agents retain their
-  own order and shortcut.
+  exit statuses are counted separately. Details explains coverage, and the
+  footer links to Shell Integration when history is missing from an empty list.
+  Waiting agents retain their own order and shortcut.
 - OSC 133 shell integration: prompt marks (an empty Return draws none),
   command history, command-output
   copy/export, navigation between commands and long-task notifications.

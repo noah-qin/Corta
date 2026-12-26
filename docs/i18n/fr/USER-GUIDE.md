@@ -37,6 +37,7 @@ sauf Rechercher le suivant et Rechercher le précédent peuvent être modifiés 
 - [Travail à distance : SSH et SFTP](#remote-work-ssh-and-sftp)
   - [Identifier les serveurs de production et de préproduction](#mark-a-production-or-staging-server)
 - [Images dans le terminal](#images-in-the-terminal)
+- [Simulateurs](#simulators)
 - [La palette de commandes](#the-command-palette)
 - [Intégration à macOS](#macos-integration)
 - [Vitesse et batterie](#speed-and-battery)
@@ -852,6 +853,14 @@ protocole, comme `timg` ou `chafa`, peuvent aussi l’utiliser, tant qu’ils en
 principe de lire un chemin de fichier désigné par un programme, et l’animation n’est pas prise en charge. Une image plus
 grande que le volet est réduite pour y tenir.
 
+<a id="simulators"></a>
+
+## Simulateurs
+
+Dans le menu Présentation, choisissez **Afficher ou masquer les simulateurs**. Sélectionnez un appareil ou cliquez sur **Nouveau simulateur**. Pour Android, vérifiez le niveau d’API, l’architecture et la variante de l’image.
+
+Sur un appareil en marche, ouvrez **Apps** et saisissez une partie du nom ou de l’identifiant. Le champ reste actif après effacement. Après une installation, choisissez **Actualiser la liste des apps**.
+
 <a id="the-command-palette"></a>
 
 ## La palette de commandes
@@ -861,6 +870,8 @@ Tapez quelques lettres et appuyez sur Retour. Les lettres correspondent dans l�
 (`spr` trouve Split Pane Right) ; le nom d’un groupe (`panes`) ou le nom de configuration d’une commande (`new-tab`) la
 trouve aussi. Les commandes récemment exécutées apparaissent en premier. Cliquer sur une autre fenêtre ferme la palette et
 laisse cette fenêtre au premier plan. C’est le moyen le plus rapide d’atteindre les commandes sans raccourci par défaut.
+
+Les titres regroupent les résultats. Parcourez les commandes disponibles avec les flèches. Les outils d’accessibilité identifient séparément la commande sélectionnée.
 
 <a id="macos-integration"></a>
 

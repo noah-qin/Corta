@@ -79,6 +79,7 @@ Dieser Abschnitt beschreibt den Entwicklungszweig. Der Download oben führt zur 
 | | |
 | :--- | :--- |
 | **Schnellwechsel** | **V2 ist in Entwicklung.** Mit ⇧⌘J [findest du Bereiche, Arbeitsbereiche und Git-Worktrees](USER-GUIDE.md#quick-jump-and-git-worktrees). Filtere Ausgaben bei der fensterübergreifenden Suche nach Host, Verzeichnis oder Programm. |
+| **Simulatoren** | Nutze einen iOS-Simulator oder Android-Emulator neben dem Terminal. Suche installierte Apps nach Namen oder Kennung. |
 | **Native Mac-Eingabe** | AppKit unterstützt CJK-Eingabe per IME, Ersatzschriften über Core Text, VoiceOver und sichere Tastatureingabe. Belege die Wahltasten getrennt, lege zweistufige Kurzbefehle fest oder hole mit einem globalen Kurzbefehl ein reguläres Fenster nach vorn. |
 | **Schnell, mit Belegen** | Beim Ändern der Fenstergröße verwendet Corta unveränderten Verlauf weiter und komprimiert neu umgebrochene Zeilen in Blöcken. Kurze Tasteneingaben können direkt an ein freies PTY gehen. |
 | **Remote-Arbeit eingebaut** | Nutze die OpenSSH-Konfiguration deines Macs, filtere SFTP-Dateien mit ⌘F und bearbeite sie lokal. Corta prüft vor dem Hochladen auf Konflikte. Für markierte Produktionsserver musst du das Einfügen bestätigen. |

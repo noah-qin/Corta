@@ -79,6 +79,7 @@ Esta sección describe la rama de desarrollo. El enlace de descarga de arriba ll
 | | |
 | :--- | :--- |
 | **Salto rápido** | **La V2 está en desarrollo.** Pulsa ⇧⌘J para [buscar un panel, un espacio de trabajo o un árbol de trabajo de Git](USER-GUIDE.md#quick-jump-and-git-worktrees). Busca en la salida de varias ventanas y filtra por host, directorio o programa. |
+| **Simuladores** | Usa un simulador de iOS o un emulador de Android junto al terminal. Busca apps instaladas por nombre o identificador. |
 | **Entrada nativa de Mac** | AppKit ofrece composición CJK mediante IME, fuentes de respaldo de Core Text, VoiceOver y entrada de teclado segura. Configura cada tecla Opción por separado, asigna atajos en dos pasos o usa un atajo global para volver a una ventana normal abierta. |
 | **Rápido, con pruebas** | Al cambiar el tamaño, Corta reutiliza el historial sin cambios y comprime por lotes las líneas redistribuidas. Las secuencias cortas de teclas pueden llegar directamente a una PTY libre. |
 | **Trabajo remoto integrado** | Usa la configuración OpenSSH del sistema, filtra archivos SFTP con ⌘F y edítalos localmente. Corta comprueba los conflictos antes de subirlos y pide confirmación antes de pegar en los servidores marcados como producción. |

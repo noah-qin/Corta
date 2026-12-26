@@ -37,6 +37,7 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 - [Arbeiten aus der Ferne: SSH und SFTP](#remote-work-ssh-and-sftp)
   - [Produktions- und Staging-Server kennzeichnen](#mark-a-production-or-staging-server)
 - [Bilder im Terminal](#images-in-the-terminal)
+- [Simulatoren](#simulators)
 - [Die Befehlspalette](#the-command-palette)
 - [macOS-Integration](#macos-integration)
 - [Geschwindigkeit und Akku](#speed-and-battery)
@@ -850,6 +851,14 @@ etwa `timg` oder `chafa`, funktionieren ebenfalls, solange sie das Bild selbst s
 von einem Programm genannten Dateipfad zu lesen, und Animation wird nicht unterstützt. Ein Bild, das größer als der
 Bereich ist, wird passend skaliert.
 
+<a id="simulators"></a>
+
+## Simulatoren
+
+Wähle im Menü „Darstellung“ den Eintrag **Simulator-Seitenleiste ein-/ausblenden**. Wähle ein Gerät oder **Neuer Simulator**. Prüfe bei Android die API-Stufe, die Architektur und die Variante des Systemabbilds.
+
+Öffne auf dem laufenden Gerät **Apps** und gib einen Teil des Namens oder der Kennung ein. Nach dem Leeren bleibt der Fokus im Suchfeld. Wähle nach einer Installation **App-Liste aktualisieren**.
+
 <a id="the-command-palette"></a>
 
 ## Die Befehlspalette
@@ -859,6 +868,8 @@ Tippe ein paar Buchstaben und drücke Return. Buchstaben passen in ihrer Reihenf
 (`spr` findet Split Pane Right); auch der Name einer Gruppe (`panes`) oder der Konfigurationsname eines Befehls
 (`new-tab`) findet ihn. Kürzlich ausgeführte Befehle stehen oben. Ein Klick auf ein anderes Fenster schließt die Palette
 und lässt dieses Fenster vorne. Sie ist der schnellste Weg zu den Befehlen ohne Standard-Kurzbefehl.
+
+Die Überschriften gliedern die Treffer. Mit den Pfeiltasten wechselst du zwischen verfügbaren Befehlen. Die Bedienungshilfen erkennen den ausgewählten Befehl unabhängig von der Gruppe.
 
 <a id="macos-integration"></a>
 

@@ -32,6 +32,7 @@ struct DesignSystemTests {
         let field = try #require(host.search.field)
         field.stringValue = "README"
         #expect(field.accessibilityLabel() == L10n.text("search.placeholder"))
+        #expect(field.cell?.accessibilityLabel() == L10n.text("search.placeholder"))
     }
 
     @Test func lightActionAccentIsCalibratedInDisplayP3() throws {

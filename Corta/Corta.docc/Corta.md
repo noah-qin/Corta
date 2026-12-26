@@ -28,6 +28,11 @@ measurements.
 
 ## Source layout
 
+`DesignSystem/` provides the shared control styles, spacing, corner radii
+and semantic colors. The hosted find bar in `Pane/` shares its AppKit
+field factory with the Settings preview. `Simulator/` owns the sidebar,
+device creation, app management and optional local control.
+
 `Window/` groups splits, tabs, navigation, command palette, command history and status
 bar files by feature. `Remote/` groups connection, authentication, browser,
 transfers and editing. `Settings/` separates configuration, pages, shared

@@ -458,9 +458,18 @@ dimension checks, and the SwiftPM harness cannot reach the app layer.
 
 ### 4.4 App-layer verification requires a launched app
 
-For terminal V2, exercise these paths in an isolated stage. Record
-foreground checks separately from the offscreen fixtures in
-[Testing](TESTING.md) and the [core measurements](PERFORMANCE.md#533-terminal-v2-measurements).
+Record offscreen UI evidence separately from interactive verification.
+A Metal readback can establish cursor coverage. A hosted control can expose
+its name, role and enabled state, or route a key to a test callback.
+An injected active appearance cannot establish the system compositor’s
+foreground tint, cross-window focus transfer or spoken VoiceOver output.
+For foreground checks, record the display color space, appearance and active
+window, then compare the same backdrop in both captures. See the
+[window-free checks](TESTING.md) and [design tokens](DESIGN-SYSTEM.md).
+
+For terminal V2, exercise these paths in an isolated stage. See the
+[core measurements](PERFORMANCE.md#533-terminal-v2-measurements) for the
+corresponding performance checks.
 
 - Open a regular window and a private window with a split. Give them
   distinct test titles and sample output. Search all windows and try
