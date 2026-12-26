@@ -1,112 +1,177 @@
 {
-  "fill-specializations" : [
+  "fill-specializations": [
     {
-      "value" : {
-        "solid" : "srgb:0.30883,0.51530,0.94118,1.00000"
+      "value": {
+        "solid": "srgb:0.93333,0.95686,0.98431,1.00000"
       }
     },
     {
-      "appearance" : "dark",
-      "value" : {
-        "solid" : "extended-gray:0.24667,1.00000"
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.07059,0.10980,0.20392,1.00000"
       }
     },
     {
-      "appearance" : "tinted",
-      "value" : "automatic"
+      "appearance": "tinted",
+      "value": "automatic"
     }
   ],
-  "groups" : [
+  "groups": [
     {
-      "layers" : [
+      "layers": [
         {
-          "glass" : false,
-          "hidden" : false,
-          "image-name" : "Background.svg",
-          "image-name-specializations" : [
-            {
-              "value" : "Background.svg"
-            },
-            {
-              "appearance" : "dark",
-              "value" : "BackgroundDark.svg"
-            },
-            {
-              "appearance" : "tinted",
-              "value" : "Background.svg"
-            }
-          ],
-          "name" : "Dot Grid",
-          "opacity" : 1
+          "glass": true,
+          "hidden": false,
+          "image-name": "Cursor.svg",
+          "name": "Cursor",
+          "opacity": 1
+        },
+        {
+          "glass": true,
+          "hidden": false,
+          "image-name": "Prompt.svg",
+          "name": "Chevron",
+          "opacity": 1
         }
       ],
-      "name" : "Background",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "name": "Command line",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.09
       },
-      "specular" : false,
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
       }
     },
     {
-      "layers" : [
+      "layers": [
         {
-          "glass" : false,
-          "hidden" : false,
-          "image-name" : "Pangolin.png",
-          "image-name-specializations" : [
+          "glass": true,
+          "hidden": false,
+          "image-name": "Front.svg",
+          "name": "Blue pane",
+          "opacity-specializations": [
             {
-              "value" : "Pangolin.png"
+              "value": 1
             },
             {
-              "appearance" : "dark",
-              "value" : "Pangolin.png"
-            },
-            {
-              "appearance" : "tinted",
-              "value" : "Pangolin.png"
+              "appearance": "tinted",
+              "value": 0.55
             }
-          ],
-          "name" : "Original Pangolin",
-          "hidden-specializations" : [
-            {
-              "value" : false
-            },
-            {
-              "appearance" : "dark",
-              "value" : false
-            },
-            {
-              "appearance" : "tinted",
-              "value" : false
-            }
-          ],
-          "opacity" : 1,
-          "position" : {
-            "scale" : 0.72,
-            "translation-in-points" : [
-              0,
-              0
-            ]
+          ]
+        }
+      ],
+      "name": "Active pane",
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.095
+      },
+      "opacity-specializations": [
+        {
+          "appearance": "tinted",
+          "value": 0.9
+        }
+      ],
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.78
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.08
           }
         }
+      ]
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "hidden": false,
+          "image-name": "Rear.svg",
+          "name": "Cyan pane",
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.26
+            }
+          ]
+        }
       ],
-      "name" : "Pangolin",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "name": "Background pane",
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0
       },
-      "specular" : true,
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0
+      "opacity-specializations": [
+        {
+          "appearance": "tinted",
+          "value": 0.9
+        }
+      ],
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "layer-color",
+            "opacity": 0.29
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.08
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reflected light",
+      "layers": [
+        {
+          "name": "Blue spill",
+          "image-name": "Bounce.svg",
+          "hidden-specializations": [
+            {
+              "value": false
+            },
+            {
+              "appearance": "dark",
+              "value": true
+            },
+            {
+              "appearance": "tinted",
+              "value": true
+            }
+          ],
+          "glass": false,
+          "opacity": 1
+        }
+      ],
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
       }
     }
   ],
-  "supported-platforms" : {
-    "squares" : "shared"
+  "supported-platforms": {
+    "squares": "shared"
   }
 }

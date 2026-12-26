@@ -68,12 +68,13 @@ s’y trouve déjà, il propose d’ouvrir celui-là plutôt que de le remplacer
 
 ### Il y a deux icônes Corta dans le Dock
 
-L’une d’elles est une version de développement. Le Finder l’appelle **Corta Dev**, la barre des menus **CortaDev**, son
-icône a un fond orange plutôt que bleu, et son identifiant de bundle est `dev.noahqin.Corta.dev`. Elle garde sa
+Par défaut, l’icône de Corta est bleue et celle de la version de développement est violette. Si les icônes sont
+transparentes ou teintées, vérifiez le nom. La version de développement s’appelle **Corta Dev** dans le Finder et
+**CortaDev** dans la barre des menus. Son identifiant de bundle est `dev.noahqin.Corta.dev`. Elle enregistre sa
 configuration et son état dans `~/Library/Application Support/Corta Dev/`, jamais dans `~/.config/corta/config` ni
-`~/Library/Application Support/Corta/`, et elle n’a pas d’élément de menu « Rechercher les mises à jour… » — c’est donc
-celle à l’icône bleue qui est le Corta installé, quel que soit leur ordre d’apparition. Quitter ou supprimer l’une laisse
-l’autre intacte. Seules les personnes qui compilent Corta depuis les sources en ont une (`CONTRIBUTING.md`,
+`~/Library/Application Support/Corta/`. Elle ne propose pas « Rechercher les mises à jour… ». Quitter ou supprimer une
+version n’affecte pas l’autre.
+Seules les personnes qui compilent Corta depuis les sources en ont une (`CONTRIBUTING.md`,
 « Developing Corta in Corta »).
 
 ### « Cette version de Corta nécessite macOS 26.0 ou ultérieur » ("This version of Corta requires macOS 26.0 or later")

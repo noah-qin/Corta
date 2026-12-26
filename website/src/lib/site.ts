@@ -75,6 +75,7 @@ export const repository = "https://github.com/noah-qin/Corta";
 export const download = `${repository}/releases/latest`;
 export const asset = (file: string) =>
   `${basePath}/content-assets/docs/brand/${file}`;
+export const appIcon = asset("app-icon.png");
 export const href = (lang: string, slug = "") =>
   `${basePath}/${lang}/${slug ? (slug === "changelog" ? "changelog/" : `docs/${slug}/`) : ""}`;
 export const chooserUrl = `${siteOrigin}${basePath}/`;

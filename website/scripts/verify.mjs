@@ -152,7 +152,17 @@ const expectedLanguages = (slug) =>
       )
       .map((l) => [l.code, origin + pagePath(l.code, slug)]),
   );
-for (const { html } of cache.values()) {
+const appIcon = `${base}/content-assets/docs/brand/app-icon.png`;
+for (const [file, { html }] of cache) {
+  assert.equal(
+    elements(html, "link").find((link) => link.rel === "icon")?.href,
+    appIcon,
+    `${file}: expected the production favicon`,
+  );
+  assert.ok(
+    elements(html, "img").some((image) => image.src === appIcon),
+    `${file}: production app icon missing`,
+  );
   for (const set of html.matchAll(/\bsrcSet="([^"]+)"/gi))
     for (const candidate of decode(set[1]).split(",")) {
       const [url, width] = candidate.trim().split(/\s+/);
@@ -222,6 +232,11 @@ for (const language of manifest.languages) {
       );
     }
     if (!slug) {
+      assert.equal(
+        elements(html, "img").find((image) => image.class === "hero-icon")?.src,
+        appIcon,
+        `${lang}: unexpected homepage icon`,
+      );
       const video = elements(html, "video")[0];
       assert.ok(video, `${lang}: product video missing`);
       assert.ok(

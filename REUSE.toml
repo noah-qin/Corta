@@ -52,7 +52,7 @@ path = [
 SPDX-FileCopyrightText = "2026 Noah Qin"
 SPDX-License-Identifier = "Apache-2.0"
 
-# The name, the mascot and the application icon are not under Apache-2.0
+# The name and application icons are not under Apache-2.0
 # (NOTICE, "Trademarks and artwork").
 [[annotations]]
 path = [

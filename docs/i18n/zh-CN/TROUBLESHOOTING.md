@@ -59,10 +59,10 @@ Corta 是从 `~/Downloads` 或其他文件夹启动的。它在哪里都能运�
 
 ### 程序坞里有两个 Corta 图标
 
-其中一个是开发版。访达称它为 **Corta Dev**，菜单栏称它为 **CortaDev**，它的图标背景是橙色而不是蓝色，
-它的 bundle identifier 是 `dev.noahqin.Corta.dev`。它把配置和状态保存在 `~/Library/Application Support/Corta Dev/`，
-从不使用 `~/.config/corta/config` 或 `~/Library/Application Support/Corta/`，而且它没有“检查更新…”菜单项——
-所以无论两者以什么顺序出现，蓝色图标的那个就是已安装的 Corta。退出或删除其中一个不会影响另一个。
+默认情况下，正式版图标是蓝色，开发版是紫色。如果用了透明或着色图标，可以看应用名。
+开发版在访达中叫 **Corta Dev**，在菜单栏中叫 **CortaDev**，应用标识符为 `dev.noahqin.Corta.dev`。
+开发版将配置和状态保存在 `~/Library/Application Support/Corta Dev/`，不会使用 `~/.config/corta/config`
+或 `~/Library/Application Support/Corta/`，也没有“检查更新…”菜单项。退出或删除其中一个不会影响另一个。
 只有从源码构建 Corta 的人才会有开发版（`CONTRIBUTING.md`，“Developing Corta in Corta”）。
 
 ### “此版本的 Corta 需要 macOS 26.0 或更高版本”（"This version of Corta requires macOS 26.0 or later"）

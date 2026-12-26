@@ -4,8 +4,8 @@
 
 Corta's source is licensed under the [Apache License 2.0](../LICENSE). Every
 file says so: a source file in a header at its top, every other file in
-[`REUSE.toml`](../REUSE.toml). The name, the pangolin mascot and the
-application icon are not under Apache-2.0 ([`NOTICE`](../NOTICE)).
+[`REUSE.toml`](../REUSE.toml). The Corta name and app icons have
+separate terms ([`NOTICE`](../NOTICE)).
 
 One tool enforces this and adds what is missing, and this page is its
 reference. The rules themselves are data in

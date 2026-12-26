@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="vertical" x1="0%" y1="0%" x2="0%" y2="100%">
+  <stop offset="0.0050" stop-color="#9E74FB"/>
+  <stop offset="0.0216" stop-color="#9468FB"/>
+  <stop offset="0.2013" stop-color="#8353FB"/>
+  <stop offset="0.4243" stop-color="#713DF6"/>
+  <stop offset="0.6140" stop-color="#6433E4"/>
+  <stop offset="0.8037" stop-color="#592AD8"/>
+  <stop offset="0.8952" stop-color="#5727D8"/>
+  <stop offset="0.9451" stop-color="#5A29DE"/>
+  <stop offset="0.9917" stop-color="#703BFB"/>
+</linearGradient>
+<radialGradient id="sample0" cx="0.0490" cy="0.1215" r="0.4800">
+  <stop stop-color="#9A6CFB" stop-opacity="0.85"/>
+  <stop offset="1" stop-color="#9A6CFB" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="sample1" cx="0.0330" cy="0.5923" r="0.4500">
+  <stop stop-color="#7A46FB" stop-opacity="0.83"/>
+  <stop offset="1" stop-color="#7A46FB" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="sample2" cx="0.0843" cy="0.9002" r="0.2500">
+  <stop stop-color="#6833F2" stop-opacity="0.79"/>
+  <stop offset="1" stop-color="#6833F2" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="sample3" cx="0.9670" cy="0.4659" r="0.4800">
+  <stop stop-color="#7F4FF7" stop-opacity="0.88"/>
+  <stop offset="1" stop-color="#7F4FF7" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="sample4" cx="0.9146" cy="0.8752" r="0.4000">
+  <stop stop-color="#723EFB" stop-opacity="0.82"/>
+  <stop offset="1" stop-color="#723EFB" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<rect x="97.07" y="301.53" width="754.26" height="516.30" rx="92.78" fill="url(#vertical)"/>
+<rect x="97.07" y="301.53" width="754.26" height="516.30" rx="92.78" fill="url(#sample0)"/>
+<rect x="97.07" y="301.53" width="754.26" height="516.30" rx="92.78" fill="url(#sample1)"/>
+<rect x="97.07" y="301.53" width="754.26" height="516.30" rx="92.78" fill="url(#sample2)"/>
+<rect x="97.07" y="301.53" width="754.26" height="516.30" rx="92.78" fill="url(#sample3)"/>
+<rect x="97.07" y="301.53" width="754.26" height="516.30" rx="92.78" fill="url(#sample4)"/>
+</svg>

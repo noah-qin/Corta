@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../brand/corta-pangolin-mascot.png" width="160" alt="La mascota pangolín de Corta, enroscada en forma de C, con un cursor cian en la cola">
+<img src="../../brand/app-icon.png" width="160" alt="Icono de Corta con dos ventanas de terminal azules superpuestas">
 
 # Corta
 
@@ -28,7 +28,7 @@ Renderizado con Metal 4 · Entrada CJK / IME nativa · SSH, SFTP y edición remo
 🇺🇸 [English](../../../README.md) · 🇨🇳 [简体中文](../zh-CN/README.md) · 🇭🇰 [繁體中文](../zh-Hant/README.md) · 🇯🇵 [日本語](../ja/README.md) · 🇰🇷 [한국어](../ko/README.md) · 🇩🇪 [Deutsch](../de/README.md) · 🇫🇷 [Français](../fr/README.md) · 🇪🇸 [Español](README.md) · 🇧🇷 [Português](../pt-BR/README.md)
 
 <a href="https://corta.noahqin.dev/es/#demo">
-  <img src="../../brand/screenshot.png" width="960" alt="Corta con tres paneles: un git log y una tabla de alineación con chino, japonés, coreano y emoji; la mascota pangolín mostrada como imagen en el terminal; y degradados de color de 24 bits">
+  <img src="../../brand/screenshot.png" width="960" alt="Tres paneles de Corta con el historial de Git, código Swift en Vim y una sesión de Python">
 </a>
 
 </div>
@@ -216,6 +216,6 @@ Gracias a todas las personas que han contribuido a Corta.
 
 ## Licencia e identidad
 
-El código fuente se distribuye bajo la licencia [Apache 2.0](../../../LICENSE). El nombre Corta, la mascota pangolín y el icono de
-la app tienen condiciones aparte en [NOTICE](../../../NOTICE). El cuerpo enroscado del pangolín forma una C; su cola cian es un
-cursor de terminal. Los [recursos de marca](../../brand/README.md) incluyen la mascota y la vista previa para redes sociales.
+El código fuente se distribuye bajo la licencia [Apache 2.0](../../../LICENSE). Las condiciones de uso del nombre
+Corta y los iconos de la aplicación se detallan en [NOTICE](../../../NOTICE). Los [recursos de marca](../../brand/README.md)
+incluyen ambos iconos y la vista previa para redes sociales.

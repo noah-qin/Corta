@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../brand/corta-pangolin-mascot.png" width="160" alt="몸을 C 모양으로 말고 꼬리가 청록색 커서인 Corta의 천산갑 마스코트">
+<img src="../../brand/app-icon.png" width="160" alt="파란색 터미널 창 두 개가 겹쳐진 Corta 앱 아이콘">
 
 # Corta
 
@@ -28,7 +28,7 @@ Metal 4 렌더링 · 네이티브 CJK / IME · SSH, SFTP, 원격 편집
 🇺🇸 [English](../../../README.md) · 🇨🇳 [简体中文](../zh-CN/README.md) · 🇭🇰 [繁體中文](../zh-Hant/README.md) · 🇯🇵 [日本語](../ja/README.md) · 🇰🇷 [한국어](README.md) · 🇩🇪 [Deutsch](../de/README.md) · 🇫🇷 [Français](../fr/README.md) · 🇪🇸 [Español](../es/README.md) · 🇧🇷 [Português](../pt-BR/README.md)
 
 <a href="https://corta.noahqin.dev/ko/#demo">
-  <img src="../../brand/screenshot.png" width="960" alt="세 개로 분할된 Corta 페인: git log와 한중일 및 이모지 정렬표, 터미널에 표시된 천산갑 이미지, 24비트 색상 그라데이션">
+  <img src="../../brand/screenshot.png" width="960" alt="Git 기록, Vim에서 연 Swift 코드, Python 대화형 세션을 각각 표시하는 Corta의 세 페인">
 </a>
 
 </div>
@@ -202,6 +202,6 @@ Corta에 기여해 주신 모든 분께 감사드립니다.
 
 ## 라이선스와 정체성
 
-소스 코드는 [Apache 2.0](../../../LICENSE) 라이선스를 따릅니다. Corta 이름, 천산갑 마스코트, 앱 아이콘에는
-[NOTICE](../../../NOTICE)에 별도의 조건이 있습니다. 천산갑의 말린 몸은 C를 이루고, 청록색 꼬리는 터미널 커서입니다.
-[브랜드 자료](../../brand/README.md)에는 마스코트와 소셜 미리보기가 들어 있습니다.
+소스 코드는 [Apache 2.0](../../../LICENSE) 라이선스를 따릅니다. Corta 이름과 앱 아이콘의 사용 조건은
+[NOTICE](../../../NOTICE)를 참고하세요. [브랜드 자료](../../brand/README.md)에는 정식 버전과 개발 버전의 아이콘,
+소셜 미디어 공유용 미리보기 이미지가 포함되어 있습니다.

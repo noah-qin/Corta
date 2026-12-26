@@ -66,14 +66,14 @@ to open that one rather than replace it with the older copy.
 
 ### There are two Corta icons in the Dock
 
-One of them is a development build. Finder calls it **Corta Dev**, the
-menu bar calls it **CortaDev**, its icon has an orange background rather
-than a blue one, and its bundle identifier is `dev.noahqin.Corta.dev`. It keeps its configuration and its
-state in `~/Library/Application Support/Corta Dev/`, never in
-`~/.config/corta/config` or `~/Library/Application Support/Corta/`, and it
-has no "Check for Updates…" menu item — so the one with the blue icon is
-the installed Corta, whatever order they appear in. Quitting or deleting
-either leaves the other alone. Only someone building Corta from source
+By default, Corta has a blue icon and the development build has a purple
+one. With clear or tinted icons, check the name in Finder (**Corta Dev**)
+or the menu bar (**CortaDev**). The development build's bundle identifier
+is `dev.noahqin.Corta.dev`. It keeps its configuration and state in
+`~/Library/Application Support/Corta Dev/`, never in `~/.config/corta/config`
+or `~/Library/Application Support/Corta/`, and has no "Check for Updates…"
+menu item. Quitting or deleting either leaves the other alone.
+Only someone building Corta from source
 has one (`CONTRIBUTING.md`, "Developing Corta in Corta").
 
 ### "This version of Corta requires macOS 26.0 or later"
