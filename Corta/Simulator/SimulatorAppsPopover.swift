@@ -31,10 +31,13 @@ struct SimulatorAppsPopover: View {
 
     @State private var apps: [SimulatorInstalledApp] = []
     @State private var searchText = ""
+    @FocusState private var searching: Bool
     @State private var showSystemApps = false
     @State private var isLoading = true
     @State private var busyBundleID: String?
     @State private var isInstalling = false
+    @State private var pendingUninstall: SimulatorInstalledApp?
+    private var isBusy: Bool { busyBundleID != nil || isInstalling || isLoading }
     @State private var errorMessage: String?
 
     private var filteredApps: [SimulatorInstalledApp] {
@@ -70,15 +73,15 @@ struct SimulatorAppsPopover: View {
                             help: L10n.text(isAndroid ? "simulator.apps.installAPK" : "simulator.apps.install"),
                             size: CortaDesign.Metrics.circularButtonSmall,
                             iconSize: 11,
-                            disabled: isInstalling,
+                            disabled: isBusy,
                             action: pickAndInstallApp)
 
                         CortaCircularGlassButton(
                             symbol: "arrow.trianglehead.2.clockwise",
-                            help: L10n.text("simulator.sidebar.refreshDevices"),
+                            help: L10n.text("simulator.apps.refresh"),
                             size: CortaDesign.Metrics.circularButtonSmall,
                             iconSize: 11,
-                            disabled: isLoading
+                            disabled: isBusy
                         ) {
                             Task { await reloadApps() }
                         }
@@ -90,18 +93,20 @@ struct SimulatorAppsPopover: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 TextField(L10n.text("simulator.apps.searchPlaceholder"), text: $searchText)
+                    .accessibilityLabel(L10n.text("simulator.apps.searchPlaceholder"))
+                    .focused($searching)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                 if !searchText.isEmpty {
-                    Button {
+                    CortaContentIconButton(
+                        symbol: "xmark.circle.fill", help: L10n.text("settings.search.clear"),
+                        size: CortaDesign.Metrics.compactTarget, iconSize: 11.5
+                    ) {
                         searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.tertiary)
+                        searching = true
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 10)
@@ -124,7 +129,7 @@ struct SimulatorAppsPopover: View {
                     VStack(spacing: 6) {
                         Spacer()
                         Image(systemName: "square.stack.3d.up")
-                            .font(.system(size: 24, weight: .light))
+                            .font(.system(size: CortaDesign.Metrics.target, weight: .light))
                             .foregroundStyle(.tertiary)
                         Text(L10n.text("simulator.apps.empty"))
                             .font(.system(size: 11.5))
@@ -137,7 +142,7 @@ struct SimulatorAppsPopover: View {
                     ScrollView {
                         LazyVStack(spacing: 4) {
                             ForEach(filteredApps) { app in
-                                appRow(app)
+                                appRow(app).disabled(isBusy)
                             }
                         }
                     }
@@ -151,18 +156,35 @@ struct SimulatorAppsPopover: View {
                 Text(errorMessage)
                     .font(.system(size: 11))
                     .foregroundStyle(CortaDesign.Colors.statusError)
-                    .lineLimit(2)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(L10n.text(isAndroid ? "simulator.apps.dropHintAPK" : "simulator.apps.dropHint"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
         .frame(width: 332)
-        .tint(CortaDesign.Colors.accent)
+        .alert(
+            L10n.text("simulator.apps.uninstall"),
+            isPresented: Binding(
+                get: { pendingUninstall != nil },
+                set: { if !$0 { pendingUninstall = nil } }
+            ),
+            presenting: pendingUninstall
+        ) { app in
+            Button(L10n.text("simulator.apps.uninstall"), role: .destructive) {
+                guard !isBusy, !app.isSystem, apps.contains(app) else { return }
+                uninstall(app)
+            }
+            Button(L10n.text("common.cancel"), role: .cancel) {}
+        } message: { app in
+            Text(L10n.format("simulator.apps.uninstallConfirm", app.name, app.bundleID))
+        }
         .task(id: udid) {
+            pendingUninstall = nil
             await reloadApps()
         }
     }
@@ -179,11 +201,11 @@ extension SimulatorAppsPopover {
                     .controlSize(.small)
                     .frame(width: 24, height: 24)
             } else {
-                HStack(spacing: 4) {
+                HStack(spacing: CortaDesign.Spacing.item) {
                     CortaContentIconButton(
                         symbol: "play.fill",
-                        help: L10n.text("simulator.apps.launch"),
-                        size: 24,
+                        help: L10n.text("simulator.apps.launch") + " " + app.name,
+                        size: CortaDesign.Metrics.target,
                         iconSize: 9.5
                     ) {
                         launch(app)
@@ -192,12 +214,12 @@ extension SimulatorAppsPopover {
                     if !app.isSystem {
                         CortaContentIconButton(
                             symbol: "trash",
-                            help: L10n.text("simulator.apps.uninstall"),
-                            size: 24,
+                            help: L10n.text("simulator.apps.uninstall") + " " + app.name,
+                            size: CortaDesign.Metrics.target,
                             iconSize: 9.5,
                             role: .destructive
                         ) {
-                            uninstall(app)
+                            pendingUninstall = app
                         }
                     }
                 }

@@ -75,6 +75,12 @@ The card is uploaded by hand: repository **Settings** ▸ **General** ▸
 
 ## Taking the screenshot
 
+For published UI captures, preserve the original color profile and record
+the appearance, build and window state. Use synthetic content without
+personal paths, credentials or real host names. Keep offscreen review
+captures with their [test evidence](../TESTING.md). An inactive window can
+mute a prominent button and a view-only snapshot can omit the Metal layer.
+
 Never point the app at the machine's real shell or configuration for this —
 a prompt carries a username and a hostname, and `launchctl setenv SHELL`
 would change the shell for every application the user launches afterwards

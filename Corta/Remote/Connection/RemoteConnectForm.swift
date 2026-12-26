@@ -68,7 +68,8 @@ struct RemoteConnectForm: View {
     private var verticalInset: CGFloat { isCompact ? 14 : 24 }
 
     private var canConnect: Bool {
-        !fields.hasInvalidPort && (!fields.isEmpty || (paneFiles != nil && mode == .sftp))
+        if fields.isEmpty { return paneFiles != nil && mode == .sftp && !fields.hasInvalidPort }
+        return fields.inputProblem == nil
     }
 
     var body: some View {
@@ -119,7 +120,7 @@ struct RemoteConnectForm: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassEffect(.regular, in: .rect(cornerRadius: Self.cardRadius))
+                    .cortaContentSurface()
             }
             if let paneFiles {
                 paneFilesRow(paneFiles)
@@ -129,12 +130,12 @@ struct RemoteConnectForm: View {
             // Files has no window option. Keep its space so switching modes
             // never moves the host list or asks AppKit to resize the sheet.
             if let inNewWindow {
-                Toggle(L10n.text("ui.connect.inNewWindow"), isOn: inNewWindow)
-                    .accessibilityIdentifier("connect-new-window")
-                    .modifier(RemoteConnectModeVisibility(visible: mode == .ssh))
+                RemoteConnectDestination(mode: mode, inNewWindow: inNewWindow)
             }
             if let error {
                 validationMessage(error).padding(.horizontal, 6)
+            } else if !fields.isEmpty, let problem = fields.inputProblem, problem != .port || !showsAdvanced {
+                validationMessage(Self.message(problem)).padding(.horizontal, 6)
             }
             if !shown.recents.isEmpty || !shown.aliases.isEmpty {
                 RemoteConnectSuggestionList(
@@ -155,18 +156,17 @@ struct RemoteConnectForm: View {
                 Button(action: onCancel) {
                     Text(L10n.text("common.cancel")).frame(minWidth: isCompact ? 54 : 72)
                 }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
                 .keyboardShortcut(.cancelAction)
             }
             Button(action: submit) {
                 Text(L10n.text("sftp.host.connect")).frame(minWidth: isCompact ? 54 : 72)
             }
-            .buttonStyle(.glassProminent)
+            .cortaPrimaryGlassButton()
             .keyboardShortcut(.defaultAction)
             .disabled(!canConnect)
         }
         .controlSize(isCompact ? .regular : .large)
-        .buttonBorderShape(.capsule)
         .padding(.horizontal, horizontalInset)
         .padding(.top, contentSpacing)
         .padding(.bottom, verticalInset)
@@ -174,7 +174,7 @@ struct RemoteConnectForm: View {
     }
 
     private func submit() {
-        if !fields.hasInvalidPort { onConnect() }
+        if canConnect { onConnect() }
     }
 
     private func validationMessage(_ message: String) -> some View {
@@ -189,9 +189,9 @@ struct RemoteConnectForm: View {
         HStack(alignment: .center, spacing: 14) {
             Image(systemName: modeSelection == nil ? mode.symbol : "network")
                 .font(.system(size: isCompact ? 20 : 24, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(CortaActionInk(fill: .accentColor))
                 .frame(width: isCompact ? 36 : 48, height: isCompact ? 36 : 48)
-                .background(Color.accentColor.gradient, in: .rect(cornerRadius: 14))
+                .background(Color.accentColor.gradient, in: .rect(cornerRadius: CortaDesign.Radius.card))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(modeSelection == nil ? mode.title : L10n.text("ui.connect.title"))
@@ -230,13 +230,13 @@ struct RemoteConnectForm: View {
                 .accessibilityLabel(L10n.text("ui.ssh.host"))
                 .accessibilityIdentifier("connect-host")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, CortaDesign.Spacing.section)
         .frame(height: isCompact ? 36 : 44)
         .glassEffect(.regular.interactive(), in: .capsule)
         .overlay {
             Capsule()
                 .strokeBorder(Color.accentColor.opacity(hostFocused ? 0.7 : 0), lineWidth: 2)
-                .animation(.easeOut(duration: 0.15), value: hostFocused)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hostFocused)
         }
         .contentShape(.capsule)
         .onTapGesture { hostFocused = true }
@@ -262,12 +262,12 @@ struct RemoteConnectForm: View {
                 RemoteConnectController.shared.close()
                 paneFiles.open()
             }
-            .buttonStyle(.glass)
+            .cortaSecondaryGlassButton()
             .accessibilityIdentifier("connect-pane-files")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: Self.cardRadius))
+        .cortaContentSurface()
     }
 
 }
@@ -282,7 +282,7 @@ extension RemoteConnectForm {
             Button {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { showsAdvanced.toggle() }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: CortaDesign.Spacing.item) {
                     Image(systemName: "slider.horizontal.3")
                         .foregroundStyle(.secondary)
                         .frame(width: 20)
@@ -344,7 +344,7 @@ extension RemoteConnectForm {
                 .padding(.bottom, 10)
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: Self.cardRadius))
+        .cortaContentSurface()
     }
 
     private var hasRoomForPort: Bool { (sheetSize?.width ?? 500) >= 460 }
@@ -363,7 +363,7 @@ extension RemoteConnectForm {
             .labelsHidden()
             .foregroundStyle(.primary)
             .onSubmit(submit)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, CortaDesign.Spacing.row)
             .frame(height: 30)
             .background(.fill.tertiary, in: .capsule)
     }
@@ -401,8 +401,7 @@ extension RemoteConnectForm {
                 .accessibilityLabel(L10n.text("ui.connect.identityClear"))
             }
             Button(L10n.text("ui.connect.identityChoose"), action: chooseIdentity)
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
+                .cortaSecondaryGlassButton()
                 .accessibilityIdentifier("connect-identity-choose")
         }
     }
@@ -479,5 +478,5 @@ extension RemoteConnectForm {
         if case .recent(let picked) = picked, picked == target { self.picked = nil }
     }
 
-    static let cardRadius: CGFloat = 18
+    static let cardRadius = CortaDesign.Radius.card
 }

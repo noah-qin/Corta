@@ -77,6 +77,7 @@ choose Update and open a new shell. See the
 
 | | |
 | :--- | :--- |
+| **Simulators** | Run an iOS simulator or Android emulator beside your terminal. Search installed apps by name or identifier. |
 | **Native Mac input** | CJK input and IME composition, Core Text font fallback, VoiceOver, Secure Keyboard Entry, Services, folders opened from Finder and the Dock — through AppKit, not around it. |
 | **Fast, with evidence** | Keypress latency level with Ghostty's, less memory and idle energy than Ghostty or iTerm2, and 4.4 MB instead of 185 MB for 100,000 lines of history. Every figure is published with its method and its gaps (below). |
 | **Remote work built in** | System OpenSSH with your `~/.ssh/config`, a Finder-like SFTP browser with drag and drop, and remote files opened in your local editor with a conflict check before upload. Filter file names across the loaded SFTP directory with ⌘F and review skipped transfers. |

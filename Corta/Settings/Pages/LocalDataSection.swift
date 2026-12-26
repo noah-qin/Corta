@@ -178,7 +178,7 @@ struct LocalDataSection: View {
             .disabled(!savedLayouts.isWritable || savedLayouts.records.isEmpty)
             .accessibilityIdentifier("workspace.clear")
         }
-        .buttonStyle(.glass)
+        .cortaSecondaryGlassButton()
     }
 
     private func reveal(_ urls: [URL], identifier: String) -> some View {
@@ -188,7 +188,7 @@ struct LocalDataSection: View {
             Label(L10n.text("sftp.transfer.showInFinder"), systemImage: "folder")
                 .labelStyle(.iconOnly)
         }
-        .buttonStyle(.glass)
+        .cortaSecondaryGlassButton()
         .help(L10n.text("sftp.transfer.showInFinder"))
         .disabled(urls.isEmpty)
         .accessibilityIdentifier(identifier)
@@ -237,7 +237,7 @@ struct LocalDataSection: View {
             reveal(model.dropRoots, identifier: "dropped-copies-reveal")
             if let action = model.droppedCopiesStatus.actionTitle {
                 Button(action) { confirmDrops = true }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
                     .fixedSize()
             }
         }
@@ -326,7 +326,7 @@ struct LocalDataSection: View {
         HStack(spacing: 8) {
             reveal([model.remoteStore?.rootURL ?? RemoteEditStore.defaultRootURL], identifier: "remote-copies-reveal")
             Button(L10n.text("settings.copies.clean")) { preview = model.remoteInventory }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
                 .fixedSize()
                 .disabled(model.remoteInventory?.eligible.isEmpty != false)
                 .accessibilityIdentifier("remote-copies-clean")

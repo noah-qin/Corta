@@ -12,6 +12,32 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Primary glass buttons use dark or light labels to suit the accent color,
+  including graphite and the default blue. Selected segments and active icons
+  use the same contrast rule.
+- Clearing one saved workspace layout now uses a singular prompt. The
+  confirmation lists the affected names and keeps Cancel focused.
+- VoiceOver announces the new command and its shortcut when you move with
+  the arrow keys in the palette. You can keep typing in the search field.
+- Command palette headings, selected commands and unavailable actions now
+  expose distinct accessibility states. Find and search fields keep their
+  names while typing, including the editable pane search cell.
+- The simulator app list names its refresh action in all nine languages.
+  Clearing the filter returns focus to search. Android image choices show
+  the API level, architecture and variant.
+- Recent Failures keeps its actions visible in compact windows and offers
+  Shell Integration when history is missing. Command History separates
+  filling a prompt from running a command.
+- Primary and secondary actions share native glass styles across Settings,
+  workspaces, terminal panels, simulators and remote tools. The light accent,
+  selection marks, icon targets and content surfaces are more consistent.
+- View can toggle the simulator sidebar. Setup asks before enabling local
+  control and reports each rule write after checking the file. Removing all
+  rules, uninstalling a simulator app and clearing history ask for confirmation.
+- Preset, remote project and SFTP name fields flag invalid input before
+  submission. Holding Return through a workspace handoff no longer sends
+  repeats into the terminal when the sheet closes.
+
 - The embedded simulator CLI can inspect and assert on iOS accessibility
   identifiers and Android resource IDs, enter Unicode in supported iOS
   fields, and export PNG screenshots and MP4 recordings. Enable

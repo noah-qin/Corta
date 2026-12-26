@@ -95,6 +95,14 @@ einen Apple-Chip (M1, M2, …), eine Zeile *Prozessor* einen Intel-Prozessor.
 
 ---
 
+<a id="simulators"></a>
+
+## Simulatoren
+
+### Kein neues Gerät möglich oder eine App fehlt
+
+Prüfe, ob in Xcode eine passende iOS-Laufzeit oder im Android SDK ein passendes Systemabbild installiert ist. Leere die App-Suche, blende bei Bedarf System-Apps ein und wähle **App-Liste aktualisieren**. Mit **Geräte aktualisieren** lädst du die Geräteliste neu.
+
 <a id="starting"></a>
 
 ## Starten

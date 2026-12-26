@@ -22,7 +22,7 @@ import Testing
 
 extension WorkspaceReviewTests {
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement),
-          arguments: [UInt16(36), UInt16(76)])
+          .returnKeySerialized, arguments: [UInt16(36), UInt16(76)])
     func savingFromAStartMenuKeepsHeldReturnOutOfTheTerminal(_ code: UInt16) async throws {
         try prepare()
         defer { clean() }
@@ -64,6 +64,14 @@ extension WorkspaceReviewTests {
         #expect(bytes.isEmpty)
         NSApp.sendEvent(try press(window))
         #expect(bytes == [13])
+
+        // If another app received the key-up, the next fresh press must
+        // still work. Only repeats of the original press are suppressed.
+        WorkspaceKeys.consumeUntilRelease(try press(window))
+        NSApp.sendEvent(try press(window, repeatKey: true))
+        #expect(bytes == [13])
+        NSApp.sendEvent(try press(window))
+        #expect(bytes == [13, 13])
     }
 
     private func startMenus(in view: NSView) -> [NSPopUpButton] {

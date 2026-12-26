@@ -31,6 +31,12 @@ struct ShortcutsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                HStack {
+                    Text(L10n.text("settings.tab.shortcuts")).font(.headline)
+                    Spacer()
+                    Button(L10n.text("menu.edit")) { SettingsWindowController.shared.open(.shortcuts) }
+                        .cortaSecondaryGlassButton()
+                }
                 ForEach(CommandCategory.allCases, id: \.self) { category in
                     let commands = Self.commands(in: category)
                     if !commands.isEmpty {

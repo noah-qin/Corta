@@ -197,7 +197,6 @@ extension SimulatorSidebarView {
                     }
                 }
                 .padding(.horizontal, 6)
-                .padding(.vertical, 3)
                 .cortaInteractiveGlass(
                     in: .capsule,
                     opaque: reduceTransparency,
@@ -217,7 +216,7 @@ extension SimulatorSidebarView {
                         .frame(
                             width: CortaDesign.Metrics.circularButtonRegular,
                             height: CortaDesign.Metrics.circularButtonRegular)
-                        .contentShape(.circle)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
@@ -268,53 +267,37 @@ extension SimulatorSidebarView {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
-                .frame(width: 32, height: 26)
-                .contentShape(.circle)
+                .frame(width: CortaDesign.Metrics.circularButtonRegular,
+                       height: CortaDesign.Metrics.circularButtonRegular)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .foregroundStyle(tint)
         .help(help)
+        .accessibilityLabel(help)
     }
 
+    @ViewBuilder
     private var emptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: model.chromeProfile.isTablet ? "ipad" : "iphone.gen3")
-                .font(.system(size: 40, weight: .ultraLight))
-                .foregroundStyle(.secondary.opacity(0.65))
-
-            if let selected = model.selectedDevice {
-                VStack(spacing: 3) {
-                    Text(selected.name)
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(selected.runtime)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-
+        let icon = model.chromeProfile.isTablet ? "ipad" : "iphone.gen3"
+        if let selected = model.selectedDevice {
+            CortaEmptyState(symbol: icon, title: selected.name, message: selected.runtime) {
                 Button {
                     model.onBootSelectedDevice?()
                 } label: {
                     Label(L10n.text("simulator.sidebar.boot"), systemImage: "play.fill")
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 8)
                 }
                 .cortaPrimaryGlassButton()
-                .controlSize(.regular)
-            } else {
-                Text(L10n.text("simulator.sidebar.noDevices"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-
-                Button(L10n.text("simulator.sidebar.refreshDevices")) {
-                    model.onRefreshDevices?()
-                }
-                .cortaSecondaryGlassButton()
-                .controlSize(.small)
-                .disabled(model.isLoadingDevices)
             }
+        } else {
+            CortaEmptyState(symbol: icon, message: L10n.text("simulator.sidebar.noDevices")) {
+                Button(L10n.text("simulator.sidebar.createDevice")) { model.onCreateDevice?() }
+                    .cortaPrimaryGlassButton()
+                Button(L10n.text("simulator.sidebar.refreshDevices")) { model.onRefreshDevices?() }
+                    .cortaSecondaryGlassButton()
+            }
+            .disabled(model.isLoadingDevices)
         }
-        .padding(24)
     }
 
     var footer: some View {
@@ -323,7 +306,9 @@ extension SimulatorSidebarView {
                 Text(error)
                     .font(.system(size: 11))
                     .foregroundStyle(.red)
-                    .lineLimit(2)
+                    .lineLimit(3)
+                    .help(error)
+                    .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if let bundleId = model.bundleId, !bundleId.isEmpty {
                 Text(verbatim: bundleId)

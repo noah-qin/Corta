@@ -26,9 +26,9 @@ final class WorkspaceFieldContainer: NSView {
         self.field = field
         super.init(frame: NSRect(x: 0, y: 0, width: 288, height: 30))
         wantsLayer = true
-        layer?.cornerRadius = 15
+        layer?.cornerRadius = bounds.height / 2
         let glass = NSGlassEffectView(frame: bounds)
-        glass.cornerRadius = 15
+        glass.cornerRadius = bounds.height / 2
         glass.autoresizingMask = [.width, .height]
         addSubview(glass)
         field.isBezeled = false

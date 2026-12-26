@@ -30,7 +30,10 @@ struct SimulatorOnboardingSheet: View {
 
     @State private var step: Step = .overview
     @State private var selectedAgents: Set<AIAgentKind> = []
-    @State private var didApplyRules = false
+    @State private var editedSelection = false
+    @State private var writing = false
+    @State private var notice = RowStatus()
+    @State private var applied: [String] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,19 +41,24 @@ struct SimulatorOnboardingSheet: View {
             Divider()
             ScrollView {
                 stepContent
-                    .padding(24)
+                    .padding(CortaDesign.Spacing.sheet)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if notice.kind == .failed {
+                StatusRowView(status: notice, action: nil, maximumLines: nil)
+                    .padding(.horizontal, CortaDesign.Spacing.sheet)
+            }
             Divider()
-            stepFooter
+            stepFooter.disabled(writing)
         }
         .frame(width: 560, height: 460)
+        .interactiveDismissDisabled(writing)
         .onAppear {
             model.refreshSimulatorState()
             preselectDetectedAgents()
         }
         .onChange(of: model.aiRuleStatuses) { _, _ in
-            if selectedAgents.isEmpty && !didApplyRules {
+            if !editedSelection && !writing {
                 preselectDetectedAgents()
             }
         }
@@ -70,13 +78,15 @@ struct SimulatorOnboardingSheet: View {
     }
 
     private var stepHeader: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: CortaDesign.Spacing.row) {
             Image(systemName: "iphone.badge.play")
                 .font(.system(size: 24))
                 .foregroundStyle(CortaDesign.Colors.accent)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.text("simulator.guide.title"))
                     .font(.system(size: 16, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
                 Text(L10n.format("simulator.guide.stepCounter", step.rawValue + 1, Step.allCases.count))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -90,8 +100,8 @@ struct SimulatorOnboardingSheet: View {
                 }
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
+        .padding(.horizontal, CortaDesign.Spacing.sheet)
+        .padding(.vertical, CortaDesign.Spacing.section)
     }
 
     @ViewBuilder
@@ -119,25 +129,18 @@ struct SimulatorOnboardingSheet: View {
                         title: L10n.text("simulator.guide.bulletCleanTitle"),
                         detail: L10n.text("simulator.guide.bulletCleanDetail"))
                 }
-                .padding(.top, 4)
+                .padding(.top, CortaDesign.Spacing.tight)
 
-                HStack(spacing: 10) {
-                    if model.configuration.simulatorCLI {
-                        Label(L10n.text("simulator.guide.cliEnabled"), systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        Button(L10n.text("simulator.guide.enableNow")) {
-                            model.setSimulatorCLI(true)
-                        }
-                        .cortaPrimaryGlassButton()
-                    }
+                if model.simulatorReady {
+                    Label(L10n.text("simulator.guide.cliEnabled"), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .padding(.top, CortaDesign.Spacing.item)
                 }
-                .padding(.top, 8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
         case .aiRules:
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
                 Text(L10n.text("simulator.guide.aiRulesTitle"))
                     .font(.system(size: 14, weight: .semibold))
                 Text(L10n.text("simulator.guide.aiRulesBody"))
@@ -154,9 +157,10 @@ struct SimulatorOnboardingSheet: View {
                         Toggle(isOn: Binding(
                             get: { selectedAgents.contains(agent) },
                             set: { checked in
+                                editedSelection = true
                                 if checked { selectedAgents.insert(agent) } else { selectedAgents.remove(agent) }
                             })) {
-                            HStack(spacing: 8) {
+                            HStack(spacing: CortaDesign.Spacing.item) {
                                 Text(verbatim: agent.displayName)
                                     .font(.system(size: 13, weight: .medium))
                                 Text(verbatim: "~/" + agent.relativeFilePath)
@@ -166,7 +170,7 @@ struct SimulatorOnboardingSheet: View {
                                 agentBadge(status)
                             }
                         }
-                        .disabled(disabled)
+                        .disabled(disabled || writing || model.isCheckingAIRules)
                     }
                 }
                 .padding(10)
@@ -202,9 +206,20 @@ struct SimulatorOnboardingSheet: View {
 
         case .ready:
             VStack(alignment: .leading, spacing: 14) {
-                Label(L10n.text("simulator.guide.readyTitle"), systemImage: "checkmark.seal.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.green)
+                if model.simulatorReady && notice.kind == .failed {
+                    Label(L10n.text("simulator.guide.cliEnabled"), systemImage: "terminal")
+                } else if model.simulatorReady {
+                    Label(L10n.text("simulator.guide.readyTitle"), systemImage: "checkmark.seal.fill")
+                        .font(.headline)
+                        .foregroundStyle(.green)
+                } else {
+                    Label(L10n.text("simulator.guide.unavailable"), systemImage: "exclamationmark.triangle")
+                }
+                if !applied.isEmpty {
+                    Text(L10n.text("simulator.aiRules.updated") + " " + applied.formatted()).font(.callout)
+                } else if notice.kind != .failed {
+                    Text(L10n.text("simulator.guide.skipped")).font(.callout)
+                }
 
                 Text(L10n.text("simulator.guide.readyBody"))
                     .font(.system(size: 13))
@@ -220,7 +235,7 @@ struct SimulatorOnboardingSheet: View {
                 Text(L10n.text("simulator.guide.readyNote"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .padding(.top, 4)
+                    .padding(.top, CortaDesign.Spacing.tight)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -234,6 +249,7 @@ extension SimulatorOnboardingSheet {
                 .font(.system(size: 14))
                 .foregroundStyle(CortaDesign.Colors.accent)
                 .frame(width: 22)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13, weight: .medium))
                 Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
@@ -285,8 +301,8 @@ extension SimulatorOnboardingSheet {
                 AppPasteboard.clipboard.setString(command, forType: .string)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, CortaDesign.Spacing.row)
+        .padding(.vertical, CortaDesign.Spacing.item)
         .background(
             CortaDesign.Colors.surfaceFill,
             in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
@@ -296,11 +312,31 @@ extension SimulatorOnboardingSheet {
         }
     }
 
+    private func applyRules() {
+        guard !writing, !model.isCheckingAIRules, model.simulatorReady, !selectedAgents.isEmpty else { return }
+        let targets = AIAgentKind.allCases.filter { selectedAgents.contains($0) }
+        editedSelection = true
+        writing = true
+        notice = RowStatus()
+        model.installOrUpdateAIRules(targets) { result in
+            writing = false
+            notice = result.notice
+            for agent in result.completed {
+                if !applied.contains(agent.displayName) { applied.append(agent.displayName) }
+                selectedAgents.remove(agent)
+            }
+            if result.succeeded && model.simulatorReady {
+                step = .ready
+            }
+        }
+    }
+
     private var stepFooter: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 if step != .overview {
                     Button(L10n.text("simulator.guide.back")) {
+                        notice = RowStatus()
                         step = Step(rawValue: step.rawValue - 1) ?? .overview
                     }
                     .cortaSecondaryGlassButton()
@@ -314,27 +350,25 @@ extension SimulatorOnboardingSheet {
                 Spacer()
                 switch step {
                 case .overview:
-                    Button(L10n.text("simulator.guide.next")) {
-                        if !model.configuration.simulatorCLI {
-                            model.setSimulatorCLI(true)
+                    Button(L10n.text(model.simulatorReady ? "simulator.guide.next" : "simulator.guide.enableNow")) {
+                        notice = RowStatus()
+                        guard model.simulatorReady || model.setSimulatorCLI(true) else {
+                            notice = RowStatus(kind: .failed, message: L10n.text("simulator.guide.unavailable"))
+                            return
                         }
                         step = .aiRules
                     }
                     .cortaPrimaryGlassButton()
                 case .aiRules:
+                    if writing { ProgressView().controlSize(.small) }
                     Button(L10n.text("simulator.guide.skip")) {
                         step = .ready
                     }
                     .cortaSecondaryGlassButton()
-                    Button(L10n.text("simulator.guide.applyAndContinue")) {
-                        didApplyRules = true
-                        if !selectedAgents.isEmpty {
-                            model.installOrUpdateAIRules(Array(selectedAgents), enableCLI: true)
-                        }
-                        step = .ready
-                    }
-                    .cortaPrimaryGlassButton()
-                    .disabled(selectedAgents.isEmpty || model.isCheckingAIRules)
+                    let applyTitle = L10n.text("simulator.guide.applyAndContinue")
+                    Button("\(applyTitle) (\(selectedAgents.count))", action: applyRules)
+                        .cortaPrimaryGlassButton()
+                        .disabled(selectedAgents.isEmpty || model.isCheckingAIRules || !model.simulatorReady)
                 case .ready:
                     Button(L10n.text("simulator.guide.done")) {
                         dismiss()
@@ -344,7 +378,7 @@ extension SimulatorOnboardingSheet {
                 }
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 12)
+        .padding(.horizontal, CortaDesign.Spacing.sheet)
+        .padding(.vertical, CortaDesign.Spacing.row)
     }
 }

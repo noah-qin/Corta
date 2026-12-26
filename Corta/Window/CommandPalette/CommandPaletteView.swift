@@ -51,7 +51,7 @@ struct CommandPaletteView: View {
 
     /// Rounded as the connect sheet's glass cards are, not a pill: a panel
     /// reads as a window.
-    private static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: CortaDesign.Radius.panel, style: .continuous)
 
     var body: some View {
         GlassEffectContainer {
@@ -68,6 +68,22 @@ struct CommandPaletteView: View {
 
     private var composing: Bool { WorkspaceKeys.isComposing(NSApp.keyWindow?.firstResponder) }
 
+    // The editor keeps keyboard focus, so changing the visual selection alone
+    // does not tell VoiceOver which result Return will run. Only announce
+    // explicit navigation, never a refresh, a boundary key or a partial query.
+    func moveSelection(by delta: Int, announce: (String) -> Void = { name in
+        guard NSWorkspace.shared.isVoiceOverEnabled else { return }
+        NSAccessibility.post(
+            element: NSApp as Any, notification: .announcementRequested,
+            userInfo: [.announcement: name, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }) {
+        let previous = model.selectedRowID
+        model.moveSelection(by: delta)
+        guard let id = model.selectedRowID, id != previous,
+              let row = model.rows.first(where: { $0.id == id && $0.selectable }) else { return }
+        announce(row.accessibleName(unavailable: model.unavailable))
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -76,17 +92,18 @@ struct CommandPaletteView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 TextField(L10n.text("commandPalette.placeholder"), text: $model.query)
+                    .accessibilityLabel(L10n.text("commandPalette.placeholder"))
                     .textFieldStyle(.plain)
                     .font(.system(size: 17))
                     .focused($searchFocused)
                     .onKeyPress(.upArrow) {
                         if composing { return .ignored }
-                        model.moveSelection(by: -1)
+                        moveSelection(by: -1)
                         return .handled
                     }
                     .onKeyPress(.downArrow) {
                         if composing { return .ignored }
-                        model.moveSelection(by: 1)
+                        moveSelection(by: 1)
                         return .handled
                     }
                     .onKeyPress(.return) {
@@ -117,11 +134,17 @@ struct CommandPaletteView: View {
                             ForEach(model.rows) { row in
                                 let isSelected = row.id == model.selectedRowID
                                 VStack(alignment: .leading, spacing: 4) {
-                                    CommandPaletteRowView(
+                                    let content = CommandPaletteRowView(
                                         row: row, isSelected: isSelected, unavailable: model.unavailable)
-                                        .onTapGesture {
-                                            model.run(row)
-                                        }
+                                    if case .header = row {
+                                        content.accessibilityAddTraits(.isHeader)
+                                    } else {
+                                        content
+                                            .onTapGesture { model.run(row) }
+                                            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                                            .accessibilityAction { model.run(row) }
+                                            .disabled(!row.selectable)
+                                    }
                                     if isSelected, !model.agentPreview.isEmpty {
                                         AgentScreenPreviewView(lines: model.agentPreview)
                                     }
@@ -156,7 +179,7 @@ private struct AgentScreenPreviewView: View {
 
     var body: some View {
         let screenText = lines.joined(separator: "\n")
-        let shape = RoundedRectangle(cornerRadius: 6)
+        let shape = RoundedRectangle(cornerRadius: CortaDesign.Radius.control)
         Text(verbatim: screenText)
             .font(.system(size: 11, design: .monospaced))
             .fixedSize(horizontal: false, vertical: true)
@@ -172,12 +195,64 @@ private struct AgentScreenPreviewView: View {
     }
 }
 
+extension Shortcut {
+    // VoiceOver can skip the modifier glyphs in plain text. Use the Mac key
+    // names for speech and leave the visual shortcut exactly as configured.
+    static func spokenName(forDisplayText text: String) -> String {
+        var tail = text[...]
+        var keys = [String]()
+        while let symbol = tail.first, let name = modifierNames[symbol] {
+            keys.append(name)
+            tail.removeFirst()
+        }
+        if !tail.isEmpty { keys.append(keyNames[String(tail)] ?? String(tail)) }
+        return keys.joined(separator: " ")
+    }
+
+    private static let modifierNames: [Character: String] = [
+        "⌃": "Control", "⌥": "Option", "⇧": "Shift", "⌘": "Command",
+    ]
+
+    private static let keyNames = [
+        "↖": "Home", "↘": "End", "⇞": "Page Up", "⇟": "Page Down", "⏎": "Return",
+        "⇥": "Tab", "⎋": "Escape", "⌫": "Delete",
+        "↑": L10n.text("commandPalette.key.up"),
+        "↓": L10n.text("commandPalette.key.down"),
+        "←": L10n.text("commandPalette.key.left"),
+        "→": L10n.text("commandPalette.key.right"),
+        "␣": L10n.text("commandPalette.key.space"),
+        ",": L10n.text("commandPalette.key.comma"),
+        "[": L10n.text("commandPalette.key.openBracket"),
+        "]": L10n.text("commandPalette.key.closeBracket"),
+        ".": L10n.text("commandPalette.key.period"),
+        "/": L10n.text("commandPalette.key.slash"),
+        "+": L10n.text("commandPalette.key.plus"),
+        "-": L10n.text("commandPalette.key.minus"),
+        "=": L10n.text("commandPalette.key.equals"),
+    ]
+}
+
+private extension CommandPaletteModel.Row {
+    @MainActor
+    func accessibleName(unavailable: Set<UUID>) -> String {
+        switch self {
+        case .header(let title): title
+        case .workspace(let item): item.label(unavailable: unavailable.contains(item.id) && item.action == .open)
+        case .agent(let entry): entry.title
+        case .paneMoveTarget(let target): L10n.text("menu.movePaneToTab") + ": " + target.title
+        case .agentPaneTarget(let target): target.title
+        case .command(let command, _, let shortcut, _):
+            shortcut.isEmpty ? command.title : "\(command.title), \(Shortcut.spokenName(forDisplayText: shortcut))"
+        }
+    }
+}
+
 private struct CommandPaletteRowView: View {
     let row: CommandPaletteModel.Row
     let isSelected: Bool
     var unavailable = Set<UUID>()
 
-    static let rowShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    static let rowShape = RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
 
     /// The accent, softly, as the connect sheet marks its picked row.
     static func highlight(_ isSelected: Bool) -> AnyShapeStyle {
@@ -195,7 +270,7 @@ private struct CommandPaletteRowView: View {
                 .padding(.bottom, 2)
                 .padding(.horizontal, 10)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(title)
+                .accessibilityLabel(row.accessibleName(unavailable: unavailable))
         case .workspace(let item):
             let missing = unavailable.contains(item.id) && item.action == .open
             HStack {
@@ -214,7 +289,7 @@ private struct CommandPaletteRowView: View {
             .background(Self.highlight(isSelected), in: Self.rowShape)
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(item.label(unavailable: missing))
+            .accessibilityLabel(row.accessibleName(unavailable: unavailable))
             .accessibilityIdentifier("workspace-palette-" + item.id.uuidString)
             .accessibilityAddTraits(.isButton)
         case .agent(let entry):
@@ -224,7 +299,7 @@ private struct CommandPaletteRowView: View {
                 .background(Self.highlight(isSelected), in: Self.rowShape)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(entry.title)
+                .accessibilityLabel(row.accessibleName(unavailable: unavailable))
                 .accessibilityIdentifier("agent-row-" + entry.id.uuidString)
                 .accessibilityAddTraits(.isButton)
         case .paneMoveTarget(let target):
@@ -234,7 +309,7 @@ private struct CommandPaletteRowView: View {
                 .background(Self.highlight(isSelected), in: Self.rowShape)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L10n.text("menu.movePaneToTab") + ": " + target.title)
+                .accessibilityLabel(row.accessibleName(unavailable: unavailable))
                 .accessibilityAddTraits(.isButton)
         case .agentPaneTarget(let target):
             Text(target.title).font(.system(size: 13))
@@ -243,7 +318,7 @@ private struct CommandPaletteRowView: View {
                 .background(Self.highlight(isSelected), in: Self.rowShape)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(target.title)
+                .accessibilityLabel(row.accessibleName(unavailable: unavailable))
                 .accessibilityIdentifier("agent-pane-target-" + target.id.uuidString)
                 .accessibilityAddTraits(.isButton)
         case .command(let command, _, let shortcut, _):
@@ -256,7 +331,6 @@ private struct CommandPaletteRowView: View {
                 Text(shortcut).font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .foregroundStyle(row.selectable ? .primary : .tertiary)
-            .disabled(!row.selectable)
             .padding(.vertical, 7)
             .padding(.horizontal, 10)
             .background(Self.highlight(isSelected), in: Self.rowShape)
@@ -264,7 +338,7 @@ private struct CommandPaletteRowView: View {
             // One element with one name, so VoiceOver announces "Split Pane
             // Right, Command Shift D" instead of two adjacent labels.
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(shortcut.isEmpty ? command.title : "\(command.title), \(shortcut)")
+            .accessibilityLabel(row.accessibleName(unavailable: unavailable))
         }
     }
 }

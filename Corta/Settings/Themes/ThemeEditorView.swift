@@ -33,7 +33,7 @@ struct ThemeEditorView: View {
                 }.pickerStyle(.segmented).frame(width: 180)
                     .accessibilityIdentifier("theme-variant")
                     .onChange(of: editor.isDark) { _, _ in invalidFields.removeAll() }
-            }.padding(24)
+            }.padding(CortaDesign.Spacing.sheet)
             SettingsPage {
                 SettingsSection {
                     LabeledContent(L10n.text("theme.name")) {
@@ -48,7 +48,7 @@ struct ThemeEditorView: View {
                 colorSection(L10n.text("settings.themes.ansiColors"), indices: 3..<19)
             }
             if let error = editor.error {
-                Text(error).foregroundStyle(.red).font(.callout).padding(.horizontal, 24)
+                Text(error).foregroundStyle(.red).font(.callout).padding(.horizontal, CortaDesign.Spacing.sheet)
             }
             Divider()
             HStack {
@@ -56,18 +56,17 @@ struct ThemeEditorView: View {
                     editor.restoreVariant()
                     invalidFields.removeAll()
                 }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
                 Spacer()
                 Button(L10n.text("common.cancel")) { dismiss() }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
                     .keyboardShortcut(.cancelAction)
                 Button(L10n.text("theme.save")) { if editor.save() { dismiss() } }
                     .disabled(!editor.canSave || !invalidFields.isEmpty)
-                    .keyboardShortcut(.defaultAction).buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction).cortaPrimaryGlassButton()
                     .accessibilityIdentifier("theme-save")
             }.padding(20)
         }
-        .buttonBorderShape(.capsule)
         .frame(width: 620, height: 650)
     }
 

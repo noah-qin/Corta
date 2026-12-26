@@ -36,7 +36,7 @@ enum WorkspaceNotice {
         banner.material = .popover
         banner.blendingMode = .withinWindow
         banner.wantsLayer = true
-        banner.layer?.cornerRadius = 16
+        banner.layer?.cornerRadius = size.height / 2
         banner.layer?.masksToBounds = true
         label.frame.origin = NSPoint(x: 14, y: (size.height - label.bounds.height) / 2)
         banner.addSubview(label)

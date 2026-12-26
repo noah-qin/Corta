@@ -136,7 +136,7 @@ struct SettingsSidebar: View {
                     Button {
                         navigation.editSearch("")
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
+                        Image(systemName: "xmark.circle.fill").cortaIconTarget()
                     }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .accessibilityLabel(L10n.text("settings.search.clear"))
@@ -161,8 +161,21 @@ struct SettingsSidebar: View {
                 }
             }
             .padding(.horizontal, Self.horizontalInset).padding(.top, 6)
-            if results.isEmpty {
-                Text(L10n.text("settings.search.empty")).foregroundStyle(.secondary).padding()
+            if searching && results.isEmpty {
+                VStack(spacing: CortaDesign.Spacing.item) {
+                    Text(L10n.text("settings.search.empty"))
+                        .font(.callout).multilineTextAlignment(.center)
+                    Button(L10n.text("settings.search.clear")) {
+                        navigation.editSearch("")
+                        searchField.window?.makeFirstResponder(searchField)
+                    }
+                    .cortaSecondaryGlassButton()
+                }
+                .padding(.horizontal, Self.horizontalInset)
+                .onAppear {
+                    guard (searchField.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+                    announce(L10n.text("settings.search.empty") + " · " + navigation.selection.title)
+                }
             }
             ScrollViewReader { proxy in
                 List {
@@ -230,7 +243,7 @@ struct SettingsSidebar: View {
         .foregroundStyle(colorScheme == .dark ? Color(white: 0.9) : Color(white: 0.15))
         .background(
             highlighted == result ? Color.accentColor.opacity(0.16) : selected ? Color.primary.opacity(0.07) : .clear,
-            in: .rect(cornerRadius: 10)
+            in: .rect(cornerRadius: CortaDesign.Radius.control)
         )
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityLabel(result.label)

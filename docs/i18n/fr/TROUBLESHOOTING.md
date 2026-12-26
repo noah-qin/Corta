@@ -97,6 +97,14 @@ Pour savoir quelle puce équipe un Mac, choisissez menu Pomme ▸ À propos de c
 
 ---
 
+<a id="simulators"></a>
+
+## Simulateurs
+
+### Impossible de créer un appareil ou de trouver une app
+
+Vérifiez que Xcode dispose d’un environnement d’exécution iOS compatible ou que le SDK Android contient l’image système adaptée. Effacez la recherche, affichez les apps système si nécessaire et choisissez **Actualiser la liste des apps**. La commande **Actualiser les appareils** recharge la liste des appareils.
+
 <a id="starting"></a>
 
 ## Démarrage

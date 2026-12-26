@@ -93,7 +93,6 @@ struct SettingsView: View {
             .id(category)
             .environment(navigation)
             .safeAreaInset(edge: .top, spacing: 0) { saveBanner }
-            .buttonBorderShape(.capsule)
             .frame(minWidth: 480, minHeight: 400)
             .sheet(item: $themeEditor) { editor in
                 ThemeEditorView(editor: editor, preview: model.preview)
@@ -117,8 +116,7 @@ struct SettingsView: View {
                     HStack {
                         Spacer()
                         Button(L10n.text("common.close")) { navigation.showHostDetails = false }
-                            .buttonStyle(.glass)
-                            .buttonBorderShape(.capsule)
+                            .cortaSecondaryGlassButton()
                             .keyboardShortcut(.cancelAction)
                     }
                     .padding(.horizontal, 20).padding(.vertical, 12)
@@ -434,9 +432,15 @@ extension SettingsView {
                 Text(model.pathLabel).font(.callout).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).help(model.pathLabel)
                     .accessibilityLabel(L10n.text("settings.footer.pathLabel"))
+                    .accessibilityValue(model.pathLabel)
+                    .textSelection(.enabled)
                 Spacer(minLength: 12)
+                CortaContentIconButton(symbol: "doc.on.doc", help: L10n.text("context.copyPath")) {
+                    AppPasteboard.clipboard.clearContents()
+                    AppPasteboard.clipboard.setString(model.pathLabel, forType: .string)
+                }
                 Button(L10n.text("settings.footer.reveal")) { model.revealConfigFile() }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
             }
             .settingTarget(.config)
         }

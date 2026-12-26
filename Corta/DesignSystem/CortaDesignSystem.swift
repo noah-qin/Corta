@@ -17,10 +17,8 @@
 import AppKit
 import SwiftUI
 
-/// Single source of truth for Corta's macOS 26 Liquid Glass design tokens.
-/// All interactive accents follow `Color.accentColor` so every sheet, popover,
-/// sidebar, and settings view renders the exact same tint, corner scale, and
-/// glass material.
+/// Native buttons resolve the app's AccentColor (including user overrides).
+/// Only floating controls use glass. Content groups share a stable, quiet surface.
 enum CortaDesign {
     enum Colors {
         static let accent: Color = .accentColor
@@ -35,13 +33,80 @@ enum CortaDesign {
         static let control: CGFloat = 10
         static let card: CGFloat = 14
         static let panel: CGFloat = 18
-        static let sheet: CGFloat = 20
+        static let previewInset: CGFloat = 2.5
+        static let previewMat = card + previewInset
+        static let previewRing = previewMat + previewInset
+    }
+
+    enum Spacing {
+        static let tight: CGFloat = 4
+        static let item: CGFloat = 8
+        static let row: CGFloat = 12
+        static let section: CGFloat = 16
+        static let compactSheet: CGFloat = 20
+        static let sheet: CGFloat = 24
     }
 
     enum Metrics {
-        static let circularButtonSmall: CGFloat = 26
+        static let compactTarget: CGFloat = 20
+        static let target: CGFloat = 28
+        static let circularButtonSmall: CGFloat = target
         static let circularButtonRegular: CGFloat = 32
+        static let emptySymbol: CGFloat = 32
+        static let emptyTextWidth: CGFloat = 360
         static let statusDot: CGFloat = 7
+    }
+}
+
+/// Use the same foreground for text and symbols on a given accent.
+struct CortaActionInk: ShapeStyle {
+    var fill: Color?
+    var fallback: Color = .primary
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        guard let fill else { return fallback }
+        return Self.prefersBlack(fill.resolve(in: environment)) ? .black : .white
+    }
+
+    nonisolated static func prefersBlack(_ color: Color.Resolved) -> Bool {
+        // Display P3 accents can have negative extended-sRGB channels.
+        // Compare black and white against the bounded linear sRGB color.
+        func channel(_ value: Float) -> Float { min(1, max(0, value)) }
+        let luminance = 0.2126 * channel(color.linearRed)
+            + 0.7152 * channel(color.linearGreen)
+            + 0.0722 * channel(color.linearBlue)
+        return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+    }
+
+    static let appKitAccentInk = NSColor(name: nil) { appearance in
+        var ink = NSColor.labelColor
+        appearance.performAsCurrentDrawingAppearance {
+            guard let accent = NSColor.controlAccentColor.usingColorSpace(.sRGB) else { return }
+            let color = Color.Resolved(red: Float(accent.redComponent),
+                                       green: Float(accent.greenComponent),
+                                       blue: Float(accent.blueComponent))
+            ink = prefersBlack(color) ? .black : .white
+        }
+        return ink
+    }
+}
+
+/// A prominent button supplies its own foreground unless the style is
+/// applied to the label. Leave disabled and inactive text to the system.
+private struct CortaPrimaryGlassStyle: PrimitiveButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.appearsActive) private var active
+
+    func makeBody(configuration: PrimitiveButtonStyleConfiguration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            if enabled && active {
+                configuration.label.foregroundStyle(CortaActionInk(fill: .accentColor))
+            } else {
+                configuration.label
+            }
+        }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.capsule)
     }
 }
 
@@ -119,7 +184,7 @@ struct CortaCircularGlassButton: View {
         Button(role: role, action: action) {
             Image(systemName: symbol)
                 .font(.system(size: iconSize, weight: .medium))
-                .foregroundStyle(isActive ? Color.white : inactiveForeground)
+                .foregroundStyle(CortaActionInk(fill: isActive ? activeColor : nil, fallback: inactiveForeground))
                 .frame(width: size, height: size)
                 .contentShape(.circle)
         }
@@ -132,6 +197,7 @@ struct CortaCircularGlassButton: View {
         .help(help)
         .disabled(disabled)
         .accessibilityLabel(help)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
 
@@ -176,7 +242,7 @@ private struct CircularGlassSurface: ViewModifier {
 struct CortaContentIconButton: View {
     let symbol: String
     let help: String
-    var size: CGFloat = 24
+    var size = CortaDesign.Metrics.target
     var iconSize: CGFloat = 10
     var role: ButtonRole?
     var disabled: Bool = false
@@ -209,211 +275,9 @@ struct CortaContentIconButton: View {
     }
 }
 
-/// Capsule Liquid Glass segmented control powered by a 120fps Core Animation
-/// `NSGlassEffectView` sliding pill with native segmented accessibility.
-struct CortaGlassSegmentedControl<Selection: Hashable>: View {
-    struct Option: Identifiable {
-        let selection: Selection
-        let title: String
-        var id: Selection { selection }
-    }
-
-    @Binding var selection: Selection
-    let options: [Option]
-    var accessibilityLabel: String = ""
-    var height: CGFloat = 24
-    var font: Font = .system(size: 12, weight: .medium)
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.layoutDirection) private var layoutDirection
-
-    private var selectedIndex: Int {
-        options.firstIndex(where: { $0.selection == selection }) ?? 0
-    }
-
-    private var visualIndex: Int {
-        guard layoutDirection == .rightToLeft else { return selectedIndex }
-        return max(0, options.count - 1 - selectedIndex)
-    }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options) { option in
-                let isSelected = option.selection == selection
-                Button {
-                    selection = option.selection
-                } label: {
-                    Text(option.title)
-                        .font(font)
-                        .lineLimit(1)
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selection)
-                        .frame(maxWidth: .infinity, minHeight: height)
-                        .padding(.horizontal, 10)
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .background {
-            if !options.isEmpty {
-                CortaSlidingGlassPill(
-                    index: visualIndex,
-                    count: options.count,
-                    reduceMotion: reduceMotion,
-                    reduceTransparency: reduceTransparency
-                )
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
-        .padding(2)
-        .background(.fill.tertiary, in: .capsule)
-        .overlay {
-            Capsule()
-                .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .accessibilityRepresentation {
-            Picker(accessibilityLabel, selection: $selection) {
-                ForEach(options) { option in
-                    Text(option.title).tag(option.selection)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-        }
-    }
-}
-
-private struct CortaSlidingGlassPill: NSViewRepresentable {
-    let index: Int
-    let count: Int
-    let reduceMotion: Bool
-    let reduceTransparency: Bool
-
-    func makeNSView(context: Context) -> TrackView {
-        let view = TrackView()
-        view.update(index: index, count: count, animated: false, reduceTransparency: reduceTransparency)
-        return view
-    }
-
-    func updateNSView(_ view: TrackView, context: Context) {
-        view.update(index: index, count: count, animated: !reduceMotion, reduceTransparency: reduceTransparency)
-    }
-
-    final class TrackView: NSView {
-        private let glass = NSGlassEffectView()
-        private let opaquePill = NSView()
-        private var lastSize: CGSize = .zero
-        private var lastIndex = 0
-        private var lastCount = 1
-
-        override init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            wantsLayer = true
-            glass.wantsLayer = true
-            glass.style = .regular
-            glass.tintColor = NSColor(named: "AccentColor") ?? .systemBlue
-            opaquePill.wantsLayer = true
-            addSubview(glass)
-            addSubview(opaquePill)
-            refreshColors()
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) is not used")
-        }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidChangeEffectiveAppearance() {
-            super.viewDidChangeEffectiveAppearance()
-            refreshColors()
-        }
-
-        private func refreshColors() {
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                let accent = NSColor(named: "AccentColor") ?? .systemBlue
-                glass.tintColor = accent
-                opaquePill.layer?.backgroundColor = accent.cgColor
-            }
-        }
-
-        private func segmentFrame(index: Int, count: Int) -> CGRect {
-            let safeCount = max(1, count)
-            let clamped = min(max(0, index), safeCount - 1)
-            let width = bounds.width / CGFloat(safeCount)
-            return CGRect(x: CGFloat(clamped) * width, y: 0, width: width, height: bounds.height)
-        }
-
-        override func layout() {
-            super.layout()
-            guard !bounds.isEmpty, bounds.size != lastSize else { return }
-            lastSize = bounds.size
-            let target = segmentFrame(index: lastIndex, count: lastCount)
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            glass.layer?.removeAnimation(forKey: "slide")
-            opaquePill.layer?.removeAnimation(forKey: "slide")
-            glass.cornerRadius = bounds.height / 2
-            opaquePill.layer?.cornerRadius = bounds.height / 2
-            glass.frame = target
-            opaquePill.frame = target
-            CATransaction.commit()
-        }
-
-        func update(index: Int, count: Int, animated: Bool, reduceTransparency: Bool) {
-            glass.isHidden = reduceTransparency
-            opaquePill.isHidden = !reduceTransparency
-            let changed = index != lastIndex || count != lastCount
-            guard changed else {
-                if !animated {
-                    glass.layer?.removeAnimation(forKey: "slide")
-                    opaquePill.layer?.removeAnimation(forKey: "slide")
-                }
-                return
-            }
-            lastIndex = index
-            lastCount = max(1, count)
-            guard !bounds.isEmpty else { return }
-            let activeLayer = (reduceTransparency ? opaquePill : glass).layer
-            let startX = (activeLayer?.presentation() ?? activeLayer)?.position.x
-            let target = segmentFrame(index: lastIndex, count: lastCount)
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            defer { CATransaction.commit() }
-            glass.layer?.removeAnimation(forKey: "slide")
-            opaquePill.layer?.removeAnimation(forKey: "slide")
-            glass.frame = target
-            opaquePill.frame = target
-            let endX = activeLayer?.position.x
-            guard animated, window?.isVisible == true,
-                let startX, let endX, abs(startX - endX) > 0.5
-            else { return }
-            let slide = CASpringAnimation(keyPath: "position.x")
-            slide.fromValue = startX
-            slide.toValue = endX
-            slide.mass = 1
-            slide.stiffness = 380
-            slide.damping = 32
-            slide.duration = slide.settlingDuration
-            if let rate = window?.screen?.maximumFramesPerSecond, rate >= 60 {
-                slide.preferredFrameRateRange = .init(minimum: 60, maximum: Float(rate), preferred: Float(rate))
-            }
-            glass.layer?.add(slide, forKey: "slide")
-            opaquePill.layer?.add(slide, forKey: "slide")
-        }
-    }
-}
-
 /// Clean continuous rounded card for sheets and popovers that stays properly
 /// sized inside `NSHostingController` without collapsing like `Form(.grouped)`.
 struct CortaGlassFormCard<Content: View>: View {
-    @Environment(\.colorSchemeContrast) private var contrast
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -421,23 +285,72 @@ struct CortaGlassFormCard<Content: View>: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            CortaDesign.Colors.surfaceFill,
-            in: .rect(cornerRadius: CortaDesign.Radius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: CortaDesign.Radius.card, style: .continuous)
-                .strokeBorder(
+        .cortaContentSurface()
+    }
+}
+
+private struct CortaContentSurface: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: CortaDesign.Radius.card, style: .continuous)
+        content
+            .background(CortaDesign.Colors.surfaceFill, in: shape)
+            .overlay {
+                shape.strokeBorder(
                     contrast == .increased ? Color.primary.opacity(0.45) : CortaDesign.Colors.surfaceBorder,
                     lineWidth: contrast == .increased ? 1 : 0.5)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+extension NSButton {
+    func applyCortaGlass(primary: Bool) {
+        bezelStyle = .glass
+        controlSize = .large
+        bezelColor = primary ? .controlAccentColor : nil
+        tintProminence = primary ? .primary : .none
+
+        // Glass buttons ignore contentTintColor for their titles.
+        let text = NSMutableAttributedString(attributedString: attributedTitle)
+        let range = NSRange(location: 0, length: text.length)
+        if primary {
+            text.addAttribute(.foregroundColor, value: CortaActionInk.appKitAccentInk, range: range)
+        } else {
+            text.removeAttribute(.foregroundColor, range: range)
         }
+        attributedTitle = text
     }
 }
 
 extension View {
+    func cortaSelectionMark(_ selected: Bool) -> some View {
+        overlay(alignment: .topTrailing) {
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .background(Color(nsColor: .controlBackgroundColor), in: .circle)
+                    .padding(CortaDesign.Spacing.item)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    func cortaIconTarget() -> some View {
+        frame(minWidth: CortaDesign.Metrics.target, minHeight: CortaDesign.Metrics.target)
+            .contentShape(.rect)
+    }
+
+    func cortaContentSurface() -> some View {
+        modifier(CortaContentSurface())
+    }
+
     /// Primary capsule Liquid Glass action button following `Color.accentColor`.
     func cortaPrimaryGlassButton() -> some View {
-        buttonStyle(.glassProminent)
-            .buttonBorderShape(.capsule)
+        buttonStyle(CortaPrimaryGlassStyle())
     }
 
     /// Secondary capsule Liquid Glass action button.
@@ -468,5 +381,14 @@ extension View {
                     }
                 }
         }
+    }
+}
+
+extension NSAlert {
+    /// For irreversible decisions, Return must not resolve the alert.
+    func requireExplicitChoice(cancel: NSButton) {
+        window.defaultButtonCell = nil
+        for button in buttons { button.keyEquivalent = button === cancel ? "\u{1B}" : "" }
+        window.initialFirstResponder = cancel
     }
 }

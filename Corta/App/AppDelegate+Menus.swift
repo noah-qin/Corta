@@ -242,6 +242,8 @@ extension AppDelegate {
         }
         view.addItem(.separator())
         view.addItem(item(for: .commandPalette))
+        view.addItem(withTitle: L10n.text("simulator.toolbar.toggleHelp"),
+                     action: #selector(TerminalWindowController.toggleSimulatorSidebar(_:)))
         view.addItem(.separator())
 
         view.addSubmenu(makeThemeMenu())

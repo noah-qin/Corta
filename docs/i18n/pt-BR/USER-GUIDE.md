@@ -30,6 +30,7 @@ alterados ([Atalhos de teclado](#keyboard-shortcuts)).
 - [Sugestões do histórico (zsh)](#history-suggestions-zsh)
 - [Trabalho remoto: SSH e SFTP](#remote-work-ssh-and-sftp)
 - [Imagens no terminal](#images-in-the-terminal)
+- [Simuladores](#simulators)
 - [A paleta de comandos](#the-command-palette)
 - [Integração com o macOS](#macos-integration)
 - [Velocidade e bateria](#speed-and-battery)
@@ -278,6 +279,7 @@ Nomes e caminhos locais confirmados ficam em texto simples em `workspaces.json`.
   Solarized claro ao lado de um Corta escuro é `theme = light:solarized,dark:corta`. Uma troca funde a janela nas novas
   cores. Você pode definir seu próprio tema por **Visualização ▸ Editor de temas…** ou no
   arquivo de configuração, ou herdar de um e mudar algumas cores ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Botões.** As ações principais usam a cor de destaque do macOS. O Corta escolhe texto claro ou escuro conforme o fundo. Mudar o tema do terminal não altera a cor dos botões.
 - **Unicode.** Texto chinês, japonês e coreano ocupa duas colunas e se alinha com todo o resto; emoji, marcas combinantes,
   bandeiras e sequências de emoji são um agrupamento cada. Caracteres que faltam na fonte vêm das fontes de substituição do
   sistema. Sequências padronizadas de apresentação emoji (um caractere de texto seguido de VS16, como ⚠️ ou ✍️) ocupam duas
@@ -739,6 +741,14 @@ de pixels no total. Outras ferramentas compatíveis com o protocolo, como `timg`
 enviem a própria imagem: o Corta se recusa, por projeto, a ler um caminho de arquivo indicado por um programa, e animação
 não é compatível. Uma imagem maior que o painel é reduzida para caber nele.
 
+<a id="simulators"></a>
+
+## Simuladores
+
+No menu Visualização, escolha **Mostrar ou ocultar a barra de simuladores**. Selecione um dispositivo ou clique em **Novo Simulador**. No Android, confira o nível da API, a arquitetura e a variante da imagem.
+
+Abra **Apps** com o dispositivo em execução e digite parte do nome ou identificador. Ao limpar a busca, o campo continua em foco. Após instalar um app, escolha **Atualizar lista de apps**.
+
 <a id="the-command-palette"></a>
 
 ## A paleta de comandos
@@ -748,6 +758,8 @@ letras e pressione Return. As letras correspondem em ordem, não necessariamente
 nome de um grupo (`panes`) ou o nome de configuração de um comando (`new-tab`) também o encontram. Os comandos executados
 recentemente aparecem primeiro. Clicar em outra janela fecha a paleta e deixa essa janela na frente. É o jeito mais rápido
 de chegar aos comandos que não têm atalho padrão.
+
+Os títulos agrupam os resultados. Ao navegar com as setas, o VoiceOver lê o resultado selecionado e o atalho de teclado, se houver. O foco permanece no campo de busca.
 
 <a id="macos-integration"></a>
 

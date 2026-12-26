@@ -232,7 +232,7 @@ final class PaneDropPreviewView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = CortaDesign.Radius.control
         layer?.borderWidth = 2
         updateLayerColors()
         setAccessibilityElement(false)

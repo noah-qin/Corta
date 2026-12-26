@@ -45,6 +45,9 @@ struct SimulatorCreateSheet: View {
     @State private var isCreating = false
     @State private var errorMessage: String?
 
+    // Leave room for the API, architecture and distribution in one aligned column.
+    private var fieldWidth: CGFloat { platform == .android ? 280 : 240 }
+
     private var selectedAndroidImage: AndroidSystemImage? {
         androidImages.first(where: { $0.id == selectedAndroidImageID })
     }
@@ -94,11 +97,11 @@ struct SimulatorCreateSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
+            HStack(spacing: CortaDesign.Spacing.row) {
                 Text(L10n.text("simulator.create.title"))
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
-                if !isLoading && (!runtimes.isEmpty || !androidImages.isEmpty) {
+                if !isLoading {
                     CortaGlassSegmentedControl(
                         selection: $platform,
                         options: [
@@ -114,7 +117,7 @@ struct SimulatorCreateSheet: View {
             }
 
             if isLoading {
-                HStack(spacing: 8) {
+                HStack(spacing: CortaDesign.Spacing.item) {
                     ProgressView()
                         .controlSize(.small)
                     Text(L10n.text("simulator.create.loading"))
@@ -128,14 +131,14 @@ struct SimulatorCreateSheet: View {
                     Text(L10n.text("simulator.create.noRuntimes"))
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
-                        .padding(16)
+                        .padding(CortaDesign.Spacing.section)
                 }
             } else if platform == .android && androidImages.isEmpty {
                 CortaGlassFormCard {
                     Text(L10n.text("simulator.create.noSystemImages"))
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
-                        .padding(16)
+                        .padding(CortaDesign.Spacing.section)
                 }
             } else if platform == .android {
                 CortaGlassFormCard {
@@ -144,23 +147,26 @@ struct SimulatorCreateSheet: View {
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.systemImage")) {
-                        Picker("", selection: $selectedAndroidImageID) {
+                        Picker(L10n.text("simulator.create.systemImage"), selection: $selectedAndroidImageID) {
                             ForEach(androidImages) { image in
-                                Text(verbatim: image.displayName).tag(image.id)
+                                Text(verbatim: image.pickerTitle).tag(image.id)
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 240, alignment: .trailing)
+                        .help(selectedAndroidImage?.displayName ?? "")
+                        .accessibilityValue(selectedAndroidImage?.displayName ?? "")
+                        .frame(width: fieldWidth, alignment: .trailing)
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.deviceProfile")) {
-                        Picker("", selection: $selectedAndroidPresetID) {
+                        Picker(L10n.text("simulator.create.deviceProfile"), selection: $selectedAndroidPresetID) {
                             ForEach(AndroidDevicePreset.presets) { preset in
                                 Text(verbatim: preset.name).tag(preset.id)
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 240, alignment: .trailing)
+                        .help(selectedAndroidPreset.name)
+                        .frame(width: fieldWidth, alignment: .trailing)
                     }
                 }
                 .disabled(isCreating)
@@ -171,17 +177,18 @@ struct SimulatorCreateSheet: View {
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.osVersion")) {
-                        Picker("", selection: $selectedRuntimeID) {
+                        Picker(L10n.text("simulator.create.osVersion"), selection: $selectedRuntimeID) {
                             ForEach(runtimes) { runtime in
                                 Text(runtime.name).tag(runtime.identifier)
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 240, alignment: .trailing)
+                        .help(selectedRuntime?.name ?? "")
+                        .frame(width: fieldWidth, alignment: .trailing)
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.model")) {
-                        Picker("", selection: $selectedDeviceTypeID) {
+                        Picker(L10n.text("simulator.create.model"), selection: $selectedDeviceTypeID) {
                             if !iPhoneTypes.isEmpty {
                                 Section("iPhone") {
                                     ForEach(iPhoneTypes) { type in
@@ -198,7 +205,8 @@ struct SimulatorCreateSheet: View {
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 240, alignment: .trailing)
+                        .help(selectedDeviceType?.name ?? "")
+                        .frame(width: fieldWidth, alignment: .trailing)
                     }
                 }
                 .disabled(isCreating)
@@ -213,6 +221,12 @@ struct SimulatorCreateSheet: View {
 
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
+                    if !isLoading && (platform == .android ? androidImages.isEmpty : runtimes.isEmpty) {
+                        Button(L10n.text("simulator.aiRules.refresh")) {
+                            Task { await loadCatalog() }
+                        }
+                        .cortaSecondaryGlassButton()
+                    }
                     Spacer()
                     Button(L10n.text("common.cancel")) {
                         onCancel()
@@ -240,10 +254,9 @@ struct SimulatorCreateSheet: View {
                 }
             }
         }
-        .padding(24)
+        .padding(CortaDesign.Spacing.sheet)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
-        .tint(CortaDesign.Colors.accent)
         .task {
             await loadCatalog()
         }
@@ -270,19 +283,19 @@ struct SimulatorCreateSheet: View {
 
 extension SimulatorCreateSheet {
     private func formRow<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: CortaDesign.Spacing.row) {
             Text(label)
                 .font(.system(size: 13))
             Spacer(minLength: 8)
             content()
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, CortaDesign.Spacing.row)
     }
 
     private func nameField(prompt: String) -> some View {
         TextField(
-            "",
+            L10n.text("simulator.create.name"),
             text: Binding(
                 get: { deviceName },
                 set: { newValue in
@@ -291,10 +304,12 @@ extension SimulatorCreateSheet {
                 }),
             prompt: Text(verbatim: prompt)
         )
+        .labelsHidden()
+        .accessibilityLabel(L10n.text("simulator.create.name"))
         .textFieldStyle(.plain)
         .font(.system(size: 12.5))
         .padding(.horizontal, 10)
-        .frame(width: 240, height: 28)
+        .frame(width: fieldWidth, height: CortaDesign.Metrics.target)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.65),
             in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
         .overlay {
@@ -316,7 +331,7 @@ extension SimulatorCreateSheet {
             let (loadedRuntimes, loadedTypes) = try await (runtimesTask, typesTask)
             runtimes = loadedRuntimes
             allDeviceTypes = loadedTypes
-            if selectedRuntimeID.isEmpty {
+            if !loadedRuntimes.contains(where: { $0.identifier == selectedRuntimeID }) {
                 selectedRuntimeID = loadedRuntimes.first?.identifier ?? ""
             }
             ensureValidDeviceTypeSelection()
@@ -327,7 +342,7 @@ extension SimulatorCreateSheet {
         }
 
         androidImages = await loadedAndroidImages
-        if selectedAndroidImageID.isEmpty {
+        if !androidImages.contains(where: { $0.id == selectedAndroidImageID }) {
             selectedAndroidImageID = androidImages.first?.id ?? ""
         }
         if runtimes.isEmpty && !androidImages.isEmpty {

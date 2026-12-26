@@ -46,6 +46,7 @@ struct StatusRowView: View {
     let status: RowStatus
     var action: (() -> Void)?
     var secondaryAction: (() -> Void)?
+    var maximumLines: Int? = 1
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -58,19 +59,17 @@ struct StatusRowView: View {
             Text(status.message)
                 .font(.system(size: NSFont.smallSystemFontSize))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
+                .lineLimit(maximumLines)
                 .truncationMode(.tail)
                 .help(status.message)
             if let actionTitle = status.actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
+                    .cortaSecondaryGlassButton()
                     .controlSize(.small)
             }
             if let title = status.secondaryActionTitle, let secondaryAction {
                 Button(title, action: secondaryAction)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
+                    .cortaSecondaryGlassButton()
                     .controlSize(.small)
             }
         }

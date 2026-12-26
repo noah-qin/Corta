@@ -72,7 +72,6 @@ struct RemoteProjectsView: View {
         .onChange(of: model.editingTarget) {
             advanced = !model.draft.fields.user.isEmpty || !model.draft.fields.port.isEmpty
         }
-        .buttonBorderShape(.capsule)
         .accessibilityIdentifier("project.panel")
     }
 
@@ -81,7 +80,7 @@ struct RemoteProjectsView: View {
             if model.canEdit && model.showingCopies {
                 Button { model.showingCopies = false } label: {
                     Label(L10n.text("settings.toolbar.back"), systemImage: "chevron.left").labelStyle(.iconOnly)
-                }.buttonStyle(.glass)
+                }.cortaSecondaryGlassButton()
                 Text(L10n.text("project.copies")).font(.headline)
                 Spacer()
                 check
@@ -110,7 +109,7 @@ struct RemoteProjectsView: View {
             Button { model.load() } label: {
                 Image(systemName: "arrow.clockwise")
             }
-            .buttonStyle(.glass)
+            .cortaSecondaryGlassButton()
             .accessibilityLabel(L10n.text("project.reload")).help(L10n.text("project.reload"))
             .accessibilityIdentifier("project.reload")
             .disabled(model.activity != nil)
@@ -118,11 +117,14 @@ struct RemoteProjectsView: View {
     }
 
     private func empty(_ title: String, icon: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: icon).font(.largeTitle).foregroundStyle(.secondary)
-            Text(verbatim: title).multilineTextAlignment(.center).frame(maxWidth: 325)
+        CortaEmptyState(symbol: icon, message: title) {
+            if model.layouts.isWritable, model.snapshot != nil {
+                Button(L10n.text("workspace.newAction")) {
+                    (NSApp.delegate as? AppDelegate)?.newWorkspace(nil)
+                }
+                .cortaPrimaryGlassButton()
+            }
         }
-        .padding(22).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func local(_ record: Workspace) -> some View {
@@ -153,12 +155,12 @@ struct RemoteProjectsView: View {
                 }
                 Spacer(minLength: 2)
                 Button(L10n.text("menu.edit")) { model.editingTarget = true }
-                    .buttonStyle(.glass).accessibilityIdentifier("project.edit")
+                    .cortaSecondaryGlassButton().accessibilityIdentifier("project.edit")
                 Menu {
                     Button(L10n.text("project.removeAction"), role: .destructive) { confirm(.remove) }
                         .accessibilityIdentifier("project.remove")
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").cortaIconTarget()
                 }.menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize()
                     .accessibilityLabel(L10n.text("ui.common.more"))
             }
@@ -247,6 +249,11 @@ private extension RemoteProjectsView {
             } label: {
                 Text(L10n.text("ui.connect.advanced"))
             }
+            if let message = model.draft.validationMessage,
+               !model.draft.fields.host.isEmpty || !model.draft.directory.isEmpty {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
             Text(L10n.text("project.manual")).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -301,7 +308,7 @@ private extension RemoteProjectsView {
                 }
             }
         }
-        .buttonStyle(.glass).disabled(model.activity != nil)
+        .cortaSecondaryGlassButton().disabled(model.activity != nil)
     }
 
     @ViewBuilder
@@ -320,10 +327,10 @@ private extension RemoteProjectsView {
                 Button(L10n.text("common.cancel")) { model.select(model.selection) }.fixedSize()
             }
             Button(L10n.text("project.save")) { model.save() }
-                .buttonStyle(.glassProminent)
+                .cortaPrimaryGlassButton()
                 .fixedSize()
                 .accessibilityIdentifier("project.save")
-                .disabled(model.missingAlias ||
+                .disabled(model.missingAlias || model.draft.validationMessage != nil ||
                           (model.saved != nil && model.draft == RemoteProjectModel.Draft(model.saved)))
         }
     }
@@ -336,16 +343,16 @@ private extension RemoteProjectsView {
             Button(L10n.text("project.sftpAction")) { confirm(.sftp) }
                 .accessibilityIdentifier("project.sftp")
         }
-        .buttonStyle(.glass).controlSize(.large)
-        .disabled(model.activity != nil || model.missingAlias)
+        .cortaSecondaryGlassButton().controlSize(.large)
+        .disabled(model.activity != nil || model.missingAlias || model.draft.validationMessage != nil)
     }
 
     var check: some View {
         Button(L10n.text("project.check")) { model.review() }
-            .buttonStyle(.glass)
+            .cortaSecondaryGlassButton()
             .accessibilityIdentifier("project.check")
             .help(L10n.text("project.reviewNote"))
-            .disabled(model.activity != nil)
+            .disabled(model.activity != nil || model.missingAlias || model.draft.validationMessage != nil)
     }
 
     var review: some View {

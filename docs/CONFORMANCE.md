@@ -456,6 +456,15 @@ dimension checks, and the SwiftPM harness cannot reach the app layer.
 
 ### 4.4 App-layer verification requires a launched app
 
+Record offscreen UI evidence separately from interactive verification.
+A Metal readback can establish cursor coverage. A hosted control can expose
+its name, role and enabled state, or route a key to a test callback.
+An injected active appearance cannot establish the system compositor’s
+foreground tint, cross-window focus transfer or spoken VoiceOver output.
+For foreground checks, record the display color space, appearance and active
+window, then compare the same backdrop in both captures. See the
+[window-free checks](TESTING.md) and [design tokens](DESIGN-SYSTEM.md).
+
 Offscreen render tests assert pixel coverage: that a cell with a known
 background produces that colour, that a glyph produces non-background
 pixels inside its cell. Every one of the following passed those tests

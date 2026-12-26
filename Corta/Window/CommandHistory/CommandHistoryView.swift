@@ -22,6 +22,7 @@ import SwiftUI
 /// only hosts this view in an `NSHostingController` and forwards `show(for:)`.
 struct CommandHistoryView: View {
     @Bindable var model: CommandHistoryModel
+    @State private var clearing: TerminalSession?
 
     /// The window's content size, fixed: the controller builds the window
     /// from it.
@@ -41,14 +42,23 @@ struct CommandHistoryView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button(L10n.text("commandHistory.clear")) { model.clearHistory() }
-                        .buttonStyle(.glass)
+                    Button(L10n.text("commandHistory.clear")) { clearing = model.pane?.session }
+                        .cortaSecondaryGlassButton()
                         .controlSize(.large)
-                        .disabled(model.noPaneMessage != nil)
+                        .disabled(model.noPaneMessage != nil || !model.hasRecords)
+                        .alert(
+                            L10n.text("commandHistory.confirmClear"),
+                            isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }),
+                            presenting: clearing
+                        ) { session in
+                            Button(L10n.text("common.cancel"), role: .cancel) {}
+                            Button(L10n.text("commandHistory.clear"), role: .destructive) {
+                                if model.pane?.session === session { model.clearHistory() }
+                            }
+                        }
                 }
             }
         }
-        .buttonBorderShape(.capsule)
         .task(id: model.projectLookupPaths) { await model.resolveProjectRoots() }
         .padding(20)
         .frame(width: Self.size.width, height: Self.size.height)
@@ -84,7 +94,7 @@ struct CommandHistoryView: View {
                 ForEach(CommandHistoryModel.ExitFilter.allCases) { filter in
                     Text(filter.title).tag(filter)
                 }
-            } label: { EmptyView() }
+            } label: { Text(L10n.text("commandHistory.exitAny")) }
             .labelsHidden()
             // "Which machine did it run on", alongside the existing
             // where-did-it-run filters. The hosts on offer are the ones this
@@ -97,24 +107,34 @@ struct CommandHistoryView: View {
                 ForEach(model.knownHosts, id: \.self) { host in
                     Text(RemoteContext.displayText(host)).tag(CommandHistoryModel.HostScope.host(host))
                 }
-            } label: { EmptyView() }
+            } label: { Text(L10n.text("commandHistory.hostAny")) }
             .labelsHidden()
             Spacer(minLength: 0)
         }
         .toggleStyle(.button)
-        .buttonStyle(.glass)
+        .cortaSecondaryGlassButton()
         .fixedSize(horizontal: true, vertical: false)
         .controlSize(.large)
     }
 
-    /// The records in a card of glass, or what there is instead of them.
+    /// Keep the scrollable results independent of the glass controls.
     private func results(_ rows: [CommandHistoryModel.Row]) -> some View {
         Group {
             if let message = model.noPaneMessage {
-                ContentUnavailableView(message, systemImage: "terminal")
+                CortaEmptyState(symbol: "terminal", title: message) {
+                    Button(TerminalCommand.newWindow.title) {
+                        model.onDismiss?()
+                        (NSApp.delegate as? AppDelegate)?.newDocument(nil)
+                    }
+                    .cortaSecondaryGlassButton()
+                }
+            } else if rows.isEmpty && model.hasRecords {
+                CortaEmptyState(symbol: "magnifyingglass", title: L10n.text("search.noResults")) {
+                    Button(L10n.text("commandHistory.resetFilters")) { model.resetFilters() }
+                        .cortaSecondaryGlassButton()
+                }
             } else if rows.isEmpty {
-                ContentUnavailableView(
-                    L10n.text("commandHistory.empty"), systemImage: "clock.arrow.circlepath")
+                CortaEmptyState(symbol: "clock.arrow.circlepath", title: L10n.text("commandHistory.empty"))
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
@@ -127,8 +147,8 @@ struct CommandHistoryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(.rect(cornerRadius: 18, style: .continuous))
-        .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+        .clipShape(.rect(cornerRadius: CortaDesign.Radius.card, style: .continuous))
+        .cortaContentSurface()
     }
 }
 
@@ -136,6 +156,12 @@ private struct CommandHistoryRowView: View {
     let row: CommandHistoryModel.Row
     let model: CommandHistoryModel
     @State private var isHovered = false
+
+    private func actionLabel(_ label: some View) -> some View {
+        label.padding(.horizontal, CortaDesign.Spacing.tight)
+            .frame(minWidth: CortaDesign.Metrics.compactTarget, minHeight: CortaDesign.Metrics.compactTarget)
+            .contentShape(.rect)
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -166,22 +192,30 @@ private struct CommandHistoryRowView: View {
                 .truncationMode(.middle)
                 .help(row.directoryTooltip ?? "")
             Spacer(minLength: 8)
-            Group {
-                Button(L10n.text("commandHistory.find")) { model.find(id: row.id) }
-                Button(L10n.text("commandHistory.fill")) { model.fill(id: row.id) }
-                    .disabled(!row.canFillOrRun)
-                Button(L10n.text("commandHistory.run")) { model.run(id: row.id, shown: row.commandText) }
-                    .disabled(!row.canFillOrRun)
+            HStack(spacing: CortaDesign.Spacing.item) {
+                Button { model.find(id: row.id) } label: {
+                    actionLabel(Text(L10n.text("commandHistory.find")))
+                }
+                Button { model.fill(id: row.id) } label: {
+                    actionLabel(Text(L10n.text("commandHistory.fill")))
+                }
+                .disabled(!row.canFillOrRun)
+                Divider().frame(height: CortaDesign.Metrics.compactTarget)
+                Button { model.run(id: row.id, shown: row.commandText) } label: {
+                    actionLabel(Label(L10n.text("commandHistory.run"), systemImage: "play.fill"))
+                }
+                .disabled(!row.canFillOrRun)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.borderless)
             .controlSize(.small)
+            .fixedSize()
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(isHovered ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear),
-                    in: .rect(cornerRadius: 10, style: .continuous))
+                    in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
         .onHover { isHovered = $0 }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(row.accessibilityLabel)
     }
 }

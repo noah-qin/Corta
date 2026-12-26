@@ -30,6 +30,7 @@ Corta 能做的一切，以及从哪里找到它。每一节都会说明功能�
 - [历史命令建议（zsh）](#history-suggestions-zsh)
 - [远程工作：SSH 与 SFTP](#remote-work-ssh-and-sftp)
 - [终端里的图片](#images-in-the-terminal)
+- [模拟器](#simulators)
 - [命令面板](#the-command-palette)
 - [macOS 集成](#macos-integration)
 - [速度与电池](#speed-and-battery)
@@ -247,6 +248,7 @@ Corta 不会创建 Git 工作树或移动项目文件。
   会跟随 macOS 的切换。浅色模式和深色模式在 设置 → 主题 中分别选择主题——浅色用 Solarized、
   深色用 Corta 写作 `theme = light:solarized,dark:corta`。切换时窗口会渐变到新的配色。你可以通过 **显示 ▸ 主题编辑器…** 或在配置文件中定义自己的主题，
   也可以继承某个主题、只改几个颜色（[Themes](../../CONFIGURATION.md#4-themes)）。
+- **按钮文字。** 主按钮沿用 macOS 强调色，Corta 会根据底色选用深色或浅色文字。切换终端主题不会改变按钮的强调色。
 - **Unicode。** 中文、日文和韩文文字占两列，并与其他内容对齐；emoji、组合符号、旗帜和 emoji 序列
   各算一个字符簇。字体缺少的字符来自系统的回退字体。标准化的 emoji 呈现序列（文本字符后跟 VS16，
   如 ⚠️ 或 ✍️）占两列；文本呈现保持窄宽度。
@@ -659,6 +661,14 @@ kitten icat --transfer-mode=stream picture.png
 只要发送的是图片本身，也可以使用：Corta 按设计拒绝读取程序指定的文件路径，也不支持动画。
 比窗格大的图片会缩放到适合窗格。
 
+<a id="simulators"></a>
+
+## 模拟器
+
+在“显示”菜单中选择“显示或隐藏模拟器侧边栏”，选取设备或点“新建模拟器”。创建 Android 设备前，核对 API 级别、架构和镜像版本。
+
+设备运行后打开“应用列表”，输入名称或标识符的一部分。清空搜索后可直接继续输入。安装应用后，点“刷新应用列表”。
+
 <a id="the-command-palette"></a>
 
 ## 命令面板
@@ -667,6 +677,8 @@ kitten icat --transfer-mode=stream picture.png
 字母按顺序匹配，不必相连（`spr` 能找到 Split Pane Right）；分组名（`panes`）或命令的配置名（`new-tab`）也能找到它。
 最近运行过的命令排在最前。点按另一个窗口会关闭面板，并让那个窗口留在最前。
 它是使用没有默认快捷键的命令最快的方法。
+
+分组标题说明命令的类别。用方向键切换时，旁白会读出新选中的结果和已绑定的快捷键。键盘焦点留在搜索框内。
 
 <a id="macos-integration"></a>
 

@@ -30,6 +30,7 @@ Buscar anterior se pueden cambiar ([Atajos de teclado](#keyboard-shortcuts)).
 - [Sugerencias del historial (zsh)](#history-suggestions-zsh)
 - [Trabajo remoto: SSH y SFTP](#remote-work-ssh-and-sftp)
 - [Imágenes en el terminal](#images-in-the-terminal)
+- [Simuladores](#simulators)
 - [La paleta de comandos](#the-command-palette)
 - [Integración con macOS](#macos-integration)
 - [Velocidad y batería](#speed-and-battery)
@@ -281,6 +282,7 @@ Los nombres y las rutas locales confirmadas se guardan sin cifrar en `workspaces
   la ventana hacia sus nuevos colores. Puedes definir tu propio tema con
   **Visualización ▸ Editor de temas…** o en el archivo de configuración, o heredar de uno y cambiar unos pocos colores
   ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Botones.** Las acciones principales usan el color de acento de macOS. Corta elige texto claro u oscuro según el fondo. Cambiar el tema del terminal no altera el color de los botones.
 - **Unicode.** El texto chino, japonés y coreano ocupa dos columnas y se alinea con todo lo demás; los emoji, las marcas
   combinantes, las banderas y las secuencias de emoji son un grupo cada uno. Los caracteres que le faltan a la fuente
   salen de las fuentes de respaldo del sistema. Las secuencias estandarizadas de presentación emoji (un carácter de texto
@@ -755,6 +757,14 @@ protocolo, como `timg` o `chafa`, también pueden usarlo, siempre que envíen la
 leer una ruta de archivo que nombre un programa, y la animación no es compatible. Una imagen mayor que el panel se escala
 para que quepa.
 
+<a id="simulators"></a>
+
+## Simuladores
+
+En el menú Visualización, elige **Mostrar u ocultar la barra de simuladores**. Selecciona un dispositivo o pulsa **Nuevo simulador**. En Android, comprueba el nivel de API, la arquitectura y la variante de la imagen.
+
+Abre **Apps** con el dispositivo en marcha y escribe parte del nombre o identificador. Al borrar la búsqueda, el campo conserva el foco. Tras instalar una app, elige **Actualizar la lista de apps**.
+
 <a id="the-command-palette"></a>
 
 ## La paleta de comandos
@@ -764,6 +774,8 @@ letras y pulsa Retorno. Las letras coinciden en orden, no necesariamente juntas 
 nombre de un grupo (`panes`) o el nombre de configuración de un comando (`new-tab`) también lo encuentran. Los comandos
 que ejecutaste hace poco aparecen primero. Hacer clic en otra ventana cierra la paleta y deja esa ventana delante. Es la
 forma más rápida de llegar a los comandos que no tienen atajo predeterminado.
+
+Los encabezados agrupan los resultados. Al moverte con las flechas, VoiceOver lee el resultado seleccionado y su atajo de teclado, si lo tiene. El foco permanece en el campo de búsqueda.
 
 <a id="macos-integration"></a>
 

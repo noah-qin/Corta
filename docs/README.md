@@ -14,6 +14,7 @@ change: in its pull request, and in the release notes.
 | [User guide](USER-GUIDE.md) | You want to learn every feature, where it lives and how to use it. |
 | [Features](FEATURES.md) | You want an overview of what the development tree does and its known limits. |
 | [Configuration](CONFIGURATION.md) | You want to change a setting, define a theme, rebind a key, add a preset, or find out when a change takes effect. Every key in `~/.config/corta/config`, in one table each. |
+| [Simulators](USER-GUIDE.md#simulators) | Choose a device, find installed apps, [troubleshoot missing images](TROUBLESHOOTING.md#simulators) or configure [optional CLI access](CONFIGURATION.md#simulator-testing). |
 | [Troubleshooting](TROUBLESHOOTING.md) | Corta will not install, will not start, or does something your last terminal did not. Ends with how to uninstall cleanly. |
 | [Translations](i18n/) | The project overview, the user guide and troubleshooting in Simplified and Traditional Chinese, Japanese, Korean, German, French, Spanish and Brazilian Portuguese, one folder per language — the language bar at the top of each links them. Each names the English commit it was translated from; the English documents remain the reference. |
 | [Changelog](../CHANGELOG.md) | You want to know what changed in a release, or what has landed on `main` since the last one. |
@@ -35,7 +36,7 @@ for cursor defaults, the optional system bar, host details and graphical themes.
 | [Testing](TESTING.md) | Local setup, focused suites, golden fixtures, fuzzing and reporting results. |
 | [Decisions](DECISIONS.md) | The settled decisions, one record each: what, why, and what reopening costs. Read before proposing an architecture change. |
 | [Design](DESIGN.md) | Goals, the architecture, every module and its boundaries, the non-goals. |
-| [Design system](DESIGN-SYSTEM.md) | Corta's unified macOS 26 Liquid Glass tokens, corner scale, button hierarchy, and reusable components. |
+| [Design system](DESIGN-SYSTEM.md) | Corta's unified macOS 26 Liquid Glass colors and color spaces, spacing, corners, button sizes, keyboard behavior and accessibility labels. |
 | [Conformance](CONFORMANCE.md) | Feature priorities (P0/P1/P2), the daily-driver checklist, the test strategy — esctest, the fuzz harness, and the launched-app check every app-layer change gets. |
 | [Performance](PERFORMANCE.md) | Targets, the hot-path rules, how each number is measured, and the numbers. |
 | [Security](SECURITY.md) | The threat model, escape-sequence injection, resource caps, process safety and the four trust boundaries. A change's security reasoning lives in its pull request; the earlier S-series log is linked from §8. |

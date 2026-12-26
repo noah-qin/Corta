@@ -34,17 +34,33 @@ Following Apple's Liquid Glass guidelines:
 
 | Token | Value | Usage |
 | :--- | :--- | :--- |
-| `accent` | `Color.accentColor` (`AccentColor`: `#0088FF` Light / `#0091FF` Dark; `#006ADC` / `#47A8FF` High Contrast) | Primary CTA, active toggle/control, selected row, focus ring, slider |
+| `accent` | `Color.accentColor` (`AccentColor`: Display P3 `#006EED` in light mode, sRGB `#0091FF` in dark mode, sRGB `#006ADC` / `#47A8FF` with Increase Contrast) | Primary CTA, active toggle/control, selected row, focus ring, slider |
 | `statusRunning` | `Color.green` | Booted simulator/emulator dot and running pill |
 | `statusBusy` | `Color.orange` | Booting state and warning states |
 | `statusError` | `Color.red` | Destructive icon/text semantics and inline error text |
 | `surfaceFill` | `Color.primary.opacity(0.045)` | Grouped content cards inside sheets and popovers |
 | `surfaceBorder` | `Color.primary.opacity(0.09)` | Hairline borders for cards and fallback surfaces |
 
-**HIG tinting rules:**
+The [accent asset](../Corta/Assets.xcassets/AccentColor.colorset/Contents.json)
+defines the input to the system material. Compare rendered samples in the same
+color space, appearance, window state and surroundings. A prominent action can
+look gray in an inactive window. Check its enabled state independently.
 
-- Use tinting sparingly: *"When every element is tinted, nothing stands out."*
-  Reserve `CortaDesign.Colors.accent` (`.glassProminent` or tinted interactive
+`CortaActionInk` chooses black or white for primary button labels, selected
+segments and active symbols. Convert the resolved fill to linear sRGB and
+clamp each channel before computing relative luminance. Extended sRGB
+can represent a Display P3 blue with a negative red component. Including
+that negative value can incorrectly favor white text.
+
+SwiftUI applies the foreground to the label inside the native prominent
+style. AppKit uses a dynamic title color on the glass button. Both retain
+the accent fill. Let macOS handle disabled text and secondary actions.
+Check the [foreground samples](TESTING.md#primary-button-contrast) after
+changing any of these styles.
+
+**Tinting rules**
+
+- Reserve `CortaDesign.Colors.accent` (`.glassProminent` or tinted interactive
   glass) for one primary action or active toggle per control group.
 - Keep secondary and destructive glass controls monochromatic/translucent. For
   destructive icon buttons, tint only the foreground symbol with
@@ -61,12 +77,17 @@ Following Apple's Liquid Glass guidelines:
 | `control` | `10 pt` | List rows, compact inputs, code/prompt preview blocks |
 | `card` | `14 pt` | Grouped form cards, search bars, drop overlays |
 | `panel` | `18 pt` | Floating popovers, command composer, history cards |
-| `sheet` | `20 pt` | Modal sheets |
+| `previewMat` / `previewRing` | `16.5 pt` / `19 pt` | Nested preview outlines, each inset by `2.5 pt` |
 | `Capsule` | Full pill | Labeled action buttons, segmented controls, floating control bars |
-| `Circle` | Full circle | Standalone icon buttons (`26 pt` compact, `32 pt` floating) |
+| `Circle` | Full circle | Standalone icon buttons (`28 pt` small, `32 pt` regular) |
 
-All rounded rectangles use `style: .continuous` so inner controls sit
-concentrically inside parent cards, popovers, and sheets.
+Use continuous corners on custom rectangles. macOS owns native sheet corners.
+The `Spacing` scale is `tight` 4, `item` 8, `row` 12, `section` 16,
+`compactSheet` 20 and `sheet` 24 pt. The last two are padding values.
+
+Keep empty states readable in small panels. Use a 32 pt symbol, wrap text
+within 360 pt and scroll the body independently of the footer. Check Recent
+Failures at 490 × 240 pt and at its 410 × 190 pt minimum.
 
 ---
 
@@ -76,10 +97,15 @@ concentrically inside parent cards, popovers, and sheets.
 | :--- | :--- | :--- |
 | Primary action | `.cortaPrimaryGlassButton()` (`.buttonStyle(.glassProminent)`) | Controls — Capsule |
 | Secondary action | `.cortaSecondaryGlassButton()` (`.buttonStyle(.glass)`) | Controls — Capsule |
-| Icon-only control | `CortaCircularGlassButton` (`.regular.interactive()` glass) | Controls — Circle (`26 pt` / `32 pt`) |
+| Icon-only control | `CortaCircularGlassButton` (`.regular.interactive()` glass) | Controls — Circle (`28 pt` / `32 pt`) |
 | Destructive control | `.buttonStyle(.glass)` or `CortaCircularGlassButton` with `role: .destructive` | Controls — Capsule / Circle (monochromatic glass, red foreground) |
 | Segmented choice | `CortaGlassSegmentedControl` (`NSGlassEffectView` sliding pill) | Controls — Capsule |
-| Content-row icon | `CortaContentIconButton` (`.plain` + subtle hover fill) | Content — Circle (`24 pt`, no glass) |
+| Content-row icon | `CortaContentIconButton` (`.plain` + subtle hover fill) | Content — Circle (`28 pt` default, `20 pt` compact, no glass) |
+
+Measure the target independently of the glyph. Reserve compact controls for
+dense rows such as tab close and find actions. Use a 28 pt minimum for
+standard icon actions and 32 pt circles in the simulator control strip.
+Separate Fill and Run in history and keep the play symbol on Run.
 
 Avoid `.buttonStyle(.bordered)` and `.buttonStyle(.borderedProminent)` in app
 chrome.
@@ -105,6 +131,24 @@ chrome.
   visible row.
 
 ---
+
+### Keyboard and assistive technology
+
+- Give a search field a persistent localized name, even with a query. AppKit
+  exposes the editable cell inside the hosted find bar. Create the pane and
+  preview fields with `SearchBarView.makeField()` to label both objects.
+- Expose group titles as headings. Only command rows have an action. Reflect
+  selection and availability separately. Skip disabled rows during navigation.
+  If a search field retains keyboard focus, announce the new item when an
+  arrow key changes selection. Use its accessible name, including any shortcut.
+  Speak modifier names such as Command and Shift explicitly, since VoiceOver
+  can skip their symbols. Keep silent when the list refreshes or the selection
+  stays on the same row.
+- Label icon buttons by their action and scope. In the app list, clearing
+  restores search focus and Refresh Apps reloads that list. Hide decorative
+  symbols next to a named field or heading.
+- Preserve the native cancel path for sensitive decisions. Check keyboard
+  equivalents and default buttons independently of their visual emphasis.
 
 ## 6. Status Indicators
 

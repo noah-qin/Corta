@@ -93,7 +93,7 @@ struct SSHHostKeySheet: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+                .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: CortaDesign.Radius.control))
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: prompt.advice)
@@ -117,18 +117,16 @@ struct SSHHostKeySheet: View {
             HStack(spacing: 10) {
                 Spacer()
                 Button(L10n.text("common.cancel")) { finish(.cancel) }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
                     .keyboardShortcut(.cancelAction)
                 if prompt.canContinue {
                     Button(L10n.text(prompt.isAddressConflict ? "askpass.continue" : "askpass.hostKey.trust")) {
                         finish(.OK)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(.accentColor)
+                    .cortaPrimaryGlassButton()
                     .accessibilityIdentifier("ssh-host-key-continue")
                 }
             }
-            .buttonBorderShape(.capsule)
             .controlSize(.large)
         }
         .padding(24)
@@ -142,7 +140,8 @@ struct SSHHostKeySheet: View {
                 .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(Color(nsColor: .systemOrange))
                 .frame(width: 34, height: 34)
-                .background(Color(nsColor: .systemOrange).opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color(nsColor: .systemOrange).opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: CortaDesign.Radius.control))
                 .accessibilityHidden(true)
             Text(verbatim: prompt.title)
                 .font(.title2.weight(.semibold))

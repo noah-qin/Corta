@@ -43,7 +43,7 @@ import Testing
 ///   mid-test (#590). Every suite that writes the shared store takes turns.
 ///
 /// Applied alongside `.serialized`, not instead of it: `@MainActor
-/// @Suite(.serialized, .metalSerialized)`. No suite takes both gates.
+/// @Suite(.serialized, .metalSerialized)`. Each case takes at most one gate.
 struct SuiteSerializationTrait: SuiteTrait, TestTrait, TestScoping {
 
     let gate: SuiteGate
@@ -78,6 +78,9 @@ extension Trait where Self == SuiteSerializationTrait {
 
     /// See `SuiteSerializationTrait`.
     static var configurationSerialized: Self { Self(gate: .configuration) }
+
+    /// Both handoff tests deliver key-up to the same application-wide event monitor.
+    static var returnKeySerialized: Self { Self(gate: .returnKey) }
 }
 
 /// A one-holder gate per kind of shared state. Not a lock: the scope it
@@ -86,6 +89,7 @@ extension Trait where Self == SuiteSerializationTrait {
 actor SuiteGate {
     static let metal = SuiteGate()
     static let configuration = SuiteGate()
+    static let returnKey = SuiteGate()
 
     private var isHeld = false
     private var waiters: [CheckedContinuation<Void, Never>] = []

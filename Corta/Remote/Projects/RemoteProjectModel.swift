@@ -34,6 +34,11 @@ final class RemoteProjectModel {
             alias = project.usesAlias ? fields.host : nil
         }
 
+        var validationMessage: String? {
+            if let problem = fields.inputProblem { return RemoteConnectForm.message(problem) }
+            return RemoteProject.validPath(directory) ? nil : L10n.text("project.invalidDirectory")
+        }
+
         func checked(for id: UUID, aliases: [String]) throws -> RemoteProject {
             let target = try fields.target.get()
             // A typed Host name that is currently an SSH alias is still an
