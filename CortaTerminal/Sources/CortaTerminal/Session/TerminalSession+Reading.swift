@@ -338,3 +338,17 @@ extension TerminalSession {
         imageBudget.report(bytes, for: ObjectIdentifier(self))
     }
 }
+
+/// What the reader loop drains: a blocking read plus a readiness check.
+/// Tests inject a scripted source so exact chunk boundaries are
+/// deterministic; production reads the PTY and asks a zero-timeout `poll`
+/// whether more bytes are immediately available.
+struct ReaderSource {
+    /// Blocking read of up to `buffer.count` bytes; 0 at end of file.
+    var read: (UnsafeMutableRawBufferPointer) throws -> Int
+    /// Whether a read issued right now would return without blocking.
+    var isReadable: () -> Bool
+    /// Optional non-blocking read returning nil on `EAGAIN`, avoiding a
+    /// separate `poll(2)` between consecutive reads in a batch.
+    var readNonBlocking: ((UnsafeMutableRawBufferPointer) throws -> Int?)?
+}

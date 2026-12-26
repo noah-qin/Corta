@@ -158,7 +158,7 @@ extension SFTPTransferEngine {
                     }
                 }
             }
-            var entries = Array<[SFTPEntry]?>(repeating: nil, count: directories.count)
+            var entries = [[SFTPEntry]?](repeating: nil, count: directories.count)
             while let result = await group.next() {
                 switch result {
                 case .success(let listing):
