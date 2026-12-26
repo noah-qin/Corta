@@ -77,7 +77,7 @@ final class AppearanceController: NSObject {
         var start: CFTimeInterval
     }
     private var blend: Blend?
-    private var blendTimer: Timer?
+    private var blendTimer: AnimationDisplayLink?
     /// Light or dark as the sessions are told it (the mode 2031 report).
     /// It turns once the canvas has arrived, not as a blend starts: a
     /// program that re-reads the background (OSC 11) on the report then
@@ -132,11 +132,16 @@ final class AppearanceController: NSObject {
     private func beginBlend(to target: Theme.Variant) {
         blend = Blend(from: TerminalColorPalette.activeVariant, to: target, start: CACurrentMediaTime())
         guard blendTimer == nil else { return }
-        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stepBlend() }
+        guard let view = (NSApp.keyWindow ?? NSApp.mainWindow)?.contentView else {
+            endBlend()
+            TerminalColorPalette.apply(target)
+            sessionIsDark = isDark
+            NotificationCenter.default.post(name: Self.didChange, object: nil)
+            return
         }
-        RunLoop.main.add(timer, forMode: .common)
-        blendTimer = timer
+        blendTimer = AnimationDisplayLink(view: view, duration: Self.blendDuration) { [weak self] _ in
+            self?.stepBlend()
+        }
     }
 
     private func stepBlend() {

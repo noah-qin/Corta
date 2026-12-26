@@ -32,7 +32,7 @@ import AppKit
 /// anywhere on it — returns to the live screen. It never covers the cursor,
 /// which is on the live screen and therefore not on screen while this is.
 @MainActor
-final class ScrollPositionIndicator: NSView {
+final class ScrollPositionIndicator: NSButton {
     /// Tapped, or Return/Space pressed on it: go back to the live screen.
     var onReturnToBottom: (() -> Void)?
 
@@ -41,6 +41,11 @@ final class ScrollPositionIndicator: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        title = ""
+        isBordered = false
+        target = self
+        action = #selector(returnToBottom)
+        setButtonType(.momentaryChange)
         wantsLayer = true
         layer?.cornerRadius = 11
         layer?.cornerCurve = .continuous
@@ -127,8 +132,10 @@ final class ScrollPositionIndicator: NSView {
         applyColors()
     }
 
-    override func mouseDown(with event: NSEvent) {
-        onReturnToBottom?()
+    @objc private func returnToBottom() { onReturnToBottom?() }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
     }
 
     override func accessibilityPerformPress() -> Bool {

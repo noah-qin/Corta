@@ -217,10 +217,21 @@ final class PaneHeader: NSView {
 
     /// Focuses the pane; held and dragged, rearranges it. A button here tracks
     /// its own click and never reaches this.
+    private var dragOrigin: NSPoint?
+
     override func mouseDown(with event: NSEvent) {
         perform { _ in }
-        guard let pane, !pane.didTeardown, let controller = pane.splitController?.tab?.controller else { return }
-        PaneDragSession(pane: pane, controller: controller)?.track(from: event)
+        dragOrigin = event.locationInWindow
+    }
+
+    override func mouseUp(with event: NSEvent) { dragOrigin = nil }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = dragOrigin, let pane, !pane.didTeardown,
+            hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) >= 4,
+            let controller = pane.splitController?.tab?.controller else { return }
+        dragOrigin = nil
+        PaneDragSession(pane: pane, controller: controller)?.track(from: event, source: self)
     }
 }
 

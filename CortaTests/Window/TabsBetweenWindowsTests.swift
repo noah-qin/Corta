@@ -363,13 +363,13 @@ struct TabStripPartsTests {
     @Test func aTabClosedUnderADragTakesThePreviewWithIt() {
         let strip = TabStripView(frame: NSRect(x: 0, y: 0, width: 400, height: TabStripView.height))
         strip.update(items: [item("a"), item("b")], selectedIndex: 0)
-        let preview = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
-        preview.isReleasedWhenClosed = false
-        strip.dragPreview = preview
+        let held = strip.tabView(at: 1)
+        held?.alphaValue = 0.35
         strip.drag = .init(index: 1, start: .zero, moved: true, tornOff: true)
         strip.update(items: [item("a")], selectedIndex: 0)
         #expect(strip.drag == nil)
-        #expect(strip.dragPreview == nil)
+        #expect(strip.dragSession == nil)
+        #expect(held?.alphaValue == 1)
     }
 
     @Test func aDoubleClickOnALeavingTabReachesNothing() throws {

@@ -27,8 +27,7 @@ import Foundation
 /// environment values: an opaque tint and a drawn border.
 ///
 /// The search field keeps focus the whole time the palette is open — arrow
-/// keys, Return and Escape are all read off it directly (`.onKeyPress`/
-/// `.onExitCommand`) rather than through a table view's own selection, so
+/// keys, Return and Escape are handled by the AppKit field editor, so
 /// no local key-event monitor is needed: a text field never consumes
 /// vertical arrow keys, and intercepting them at the field is enough.
 struct CommandPaletteView: View {
@@ -36,7 +35,6 @@ struct CommandPaletteView: View {
     static let size = CGSize(width: 520, height: 360)
 
     @Bindable var model: CommandPaletteModel
-    @FocusState private var searchFocused: Bool
     /// Nil: the system's settings (`GlassAccessibility`).
     var accessibilityOverride: GlassAccessibility?
     @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
@@ -66,39 +64,14 @@ struct CommandPaletteView: View {
         }
     }
 
-    private var composing: Bool { WorkspaceKeys.isComposing(NSApp.keyWindow?.firstResponder) }
-
     private var content: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                TextField(L10n.text("commandPalette.placeholder"), text: $model.query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 17))
-                    .focused($searchFocused)
-                    .onKeyPress(.upArrow) {
-                        if composing { return .ignored }
-                        model.moveSelection(by: -1)
-                        return .handled
-                    }
-                    .onKeyPress(.downArrow) {
-                        if composing { return .ignored }
-                        model.moveSelection(by: 1)
-                        return .handled
-                    }
-                    .onKeyPress(.return) {
-                        if composing { return .ignored }
-                        if let event = NSApp.currentEvent, event.type == .keyDown {
-                            if event.isARepeat { return .handled }
-                            WorkspaceKeys.consumeUntilRelease(event)
-                        }
-                        model.runSelected()
-                        return .handled
-                    }
-                    .onExitCommand { if !composing { model.dismiss() } }
+                CommandSearchField(
+                    text: $model.query, prompt: L10n.text("commandPalette.placeholder"), size: 17,
+                    focusOnOpen: true, move: { model.moveSelection(by: $0) },
+                    submit: { model.runSelected() }, cancel: { model.dismiss() })
+                    .frame(height: 28)
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
@@ -147,7 +120,6 @@ struct CommandPaletteView: View {
         // The panel's size is `CommandPaletteView.size`, title bar strip
         // included: the view fills whatever the panel is.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { searchFocused = true }
     }
 }
 

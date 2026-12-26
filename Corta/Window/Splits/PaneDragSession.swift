@@ -20,15 +20,13 @@ import AppKit
 /// preview is drawn, so a cancel leaves every child's size alone, whichever tab
 /// it ended up showing on the way.
 @MainActor
-final class PaneDragSession {
+final class PaneDragSession: NSObject, NSDraggingSource {
     enum Over: Equatable {
         case nothing
         case pane(PaneDropPlan.Target<ObjectIdentifier>)
         case tab(String)
     }
 
-    /// A pointer must travel this far before a press on the header is a drag.
-    private static let threshold: CGFloat = 4
     /// How long over another tab before that tab shows.
     private static let dwell: TimeInterval = 0.6
 
@@ -50,54 +48,56 @@ final class PaneDragSession {
         self.window = window
     }
 
-    /// Runs the gesture, as a selection does: its own event loop, ended by the
-    /// button, Esc, or the window or pane going away.
-    func track(from event: NSEvent) {
-        let start = event.locationInWindow
-        var dragging = false
-        defer {
-            if dragging { NSCursor.pop() }
-        }
-        let mask: NSEvent.EventTypeMask = [.leftMouseDragged, .leftMouseUp, .keyDown]
-        while true {
-            let next = window.nextEvent(matching: mask, until: Date(timeIntervalSinceNow: 0.1),
-                inMode: .eventTracking, dequeue: true)
-            guard window.isKeyWindow, !pane.didTeardown, window.attachedSheet == nil else {
-                if dragging { cancel() }
-                return
-            }
-            guard let next else {
-                if dragging { update(atWindowPoint: window.mouseLocationOutsideOfEventStream) }
-                continue
-            }
-            switch next.type {
-            case .leftMouseDragged:
-                let point = next.locationInWindow
-                if !dragging, hypot(point.x - start.x, point.y - start.y) >= Self.threshold {
-                    dragging = true
-                    NSCursor.closedHand.push()
-                    begin()
-                }
-                if dragging { update(atWindowPoint: point) }
-            case .leftMouseUp:
-                if dragging {
-                    update(atWindowPoint: next.locationInWindow)
-                    finish()
-                }
-                return
-            case .keyDown where next.keyCode == 53:
-                if dragging { cancel() }
-                drainUntilMouseUp()
-                return
-            default:
-                break
-            }
+    private weak var surface: PaneDropSurface?
+    private var dwellTask: Task<Void, Never>?
+
+    func track(from event: NSEvent, source: NSView) {
+        guard let content = window.contentView else { return }
+        let target = PaneDropSurface(frame: content.bounds)
+        target.autoresizingMask = [.width, .height]
+        target.session = self
+        target.registerForDraggedTypes([PaneDropSurface.type])
+        content.addSubview(target, positioned: .above, relativeTo: nil)
+        surface = target
+        begin()
+        let token = NSPasteboardItem()
+        token.setData(Data(), forType: PaneDropSurface.type)
+        let item = NSDraggingItem(pasteboardWriter: token)
+        let point = source.convert(event.locationInWindow, from: nil)
+        item.setDraggingFrame(NSRect(x: point.x - 10, y: point.y - 8, width: 20, height: 16),
+                              contents: NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: nil))
+        let session = source.beginDraggingSession(with: [item], event: event, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = false
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
+        -> NSDragOperation {
+        context == .withinApplication ? .move : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        let point = window.convertPoint(fromScreen: screenPoint)
+        update(atWindowPoint: point)
+        dwellTask?.cancel()
+        guard dwellTab != nil else { return }
+        dwellTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(Self.dwell)) } catch { return }
+            self?.update(atWindowPoint: point)
         }
     }
 
-    /// Esc ended the drag with the button still down: the release is not a drop.
-    private func drainUntilMouseUp() {
-        _ = window.nextEvent(matching: .leftMouseUp, until: .distantFuture, inMode: .eventTracking, dequeue: true)
+    func draggingSession(
+        _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
+    ) {
+        dwellTask?.cancel()
+        surface?.session = nil
+        surface?.removeFromSuperview()
+        guard operation.contains(.move), !pane.didTeardown, window.attachedSheet == nil else {
+            cancel()
+            return
+        }
+        update(atWindowPoint: window.convertPoint(fromScreen: screenPoint))
+        finish()
     }
 
     func begin() {
@@ -224,6 +224,22 @@ final class PaneDragSession {
 
     private func paneShowing(_ id: ObjectIdentifier) -> TerminalPaneViewController? {
         visiblePanes.first { ObjectIdentifier($0) == id }
+    }
+}
+
+/// Restrict pane transfers to the window and source that started the drag.
+private final class PaneDropSurface: NSView {
+    static let type = NSPasteboard.PasteboardType("dev.noahqin.Corta.pane")
+    var session: PaneDragSession?
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        sender.draggingSource as? PaneDragSession === session ? .move : []
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard let session, sender.draggingSource as? PaneDragSession === session else { return false }
+        session.update(atWindowPoint: sender.draggingLocation)
+        return true
     }
 }
 

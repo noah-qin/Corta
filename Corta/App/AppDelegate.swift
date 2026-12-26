@@ -283,6 +283,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Command-line CPU/Metal tests must not activate a window, start a
         // shell or alter secure input on the user's desktop.
         NSApp.setActivationPolicy(.prohibited)
+        // Build the command tree for menu tests without showing a window.
+        installMenus()
         #else
         _ = ConfigurationStore.shared
         _ = UpdateController.shared

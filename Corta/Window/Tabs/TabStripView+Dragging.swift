@@ -49,15 +49,12 @@ extension TabStripView {
         current.moved = true
         current.point = point
         let off = point.y < -Self.tearDistance || point.y > bounds.height + Self.tearDistance
-        if off != current.tornOff {
-            current.tornOff = off
-            if off { showDragPreview(of: views[current.index]) } else { hideDragPreview() }
-            needsLayout = true
-        }
+        current.tornOff = off
         drag = current
-        if current.tornOff {
+        if off {
             stopEdgeScroll()
-            moveDragPreview(to: NSEvent.mouseLocation)
+            if dragSession == nil { beginTearOff(views[current.index], event: event) }
+            needsLayout = true
             return
         }
         placeDraggedTab()
@@ -95,23 +92,21 @@ extension TabStripView {
             return
         }
         guard edgeScroll == nil else { return }
-        edgeScroll = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let current = self.drag, !current.tornOff else {
-                    self?.stopEdgeScroll()
-                    return
-                }
-                let edge: CGFloat = current.point.x < Self.fadeWidth ? -1
-                    : current.point.x > self.bounds.width - Self.fadeWidth ? 1 : 0
-                let next = min(max(0, self.offset + edge * 6), self.maximumOffset)
-                guard edge != 0, next != self.offset else {
-                    self.stopEdgeScroll()
-                    return
-                }
-                self.offset = next
-                self.placeDraggedTab()
-                self.layoutSubtreeIfNeeded()
+        edgeScroll = AnimationDisplayLink(view: self) { [weak self] delta in
+            guard let self, let current = self.drag, !current.tornOff else {
+                self?.stopEdgeScroll()
+                return
             }
+            let edge: CGFloat = current.point.x < Self.fadeWidth ? -1
+                : current.point.x > self.bounds.width - Self.fadeWidth ? 1 : 0
+            let next = min(max(0, self.offset + edge * 360 * delta), self.maximumOffset)
+            guard edge != 0, next != self.offset else {
+                self.stopEdgeScroll()
+                return
+            }
+            self.offset = next
+            self.placeDraggedTab()
+            self.layoutSubtreeIfNeeded()
         }
     }
 
@@ -120,13 +115,13 @@ extension TabStripView {
         edgeScroll = nil
     }
 
-    func itemMouseUp() {
+    func itemMouseUp(at point: NSPoint = NSEvent.mouseLocation) {
         let ended = drag
         drag = nil
         stopEdgeScroll()
         hideDragPreview()
         if let ended, ended.tornOff, items.indices.contains(ended.index) {
-            delegate?.tabStrip(self, drop: ended.index, atScreenPoint: NSEvent.mouseLocation)
+            delegate?.tabStrip(self, drop: ended.index, atScreenPoint: point)
         }
         needsLayout = true
         NSAnimationContext.runAnimationGroup { context in
@@ -147,41 +142,60 @@ extension TabStripView {
         return max(0, min(views.count, Int(((local.x + offset) / width).rounded())))
     }
 
-    private func showDragPreview(of view: TabItemView) {
-        guard dragPreview == nil, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+    private func beginTearOff(_ view: TabItemView, event: NSEvent) {
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         let image = NSImage(size: view.bounds.size)
         image.addRepresentation(rep)
-        let preview = NSWindow(contentRect: NSRect(origin: .zero, size: view.bounds.size),
-                               styleMask: .borderless, backing: .buffered, defer: false)
-        preview.isOpaque = false
-        preview.backgroundColor = .clear
-        preview.hasShadow = true
-        preview.level = .floating
-        preview.ignoresMouseEvents = true
-        preview.isReleasedWhenClosed = false
-        preview.alphaValue = 0.92
-        let picture = NSImageView(image: image)
-        picture.wantsLayer = true
-        picture.layer?.cornerRadius = view.bounds.height / 2
-        picture.layer?.masksToBounds = true
-        picture.layer?.backgroundColor = selectedFill.cgColor
-        preview.contentView = picture
-        dragPreview = preview
-        moveDragPreview(to: NSEvent.mouseLocation)
-        preview.orderFront(nil)
+        let token = NSPasteboardItem()
+        token.setData(Data(), forType: .init("dev.noahqin.Corta.tab"))
+        let item = NSDraggingItem(pasteboardWriter: token)
+        let point = convert(event.locationInWindow, from: nil)
+        item.setDraggingFrame(NSRect(x: point.x - view.bounds.midX, y: point.y - view.bounds.midY,
+                                     width: view.bounds.width, height: view.bounds.height), contents: image)
         view.alphaValue = 0.35
-    }
-
-    private func moveDragPreview(to point: NSPoint) {
-        guard let preview = dragPreview else { return }
-        let size = preview.frame.size
-        preview.setFrameOrigin(NSPoint(x: point.x - size.width / 2, y: point.y - size.height / 2))
+        let session = beginDraggingSession(with: [item], event: event, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = false
+        dragSession = session
     }
 
     func hideDragPreview() {
-        dragPreview?.orderOut(nil)
-        dragPreview = nil
+        dragSession = nil
         for view in views where view.alphaValue < 1 { view.alphaValue = 1 }
+    }
+}
+
+extension TabStripView: NSDraggingSource {
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
+        -> NSDragOperation {
+        context == .withinApplication ? .move : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        guard session === dragSession, let window, var current = drag else { return }
+        let point = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+        current.point = point
+        current.tornOff = !bounds.insetBy(dx: 0, dy: -Self.tearDistance).contains(point)
+        drag = current
+        if current.tornOff {
+            stopEdgeScroll()
+        } else {
+            placeDraggedTab()
+            updateEdgeScroll(at: point)
+        }
+        needsLayout = true
+    }
+
+    func draggingSession(
+        _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
+    ) {
+        guard session === dragSession else { return }
+        if NSEvent.pressedMouseButtons & 1 != 0 || NSApp.currentEvent?.type == .keyDown {
+            cancelDrag()
+            needsLayout = true
+            return
+        }
+        draggingSession(session, movedTo: screenPoint)
+        itemMouseUp(at: screenPoint)
     }
 }

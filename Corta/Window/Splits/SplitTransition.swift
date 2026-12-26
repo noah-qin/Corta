@@ -20,7 +20,7 @@ import AppKit
 /// native size. The child PTYs receive only the settled grid, not spring samples.
 @MainActor
 final class SplitTransition {
-    private var timer: Timer?
+    private var timer: AnimationDisplayLink?
     private weak var node: NSSplitView?
     private var destination: CGFloat = 0
     private var completion: (() -> Void)?
@@ -39,35 +39,30 @@ final class SplitTransition {
         let dividerThickness = node.dividerThickness
         let began = ProcessInfo.processInfo.systemUptime
         node.setPosition(start, ofDividerAt: 0)
-        let timer = Timer(timeInterval: 1 / 120, repeats: true) { [weak self] timer in
-            guard self != nil else { timer.invalidate(); return }
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                guard let node = self.node else { self.finish(); return }
-                let elapsed = ProcessInfo.processInfo.systemUptime - began
-                guard elapsed < 0.36, node.window != nil, !node.inLiveResize else {
-                    self.finish()
-                    return
-                }
-                let progress: Double
-                if collapsing {
-                    // A critically damped spring: overshooting a zero-sized
-                    // pane hits AppKit's clamp and then visibly bounces back.
-                    let response = 1 - exp(-24 * elapsed) * (1 + 24 * elapsed)
-                    let settled = 1 - exp(-24 * 0.36) * (1 + 24 * 0.36)
-                    progress = min(1, response / settled)
-                    (node as? PaneSplitView)?.transitionDividerThickness = dividerThickness * (1 - progress)
-                    node.needsDisplay = true
-                } else {
-                    progress = 1 - exp(-18 * elapsed) * (cos(23 * elapsed) + 18 / 23 * sin(23 * elapsed))
-                }
-                node.setPosition(start + (end - start) * progress, ofDividerAt: 0)
-                node.layoutSubtreeIfNeeded()
-                self.updateReveal(progress: progress, vertical: node.isVertical)
+        timer = AnimationDisplayLink(view: node, duration: 0.36) { [weak self] _ in
+            guard let self else { return }
+            guard let node = self.node else { self.finish(); return }
+            let elapsed = ProcessInfo.processInfo.systemUptime - began
+            guard elapsed < 0.36, node.window != nil, !node.inLiveResize else {
+                self.finish()
+                return
             }
+            let progress: Double
+            if collapsing {
+                // A critically damped spring: overshooting a zero-sized
+                // pane hits AppKit's clamp and then visibly bounces back.
+                let response = 1 - exp(-24 * elapsed) * (1 + 24 * elapsed)
+                let settled = 1 - exp(-24 * 0.36) * (1 + 24 * 0.36)
+                progress = min(1, response / settled)
+                (node as? PaneSplitView)?.transitionDividerThickness = dividerThickness * (1 - progress)
+                node.needsDisplay = true
+            } else {
+                progress = 1 - exp(-18 * elapsed) * (cos(23 * elapsed) + 18 / 23 * sin(23 * elapsed))
+            }
+            node.setPosition(start + (end - start) * progress, ofDividerAt: 0)
+            node.layoutSubtreeIfNeeded()
+            self.updateReveal(progress: progress, vertical: node.isVertical)
         }
-        self.timer = timer
-        RunLoop.main.add(timer, forMode: .common)
     }
 
     private func installReveal(on view: NSView?, vertical: Bool) {

@@ -87,9 +87,6 @@ final class TabContainerViewController: NSViewController {
 
     private var tabletSidebar = false
     private var otherSidebarWidths: (CGFloat, CGFloat) = (520, 600)
-    private var sidebarTick: TimeInterval {
-        1 / Double(max(30, min(120, view.window?.screen?.maximumFramesPerSecond ?? 60)))
-    }
 
     func setTabletSidebar(_ tablet: Bool) {
         guard tablet != tabletSidebar else { return }
@@ -105,8 +102,8 @@ final class TabContainerViewController: NSViewController {
     private var currentSidebarWidth: CGFloat = SimulatorSidebarViewController.defaultWidth
     private var isLandscapeSidebar = false
     private var sidebarPresentation: CGFloat = 0
-    private var sidebarWidthTimer: Timer?
-    private var sidebarPresentationTimer: Timer?
+    private var sidebarWidthTimer: AnimationDisplayLink?
+    private var sidebarPresentationTimer: AnimationDisplayLink?
     private var onSidebarHidden: (() -> Void)?
     private var sidebarDivider: SidebarResizeDividerView?
 
@@ -320,34 +317,30 @@ extension TabContainerViewController {
         let start = sidebarPresentation
         let startTime = CACurrentMediaTime()
         layoutContent()
-        let timer = Timer(timeInterval: sidebarTick, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let elapsed = CACurrentMediaTime() - startTime
-                if elapsed >= duration {
-                    self.sidebarPresentation = target
-                    self.cancelSidebarPresentationAnimation()
-                    self.layoutContent()
-                    if target == 0 {
-                        let callback = self.onSidebarHidden
-                        self.onSidebarHidden = nil
-                        callback?()
-                    }
-                    return
-                }
-                let progress = Self.springProgress(
-                    elapsed: elapsed,
-                    response: response,
-                    dampingRatio: dampingRatio)
-                let next = start + (target - start) * CGFloat(progress)
-                let pixels = self.currentSidebarWidth * (self.view.window?.backingScaleFactor ?? 1)
-                guard (next * pixels).rounded() != (self.sidebarPresentation * pixels).rounded() else { return }
-                self.sidebarPresentation = next
+        sidebarPresentationTimer = AnimationDisplayLink(view: view, duration: duration) { [weak self] _ in
+            guard let self else { return }
+            let elapsed = CACurrentMediaTime() - startTime
+            if elapsed >= duration {
+                self.sidebarPresentation = target
+                self.cancelSidebarPresentationAnimation()
                 self.layoutContent()
+                if target == 0 {
+                    let callback = self.onSidebarHidden
+                    self.onSidebarHidden = nil
+                    callback?()
+                }
+                return
             }
+            let progress = Self.springProgress(
+                elapsed: elapsed,
+                response: response,
+                dampingRatio: dampingRatio)
+            let next = start + (target - start) * CGFloat(progress)
+            let pixels = self.currentSidebarWidth * (self.view.window?.backingScaleFactor ?? 1)
+            guard (next * pixels).rounded() != (self.sidebarPresentation * pixels).rounded() else { return }
+            self.sidebarPresentation = next
+            self.layoutContent()
         }
-        sidebarPresentationTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
     }
 
     private func animateSidebarWidth(to target: CGFloat, animated: Bool) {
@@ -362,28 +355,24 @@ extension TabContainerViewController {
         let start = currentSidebarWidth
         let duration: TimeInterval = 0.48
         let startTime = CACurrentMediaTime()
-        let timer = Timer(timeInterval: sidebarTick, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let elapsed = CACurrentMediaTime() - startTime
-                if elapsed >= duration {
-                    self.currentSidebarWidth = end
-                    self.cancelSidebarWidthAnimation()
-                    self.layoutContent()
-                    return
-                }
-                let progress = Self.springProgress(
-                    elapsed: elapsed,
-                    response: 0.42,
-                    dampingRatio: 0.84)
-                let next = self.clampedSidebarWidth(start + (end - start) * CGFloat(progress))
-                let scale = self.view.window?.backingScaleFactor ?? 1
-                guard (next * scale).rounded() != (self.currentSidebarWidth * scale).rounded() else { return }
-                self.currentSidebarWidth = next
+        sidebarWidthTimer = AnimationDisplayLink(view: view, duration: duration) { [weak self] _ in
+            guard let self else { return }
+            let elapsed = CACurrentMediaTime() - startTime
+            if elapsed >= duration {
+                self.currentSidebarWidth = end
+                self.cancelSidebarWidthAnimation()
                 self.layoutContent()
+                return
             }
+            let progress = Self.springProgress(
+                elapsed: elapsed,
+                response: 0.42,
+                dampingRatio: 0.84)
+            let next = self.clampedSidebarWidth(start + (end - start) * CGFloat(progress))
+            let scale = self.view.window?.backingScaleFactor ?? 1
+            guard (next * scale).rounded() != (self.currentSidebarWidth * scale).rounded() else { return }
+            self.currentSidebarWidth = next
+            self.layoutContent()
         }
-        sidebarWidthTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
     }
 }

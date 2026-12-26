@@ -101,9 +101,9 @@ final class TabStripView: NSView {
     }
     var drag: Drag?
     /// The row scrolls while a dragged tab is held at either faded edge.
-    var edgeScroll: Timer?
+    var edgeScroll: AnimationDisplayLink?
     /// The torn-off tab's picture under the pointer.
-    var dragPreview: NSWindow?
+    weak var dragSession: NSDraggingSession?
     /// The capsule behind two or more tabs, and the hairlines between
     /// unselected neighbours: views, so they move with the tabs' animations.
     private let track = NSView()

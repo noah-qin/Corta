@@ -57,12 +57,7 @@ struct CommandHistoryView: View {
     /// A capsule of glass, as the connect sheet's host field.
     private var searchField: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            TextField(L10n.text("commandHistory.searchPlaceholder"), text: $model.query)
-                .textFieldStyle(.plain)
-                .font(.title3)
+            CommandSearchField(text: $model.query, prompt: L10n.text("commandHistory.searchPlaceholder"), size: 15)
                 .accessibilityLabel(L10n.text("commandHistory.searchLabel"))
         }
         .padding(.horizontal, 16)
