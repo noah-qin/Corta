@@ -230,23 +230,17 @@ final class ConfigurationStore {
     /// wrote, or could not be read then. One read, so one wait at most.
     private func syncWithFile() {
         let read = readFileBounded()
-        let changed: Bool
-        switch read {
-        case .missing: changed = syncedText != nil
-        case .unreadable: changed = true
-        case .text(let contents): changed = contents != syncedText
-        }
-        if readError != nil || changed { apply(read) }
+        if readError != nil || !Self.matches(read, expected: syncedText) { apply(read) }
     }
 
     /// Serialises the configuration in memory over the file.
-    private func persist() -> Bool {
+    private func persist(replacement: String? = nil) -> Bool {
         guard readError == nil else {
             noteWriteResult(readError as? UserFile.TooLargeError ?? UnreadableFileError(path: fileURL.path))
             return false
         }
         let url = fileURL
-        let text = configuration.serialized(preserving: unknownKeys)
+        let text = replacement ?? configuration.serialized(preserving: unknownKeys)
         let mayCommit = Mutex(true)
         var started = true
         let abandoned: @Sendable (Result<Void, any Error>) -> Void = { [weak self] late in
@@ -259,8 +253,15 @@ final class ConfigurationStore {
                 self.startWatching()
             }
         }
-        let write: @Sendable () -> Result<Void, any Error> = {
-            Result { try UserFile.write(text, to: url) { mayCommit.withLock { $0 } } }
+        let write: @Sendable () -> Result<Void, any Error> = { [readFile, syncedText] in
+            Result {
+                try UserFile.write(text, to: url) {
+                    // Imports stage a whole file. Recheck after staging too,
+                    // just before rename and inside the same I/O time budget.
+                    if replacement != nil, !Self.matches(readFile(url), expected: syncedText) { return false }
+                    return mayCommit.withLock { $0 }
+                }
+            }
         }
         let result = PathProbe.answer(
             timeout: fileAccessTimeout, budget: accessBudget, abandoned: abandoned,
@@ -425,5 +426,39 @@ extension ConfigurationStore {
         // Re-watch before reading: an atomic save replaced the inode. The
         // read happens off the main actor after the replacement is watching.
         startWatching()
+    }
+}
+
+extension ConfigurationStore {
+    /// A preview belongs to the exact file the user reviewed. Compare bytes,
+    /// including comments and Unicode normalization, before applying or undoing.
+    struct ImportSnapshot {
+        let configuration: Configuration
+        let text: String?
+    }
+
+    private nonisolated static func matches(_ read: UserFile.ReadResult, expected: String?) -> Bool {
+        switch (read, expected) {
+        case (.missing, nil): true
+        case (.text(let text), .some(let original)): text.utf8.elementsEqual(original.utf8)
+        default: false
+        }
+    }
+
+    func snapshotForImport() -> ImportSnapshot? {
+        guard !writePending else { return nil }
+        syncWithFile()
+        guard readError == nil else { return nil }
+        return ImportSnapshot(configuration: configuration, text: syncedText)
+    }
+
+    func replaceForImport(_ text: String, expecting expected: String?) -> Bool {
+        guard text.utf8.count <= Self.maximumFileBytes, let current = snapshotForImport(),
+            (current.text == nil) == (expected == nil),
+            (current.text ?? "").utf8.elementsEqual((expected ?? "").utf8),
+            persist(replacement: text)
+        else { return false }
+        apply(.text(text))
+        return true
     }
 }

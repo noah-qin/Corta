@@ -394,6 +394,7 @@ nonisolated extension TerminalCommand {
 /// the default — a user who unbinds ⌘W because a TUI wants it must not have
 /// it handed back.
 nonisolated struct Keybindings: Equatable, Sendable {
+    var sequences: [TerminalCommand: ShortcutSequence] = [:]
     /// Only the commands the config file mentions. Everything else answers
     /// from `defaultShortcut`, so the file stays short and a changed default
     /// reaches users who never overrode it.
@@ -429,6 +430,17 @@ nonisolated enum CommandCategory: String, CaseIterable, Sendable {
 }
 
 nonisolated extension Shortcut {
+    /// Key events use DEL and Backtab where menu equivalents use
+    /// Backspace and Shift-Tab. Keep the original event for terminal input.
+    static func eventKey(_ event: NSEvent) -> String? {
+        guard let key = event.charactersIgnoringModifiers else { return nil }
+        switch key {
+        case "\u{7F}": return "\u{8}"
+        case "\u{19}": return "\t"
+        default: return key.lowercased()
+        }
+    }
+
     /// Whether a key event is this shortcut.
     ///
     /// AppKit matches key equivalents for *menu items* only. The few places
@@ -447,9 +459,9 @@ nonisolated extension Shortcut {
     func matches(_ event: NSEvent) -> Bool {
         let relevant: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
         guard event.modifierFlags.intersection(relevant) == modifiers.intersection(relevant),
-            let characters = event.charactersIgnoringModifiers
+            let characters = Self.eventKey(event)
         else { return false }
-        return characters.lowercased() == key.lowercased()
+        return characters == key.lowercased()
     }
 }
 
