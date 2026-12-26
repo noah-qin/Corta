@@ -15,7 +15,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import Synchronization
 import Testing
 
 @testable import Corta
@@ -190,17 +189,26 @@ struct RecentHostsStoreTests {
     func flushJoinsAGroup() async throws {
         let url = temporaryStoreURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        let store = RecentHostsStore(fileURL: url)
-        store.record(try target("quit-host"))
+        let host = try target("quit-host")
+        let queue = DispatchQueue(label: "test.recent-hosts.flush", attributes: .initiallyInactive)
+        let store = RecentHostsStore(fileURL: url, writeQueue: queue)
+        store.record(host)
         let group = DispatchGroup()
-        store.flush(into: group, deadline: .now() + .seconds(5))
-        let completed = Mutex(false)
-        group.notify(queue: .main) { completed.withLock { $0 = true } }
-        let deadline = SuspendingClock.now + .seconds(5)
-        while !completed.withLock({ $0 }), SuspendingClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(5))
+        let deadline = DispatchTime.now() + .seconds(5)
+        store.flush(into: group, deadline: deadline)
+        // Measure the write barrier itself. A main-queue notification can
+        // arrive well after the write when other pane suites own the main actor.
+        let (joined, completed) = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                // Before activation no write can finish, so flush must still be in the group.
+                let joined = group.wait(timeout: .now()) == .timedOut
+                queue.activate()
+                let completed = group.wait(timeout: deadline) == .success
+                continuation.resume(returning: (joined, completed))
+            }
         }
-        #expect(completed.withLock { $0 })
+        #expect(joined)
+        #expect(completed)
         #expect(RecentHostsStore(fileURL: url).targets.map(\.displayName) == ["quit-host"])
     }
 
