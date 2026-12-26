@@ -23,6 +23,9 @@ import Testing
 
 /// What happens to a paste between the pasteboard and the session: refused for
 /// size, scanned off the main thread, replaced, or left behind by its session.
+/// Each test opens a live PTY, sometimes two. Keep those sessions from
+/// piling up while other suites are also spawning children on the CI host.
+@Suite(.serialized)
 @MainActor
 struct PasteDeliveryTests {
     @MainActor private final class Log {
