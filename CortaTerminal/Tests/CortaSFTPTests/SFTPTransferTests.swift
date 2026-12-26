@@ -164,6 +164,23 @@ struct SFTPTransferTests {
         #expect(remotePlan.totalBytes == nil)
     }
 
+    @Test("concurrent listings keep each file under its own parent")
+    func siblingListings() async throws {
+        let rig = try await makeRig(configureEngine: { $0.maxConcurrentTransfers = 4 })
+        defer { teardown(rig) }
+        rig.fileSystem.createFile("/tree/a/b/deep", data: [1])
+        rig.fileSystem.createFile("/tree/a/middle", data: [2])
+        rig.fileSystem.createDirectory("/tree/empty")
+        rig.fileSystem.createFile("/tree/c/other", data: [3])
+        rig.fileSystem.createFile("/tree/d/middle", data: [4])
+        let names = ["empty", "d", "a", "c"]
+        let lists = try await rig.engine.listRemoteDirectories(names, root: "/tree")
+        #expect(lists.map { $0.map(\.filenameUTF8) } == [[], ["middle"], ["b", "middle"], ["other"]])
+        let plan = try await rig.engine.enumerateRemote(root: "/tree")
+        #expect(plan.files.map(\.relativePath).sorted() == ["a/b/deep", "a/middle", "c/other", "d/middle"])
+        #expect(plan.directories.sorted() == ["", "a", "a/b", "c", "d", "empty"])
+    }
+
     @Test("nonempty directory batches stop at the aggregate entry cap")
     func endlessDirectoryListingIsBounded() async throws {
         let rig = try await makeRig(configureEngine: { $0.maximumDirectoryEntries = 3 })

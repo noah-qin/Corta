@@ -136,31 +136,45 @@ extension SFTPTransferEngine {
         try outcome.get()
     }
 
+    /// Carry the slot with the completed listing. The caller zips these
+    /// results with the original parents, never with completion order.
+    private struct DirectoryListing: Sendable {
+        let index: Int
+        let entries: [SFTPEntry]
+    }
+
     func listRemoteDirectories(_ directories: [String], root: String) async throws(SFTPError) -> [[SFTPEntry]] {
-        typealias Listing = (Int, Result<[SFTPEntry], SFTPError>)
         let outcome = await withTaskGroup(
-            of: Listing.self, returning: Result<[[SFTPEntry]], SFTPError>.self
+            of: Result<DirectoryListing, SFTPError>.self, returning: Result<[[SFTPEntry]], SFTPError>.self
         ) { group in
             for (index, directory) in directories.enumerated() {
                 let path = directory.isEmpty ? root : Self.join(root, directory)
                 group.addTask {
                     do throws(SFTPError) {
-                        return (index, .success(try await self.listDirectory(path: path)))
+                        let entries = try await self.listDirectory(path: path)
+                        return .success(DirectoryListing(index: index, entries: entries))
                     } catch {
-                        return (index, .failure(error))
+                        return .failure(error)
                     }
                 }
             }
-            var entries = Array(repeating: [SFTPEntry](), count: directories.count)
-            for await (index, result) in group {
+            var entries = Array<[SFTPEntry]?>(repeating: nil, count: directories.count)
+            while let result = await group.next() {
                 switch result {
-                case .success(let listing): entries[index] = listing
+                case .success(let listing):
+                    entries[listing.index] = listing.entries
                 case .failure(let error):
                     group.cancelAll()
                     return .failure(error)
                 }
             }
-            return .success(entries)
+            // An empty directory is valid. A missing result must never
+            // silently turn a partial tree into a successful download.
+            let ordered = entries.compactMap { $0 }
+            guard ordered.count == directories.count else {
+                return .failure(.protocolViolation("incomplete directory batch"))
+            }
+            return .success(ordered)
         }
         return try outcome.get()
     }
