@@ -121,9 +121,7 @@ struct CommandHistoryView: View {
     private func results(_ rows: [CommandHistoryModel.Row]) -> some View {
         Group {
             if let message = model.noPaneMessage {
-                ContentUnavailableView {
-                    Label(message, systemImage: "terminal")
-                } actions: {
+                CortaEmptyState(symbol: "terminal", title: message) {
                     Button(TerminalCommand.newWindow.title) {
                         model.onDismiss?()
                         (NSApp.delegate as? AppDelegate)?.newDocument(nil)
@@ -131,15 +129,12 @@ struct CommandHistoryView: View {
                     .cortaSecondaryGlassButton()
                 }
             } else if rows.isEmpty && model.hasRecords {
-                ContentUnavailableView {
-                    Label(L10n.text("search.noResults"), systemImage: "magnifyingglass")
-                } actions: {
+                CortaEmptyState(symbol: "magnifyingglass", title: L10n.text("search.noResults")) {
                     Button(L10n.text("commandHistory.resetFilters")) { model.resetFilters() }
                         .cortaSecondaryGlassButton()
                 }
             } else if rows.isEmpty {
-                ContentUnavailableView(
-                    L10n.text("commandHistory.empty"), systemImage: "clock.arrow.circlepath")
+                CortaEmptyState(symbol: "clock.arrow.circlepath", title: L10n.text("commandHistory.empty"))
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
@@ -161,6 +156,12 @@ private struct CommandHistoryRowView: View {
     let row: CommandHistoryModel.Row
     let model: CommandHistoryModel
     @State private var isHovered = false
+
+    private func actionLabel(_ label: some View) -> some View {
+        label.padding(.horizontal, CortaDesign.Spacing.tight)
+            .frame(minWidth: CortaDesign.Metrics.compactTarget, minHeight: CortaDesign.Metrics.compactTarget)
+            .contentShape(.rect)
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -191,15 +192,23 @@ private struct CommandHistoryRowView: View {
                 .truncationMode(.middle)
                 .help(row.directoryTooltip ?? "")
             Spacer(minLength: 8)
-            Group {
-                Button(L10n.text("commandHistory.find")) { model.find(id: row.id) }
-                Button(L10n.text("commandHistory.fill")) { model.fill(id: row.id) }
-                    .disabled(!row.canFillOrRun)
-                Button(L10n.text("commandHistory.run")) { model.run(id: row.id, shown: row.commandText) }
-                    .disabled(!row.canFillOrRun)
+            HStack(spacing: CortaDesign.Spacing.item) {
+                Button { model.find(id: row.id) } label: {
+                    actionLabel(Text(L10n.text("commandHistory.find")))
+                }
+                Button { model.fill(id: row.id) } label: {
+                    actionLabel(Text(L10n.text("commandHistory.fill")))
+                }
+                .disabled(!row.canFillOrRun)
+                Divider().frame(height: CortaDesign.Metrics.compactTarget)
+                Button { model.run(id: row.id, shown: row.commandText) } label: {
+                    actionLabel(Label(L10n.text("commandHistory.run"), systemImage: "play.fill"))
+                }
+                .disabled(!row.canFillOrRun)
             }
             .buttonStyle(.borderless)
             .controlSize(.small)
+            .fixedSize()
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)

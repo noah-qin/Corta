@@ -53,7 +53,7 @@ extension SFTPBrowserView {
                 }
                 .cortaSecondaryGlassButton()
             }
-            .padding(20)
+            .padding(CortaDesign.Spacing.compactSheet)
             .frame(minWidth: 420)
         }
 
@@ -116,7 +116,7 @@ extension SFTPBrowserView {
                         .keyboardShortcut(.defaultAction)
                 }
             }
-            .padding(20)
+            .padding(CortaDesign.Spacing.compactSheet)
             .frame(minWidth: 320)
         }
     }

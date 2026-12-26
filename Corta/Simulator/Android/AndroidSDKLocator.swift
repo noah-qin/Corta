@@ -25,14 +25,20 @@ nonisolated struct AndroidSystemImage: Sendable, Hashable, Identifiable {
 
     var id: String { relativeSysdir }
 
-    var displayName: String {
-        let tagLabel: String = switch tag {
+    private var tagLabel: String {
+        switch tag {
         case "google_apis_playstore": "Google Play"
         case "google_apis": "Google APIs"
         case "default": "AOSP"
         default: tag.replacingOccurrences(of: "_", with: " ")
         }
-        return "Android \(apiLevel) (\(tagLabel), \(abi))"
+    }
+
+    var displayName: String { "Android \(apiLevel) (\(tagLabel), \(abi))" }
+
+    /// The closed picker truncates the tail. Keep the API and ABI before vendor names.
+    var pickerTitle: String {
+        "API \(apiLevel) · \(abi) · \(tagLabel)"
     }
 }
 

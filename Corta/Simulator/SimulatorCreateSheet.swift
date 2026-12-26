@@ -146,11 +146,12 @@ struct SimulatorCreateSheet: View {
                     formRow(label: L10n.text("simulator.create.systemImage")) {
                         Picker(L10n.text("simulator.create.systemImage"), selection: $selectedAndroidImageID) {
                             ForEach(androidImages) { image in
-                                Text(verbatim: image.displayName).tag(image.id)
+                                Text(verbatim: image.pickerTitle).tag(image.id)
                             }
                         }
                         .labelsHidden()
                         .help(selectedAndroidImage?.displayName ?? "")
+                        .accessibilityValue(selectedAndroidImage?.displayName ?? "")
                         .frame(width: 240, alignment: .trailing)
                     }
                     Divider().padding(.horizontal, 14)

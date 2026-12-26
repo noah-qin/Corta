@@ -117,9 +117,7 @@ struct RemoteProjectsView: View {
     }
 
     private func empty(_ title: String, icon: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: icon).font(.largeTitle).foregroundStyle(.secondary)
-            Text(verbatim: title).multilineTextAlignment(.center).frame(maxWidth: 325)
+        CortaEmptyState(symbol: icon, message: title) {
             if model.layouts.isWritable, model.snapshot != nil {
                 Button(L10n.text("workspace.newAction")) {
                     (NSApp.delegate as? AppDelegate)?.newWorkspace(nil)
@@ -127,7 +125,6 @@ struct RemoteProjectsView: View {
                 .cortaPrimaryGlassButton()
             }
         }
-        .padding(22).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func local(_ record: Workspace) -> some View {

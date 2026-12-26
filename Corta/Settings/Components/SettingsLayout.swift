@@ -19,6 +19,7 @@ import SwiftUI
 /// Shared spacing and neutral surfaces, with separate light and dark treatments
 /// and stronger boundaries when Increase Contrast is enabled.
 struct SettingsPage<Content: View>: View {
+    var horizontalInset: CGFloat = 22
     @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder var content: Content
 
@@ -26,7 +27,7 @@ struct SettingsPage<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) { content }
                 .frame(maxWidth: 820, alignment: .leading)
-                .padding(.horizontal, 22).padding(.vertical, CortaDesign.Spacing.sheet)
+                .padding(.horizontal, horizontalInset).padding(.vertical, CortaDesign.Spacing.sheet)
                 .frame(maxWidth: .infinity, alignment: .top)
         }
         .background(colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 0.975))

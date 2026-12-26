@@ -46,21 +46,12 @@ struct WorkspaceBrowserView: View {
     }
 
     private var empty: some View {
-        VStack(spacing: 10) {
-            let isNew = selection.all.isEmpty
-            Image(systemName: isNew ? "square.grid.2x2" : "magnifyingglass")
-                .font(.system(size: 32, weight: .light)).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(verbatim: L10n.text(isNew ? "workspace.empty" : "search.noResults"))
-                .font(.title3.weight(.semibold))
-            if isNew {
-                let canSave = selection.footer != nil && !selection.readOnly
-                Text(verbatim: L10n.text(canSave ? "workspace.emptyActions" : "workspace.explanation"))
-                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    .frame(maxWidth: 345).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity)
+        let isNew = selection.all.isEmpty
+        let canSave = selection.footer != nil && !selection.readOnly
+        return CortaEmptyState(
+            symbol: isNew ? "square.grid.2x2" : "magnifyingglass",
+            title: L10n.text(isNew ? "workspace.empty" : "search.noResults"),
+            message: isNew ? L10n.text(canSave ? "workspace.emptyActions" : "workspace.explanation") : nil)
     }
 
     private var results: some View {

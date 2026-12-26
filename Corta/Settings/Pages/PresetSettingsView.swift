@@ -154,7 +154,7 @@ private struct PresetEditor: View {
                     .font(.title2.bold())
                 Spacer()
             }.padding(CortaDesign.Spacing.sheet)
-            SettingsPage {
+            SettingsPage(horizontalInset: CortaDesign.Spacing.sheet) {
                 SettingsSection(L10n.text("settings.presets.basics")) {
                     LabeledContent(L10n.text("ui.presets.name")) {
                         TextField(L10n.text("ui.presets.name"), text: $name).labelsHidden().frame(width: 260)
@@ -198,7 +198,9 @@ private struct PresetEditor: View {
                     .disabled(preset == nil || (draft.originalName != nil && draft.preset == preset))
                     .keyboardShortcut(.defaultAction)
                     .cortaPrimaryGlassButton()
-            }.padding(20)
+            }
+            .padding(.horizontal, CortaDesign.Spacing.sheet)
+            .padding(.vertical, CortaDesign.Spacing.section)
         }
         .frame(width: 600, height: 600)
     }

@@ -63,6 +63,31 @@ struct DesignSystemTests {
         }
     }
 
+    @Test func recentFailuresKeepsItsFooterInsideShortWindows() {
+        let selection = FailureSelection()
+        let host = NSHostingController(rootView: RecentFailuresView(
+            selection: selection, refresh: {}, jump: { _ in }))
+        for size in [RecentFailuresPanel.minimumSize, NSSize(width: 490, height: 220),
+                     RecentFailuresPanel.initialSize] {
+            // The header and actions must fit even when the center needs to scroll.
+            let required = host.sizeThatFits(in: NSSize(width: size.width, height: 1))
+            #expect(required.height <= size.height)
+            #expect(required.width <= size.width)
+        }
+    }
+
+    @Test func androidPickerKeepsArchitectureAheadOfLongImageTags() {
+        let image = AndroidSystemImage(
+            apiLevel: "37.0", tag: "google_apis_playstore", abi: "arm64-v8a",
+            relativeSysdir: "system-images/android-37.0/google_apis_playstore/arm64-v8a/")
+        #expect(image.pickerTitle == "API 37.0 · arm64-v8a · Google Play")
+        #expect(image.displayName == "Android 37.0 (Google Play, arm64-v8a)")
+        let other = AndroidSystemImage(
+            apiLevel: "36", tag: "vendor_extended_device_profile", abi: "x86_64",
+            relativeSysdir: "system-images/android-36/vendor_extended_device_profile/x86_64/")
+        #expect(other.pickerTitle.hasPrefix("API 36 · x86_64 · "))
+    }
+
     @Test func simulatorRulesRequireFreshSuccessfulReadbackForEveryTarget() {
         let partial = SimulatorRuleResult(
             targets: [.codex, .claudeCode, .geminiCLI], failures: [.claudeCode: "denied"],

@@ -178,17 +178,8 @@ private struct WorkspaceSearchView: View {
             .padding(14)
             Divider()
             if search.rows.isEmpty {
-                VStack(spacing: 14) {
-                    if search.running {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "text.magnifyingglass")
-                            .font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    status.multilineTextAlignment(.center).frame(maxWidth: 344)
-                }
-                .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+                CortaEmptyState(symbol: "text.magnifyingglass", message: search.status, busy: search.running)
+                    .accessibilityIdentifier("workspaceFind.status")
             } else {
                 results
             }

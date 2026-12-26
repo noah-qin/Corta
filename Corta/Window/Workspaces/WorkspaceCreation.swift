@@ -328,7 +328,7 @@ struct WorkspaceCreationSheet: View {
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 14)
+            .padding(.horizontal, CortaDesign.Spacing.compactSheet).padding(.top, 18).padding(.bottom, 14)
 
             Divider()
 
@@ -382,7 +382,7 @@ struct WorkspaceCreationSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, CortaDesign.Spacing.section)
+            .padding(.horizontal, CortaDesign.Spacing.compactSheet).padding(.vertical, CortaDesign.Spacing.section)
 
             Spacer(minLength: 0)
             Divider()
@@ -407,7 +407,7 @@ struct WorkspaceCreationSheet: View {
                         .accessibilityIdentifier("workspace.create")
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, CortaDesign.Spacing.row)
+            .padding(.horizontal, CortaDesign.Spacing.compactSheet).padding(.vertical, CortaDesign.Spacing.row)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

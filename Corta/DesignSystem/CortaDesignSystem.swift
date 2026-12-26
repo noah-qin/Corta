@@ -43,6 +43,7 @@ enum CortaDesign {
         static let item: CGFloat = 8
         static let row: CGFloat = 12
         static let section: CGFloat = 16
+        static let compactSheet: CGFloat = 20
         static let sheet: CGFloat = 24
     }
 
@@ -51,6 +52,8 @@ enum CortaDesign {
         static let target: CGFloat = 28
         static let circularButtonSmall: CGFloat = target
         static let circularButtonRegular: CGFloat = 32
+        static let emptySymbol: CGFloat = 32
+        static let emptyTextWidth: CGFloat = 360
         static let statusDot: CGFloat = 7
     }
 }

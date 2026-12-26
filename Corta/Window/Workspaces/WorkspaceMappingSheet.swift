@@ -49,7 +49,7 @@ struct WorkspaceMappingSheet: View {
                     if let mapping = review.mapping { preview(mapping) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
+                .padding(CortaDesign.Spacing.compactSheet)
                 .disabled(review.busy || review.stale)
             }
             Divider()
@@ -208,7 +208,7 @@ struct WorkspaceMappingSheet: View {
                 }
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 14)
+        .padding(.horizontal, CortaDesign.Spacing.compactSheet).padding(.vertical, 14)
     }
 
     @ViewBuilder
