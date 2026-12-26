@@ -2262,30 +2262,34 @@ about 8 MiB of repeated UTF-8 lines directly to `Terminal.feed` per trial.
 Six process pairs each ran one warm-up and three measured trials. The
 byte counts and grid checks agreed. This fixture has different line
 lengths and colour sequences from the older `--unicode` table in §5.32.
+All six pairs below were repeated after the ASCII append change.
 
 | Text | MiB per CPU second, before → V2 | MiB per elapsed second, before → V2 |
 | --- | ---: | ---: |
-| ANSI ASCII log | 118.58 → 117.46 | 67.74 → 72.36 |
-| Chinese and Japanese | 100.30 → 131.98 | 62.29 → 75.71 |
-| Box drawing | 67.61 → 247.35 | 34.87 → 152.30 |
-| Accented Latin | 56.94 → 56.15 | 30.08 → 33.96 |
-| Emoji and borders | 44.05 → 49.85 | 21.45 → 34.55 |
-| Mixed CLI output | 87.45 → 89.39 | 43.56 → 60.69 |
+| ANSI ASCII log | 142.07 → 155.61 | 141.46 → 154.71 |
+| Chinese and Japanese | 115.06 → 152.14 | 114.22 → 150.81 |
+| Box drawing | 78.23 → 284.64 | 77.90 → 281.37 |
+| Accented Latin | 66.54 → 73.40 | 66.22 → 73.07 |
+| Emoji and borders | 52.62 → 61.26 | 52.42 → 60.06 |
+| Mixed CLI output | 100.38 → 113.51 | 99.93 → 112.77 |
 
-Box drawing and kana benefit from batched processing. The CPU figures
-for ASCII and accented Latin were about 1% lower, and elapsed rates
-varied with machine load. These measurements exclude PTY and rendering.
+Box drawing and kana benefit from batched processing. In the initial
+comparison, ASCII and accented Latin lost about 1% per CPU second.
+The revised writer initializes an appended ASCII run directly. It still
+repairs wide pairs and fills gaps when overwriting a row. These tests
+exclude the PTY and rendering.
 
 #### Large ANSI log through the PTY
 
-The same two Release drivers also ran `/bin/cat` in a 120 × 30 PTY
+The initial comparison used the reference and `b05374b1` with the same
+Release driver running `/bin/cat` in a 120 × 30 PTY
 with output newline conversion enabled and 10,000 history rows.
 Each session timed three reads of the 100 MiB colour listing from the
 cross-terminal workload in §5.5. All 44 sessions exited cleanly. Each
 delivered 5,998,230 lines and the expected last filename. The driver
 checked that count and marker, without creating a window.
 
-| Alternating batch | Reads per build | Reference MiB/s | V2 MiB/s |
+| Alternating batch | Reads per build | Reference MiB/s | Initial V2 MiB/s |
 | --- | ---: | ---: | ---: |
 | 1 | 12 | 72.07 | 62.24 |
 | 2 | 18 | 75.14 | 60.78 |
@@ -2298,8 +2302,32 @@ sessions. The median paired change over the entire three-read session
 was −4.0%. Throughput per CPU second in the parent process was
 47.12 → 46.71 MiB/s. Individual reads spanned 25.10–109.65 MiB/s on
 the reference and 31.93–108.07 MiB/s on V2. The direction changed
-between batches. These results leave a small bulk-output regression
-to investigate and do not support a speedup claim for this workload.
+between batches.
+
+Replaying that log directly through the parser in 4 KiB chunks with
+10,000 history rows took 82.31 → 83.38 instructions per source byte
+before the follow-up. Initializing new cells once reduced that to 73.57.
+The 16 KiB results were 82.23 → 83.27 → 73.47. These process counters
+exclude the PTY, the writer and display.
+
+To retest the real PTY, two further sets each exercised all six orders
+of the three binaries twice. Each set ran 12 sessions per binary with
+three reads per session. All 72 sessions passed the exit, count and
+last-filename checks.
+
+| Median read rate in MiB/s | Reference | Initial V2 | V2 with direct append |
+| --- | ---: | ---: | ---: |
+| Set 1 | 105.75 | 107.77 | 114.14 |
+| Set 2 | 65.32 | 68.06 | 71.81 |
+| All 72 reads per build | 86.28 | 86.60 | 86.50 |
+
+Pooled single-read medians were within 0.4%. The two sets ran at
+different speeds. Comparing adjacent sessions within each rotation,
+the revised code beat the reference in 18 of 24, with a median paired
+change of +5.5%. Against the initial V2 build it won 17 of 24 (+3.6%).
+Each pair uses total bytes divided by the summed duration of the three
+reads. The process CPU throughput improved in 21 of 24 pairs compared
+with the reference (+5.1% median). A single session can still be slower.
 
 #### PTY scheduling and reader wakeups
 

@@ -78,6 +78,41 @@ struct RowRecyclingTests {
         }
     }
 
+    @Test func appendingASCIIPreservesStylesAndSharedRows() {
+        let bytes = Array(0x1F...UInt8(0x7F))
+        let visible = bytes.dropFirst().dropLast()
+        var pen = Pen(
+            foreground: .indexed(5), background: .indexed(6),
+            attributes: [.bold, .underline], hyperlink: HyperlinkID(rawValue: 31))
+        pen.underlineColorID = 17
+
+        var row = Line(wrapped: true)
+        row.mark = .outputStart
+        row[0] = Cell(scalar: 0x78)
+        let snapshot = row
+        var scalar = row
+        for (offset, byte) in visible.enumerated() {
+            scalar[offset + 1] = pen.cell(UInt32(byte))
+        }
+        row.overwriteASCII(visible, at: 1, pen: pen)
+        #expect(row == scalar)
+        #expect(snapshot.cells == [Cell(scalar: 0x78)])
+        #expect(snapshot.wrapped && snapshot.mark == .outputStart)
+    }
+
+    @Test func appendingASCIIKeepsGapsAndReplacesPaintedMargins() {
+        var row = Line(wrapped: true)
+        let bytes = Array("ok".utf8)
+        row.overwriteASCII(bytes[...], at: 2, pen: Pen())
+        #expect(row.cells == [.blank, .blank, Cell(scalar: 0x6F), Cell(scalar: 0x6B)])
+        row.endBeforeWideWrap(at: 4, with: Cell(background: .indexed(4)))
+        #expect(row.textCount == 4)
+        row.overwriteASCII(bytes[...], at: 4, pen: Pen())
+        #expect(row.textCount == 6)
+        #expect(row[4].background == .default)
+        #expect(row.wrapped)
+    }
+
     @Test func recycleClearsMarkAndWrap() {
         var line = Line(wrapped: true)
         line.mark = .promptFailed

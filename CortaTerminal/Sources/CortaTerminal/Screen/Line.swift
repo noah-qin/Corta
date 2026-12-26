@@ -145,6 +145,14 @@ public struct Line: Equatable, Sendable {
     /// per-element bounds checks are redundant.
     mutating func overwriteASCII(_ bytes: ArraySlice<UInt8>, at column: Int, pen: Pen) {
         guard !bytes.isEmpty, column >= 0 else { return }
+        // Appending at the end cannot split a wide pair. Initialize
+        // each new cell once instead of filling and replacing it.
+        if column == cells.count && ending != .paintedMargin {
+            cells.append(addingCapacity: bytes.count) { tail in
+                for byte in bytes { tail.append(pen.cell(UInt32(byte))) }
+            }
+            return
+        }
         let end = column + bytes.count
         if column < cells.count, cells[column].attributes.contains(.wideSpacer), column > 0 {
             cells[column - 1] = pen.eraseCell

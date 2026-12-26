@@ -872,7 +872,7 @@ O Corta faz sozinho o que é rápido; nada aqui precisa de ajuste. Isto é o que
 - **Leitura e exibição têm ritmos próprios.** O leitor do PTY continua a análise enquanto a tela apresenta o estado mais recente no seu ritmo. [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) separa as medições da V2 por análise, entrada PTY e renderização.
 - **Rolagem e programas em tela cheia só redesenham o que mudou.** vim, less, tmux e uma linha de status rolam deslocando o
   que já está desenhado.
-- **O histórico é compactado na memória.** Com 100.000 linhas ao passar de 120 para 140 colunas, a mediana da memória física do processo de teste cinco segundos após a mudança caiu de 277,1 para 13,4 MiB. O uso depende do texto e do tamanho da janela.
+- **O histórico é compactado na memória.** Com 100.000 linhas ao passar de 120 para 140 colunas, a mediana da memória física do processo de teste cinco segundos após a recompressão caiu de 277,1 para 13,4 MiB. O uso depende do texto e do tamanho da janela.
 - **Ocioso é ocioso.** Um cursor piscando é animado pelo macOS em vez de redesenhado pelo Corta, um shell ocioso não causa
   despertares periódicos, e uma janela coberta ou minimizada para de desenhar por completo.
 - **Painéis ocultos cedem a vez.** Dois segundos depois que um painel fica oculto — outra aba, uma janela minimizada —, a

@@ -21,6 +21,7 @@ Versioning for compatibility changes.
   retain priority.
 - Short keys can reach an idle PTY directly. Searches over compressed
   history and processing of CJK text and repeated borders have faster paths.
+  Appending a run of ASCII text now initializes each new cell once.
 - Agent drafts preview likely secrets and home paths locally with masking
   enabled. Review the text, hide an additional path or turn masking off
   for that transfer.
