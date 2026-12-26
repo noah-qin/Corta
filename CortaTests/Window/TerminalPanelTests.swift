@@ -75,10 +75,16 @@ struct TerminalPanelTests {
         let panel = RecentFailuresPanel()
         defer { panel.close() }
         var failures = RecentFailures()
+        let other = NSObject()
         failures.include(session.recentCommands, source: .init(
-            pane: UUID(), generation: 1, session: ObjectIdentifier(panel)), breadcrumb: "API › Build › 1")
+            pane: UUID(), generation: 1, session: ObjectIdentifier(other)), breadcrumb: "Dev › Build › Pane 1")
+        failures.include(session.recentCommands, source: .init(
+            pane: UUID(), generation: 1, session: ObjectIdentifier(panel)), breadcrumb: "Search › Build › Pane 1")
         panel.selection.refresh(failures)
-        try #require(panel.selection.current != nil)
+        let first = try #require(panel.selection.current)
+        try #require(failures.rows.count == 2)
+        #expect(failures.rows[0].id != failures.rows[1].id)
+        #expect(first.id == failures.rows[0].id)
         let host = try #require(panel.contentViewController as? NSHostingController<RecentFailuresView>)
         for size in [RecentFailuresPanel.minimumSize, RecentFailuresPanel.initialSize] {
             let needed = host.sizeThatFits(in: NSSize(width: size.width, height: 1))
