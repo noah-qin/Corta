@@ -196,6 +196,13 @@ the automation does not bypass the ruleset or push directly to `main`.
 
 ## Validation
 
+For terminal V2 release notes, use the scope and units in
+[Performance §5.33](PERFORMANCE.md#533-terminal-v2-measurements). PTY echo
+ends at a grid update. The renderer figures cover CPU work. Only a
+foreground measurement can establish display latency or delivered FPS.
+Check [Features](FEATURES.md) and [Security](SECURITY.md) when describing
+private sessions, local clipboard defaults and simulator grants.
+
 ```sh
 python3 -B -m unittest discover -s scripts/tests -v
 bash -n scripts/prepare-release.sh

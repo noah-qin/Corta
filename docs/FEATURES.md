@@ -2,17 +2,21 @@
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
-This reference describes the development tree on `main`. Published releases
-may trail it; changes not yet released are listed under `[Unreleased]` in the
+This reference describes the development tree. See `[Unreleased]` for
+the terminal V2 changes that follow the latest published version in the
 [changelog](../CHANGELOG.md).
 Configuration keys and defaults are maintained in [Configuration](CONFIGURATION.md);
 the [user guide](USER-GUIDE.md) says where each feature lives and how to use it.
 
 ## Terminal and text
 
-- Keyboard copy mode supports character, line and rectangular selection. Reuse a recent argument to add one quoted word to a draft.
-- Import selected iTerm2 and Ghostty settings with a preview and one in-memory undo. Configure each Option key, two-stroke shortcuts and inspect font fallback.
-
+- Keyboard copy mode supports character, word, line and rectangular
+  selection, plus jumps between completed command outputs. Recent
+  arguments go into a draft for review.
+- Import selected iTerm2 and Ghostty settings with a preview and one
+  in-memory undo. Configure each Option key and two-stroke shortcuts.
+  Font diagnostics show fallback and missing glyphs. Cross-cell
+  programming ligatures remain unsupported.
 - A Swift VT parser with true colour, alternate screens, scrollback, query
   responses, synchronized output and bracketed paste.
 - Unicode text, East Asian widths, combining marks and emoji, with Core Text
@@ -22,10 +26,16 @@ the [user guide](USER-GUIDE.md) says where each feature lives and how to use it.
 
 ## Speed and efficiency
 
-- Measured core-feed throughput of 317.3 MiB/s, with printable runs
-  classified 16 bytes at a time with NEON. This benchmark excludes PTY I/O,
-  rendering and display; it is not an end-to-end application throughput.
-  The screen follows at the display's pace.
+- V2 reuses packed history when rows still fit and compresses finished
+  rows as they wrap. Widening 100,000 lines from 120 to 140 columns took
+  the benchmark process from 277.1 to 13.4 MiB of physical footprint
+  five seconds after compression. Narrowing to 80 columns went from
+  169.6 to 16.4 MiB. These are medians of four runs per build.
+  [Performance §5.33](PERFORMANCE.md#533-terminal-v2-measurements) separates
+  resize, search, text processing, PTY echo and frame CPU costs.
+- Short keys can reach an idle PTY in one nonblocking write. The ordered
+  queue handles any remaining bytes. A reader paused for resize sleeps
+  until signalled.
 - Scroll regions, history scrolling and inserted or deleted lines shift the
   rendered rows instead of rebuilding them; scrolling allocates no screen rows.
 - Cold scrollback compressed in memory as it arrives: 100,000 lines of 120
@@ -36,9 +46,9 @@ the [user guide](USER-GUIDE.md) says where each feature lives and how to use it.
   full 100,000-line pane about 40 MB above a fresh one in the core, of which
   the history itself was 3 to 10 MB, the rest memory the allocator keeps
   after it is freed ([Performance](PERFORMANCE.md#527-what-a-panes-memory-is-made-of-after-heavy-output-526-2026-11-12)).
-- Typing, paste and input-method text request the panel's maximum frame rate
-  (120 Hz on ProMotion); Low Power Mode, an inactive window and thermal
-  pressure lower it otherwise.
+- Typing and scrolling request the panel's full refresh rate, up to
+  120 Hz on ProMotion. A quiet, unfocused split requests at most 30 Hz.
+  Thermal limits still apply. The display determines the delivered rate.
 - An idle blinking cursor is animated by Core Animation; an idle shell causes
   no periodic wakeups; a hidden pane's reader runs at background priority
   after two seconds; an occluded window, or a tab behind another, does not
@@ -70,9 +80,14 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
 
 ## Windows and navigation
 
-- Quick Jump (⇧⌘J) finds active panes, agent state, failed commands, saved layouts, recent folders and Git worktrees.
-- An optional global shortcut recalls the last eligible terminal window and returns to the previous app.
-- Private windows (⇧⌘N) omit session restoration, shared searches, recent hosts and automatic copying.
+- Quick Jump (⇧⌘J) finds active panes, agent state, failed commands, saved
+  layouts, recent folders and Git worktrees. Worktree discovery uses
+  local metadata and runs no Git commands.
+- An optional global shortcut recalls the last eligible regular terminal
+  window. Press it again there to return to the previous app.
+- Private windows (⇧⌘N) keep tabs and splits out of restoration, shared
+  searches, recent hosts and automatic copying. Shell scripts, remote
+  services and deliberate exports can still retain data.
 
 - [Workspaces](USER-GUIDE.md#workspaces) save named window layouts locally.
   Review tab names, pane arrangements, start folders and initial focus.
@@ -257,8 +272,11 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
 - Automatic selection copies stay on this Mac by default with
   `copy-on-select-local-only = true`. Manual Copy and OSC 52 writes are
   independent.
-- Agent transfers include a local masking preview for credentials and paths.
-- The optional simulator CLI starts with discovery. Screen access, input, installation and shutdown require per-pane grants that expire after 15 minutes.
+- Agent drafts preview likely credentials and home paths with masking
+  enabled. Review the preview for missed secrets before confirming.
+- The optional simulator CLI starts with discovery. Screen access, input,
+  installation and shutdown require revocable per-pane grants that expire
+  after 15 minutes. Installation also requires control.
 - Optional OSC 52 clipboard writes, disabled by default. Clipboard reads from
   terminal output are not implemented.
 
@@ -332,24 +350,34 @@ implementation and integration choices compare.
 | :--- | :--- | :--- | :--- |
 | Main implementation | Swift | Objective-C and Swift | Zig core; Swift on macOS, GTK on Linux |
 | App platforms | macOS | macOS | macOS and Linux |
-| Native UI | AppKit, with SwiftUI settings | Native macOS app | SwiftUI on macOS; GTK on Linux |
+| Native UI | AppKit with SwiftUI panels and settings | Native macOS app | AppKit and SwiftUI on macOS, GTK4 on Linux |
 | Rendering | Metal 4, with Core Text shaping and font fallback | Metal GPU renderer, configurable | Metal on macOS; OpenGL on Linux |
-| Settings | One text file, also edited by the native Settings window | Settings UI and profiles; dynamic profiles | Text configuration, with support for multiple files |
-| Integration examples | Finder service and Dock folders, OpenSSH, SFTP browser and managed remote editing | tmux control-mode integration, Python API and triggers | macOS Shortcuts and AppleScript; embeddable `libghostty` libraries |
+| Settings | One text file, native Settings and selective iTerm2/Ghostty import | Settings UI, profiles and dynamic profiles | Text configuration with support for multiple files |
+| Integration examples | Worktree navigation, command diagnostics, OpenSSH, SFTP and managed remote editing | tmux control-mode integration, Python API and triggers | macOS Shortcuts, AppleScript and embeddable `libghostty` libraries |
 
-**Last checked 2026-10-13.** Other terminals change faster than this page;
-treat a row as a snapshot and follow the links for the current state. The
-competitor rows were checked against the official
+**Feature references checked 2026-12-26.** For the separately dated
+three-way performance measurements see [Performance §5.5](PERFORMANCE.md#55-cross-terminal-comparison).
+The competitor rows were checked against the official
 [iTerm2 repository](https://github.com/gnachman/iTerm2),
 [settings documentation](https://iterm2.com/documentation-preferences-general.html),
 [dynamic profiles](https://iterm2.com/documentation-dynamic-profiles.html),
+[dedicated hotkey windows](https://iterm2.com/documentation-hotkey.html),
+[triggers](https://iterm2.com/documentation-triggers.html),
+[GPU rendering FAQ](https://iterm2.com/faq.html),
 [tmux integration](https://iterm2.com/documentation-tmux-integration.html),
 [Python API](https://iterm2.com/python-api/) and
 [features](https://iterm2.com/features.html), and the official
 [Ghostty repository](https://github.com/ghostty-org/ghostty),
+[platform architecture](https://ghostty.org/docs/about),
 [features](https://ghostty.org/docs/features),
+[keybindings](https://ghostty.org/docs/config/keybind),
 [configuration](https://ghostty.org/docs/config) and
 [AppleScript guide](https://ghostty.org/docs/features/applescript).
+
+Importing settings preserves selected preferences. Dynamic profiles,
+triggers and advanced font features still depend on the source terminal.
+Corta's global shortcut recalls an existing window. iTerm2 also offers
+dedicated hotkey windows.
 
 For native `tmux -CC` integration or a Python scripting API, consider
 [iTerm2](https://iterm2.com/documentation-tmux-integration.html). For a
@@ -367,7 +395,8 @@ Corta as terminal programs.
   131 passed, 334 known bugs and 102 failed out of 567. The historical 82.0%
   figure combines passes and known bugs; it is not a pass rate.
   [Raw results](https://github.com/noah-qin/Corta/blob/f632d5918653cc2feee28fe1baa0c0fd01e93c0e/docs/esctest/2026-10-07-results.txt) retain the failing names.
-- **Windowed input latency is above target.** Full screen with one pane
+- **V2 display latency still needs an interactive measurement.** The
+  V2 PTY test stops at the grid. In an earlier test, full screen with one pane
   measured 49.1–50.8 ms p50 and 82.9–84.2 ms p99 for a person typing
   on one M5 MacBook Air with a 60 Hz panel (2026-10-13). Windowed panes
   use the compositor; the full-screen improvement is a measured comparison

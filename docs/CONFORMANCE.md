@@ -229,9 +229,9 @@ be **fixed-format and never echo attacker-controlled text** — see
 | ------------------------------------------------ | ---- | -------------------------------------------------- |
 | Keyboard → PTY, including control and function keys | P0 |                                                    |
 | **CJK IME** (`NSTextInputClient`)                | P0   | Harder than it looks — `DESIGN.md` §7.1. Composition, candidate window and commit verified in the launched app (§4.4) |
-| Copy / paste with bracketed paste                | P0   | Copy joins soft-wrapped lines into one and trims trailing blanks; ⌘C / Edit ▸ Copy |
-| Keyboard and mouse text selection                | P0   | Drag, double-click word, triple-click logical line, ⇧-click extend; document-anchored — `DESIGN.md` §3.1 |
-| Configurable key bindings                        | P1   | `bind.<command>` in the config file, one table for menus, palette and file — `CONFIGURATION.md` §5 |
+| Copy / paste with bracketed paste                | P0   | Linear copy joins soft wraps and preserves spaces inside a sentence. Rectangular copy uses physical rows. Production rules still require confirmation for matching or unverified remote targets. |
+| Keyboard and mouse text selection                | P0   | Drag, double-click word, triple-click logical line, ⇧-click extend. Keyboard copy mode supports word, line and rectangular selections. See `DESIGN.md` §3.1. |
+| Configurable key bindings                        | P1   | `bind.<command>` and `sequence.<command>`, separate Option keys and an optional global recall shortcut. See [Configuration](CONFIGURATION.md). |
 | Click-to-position, drag-to-select                | P1   | Drag selects; a TUI that owns the mouse is overridden with `mouse-override-modifier` |
 | ⌘-click to open a URL                            | P1   | Scheme allowlist required — `SECURITY.md` §2.4      |
 | Kitty keyboard protocol                          | P2   | Implemented; `disambiguate` re-encodes the colliding keys only — Ctrl+I/M/H/[, Escape (`CSI 27 u`), ⌥ with Return, Tab or Backspace, and ⌥-as-Meta text keys — not the whole keyboard; progressive enhancement flags and protocol stack, one per screen (the alternate screen's is dropped when it closes), and the main screen's cleared when a command finishes (OSC 133 D) |
@@ -288,11 +288,13 @@ scrolled-back panes do not blink.
 | ------------------------------------------------------- | ---- | -------------------------------------------- |
 | Single window, single terminal                          | P0   | M1                                           |
 | Multiple windows (⌘N), each its own session             | P1   | Landed at M3; composition, not new mechanism |
+| Private window (⇧⌘N)                                    | P1   | New tabs and splits inherit the policy. Excluded from restore, shared navigation and simulator credentials. See [Data at rest](SECURITY.md#5-data-at-rest). |
 | PTY lifecycle: spawn, read/write, `TIOCSWINSZ`, `SIGCHLD` | P0 | Resize must be reported or remote `vim` and `htop` desynchronise |
 | Resize debouncing                                       | P1   | A live window drag otherwise hammers the child |
 | Tabs                                                    | P1   | Corta tabs in the title bar; a restored group keeps its order and selection (§4.4 item 6) |
 | Split panes (layout tree + focus routing)               | P1   | Renderer and input are multi-viewport from M1 |
 | Search scrollback (⌘F)                                  | P1   | Must match across soft-wrapped lines          |
+| Workspace search and Quick Jump (⇧⌘J)                    | P1   | Search by output or metadata, navigate to a worktree or failed command, and reject stale session targets. |
 | Scrolling (wheel, ⌘↑↓, page)                            | P0   | ⌘↑↓ jump between commands once shell integration reports them; ⇧Page/Home/End scroll |
 | Bell (audible / visual / mute)                          | P1   | `bell` in the config file |
 | Settings page                                           | P1   | Native page in the menu bar next to Edit/Shell, backed by one text file needing no third-party parser — M6.1 |
@@ -455,6 +457,24 @@ decoding is not a target: it is ImageIO behind the app's signature and
 dimension checks, and the SwiftPM harness cannot reach the app layer.
 
 ### 4.4 App-layer verification requires a launched app
+
+For terminal V2, exercise these paths in an isolated stage. Record
+foreground checks separately from the offscreen fixtures in
+[Testing](TESTING.md) and the [core measurements](PERFORMANCE.md#533-terminal-v2-measurements).
+
+- Open a regular window and a private window with a split. Give them
+  distinct test titles and sample output. Search all windows and try
+  Quick Jump. Only regular panes should appear. With session restoration
+  enabled, relaunch and check that the private window stays closed.
+- Configure recall with an unused key, switch to another app, recall the
+  regular window and return. Try a two-stroke binding with a CJK input
+  method actively composing. The composition should keep its input.
+- Copy across a wrapped space and a wide glyph, then make a rectangle
+  over the same rows. Compare the visible selection, copied text and
+  accessibility range after resizing the pane.
+- Review a sample failure and a draft with a synthetic secret. Cancel
+  once and confirm once. Verify the selected draft and check that the
+  terminal receives no input until the user explicitly sends the draft.
 
 Offscreen render tests assert pixel coverage: that a cell with a known
 background produces that colour, that a glyph produces non-background

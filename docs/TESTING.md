@@ -568,9 +568,10 @@ prompt did not load. Their shared launcher also isolates `HOME` and
 ### Running app suites without a window
 
 For the pure-policy and offscreen Metal suites, a test host built with
-`CORTA_HEADLESS_TESTS` starts no window, shell, menus or
-secure-input monitoring and never activates. It is a compile-time flag,
-never set for a shipping build:
+`CORTA_HEADLESS_TESTS` suppresses automatic window creation, shell
+launch and secure-input monitoring. It prohibits application activation.
+The Debug host still installs the menus so shortcut and menu tests can
+inspect them. This compile-time flag is confined to test builds.
 
 ```sh
 xcodebuild build-for-testing -project Corta.xcodeproj -scheme Corta \
@@ -585,9 +586,18 @@ xcodebuild test-without-building -project Corta.xcodeproj -scheme Corta \
 Under `Benchmark` the flag is `BENCHMARK CORTA_HEADLESS_TESTS`, and the
 Release plan's offscreen suites (`FrameCPUBaselineTests`,
 `InstanceUploadBenchmarkTests`, `RenderAllocationTests`) run the same way.
-Without menus, the checks that read `NSApp.mainMenu` fail; window, focus
-and UI tests are not made safe to run unattended, and nothing here
-satisfies D14.
+The Benchmark host omits the menus. Select unattended cases individually.
+Tests that order windows or change focus can still affect the desktop.
+Interactive verification is tracked separately under D14.
+
+For V2 panel fixtures, pass `TEST_RUNNER_CORTA_SHOTS=1` to the second
+command above and select `CortaTests/TerminalPanelTests` and
+`CortaTests/PaneComposerTests`. The result bundle includes Quick Jump,
+Recent Failures, workspace search and four draft previews. The capture
+helper checks that the window remains hidden and paints the window
+background behind translucent controls. These fixtures cover content
+and layout. Use a foreground check for material, focus and keyboard
+routing.
 
 ### Terminal feedback regression (#213)
 
@@ -696,7 +706,7 @@ both, with `drawableWait`, beside `gpu` whenever their rings filled, so a
 `gpu` tail can be read as a wait for a drawable, GPU work or a late
 callback (#337, question 3); the header names `CORTA_FRAME_DRIVER`.
 
-Three narrower measurements:
+Additional measurements:
 
 - **A Kitty image to glass.** Place a 4096 × 4096 PNG at
   `measurement/corta-4096.png` under the newly prepared fixture root

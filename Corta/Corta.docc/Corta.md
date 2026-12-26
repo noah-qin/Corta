@@ -13,9 +13,22 @@ terminal itself — PTY, parser, grid — is `CortaTerminal`, and SFTP is
 `CortaSFTP`. `docs/DESIGN.md` is the architecture; `docs/DECISIONS.md`
 holds the settled choices.
 
+## Working across panes
+
+Quick Jump and Find in Workspace collect results from eligible windows.
+Their actions resolve the original session again before focusing a pane,
+opening a location or preparing a draft. Private windows stay out of these
+shared lists. A private split inherits its window's policy.
+
+The focused pane gets interactive reader priority. Visible neighbours
+can keep parsing output while their displays update less often. Typing
+or scrolling restores the interactive refresh request, subject to thermal
+limits. See `docs/PERFORMANCE.md` §5.33 for the separate PTY and frame
+measurements.
+
 ## Source layout
 
-`Window/` groups splits, tabs, command palette, command history and status
+`Window/` groups splits, tabs, navigation, command palette, command history and status
 bar files by feature. `Remote/` groups connection, authentication, browser,
 transfers and editing. `Settings/` separates configuration, pages, shared
 components, previews, themes and shortcuts. Each type stays with its

@@ -111,3 +111,9 @@ chrome.
 Use `CortaStatusDot` (`7 pt` core dot with a subtle halo for `.running` and
 `.booting`) everywhere a running/booting/idle state is shown. Never use raw
 Unicode bullets such as `●` in menus, headers, or list rows.
+
+Terminal environment labels carry the words for staging or production
+alongside their visual style. Keep those names readable without colour.
+In Quick Jump and workspace search, the field keeps its accessible name
+as the query changes. Results expose selection through accessibility
+traits as well as the visual highlight.
