@@ -274,7 +274,8 @@ public struct Line: Equatable, Sendable {
         return end
     }
 
-    /// Before a row enters scrollback, where it is never edited again.
+    /// Remove padding at the end of a logical line. Soft wraps can end in
+    /// spaces that belong to the text and must survive scrollback storage.
     public mutating func trimTrailingBlanks() {
         let end = trimmedCount
         if end < cells.count { cells.removeSubrange(end...) }

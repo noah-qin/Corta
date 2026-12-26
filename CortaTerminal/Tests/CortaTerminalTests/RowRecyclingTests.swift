@@ -56,11 +56,12 @@ struct RowRecyclingTests {
         #expect((0..<4).map { snapshot.line($0) } == expected)
     }
 
-    @Test func scrollbackMatchesTrimThenCopy() {
+    @Test(arguments: [false, true])
+    func scrollbackTrimsOnlyAtLogicalLineEnd(wrapped: Bool) {
         var history = Scrollback(limit: 10)
         for blanks in [false, true] {
             for mark in [LineMark.none, .promptFailed, .outputStart] {
-                var line = Line(wrapped: true)
+                var line = Line(wrapped: wrapped)
                 line.mark = mark
                 line[0] = Cell.blank
                 line[1] = Cell.blank
@@ -69,9 +70,10 @@ struct RowRecyclingTests {
                 line[2].attributes.insert(.wideSpacer)
                 if blanks { line.fill(.blank, in: 3..<12) }
                 var expected = line
-                expected.trimTrailingBlanks()
+                if !wrapped { expected.trimTrailingBlanks() }
                 history.push(line)
                 #expect(history[history.count - 1] == expected)
+                #expect(history[history.count - 1].count == (wrapped && blanks ? 12 : 3))
             }
         }
     }
