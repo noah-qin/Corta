@@ -33,6 +33,8 @@ extension SettingsSearchTests {
         #expect(SettingsSearch.results(" \n ") == SettingsView.Category.allCases.map(SettingsDestination.page))
         #expect(SettingsSearch.results("no-such-setting-9834421").isEmpty)
         #expect(SettingsSearch.results("bind.quick-terminal").isEmpty)
+        #expect(SettingsSearch.results("server-environments").first == .control(.serverEnvironments))
+        #expect(SettingsSearch.commands(matching: "bind.server-environments") == [.manageEnvironments])
         #expect(SettingsSearch.results("quick-terminal-screen").isEmpty)
         #expect(SettingsSearch.results("Keyboard & Mouse").first == .page(.keyboardMouse))
         #expect(SettingsSearch.results("键盘与鼠标").first == .page(.keyboardMouse))
@@ -56,6 +58,7 @@ extension SettingsSearchTests {
         }
         for command in TerminalCommand.allCases {
             #expect(SettingsSearch.results("bind." + command.rawValue).first == .command(command))
+            #expect(SettingsSearch.results("sequence." + command.rawValue).first == .command(command))
         }
     }
 }

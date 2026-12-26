@@ -39,6 +39,13 @@ struct PresetSettingsView: View {
                         sshButton
                     }
                 }
+                Button {
+                    NSApp.sendAction(TerminalCommand.manageEnvironments.action, to: nil, from: nil)
+                } label: {
+                    Label(TerminalCommand.manageEnvironments.title, systemImage: "server.rack")
+                }
+                .cortaSecondaryGlassButton()
+                .settingTarget(.serverEnvironments)
             }
             SettingsSection(
                 L10n.text("ui.presets.title"),

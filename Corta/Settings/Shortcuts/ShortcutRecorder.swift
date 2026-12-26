@@ -21,6 +21,7 @@ import SwiftUI
 struct ShortcutRecorder: View {
     let commandTitle: String
     let value: Shortcut?
+    var physical = false
     let onChange: (Shortcut?) -> Void
     @State private var recording = false
 
@@ -42,7 +43,7 @@ struct ShortcutRecorder: View {
                 VStack(spacing: 12) {
                     Text(L10n.text("ui.shortcut.press")).font(.headline)
                     Text(L10n.text("ui.shortcut.escape")).font(.caption).foregroundStyle(.secondary)
-                    ShortcutCapture { shortcut in
+                    ShortcutCapture(physical: physical) { shortcut in
                         recording = false
                         if let shortcut { onChange(shortcut) }
                     }.frame(width: 220, height: 40)
@@ -59,14 +60,17 @@ struct ShortcutRecorder: View {
 }
 
 private struct ShortcutCapture: NSViewRepresentable {
+    let physical: Bool
     let completion: (Shortcut?) -> Void
-    func makeNSView(context: Context) -> CaptureView { CaptureView(completion: completion) }
+    func makeNSView(context: Context) -> CaptureView { CaptureView(physical: physical, completion: completion) }
     func updateNSView(_ view: CaptureView, context: Context) { view.completion = completion }
 
     final class CaptureView: NSView {
+        let physical: Bool
         var completion: (Shortcut?) -> Void
         private var completed = false
-        init(completion: @escaping (Shortcut?) -> Void) {
+        init(physical: Bool, completion: @escaping (Shortcut?) -> Void) {
+            self.physical = physical
             self.completion = completion
             super.init(frame: .zero)
             setAccessibilityLabel(L10n.text("ui.shortcut.press"))
@@ -89,11 +93,12 @@ private struct ShortcutCapture: NSViewRepresentable {
             guard !completed else { return }
             if event.keyCode == 53 { completed = true; completion(nil); return }
             let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-            guard !modifiers.isEmpty, let characters = event.charactersIgnoringModifiers, characters.count == 1 else {
+            let key = physical ? RecallHotKey.recordedKey(for: event) : Shortcut.eventKey(event)
+            guard !modifiers.isEmpty, let key, key.count == 1 else {
                 NSSound.beep(); return
             }
             completed = true
-            completion(Shortcut(characters.lowercased(), modifiers))
+            completion(Shortcut(key, modifiers))
         }
     }
 }

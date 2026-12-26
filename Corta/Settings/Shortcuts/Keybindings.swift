@@ -163,6 +163,15 @@ nonisolated struct Shortcut: Equatable, Sendable {
 /// menus, in the palette and in the config file at once.
 nonisolated enum TerminalCommand: String, CaseIterable, Sendable {
     case newWindow = "new-window"
+    case newPrivateWindow = "new-private-window"
+    case quickJump = "quick-jump"
+    case importTerminalSettings = "import-terminal-settings"
+    case undoTerminalImport = "undo-terminal-import"
+    case showFontDiagnostics = "font-diagnostics"
+    case toggleKeyboardCopy = "keyboard-copy-mode"
+    case reuseArgument = "reuse-argument"
+    case manageSimulatorPermissions = "simulator-permissions"
+    case manageEnvironments = "server-environments"
     case newTab = "new-tab"
     case switchWorkspace = "switch-workspace"
     case previousWorkspace = "previous-workspace"
@@ -288,6 +297,15 @@ nonisolated extension TerminalCommand {
     var action: Selector {
         switch self {
         case .newWindow: return #selector(AppDelegate.newDocument(_:))
+        case .newPrivateWindow: return #selector(AppDelegate.newPrivateWindow(_:))
+        case .quickJump: return #selector(AppDelegate.quickJump(_:))
+        case .importTerminalSettings: return #selector(AppDelegate.importTerminalSettings(_:))
+        case .undoTerminalImport: return #selector(AppDelegate.undoTerminalImport(_:))
+        case .showFontDiagnostics: return #selector(AppDelegate.showFontDiagnostics(_:))
+        case .toggleKeyboardCopy: return #selector(TerminalPaneViewController.toggleKeyboardCopy(_:))
+        case .reuseArgument: return #selector(TerminalPaneViewController.reuseArgument(_:))
+        case .manageSimulatorPermissions: return #selector(AppDelegate.manageSimulatorPermissions(_:))
+        case .manageEnvironments: return #selector(AppDelegate.manageEnvironments(_:))
         case .newTab: return #selector(AppDelegate.newTab(_:))
         case .switchWorkspace: return #selector(AppDelegate.switchWorkspace(_:))
         case .previousWorkspace: return #selector(AppDelegate.previousWorkspace(_:))

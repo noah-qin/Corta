@@ -74,6 +74,9 @@ enum Setting: String, CaseIterable {
     case inputSourceDirectColor = "input-source-direct-color"
     case inputSourceIMEColor = "input-source-ime-color"
     case optionAsMeta = "option-as-meta"
+    case leftOption = "left-option"
+    case rightOption = "right-option"
+    case recallHotKey = "recall-hotkey"
     case pasteWarning = "paste-warning"
     case linkActivation = "link-activation"
     case mouseOverrideModifier = "mouse-override-modifier"
@@ -82,6 +85,7 @@ enum Setting: String, CaseIterable {
 
     // connections
     case ssh
+    case serverEnvironments = "server-environments"
     case preset
 
     // workspaces
@@ -215,12 +219,16 @@ enum Setting: String, CaseIterable {
         case .inputSourceDirectColor: Details(.keyboardMouse, "inputSource.color.direct")
         case .inputSourceIMEColor: Details(.keyboardMouse, "inputSource.color.ime")
         case .optionAsMeta: Details(.keyboardMouse, "settings.label.optionAsMeta", "settings.section.keyboard")
+        case .leftOption: Details(.keyboardMouse, "keyboard.leftOption")
+        case .rightOption: Details(.keyboardMouse, "keyboard.rightOption")
+        case .recallHotKey: Details(.keyboardMouse, "keyboard.recall")
         case .pasteWarning: Details(.keyboardMouse, "settings.label.pasteWarning")
         case .linkActivation: Details(.keyboardMouse, "settings.label.openLinksWith", "settings.section.mouse")
         case .mouseOverrideModifier: Details(.keyboardMouse, "ui.mouse.override")
         case .copyOnSelect: Details(.keyboardMouse, "settings.label.copyOnSelect")
         case .focusFollowsMouse: Details(.keyboardMouse, "settings.label.focusFollowsMouse")
         case .ssh: Details(.connections, "ui.ssh.title")
+        case .serverEnvironments: Details(.connections, "environment.manage", "environment.instructions")
         case .preset:
             Details(
                 .connections,
@@ -327,7 +335,7 @@ enum SettingsSearch {
             let aliases = bundles.map { bundle in
                 command.localizedTitle { bundle.localizedString(forKey: $0, value: nil, table: nil) }
             }
-            return Entry(.command(command), keys: [command.configurationKey],
+            return Entry(.command(command), keys: [command.configurationKey, "sequence." + command.rawValue],
                          terms: [command.title, command.rawValue] + aliases)
         }
         return pages + controls + metrics + commands

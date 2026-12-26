@@ -69,6 +69,8 @@ extension AppDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(item(for: .settings))
+        menu.addItem(item(for: .importTerminalSettings))
+        menu.addItem(item(for: .undoTerminalImport))
         menu.addItem(.separator())
         menu.addSubmenu(services)
         menu.addItem(.separator())
@@ -87,6 +89,7 @@ extension AppDelegate {
     private func makeFileMenu() -> NSMenu {
         let menu = NSMenu(title: L10n.text("menu.file"))
         menu.addItem(item(for: .newWindow))
+        menu.addItem(item(for: .newPrivateWindow))
         menu.addItem(item(for: .newTab))
         menu.addItem(.separator())
         menu.addItem(item(for: .close))
@@ -150,6 +153,8 @@ extension AppDelegate {
         group("menu.terminalState", [.clearHistory, .resetTerminal, .reconnectRemote, .killAndReconnectRemote])
         shell.addItem(.separator())
         shell.addItem(item(for: .secureKeyboardEntry))
+        shell.addItem(item(for: .manageSimulatorPermissions))
+        shell.addItem(item(for: .manageEnvironments))
         return shell
     }
 
@@ -200,8 +205,10 @@ extension AppDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: L10n.text("menu.cut"), action: #selector(NSText.cut(_:)), key: "x")
         menu.addItem(item(for: .copy))
+        menu.addItem(item(for: .toggleKeyboardCopy))
         menu.addItem(item(for: .paste))
         menu.addItem(item(for: .composeText))
+        menu.addItem(item(for: .reuseArgument))
         menu.addItem(withTitle: L10n.text("menu.delete"), action: #selector(NSText.delete(_:)))
         menu.addItem(item(for: .selectAll))
         menu.addItem(.separator())
@@ -242,6 +249,7 @@ extension AppDelegate {
         }
         view.addItem(.separator())
         view.addItem(item(for: .commandPalette))
+        view.addItem(item(for: .showFontDiagnostics))
         view.addItem(withTitle: L10n.text("simulator.toolbar.toggleHelp"),
                      action: #selector(TerminalWindowController.toggleSimulatorSidebar(_:)))
         view.addItem(.separator())
@@ -279,6 +287,7 @@ extension AppDelegate {
         agents.submenu = AgentDirectory.menu()
         menu.addItem(agents)
         menu.addItem(item(for: .nextWaitingPane))
+        menu.addItem(item(for: .quickJump))
         menu.addItem(.separator())
         menu.addItem(item(for: .recentFailures))
         menu.addItem(item(for: .findInWorkspace))
@@ -301,21 +310,6 @@ extension AppDelegate {
             withTitle: L10n.text("ui.demo.title"), action: #selector(showSFTPDevelopmentPreview(_:)), target: self)
         #endif
         return help
-    }
-
-    /// "Corta Help" (⌘?) opens the README, which links on to `docs/`.
-    @objc func showHelpDocumentation(_: Any?) {
-        NSWorkspace.shared.open(Self.helpURL)
-    }
-
-    static let helpURL = URL(string: "https://github.com/noah-qin/Corta#readme")!
-
-    @objc func showShortcutsWindow(_ sender: Any?) {
-        ShortcutsWindowController.shared.show(sender)
-    }
-
-    @objc func showAboutWindow(_ sender: Any?) {
-        AboutWindowController.shared.show(sender)
     }
 
     /// Drops AutoFill and Start Dictation as the Edit menu opens; AppKit

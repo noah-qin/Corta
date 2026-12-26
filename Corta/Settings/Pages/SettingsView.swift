@@ -254,6 +254,7 @@ extension SettingsView {
                 )
                 .help(L10n.text("settings.help.optionAsMeta"))
                 .settingTarget(.optionAsMeta)
+                KeyboardOptionsView(model: model)
                 Picker(L10n.text("settings.label.pasteWarning"), selection: bind(\.warnsOnPaste)) {
                     Text(L10n.text("settings.pasteWarning.dangerous")).tag(true)
                     Text(L10n.text("settings.pasteWarning.off")).tag(false)
@@ -443,6 +444,14 @@ extension SettingsView {
                     .cortaSecondaryGlassButton()
             }
             .settingTarget(.config)
+            LabeledContent {
+                Button(TerminalCommand.importTerminalSettings.title) {
+                    NSApp.sendAction(TerminalCommand.importTerminalSettings.action, to: nil, from: nil)
+                }
+                .cortaSecondaryGlassButton()
+            } label: {
+                Text(verbatim: "iTerm2 · Ghostty")
+            }
         }
     }
 }
