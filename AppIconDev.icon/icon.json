@@ -2,13 +2,13 @@
   "fill-specializations": [
     {
       "value": {
-        "solid": "srgb:0.96078,0.93725,1.00000,1.00000"
+        "solid": "srgb:0.93333,0.95686,0.98431,1.00000"
       }
     },
     {
       "appearance": "dark",
       "value": {
-        "solid": "srgb:0.11765,0.07059,0.20784,1.00000"
+        "solid": "srgb:0.07059,0.10980,0.20392,1.00000"
       }
     },
     {
@@ -65,7 +65,7 @@
           "glass": true,
           "hidden": false,
           "image-name": "Front.svg",
-          "name": "Purple pane",
+          "name": "Blue pane",
           "opacity-specializations": [
             {
               "value": 1
@@ -111,7 +111,7 @@
           "glass": true,
           "hidden": false,
           "image-name": "Rear.svg",
-          "name": "Lilac pane",
+          "name": "Cyan pane",
           "opacity-specializations": [
             {
               "value": 1
@@ -155,7 +155,7 @@
       "name": "Reflected light",
       "layers": [
         {
-          "name": "Violet spill",
+          "name": "Blue spill",
           "image-name": "Bounce.svg",
           "hidden-specializations": [
             {

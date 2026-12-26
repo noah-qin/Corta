@@ -68,7 +68,7 @@ s’y trouve déjà, il propose d’ouvrir celui-là plutôt que de le remplacer
 
 ### Il y a deux icônes Corta dans le Dock
 
-Par défaut, l’icône de Corta est bleue et celle de la version de développement est violette. Le badge **DEV** reste
+Les deux versions utilisent la même icône bleue par défaut. Le badge **DEV** reste
 visible en bas à droite de l’icône de développement, même avec des icônes transparentes ou teintées.
 La version de développement s’appelle **Corta Dev** dans le Finder et
 **CortaDev** dans la barre des menus. Son identifiant de bundle est `dev.noahqin.Corta.dev`. Elle enregistre sa

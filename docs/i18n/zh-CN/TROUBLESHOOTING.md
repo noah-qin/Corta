@@ -59,7 +59,7 @@ Corta 是从 `~/Downloads` 或其他文件夹启动的。它在哪里都能运�
 
 ### 程序坞里有两个 Corta 图标
 
-默认情况下，正式版图标是蓝色，开发版是紫色。即使使用透明或着色图标，开发版右下角也有 **DEV** 标记。
+正式版和开发版默认都用蓝色图标。只有开发版右下角有 **DEV** 标记，切换到透明或着色模式后也能看到。
 开发版在访达中叫 **Corta Dev**，在菜单栏中叫 **CortaDev**，应用标识符为 `dev.noahqin.Corta.dev`。
 开发版将配置和状态保存在 `~/Library/Application Support/Corta Dev/`，不会使用 `~/.config/corta/config`
 或 `~/Library/Application Support/Corta/`，也没有“检查更新…”菜单项。退出或删除其中一个不会影响另一个。

@@ -59,7 +59,7 @@ Corta 是從 `~/Downloads` 或其他資料夾啟動的。它在哪裡都能執�
 
 ### Dock 裡有兩個 Corta 圖像
 
-預設情況下，正式版圖像是藍色，開發版是紫色。即使使用透明或著色圖像，開發版右下角也有 **DEV** 標記。
+正式版和開發版預設都使用藍色圖像。只有開發版右下角有 **DEV** 標記，切換到透明或著色模式後也能看到。
 開發版在 Finder 中叫 **Corta Dev**，在選單列中叫 **CortaDev**，套件識別碼為 `dev.noahqin.Corta.dev`。
 開發版將設定和狀態儲存在 `~/Library/Application Support/Corta Dev/`，不會使用 `~/.config/corta/config`
 或 `~/Library/Application Support/Corta/`，也沒有「檢查更新…」選單項目。結束或刪除其中一個不會影響另一個。

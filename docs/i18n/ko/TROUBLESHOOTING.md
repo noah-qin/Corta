@@ -62,7 +62,7 @@ Corta가 `~/Downloads`나 다른 폴더에서 실행되었습니다. 어디서�
 
 ### Dock에 Corta 아이콘이 두 개 있음
 
-기본 아이콘은 정식 버전이 파란색이고 개발 버전이 보라색입니다. 투명 아이콘이나 색조를 적용한 아이콘에서도 개발 버전은 오른쪽 아래에 **DEV** 배지가 표시됩니다.
+정식 버전과 개발 버전 모두 기본 아이콘은 파란색입니다. 투명 아이콘이나 색조를 적용한 아이콘에서도 개발 버전은 오른쪽 아래에 **DEV** 배지가 표시됩니다.
 개발 버전은 Finder에 **Corta Dev**, 메뉴 막대에 **CortaDev**로 표시됩니다. 번들 식별자는 `dev.noahqin.Corta.dev`입니다.
 설정과 상태는 `~/Library/Application Support/Corta Dev/`에 저장하며 `~/.config/corta/config`나
 `~/Library/Application Support/Corta/`는 사용하지 않습니다. 개발 버전에는 ‘업데이트 확인…’ 메뉴가 없습니다.

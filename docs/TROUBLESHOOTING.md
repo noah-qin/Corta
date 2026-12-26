@@ -66,9 +66,9 @@ to open that one rather than replace it with the older copy.
 
 ### There are two Corta icons in the Dock
 
-By default, Corta has a blue icon and the development build has a purple
-one. Look for the **DEV** badge in the lower-right corner, even with clear
-or tinted icons. Finder calls the development build **Corta Dev** and the
+Both builds use the same blue icon by default. Only the development build
+has a **DEV** badge in the lower-right corner, even with clear or tinted
+icons. Finder calls the development build **Corta Dev** and the
 menu bar calls it **CortaDev**. Its bundle identifier
 is `dev.noahqin.Corta.dev`. It keeps its configuration and state in
 `~/Library/Application Support/Corta Dev/`, never in `~/.config/corta/config`
