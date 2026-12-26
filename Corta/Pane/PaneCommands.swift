@@ -34,6 +34,7 @@ protocol PaneCommandsHost: AnyObject {
     /// The command copy, export and open-reference act on.
     var effectiveCommand: CommandRecord? { get }
     var remote: PaneRemote { get }
+    var protectedDestination: ServerEnvironments.Destination? { get }
     var fontSize: CGFloat { get }
     var isFontSizeZoomed: Bool { get set }
     func invalidateDisplay()

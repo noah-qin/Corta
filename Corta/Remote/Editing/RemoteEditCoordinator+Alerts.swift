@@ -26,18 +26,7 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
     static func alerter(coordinator: RemoteEditCoordinator) -> Self {
         Self(
             promptUpload: { [weak coordinator] pending in
-                let alert = NSAlert()
-                alert.messageText = L10n.text("remoteEdit.changed.title")
-                alert.informativeText = L10n.format(
-                    "remoteEdit.changed.message", SFTPBrowserModel.peerText(pending.copy.remotePath),
-                    pending.copy.host)
-                alert.addButton(withTitle: L10n.text("remoteEdit.upload"))
-                alert.addButton(withTitle: L10n.text("remoteEdit.dismiss"))
-                if alert.runModal() == .alertFirstButtonReturn {
-                    coordinator?.upload(pending)
-                } else {
-                    coordinator?.dismissUpload(pending)
-                }
+                promptToUpload(pending, coordinator: coordinator)
             },
             promptConflict: { [weak coordinator] conflict in
                 runConflictAlert(conflict, coordinator: coordinator)
@@ -70,6 +59,37 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
             })
     }
 
+    @MainActor
+    private static func promptToUpload(
+        _ pending: RemoteEditCoordinator.PendingUpload, coordinator: RemoteEditCoordinator?
+    ) {
+        let alert = NSAlert()
+        alert.messageText = L10n.text("remoteEdit.changed.title")
+        alert.informativeText = L10n.format(
+            "remoteEdit.changed.message", SFTPBrowserModel.peerText(pending.copy.remotePath),
+            SSHTarget.displayName(forKey: pending.copy.host))
+        let upload = alert.addButton(withTitle: L10n.text("remoteEdit.upload"))
+        let dismiss = alert.addButton(withTitle: L10n.text("remoteEdit.dismiss"))
+        let protected = productionLabel(pending.copy.host)
+        if let protected {
+            alert.alertStyle = .warning
+            alert.messageText = protected
+            upload.hasDestructiveAction = true
+            alert.requireExplicitChoice(cancel: dismiss)
+        }
+        if alert.runModal() == .alertFirstButtonReturn, protected == productionLabel(pending.copy.host) {
+            coordinator?.upload(pending)
+        } else {
+            coordinator?.dismissUpload(pending)
+        }
+    }
+
+    @MainActor
+    private static func productionLabel(_ host: String) -> String? {
+        let rules = ConfigurationStore.shared.configuration.serverEnvironments
+        return rules.destination(.connected(target: host, directory: nil)).challenge
+    }
+
     /// The conflict alert: upload anyway, download again (not for a deleted
     /// remote file), save the local copy elsewhere, or leave it.
     private static func runConflictAlert(
@@ -77,16 +97,22 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
     ) {
         let alert = NSAlert()
         alert.messageText = L10n.text("remoteEdit.conflict.title")
+        let host = SSHTarget.displayName(forKey: conflict.copy.host)
         alert.informativeText =
             conflict.remoteDeleted
             ? L10n.format(
                 "remoteEdit.conflict.deletedMessage",
-                SFTPBrowserModel.peerText(conflict.copy.remotePath), conflict.copy.host,
+                SFTPBrowserModel.peerText(conflict.copy.remotePath), host,
                 conflict.atDownloadDescription)
             : L10n.format(
                 "remoteEdit.conflict.message",
-                SFTPBrowserModel.peerText(conflict.copy.remotePath), conflict.copy.host,
+                SFTPBrowserModel.peerText(conflict.copy.remotePath), host,
                 conflict.atDownloadDescription, conflict.remoteDescription)
+        let protected = productionLabel(conflict.copy.host)
+        if let protected {
+            alert.alertStyle = .warning
+            alert.messageText = protected + " · " + alert.messageText
+        }
         let upload = alert.addButton(withTitle: L10n.text("remoteEdit.conflict.uploadAnyway"))
         upload.hasDestructiveAction = true
         let redownload = alert.addButton(
@@ -96,7 +122,7 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
         let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
         alert.requireExplicitChoice(cancel: cancel)
         switch alert.runModal() {
-        case .alertFirstButtonReturn:
+        case .alertFirstButtonReturn where protected == productionLabel(conflict.copy.host):
             coordinator?.resolveConflict(conflict.id, choice: .uploadAnyway)
         case .alertSecondButtonReturn:
             coordinator?.resolveConflict(conflict.id, choice: .redownload)
