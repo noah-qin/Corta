@@ -45,6 +45,9 @@ struct SimulatorCreateSheet: View {
     @State private var isCreating = false
     @State private var errorMessage: String?
 
+    // Leave room for the API, architecture and distribution in one aligned column.
+    private var fieldWidth: CGFloat { platform == .android ? 280 : 240 }
+
     private var selectedAndroidImage: AndroidSystemImage? {
         androidImages.first(where: { $0.id == selectedAndroidImageID })
     }
@@ -152,7 +155,7 @@ struct SimulatorCreateSheet: View {
                         .labelsHidden()
                         .help(selectedAndroidImage?.displayName ?? "")
                         .accessibilityValue(selectedAndroidImage?.displayName ?? "")
-                        .frame(width: 240, alignment: .trailing)
+                        .frame(width: fieldWidth, alignment: .trailing)
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.deviceProfile")) {
@@ -163,7 +166,7 @@ struct SimulatorCreateSheet: View {
                         }
                         .labelsHidden()
                         .help(selectedAndroidPreset.name)
-                        .frame(width: 240, alignment: .trailing)
+                        .frame(width: fieldWidth, alignment: .trailing)
                     }
                 }
                 .disabled(isCreating)
@@ -181,7 +184,7 @@ struct SimulatorCreateSheet: View {
                         }
                         .labelsHidden()
                         .help(selectedRuntime?.name ?? "")
-                        .frame(width: 240, alignment: .trailing)
+                        .frame(width: fieldWidth, alignment: .trailing)
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.model")) {
@@ -203,7 +206,7 @@ struct SimulatorCreateSheet: View {
                         }
                         .labelsHidden()
                         .help(selectedDeviceType?.name ?? "")
-                        .frame(width: 240, alignment: .trailing)
+                        .frame(width: fieldWidth, alignment: .trailing)
                     }
                 }
                 .disabled(isCreating)
@@ -305,7 +308,7 @@ extension SimulatorCreateSheet {
         .textFieldStyle(.plain)
         .font(.system(size: 12.5))
         .padding(.horizontal, 10)
-        .frame(width: 240, height: 28)
+        .frame(width: fieldWidth, height: CortaDesign.Metrics.target)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.65),
             in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
         .overlay {
