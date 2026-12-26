@@ -91,13 +91,14 @@ struct CortaStatusDot: View {
 ///   only for destructive roles — never tinted red glass).
 /// - Active state uses restrained accent-tinted interactive glass.
 struct CortaCircularGlassButton: View {
+    var foreground: Color = .primary
     let symbol: String
     let help: String
     var size: CGFloat = CortaDesign.Metrics.circularButtonRegular
     var iconSize: CGFloat = 12.5
     var isActive: Bool = false
-    var tint: Color? = nil
-    var role: ButtonRole? = nil
+    var tint: Color?
+    var role: ButtonRole?
     var disabled: Bool = false
     let action: () -> Void
 
@@ -111,7 +112,7 @@ struct CortaCircularGlassButton: View {
     private var inactiveForeground: Color {
         if disabled { return Color.secondary.opacity(0.35) }
         if role == .destructive { return CortaDesign.Colors.statusError }
-        return Color.primary
+        return foreground
     }
 
     var body: some View {
@@ -177,7 +178,7 @@ struct CortaContentIconButton: View {
     let help: String
     var size: CGFloat = 24
     var iconSize: CGFloat = 10
-    var role: ButtonRole? = nil
+    var role: ButtonRole?
     var disabled: Bool = false
     let action: () -> Void
 

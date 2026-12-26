@@ -110,8 +110,7 @@ nonisolated enum PaneSpawn {
             if !checked {
                 var budgetExhausted = false
                 let probed = PathProbe.answer(
-                    timeout: timeout, onBudgetExhausted: { budgetExhausted = true }
-                ) { probe(preferred) }
+                    timeout: timeout, onBudgetExhausted: { budgetExhausted = true }, { probe(preferred) })
                 // A skipped probe is unverified, not a timeout and not a miss.
                 let code = budgetExhausted ? EBUSY : (probed ?? ETIMEDOUT)
                 guard code == 0 else { throw .spawnFailed(code: code) }
@@ -190,14 +189,7 @@ nonisolated enum PaneSpawn {
             do throws(PTYError) {
                 var resolved: ResolvedDirectory?
                 if requireResolvedDirectory {
-                    let path = attempt.directory
-                    let result = PathProbe.answer(timeout: directoryCheckTimeout) {
-                        Result<ResolvedDirectory, PTYError> { () throws(PTYError) in
-                            try ResolvedDirectory(path: path)
-                        }
-                    }
-                    guard let result else { throw PTYError.spawnFailed(code: ETIMEDOUT) }
-                    resolved = try result.get()
+                    resolved = try resolve(attempt.directory, timeout: directoryCheckTimeout)
                 }
                 try beforeSpawn?(attempt)
                 let session = try TerminalSession(
@@ -218,6 +210,16 @@ nonisolated enum PaneSpawn {
             }
         }
         throw lastError
+    }
+
+    private static func resolve(_ path: String, timeout: DispatchTimeInterval) throws(PTYError) -> ResolvedDirectory {
+        let result = PathProbe.answer(timeout: timeout) {
+            Result<ResolvedDirectory, PTYError> { () throws(PTYError) in
+                try ResolvedDirectory(path: path)
+            }
+        }
+        guard let result else { throw PTYError.spawnFailed(code: ETIMEDOUT) }
+        return try result.get()
     }
 
     private static let restoreQueue: OperationQueue = {

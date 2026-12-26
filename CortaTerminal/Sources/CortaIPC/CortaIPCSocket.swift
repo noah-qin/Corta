@@ -63,11 +63,8 @@ public enum CortaIPCSocket {
             let readCount = buffer.withUnsafeMutableBytes { pointer in
                 Darwin.read(descriptor, pointer.baseAddress, available)
             }
-            if readCount < 0 {
-                if errno == EINTR || errno == EAGAIN { continue }
-                return nil
-            }
-            if readCount == 0 {
+            if readCount <= 0 {
+                if readCount < 0 && (errno == EINTR || errno == EAGAIN) { continue }
                 return nil
             }
             if let newlineIndex = buffer[..<readCount].firstIndex(of: 0x0A) {

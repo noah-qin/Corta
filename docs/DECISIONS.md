@@ -192,14 +192,7 @@ not a feature. Automation that *runs commands* — a "run this" intent or
 URL — is likewise out: opening a window in a folder from Finder or the
 Dock ships, execution does not (`SECURITY.md` §4.6).
 
-**Opt-in iOS Simulator CLI amendment (2026-12-23).** Corta ships an
-off-by-default `simulator-cli` toggle that lets coding agents inside a Corta
-terminal control a trailing iOS Simulator preview sidebar through the bundled
-`corta` executable over an authenticated local Unix domain socket
-(`SECURITY.md` §4.10). It accepts only fixed simulator actions (`sim.list`,
-`sim.run`, `sim.screenshot`, `sim.close`); arbitrary command execution and
-writing to a pane's PTY stdin remain out of scope. No `/usr/local/bin` symlink
-or shell startup edit is created.
+**Opt-in mobile simulator CLI amendment (2026-12-26).** The bundled `corta` executable controls iOS and Android simulators from Corta terminals over a local authenticated Unix socket. `simulator-cli` defaults to off. A pane-scoped credential authorizes a fixed set of device actions and media exports, documented in `SECURITY.md` §4.10. No system-wide executable or shell startup edit is needed.
 
 ## D10 — One config file is the only settings store
 

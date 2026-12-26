@@ -46,8 +46,7 @@ extension WorkspaceCoordinator {
         let pending = records
         let store = self.store
         let mirror = snapshotMirror
-        let next = try await withCheckedThrowingContinuation {
-            (continuation: CheckedContinuation<WorkspaceStore.Snapshot, Error>) in
+        let next: WorkspaceStore.Snapshot = try await withCheckedThrowingContinuation { continuation in
             WorkspaceStore.writeQueue.async {
                 do {
                     let result = try store.replace(pending, reviewing: previous, shouldCommit: {

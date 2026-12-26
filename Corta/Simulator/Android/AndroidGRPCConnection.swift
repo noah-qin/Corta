@@ -125,7 +125,7 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
             return nil
         }
         self.fileDescriptor = fd
-        guard let auth = AndroidEmulatorAuth(
+        guard let auth = AndroidEmulatorAuth.shared(
             jwksDirectory: endpoint.jwksDirectory, activeJWK: endpoint.activeJWK)
         else {
             Darwin.close(fd)
@@ -133,16 +133,7 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
         }
         self.auth = auth
 
-        var settings: [UInt8] = []
-        for (identifier, value) in [(UInt16(1), UInt32(0)), (2, 0), (4, Self.receiveWindow)] {
-            settings += [UInt8(identifier >> 8), UInt8(identifier & 0xFF)]
-            settings += HTTP2Frame.bigEndian(value)
-        }
-        let hello = HTTP2Frame.preface
-            + HTTP2Frame.encode(.settings, flags: 0, stream: 0, payload: settings)
-            + HTTP2Frame.encode(
-                .windowUpdate, flags: 0, stream: 0,
-                payload: HTTP2Frame.bigEndian(Self.receiveWindow - 65_535))
+        let hello = Self.connectionPreface()
         guard writeLock.withLock({ writeAll(hello) }) else {
             Darwin.close(fd)
             return nil
@@ -159,6 +150,19 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
         thread.name = "dev.noahqin.Corta.android-grpc"
         thread.qualityOfService = .userInteractive
         thread.start()
+    }
+
+    private static func connectionPreface() -> [UInt8] {
+        var settings: [UInt8] = []
+        for (identifier, value) in [(UInt16(1), UInt32(0)), (2, 0), (4, Self.receiveWindow)] {
+            settings += [UInt8(identifier >> 8), UInt8(identifier & 0xFF)]
+            settings += HTTP2Frame.bigEndian(value)
+        }
+        return HTTP2Frame.preface
+            + HTTP2Frame.encode(.settings, flags: 0, stream: 0, payload: settings)
+            + HTTP2Frame.encode(
+                .windowUpdate, flags: 0, stream: 0,
+                payload: HTTP2Frame.bigEndian(Self.receiveWindow - 65_535))
     }
 
     deinit {
@@ -219,7 +223,9 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
         if streamID == nil { onClose(false) }
         return streamID
     }
+}
 
+nonisolated extension AndroidGRPCConnection {
     func cancel(_ streamID: UInt32) {
         guard stateLock.withLock({ calls.removeValue(forKey: streamID) }) != nil else { return }
         send(.rstStream, flags: 0, stream: streamID, payload: HTTP2Frame.bigEndian(8))
@@ -313,13 +319,7 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
     }
 
     private func receiveData(flags: UInt8, stream: UInt32, payload: [UInt8]) -> Bool {
-        if !payload.isEmpty {
-            let increment = HTTP2Frame.bigEndian(UInt32(payload.count))
-            send(.windowUpdate, flags: 0, stream: 0, payload: increment)
-            if flags & HTTP2Frame.endStream == 0 {
-                send(.windowUpdate, flags: 0, stream: stream, payload: increment)
-            }
-        }
+        replenishWindow(payload: payload, flags: flags, stream: stream)
         var body = payload[...]
         if flags & HTTP2Frame.padded != 0 {
             guard let padding = body.first, Int(padding) < body.count else { return false }
@@ -350,6 +350,16 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
         for message in messages { onMessage?(message[...]) }
         if flags & HTTP2Frame.endStream != 0 { finish(stream, failed: false) }
         return true
+    }
+
+    private func replenishWindow(payload: [UInt8], flags: UInt8, stream: UInt32) {
+        if !payload.isEmpty {
+            let increment = HTTP2Frame.bigEndian(UInt32(payload.count))
+            send(.windowUpdate, flags: 0, stream: 0, payload: increment)
+            if flags & HTTP2Frame.endStream == 0 {
+                send(.windowUpdate, flags: 0, stream: stream, payload: increment)
+            }
+        }
     }
 
     private func finish(_ stream: UInt32, failed: Bool) {

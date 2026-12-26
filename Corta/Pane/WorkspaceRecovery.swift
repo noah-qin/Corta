@@ -125,7 +125,9 @@ final class WorkspaceRecovery {
         } else {
             switch intent.kind {
             case .local:
-                if let path = intent.directory { directoryCard(card, path: path, intent: intent) } else { folderChoice(card) }
+                if let path = intent.directory {
+                    directoryCard(card, path: path, intent: intent) } else { folderChoice(card)
+                }
             case .remote: manualCard(card, remote: true, fallback: intent.directory)
             case .preset: manualCard(card, remote: false, fallback: intent.directory)
             case .chooseDirectory: folderChoice(card)

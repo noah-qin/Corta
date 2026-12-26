@@ -20,253 +20,420 @@ import Foundation
 
 /// Dispatches authenticated `CortaIPCRequest` actions to `SimctlManager` and
 /// the owning `TerminalWindowController`'s simulator sidebar.
-nonisolated enum CortaIPCRouter {
+@MainActor
+enum CortaIPCRouter {
+    private static var busy: Set<String> = []
+    private static var inFlight: [String: Int] = [:]
+
+    static func allows(_ action: CortaIPCAction, _ params: CortaIPCParams, configuration: Configuration) -> Bool {
+        switch action {
+        case .simList, .simCapabilities, .simStatus: true
+        case .simWait, .simInspect, .simFind, .simAssert, .simScreenshot, .simRecord: configuration.simulatorCLICapture
+        case .simRun: configuration.simulatorCLIInput && (params.app == nil || configuration.simulatorCLIInstall)
+        case .simClose: params.shutdown == true ? configuration.simulatorCLIShutdown : configuration.simulatorCLIInput
+        case .simLaunch, .simTap, .simSwipe, .simText, .simHome,
+            .simKey, .simRotate, .simBack: configuration.simulatorCLIInput
+        }
+    }
+
     static func handle(_ request: CortaIPCRequest) async -> CortaIPCResponse {
         guard let action = CortaIPCAction(rawValue: request.action) else {
-            return .failure(code: "UNKNOWN_ACTION", message: "Unknown action '\(request.action)'.")
+            return .failure(code: "UNKNOWN_ACTION", message: "Unknown simulator action.")
         }
         let params = request.params ?? CortaIPCParams()
         do {
-            switch action {
-            case .simList:
-                let filter = params.platform?.lowercased()
-                let includeIOS = (filter == nil || filter == "all" || filter == "ios")
-                let includeAndroid = (filter == nil || filter == "all" || filter == "android")
-                var devices: [CortaIPCDevice] = []
-                if includeIOS {
-                    let iosDevices = (try? await SimctlManager.listDevices()) ?? []
-                    devices.append(contentsOf: iosDevices)
-                }
-                if includeAndroid {
-                    let androidDevices = await AndroidEmulatorManager.listDevices()
-                    devices.append(contentsOf: androidDevices)
-                }
-                return .success(
-                    message: "Found \(devices.count) simulator(s).",
-                    data: CortaIPCData(devices: devices))
-
-            case .simRun:
-                let inferredPlatform: String? = {
-                    if let explicit = params.platform?.lowercased(), explicit == "ios" || explicit == "android" {
-                        return explicit
-                    }
-                    if let udid = params.udid, AndroidEmulatorManager.isAndroidUDID(udid) {
-                        return "android"
-                    }
-                    if let app = params.app?.lowercased() {
-                        if app.hasSuffix(".apk") { return "android" }
-                        if app.hasSuffix(".app") { return "ios" }
-                    }
-                    return nil
-                }()
-
-                let iosDevices = (inferredPlatform == "android") ? [] : ((try? await SimctlManager.listDevices()) ?? [])
-                let androidDevices = (inferredPlatform == "ios") ? [] : (await AndroidEmulatorManager.listDevices())
-                let allDevices = iosDevices + androidDevices
-                var device = try SimctlManager.resolveDevice(
-                    from: allDevices, device: params.device, udid: params.udid)
-                let isAndroid = device.platform == "android"
-
-                await MainActor.run {
-                    guard let windowController = targetWindowController(paneID: request.paneId) else { return }
-                    windowController.showSimulatorSidebar(
-                        device: device, bundleId: params.bundleId, initialImage: nil, isBooting: true)
-                }
-
-                let wasAlreadyBooted = device.state == "Booted"
-                if isAndroid {
-                    _ = try await AndroidEmulatorManager.bootIfNeeded(udid: device.udid)
-                } else {
-                    try await SimctlManager.bootIfNeeded(udid: device.udid)
-                }
-                device.state = "Booted"
-                if !wasAlreadyBooted {
-                    await MainActor.run {
-                        SimulatorLifecycleTracker.shared.markBootedByCorta(udid: device.udid)
-                    }
-                }
-
-                var launchedBundleId: String?
-                if let appPath = params.app, !appPath.isEmpty {
-                    launchedBundleId = isAndroid
-                        ? try await AndroidEmulatorManager.installAndLaunch(
-                            udid: device.udid, apkPath: appPath, packageName: params.bundleId)
-                        : try await SimctlManager.installAndLaunch(
-                            udid: device.udid, appPath: appPath, bundleId: params.bundleId)
-                }
-
-                let initialImage = isAndroid
-                    ? (try? await AndroidEmulatorManager.capturePreviewImage(udid: device.udid))
-                    : (try? await SimctlManager.capturePreviewImage(udid: device.udid))
-
-                await MainActor.run {
-                    guard let windowController = targetWindowController(paneID: request.paneId) else { return }
-                    windowController.showSimulatorSidebar(
-                        device: device, bundleId: launchedBundleId, initialImage: initialImage, isBooting: false)
-                }
-
-                let message: String
-                if let launchedBundleId {
-                    message = "Launched \(launchedBundleId) on \(device.name) (\(device.runtime))."
-                } else {
-                    message = "Opened \(device.name) (\(device.runtime)) in Corta simulator sidebar."
-                }
-                return .success(
-                    message: message,
-                    data: CortaIPCData(
-                        udid: device.udid,
-                        deviceName: device.name,
-                        runtime: device.runtime,
-                        bundleId: launchedBundleId))
-
-            case .simScreenshot:
-                let targetUDID = try await resolveTargetUDID(requested: params.udid, paneID: request.paneId)
-                let capture = AndroidEmulatorManager.isAndroidUDID(targetUDID)
-                    ? try await AndroidEmulatorManager.captureScreenshot(udid: targetUDID, outputPath: params.out)
-                    : try await SimctlManager.captureScreenshot(udid: targetUDID, outputPath: params.out)
-                await MainActor.run {
-                    guard let windowController = targetWindowController(paneID: request.paneId) else { return }
-                    windowController.updateSimulatorPreview(from: capture.path)
-                }
-                return .success(
-                    message: "Saved screenshot to \(capture.path)",
-                    data: CortaIPCData(
-                        udid: targetUDID,
-                        screenshot: capture.path,
-                        width: capture.width,
-                        height: capture.height))
-
-            case .simTap:
-                guard let x = params.x, let y = params.y else {
-                    throw CortaIPCError(code: "INVALID_PARAMS", message: "sim.tap requires 'x' and 'y'.")
-                }
-                let targetUDID = try await resolveTargetUDID(requested: params.udid, paneID: request.paneId)
-                let screenSize = await screenSizeIfNeeded(coords: [x, y], udid: targetUDID)
-                let point = SimulatorHIDBridge.normalize(x: x, y: y, screenSize: screenSize)
-                if AndroidEmulatorManager.isAndroidUDID(targetUDID) {
-                    try await AndroidEmulatorManager.tap(udid: targetUDID, normalizedPoint: point, screenSize: screenSize)
-                } else {
-                    try await SimulatorHIDBridge.shared.tap(udid: targetUDID, normalizedPoint: point)
-                }
-                await MainActor.run {
-                    targetWindowController(paneID: request.paneId)?.container.simulatorSidebar?.refreshPreviewSoon()
-                }
-                return .success(
-                    message: String(format: "Tapped (%.3f, %.3f) on %@", point.x, point.y, targetUDID),
-                    data: CortaIPCData(udid: targetUDID))
-
-            case .simSwipe:
-                guard let fromX = params.fromX, let fromY = params.fromY,
-                    let toX = params.toX, let toY = params.toY
-                else {
-                    throw CortaIPCError(
-                        code: "INVALID_PARAMS",
-                        message: "sim.swipe requires 'fromX', 'fromY', 'toX', and 'toY'.")
-                }
-                let targetUDID = try await resolveTargetUDID(requested: params.udid, paneID: request.paneId)
-                let screenSize = await screenSizeIfNeeded(coords: [fromX, fromY, toX, toY], udid: targetUDID)
-                let fromPoint = SimulatorHIDBridge.normalize(x: fromX, y: fromY, screenSize: screenSize)
-                let toPoint = SimulatorHIDBridge.normalize(x: toX, y: toY, screenSize: screenSize)
-                if AndroidEmulatorManager.isAndroidUDID(targetUDID) {
-                    try await AndroidEmulatorManager.swipe(
-                        udid: targetUDID,
-                        from: fromPoint,
-                        to: toPoint,
-                        duration: params.duration ?? 0.28,
-                        screenSize: screenSize)
-                } else {
-                    try await SimulatorHIDBridge.shared.swipe(
-                        udid: targetUDID, from: fromPoint, to: toPoint, duration: params.duration ?? 0.28)
-                }
-                await MainActor.run {
-                    targetWindowController(paneID: request.paneId)?.container.simulatorSidebar?.refreshPreviewSoon()
-                }
-                return .success(
-                    message: String(
-                        format: "Swiped (%.3f, %.3f) -> (%.3f, %.3f) on %@",
-                        fromPoint.x, fromPoint.y, toPoint.x, toPoint.y, targetUDID),
-                    data: CortaIPCData(udid: targetUDID))
-
-            case .simClose:
-                let shutdown = params.shutdown ?? false
-                let closedUDID = await MainActor.run { () -> String? in
-                    guard let windowController = targetWindowController(paneID: request.paneId) else { return nil }
-                    let udid = windowController.currentSimulatorUDID()
-                    windowController.closeSimulatorSidebar(shutdown: false)
-                    return udid
-                }
-                if shutdown, let closedUDID {
-                    await MainActor.run {
-                        SimulatorLifecycleTracker.shared.markShutdown(udid: closedUDID)
-                    }
-                    if AndroidEmulatorManager.isAndroidUDID(closedUDID) {
-                        try await AndroidEmulatorManager.shutdown(udid: closedUDID)
-                    } else {
-                        SimulatorHIDBridge.shared.invalidate(udid: closedUDID)
-                        try await SimctlManager.shutdown(udid: closedUDID)
-                    }
-                }
-                let message = shutdown && closedUDID != nil
-                    ? "Closed simulator sidebar and shut down device \(closedUDID!)."
-                    : "Closed simulator sidebar."
-                return .success(message: message, data: CortaIPCData(udid: closedUDID))
+            try Task.checkCancellation()
+            guard let pane = request.paneId, let window = targetWindowController(paneID: pane) else {
+                throw CortaIPCError(code: "PANE_NOT_FOUND", message: "The originating terminal pane is closed.")
             }
+            let permissions = ConfigurationStore.shared.configuration
+            guard permissions.simulatorCLI, allows(action, params, configuration: permissions) else {
+                throw CortaIPCError(code: "PERMISSION_DENIED",
+                    message: "This action is disabled in Simulator settings.")
+            }
+            return try await dispatch(action, params, window: window, pane: pane, permissions: permissions)
         } catch let error as CortaIPCError {
             return .failure(code: error.code, message: error.message)
+        } catch is CancellationError {
+            return .failure(code: "CANCELLED", message: "Operation cancelled.")
         } catch {
             return .failure(code: "INTERNAL_ERROR", message: error.localizedDescription)
         }
     }
 
-    private static func resolveTargetUDID(requested: String?, paneID: String?) async throws -> String {
-        if let requested, !requested.isEmpty {
-            return requested
+    private static func dispatch(
+        _ action: CortaIPCAction, _ params: CortaIPCParams, window: TerminalWindowController,
+        pane: String, permissions: Configuration
+    ) async throws -> CortaIPCResponse {
+        let active = window.currentSimulatorUDID()
+        if action == .simClose, params.shutdown != true {
+            if let target = params.udid, target.simulatorKey != active?.simulatorKey { throw changed }
+            window.closeSimulatorSidebar(shutdown: false)
+            SimulatorRecordings.shared.stopAll(pane: pane)
+            return .success(message: "Closed simulator sidebar.", data: CortaIPCData(udid: active))
         }
-        if let activeUDID = await activeSidebarUDID(paneID: paneID) {
-            return activeUDID
+        if let platform = params.platform, !["ios", "android", "all"].contains(platform) { throw invalid }
+        if params.device != nil && params.udid != nil { throw invalid }
+        let requested = params.udid ?? (params.device == nil && params.platform == nil ? active : nil)
+        if action == .simRun { window.simulatorRequestID = UUID() }
+        let epoch = window.simulatorRequestID
+        func verifyPane() throws {
+            try Task.checkCancellation()
+            guard targetWindowController(paneID: pane) === window,
+                window.simulatorRequestID == epoch else { throw changed }
         }
-        let iosDevices = (try? await SimctlManager.listDevices()) ?? []
-        if let booted = iosDevices.first(where: { $0.state == "Booted" }) {
-            return booted.udid
+        let platform = try resolvePlatform(action, params: params, requested: requested)
+        let devices = try await list(platform)
+        try verifyPane()
+        if action == .simList {
+            return .success(message: "Found \(devices.count) simulator(s).", data: CortaIPCData(devices: devices))
         }
-        let androidDevices = await AndroidEmulatorManager.listDevices()
-        if let booted = androidDevices.first(where: { $0.state == "Booted" }) {
-            return booted.udid
+        let device = try select(devices, udid: requested, name: params.device, boot: action == .simRun)
+        if let active, action != .simRun, active.simulatorKey != device.udid.simulatorKey { throw changed }
+        let exclusive = try reserve(device.udid, for: action)
+        defer { release(device.udid, exclusive: exclusive) }
+        if action == .simClose {
+            try await shutDown(device, active: active, window: window)
+            try verifyPane()
+            window.closeSimulatorSidebar(shutdown: false)
+            return .success(message: "Device shut down.", data: CortaIPCData(udid: device.udid))
         }
-        throw CortaIPCError(
-            code: "NO_BOOTED_DEVICE",
-            message: "No booted iOS Simulator or Android Emulator found. Run 'corta sim run' first.")
+        if action == .simRun {
+            return try await open(device, params: params, window: window, verifyPane: verifyPane)
+        }
+        var response = try await execute(action, params,
+            device: device, pane: pane, sidebar: window.container.simulatorSidebar)
+        try verifyPane()
+        filterCapabilities(&response, permissions: permissions, udid: device.udid)
+        return response
     }
 
-    private static func screenSizeIfNeeded(coords: [Double], udid: String) async -> CGSize? {
-        guard coords.contains(where: { $0 > 1 }) else { return nil }
-        if AndroidEmulatorManager.isAndroidUDID(udid) {
-            return try? await AndroidEmulatorManager.capturePreviewImage(udid: udid)?.size
+    private static func reserve(_ id: String, for action: CortaIPCAction) throws -> Bool {
+        guard inFlight[id, default: 0] < 3 else {
+            throw CortaIPCError(code: "DEVICE_BUSY", message: "Too many concurrent requests for this device.")
         }
-        return try? await SimctlManager.capturePreviewImage(udid: udid)?.size
+        let exclusive = ![.simStatus, .simCapabilities, .simWait].contains(action)
+        guard !exclusive || busy.insert(id).inserted else {
+            throw CortaIPCError(code: "DEVICE_BUSY", message: "Another operation is in progress on this device.")
+        }
+        inFlight[id, default: 0] += 1
+        return exclusive
     }
 
-    @MainActor
-    private static func activeSidebarUDID(paneID: String?) -> String? {
-        targetWindowController(paneID: paneID)?.currentSimulatorUDID()
+    private static func release(_ id: String, exclusive: Bool) {
+        inFlight[id, default: 1] -= 1
+        if inFlight[id] == 0 { inFlight[id] = nil }
+        if exclusive { busy.remove(id) }
     }
 
-    @MainActor
-    private static func targetWindowController(paneID: String?) -> TerminalWindowController? {
-        guard let delegate = NSApp.delegate as? AppDelegate else { return nil }
-        let controllers = delegate.terminalWindowControllers
-        if let paneID, !paneID.isEmpty,
-            let matched = controllers.first(where: { controller in
-                controller.tabs.contains { tab in
-                    tab.split.panes.contains { $0.ipcPaneID.uuidString == paneID }
-                }
-            })
-        {
-            return matched
+    private static func shutDown(
+        _ device: CortaIPCDevice, active: String?, window: TerminalWindowController
+    ) async throws {
+        let id = device.udid
+        let android = device.platform == "android"
+        guard active == id, SimulatorLifecycleTracker.shared.isOwnedByCorta(udid: id),
+            (NSApp.delegate as? AppDelegate)?.terminalWindowControllers.contains(where: {
+                $0 !== window && $0.currentSimulatorUDID() == id
+            }) == false
+        else { throw CortaIPCError(code: "NOT_OWNED",
+            message: "Only an unshared Corta-owned device can be shut down.") }
+        if SimulatorRecordings.shared.isBusy(id) {
+            throw CortaIPCError(code: "RECORD_BUSY", message: "Finish the recording before shutdown.")
         }
-        if let keyController = NSApp.keyWindow?.windowController as? TerminalWindowController {
-            return keyController
+        if android {
+            try await AndroidEmulatorManager.shutdown(udid: id)
+        } else {
+            SimulatorHIDBridge.shared.invalidate(udid: id)
+            try await SimctlManager.shutdown(udid: id)
         }
-        return controllers.first
+        SimulatorLifecycleTracker.shared.markShutdown(udid: id)
+    }
+
+    private static func open(
+        _ target: CortaIPCDevice, params: CortaIPCParams, window: TerminalWindowController,
+        verifyPane: () throws -> Void
+    ) async throws -> CortaIPCResponse {
+        var device = target
+        let id = device.udid
+        let android = device.platform == "android"
+        try validateLaunch(params, android: android)
+        if android {
+            _ = try await AndroidEmulatorManager.bootIfNeeded(udid: id)
+        } else {
+            try await SimctlManager.bootIfNeeded(udid: id)
+        }
+        if device.state != "Booted" { SimulatorLifecycleTracker.shared.markBootedByCorta(udid: id) }
+        device.state = "Booted"
+        try verifyPane()
+        let bundle = try await launch(params, udid: id, android: android)
+        try verifyPane()
+        // Only present a successfully booted target. Errors leave the previous sidebar intact.
+        window.showSimulatorSidebar(device: device, bundleId: bundle, initialImage: nil, isBooting: false)
+        var data = CortaIPCData(udid: id, deviceName: device.name, runtime: device.runtime, bundleId: bundle)
+        data.state = device.state
+        data.platform = device.platform
+        if android { data.foreground = bundle }
+        return .success(message: bundle.map { "Launched \($0) on \(device.name)." } ?? "Opened \(device.name).",
+            data: data)
+    }
+}
+
+extension CortaIPCRouter {
+    private static func resolvePlatform(
+        _ action: CortaIPCAction, params: CortaIPCParams, requested: String?
+    ) throws -> String? {
+        var platform = params.platform
+        if action != .simList, let requested {
+            let actual = AndroidEmulatorManager.isAndroidUDID(requested) ? "android" : "ios"
+            if let platform, platform != actual && platform != "all" { throw invalid }
+            platform = actual
+        } else if let path = params.app, platform == nil {
+            platform = path.lowercased().hasSuffix(".apk") ? "android" : "ios"
+        }
+        return platform
+    }
+
+    private static func filterCapabilities(
+        _ response: inout CortaIPCResponse, permissions: Configuration, udid id: String
+    ) {
+        if let actions = response.data?.capabilities {
+            response.data?.capabilities = actions.filter { name in
+                if name == "id" { return permissions.simulatorCLICapture }
+                guard let value = CortaIPCAction(rawValue: "sim." + name) else { return true }
+                return allows(value, CortaIPCParams(), configuration: permissions)
+            }
+            if permissions.simulatorCLIInstall && permissions.simulatorCLIInput {
+                response.data?.capabilities?.append("install")
+            }
+            if permissions.simulatorCLIShutdown && SimulatorLifecycleTracker.shared.isOwnedByCorta(udid: id) {
+                response.data?.capabilities?.append("shutdown")
+            }
+        }
+    }
+
+    static let invalid = CortaIPCError(code: "INVALID_PARAMS", message: "Invalid simulator arguments.")
+    private static let changed = CortaIPCError(code: "DEVICE_CHANGED",
+        message: "Target changed. Select the device using sim run --udid.")
+
+    static func select(_ devices: [CortaIPCDevice], udid: String?, name: String?, boot: Bool) throws -> CortaIPCDevice {
+        if let udid {
+            guard !udid.isEmpty else { throw invalid }
+            return try SimctlManager.resolveDevice(from: devices, device: nil, udid: udid)
+        }
+        let matches = devices.filter { device in
+            guard let name else { return true }
+            return device.platform == "android" ? name
+                == device.name : name.caseInsensitiveCompare(device.name) == .orderedSame
+        }
+        let online = matches.filter { $0.state == "Booted" }
+        if online.count == 1 { return online[0] }
+        if boot, matches.count == 1 { return matches[0] }
+        if online.count > 1 || (boot && matches.count > 1) {
+            throw CortaIPCError(code: "AMBIGUOUS_DEVICE", message: "Multiple matching devices. Pass --udid.")
+        }
+        throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "No matching device. Run sim list and sim run --udid.")
+    }
+
+    static func list(_ platform: String?) async throws -> [CortaIPCDevice] {
+        if platform == "android" { return await AndroidEmulatorManager.listDevices() }
+        if platform == "ios" { return try await SimctlManager.listDevices() }
+        async let ios = try? SimctlManager.listDevices()
+        async let android = AndroidEmulatorManager.listDevices()
+        return await (ios ?? []) + android
+    }
+
+    private static func validateLaunch(_ params: CortaIPCParams, android: Bool) throws {
+        if let bundle = params.bundleId {
+            guard !bundle.isEmpty, !bundle.hasPrefix("-"), bundle.utf8.count <= 255,
+                bundle.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) ||
+                    (97...122).contains($0) || [45, 46, 95].contains($0) }) else { throw invalid }
+        }
+        if let app = params.app {
+            guard app.hasPrefix("/"), app.lowercased().hasSuffix(android ? ".apk" : ".app"),
+                FileManager.default.fileExists(atPath: app) else { throw invalid }
+        }
+    }
+
+    private static func launch(_ params: CortaIPCParams, udid: String, android: Bool) async throws -> String? {
+        if let path = params.app {
+            return android
+                ? try await AndroidEmulatorManager.installAndLaunch(udid: udid,
+                    apkPath: path, packageName: params.bundleId)
+                : try await SimctlManager.installAndLaunch(udid: udid, appPath: path, bundleId: params.bundleId)
+        }
+        if let bundle = params.bundleId {
+            if android {
+                try await AndroidEmulatorManager.launchApp(udid: udid, bundleId: bundle)
+            } else {
+                try await SimctlManager.launchApp(udid: udid, bundleId: bundle)
+            }
+        }
+        return params.bundleId
+    }
+}
+
+extension CortaIPCRouter {
+    static func execute(
+        _ action: CortaIPCAction, _ params: CortaIPCParams, device: CortaIPCDevice,
+        pane: String, sidebar: SimulatorSidebarViewController? = nil
+    ) async throws -> CortaIPCResponse {
+        let id = device.udid
+        let android = device.platform == "android"
+        var data = CortaIPCData(udid: id, deviceName: device.name, runtime: device.runtime)
+        data.platform = device.platform
+        data.state = device.state
+        var message = "Completed \(action.rawValue) on \(id)."
+        let booted = device.state == "Booted"
+        guard booted || [.simStatus, .simCapabilities, .simWait, .simRecord].contains(action) else {
+            throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Device is not booted.")
+        }
+        switch action {
+        case .simStatus, .simCapabilities:
+            data = try await status(data, device: device, pane: pane, sidebar: sidebar)
+        case .simLaunch:
+            try validateLaunch(params, android: android)
+            guard params.app == nil, params.bundleId != nil else { throw invalid }
+            data.bundleId = try await launch(params, udid: id, android: android)
+            if android { data.foreground = data.bundleId }
+        case .simScreenshot:
+            let capture = android
+                ? try await AndroidEmulatorManager.captureScreenshot(udid: id, outputPath: params.out)
+                : try await SimctlManager.captureScreenshot(udid: id, outputPath: params.out)
+            data.screenshot = capture.path
+            data.width = capture.width
+            data.height = capture.height
+            message = "Saved screenshot to \(capture.path)"
+        case .simRecord:
+            try await record(params, device: device, pane: pane, data: &data)
+            message = data.recording ?? data.recordingState ?? ""
+        case .simText:
+            guard let text = params.text else { throw invalid }
+            try await SimulatorAutomation.input(text, udid: id)
+            message = "Text input sent to \(id)."
+        case .simKey, .simHome, .simBack:
+            let key = action == .simHome ? "home" : action == .simBack ? "back" : params.key ?? ""
+            try await SimulatorAutomation.key(key, udid: id)
+        case .simRotate:
+            try await rotate(params, device: device, sidebar: sidebar, data: &data)
+        case .simTap, .simSwipe:
+            try await gesture(action, params, device: device, sidebar: sidebar)
+        case .simWait, .simInspect, .simFind, .simAssert:
+            data = try await query(action, params, device: device, data: data, sidebar: sidebar)
+            message = "Matched \(data.elements?.count ?? 0) item(s) on \(id)."
+        default: throw invalid
+        }
+        if sidebar?.model.device?.udid == id, sidebar?.model.isPolling == true,
+            [.simTap, .simSwipe, .simText, .simKey, .simHome, .simBack, .simRotate, .simLaunch].contains(action) {
+            sidebar?.refreshPreviewSoon()
+        }
+        return .success(message: message, data: data)
+    }
+
+    private static func record(
+        _ params: CortaIPCParams, device: CortaIPCDevice, pane: String, data: inout CortaIPCData
+    ) async throws {
+        let id = device.udid
+        let recordings = SimulatorRecordings.shared
+        switch params.operation {
+        case "start":
+            guard device.state == "Booted" else { throw invalid }
+            try await recordings.start(id, owner: pane, out: params.out)
+        case "stop", "retry":
+            _ = try await recordings.finish(id, owner: pane, retry: params.operation == "retry", out: params.out)
+        case "status": break
+        default: throw invalid
+        }
+        data.recordingState = recordings.state(id, owner: pane)
+        data.recording = recordings.output(id, owner: pane)
+    }
+
+    private static func rotate(
+        _ params: CortaIPCParams, device: CortaIPCDevice,
+        sidebar: SimulatorSidebarViewController?, data: inout CortaIPCData
+    ) async throws {
+        let id = device.udid
+        let android = device.platform == "android"
+        guard let direction = SimctlManager.RotationDirection(rawValue: params.operation ?? "") else {
+            throw invalid
+        }
+        let orientation = android ? try await AndroidEmulatorManager.rotate(udid: id, direction: direction)
+            : try await SimctlManager.rotate(udid: id, direction: direction)
+        if let orientation {
+            data.orientation = String(describing: orientation)
+            if sidebar?.model.device?.udid == id { sidebar?.syncOrientation(orientation) }
+        }
+    }
+
+    private static func gesture(
+        _ action: CortaIPCAction, _ params: CortaIPCParams, device: CortaIPCDevice,
+        sidebar: SimulatorSidebarViewController?
+    ) async throws {
+        let id = device.udid
+        let android = device.platform == "android"
+        let duration = params.duration ?? 0.28
+        guard duration.isFinite, (0.05...5).contains(duration) else { throw invalid }
+        let coordinates = action == .simTap ? [params.x,
+            params.y] : [params.fromX, params.fromY, params.toX, params.toY]
+        let values = coordinates.compactMap { $0 }
+        guard values.count == coordinates.count, values.allSatisfy({ $0.isFinite && $0 >= 0 }),
+            [nil, "px", "normalized"].contains(params.units) else { throw invalid }
+        let pixels = params.units == "px" || (params.units == nil && values.contains { $0 > 1 })
+        let size = android || pixels ? try await screenSize(id, sidebar: sidebar) : nil
+        let from = try point(values[0], values[1], pixels: pixels, size: size)
+        if action == .simTap {
+            if android {
+                try await AndroidEmulatorManager.tap(udid: id, normalizedPoint: from, screenSize: size)
+            } else {
+                try await SimulatorHIDBridge.shared.tap(udid: id, normalizedPoint: from)
+            }
+        } else {
+            let to = try point(values[2], values[3], pixels: pixels, size: size)
+            if android {
+                try await AndroidEmulatorManager.swipe(udid: id, from: from, to: to,
+                    duration: duration, screenSize: size)
+            } else {
+                try await SimulatorHIDBridge.shared.swipe(udid: id, from: from, to: to, duration: duration)
+            }
+        }
+    }
+
+    private static func status(
+        _ initial: CortaIPCData, device: CortaIPCDevice, pane: String, sidebar: SimulatorSidebarViewController?
+    ) async throws -> CortaIPCData {
+        var data = initial
+        let id = device.udid
+        let android = device.platform == "android"
+        let recordings = SimulatorRecordings.shared
+        data.recordingState = recordings.state(id, owner: pane)
+        data.recording = recordings.output(id, owner: pane)
+        data.capabilities = ["run", "launch", "screenshot", "tap", "swipe", "home", "text", "key",
+                             "rotate", "record", "wait", "inspect", "find", "assert"]
+            + (android ? ["back", "foreground", "id"] : (SimulatorAutomation.accessibilityHelper == nil ? [] : ["id"]))
+        data.source = android ? "uiautomator" : (SimulatorAutomation.accessibilityHelper
+            == nil ? "ocr" : "accessibility")
+        if device.state == "Booted" {
+            let size = try await screenSize(id, sidebar: sidebar)
+            data.width = Int(size.width)
+            data.height = Int(size.height)
+            let orientation = android ? await AndroidEmulatorManager.currentOrientation(udid: id)
+                : await SimctlManager.currentOrientation(udid: id)
+            data.orientation = orientation.map { String(describing: $0) }
+            if android { data.foreground = try await AndroidEmulatorManager.foreground(udid: id) }
+        }
+        if let model = sidebar?.model, model.device?.udid == id {
+            data.connection = model.hasLiveStream ? (android
+                ? "grpc" : "iosurface") : model.isPolling ? "snapshot" : "offline"
+        } else { data.connection = "detached" }
+        return data
+    }
+}
+
+extension CortaIPCRouter {
+    private static func targetWindowController(paneID: String) -> TerminalWindowController? {
+        (NSApp.delegate as? AppDelegate)?.terminalWindowControllers.first { controller in
+            controller.tabs.contains { tab in
+                tab.split.panes.contains { $0.ipcPaneID.uuidString == paneID }
+            }
+        }
     }
 }

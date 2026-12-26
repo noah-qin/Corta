@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import CortaIPC
 import os
 
 /// Delivers touches and keys to a running emulator over gRPC.
@@ -30,11 +31,13 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         case touch(x: Int, y: Int, pressed: Bool, isDrag: Bool)
         case key(String, AndroidEmulatorMessages.KeyAction)
         case text(String)
+        case clipboard(String)
     }
 
     private struct Pending {
         let serial: String
         let event: Event
+        var result: (@Sendable (Bool) -> Void)?
         let onUnavailable: (@Sendable () -> Void)?
     }
 
@@ -52,8 +55,22 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         }
     }
 
+    func setClipboard(serial: String, text: String) async throws {
+        let sent = await withCheckedContinuation { continuation in
+            queue.async {
+                self.enqueue(Pending(serial: serial, event: .clipboard(text),
+                                     result: { continuation.resume(returning: $0) }, onUnavailable: nil))
+                self.sendNext()
+            }
+        }
+        guard sent else {
+            throw CortaIPCError(code: "INPUT_UNAVAILABLE", message: "Android clipboard service unavailable.")
+        }
+    }
+
     func invalidate(serial: String) {
         queue.async {
+            for item in self.pending where item.serial == serial { item.result?(false) }
             self.pending.removeAll { $0.serial == serial }
             self.connections.removeValue(forKey: serial)?.close()
         }
@@ -73,6 +90,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         guard inFlight == nil, !pending.isEmpty else { return }
         let item = pending.removeFirst()
         guard let connection = connection(for: item.serial) else {
+            item.result?(false)
             item.onUnavailable?()
             queue.async { self.sendNext() }
             return
@@ -87,6 +105,9 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         case .key(let name, let action):
             method = "sendKey"
             message = AndroidEmulatorMessages.key(name, action: action)
+        case .clipboard(let text):
+            method = "setClipboard"
+            message = AndroidEmulatorMessages.clipboard(text)
         case .text(let text):
             method = "sendKey"
             message = AndroidEmulatorMessages.text(text)
@@ -96,18 +117,21 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         let request = requestCount
         inFlight = request
         let serial = item.serial
-        connection.call(method: method, message: message, onMessage: { _ in }) { [weak self] succeeded in
+        connection.call(method: method, message: message, onMessage: { _ in }, onClose: { [weak self] succeeded in
             guard let self else { return }
             self.queue.async {
+                guard self.inFlight == request else { return }
+                item.result?(succeeded)
                 if !succeeded {
                     Self.logger.error("\(method, privacy: .public) failed for \(serial, privacy: .public)")
                     self.connections.removeValue(forKey: serial)?.close()
                 }
                 self.complete(request)
             }
-        }
+        })
         queue.asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
             guard let self, self.inFlight == request else { return }
+            item.result?(false)
             self.connections.removeValue(forKey: serial)?.close()
             self.complete(request)
         }
@@ -117,6 +141,13 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         guard inFlight == request else { return }
         inFlight = nil
         sendNext()
+        if inFlight == nil, pending.isEmpty {
+            queue.asyncAfter(deadline: .now() + 10) { [weak self] in
+                guard let self, self.requestCount == request, self.inFlight == nil else { return }
+                self.connections.values.forEach { $0.close() }
+                self.connections.removeAll()
+            }
+        }
     }
 
     private func connection(for serial: String) -> AndroidGRPCConnection? {

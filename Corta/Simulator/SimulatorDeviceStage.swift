@@ -16,6 +16,63 @@
 
 import SwiftUI
 
+nonisolated enum SimulatorFrameStyle: String, CaseIterable, Sendable {
+    case compact, screen, device
+}
+
+@MainActor
+enum SimulatorShellImages {
+    static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.totalCostLimit = 48 * 1024 * 1024
+        cache.countLimit = 4
+        return cache
+    }()
+
+    static func image(_ asset: SimulatorShellAsset) -> NSImage? {
+        let size = asset.size
+        let key = "\(asset.url.path):\(size.width)x\(size.height)" as NSString
+        if let loaded = cache.object(forKey: key) { return loaded }
+        let isComposite = asset.segments.isEmpty
+        guard let image = isComposite ? NSImage(contentsOf: asset.url) : assembledImage(asset) else { return nil }
+        cache.setObject(image, forKey: key, cost: Int(size.width * size.height) * (isComposite ? 4 : 16))
+        return image
+    }
+
+    private static func assembledImage(_ asset: SimulatorShellAsset) -> NSImage? {
+        let pages = asset.segments.compactMap { CGPDFDocument($0 as CFURL)?.page(at: 1) }
+        guard pages.count == 8 else { return nil }
+        let corner = pages[0].getBoxRect(.mediaBox).size
+        let size = asset.size
+        guard corner.width > 0, corner.height > 0, corner.width * 2 < size.width, corner.height * 2 < size.height,
+            [2, 5, 7].allSatisfy({ pages[$0].getBoxRect(.mediaBox).size == corner }),
+            let context = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2),
+                bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.scaleBy(x: 2, y: 2)
+        let columns = [0, corner.width, size.width - corner.width, size.width]
+        let rows = [0, corner.height, size.height - corner.height, size.height]
+        for (index, page) in pages.enumerated() {
+            let cell = index < 4 ? index : index + 1
+            let x = cell % 3, y = cell / 3
+            let rect = CGRect(x: columns[x], y: rows[y],
+                width: columns[x + 1] - columns[x], height: rows[y + 1] - rows[y])
+            let box = page.getBoxRect(.mediaBox)
+            guard box.width > 0, box.height > 0 else { return nil }
+            context.saveGState()
+            context.clip(to: rect)
+            // The edge PDFs can be only two points wide. Stretch the
+            // short axis explicitly, leaving both corner dimensions intact.
+            context.translateBy(x: rect.minX, y: rect.minY)
+            context.scaleBy(x: rect.width / box.width, y: rect.height / box.height)
+            context.translateBy(x: -box.minX, y: -box.minY)
+            context.drawPDFPage(page)
+            context.restoreGState()
+        }
+        return context.makeImage().map { NSImage(cgImage: $0, size: size) }
+    }
+}
+
 /// Pure, 1:1 Retina layout math for the unified procedural simulator bezel.
 /// Never applies a post-layout `scaleEffect`, so the embedded `CAMetalLayer`
 /// always allocates drawables at the exact on-screen physical pixel size.
@@ -36,9 +93,10 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
         isTablet: Bool,
         display: SimulatorDisplaySpec,
         androidCornerRadiiPixels: SimulatorCornerRadii? = nil,
-        androidPanelSize: CGSize = .zero
+        androidPanelSize: CGSize = .zero,
+        style: SimulatorFrameStyle = .compact
     ) {
-        let hasButtons = !isAndroid && !display.buttons.isEmpty
+        let hasButtons = style != .screen && !isAndroid && !display.buttons.isEmpty
         let padding: CGFloat = hasButtons ? 10 : 6
         let availW = max(80, availableSize.width - padding * 2)
         let availH = max(80, availableSize.height - padding * 2)
@@ -47,31 +105,16 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
             : CGSize(width: availW, height: availH)
 
         let aspect = Self.normalizedAspectSize(panelAspectSize, fallback: display.logicalSize)
-        let ratio: CGFloat = isAndroid ? (isTablet ? 0.024 : 0.028) : display.bezelRatio
+        let regular: CGFloat = isAndroid ? (isTablet ? 0.024 : 0.028) : display.bezelRatio
+        let ratio = style == .device ? display.shell?.marginRatio ?? regular : regular
 
-        let prelim = Self.fitted(aspect, in: targetBox)
-        var bezelWidth = max(5, min(prelim.width, prelim.height) * ratio).rounded()
-        var fittedScreen = Self.fitted(
-            aspect,
-            in: CGSize(
-                width: max(40, targetBox.width - bezelWidth * 2),
-                height: max(40, targetBox.height - bezelWidth * 2)))
-
-        bezelWidth = max(5, min(fittedScreen.width, fittedScreen.height) * ratio).rounded()
-        if fittedScreen.width + bezelWidth * 2 > targetBox.width
-            || fittedScreen.height + bezelWidth * 2 > targetBox.height
-        {
-            fittedScreen = Self.fitted(
-                aspect,
-                in: CGSize(
-                    width: max(40, targetBox.width - bezelWidth * 2),
-                    height: max(40, targetBox.height - bezelWidth * 2)))
-        }
+        let (fittedScreen, bezelWidth) = Self.fitScreen(
+            aspect, in: targetBox, ratio: ratio, style: style)
 
         let screenShort = min(fittedScreen.width, fittedScreen.height)
         let screenRadii: SimulatorCornerRadii
         if isAndroid {
-            if let pixelRadii = androidCornerRadiiPixels, !pixelRadii.isZero {
+            if let pixelRadii = androidCornerRadiiPixels {
                 let sourcePanel = androidPanelSize.width > 0 && androidPanelSize.height > 0
                     ? androidPanelSize
                     : aspect
@@ -97,10 +140,34 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
         self.outerSize = CGSize(
             width: fittedScreen.width + bezelWidth * 2,
             height: fittedScreen.height + bezelWidth * 2)
-        self.screenCornerRadii = screenRadii
+        self.screenCornerRadii = style == .screen ? .uniform(0) : screenRadii
         self.outerCornerRadii = screenRadii.inset(by: bezelWidth)
         self.hasHardwareButtons = hasButtons
         self.edgePadding = padding
+    }
+
+    private static func fitScreen(
+        _ aspect: CGSize, in targetBox: CGSize, ratio: CGFloat, style: SimulatorFrameStyle
+    ) -> (screen: CGSize, bezel: CGFloat) {
+        let prelim = Self.fitted(aspect, in: targetBox)
+        var bezelWidth = style == .screen ? 0 : max(5, min(prelim.width, prelim.height) * ratio).rounded()
+        var fittedScreen = Self.fitted(
+            aspect,
+            in: CGSize(
+                width: max(40, targetBox.width - bezelWidth * 2),
+                height: max(40, targetBox.height - bezelWidth * 2)))
+
+        bezelWidth = style == .screen ? 0 : max(5, min(fittedScreen.width, fittedScreen.height) * ratio).rounded()
+        if fittedScreen.width + bezelWidth * 2 > targetBox.width
+            || fittedScreen.height + bezelWidth * 2 > targetBox.height
+        {
+            fittedScreen = Self.fitted(
+                aspect,
+                in: CGSize(
+                    width: max(40, targetBox.width - bezelWidth * 2),
+                    height: max(40, targetBox.height - bezelWidth * 2)))
+        }
+        return (fittedScreen, bezelWidth)
     }
 
     func buttonPosition(
@@ -205,17 +272,17 @@ struct SimulatorTransitionStageView: View {
 
     let snapshot: SimulatorStageTransitionSnapshot
     let direction: Direction
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) var colorScheme
     @State private var animated = false
 
-    private var opacity: Double {
+    var opacity: Double {
         switch direction {
         case .outgoing: animated ? 0 : 1
         case .incoming: animated ? 1 : 0
         }
     }
 
-    private var scale: CGFloat {
+    var scale: CGFloat {
         switch direction {
         case .outgoing: animated ? 0.96 : 1.0
         case .incoming: animated ? 1.0 : 0.97
@@ -296,300 +363,13 @@ struct SimulatorTransitionStageView: View {
         .allowsHitTesting(false)
         .onAppear {
             let animation: Animation = direction == .outgoing
-                ? .easeIn(duration: 0.18)
-                : .easeOut(duration: 0.24)
+                ? .easeIn(duration: 0.10)
+                : .easeOut(duration: 0.14)
             DispatchQueue.main.async {
                 withAnimation(animation) {
                     animated = true
                 }
             }
         }
-    }
-}
-
-/// Unified simulator preview stage shared by iOS (including multi-display
-/// foldables like iPhone Duo, iPhone Air, and iPad) and Android.
-struct SimulatorDeviceStage: View {
-    @Bindable var model: SimulatorSidebarModel
-    let liveDisplayController: SimulatorLiveDisplayController
-    @Environment(\.displayScale) private var displayScale
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        GeometryReader { proxy in
-            let profile = model.chromeProfile
-            let surfaceSize = activeSurfaceSize
-            let display = profile.display(matching: surfaceSize)
-            let isTurned = model.hasLiveStream && model.orientation.isLandscape
-            let layout = SimulatorDeviceStageLayout(
-                panelAspectSize: panelAspectSize(surfaceSize: surfaceSize, display: display),
-                availableSize: proxy.size,
-                isTurned: isTurned,
-                isAndroid: model.isAndroid,
-                isTablet: profile.isTablet,
-                display: display,
-                androidCornerRadiiPixels: profile.androidCornerRadiiPixels,
-                androidPanelSize: profile.androidPanelSize)
-            let rotationDegrees = model.hasLiveStream ? model.rotationDegrees : 0
-            let androidPixels = CGSize(
-                width: (layout.screenSize.width * displayScale).rounded(),
-                height: (layout.screenSize.height * displayScale).rounded())
-
-            deviceMockup(layout: layout, display: display)
-                .animation(nil, value: layout)
-                .animation(nil, value: rotationDegrees)
-                .rotationEffect(.degrees(rotationDegrees))
-                .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
-                .onChange(of: androidPixels, initial: true) {
-                    if model.isAndroid {
-                        model.onAndroidDisplaySize?(androidPixels)
-                    }
-                }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-
-    private var activeSurfaceSize: CGSize {
-        if model.hasLiveStream, model.liveSurfaceSize.width > 0, model.liveSurfaceSize.height > 0 {
-            return model.liveSurfaceSize
-        }
-        if let image = model.previewImage, image.size.width > 0, image.size.height > 0 {
-            return image.size
-        }
-        if model.isAndroid,
-            model.chromeProfile.androidPanelSize.width > 0,
-            model.chromeProfile.androidPanelSize.height > 0
-        {
-            return model.chromeProfile.androidPanelSize
-        }
-        return model.chromeProfile.logicalScreenSize
-    }
-
-    private func panelAspectSize(surfaceSize: CGSize, display: SimulatorDisplaySpec) -> CGSize {
-        guard surfaceSize.width > 0, surfaceSize.height > 0 else {
-            return display.logicalSize
-        }
-        if model.isAndroid {
-            // Android stream frames stay in the panel's natural orientation
-            // (landscape for tablets, portrait for phones).
-            return surfaceSize
-        }
-        // iOS frames rotate in concert with the portrait-space chrome and buttons.
-        return CGSize(
-            width: min(surfaceSize.width, surfaceSize.height),
-            height: max(surfaceSize.width, surfaceSize.height))
-    }
-
-    private func deviceMockup(
-        layout: SimulatorDeviceStageLayout,
-        display: SimulatorDisplaySpec
-    ) -> some View {
-        let screenShape = UnevenRoundedRectangle(
-            topLeadingRadius: layout.screenCornerRadii.topLeading,
-            bottomLeadingRadius: layout.screenCornerRadii.bottomLeading,
-            bottomTrailingRadius: layout.screenCornerRadii.bottomTrailing,
-            topTrailingRadius: layout.screenCornerRadii.topTrailing,
-            style: .continuous)
-        let outerShape = UnevenRoundedRectangle(
-            topLeadingRadius: layout.outerCornerRadii.topLeading,
-            bottomLeadingRadius: layout.outerCornerRadii.bottomLeading,
-            bottomTrailingRadius: layout.outerCornerRadii.bottomTrailing,
-            topTrailingRadius: layout.outerCornerRadii.topTrailing,
-            style: .continuous)
-
-        return ZStack {
-            ZStack {
-                if model.hasLiveStream {
-                    SimulatorLiveDisplayView(controller: liveDisplayController)
-                        .frame(width: layout.screenSize.width, height: layout.screenSize.height)
-                        .allowsHitTesting(false)
-                } else if let image = model.previewImage {
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: layout.screenSize.width, height: layout.screenSize.height)
-                        .allowsHitTesting(false)
-                }
-            }
-            .frame(width: layout.screenSize.width, height: layout.screenSize.height)
-            .background(Color.black)
-            // SwiftUI `.mask` snapshots NSViewRepresentable Metal layers, so
-            // later IOSurface frames never reach the screen. Always clip.
-            .clipShape(screenShape)
-            .padding(layout.bezel)
-            .background(
-                LinearGradient(
-                    colors: [Color(white: 0.115), Color(white: 0.075)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing),
-                in: outerShape)
-            .overlay {
-                outerShape
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing),
-                        lineWidth: 1)
-            }
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
-
-            // Sit above the thin bezel so bottom-edge Home swipes work even
-            // when a drag starts on the bezel right below the screen.
-            SimulatorTouchOverlayView(
-                screenSize: layout.screenSize,
-                bezelPadding: layout.bezel,
-                onTouch: model.onTouch)
-
-            if layout.hasHardwareButtons {
-                hardwareBezelButtons(layout: layout, display: display)
-            }
-        }
-        .frame(width: layout.outerSize.width, height: layout.outerSize.height)
-    }
-
-    private func hardwareBezelButtons(
-        layout: SimulatorDeviceStageLayout,
-        display: SimulatorDisplaySpec
-    ) -> some View {
-        let ptScale = min(layout.screenSize.width, layout.screenSize.height)
-            / max(1, min(display.logicalSize.width, display.logicalSize.height))
-
-        return ZStack {
-            ForEach(display.buttons) { spec in
-                let length = max(14, spec.lengthPoints * ptScale)
-                let point = layout.buttonPosition(for: spec, length: length, ptScale: ptScale)
-                HardwareSideButton(
-                    edge: spec.edge,
-                    length: length,
-                    help: localizedButtonHelp(for: spec)
-                ) { down in
-                    model.onSetHIDButton?(spec.usagePage, spec.usage, down)
-                }
-                .accessibilityLabel(spec.accessibilityTitle)
-                .position(point)
-            }
-        }
-        .frame(width: layout.outerSize.width, height: layout.outerSize.height)
-    }
-
-    private func localizedButtonHelp(for spec: SimulatorHardwareButtonSpec) -> String {
-        switch spec.id.lowercased() {
-        case "power": L10n.text("simulator.sidebar.lock")
-        case "volume-up": L10n.text("simulator.sidebar.volumeUp")
-        case "volume-down": L10n.text("simulator.sidebar.volumeDown")
-        case "action": L10n.text("simulator.sidebar.actionButton")
-        case "mute": L10n.text("simulator.sidebar.muteSwitch")
-        default: spec.accessibilityTitle
-        }
-    }
-}
-
-// MARK: - Pop-Out Hardware Bezel Button
-
-private struct HardwareSideButtonBody: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let edge: SimulatorHardwareButtonSpec.Edge
-    let length: CGFloat
-    let isHovered: Bool
-    let isPressed: Bool
-
-    private var isHorizontalEdge: Bool {
-        edge == .top || edge == .bottom
-    }
-
-    private var protrusion: CGFloat {
-        if isPressed { return 1.4 }
-        return isHovered ? 4.8 : 2.2
-    }
-
-    private var fillColor: Color {
-        if colorScheme == .dark {
-            return Color(white: isHovered ? 0.52 : 0.36)
-        }
-        return Color(white: isHovered ? 0.38 : 0.24)
-    }
-
-    private var alignment: Alignment {
-        switch edge {
-        case .left: .trailing
-        case .right: .leading
-        case .top: .bottom
-        case .bottom: .top
-        }
-    }
-
-    private var shadowOffset: CGSize {
-        switch edge {
-        case .left: CGSize(width: -0.5, height: 0)
-        case .right: CGSize(width: 0.5, height: 0)
-        case .top: CGSize(width: 0, height: -0.5)
-        case .bottom: CGSize(width: 0, height: 0.5)
-        }
-    }
-
-    var body: some View {
-        ZStack(alignment: alignment) {
-            Color.clear
-            Capsule(style: .continuous)
-                .fill(fillColor)
-                .frame(
-                    width: isHorizontalEdge ? length : protrusion,
-                    height: isHorizontalEdge ? protrusion : length)
-                .shadow(
-                    color: .black.opacity(isHovered ? 0.28 : 0.12),
-                    radius: isHovered ? 2 : 0.5,
-                    x: shadowOffset.width,
-                    y: shadowOffset.height)
-        }
-        .frame(
-            width: isHorizontalEdge ? length + 6 : 10,
-            height: isHorizontalEdge ? 10 : length + 6)
-        .contentShape(Rectangle())
-        .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isHovered)
-        .animation(.spring(response: 0.14, dampingFraction: 0.8), value: isPressed)
-    }
-}
-
-/// Isolated hardware bezel button that pops outward smoothly on hover and
-/// depresses while held down so long-presses work along any device edge.
-private struct HardwareSideButton: View {
-    let edge: SimulatorHardwareButtonSpec.Edge
-    let length: CGFloat
-    let help: String?
-    let onPressChanged: (Bool) -> Void
-
-    @State private var isHovered = false
-    @State private var isPressed = false
-
-    var body: some View {
-        HardwareSideButtonBody(
-            edge: edge,
-            length: length,
-            isHovered: isHovered,
-            isPressed: isPressed)
-            .onHover { isHovered = $0 }
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        guard !isPressed else { return }
-                        isPressed = true
-                        onPressChanged(true)
-                    }
-                    .onEnded { _ in
-                        guard isPressed else { return }
-                        isPressed = false
-                        onPressChanged(false)
-                    }
-            )
-            .onDisappear {
-                if isPressed {
-                    isPressed = false
-                    onPressChanged(false)
-                }
-            }
-            .help(help ?? "")
-            .accessibilityAddTraits(.isButton)
     }
 }

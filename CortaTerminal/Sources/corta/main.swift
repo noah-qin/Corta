@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import CortaIPC
 import Darwin
 import Foundation
 
@@ -36,11 +37,15 @@ private let notInCortaMessage =
     "Error: Not running inside a Corta terminal with Simulator CLI enabled "
     + "(CORTA_SOCKET unavailable). Use native 'xcrun simctl' or 'adb' instead."
 
-private func printResponse(_ response: CLIResponse, action: CLIAction, bootedOnly: Bool, json: Bool) -> Int32 {
+private func printResponse(
+    _ response: CortaIPCResponse, action: CortaIPCAction, bootedOnly: Bool,
+    json: Bool) -> Int32 {
     if json {
         var outputResponse = response
         if action == .simList, bootedOnly, let devices = response.data?.devices {
-            outputResponse.data?.devices = devices.filter { $0.state == "Booted" }
+            let visible = devices.filter { $0.state == "Booted" }
+            outputResponse.data?.devices = visible
+            outputResponse.message = "Found \(visible.count) simulator(s)."
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -72,7 +77,11 @@ private func printResponse(_ response: CLIResponse, action: CLIAction, bootedOnl
         } else if let message = response.message {
             writeStdout(message)
         }
-    case .simRun, .simTap, .simSwipe, .simClose:
+    case .simInspect, .simFind, .simCapabilities, .simStatus:
+        if let data = response.data, let bytes = try? JSONEncoder().encode(data) {
+            writeStdout(String(decoding: bytes, as: UTF8.self))
+        }
+    default:
         if let message = response.message {
             writeStdout(message)
         }
@@ -80,97 +89,120 @@ private func printResponse(_ response: CLIResponse, action: CLIAction, bootedOnl
     return ExitCode.ok
 }
 
+private func localError(_ code: String, _ message: String) {
+    if CommandLine.arguments.contains("--json") {
+        _ = printResponse(.failure(code: code, message: message), action: .simList, bootedOnly: false, json: true)
+    } else {
+        writeStderr(message)
+    }
+}
+
 private func run() -> Int32 {
-    let command: CLICommand
-    switch CLICommand.parse(Array(CommandLine.arguments.dropFirst())) {
+    let command: CortaCLICommand
+    switch CortaCLICommand.parse(Array(CommandLine.arguments.dropFirst())) {
     case .success(let parsed):
         command = parsed
     case .failure(let error):
-        writeStderr("Error: \(error.message)\n\n\(error.usage)")
+        localError("INVALID_PARAMS",
+            CommandLine.arguments.contains("--json") ? error.message : "Error: \(error.message)\n\n\(error.usage)")
         return ExitCode.usage
     }
 
-    let action: CLIAction
-    let params: CLIParams
+    return execute(command)
+}
+
+private func absolutePath(_ path: String) -> String {
+    URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.path
+}
+
+private func execute(_ command: CortaCLICommand) -> Int32 {
+    let action: CortaIPCAction
+    let params: CortaIPCParams
     var bootedOnly = false
     let json: Bool
 
     switch command {
     case .help:
-        writeStdout(CLICommand.rootHelp)
+        writeStdout(CortaCLICommand.rootHelp)
         return ExitCode.ok
     case .version:
-        writeStdout(CLICommand.versionString)
+        writeStdout(CortaCLICommand.versionString)
         return ExitCode.ok
     case .simHelp:
-        writeStdout(CLICommand.simHelpText)
+        writeStdout(CortaCLICommand.simHelpText)
         return ExitCode.ok
     case .simList(let onlyBooted, let platform, let wantsJSON):
         action = .simList
-        params = CLIParams(platform: platform)
+        params = CortaIPCParams(platform: platform)
         bootedOnly = onlyBooted
         json = wantsJSON
     case .simRun(let device, let udid, let platform, let app, let bundleId, let wantsJSON):
         action = .simRun
-        let resolvedApp = app.map { path -> String in
-            URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.path
-        }
-        params = CLIParams(device: device, udid: udid, app: resolvedApp, bundleId: bundleId, platform: platform)
+        let resolvedApp = app.map(absolutePath)
+        params = CortaIPCParams(device: device, udid: udid, app: resolvedApp, bundleId: bundleId, platform: platform)
         json = wantsJSON
     case .simScreenshot(let out, let udid, let wantsJSON):
         action = .simScreenshot
-        let resolvedOut = out.map { path -> String in
-            URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.path
-        }
-        params = CLIParams(udid: udid, out: resolvedOut)
+        let resolvedOut = out.map(absolutePath)
+        params = CortaIPCParams(udid: udid, out: resolvedOut)
         json = wantsJSON
     case .simTap(let x, let y, let udid, let wantsJSON):
         action = .simTap
-        params = CLIParams(udid: udid, x: x, y: y)
+        params = CortaIPCParams(udid: udid, x: x, y: y)
         json = wantsJSON
     case .simSwipe(let fromX, let fromY, let toX, let toY, let duration, let udid, let wantsJSON):
         action = .simSwipe
-        params = CLIParams(udid: udid, fromX: fromX, fromY: fromY, toX: toX, toY: toY, duration: duration)
+        params = CortaIPCParams(udid: udid, fromX: fromX, fromY: fromY, toX: toX, toY: toY, duration: duration)
+        json = wantsJSON
+    case .operation(let operation, var payload, let wantsJSON):
+        action = operation
+        if let path = payload.out {
+            payload.out = absolutePath(path)
+        }
+        params = payload
         json = wantsJSON
     case .simClose(let shutdown, let wantsJSON):
         action = .simClose
-        params = CLIParams(shutdown: shutdown)
+        params = CortaIPCParams(shutdown: shutdown)
         json = wantsJSON
     }
+    return send(action, params, bootedOnly: bootedOnly, json: json)
+}
 
+private func send(_ action: CortaIPCAction, _ params: CortaIPCParams, bootedOnly: Bool, json: Bool) -> Int32 {
     let environment = ProcessInfo.processInfo.environment
-    guard let socketPath = environment[CLIProtocol.socketVariable], !socketPath.isEmpty,
-        let token = environment[CLIProtocol.tokenVariable], !token.isEmpty
+    guard let socketPath = environment[CortaIPCProtocol.socketVariable], !socketPath.isEmpty,
+        let token = environment[CortaIPCProtocol.tokenVariable], !token.isEmpty
     else {
-        writeStderr(notInCortaMessage)
+        localError("NOT_IN_CORTA", notInCortaMessage)
         return ExitCode.notInCorta
     }
 
-    let request = CLIRequest(
+    let request = CortaIPCRequest(
         token: token,
-        paneId: environment[CLIProtocol.paneIDVariable],
+        paneId: environment[CortaIPCProtocol.paneIDVariable],
         action: action.rawValue,
         params: params
     )
-    switch CLISocket.send(request: request, to: socketPath, timeoutSeconds: action.clientTimeoutSeconds) {
+    switch CortaIPCSocket.send(request: request, to: socketPath, timeoutSeconds: action.clientTimeoutSeconds) {
     case .success(let response):
         return printResponse(response, action: action, bootedOnly: bootedOnly, json: json)
     case .failure(let error):
         switch error {
         case .connectFailed:
-            writeStderr(notInCortaMessage)
+            localError("NOT_IN_CORTA", notInCortaMessage)
             return ExitCode.notInCorta
         case .encodingFailed(let message):
-            writeStderr("Error: Failed to encode request: \(message)")
+            localError("IPC_FAILED", "Error: Failed to encode request: \(message)")
             return ExitCode.failed
         case .writeFailed:
-            writeStderr("Error: Failed to send request to Corta.")
+            localError("IPC_FAILED", "Error: Failed to send request to Corta.")
             return ExitCode.failed
         case .readFailed:
-            writeStderr("Error: Timed out or lost connection waiting for Corta response.")
+            localError("IPC_TIMEOUT", "Error: Timed out or lost connection waiting for Corta response.")
             return ExitCode.failed
         case .invalidResponse(let message):
-            writeStderr("Error: Received invalid response from Corta: \(message)")
+            localError("IPC_FAILED", "Error: Received invalid response from Corta: \(message)")
             return ExitCode.failed
         }
     }

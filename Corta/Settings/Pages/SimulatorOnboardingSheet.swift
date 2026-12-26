@@ -210,9 +210,12 @@ struct SimulatorOnboardingSheet: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
 
-                commandRow("corta sim list")
-                commandRow("corta sim run --device \"iPhone 16\" --app /path/to/MyApp.app")
-                commandRow("corta sim screenshot")
+                commandRow("corta sim list --json")
+                commandRow("corta sim run --udid <id> --app <path> --json")
+                commandRow("corta sim status --udid <id> --json")
+                commandRow("corta sim screenshot --udid <id> --json")
+                commandRow("corta sim record start --udid <id>")
+                commandRow("corta sim record stop --udid <id>")
 
                 Text(L10n.text("simulator.guide.readyNote"))
                     .font(.system(size: 11))
@@ -222,7 +225,9 @@ struct SimulatorOnboardingSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
 
+extension SimulatorOnboardingSheet {
     private func bullet(symbol: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol)

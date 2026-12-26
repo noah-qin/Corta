@@ -1,0 +1,323 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import CortaIPC
+import IOSurface
+import SwiftUI
+import Synchronization
+import UniformTypeIdentifiers
+
+extension SimulatorSidebarView {
+    var previewStage: some View {
+        ZStack {
+            if let overlay = model.transitionOverlay {
+                SimulatorSwitchOverlayView(state: overlay)
+                    .id(overlay.id)
+            } else if model.hasLiveStream || model.previewImage != nil {
+                GeometryReader { proxy in
+                    ScrollView([.horizontal, .vertical]) {
+                        SimulatorDeviceStage(model: model, liveDisplayController: liveDisplayController)
+                            .id(model.device?.udid)
+                            .frame(width: proxy.size.width * model.zoom, height: proxy.size.height * model.zoom)
+                            .simultaneousGesture(SpatialTapGesture(count: 2).modifiers(.command).onEnded { event in
+                                if model.zoom == 1 {
+                                    model.zoom = 2
+                                    zoomPosition.scrollTo(point: CGPoint(
+                                        x: max(0, event.location.x * 2 - proxy.size.width / 2),
+                                        y: max(0, event.location.y * 2 - proxy.size.height / 2)))
+                                } else { model.zoom = 1 }
+                            })
+                    }
+                    .scrollDisabled(model.zoom == 1)
+                    .scrollPosition($zoomPosition)
+                    .defaultScrollAnchor(.center)
+                }
+            } else if model.isBooting {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text(L10n.format(
+                        "simulator.sidebar.booting",
+                        model.selectedDevice?.name ?? L10n.text("simulator.sidebar.title")))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding()
+            } else if model.isActiveBooted {
+                if model.showsWaitingPlaceholder {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(L10n.text("simulator.sidebar.waiting"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding()
+                    .transition(.opacity)
+                }
+            } else {
+                emptyState
+                    .transition(.opacity)
+            }
+
+            if let toast = model.toastMessage {
+                VStack {
+                    Spacer()
+                    Text(toast)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.82), in: .capsule)
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 10)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+                .allowsHitTesting(false)
+            }
+            if isDropTargeted && model.isActiveBooted {
+                RoundedRectangle(cornerRadius: CortaDesign.Radius.card, style: .continuous)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .foregroundStyle(CortaDesign.Colors.accent)
+                    .background(
+                        CortaDesign.Colors.accent.opacity(0.08),
+                        in: .rect(cornerRadius: CortaDesign.Radius.card, style: .continuous))
+                    .overlay {
+                        Label(
+                            L10n.text(model.isAndroid ? "simulator.apps.dropOverlayAPK" : "simulator.apps.dropOverlay"),
+                            systemImage: "arrow.down.app")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(CortaDesign.Colors.accent, in: .capsule)
+                    }
+                    .padding(12)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.easeOut(duration: 0.18), value: model.showsWaitingPlaceholder)
+        .animation(.easeInOut(duration: 0.2), value: model.toastMessage)
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            handleAppDrop(providers: providers)
+        }
+    }
+
+    private func handleAppDrop(providers: [NSItemProvider]) -> Bool {
+        guard model.isActiveBooted,
+            let provider = providers.first(where: {
+                $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+            })
+        else { return false }
+        let expectedExtension = model.isAndroid ? "apk" : "app"
+        provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+            guard let data,
+                let url = URL(dataRepresentation: data, relativeTo: nil),
+                url.pathExtension.lowercased() == expectedExtension
+            else { return }
+            Task { @MainActor in
+                model.onDropAppBundle?(url)
+            }
+        }
+        return true
+    }
+}
+
+extension SimulatorSidebarView {
+    /// DeviceHub-inspired Liquid Glass floating action bar: left pill
+    /// (Back/Home/Recents or Home, Screenshot, Record) plus detached circular
+    /// Rotate button (click rotates CW, Option-click CCW).
+    var floatingActionBar: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack(spacing: 2) {
+                    if model.isAndroid {
+                        actionBarIconButton(
+                            symbol: "chevron.backward",
+                            tint: .primary,
+                            help: L10n.text("simulator.sidebar.back")
+                        ) {
+                            model.onPressBack?()
+                        }
+                        actionBarIconButton(
+                            symbol: "circle",
+                            tint: .primary,
+                            help: L10n.text("simulator.sidebar.home")
+                        ) {
+                            model.onPressHome?()
+                        }
+                        actionBarIconButton(
+                            symbol: "square.on.square",
+                            tint: .primary,
+                            help: L10n.text("simulator.sidebar.recents")
+                        ) {
+                            model.onPressRecents?()
+                        }
+                    } else {
+                        actionBarIconButton(
+                            symbol: "square.grid.3x3.fill",
+                            tint: .primary,
+                            help: L10n.text("simulator.sidebar.home")
+                        ) {
+                            model.onPressHome?()
+                        }
+                    }
+                    actionBarIconButton(
+                        symbol: "camera.viewfinder",
+                        tint: .primary,
+                        help: L10n.text("simulator.sidebar.screenshot")
+                    ) {
+                        model.onCaptureScreenshot?()
+                    }
+                    actionBarIconButton(
+                        symbol: model.isRecording ? "stop.circle.fill" : "record.circle",
+                        tint: model.isRecording ? CortaDesign.Colors.statusError : .primary,
+                        help: model.isRecording
+                            ? L10n.text("simulator.sidebar.recordStop")
+                            : L10n.text("simulator.sidebar.recordStart")
+                    ) {
+                        model.onToggleRecording?()
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .cortaInteractiveGlass(
+                    in: .capsule,
+                    opaque: reduceTransparency,
+                    increaseContrast: contrast == .increased)
+
+                Button {
+                    let direction: SimctlManager.RotationDirection =
+                        NSEvent.modifierFlags.contains(.option) ? .left : .right
+                    model.onRotate?(direction)
+                } label: {
+                    Image(systemName: "rectangle.portrait.rotate")
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(
+                            width: CortaDesign.Metrics.circularButtonRegular,
+                            height: CortaDesign.Metrics.circularButtonRegular)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+                .cortaInteractiveGlass(
+                    in: .circle,
+                    opaque: reduceTransparency,
+                    increaseContrast: contrast == .increased)
+                .help(L10n.text("simulator.sidebar.rotate"))
+            }
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+    }
+
+    private func actionBarIconButton(
+        symbol: String,
+        tint: Color,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 32, height: 26)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(tint)
+        .help(help)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: model.chromeProfile.isTablet ? "ipad" : "iphone.gen3")
+                .font(.system(size: 40, weight: .ultraLight))
+                .foregroundStyle(.secondary.opacity(0.65))
+
+            if let selected = model.selectedDevice {
+                VStack(spacing: 3) {
+                    Text(selected.name)
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(selected.runtime)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+
+                Button {
+                    model.onBootSelectedDevice?()
+                } label: {
+                    Label(L10n.text("simulator.sidebar.boot"), systemImage: "play.fill")
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 8)
+                }
+                .cortaPrimaryGlassButton()
+                .controlSize(.regular)
+            } else {
+                Text(L10n.text("simulator.sidebar.noDevices"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                Button(L10n.text("simulator.sidebar.refreshDevices")) {
+                    model.onRefreshDevices?()
+                }
+                .cortaSecondaryGlassButton()
+                .controlSize(.small)
+                .disabled(model.isLoadingDevices)
+            }
+        }
+        .padding(24)
+    }
+
+    var footer: some View {
+        VStack(spacing: 6) {
+            if let error = model.hidError ?? model.lastError {
+                Text(error)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if let bundleId = model.bundleId, !bundleId.isEmpty {
+                Text(verbatim: bundleId)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            if model.isActiveBooted {
+                GlassEffectContainer(spacing: 8) {
+                    Button(role: .destructive) {
+                        model.onShutdownDevice?()
+                    } label: {
+                        Text(L10n.text("simulator.sidebar.shutdown"))
+                            .foregroundStyle(canvasForeground)
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .cortaSecondaryGlassButton()
+                    .controlSize(.small)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 2)
+        .padding(.bottom, 12)
+    }
+}

@@ -994,9 +994,10 @@ other development instances and run `./scripts/build-and-run.sh --repair-metal-c
 This stops this checkout's app, backs up only Corta Dev's Metal archive
 usage index, then builds and launches. Metal recreates the index; the
 installed app and settings are untouched. The backup path is printed.
-The archive now keeps one path across rebuilds to avoid adding a usage
-record for every executable timestamp. Scratch stages still have distinct
-paths, so many staged launches can eventually require another repair.
+The published archive and its temporary file both use stable names. A
+disposable XCTest stage builds pipelines in memory unless a test explicitly
+exercises archive persistence. Existing full indexes can still need a repair
+once all development instances are closed.
 
 The system input method can also log `IMKXPCServerProxy` secure-decoding
 warnings and `TextInputUI` ViewBridge cancellation. A BaseBoard task-port
@@ -1024,6 +1025,29 @@ Never change global hotkeys, secure-input state, shell startup files or
 `launchctl` environment variables just to test (D13). Prefer injected
 dependencies and per-process environments. Use temporary directories for
 fixtures and clean up the resources you create.
+
+### Simulator presentation and CLI verification
+
+Use a staged Release build and a disposable simulator. Enable
+`simulator-cli` only in that stage. Launch with
+`CORTA_SIMULATOR_METRICS=1` and capture standard error. In the staged
+terminal, run the [simulator CLI examples](CONFIGURATION.md) against the
+test UDID. Verify the foreground app on Android. Select a form field by
+its accessibility identifier, enter text, save, and assert the new label.
+Also assert an absent label and check for `ASSERTION_FAILED` and a nonzero
+exit. Check that a recording contains decodable, changing frames.
+
+For a presentation test, keep the app window visible, wait for a live
+connection, then scroll continuously in the guest. Collect idle,
+scrolling and closed-sidebar samples separately. Each `sim-frame` line
+contains the platform, submission time and presentation time. Use the
+nonzero presentation timestamps for frame intervals. Count unpresented
+drawables separately. Measure the host process and the selected emulator
+process tree separately. A hidden or covered sidebar suspends the stream
+and may report `offline` while the guest is still `Booted`. Discard
+occluded intervals from the visible-window comparison. For background
+runs, report guest frame statistics and offscreen GPU completions
+separately from window presentation.
 
 ### SFTP rows dragged to Finder
 
@@ -1086,7 +1110,8 @@ single reader to the code.
 | `CORTA_DIRECT_FULLSCREEN` | unset (default), `0`; in Debug / Benchmark also `1` or a comma-separated subset of `toolbar,mask,overlays,colorspace,present` | all; experimental values Debug / Benchmark only | For a full-screen window with one pane (#285), the default drops the corner mask; on macOS 27 or later it also selects present-by-copy. `0` disables those full-screen changes. On macOS 26 every window presents by copy as a compatibility path for #380, including when this switch is `0`. Debug / Benchmark can explicitly select `present` on later OS versions for controlled re-measurement. |
 | `CORTA_FRAME_DRIVER` | `ondemand` (default), `displaylink` | all | `ondemand` paces with a `CADisplayLink` and acquires its own drawable, presenting an echo at once while the link is parked; `displaylink` is the `CAMetalDisplayLink` driver that was the default until #337, kept for an A/B (`PERFORMANCE.md` §5.7). Both use display synchronization |
 | `CORTA_FRAME_LATENCY` | number ≥ 1 | all | The display link's `preferredFrameLatency` (default 2; `PERFORMANCE.md` §5.7) |
-| `CORTA_MAX_DRAWABLES` | `2` or `3` | all | The Metal layer's drawable count (default 3), for a double-buffering A/B |
+| `CORTA_MAX_DRAWABLES` | `2` or `3` | all | The drawable count for Metal layers (default 3 for the terminal and 2 for simulators) |
+| `CORTA_SIMULATOR_METRICS` | `1` | all | Writes simulator submission and Metal presentation times in monotonic seconds to stderr. Zero presentation time means the drawable was not displayed. No screen contents or device identifiers. |
 | `CORTA_RENDER_METRICS` | any; an absolute path also writes there | all | Frame-timing percentiles to the `render-metrics` log category, and to the file until it reaches 16 MiB |
 | `CORTA_RENDER_METRICS_FRAMES` | integer 1–6000 | all | Frames per CPU/GPU summary (default 600); `1` makes idle-cursor frame cessation observable |
 | `CORTA_RENDER_METRICS_KEYSTROKES` | integer > 0 | all | Keystrokes per keypress-to-present summary (default 200) |

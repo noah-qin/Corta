@@ -37,14 +37,28 @@ public enum CortaIPCAction: String, Codable, Sendable, Equatable {
     case simScreenshot = "sim.screenshot"
     case simTap = "sim.tap"
     case simSwipe = "sim.swipe"
+    case simStatus = "sim.status"
+    case simCapabilities = "sim.capabilities"
+    case simLaunch = "sim.launch"
+    case simWait = "sim.wait"
+    case simText = "sim.text"
+    case simKey = "sim.key"
+    case simBack = "sim.back"
+    case simHome = "sim.home"
+    case simRotate = "sim.rotate"
+    case simInspect = "sim.inspect"
+    case simFind = "sim.find"
+    case simAssert = "sim.assert"
+    case simRecord = "sim.record"
     case simClose = "sim.close"
 
     public var clientTimeoutSeconds: Double {
         switch self {
-        case .simRun: 120
-        case .simScreenshot: 20
-        case .simTap, .simSwipe: 15
-        case .simList, .simClose: 10
+        case .simRun: 245
+        case .simRecord: 65
+        case .simWait: 135
+        case .simInspect, .simFind, .simAssert: 105
+        default: 50
         }
     }
 }
@@ -64,6 +78,12 @@ public struct CortaIPCParams: Codable, Sendable, Equatable {
     public var toX: Double?
     public var toY: Double?
     public var duration: Double?
+    public var text: String?
+    public var key: String?
+    public var units: String?
+    public var timeout: Double?
+    public var operation: String?
+    public var selector: String?
 
     public init(
         device: String? = nil,
@@ -137,6 +157,22 @@ public struct CortaIPCDevice: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+public struct CortaIPCElement: Codable, Sendable, Equatable {
+    public var text: String
+    public var identifier: String?
+    public var role: String?
+    public var bounds: [Int]
+    public var depth: Int
+
+    public init(text: String, identifier: String? = nil, role: String? = nil, bounds: [Int], depth: Int = 0) {
+        self.text = text
+        self.identifier = identifier
+        self.role = role
+        self.bounds = bounds
+        self.depth = depth
+    }
+}
+
 public struct CortaIPCData: Codable, Sendable, Equatable {
     public var devices: [CortaIPCDevice]?
     public var udid: String?
@@ -144,6 +180,16 @@ public struct CortaIPCData: Codable, Sendable, Equatable {
     public var runtime: String?
     public var bundleId: String?
     public var screenshot: String?
+    public var platform: String?
+    public var state: String?
+    public var orientation: String?
+    public var connection: String?
+    public var foreground: String?
+    public var capabilities: [String]?
+    public var recording: String?
+    public var recordingState: String?
+    public var source: String?
+    public var elements: [CortaIPCElement]?
     public var width: Int?
     public var height: Int?
 

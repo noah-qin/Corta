@@ -124,7 +124,12 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | `link-activation` | `command`, `click` | `command` | `command` opens a link on ⌘-click. `click` opens a URL on a plain click and underlines it under the pointer; dragging across a URL still selects it. A `path:line` reference takes ⌘ either way, since it starts your editor. |
 | `allow-clipboard-write` | boolean | `false` | Whether OSC 52 may put text on the system clipboard — the only route from inside `tmux` or an `ssh` session. Off by default because *any* output could use it. The **read** direction does not exist under any setting (`SECURITY.md` §6). |
 | `secure-keyboard-entry` | boolean | `false` | Secure Keyboard Entry: while a Corta terminal window is key and Corta is the active application, the system stops delivering keystrokes to any other process — event taps, keyloggers, macro tools and accessibility clients alike. Shell ▸ Secure Keyboard Entry toggles this key and shows a checkmark; a lock in the titlebar shows when it is *actually engaged*, which is not while another app is frontmost or Settings is key. Off by default because it is system-wide and also silences the tools a person may rely on (`SECURITY.md` §4.5). |
-| `simulator-cli` | boolean | `false` | Opt-in local Unix domain socket IPC server and bundled `corta` CLI injection for controlling Corta's iOS Simulator sidebar from inside a Corta terminal. When `false`, no socket, temporary directory, `CORTA_*` variable, or `PATH` entry is created. Toggling it off removes the socket and temporary screenshots immediately (`SECURITY.md` §4.10). |
+| `android-performance` | `compact`, `standard`, `power-saver` | `compact` | Controls memory and refresh settings when Corta starts an Android emulator. |
+| `simulator-cli` | boolean | `false` | Enables local iOS and Android simulator control in new Corta panes. Their child processes inherit control, capture and install permissions. Disabling revokes tokens, stops pending commands and removes private screenshots. See `SECURITY.md` §4.10. |
+| `simulator-cli-capture` | boolean | `true` | Allows explicit inspection, waits, PNG screenshots and MP4 recordings when IPC is enabled. |
+| `simulator-cli-input` | boolean | `true` | Allows opening the sidebar, booting devices, launching apps, typing, rotating and gestures. |
+| `simulator-cli-install` | boolean | `true` | Allows installation via `run --app` with input permission. |
+| `simulator-cli-shutdown` | boolean | `false` | Allows `close --shutdown` for an unshared device booted by Corta. |
 
 #### Following a file reference
 
@@ -380,6 +385,7 @@ link-activation = command
 allow-clipboard-write = false
 secure-keyboard-entry = false
 simulator-cli = false
+android-performance = compact
 
 # Notifications
 notify-from-programs = false
@@ -400,6 +406,43 @@ suggest-applications-folder = true
 ```
 
 ---
+
+### Simulator testing
+
+The Android performance setting applies the next time **Corta** boots a
+stopped device. Attaching to an existing emulator leaves its settings alone.
+No mode changes the device resolution, density or saved AVD configuration.
+
+- **Low memory** (`compact`, default) requests 2 GiB of guest RAM, preserving
+  the AVD's CPU count and refresh rate.
+- **Standard** (`standard`) uses the AVD's memory and CPU settings. Choose
+  this for memory-intensive apps, device-specific behaviour or Quick Boot.
+- **Power saver** (`power-saver`) requests 2 GiB, two cores and 30 Hz.
+
+Both reduced modes use the emulator's low-RAM option and skip loading a
+snapshot so the previous RAM setting cannot override the request. They can
+change boot time, app behaviour and background process retention. The host
+process also uses memory for graphics, the emulator and device state.
+
+Open a new shell after enabling `simulator-cli`. List devices with `corta sim list --booted --json`. For an offline device omit `--booted`. Use the exact UDID, including the case of the Android AVD name. Select another device with `run` before sending commands to it.
+
+```sh
+corta sim run --udid "$DEVICE" --bundle-id "$APP_ID" --json
+corta sim status --udid "$DEVICE" --json
+corta sim wait --udid "$DEVICE" --text "Settings" --timeout 20 --json
+corta sim record start --udid "$DEVICE" --out "$PWD/session.mp4" --json
+corta sim tap --udid "$DEVICE" --units normalized --x 0.5 --y 0.3 --json
+corta sim screenshot --udid "$DEVICE" --out "$PWD/page.png" --json
+corta sim record stop --udid "$DEVICE" --json
+```
+
+Use `find --id`, `wait --id` or `assert --id` with an iOS accessibility identifier or a full Android resource ID. Check the returned `source`. When native iOS inspection is unavailable, text queries fall back to OCR. ID queries return `ACCESSIBILITY_UNAVAILABLE`. Bounds are in device pixels.
+
+Focus the field before sending `text`. iOS uses hardware keys for short US keyboard strings. For other text it tries to edit the selection in a focused, non-secure accessibility field and verifies the value. After `INPUT_UNVERIFIED`, inspect the field before retrying. Older runtimes can require a working guest clipboard and paste permission. Android supports a restricted ASCII fallback without the emulator clipboard service. Verify the result with `find` or a screenshot. Fields can reject input.
+
+Use fresh filenames under your home or temporary directory. Recordings stop automatically after 170 seconds. Use `record status` to check the result and `record retry --out <new.mp4>` after an export failure. The sidebar saves manual captures on the Desktop. The frame menu selects a slim frame, screen only or local device artwork when compatible. Command-double-click zooms to 2×. Scroll to pan and press Control-Escape to release keyboard capture.
+
+`corta sim --help` lists all commands. `inspect`, `find` and `assert` use visible Android accessibility nodes or iOS OCR. Bounds use screen pixels. A successful `text` command means paste was sent. Verify the resulting view separately.
 
 ## 4. Themes
 

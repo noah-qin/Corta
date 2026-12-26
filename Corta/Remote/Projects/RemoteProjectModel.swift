@@ -328,8 +328,7 @@ extension RemoteProjectModel {
                 let expectedSnapshot = coordinator.snapshot
                 let snapshotMirror = coordinator.snapshotMirror
                 let revisionMirror = self.revisionMirror
-                let next = try await withCheckedThrowingContinuation {
-                    (continuation: CheckedContinuation<RemoteProjectStore.Snapshot, Error>) in
+                let next: RemoteProjectStore.Snapshot = try await withCheckedThrowingContinuation { continuation in
                     RemoteProjectStore.writeQueue.async {
                         do {
                             let result = try store.replace(pending, reviewing: before, shouldCommit: {

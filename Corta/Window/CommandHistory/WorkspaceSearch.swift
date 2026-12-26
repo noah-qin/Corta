@@ -243,7 +243,7 @@ final class WorkspaceSearch {
             return skipped
         }
         return await Self.scan(query, in: grid, from: visit.cursor,
-                               budget: (limit, deadline), now: now, gate: scanGate)
+                               budget: (limit, deadline), timing: (now, scanGate))
     }
 
     /// Find the full query or its longest matching prefix using binary search
@@ -275,11 +275,11 @@ final class WorkspaceSearch {
     private static func scan(
         _ query: String, in grid: Grid, from cursor: Search.LineCursor?,
         budget: (limit: Int, deadline: SuspendingClock.Instant),
-        now: @Sendable () -> SuspendingClock.Instant, gate: (@Sendable () -> Void)?
+        timing: (now: @Sendable () -> SuspendingClock.Instant, gate: (@Sendable () -> Void)?)
     ) async -> Search.LinePage {
-        gate?()
+        timing.gate?()
         return Search.linePage(query, in: grid, from: cursor, limit: budget.limit) {
-            Task.isCancelled || now() >= budget.deadline
+            Task.isCancelled || timing.now() >= budget.deadline
         }
     }
 }

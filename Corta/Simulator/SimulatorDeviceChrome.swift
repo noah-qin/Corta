@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CoreGraphics
+import ImageIO
 import Foundation
 import Synchronization
 
@@ -88,6 +89,86 @@ nonisolated struct SimulatorHardwareButtonSpec: Sendable, Hashable, Identifiable
     let usage: UInt32
 }
 
+/// Geometry is measured in the asset's native coordinate space. Use only
+/// a local background whose display rectangle agrees with this device.
+nonisolated struct SimulatorShellAsset: Sendable, Equatable {
+    let url: URL
+    let size: CGSize
+    let screen: CGRect
+    var segments: [URL] = []
+
+    static func android(directory: String?, panel: CGSize) -> Self? {
+        guard let directory, directory.hasPrefix("/") else { return nil }
+        let root = URL(fileURLWithPath: directory).resolvingSymlinksInPath()
+        let image = root.appendingPathComponent("back.webp")
+        let layout = root.appendingPathComponent("layout")
+        guard image.resolvingSymlinksInPath() == image, layout.resolvingSymlinksInPath() == layout,
+            let bytes = try? image.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes <= 8_388_608,
+            let length = try? layout.resourceValues(forKeys: [.fileSizeKey]).fileSize, length <= 262144,
+            let text = try? String(contentsOf: layout, encoding: .utf8),
+            text.contains("back.webp"),
+            let display = text.range(of: #"display\s*\{[^}]*\}"#, options: .regularExpression),
+            let part = text.range(of: #"name\s+device\s+[^}]*\}"#, options: .regularExpression),
+            let source = CGImageSourceCreateWithURL(image as CFURL, nil),
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
+            (1...8192).contains(w), (1...8192).contains(h), w * h <= 16_777_216 else { return nil }
+        func value(_ name: String, in block: Substring) -> CGFloat? {
+            let fields = block.split(whereSeparator: \.isWhitespace)
+            guard let index = fields.firstIndex(of: Substring(name)), index + 1 < fields.count,
+                let result = Int(fields[index + 1]), (0...8192).contains(result) else { return nil }
+            return CGFloat(result)
+        }
+        guard value("width", in: text[display]) == panel.width, value("height", in: text[display]) == panel.height,
+            let x = value("x", in: text[part]), let y = value("y", in: text[part]),
+            panel.width > 0, panel.height > 0, x + panel.width <= CGFloat(w), y + panel.height <= CGFloat(h),
+            panel.width >= CGFloat(w) * 0.75, panel.height >= CGFloat(h) * 0.75 else { return nil }
+        return Self(url: image, size: CGSize(width: w, height: h),
+            screen: CGRect(origin: CGPoint(x: x, y: y), size: panel))
+    }
+
+    static func apple(bundle: URL?, logicalSize: CGSize) -> Self? {
+        guard let bundle else { return nil }
+        let root = bundle.appendingPathComponent("Contents/Resources")
+        guard let data = try? Data(contentsOf: root.appendingPathComponent("chrome.json")),
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let images = json["images"] as? [String: Any],
+            let sizing = images["sizing"] as? [String: NSNumber],
+            let left = sizing["leftWidth"], let top = sizing["topHeight"],
+            let right = sizing["rightWidth"], let bottom = sizing["bottomHeight"] else { return nil }
+        guard let name = images["composite"] as? String, !name.contains("/") else {
+            // DeviceKit shares one set of PDF corners and edges across
+            // different iPad sizes. Keep their native corner geometry.
+            let order = ["bottomLeft", "bottom", "bottomRight", "left", "right", "topLeft", "top", "topRight"]
+            let pieces = order.compactMap { key -> URL? in
+                guard let file = images[key] as? String, !file.contains("/") else { return nil }
+                return root.appendingPathComponent(file + ".pdf")
+            }
+            let size = CGSize(width: logicalSize.width + left.doubleValue + right.doubleValue,
+                              height: logicalSize.height + top.doubleValue + bottom.doubleValue)
+            guard pieces.count == order.count, (1...4096).contains(size.width), (1...4096).contains(size.height),
+                size.width * size.height <= 4_194_304, logicalSize.width > 0, logicalSize.height > 0,
+                [left, right, top, bottom].allSatisfy({ (0...256).contains($0.doubleValue) }) else { return nil }
+            let screen = CGRect(origin: CGPoint(x: left.doubleValue, y: top.doubleValue), size: logicalSize)
+            return Self(url: root, size: size, screen: screen, segments: pieces)
+        }
+        let url = root.appendingPathComponent(name + ".pdf")
+        guard let page = CGPDFDocument(url as CFURL)?.page(at: 1) else { return nil }
+        let size = page.getBoxRect(.mediaBox).size
+        let rect = CGRect(x: left.doubleValue, y: top.doubleValue,
+                          width: size.width - left.doubleValue - right.doubleValue,
+                          height: size.height - top.doubleValue - bottom.doubleValue)
+        guard rect.width > 0, rect.height > 0, abs(rect.width - logicalSize.width) < 3,
+            abs(rect.height - logicalSize.height) < 3 else { return nil }
+        return Self(url: url, size: size, screen: rect)
+    }
+
+    var marginRatio: CGFloat {
+        max(screen.minX, screen.minY, size.width - screen.maxX, size.height - screen.maxY)
+            / max(1, min(screen.width, screen.height))
+    }
+}
+
 /// Display geometry and bezel button layout for one integrated screen on a
 /// simulator (a foldable like iPhone Duo exposes two separate displays).
 nonisolated struct SimulatorDisplaySpec: Sendable, Equatable {
@@ -97,6 +178,7 @@ nonisolated struct SimulatorDisplaySpec: Sendable, Equatable {
     let cornerRadii: SimulatorCornerRadii
     let bezelRatio: CGFloat
     let buttons: [SimulatorHardwareButtonSpec]
+    var shell: SimulatorShellAsset?
 }
 
 /// Universal hardware geometry and bezel button layout for any iPhone, iPad,
@@ -110,9 +192,10 @@ nonisolated struct SimulatorDeviceChromeProfile: Sendable, Equatable {
     let buttons: [SimulatorHardwareButtonSpec]
     /// The Android panel in its natural orientation, in pixels.
     var androidPanelSize: CGSize = .zero
+    var androidShell: SimulatorShellAsset?
     /// Baked-in rounded corner radii reported by the Android display (or skin
     /// layout hint prior to live `dumpsys display`), in natural panel pixels.
-    var androidCornerRadiiPixels: SimulatorCornerRadii? = nil
+    var androidCornerRadiiPixels: SimulatorCornerRadii?
     /// All integrated displays reported by the device profile (1 for standard
     /// devices, 2+ for foldables like iPhone Duo).
     var displays: [SimulatorDisplaySpec] = []
@@ -131,7 +214,7 @@ nonisolated struct SimulatorDeviceChromeProfile: Sendable, Equatable {
                 logicalSize: logicalScreenSize,
                 cornerRadii: .uniform(screenCornerRadiusPoints),
                 bezelRatio: bezelRatio,
-                buttons: buttons)
+                buttons: buttons, shell: androidShell)
         }
         guard displays.count > 1, surfaceSize.width > 0, surfaceSize.height > 0 else {
             return displays[0]
@@ -183,35 +266,7 @@ nonisolated struct SimulatorDeviceChromeProfile: Sendable, Equatable {
 
     static func fallbackButtons(isTablet: Bool) -> [SimulatorHardwareButtonSpec] {
         if isTablet {
-            return [
-                SimulatorHardwareButtonSpec(
-                    id: "volume-up",
-                    accessibilityTitle: "Volume Up",
-                    edge: .right,
-                    alignment: .leading,
-                    offsetPoints: 120,
-                    lengthPoints: 52,
-                    usagePage: 12,
-                    usage: 233),
-                SimulatorHardwareButtonSpec(
-                    id: "volume-down",
-                    accessibilityTitle: "Volume Down",
-                    edge: .right,
-                    alignment: .leading,
-                    offsetPoints: 182,
-                    lengthPoints: 52,
-                    usagePage: 12,
-                    usage: 234),
-                SimulatorHardwareButtonSpec(
-                    id: "power",
-                    accessibilityTitle: "Sleep/Wake",
-                    edge: .top,
-                    alignment: .trailing,
-                    offsetPoints: -84,
-                    lengthPoints: 63,
-                    usagePage: 12,
-                    usage: 48),
-            ]
+            return tabletButtons()
         }
         return [
             SimulatorHardwareButtonSpec(
@@ -243,452 +298,36 @@ nonisolated struct SimulatorDeviceChromeProfile: Sendable, Equatable {
                 usage: 48),
         ]
     }
-}
 
-/// Resolves and caches `SimulatorDeviceChromeProfile` instances from Apple's
-/// installed `.simdevicetype` and `DeviceKit/Chrome/*.devicechrome` bundles.
-nonisolated enum SimulatorDeviceChrome {
-    private static let chromeIdentifierPrefix = "com.apple.dt.devicekit.chrome."
-    private static let cache = Mutex<[String: SimulatorDeviceChromeProfile]>([:])
-
-    /// Fast in-memory lookup for previously resolved iOS chrome profiles with
-    /// zero disk I/O. Returns `nil` for Android or uncached device types.
-    static func cachedProfile(
-        udid: String?,
-        deviceTypeIdentifier: String?
-    ) -> SimulatorDeviceChromeProfile? {
-        if let udid, AndroidEmulatorManager.isAndroidUDID(udid) {
-            return nil
-        }
-        let bundlePath: String? = {
-            if let deviceTypeIdentifier,
-                let cachedPath = SimctlManager.bundlePath(forDeviceTypeIdentifier: deviceTypeIdentifier)
-            {
-                return cachedPath
-            }
-            if let udid,
-                let runtimeTypeID = SimctlManager.deviceTypeIdentifier(for: udid),
-                let cachedPath = SimctlManager.bundlePath(forDeviceTypeIdentifier: runtimeTypeID)
-            {
-                return cachedPath
-            }
-            return nil
-        }()
-        guard let bundlePath else { return nil }
-        return cache.withLock { $0[bundlePath] }
-    }
-
-    /// Resolves the universal chrome profile for the specified simulator.
-    /// Safe to call from any thread; results are cached by `.simdevicetype` bundle path.
-    static func resolve(
-        udid: String?,
-        deviceTypeIdentifier: String?,
-        bundlePathHint: String? = nil
-    ) -> SimulatorDeviceChromeProfile {
-        if let udid, AndroidEmulatorManager.isAndroidUDID(udid) {
-            return resolveAndroid(udid: udid)
-        }
-        let resolvedBundlePath: String? = {
-            if let bundlePathHint, !bundlePathHint.isEmpty {
-                return bundlePathHint
-            }
-            if let deviceTypeIdentifier,
-                let cachedPath = SimctlManager.bundlePath(forDeviceTypeIdentifier: deviceTypeIdentifier)
-            {
-                return cachedPath
-            }
-            if let udid,
-                let runtimeTypeID = SimctlManager.deviceTypeIdentifier(for: udid),
-                let cachedPath = SimctlManager.bundlePath(forDeviceTypeIdentifier: runtimeTypeID)
-            {
-                return cachedPath
-            }
-            if let udid,
-                let path = SimulatorHIDBridge.shared.deviceTypeBundlePath(for: udid)
-            {
-                return path
-            }
-            return nil
-        }()
-
-        guard let bundlePath = resolvedBundlePath else {
-            return .defaultPhone
-        }
-
-        if let cached = cache.withLock({ $0[bundlePath] }) {
-            return cached
-        }
-
-        let resourcesURL = URL(fileURLWithPath: bundlePath, isDirectory: true)
-            .appendingPathComponent("Contents/Resources", isDirectory: true)
-        let capabilitiesData = try? Data(contentsOf: resourcesURL.appendingPathComponent("capabilities.plist"))
-        let profileData = try? Data(contentsOf: resourcesURL.appendingPathComponent("profile.plist"))
-
-        let resolved = parseProfile(
-            capabilitiesPlistData: capabilitiesData,
-            profilePlistData: profileData,
-            chromeBundleURL: nil,
-            deviceResourcesURL: resourcesURL) ?? .defaultPhone
-
-        cache.withLock { $0[bundlePath] = resolved }
-        return resolved
-    }
-
-    /// Android uses a clean procedural bezel driven strictly by the live panel
-    /// geometry and never synthesizes hardware bezel buttons.
-    static func resolveAndroid(udid: String) -> SimulatorDeviceChromeProfile {
-        let meta = AndroidEmulatorManager.metadata(for: udid)
-        let panel = AndroidEmulatorManager.panelSize(for: udid)
-        let density = max(1, CGFloat(meta?.lcdDensity ?? 420))
-        let isTablet = meta?.isTablet ?? false
-        let cornerRadii = AndroidEmulatorManager.cachedDisplayCornerRadii(for: udid)
-            ?? readSkinCornerRadiusPixels(skinPath: meta?.skinPath)
-
-        return SimulatorDeviceChromeProfile(
-            logicalScreenSize: CGSize(
-                width: max(1, panel.width * 160 / density), height: max(1, panel.height * 160 / density)),
-            screenCornerRadiusPoints: 0,
-            bezelRatio: isTablet ? 0.024 : 0.028,
-            isTablet: isTablet,
-            buttons: [],
-            androidPanelSize: panel,
-            androidCornerRadiiPixels: cornerRadii)
-    }
-
-    private static func readSkinCornerRadiusPixels(skinPath: String?) -> SimulatorCornerRadii? {
-        guard let skinPath, skinPath.hasPrefix("/") else { return nil }
-        let layoutURL = URL(fileURLWithPath: skinPath, isDirectory: true).appendingPathComponent("layout")
-        guard let text = try? String(contentsOf: layoutURL, encoding: .utf8),
-            let range = text.range(of: #"corner_radius\s+([0-9]+(?:\.[0-9]+)?)"#, options: .regularExpression)
-        else { return nil }
-        let numberText = text[range].split(whereSeparator: { !$0.isNumber && $0 != "." }).first
-        guard let value = numberText.flatMap({ Double($0) }), value > 0 else { return nil }
-        return .uniform(CGFloat(value))
-    }
-
-    /// Pure parser for unit testing and runtime resolution.
-    static func parseProfile(
-        capabilitiesPlistData: Data?,
-        profilePlistData: Data?,
-        chromeBundleURL: URL?,
-        deviceResourcesURL: URL? = nil
-    ) -> SimulatorDeviceChromeProfile? {
-        _ = deviceResourcesURL
-        let capabilitiesPlist = capabilitiesPlistData.flatMap {
-            try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
-        }
-        let profilePlist = profilePlistData.flatMap {
-            try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
-        }
-        if capabilitiesPlist == nil && profilePlist == nil {
-            return nil
-        }
-
-        let isTablet: Bool = {
-            if let familyIDs = profilePlist?["supportedProductFamilyIDs"] as? [NSNumber],
-                let primary = familyIDs.first?.intValue
-            {
-                return primary == 2
-            }
-            if let caps = capabilitiesPlist?["capabilities"] as? [String: Any],
-                let idiom = caps["ArtworkTraits"] as? [String: Any],
-                let name = idiom["ArtworkDeviceIdiom"] as? String
-            {
-                return name.lowercased() == "pad"
-            }
-            return false
-        }()
-
-        let defaultLogical = isTablet
-            ? SimulatorDeviceChromeProfile.defaultTablet.logicalScreenSize
-            : SimulatorDeviceChromeProfile.defaultPhone.logicalScreenSize
-        let profileChromeID = (profilePlist?["chromeIdentifier"] as? String).flatMap {
-            $0.isEmpty ? nil : $0
-        }
-        let caps = capabilitiesPlist?["capabilities"] as? [String: Any]
-        let fallbackRadius = CGFloat(max(0, (caps?["DeviceCornerRadius"] as? NSNumber)?.doubleValue ?? 0))
-
-        var integratedDisplays: [[String: Any]] = []
-        if let rawDisplays = caps?["displays"] as? [[String: Any]] {
-            integratedDisplays = rawDisplays.filter { display in
-                let screenID = display["screenID"] as? String
-                let displayType = display["displayType"] as? String
-                return screenID == "primary" || displayType == "integrated"
-            }
-            if integratedDisplays.isEmpty, let first = rawDisplays.first {
-                integratedDisplays = [first]
-            }
-        }
-
-        var parsedDisplays: [SimulatorDisplaySpec] = []
-        if !integratedDisplays.isEmpty {
-            for (index, displayDict) in integratedDisplays.enumerated() {
-                let screenID = (displayDict["screenID"] as? NSNumber)?.intValue ?? (index + 1)
-                let scale = CGFloat((displayDict["scale"] as? NSNumber)?.doubleValue ?? 2.0)
-                let safeScale = scale > 0 ? scale : 2.0
-                let pixelWidth = (displayDict["width"] as? NSNumber)?.doubleValue ?? 0
-                let pixelHeight = (displayDict["height"] as? NSNumber)?.doubleValue ?? 0
-                let pixelSize: CGSize
-                let logicalSize: CGSize
-                if pixelWidth > 0, pixelHeight > 0 {
-                    pixelSize = CGSize(width: pixelWidth, height: pixelHeight)
-                    logicalSize = CGSize(
-                        width: CGFloat(pixelWidth) / safeScale,
-                        height: CGFloat(pixelHeight) / safeScale)
-                } else {
-                    logicalSize = defaultLogical
-                    pixelSize = CGSize(width: defaultLogical.width * safeScale, height: defaultLogical.height * safeScale)
-                }
-
-                let cornerRadii = parseCornerRadii(displayDict: displayDict, fallbackRadius: fallbackRadius)
-                let displayChromeID = (displayDict["chromeIdentifier"] as? String).flatMap {
-                    $0.isEmpty ? nil : $0
-                } ?? profileChromeID
-
-                let resolvedChromeURL: URL? = {
-                    if let displayChromeID,
-                        let explicit = chromeBundleURL,
-                        bundleMatches(explicit, identifier: displayChromeID)
-                    {
-                        return explicit
-                    }
-                    if let displayChromeID, let located = locateChromeBundle(identifier: displayChromeID) {
-                        return located
-                    }
-                    return chromeBundleURL
-                }()
-
-                let (bezelRatio, buttons) = parseChromeMetadata(
-                    chromeBundleURL: resolvedChromeURL,
-                    logicalSize: logicalSize,
-                    isTablet: isTablet)
-
-                parsedDisplays.append(SimulatorDisplaySpec(
-                    screenID: screenID,
-                    pixelSize: pixelSize,
-                    logicalSize: logicalSize,
-                    cornerRadii: cornerRadii,
-                    bezelRatio: bezelRatio,
-                    buttons: buttons))
-            }
-        } else {
-            let resolvedChromeURL = chromeBundleURL ?? profileChromeID.flatMap { locateChromeBundle(identifier: $0) }
-            let (bezelRatio, buttons) = parseChromeMetadata(
-                chromeBundleURL: resolvedChromeURL,
-                logicalSize: defaultLogical,
-                isTablet: isTablet)
-            let initialRadius = fallbackRadius > 0 ? fallbackRadius : (isTablet ? 18 : 55)
-            parsedDisplays = [
-                SimulatorDisplaySpec(
-                    screenID: 1,
-                    pixelSize: defaultLogical,
-                    logicalSize: defaultLogical,
-                    cornerRadii: .uniform(initialRadius),
-                    bezelRatio: bezelRatio,
-                    buttons: buttons)
-            ]
-        }
-
-        let primary = parsedDisplays[0]
-        return SimulatorDeviceChromeProfile(
-            logicalScreenSize: primary.logicalSize,
-            screenCornerRadiusPoints: primary.cornerRadii.topLeading,
-            bezelRatio: primary.bezelRatio,
-            isTablet: isTablet,
-            buttons: primary.buttons,
-            displays: parsedDisplays)
-    }
-
-    private static func parseCornerRadii(
-        displayDict: [String: Any],
-        fallbackRadius: CGFloat
-    ) -> SimulatorCornerRadii {
-        let ul = (displayDict["cornerRadiusUL"] as? NSNumber)?.doubleValue
-        let ur = (displayDict["cornerRadiusUR"] as? NSNumber)?.doubleValue
-        let ll = (displayDict["cornerRadiusLL"] as? NSNumber)?.doubleValue
-        let lr = (displayDict["cornerRadiusLR"] as? NSNumber)?.doubleValue
-
-        if ul != nil || ur != nil || ll != nil || lr != nil {
-            let base = ul ?? ur ?? ll ?? lr ?? 0
-            return SimulatorCornerRadii(
-                topLeading: CGFloat(max(0, ul ?? base)),
-                topTrailing: CGFloat(max(0, ur ?? base)),
-                bottomLeading: CGFloat(max(0, ll ?? base)),
-                bottomTrailing: CGFloat(max(0, lr ?? base)))
-        }
-        return .uniform(fallbackRadius)
-    }
-
-    private static func parseChromeMetadata(
-        chromeBundleURL: URL?,
-        logicalSize: CGSize,
-        isTablet: Bool
-    ) -> (bezelRatio: CGFloat, buttons: [SimulatorHardwareButtonSpec]) {
-        let shortEdge = max(1, min(logicalSize.width, logicalSize.height))
-        var bezelRatio: CGFloat = isTablet ? 0.026 : 0.030
-        var buttons: [SimulatorHardwareButtonSpec] = []
-
-        if let chromeBundleURL {
-            let resources = chromeBundleURL.appendingPathComponent("Contents/Resources", isDirectory: true)
-            let chromeJSONURL = resources.appendingPathComponent("chrome.json")
-            if let jsonData = try? Data(contentsOf: chromeJSONURL),
-                let chrome = try? JSONDecoder().decode(ChromeJSON.self, from: jsonData)
-            {
-                if let sizing = chrome.images?.sizing {
-                    let paddingW = CGFloat(chrome.images?.devicePadding?.left ?? 0)
-                    let paddingR = CGFloat(chrome.images?.devicePadding?.right ?? 0)
-                    let rawLeft = max(0, CGFloat(sizing.leftWidth ?? 0) - paddingW)
-                    let rawRight = max(0, CGFloat(sizing.rightWidth ?? 0) - paddingR)
-                    let avg = (rawLeft + rawRight) * 0.5
-                    if avg > 0 {
-                        let computed = avg / shortEdge
-                        let upperBound: CGFloat = isTablet ? 0.030 : 0.036
-                        bezelRatio = min(max(computed, 0.022), upperBound)
-                    }
-                }
-                if let inputs = chrome.inputs {
-                    for input in inputs {
-                        guard input.onTop != true,
-                            let name = input.name,
-                            let anchorRaw = input.anchor?.lowercased(),
-                            let edge = SimulatorHardwareButtonSpec.Edge(rawValue: anchorRaw),
-                            let usagePage = input.usagePage,
-                            let usage = input.usage
-                        else { continue }
-                        let alignment = SimulatorHardwareButtonSpec.Alignment(
-                            rawValue: (input.align ?? "leading").lowercased()) ?? .leading
-                        let normal = input.offsets?.normal
-                        let offsetPoints: CGFloat = switch edge {
-                        case .left, .right: CGFloat(normal?.y ?? 0)
-                        case .top, .bottom: CGFloat(normal?.x ?? 0)
-                        }
-                        let measuredLength = input.image.flatMap { imageName in
-                            measurePDFLongEdge(at: resources.appendingPathComponent("\(imageName).pdf"))
-                        }
-                        let lengthPoints = measuredLength ?? fallbackButtonLength(name: name)
-                        buttons.append(SimulatorHardwareButtonSpec(
-                            id: name,
-                            accessibilityTitle: input.accessibilityTitle ?? name,
-                            edge: edge,
-                            alignment: alignment,
-                            offsetPoints: offsetPoints,
-                            lengthPoints: lengthPoints,
-                            usagePage: usagePage,
-                            usage: usage))
-                    }
-                }
-            }
-        }
-
-        if buttons.isEmpty {
-            buttons = SimulatorDeviceChromeProfile.fallbackButtons(isTablet: isTablet)
-        }
-
-        return (bezelRatio, buttons)
-    }
-
-    private static func bundleMatches(_ url: URL, identifier: String) -> Bool {
-        let shortName = identifier.hasPrefix(chromeIdentifierPrefix)
-            ? String(identifier.dropFirst(chromeIdentifierPrefix.count))
-            : identifier
-        return url.lastPathComponent == "\(shortName).devicechrome"
-    }
-
-    private static func locateChromeBundle(identifier: String) -> URL? {
-        let shortName: String
-        if identifier.hasPrefix(chromeIdentifierPrefix) {
-            shortName = String(identifier.dropFirst(chromeIdentifierPrefix.count))
-        } else {
-            shortName = identifier
-        }
-        let bundleName = "\(shortName).devicechrome"
-        let devDir = SimulatorHIDBridge.resolveDeveloperDirectory()
-        let candidates = [
-            "/Library/Developer/DeviceKit/Chrome/\(bundleName)",
-            URL(fileURLWithPath: devDir)
-                .deletingLastPathComponent()
-                .appendingPathComponent("SharedFrameworks/DeviceKit.framework/Resources/Chrome/\(bundleName)").path,
+    private static func tabletButtons() -> [SimulatorHardwareButtonSpec] {
+        return [
+            SimulatorHardwareButtonSpec(
+                id: "volume-up",
+                accessibilityTitle: "Volume Up",
+                edge: .right,
+                alignment: .leading,
+                offsetPoints: 120,
+                lengthPoints: 52,
+                usagePage: 12,
+                usage: 233),
+            SimulatorHardwareButtonSpec(
+                id: "volume-down",
+                accessibilityTitle: "Volume Down",
+                edge: .right,
+                alignment: .leading,
+                offsetPoints: 182,
+                lengthPoints: 52,
+                usagePage: 12,
+                usage: 234),
+            SimulatorHardwareButtonSpec(
+                id: "power",
+                accessibilityTitle: "Sleep/Wake",
+                edge: .top,
+                alignment: .trailing,
+                offsetPoints: -84,
+                lengthPoints: 63,
+                usagePage: 12,
+                usage: 48),
         ]
-        for candidate in candidates {
-            let chromeJSON = URL(fileURLWithPath: candidate)
-                .appendingPathComponent("Contents/Resources/chrome.json").path
-            if FileManager.default.fileExists(atPath: chromeJSON) {
-                return URL(fileURLWithPath: candidate, isDirectory: true)
-            }
-        }
-        return nil
-    }
-
-    private static func measurePDFLongEdge(at url: URL) -> CGFloat? {
-        if let doc = CGPDFDocument(url as CFURL),
-            let page = doc.page(at: 1)
-        {
-            let box = page.getBoxRect(.mediaBox)
-            let longest = max(abs(box.width), abs(box.height))
-            if longest > 0 { return longest }
-        }
-        guard let data = try? Data(contentsOf: url),
-            let text = String(data: data, encoding: .isoLatin1),
-            let range = text.range(
-                of: #"/MediaBox\s*\[\s*[0-9.-]+\s+[0-9.-]+\s+[0-9.-]+\s+[0-9.-]+\s*\]"#,
-                options: .regularExpression)
-        else { return nil }
-        let matched = String(text[range])
-        let numbers = matched
-            .split(whereSeparator: { !($0.isNumber || $0 == "." || $0 == "-") })
-            .compactMap { Double($0) }
-        guard numbers.count == 4 else { return nil }
-        let width = abs(numbers[2] - numbers[0])
-        let height = abs(numbers[3] - numbers[1])
-        let longest = max(width, height)
-        return longest > 0 ? CGFloat(longest) : nil
-    }
-
-    private static func fallbackButtonLength(name: String) -> CGFloat {
-        let lowered = name.lowercased()
-        if lowered.contains("power") { return 96 }
-        if lowered.contains("volume") { return 60 }
-        return 34
-    }
-
-    private struct ChromeJSON: Decodable {
-        struct Images: Decodable {
-            struct Sizing: Decodable {
-                let leftWidth: Double?
-                let rightWidth: Double?
-                let topHeight: Double?
-                let bottomHeight: Double?
-            }
-            struct Padding: Decodable {
-                let top: Double?
-                let left: Double?
-                let bottom: Double?
-                let right: Double?
-            }
-            let sizing: Sizing?
-            let devicePadding: Padding?
-        }
-
-        struct Input: Decodable {
-            struct Offsets: Decodable {
-                struct Point: Decodable {
-                    let x: Double?
-                    let y: Double?
-                }
-                let normal: Point?
-            }
-            let name: String?
-            let accessibilityTitle: String?
-            let usagePage: UInt32?
-            let usage: UInt32?
-            let image: String?
-            let onTop: Bool?
-            let anchor: String?
-            let align: String?
-            let offsets: Offsets?
-        }
-
-        let images: Images?
-        let inputs: [Input]?
     }
 }

@@ -617,9 +617,7 @@ struct ReaderSource {
 private final class ReaderBox: NSObject {
     let session: TerminalSession
 
-    init(session: TerminalSession) {
-        self.session = session
-    }
+    init(session: TerminalSession) { self.session = session }
 
     func start() {
         let thread = Thread { [session] in

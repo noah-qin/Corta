@@ -45,7 +45,11 @@ nonisolated enum AndroidEmulatorMessages {
         field(2, varint: action.rawValue) + field(4, bytes: Array(name.utf8))
     }
 
-    /// `KeyboardEvent` typing printable ASCII.
+    static func clipboard(_ text: String) -> [UInt8] {
+        field(1, bytes: Array(text.utf8))
+    }
+
+    /// Keyboard event typing printable ASCII.
     static func text(_ text: String) -> [UInt8] {
         field(5, bytes: Array(text.utf8))
     }

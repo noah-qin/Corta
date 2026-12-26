@@ -27,8 +27,26 @@ import Foundation
 /// key never leaves this process; only the public JWK is written, mode 0600,
 /// into the emulator's own key directory.
 nonisolated final class AndroidEmulatorAuth: @unchecked Sendable {
+    private final class Registration {
+        weak var auth: AndroidEmulatorAuth?
+        init(_ auth: AndroidEmulatorAuth) { self.auth = auth }
+    }
+    private static let registrationLock = NSLock()
+    nonisolated(unsafe) private static var registrations: [URL: Registration] = [:]
+
+    static func shared(jwksDirectory: URL, activeJWK: URL) -> AndroidEmulatorAuth? {
+        registrationLock.withLock {
+            registrations = registrations.filter { $0.value.auth != nil }
+            if let existing = registrations[activeJWK]?.auth { return existing }
+            guard let auth = AndroidEmulatorAuth(jwksDirectory: jwksDirectory, activeJWK: activeJWK) else { return nil }
+            registrations[activeJWK] = Registration(auth)
+            return auth
+        }
+    }
+
     private let key: P256.Signing.PrivateKey
     private let kid: String
+    private let publication: URL
     private let lock = NSLock()
     private var cached: (token: String, expires: Int)?
 
@@ -47,6 +65,11 @@ nonisolated final class AndroidEmulatorAuth: @unchecked Sendable {
         }
         self.key = key
         self.kid = kid
+        publication = jwksDirectory.appendingPathComponent(kid + ".jwk")
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: publication)
     }
 
     /// A bearer token for one emulator method, reused until shortly before it

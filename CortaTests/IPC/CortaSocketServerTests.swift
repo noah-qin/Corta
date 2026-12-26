@@ -70,7 +70,7 @@ struct CortaSocketServerTests {
         defer { server.stop() }
 
         let socketPath = try #require(server.activeSocketPath)
-        let token = try #require(server.activeToken)
+        let token = try #require(server.childEnvironment(paneID: "pane-42").variables[CortaIPCProtocol.tokenVariable])
 
         let okResult = CortaIPCSocket.send(
             request: CortaIPCRequest(token: token, paneId: "pane-42", action: CortaIPCAction.simList.rawValue),
@@ -81,6 +81,15 @@ struct CortaSocketServerTests {
         #expect(okResponse.message == "handled:sim.list")
         #expect(okResponse.data?.deviceName == "pane-42")
 
+        let other = server.childEnvironment(paneID: "pane-43").variables[CortaIPCProtocol.tokenVariable]
+        #expect(other != token)
+        server.revoke(paneID: "pane-42")
+        for pane in ["pane-43", "pane-42"] {
+            let result = try CortaIPCSocket.send(
+                request: CortaIPCRequest(token: token, paneId: pane, action: "sim.list"),
+                to: socketPath, timeoutSeconds: 5).get()
+            #expect(result.error?.code == "UNAUTHORIZED")
+        }
         let badResult = CortaIPCSocket.send(
             request: CortaIPCRequest(token: "wrong-token", action: CortaIPCAction.simList.rawValue),
             to: socketPath,

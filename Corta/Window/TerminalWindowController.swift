@@ -22,6 +22,7 @@ import CortaIPC
 /// whose strip shows them, and is the window's delegate —
 /// `windowShouldClose` is where the "still running" confirmation lives.
 final class TerminalWindowController: NSWindowController, NSWindowDelegate {
+    var simulatorRequestID = UUID()
     /// The mask every terminal window has from creation. Content runs under
     /// the titlebar; the grid's top inset follows the chrome
     /// (`TerminalPaneViewController.windowChrome`).
@@ -369,7 +370,8 @@ extension TerminalWindowController {
         }
         if selectedTab !== keep { selectTab(keep) }
         isConfirmingWorkspaceClose = true
-        keep.split.confirmClose(of: running, scope: L10n.text("close.scope.otherTabs"), in: window) { [weak self] confirmed in
+        keep.split.confirmClose(of: running, scope: L10n.text("close.scope.otherTabs"),
+            in: window) { [weak self] confirmed in
             self?.isConfirmingWorkspaceClose = false
             if confirmed { closeAll() }
         }
@@ -540,110 +542,5 @@ extension TerminalWindowController {
             if confirmed { sender?.close() }
         }
         return false
-    }
-}
-
-extension TerminalWindowController: TabStripDelegate {
-    func tabStrip(_: TabStripView, select index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        selectTab(tabs[index])
-    }
-
-    func tabStrip(_: TabStripView, close index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        performCloseTab(tabs[index])
-    }
-
-    func tabStrip(_: TabStripView, closeOthersThan index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        closeOtherTabs(than: tabs[index])
-    }
-
-    func tabStrip(_: TabStripView, move from: Int, to: Int) {
-        moveTab(from: from, to: to)
-    }
-
-    func tabStrip(_: TabStripView, rename id: String, to title: String?) {
-        guard let tab = tabs.first(where: { $0.id == id }) else { return }
-        tab.customTitle = title
-        tab.split.applyWindowTitle()
-        refreshTabStrip()
-        refreshWorkspaceCards()
-    }
-
-    func tabStripNewTab(_: TabStripView) {
-        (NSApp.delegate as? AppDelegate)?.newTab(beside: window, sender: nil)
-    }
-
-    func tabStrip(_: TabStripView, drop index: Int, atScreenPoint point: NSPoint) {
-        guard tabs.indices.contains(index) else { return }
-        drop(tabs[index], atScreenPoint: point)
-    }
-
-    func tabStrip(_: TabStripView, moveToNewWindow index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        moveToNewWindow(tabs[index])
-    }
-}
-
-// MARK: - iOS Simulator Sidebar
-
-extension TerminalWindowController {
-    @objc func toggleSimulatorSidebar(_ sender: Any?) {
-        if container.isSimulatorSidebarVisible {
-            closeSimulatorSidebar(shutdown: false)
-        } else {
-            openSimulatorSidebarManually()
-        }
-    }
-
-    func openSimulatorSidebarManually() {
-        let sidebar = container.simulatorSidebar ?? makeSimulatorSidebar()
-        let wasVisible = container.isSimulatorSidebarVisible
-        container.setSimulatorSidebar(sidebar, visible: true, animated: !wasVisible)
-        sidebar.openManually()
-    }
-
-    func showSimulatorSidebar(device: CortaIPCDevice, bundleId: String?, initialImage: NSImage?, isBooting: Bool) {
-        let sidebar = container.simulatorSidebar ?? makeSimulatorSidebar()
-        let wasVisible = container.isSimulatorSidebarVisible
-        container.setSimulatorSidebar(sidebar, visible: true, animated: !wasVisible)
-        sidebar.show(device: device, bundleId: bundleId, initialImage: initialImage, isBooting: isBooting)
-    }
-
-    func updateSimulatorPreview(from screenshotPath: String) {
-        container.simulatorSidebar?.updatePreview(from: screenshotPath)
-    }
-
-    func currentSimulatorUDID() -> String? {
-        guard container.isSimulatorSidebarVisible else { return nil }
-        return container.simulatorSidebar?.currentDeviceUDID()
-    }
-
-    func closeSimulatorSidebar(shutdown: Bool) {
-        guard let sidebar = container.simulatorSidebar else { return }
-        let udid = sidebar.currentDeviceUDID()
-        sidebar.stop()
-        container.setSimulatorSidebar(sidebar, visible: false, animated: true)
-        if shutdown, let udid {
-            Task {
-                if AndroidEmulatorManager.isAndroidUDID(udid) {
-                    try? await AndroidEmulatorManager.shutdown(udid: udid)
-                } else {
-                    try? await SimctlManager.shutdown(udid: udid)
-                }
-            }
-        }
-    }
-
-    private func makeSimulatorSidebar() -> SimulatorSidebarViewController {
-        let sidebar = SimulatorSidebarViewController()
-        sidebar.onCloseRequested = { [weak self] shutdown in
-            self?.closeSimulatorSidebar(shutdown: shutdown)
-        }
-        sidebar.onOrientationChanged = { [weak self] isLandscape, animated in
-            self?.container.setSimulatorSidebarLandscape(isLandscape, animated: animated)
-        }
-        return sidebar
     }
 }

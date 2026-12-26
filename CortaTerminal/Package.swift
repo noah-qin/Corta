@@ -43,6 +43,7 @@ let package = Package(
         .executable(name: "corta-dump", targets: ["corta-dump"]),
         .executable(name: "corta-record", targets: ["corta-record"]),
         .executable(name: "corta-bench", targets: ["corta-bench"]),
+        .executable(name: "corta-sim-ax", targets: ["corta-sim-ax"]),
         .executable(name: "corta-exec", targets: ["corta-exec"]),
         .executable(name: "corta-image-decoder", targets: ["corta-image-decoder"]),
         .executable(name: "corta-fuzz", targets: ["corta-fuzz"]),
@@ -73,6 +74,8 @@ let package = Package(
             dependencies: ["CortaPOSIX"],
             swiftSettings: swiftSettings
         ),
+        // Isolate version-dependent CoreSimulator accessibility calls.
+        .executableTarget(name: "corta-sim-ax", swiftSettings: swiftSettings),
         // The spawn helper `Spawn.swift` posix_spawns and then execve's over
         // — see that file's doc comment for why this replaced `fork()`.
         // A separate target, not a source file inside `CortaTerminal`: it
@@ -170,13 +173,13 @@ let package = Package(
             name: "CortaIPC",
             swiftSettings: swiftSettings
         ),
-        // Self-contained zero-dependency CLI executable embedded under
-        // `Contents/Resources/bin/corta` (matching `corta-exec` and
-        // `corta-image-decoder` so Xcode does not turn `CortaIPC` into an
-        // embedded dynamic framework).
+        // Share the parser and wire types with the app. Xcode embeds the shared
+        // product in Contents/Frameworks, two levels up from Resources/bin.
         .executableTarget(
             name: "corta",
-            swiftSettings: swiftSettings
+            dependencies: ["CortaIPC"],
+            swiftSettings: swiftSettings,
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../../Frameworks"])]
         ),
         .testTarget(
             name: "CortaIPCTests",

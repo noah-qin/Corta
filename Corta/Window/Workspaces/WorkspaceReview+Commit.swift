@@ -127,6 +127,18 @@ extension WorkspaceReview {
         }
         let deadline = DispatchTime.now() + .seconds(2)
         let expiry = now &+ paletteProbeTTL
+        let results = checkPaths(uncached, deadline: deadline)
+        paletteProbeCache.withLock { cache in
+            for (path, exists) in results {
+                cache[path] = (exists, expiry)
+                checked.insert(path)
+                if exists { available.insert(path) }
+            }
+        }
+        return StartProbe(available: available, checked: checked)
+    }
+
+    nonisolated private static func checkPaths(_ uncached: [String], deadline: DispatchTime) -> [String: Bool] {
         let answered = Mutex<[String: Bool]>([:])
         for index in stride(from: 0, to: uncached.count, by: 4) {
             let current = DispatchTime.now()
@@ -149,15 +161,7 @@ extension WorkspaceReview {
             let waitLimit = min(deadline, DispatchTime.now() + .nanoseconds(nanos) + .milliseconds(25))
             _ = group.wait(timeout: waitLimit)
         }
-        let results = answered.withLock { $0 }
-        paletteProbeCache.withLock { cache in
-            for (path, exists) in results {
-                cache[path] = (exists, expiry)
-                checked.insert(path)
-                if exists { available.insert(path) }
-            }
-        }
-        return StartProbe(available: available, checked: checked)
+        return answered.withLock { $0 }
     }
 
     nonisolated static func probeAsync(_ paths: Set<String>) async -> StartProbe {
@@ -232,7 +236,7 @@ extension WorkspaceReview {
             throw Problem.unavailable
         }
         guard isCurrent, !Task.isCancelled else { throw Problem.sourceChanged }
-        let next = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<WorkspaceStore.Snapshot, Error>) in
+        let next: WorkspaceStore.Snapshot = try await withCheckedThrowingContinuation { continuation in
             WorkspaceStore.writeQueue.async {
                 do {
                     // Runs on the dedicated serial GCD queue, never Swift's

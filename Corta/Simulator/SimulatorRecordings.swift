@@ -1,0 +1,244 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AVFoundation
+import CortaIPC
+import Darwin
+import Foundation
+
+/// One native recorder per device. A failed export keeps its original and can
+/// be retried by the owner without starting another capture.
+@MainActor
+final class SimulatorRecordings {
+    static let shared = SimulatorRecordings()
+
+    private final class Session {
+        let owner: String
+        let process = Process()
+        let local: URL
+        let remote: String
+        let android: (AndroidSDKPaths, String)?
+        var destination: URL
+        var state = "starting"
+        var timer: Task<Void, Never>?
+        var completion: ((Result<URL, Error>) -> Void)?
+
+        init(owner: String, destination: URL, android: (AndroidSDKPaths, String)?) throws {
+            self.owner = owner
+            self.destination = destination
+            self.android = android
+            let folder = FileManager.default.temporaryDirectory
+                .appendingPathComponent("corta-video-" + UUID().uuidString)
+            try FileManager.default.createDirectory(
+                at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            local = folder.appendingPathComponent("capture.mp4")
+            remote = "/sdcard/corta_" + UUID().uuidString + ".mp4"
+        }
+    }
+
+    private var sessions: [String: Session] = [:]
+    private var saved: [String: (String, URL)] = [:]
+    private var quitting = false
+
+    func isBusy(_ id: String) -> Bool { sessions[id] != nil }
+
+    func state(_ udid: String, owner: String) -> String {
+        guard let entry = sessions[udid] else { return saved[udid]?.0 == owner ? "saved" : "idle" }
+        return entry.owner == owner ? entry.state : "busy"
+    }
+
+    func output(_ udid: String, owner: String) -> String? {
+        guard saved[udid]?.0 == owner else { return nil }
+        return saved[udid]?.1.path
+    }
+
+    func start(
+        _ udid: String, owner: String, out: String?, completion: ((Result<URL, Error>) -> Void)? = nil
+    ) async throws {
+        let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+        let path = out ?? desktop.appendingPathComponent("Corta-\(UUID().uuidString.prefix(12)).mp4").path
+        let destination = try SimulatorTempStorage.validateOutputPath(path, fileExtension: "mp4")
+        let target = try await androidTarget(udid)
+        try Task.checkCancellation()
+        guard !quitting, sessions[udid] == nil, sessions.count < 8 else {
+            throw CortaIPCError(code: "RECORD_BUSY", message: "Recording busy or pending retry.")
+        }
+        let entry = try Session(owner: owner, destination: destination, android: target)
+        let process = entry.process
+        if let (sdk, serial) = target {
+            process.executableURL = URL(fileURLWithPath: sdk.adbPath)
+            process.arguments = ["-s", serial, "shell", "screenrecord", "--bit-rate", "8000000", entry.remote]
+            process.environment = sdk.environment
+        } else {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+            process.arguments = ["simctl", "io", udid, "recordVideo", "--codec=h264", entry.local.path]
+        }
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch {
+            try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
+            throw error
+        }
+        saved[udid] = nil
+        sessions[udid] = entry
+        entry.completion = completion
+        try? await Task.sleep(for: .milliseconds(500))
+        guard process.isRunning else {
+            entry.state = "failed"
+            sessions[udid] = nil
+            if !FileManager.default.fileExists(atPath: entry.local.path) {
+                try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
+            }
+            throw CortaIPCError(code: "RECORD_FAILED", message: "Recorder exited during startup.")
+        }
+        entry.state = "recording"
+        entry.timer = Task { [weak self] in
+            for _ in 0..<170 {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                if !process.isRunning { break }
+            }
+            _ = try? await self?.finish(udid, owner: owner)
+        }
+        if Task.isCancelled || quitting {
+            stopAll(pane: owner)
+            throw CancellationError()
+        }
+    }
+
+    private func androidTarget(_ udid: String) async throws -> (AndroidSDKPaths, String)? {
+        var target: (AndroidSDKPaths, String)?
+        if AndroidEmulatorManager.isAndroidUDID(udid) {
+            guard let sdk = AndroidSDKLocator.locate(),
+                  let serial = await AndroidEmulatorManager.resolvedSerial(for: udid)
+            else { throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator unavailable.") }
+            target = (sdk, serial)
+        }
+        return target
+    }
+
+    func finish(_ udid: String, owner: String, retry: Bool = false, out: String? = nil) async throws -> URL {
+        guard let entry = sessions[udid], entry.owner == owner, entry.state == (retry ? "failed" : "recording") else {
+            throw CortaIPCError(code: "RECORD_STATE",
+                message: "No matching recording in this pane. Check record status.")
+        }
+        if retry, let out { entry.destination = try SimulatorTempStorage.validateOutputPath(out, fileExtension: "mp4") }
+        entry.state = "saving"
+        entry.timer?.cancel()
+        entry.timer = nil
+        do {
+            // Once finalization begins it must outlive cancellation of the IPC request.
+            let export = Task { try await self.export(entry) }
+            try await export.value
+            entry.state = "saved"
+            saved[udid] = (owner, entry.destination)
+            sessions[udid] = nil
+            entry.completion?(.success(entry.destination))
+            return entry.destination
+        } catch {
+            entry.state = "failed"
+            let location = entry.android == nil ? entry.local.path : entry.remote
+            let reason = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            let failure = CortaIPCError(code: "RECORD_EXPORT_FAILED", message:
+                "Export failed. Retry recording export. Recovery location: \(location). \(reason)")
+            entry.completion?(.failure(failure))
+            throw failure
+        }
+    }
+
+    private func export(_ entry: Session) async throws {
+        let process = entry.process
+        func adb(_ arguments: [String], timeout: Double) async throws {
+            guard let (sdk, serial) = entry.android else { return }
+            let result = try await AndroidEmulatorManager.runProcess(
+                executable: sdk.adbPath, arguments: ["-s", serial] + arguments,
+                environment: sdk.environment, timeoutSeconds: timeout)
+            guard result.status == 0 else {
+                throw CortaIPCError(code: "ADB_RECORD_FAILED",
+                    message: "ADB recording step failed (exit \(result.status)).")
+            }
+        }
+        if process.isRunning {
+            if entry.android != nil {
+                // The only interpolated value is generated by Session from a UUID.
+                // Signal one PID whose argv contains this exact output path.
+                let stop = """
+                    for pid in $(pidof screenrecord); do
+                        if tr '\\000' '\\n' < /proc/$pid/cmdline | grep -Fxq '\(entry.remote)'; then
+                            kill -2 "$pid"
+                            exit $?
+                        fi
+                    done
+                    exit 1
+                    """
+                try await adb(["shell", stop], timeout: 5)
+            } else {
+                kill(process.processIdentifier, SIGINT)
+            }
+            let deadline = ContinuousClock.now + .seconds(10)
+            while process.isRunning && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(60))
+            }
+            guard !process.isRunning else { throw CocoaError(.fileWriteUnknown) }
+        }
+        if entry.android != nil {
+            try await adb(["pull", entry.remote, entry.local.path], timeout: 30)
+        }
+        try await Self.validateAndPublish(entry.local, to: entry.destination)
+        if entry.android != nil {
+            try? await adb(["shell", "rm", "-f", entry.remote], timeout: 4)
+        }
+        try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
+    }
+
+    @concurrent nonisolated static func validateAndPublish(_ url: URL, to destination: URL) async throws {
+        let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard bytes > 0, bytes <= 1_073_741_824 else { throw CocoaError(.fileReadTooLarge) }
+        let asset = AVURLAsset(url: url)
+        guard try await asset.load(.isPlayable), try await asset.load(.duration).seconds > 0,
+            try await !asset.loadTracks(withMediaType: .video).isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        try SimulatorTempStorage.publish(Data(contentsOf: url, options: .mappedIfSafe), to: destination)
+    }
+
+    func stopAll(pane: String? = nil, includeSidebar: Bool = false) {
+        for (id, entry) in sessions {
+            if let pane, entry.owner != pane { continue }
+            if pane == nil && !includeSidebar && entry.owner.hasPrefix("ui:") { continue }
+            guard entry.state == "recording" else { continue }
+            Task { _ = try? await finish(id, owner: entry.owner) }
+        }
+    }
+
+    var hasPending: Bool { sessions.values.contains { $0.state != "failed" } }
+
+    func finalizeBeforeShutdown(_ id: String) async throws {
+        guard let session = sessions[id] else { return }
+        while session.state == "starting" || session.state == "saving" {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard sessions[id] === session else { return }
+        _ = try await finish(id, owner: session.owner, retry: session.state == "failed")
+    }
+
+    func prepareToQuit() async {
+        quitting = true
+        while hasPending {
+            stopAll(includeSidebar: true)
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+}

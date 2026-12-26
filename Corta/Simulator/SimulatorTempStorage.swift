@@ -18,6 +18,7 @@ import CortaIPC
 import Darwin
 import Foundation
 import Security
+import ImageIO
 import Synchronization
 
 /// Manages Corta's per-run private temporary directory (`0700`) for simulator
@@ -44,6 +45,7 @@ nonisolated final class SimulatorTempStorage: @unchecked Sendable {
     /// Returns a unique PNG destination URL inside this run's `0700` temp directory.
     func makeUniqueScreenshotURL() throws -> URL {
         let directory = try ensureDirectory()
+        pruneCaptures(in: directory)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd-HHmmss"
@@ -60,12 +62,88 @@ nonisolated final class SimulatorTempStorage: @unchecked Sendable {
             .appendingPathComponent("shot-\(timestamp)-\(suffix).png")
     }
 
-    /// Returns a single reused PNG path inside this run's `0700` temp directory
-    /// for live sidebar preview polling (cleaned up on disable or quit).
-    func makePreviewImageURL() throws -> URL {
-        let directory = try ensureDirectory()
-        return URL(fileURLWithPath: directory, isDirectory: true)
-            .appendingPathComponent("preview.png")
+    func makeFrameURL() throws -> URL {
+        URL(fileURLWithPath: try ensureDirectory(), isDirectory: true)
+            .appendingPathComponent("frame-" + UUID().uuidString + ".png")
+    }
+
+    /// Only prune private captures. Explicit exports belong to the developer.
+    private func pruneCaptures(in directory: String) {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .creationDateKey]
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: URL(fileURLWithPath: directory), includingPropertiesForKeys: Array(keys))) ?? []
+        var total = 0
+        struct Capture {
+            let url: URL
+            let created: Date
+            let size: Int
+        }
+        let captures = files.compactMap { file -> Capture? in
+            guard file.lastPathComponent.hasPrefix("shot-"), file.pathExtension == "png",
+                let values = try? file.resourceValues(forKeys: keys),
+                let date = values.creationDate, let size = values.fileSize else { return nil }
+            return Capture(url: file, created: date, size: size)
+        }.sorted { $0.created > $1.created }
+        for (index, item) in captures.enumerated() {
+            total += item.size
+            if index >= 63 || total > 224 * 1024 * 1024 || item.created.timeIntervalSinceNow < -86400 {
+                try? FileManager.default.removeItem(at: item.url)
+            }
+        }
+    }
+
+    static func dimensions(_ png: Data) throws -> (width: Int, height: Int) {
+        guard png.count <= 32 * 1024 * 1024, png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+            let source = CGImageSourceCreateWithData(png as CFData, nil),
+            let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = info[kCGImagePropertyPixelWidth] as? Int,
+            let height = info[kCGImagePropertyPixelHeight] as? Int,
+            (1...8192).contains(width), (1...8192).contains(height), width * height <= 16_777_216,
+            CGImageSourceGetStatus(source) == .statusComplete
+        else { throw CortaIPCError(code: "INVALID_IMAGE", message: "Missing, invalid or oversized PNG.") }
+        return (width, height)
+    }
+
+    /// Pin the resolved parent directory and publish a completed private file atomically.
+    /// RENAME_EXCL rejects any concurrent creator, including a symlink.
+    static func publish(_ data: Data, to url: URL) throws {
+        try Task.checkCancellation()
+        func failure(_ code: Int32) -> CortaIPCError {
+            CortaIPCError(code: "OUTPUT_FAILED",
+                message: "Cannot create \(url.path) (\(String(cString: strerror(code)))).")
+        }
+        // Foundation may shorten /private/var and /private/tmp when standardizing.
+        var parent = url.deletingLastPathComponent().path
+        if ["/var", "/tmp"].contains(parent) || parent.hasPrefix("/var/") || parent.hasPrefix("/tmp/") {
+            parent = "/private" + parent
+        }
+        let directory = open(parent, O_DIRECTORY | O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard directory >= 0 else { throw failure(errno) }
+        defer { close(directory) }
+        let name = ".corta-" + UUID().uuidString
+        let fd = openat(directory, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw failure(errno) }
+        defer { unlinkat(directory, name, 0) }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        try file.write(contentsOf: data)
+        try file.close()
+        try Task.checkCancellation()
+        guard renameatx_np(directory, name, directory, url.lastPathComponent, UInt32(RENAME_EXCL)) == 0 else {
+            throw failure(errno)
+        }
+    }
+
+    struct Screenshot: Sendable {
+        let path: String
+        let width: Int
+        let height: Int
+    }
+
+    static func saveScreenshot(_ data: Data, outputPath: String?) throws -> SimulatorTempStorage.Screenshot {
+        let size = try dimensions(data)
+        let url = try outputPath.map { try validateOutputPath($0) } ?? shared.makeUniqueScreenshotURL()
+        try publish(data, to: url)
+        return Screenshot(path: url.path, width: size.width, height: size.height)
     }
 
     /// Removes the current run's temporary screenshot directory, if created.
@@ -101,39 +179,19 @@ nonisolated final class SimulatorTempStorage: @unchecked Sendable {
     /// missing or unwritable parents, and locations outside allowed roots.
     static func validateOutputPath(
         _ rawPath: String,
+        fileExtension: String = "png",
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         temporaryDirectory: String = NSTemporaryDirectory()
     ) throws -> URL {
-        guard !rawPath.isEmpty else {
-            throw CortaIPCError(code: "INVALID_OUTPUT_PATH", message: "Output path must not be empty.")
-        }
-        for scalar in rawPath.unicodeScalars where scalar.value < 0x20 || scalar.value == 0x7F {
-            throw CortaIPCError(
-                code: "INVALID_OUTPUT_PATH",
-                message: "Output path must not contain control characters.")
-        }
-        let expanded = (rawPath as NSString).expandingTildeInPath
-        guard expanded.hasPrefix("/") else {
-            throw CortaIPCError(
-                code: "INVALID_OUTPUT_PATH",
-                message: "Output path must be an absolute path.")
-        }
+        let expanded = try expandedPath(rawPath)
 
         let candidateURL = URL(fileURLWithPath: expanded).standardizedFileURL
         // Reject symlink at the target itself before resolving parent.
         var targetInfo = stat()
-        if lstat(candidateURL.path, &targetInfo) == 0 {
-            let kind = targetInfo.st_mode & S_IFMT
-            if kind == S_IFLNK {
-                throw CortaIPCError(
-                    code: "INVALID_OUTPUT_PATH",
-                    message: "Refusing to write screenshot through a symbolic link.")
-            }
-            if kind == S_IFDIR {
-                throw CortaIPCError(
-                    code: "INVALID_OUTPUT_PATH",
-                    message: "Output path is a directory, expected a file path.")
-            }
+        guard candidateURL.pathExtension.lowercased() == fileExtension,
+            !candidateURL.lastPathComponent.hasPrefix("."), lstat(candidateURL.path, &targetInfo) != 0, errno == ENOENT
+        else {
+            throw CortaIPCError(code: "INVALID_OUTPUT_PATH", message: "Choose a new .\(fileExtension) file.")
         }
 
         let parentURL = candidateURL.deletingLastPathComponent()
@@ -170,25 +228,28 @@ nonisolated final class SimulatorTempStorage: @unchecked Sendable {
                 message: "Screenshot output path must be inside your home directory or temporary folder.")
         }
 
-        let fileName = resolvedFile.lastPathComponent.lowercased()
-        let deniedNames: Set<String> = [
-            ".zshrc", ".zshenv", ".zprofile", ".zlogin",
-            ".bashrc", ".bash_profile", ".bash_login", ".profile",
-            ".gitconfig", ".netrc", ".env",
-        ]
-        if deniedNames.contains(fileName) {
-            throw CortaIPCError(
-                code: "INVALID_OUTPUT_PATH",
-                message: "Refusing to overwrite sensitive file '\(resolvedFile.lastPathComponent)'.")
+        if resolvedFile.pathComponents.contains(where: { $0.hasPrefix(".") }) {
+            throw CortaIPCError(code: "INVALID_OUTPUT_PATH", message: "Hidden configuration paths are not allowed.")
         }
-        let deniedFragments = ["/.ssh/", "/.config/corta/", "/.aws/", "/.gnupg/"]
-        if deniedFragments.contains(where: { filePath.contains($0) }) {
-            throw CortaIPCError(
-                code: "INVALID_OUTPUT_PATH",
-                message: "Refusing to write screenshot inside a sensitive configuration directory.")
-        }
-
         return resolvedFile
+    }
+
+    private static func expandedPath(_ rawPath: String) throws -> String {
+        guard !rawPath.isEmpty else {
+            throw CortaIPCError(code: "INVALID_OUTPUT_PATH", message: "Output path must not be empty.")
+        }
+        for scalar in rawPath.unicodeScalars where scalar.value < 0x20 || scalar.value == 0x7F {
+            throw CortaIPCError(
+                code: "INVALID_OUTPUT_PATH",
+                message: "Output path must not contain control characters.")
+        }
+        let expanded = (rawPath as NSString).expandingTildeInPath
+        guard expanded.hasPrefix("/") else {
+            throw CortaIPCError(
+                code: "INVALID_OUTPUT_PATH",
+                message: "Output path must be an absolute path.")
+        }
+        return expanded
     }
 
     private func ensureDirectory() throws -> String {

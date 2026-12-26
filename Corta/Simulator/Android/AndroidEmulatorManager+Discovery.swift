@@ -1,0 +1,164 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import CoreGraphics
+import CortaIPC
+import Darwin
+import Foundation
+import ImageIO
+import os
+import Synchronization
+
+nonisolated extension AndroidEmulatorManager {
+    // MARK: - Device discovery & lifecycle
+
+    static func listDevices() async -> [CortaIPCDevice] {
+        guard let sdk = AndroidSDKLocator.locate() else { return [] }
+        let metadataList = readCatalog(sdk)
+        let serialMap = await onlineDevices(sdk)
+        serialByAVDCache.withLock { $0 = serialMap }
+        metadataByAVDCache.withLock { cache in
+            cache.removeAll(keepingCapacity: true)
+            for item in metadataList {
+                cache[item.avdName] = item
+            }
+        }
+
+        let devices = metadataList.map { meta in
+            CortaIPCDevice(
+                udid: makeUDID(avdName: meta.avdName),
+                name: meta.displayName,
+                runtime: "Android \(meta.apiLevel)",
+                state: serialMap[meta.avdName] != nil ? "Booted" : "Shutdown",
+                platform: "android")
+        }
+
+        return devices.sorted { lhs, rhs in
+            let lhsBooted = lhs.state == "Booted"
+            let rhsBooted = rhs.state == "Booted"
+            if lhsBooted != rhsBooted { return lhsBooted }
+            let nameOrder = lhs.name.localizedStandardCompare(rhs.name)
+            if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
+            return lhs.udid < rhs.udid
+        }
+    }
+
+    private static func readCatalog(_ sdk: AndroidSDKPaths) -> [AndroidAVDMetadata] {
+        let fileManager = FileManager.default
+
+        var metadataList: [AndroidAVDMetadata] = []
+        if let entries = try? fileManager.contentsOfDirectory(
+            at: sdk.avdRootDirectory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles])
+        {
+            for entry in entries where entry.pathExtension == "ini" {
+                let avdName = entry.deletingPathExtension().lastPathComponent
+                guard !avdName.isEmpty,
+                    let iniText = try? String(contentsOf: entry, encoding: .utf8)
+                else { continue }
+                let iniProps = parseIniProperties(iniText)
+                let avdDir: URL
+                if let explicitPath = iniProps["path"], !explicitPath.isEmpty {
+                    avdDir = URL(fileURLWithPath: explicitPath, isDirectory: true)
+                } else {
+                    avdDir = sdk.avdRootDirectory.appendingPathComponent("\(avdName).avd", isDirectory: true)
+                }
+                let configURL = avdDir.appendingPathComponent("config.ini")
+                let configProps = (try? String(contentsOf: configURL, encoding: .utf8))
+                    .map(parseIniProperties) ?? [:]
+
+                let displayName = configProps["avd.ini.displayname"]
+                    .flatMap { $0.isEmpty ? nil : $0 }
+                    ?? avdName.replacingOccurrences(of: "_", with: " ")
+                let apiLevel = apiLevel(ini: iniProps, config: configProps)
+                let width = Int(configProps["hw.lcd.width"] ?? "") ?? 1080
+                let height = Int(configProps["hw.lcd.height"] ?? "") ?? 2400
+                let density = Int(configProps["hw.lcd.density"] ?? "") ?? 420
+                let skinName = configProps["skin.name"].flatMap { $0.isEmpty ? nil : $0 }
+                let skinPath = configProps["skin.path"].flatMap { $0.isEmpty ? nil : $0 }
+                let deviceName = configProps["hw.device.name"].flatMap { $0.isEmpty ? nil : $0 }
+                let abi = configProps["abi.type"].flatMap { $0.isEmpty ? nil : $0 }
+                    ?? configProps["image.sysdir.1"].flatMap(abi(fromSysdir:))
+
+                metadataList.append(AndroidAVDMetadata(
+                    avdName: avdName,
+                    displayName: displayName,
+                    apiLevel: apiLevel,
+                    avdDirectoryURL: avdDir,
+                    iniURL: entry,
+                    lcdWidth: width,
+                    lcdHeight: height,
+                    lcdDensity: density,
+                    skinName: skinName,
+                    skinPath: skinPath,
+                    deviceName: deviceName,
+                    abi: abi))
+            }
+        }
+        return metadataList
+    }
+
+    private static func apiLevel(ini iniProps: [String: String], config configProps: [String: String]) -> String {
+        let targetRaw = iniProps["target"] ?? ""
+        return targetRaw.hasPrefix("android-")
+            ? String(targetRaw.dropFirst("android-".count))
+            : (configProps["image.sysdir.1"].flatMap(extractAPILevel(fromSysdir:)) ?? "?")
+    }
+
+    private static func onlineDevices(_ sdk: AndroidSDKPaths) async -> [String: String] {
+        // Map online emulator serials -> AVD names.
+        var serialMap: [String: String] = [:]
+        if let output = try? await runProcess(
+            executable: sdk.adbPath,
+            arguments: ["devices"],
+            environment: sdk.environment,
+            timeoutSeconds: 6),
+            output.status == 0
+        {
+            let online = parseADBDevicesOutput(String(decoding: output.stdout, as: UTF8.self))
+            for entry in online where entry.state == "device" {
+                if let nameOut = try? await runProcess(
+                    executable: sdk.adbPath,
+                    arguments: ["-s", entry.serial, "emu", "avd", "name"],
+                    environment: sdk.environment,
+                    timeoutSeconds: 4),
+                    nameOut.status == 0
+                {
+                    let nameText = String(decoding: nameOut.stdout, as: UTF8.self)
+                    if let first = nameText
+                        .split(whereSeparator: \.isNewline)
+                        .map({ $0.trimmingCharacters(in: .whitespaces) })
+                        .first(where: { !$0.isEmpty && $0 != "OK" })
+                    {
+                        serialMap[first] = entry.serial
+                    }
+                }
+            }
+        }
+        return serialMap
+    }
+
+    static func resolvedSerial(for udid: String) async -> String? {
+        guard let targetName = avdName(from: udid) else { return nil }
+        if let cached = serialByAVDCache.withLock({ $0[targetName] }) {
+            return cached
+        }
+        _ = await listDevices()
+        return serialByAVDCache.withLock { $0[targetName] }
+    }
+}

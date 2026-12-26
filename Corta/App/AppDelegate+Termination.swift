@@ -35,7 +35,7 @@ extension AppDelegate {
             split.needsCloseConfirmation(for: running)
         else {
             beginTerminationSave()
-            return .terminateNow
+            return finishRecordingsBeforeQuit()
         }
         // Already asking: that sheet answers this quit too.
         guard !isAskingToTerminate else { return .terminateCancel }
@@ -60,7 +60,7 @@ extension AppDelegate {
             let alert = split.closeAlert(for: running, scope: L10n.text("close.scope.app"))
             if alert.runModal() == .alertFirstButtonReturn {
                 beginTerminationSave()
-                return .terminateNow
+                return finishRecordingsBeforeQuit()
             }
             return .terminateCancel
         }
@@ -74,7 +74,17 @@ extension AppDelegate {
                 terminal.isConfirmingWorkspaceClose = false
             }
             if confirmed { self?.beginTerminationSave() }
+            if confirmed, self?.finishRecordingsBeforeQuit() == .terminateLater { return }
             NSApp.reply(toApplicationShouldTerminate: confirmed)
+        }
+        return .terminateLater
+    }
+
+    private func finishRecordingsBeforeQuit() -> NSApplication.TerminateReply {
+        guard SimulatorRecordings.shared.hasPending else { return .terminateNow }
+        Task {
+            await SimulatorRecordings.shared.prepareToQuit()
+            NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }

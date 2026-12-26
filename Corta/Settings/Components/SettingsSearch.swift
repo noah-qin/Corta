@@ -89,7 +89,12 @@ enum Setting: String, CaseIterable {
     case remoteProjects
 
     // simulator
+    case androidPerformance = "android-performance"
     case simulatorCLI = "simulator-cli"
+    case simulatorCLICapture = "simulator-cli-capture"
+    case simulatorCLIInput = "simulator-cli-input"
+    case simulatorCLIInstall = "simulator-cli-install"
+    case simulatorCLIShutdown = "simulator-cli-shutdown"
     case aiRules
 
     // privacy
@@ -242,6 +247,12 @@ enum Setting: String, CaseIterable {
             Details(.privacy, "settings.label.droppedCopies", "settings.section.localData", "settings.action.cleanNow")
         case .remoteCopies:
             Details(.privacy, "settings.label.remoteCopies", "settings.copies.clean", "settings.copies.help")
+        case .androidPerformance:
+            Details(.simulator, "simulator.settings.android.profile", "simulator.settings.android.detail")
+        case .simulatorCLICapture: Details(.simulator, "simulator.settings.capture")
+        case .simulatorCLIInput: Details(.simulator, "simulator.settings.input")
+        case .simulatorCLIInstall: Details(.simulator, "simulator.settings.install")
+        case .simulatorCLIShutdown: Details(.simulator, "simulator.settings.shutdown")
         case .simulatorCLI:
             Details(.simulator, "simulator.settings.enable", "simulator.settings.section.cli", "corta")
         case .aiRules:

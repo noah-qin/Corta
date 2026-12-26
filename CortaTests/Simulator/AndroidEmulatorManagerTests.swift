@@ -23,6 +23,20 @@ import Testing
 
 @Suite("AndroidEmulatorManager")
 struct AndroidEmulatorManagerTests {
+    @Test("Explicit launch accepts only an activity in the requested package")
+    func launcherComponent() {
+        let pkg = "dev.corta.lab"
+        func parse(_ value: String) -> String? {
+            AndroidEmulatorManager.launcherComponent(value, package: pkg)
+        }
+        #expect(parse("priority=0 match=0x1\r\ndev.corta.lab/.Lab\r\n") == "dev.corta.lab/.Lab")
+        #expect(parse("dev.corta.lab/dev.app.Main$Alias") == "dev.corta.lab/dev.app.Main$Alias")
+        for invalid in ["", "No activity found", "other.app/.Main", "dev.corta.lab/",
+                        "dev.corta.lab//.Lab", "dev.corta.lab/.Lab -D", "dev.corta.lab/.Lab'"] {
+            #expect(parse(invalid) == nil)
+        }
+    }
+
     @Test("parseIniProperties parses key-value pairs and ignores comments")
     func parsesIniProperties() {
         let ini = """
@@ -105,7 +119,29 @@ struct AndroidEmulatorManagerTests {
         #expect(!arguments.contains("swiftshader"))
         #expect(!arguments.contains("tcg"))
         #expect(AndroidEmulatorManager.isHardwareAcceleratedABI(AndroidEmulatorManager.preferredABI))
-        #expect(!AndroidEmulatorManager.isHardwareAcceleratedABI("x86_64") || AndroidEmulatorManager.preferredABI == "x86_64")
+        #expect(!AndroidEmulatorManager.isHardwareAcceleratedABI("x86_64")
+            || AndroidEmulatorManager.preferredABI == "x86_64")
+    }
+
+    @Test("Android resource profiles only change explicit launches")
+    func performanceProfiles() {
+        let original = AndroidEmulatorManager.launchArguments(avdName: "Pixel")
+        #expect(!original.contains("-lowram"))
+        #expect(!original.contains("-vsync-rate"))
+        #expect(Configuration().androidPerformance == .compact)
+        for profile in AndroidPerformance.allCases {
+            let settings = Configuration.parse("android-performance = \(profile.rawValue)").configuration
+            #expect(settings.androidPerformance == profile)
+            let args = AndroidEmulatorManager.launchArguments(avdName: "Pixel", profile: profile)
+            #expect(args.prefix(original.count).elementsEqual(original))
+            if profile != .standard {
+                #expect(args.contains("-lowram"))
+                #expect(args.contains("-no-snapshot-load"))
+                #expect(args.contains("2048"))
+            }
+            #expect(args.contains("-cores") == (profile == .powerSaver))
+            #expect(args.contains("-vsync-rate") == (profile == .powerSaver))
+        }
     }
 
     @Test("createAVD rejects a system image this Mac cannot accelerate")
@@ -147,7 +183,8 @@ struct AndroidEmulatorManagerTests {
             avdRootOverride: tempRoot)
         #expect(udid == "android:Test_Phone")
         #expect(FileManager.default.fileExists(atPath: tempRoot.appendingPathComponent("Test_Phone.ini").path))
-        #expect(FileManager.default.fileExists(atPath: tempRoot.appendingPathComponent("Test_Phone.avd/config.ini").path))
+        #expect(FileManager.default.fileExists(atPath: tempRoot
+            .appendingPathComponent("Test_Phone.avd/config.ini").path))
 
         try await AndroidEmulatorManager.deleteAVD(udid: udid, avdRootOverride: tempRoot)
         #expect(!FileManager.default.fileExists(atPath: tempRoot.appendingPathComponent("Test_Phone.ini").path))
@@ -168,7 +205,9 @@ struct AndroidEmulatorManagerTests {
             AndroidScreenStream.quantizedLongEdge(900, displaySize: CGSize(width: 1080, height: 2400))
                 == 1024)
     }
+}
 
+extension AndroidEmulatorManagerTests {
     @Test("parseDisplayCornerRadii extracts Pixel RoundedCorners and returns nil for generic AVDs")
     func parsesDisplayCornerRadii() {
         let pixelDump = """

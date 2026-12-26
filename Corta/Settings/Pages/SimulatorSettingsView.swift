@@ -23,8 +23,31 @@ struct SimulatorSettingsView: View {
     @State private var showPromptPreview = false
     @State private var showDisableAlert = false
 
+    private func permission(_ setting: Setting, _ path: WritableKeyPath<Configuration, Bool>) -> some View {
+        Toggle(L10n.text(setting.details.title), isOn: Binding(
+            get: { model.configuration[keyPath: path] },
+            set: { model.set(path, $0) }))
+            .settingTarget(setting)
+    }
+
     var body: some View {
         SettingsPage {
+            SettingsSection(L10n.text("simulator.settings.android.profile")) {
+                Picker(L10n.text("simulator.settings.android.profile"), selection: Binding(
+                    get: { model.configuration.androidPerformance },
+                    set: { model.set(\.androidPerformance, $0) })
+                ) {
+                    Text(L10n.text("simulator.settings.android.standard")).tag(AndroidPerformance.standard)
+                    Text(L10n.text("simulator.settings.android.compact")).tag(AndroidPerformance.compact)
+                    Text(L10n.text("simulator.settings.android.powerSaver")).tag(AndroidPerformance.powerSaver)
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("android-performance")
+                .settingTarget(.androidPerformance)
+                Text(L10n.text("simulator.settings.android.detail"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             SettingsSection(L10n.text("simulator.settings.section.cli")) {
                 Toggle(
                     L10n.text("simulator.settings.enable"),
@@ -46,6 +69,14 @@ struct SimulatorSettingsView: View {
                 .accessibilityIdentifier("simulator-cli-toggle")
                 .help(L10n.text("simulator.settings.enableHelp"))
                 .settingTarget(.simulatorCLI)
+
+                Group {
+                    permission(.simulatorCLICapture, \.simulatorCLICapture)
+                    permission(.simulatorCLIInput, \.simulatorCLIInput)
+                    permission(.simulatorCLIInstall, \.simulatorCLIInstall)
+                    permission(.simulatorCLIShutdown, \.simulatorCLIShutdown)
+                }
+                .disabled(!model.configuration.simulatorCLI)
 
                 LabeledContent(L10n.text("simulator.settings.socketStatus")) {
                     HStack(spacing: 4) {

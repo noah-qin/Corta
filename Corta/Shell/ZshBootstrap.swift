@@ -147,7 +147,8 @@ nonisolated enum ZshBootstrap {
             let extraPathLine: String
             if let extraPathDirectory, !extraPathDirectory.isEmpty {
                 let quotedPath = quote(extraPathDirectory)
-                extraPathLine = "case \":$PATH:\" in *:\(quotedPath):*) ;; *) export PATH=\"$PATH:\(quotedPath)\" ;; esac\n"
+                extraPathLine = "case \":$PATH:\" in *:\(quotedPath):*) ;; *) "
+                    + "export PATH=\"$PATH:\(quotedPath)\" ;; esac\n"
             } else {
                 extraPathLine = ""
             }

@@ -12,6 +12,21 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- The embedded simulator CLI can inspect and assert on iOS accessibility
+  identifiers and Android resource IDs, enter Unicode in supported iOS
+  fields, and export PNG screenshots and MP4 recordings. Enable
+  `simulator-cli` for new panes and set the permissions described in
+  [Configuration](docs/CONFIGURATION.md).
+- Android emulators started by Corta default to 2 GiB of guest RAM with
+  the device's original CPU count, resolution and refresh rate. Choose
+  Standard in Simulator settings to use the AVD's defaults or Power saver
+  to request two cores and 30 Hz.
+- Android app launches resolve the package's launcher activity before
+  starting it, including activities without a default intent category.
+- The simulator sidebar limits queued Metal frames and can report actual
+  presentation times with `CORTA_SIMULATOR_METRICS=1`.
+- Disposable test runs skip unused Metal archives. Regular launches reuse
+  a stable temporary archive path to limit Metal usage index growth.
 - The iOS Simulator sidebar now draws each device with Apple's installed
   DeviceKit chrome and places the live screen in that chrome's display
   hole, including the hardware buttons listed in `chrome.json`.
@@ -34,6 +49,8 @@ Versioning for compatibility changes.
   remote/preset slots remain preserved.
 
 ### Added
+
+- Test iOS and Android apps with simulator status, input, rotation, screen assertions and native MP4 capture from the bundled CLI. The sidebar adds frame styles, 2× zoom and separate tablet widths.
 
 - Automatic cleanup at launch removes retired Corta-owned files
   (`space.json`, empty development `agent/` directories) and stale
@@ -116,6 +133,8 @@ Versioning for compatibility changes.
   ([#680](https://github.com/noah-qin/Corta/issues/680)).
 
 ### Fixed
+
+- Simulator previews stop when hidden. Android reuses Metal textures and backs off on connection failures. Simulator commands check the target pane and device, protect existing exports and verify recorded video before reporting success.
 
 - Mapping a saved layout now treats aliases of the same folder as the
   same tree, keeps a reviewed start guarded after the pane launches, and

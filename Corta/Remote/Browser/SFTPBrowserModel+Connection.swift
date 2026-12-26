@@ -107,9 +107,26 @@ extension SFTPBrowserModel {
     ) async {
         defer { if generation == connectionGeneration { connectDeadline?.cancel() } }
         guard generation == connectionGeneration else { return }
+        guard await validateProject(client: client, host: name, generation: generation) else { return }
+        do {
+            armConnectDeadline(client: client, host: name, generation: generation)
+            _ = try await client.connect()
+            guard generation == connectionGeneration else { client.close(); return }
+            try await openFirstDirectory(client: client, host: name, generation: generation, resumePath: resumePath)
+            guard generation == connectionGeneration, connectionState == .connected else { return }
+            onConnected?(name)
+            await refreshVolume()
+        } catch {
+            guard generation == connectionGeneration else { return }
+            connectionFailed(Self.sftpError(error), client: client, host: name)
+        }
+        updateTitle()
+    }
+
+    private func validateProject(client: any SFTPClient, host name: String, generation: Int) async -> Bool {
         if projectSelection != nil {
             let aliases = await projectAliases()
-            guard generation == connectionGeneration else { return }
+            guard generation == connectionGeneration else { return false }
             // Re-read after suspension: switching projects on the same host
             // updates `projectSelection` without bumping `connectionGeneration`.
             if var current = projectSelection {
@@ -130,23 +147,11 @@ extension SFTPBrowserModel {
                         body: message, details: current.target.displayName)
                     failConnection(message, client: client, host: name)
                     updateTitle()
-                    return
+                    return false
                 }
             }
         }
-        do {
-            armConnectDeadline(client: client, host: name, generation: generation)
-            _ = try await client.connect()
-            guard generation == connectionGeneration else { client.close(); return }
-            try await openFirstDirectory(client: client, host: name, generation: generation, resumePath: resumePath)
-            guard generation == connectionGeneration, connectionState == .connected else { return }
-            onConnected?(name)
-            await refreshVolume()
-        } catch {
-            guard generation == connectionGeneration else { return }
-            connectionFailed(Self.sftpError(error), client: client, host: name)
-        }
-        updateTitle()
+        return true
     }
 
     /// A different project may be chosen during the server request or

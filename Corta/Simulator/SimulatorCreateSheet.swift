@@ -266,7 +266,9 @@ struct SimulatorCreateSheet: View {
             }
         }
     }
+}
 
+extension SimulatorCreateSheet {
     private func formRow<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 12) {
             Text(label)
@@ -293,7 +295,8 @@ struct SimulatorCreateSheet: View {
         .font(.system(size: 12.5))
         .padding(.horizontal, 10)
         .frame(width: 240, height: 28)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.65), in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.65),
+            in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
                 .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.75)

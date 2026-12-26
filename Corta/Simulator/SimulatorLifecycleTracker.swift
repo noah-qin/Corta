@@ -16,7 +16,7 @@
 
 import Foundation
 
-/// Tracks which iOS/iPadOS simulators were booted by Corta itself so closing a
+/// Tracks which simulators were booted by Corta itself so closing a
 /// terminal window or quitting Corta only shuts down Corta-owned devices and
 /// never interrupts simulators started externally in Xcode or DeviceHub.
 @MainActor
@@ -26,20 +26,27 @@ final class SimulatorLifecycleTracker {
     private var cortaOwnedUDIDs: Set<String> = []
 
     func markBootedByCorta(udid: String) {
-        cortaOwnedUDIDs.insert(udid.uppercased())
+        cortaOwnedUDIDs.insert(udid.simulatorKey)
     }
 
     func markShutdown(udid: String) {
-        cortaOwnedUDIDs.remove(udid.uppercased())
+        cortaOwnedUDIDs.remove(udid.simulatorKey)
     }
 
     func isOwnedByCorta(udid: String) -> Bool {
-        cortaOwnedUDIDs.contains(udid.uppercased())
+        cortaOwnedUDIDs.contains(udid.simulatorKey)
     }
 
     func drainOwnedUDIDs() -> [String] {
         let drained = Array(cortaOwnedUDIDs)
         cortaOwnedUDIDs.removeAll()
         return drained
+    }
+}
+
+extension String {
+    /// AVD names are case sensitive. Only normalize CoreSimulator identifiers.
+    nonisolated var simulatorKey: String {
+        hasPrefix("android:") ? self : uppercased()
     }
 }

@@ -95,7 +95,7 @@ public enum ReleaseCheck {
         if projectValues.count != 1 {
             return [
                 "LSApplicationCategoryType has \(projectValues.count) values in project.pbxproj: "
-                    + projectValues.joined(separator: " ")
+                    + projectValues.joined(separator: " "),
             ]
         }
         let wanted = projectValues[0]

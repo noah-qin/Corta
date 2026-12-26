@@ -166,28 +166,13 @@ struct SimulatorAppsPopover: View {
             await reloadApps()
         }
     }
+}
 
+extension SimulatorAppsPopover {
     private func appRow(_ app: SimulatorInstalledApp) -> some View {
         let isBusy = busyBundleID == app.bundleID
         return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(app.name)
-                        .font(.system(size: 12, weight: .medium))
-                        .lineLimit(1)
-                    if let version = app.version {
-                        Text(verbatim: version)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                }
-                Text(verbatim: app.bundleID)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+            appLabel(app)
             Spacer(minLength: 4)
             if isBusy {
                 ProgressView()
@@ -223,6 +208,27 @@ struct SimulatorAppsPopover: View {
         .background(
             CortaDesign.Colors.surfaceFill,
             in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+    }
+
+    private func appLabel(_ app: SimulatorInstalledApp) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 5) {
+                Text(app.name)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                if let version = app.version {
+                    Text(verbatim: version)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+            }
+            Text(verbatim: app.bundleID)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
     }
 
     private func reloadApps() async {

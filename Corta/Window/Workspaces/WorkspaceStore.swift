@@ -93,15 +93,7 @@ nonisolated struct WorkspaceStore: Sendable {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Failure.invalid
         }
-        guard let versionNumber = object["version"] as? NSNumber,
-            CFGetTypeID(versionNumber) != CFBooleanGetTypeID()
-        else { throw Failure.invalid }
-        let versionValue = versionNumber.doubleValue
-        guard versionValue.isFinite, versionValue.rounded() == versionValue,
-            versionValue >= Double(Int.min), versionValue <= Double(Int.max)
-        else { throw Failure.invalid }
-        let version = Int(versionValue)
-        guard (1...Self.version).contains(version) else { throw Failure.unsupported }
+        let version = try validatedVersion(object)
         guard object.count == 2, let entries = object["workspaces"] as? [Any] else { throw Failure.invalid }
         guard entries.count <= Self.maximumRecords else { throw Failure.tooLarge }
 
@@ -128,6 +120,17 @@ nonisolated struct WorkspaceStore: Sendable {
             }
         }
         return result
+    }
+
+    private func validatedVersion(_ object: [String: Any]) throws -> Int {
+        guard let versionNumber = object["version"] as? NSNumber,
+            CFGetTypeID(versionNumber) != CFBooleanGetTypeID()
+        else { throw Failure.invalid }
+        let versionValue = versionNumber.doubleValue
+        guard versionValue.isFinite, let version = Int(exactly: versionValue)
+        else { throw Failure.invalid }
+        guard (1...Self.version).contains(version) else { throw Failure.unsupported }
+        return version
     }
 
     private func checkedRecord(

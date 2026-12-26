@@ -19,6 +19,51 @@ import Darwin
 import Foundation
 import IOSurface
 import os
+import Synchronization
+
+/// A slot can be held by the latest frame, a snapshot and several GPU commands.
+/// Only the last reader releases it back to the producer.
+nonisolated final class AndroidFrameLease: Sendable {
+    private let busy: AndroidFrameSlot
+    init(_ slot: AndroidFrameSlot) { busy = slot }
+    deinit { busy.release() }
+}
+
+nonisolated final class AndroidFrameSlot: Sendable {
+    private struct State {
+        var busy = false
+        var wake: (@Sendable () -> Void)?
+    }
+    private let state = Mutex(State())
+
+    func acquire() -> AndroidFrameLease? {
+        state.withLock { slot in
+            guard !slot.busy else { return nil }
+            slot.busy = true
+            return AndroidFrameLease(self)
+        }
+    }
+
+    /// Install at most one wakeup per busy slot. A release between the
+    /// failed acquire and registration must wake the producer as well.
+    func whenAvailable(_ wake: @escaping @Sendable () -> Void) {
+        let ready = state.withLock { slot in
+            guard slot.busy else { return true }
+            slot.wake = wake
+            return false
+        }
+        if ready { wake() }
+    }
+
+    fileprivate func release() {
+        let wake = state.withLock { slot in
+            slot.busy = false
+            defer { slot.wake = nil }
+            return slot.wake
+        }
+        wake?()
+    }
+}
 
 /// Live Android screen from the emulator's gRPC `streamScreenshot`: the
 /// emulator renders on the host and writes each changed frame into a mapped
@@ -33,8 +78,7 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
     private let serial: String
     private let displaySize: CGSize
     private let endpointProvider: @Sendable (String) -> AndroidEmulatorEndpoint?
-    private let onSurfaceUpdate: @Sendable (IOSurface?, UInt32) -> Void
-    private let onFrame: @Sendable () -> Void
+    private let onSurfaceUpdate: @Sendable (IOSurface?, AndroidFrameLease) -> Void
     private let onFailure: @Sendable (String) -> Void
 
     private let queue: DispatchQueue
@@ -44,7 +88,15 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
     private var call: UInt32?
     private var mapping: FrameMapping?
     private var surfaces: [IOSurface] = []
-    private var surfaceIndex = 0
+    private var slots: [AndroidFrameSlot] = []
+    private let deliveryLock = NSLock()
+    private struct Frame {
+        let width: Int
+        let height: Int
+        let off: Bool
+    }
+    private var pendingFrame: Frame?
+    private var resizeGeneration = 0
     private var generation = 0
     private var longEdge: Int
     private var deliveredFrame = false
@@ -57,8 +109,7 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         endpointProvider: @escaping @Sendable (String) -> AndroidEmulatorEndpoint? = {
             AndroidEmulatorDiscovery.endpoint(forSerial: $0)
         },
-        onSurfaceUpdate: @escaping @Sendable (IOSurface?, UInt32) -> Void,
-        onFrame: @escaping @Sendable () -> Void,
+        onSurfaceUpdate: @escaping @Sendable (IOSurface?, AndroidFrameLease) -> Void,
         onFailure: @escaping @Sendable (String) -> Void
     ) {
         self.udid = udid
@@ -67,7 +118,6 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         self.longEdge = Self.quantizedLongEdge(longEdge, displaySize: displaySize)
         self.endpointProvider = endpointProvider
         self.onSurfaceUpdate = onSurfaceUpdate
-        self.onFrame = onFrame
         self.onFailure = onFailure
         self.queue = DispatchQueue(
             label: "dev.noahqin.Corta.android-stream.\(serial)", qos: .userInteractive)
@@ -86,7 +136,9 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
             stopped = true
             generation += 1
             mapping = nil
+            pendingFrame = nil
             surfaces = []
+            slots = []
             call = nil
             defer { connection = nil }
             return connection
@@ -97,24 +149,38 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
     /// Asks for frames as large as they are shown, so the emulator does not
     /// scale, copy and upload pixels nobody sees.
     func setDisplayPixelSize(_ size: CGSize) {
-        let wanted = Self.quantizedLongEdge(
-            Int(max(size.width, size.height).rounded(.up)), displaySize: displaySize)
-        queue.async {
-            guard self.lock.withLock({ !self.stopped && self.longEdge != wanted }) else { return }
-            self.lock.withLock { self.longEdge = wanted }
-            if self.connection != nil { self.subscribe() }
+        let edge = max(size.width, size.height)
+        guard edge.isFinite, edge > 0 else { return }
+        let wanted = Self.quantizedLongEdge(Int(min(8192, edge.rounded(.up))), displaySize: displaySize)
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.resizeGeneration &+= 1
+            let revision = self.resizeGeneration
+            guard self.lock.withLock({
+                guard !self.stopped, self.longEdge != wanted else { return false }
+                guard self.connection != nil else { self.longEdge = wanted; return false }
+                return true
+            }) else { return }
+            self.queue.asyncAfter(deadline: .now() + .milliseconds(180)) { [weak self] in
+                guard let self, self.resizeGeneration == revision,
+                    self.lock.withLock({ !self.stopped }) else { return }
+                self.longEdge = wanted
+                self.subscribe()
+            }
         }
     }
 
     static func quantizedLongEdge(_ edge: Int, displaySize: CGSize) -> Int {
-        let native = Int(max(displaySize.width, displaySize.height))
-        let stepped = (max(edge, 480) + 127) / 128 * 128
+        let native = Int(min(8192, max(0, max(displaySize.width, displaySize.height))))
+        let stepped = (min(8192, max(edge, 480)) + 127) / 128 * 128
         return native > 0 ? min(stepped, native) : stepped
     }
 
     static func requestedFrameSize(displaySize: CGSize, longEdge: Int) -> (width: Int, height: Int) {
         let long = max(displaySize.width, displaySize.height)
-        guard long > 0 else { return (longEdge, longEdge) }
+        guard long.isFinite, long > 0, displaySize.width > 0, displaySize.height > 0 else {
+            return (longEdge, longEdge)
+        }
         let scale = min(1, CGFloat(longEdge) / long)
         return (
             max(1, Int((displaySize.width * scale).rounded())),
@@ -139,29 +205,34 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
             return
         }
         subscribe()
-        queue.asyncAfter(deadline: .now() + Self.firstFrameTimeout) { [weak self] in
-            guard let self, self.lock.withLock({ !self.stopped && !self.deliveredFrame }) else {
-                return
-            }
-            self.fail("The emulator sent no frame.")
-        }
     }
 
     private func subscribe() {
         let (connection, previousCall, edge) = lock.withLock { (self.connection, call, longEdge) }
         guard let connection else { return }
-        if let previousCall { connection.cancel(previousCall) }
 
         let size = Self.requestedFrameSize(displaySize: displaySize, longEdge: edge)
-        guard let next = FrameMapping(length: size.width * size.height * 4) else {
+        guard size.width * size.height <= 16_777_216,
+              let next = FrameMapping(length: size.width * size.height * 4) else {
             fail("Could not create the frame buffer.")
             return
         }
-        let current = lock.withLock { () -> Int in
+        guard let current = lock.withLock({ () -> Int? in
+            guard !stopped else { return nil }
+            deliveredFrame = false
             generation += 1
+            pendingFrame = nil
             mapping = next
             return generation
+        }) else { return }
+        queue.asyncAfter(deadline: .now() + Self.firstFrameTimeout) { [weak self] in
+            guard let self,
+                  self.lock.withLock({ !self.stopped && !self.deliveredFrame && self.generation == current }) else {
+                return
+            }
+            self.fail("The emulator sent no frame.")
         }
+        if let previousCall { connection.cancel(previousCall) }
         let started = connection.call(
             method: "streamScreenshot",
             message: AndroidEmulatorMessages.imageFormat(
@@ -187,29 +258,54 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         _ message: ArraySlice<UInt8>, generation: Int, requested: (width: Int, height: Int)
     ) {
         guard let frame = AndroidEmulatorMessages.frame(from: message) else { return }
-        let surface: IOSurface? = lock.withLock {
-            guard !stopped, self.generation == generation, let mapping else { return nil }
-            deliveredFrame = true
-            // An empty image means the display is off.
-            let off = frame.width == 0 || frame.height == 0
-            let width = off ? requested.width : frame.width
-            let height = off ? requested.height : frame.height
-            guard width * height * 4 <= mapping.length,
-                let target = nextSurface(width: width, height: height)
+        let off = frame.width == 0 || frame.height == 0
+        let width = off ? requested.width : frame.width
+        let height = off ? requested.height : frame.height
+        deliver(Frame(width: width, height: height, off: off), generation: generation)
+    }
+}
+
+nonisolated extension AndroidScreenStream {
+    /// The emulator only reports changes. If all surfaces are busy when
+    /// scrolling stops, deliver the last update as soon as a reader leaves.
+    private func deliver(_ incoming: Frame?, generation: Int) {
+        deliveryLock.lock()
+        defer { deliveryLock.unlock() }
+        let result: (IOSurface, AndroidFrameLease)? = lock.withLock {
+            guard !stopped, self.generation == generation, let mapping,
+                let frame = incoming ?? pendingFrame else { return nil }
+            let width = frame.width
+            let height = frame.height
+            guard (1...8192).contains(width), (1...8192).contains(height), width * height * 4 <= mapping.length
             else { return nil }
-            Self.fill(target, from: off ? nil : mapping.base, width: width, height: height)
-            return target
+            guard let (target, lease) = nextSurface(width: width, height: height) else {
+                guard slots.count == 3 else { return nil }
+                pendingFrame = frame
+                for slot in slots {
+                    slot.whenAvailable { [weak self] in
+                        self?.queue.async { [weak self] in self?.deliver(nil, generation: generation) }
+                    }
+                }
+                return nil
+            }
+            pendingFrame = nil
+            Self.fill(target, from: frame.off ? nil : mapping.base, width: width, height: height)
+            deliveredFrame = true
+            return (target, lease)
         }
-        guard let surface else { return }
-        onSurfaceUpdate(surface, 1)
-        onFrame()
+        guard let (surface, lease) = result else { return }
+        onSurfaceUpdate(surface, lease)
     }
 
     /// Three surfaces in rotation, so the one the GPU is sampling is not the
     /// one being written.
-    private func nextSurface(width: Int, height: Int) -> IOSurface? {
+    private func nextSurface(width: Int, height: Int) -> (IOSurface, AndroidFrameLease)? {
         if let first = surfaces.first, first.width != width || first.height != height {
             surfaces = []
+            slots = []
+        }
+        for index in slots.indices {
+            if let lease = slots[index].acquire() { return (surfaces[index], lease) }
         }
         if surfaces.count < 3 {
             let properties: [IOSurfacePropertyKey: any Sendable] = [
@@ -218,11 +314,11 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
             ]
             guard let surface = IOSurface(properties: properties) else { return nil }
             surfaces.append(surface)
-            surfaceIndex = surfaces.count - 1
-            return surface
+            let slot = AndroidFrameSlot()
+            slots.append(slot)
+            return slot.acquire().map { (surface, $0) }
         }
-        surfaceIndex = (surfaceIndex + 1) % surfaces.count
-        return surfaces[surfaceIndex]
+        return nil
     }
 
     /// Copies the emulator's RGBA rows into an RGBA surface. The screenshot

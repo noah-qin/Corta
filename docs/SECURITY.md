@@ -765,27 +765,15 @@ edits before saving. Input-source badges use OS metadata, not keystroke contents
 private IME modes are deliberately left unknown. Neither feature changes the
 execution or clipboard trust boundaries described above.
 
-### 4.10 Opt-in local iOS Simulator IPC (`simulator-cli`)
+### 4.10 Local simulator IPC (`simulator-cli`)
 
-Disabled by default (`simulator-cli = false`). When off, Corta creates no
-socket, temporary directory, `CORTA_*` variable, or `PATH` entry. When enabled:
+The default is off. Enabling the setting adds `Contents/Resources/bin` to new terminal shells at runtime and exposes a Unix socket in a per-run `0700` directory. The socket mode is `0600`. The server checks the effective UID, a random 32-byte token scoped to the pane, and the live pane identity. The token is a bearer credential inherited by child processes. Enable this feature only in trusted environments. Closing a pane revokes its token. Disabling IPC cancels pending work. Already dispatched device operations cannot always be undone.
 
-- The bundled `corta` executable stays inside `Corta.app/Contents/Resources/bin`
-  and is appended to child `PATH` only at runtime (no `/usr/local/bin` symlink
-  and no edits to `~/.zshrc`).
-- The Unix domain socket sits inside a fresh `0700` directory created by
-  `mkdtemp` in `NSTemporaryDirectory()` (`c-ipc.<pid>.XXXXXX/s`, mode `0600`).
-- Connections are verified with `getpeereid` (same effective UID) and a per-run
-  32-byte random bearer token (`CORTA_IPC_TOKEN`) compared in constant time.
-- Requests are bounded (64 KiB line, 5 s read timeout, 16 concurrent readers)
-  and accept only fixed simulator actions (`sim.list`, `sim.run`,
-  `sim.screenshot`, `sim.close`); they never write to any pane's PTY stdin or
-  execute arbitrary shell commands.
-- `xcrun simctl` is invoked directly with argument arrays. Screenshot `--out`
-  paths reject symlinks, directories, control characters, sensitive dotfiles
-  and config folders, and paths outside home or temporary directories; omitted
-  `--out` writes to a private `0700` directory removed when disabled or at quit.
-- Live sidebar previews stream PNG bytes over stdout and write nothing to disk.
+- Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
+- Input is limited to 64 KiB per request. The server admits 16 clients including running commands. Device mutations are serialized by rejecting concurrent operations. Subprocess pipes, image dimensions and wait durations are bounded.
+- `text` can replace the guest clipboard, which may sync with the host. Arguments may appear in shell history. Inspections, captures and recordings can include sensitive information. Native inspection skips nodes marked as password or secure fields. The iOS helper runs in a separate process and receives input text on standard input. It uses the simulator accessibility bridge for the foreground guest app. OCR fallback and image captures have no semantic password detection. Inspection is opt-in.
+- Android PNG captures travel over stdout. iOS uses a unique private file, removed after each capture. Private screenshots are pruned on capture by age, count and bytes and removed on disable or quit. Android live frames use a private temporary mapping. A local emulator public key is removed when its registration is released.
+- PNG and MP4 exports use new, owner-only files in home or temporary directories. Android recording uses a unique device file. Successful exports are checked for a playable video track before device cleanup. Failed exports can leave recovery copies on the device or in a private staging directory. Explicit exports persist.
 
 ## 5. Data at Rest
 

@@ -26,7 +26,7 @@ import Synchronization
 /// - Socket lives inside a fresh `0700` directory in `NSTemporaryDirectory()` (`mkdtemp`),
 ///   with socket permissions `0600`.
 /// - Every connection is verified with `getpeereid` (same effective UID as Corta).
-/// - Every request must carry the per-run 32-byte random hex token (`CORTA_IPC_TOKEN`),
+/// - Every request must carry the per-pane 32-byte random hex token (`CORTA_IPC_TOKEN`),
 ///   compared in constant time.
 /// - Bounded concurrent readers (`readingClientLimit`), byte cap (`requestLimit`),
 ///   and `SuspendingClock` read/write timeouts.
@@ -42,7 +42,8 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
         var source: DispatchSourceRead?
         var directory: String?
         var socketPath: String?
-        var token: String?
+        var tokens: [String: String] = [:]
+        var jobs: [UUID: (pane: String, task: Task<Void, Never>)] = [:]
     }
 
     private let baseDirectory: String
@@ -76,8 +77,15 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
         state.withLock { $0.socketPath }
     }
 
-    var activeToken: String? {
-        state.withLock { $0.token }
+    func revoke(paneID: String) {
+        let tasks = state.withLock { state in
+            state.tokens.removeValue(forKey: paneID)
+            return state.jobs.values.filter { $0.pane == paneID }.map(\.task)
+        }
+        for task in tasks { task.cancel() }
+        if self === Self.shared {
+            Task { @MainActor in SimulatorRecordings.shared.stopAll(pane: paneID) }
+        }
     }
 
     /// Starts listening if not already running. Returns `true` when active.
@@ -104,8 +112,7 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
                     bind(listener, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
                 }
             }
-            guard bound == 0, chmod(path, 0o600) == 0, Darwin.listen(listener, 8) == 0,
-                let token = Self.makeToken()
+            guard bound == 0, chmod(path, 0o600) == 0, Darwin.listen(listener, 8) == 0
             else {
                 close(listener)
                 unlink(path)
@@ -121,7 +128,6 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
             state.source = source
             state.directory = directory
             state.socketPath = path
-            state.token = token
             return true
         }
     }
@@ -130,14 +136,19 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
     /// this run's temporary screenshot directory. Safe to call repeatedly and
     /// allows `start()` again later.
     func stop() {
-        let (source, directory, path) = state.withLock { state in
+        let (source, directory, path, jobs) = state.withLock { state in
             defer {
                 state.source = nil
                 state.directory = nil
                 state.socketPath = nil
-                state.token = nil
+                state.tokens.removeAll()
+                state.jobs.removeAll()
             }
-            return (state.source, state.directory, state.socketPath)
+            return (state.source, state.directory, state.socketPath, state.jobs)
+        }
+        for job in jobs.values { job.task.cancel() }
+        if self === Self.shared {
+            Task { @MainActor in SimulatorRecordings.shared.stopAll() }
         }
         source?.cancel()
         if let path { unlink(path) }
@@ -148,7 +159,11 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
     /// Returns the environment variables and bundled `bin` folder to expose to
     /// a newly spawned terminal shell while the IPC server is running.
     func childEnvironment(paneID: String) -> (variables: [String: String], cliBinDirectory: String?) {
-        let snapshot = state.withLock { ($0.socketPath, $0.token) }
+        let snapshot = state.withLock { state -> (String?, String?) in
+            guard state.socketPath != nil, !paneID.isEmpty else { return (nil, nil) }
+            if state.tokens[paneID] == nil { state.tokens[paneID] = Self.makeToken() }
+            return (state.socketPath, state.tokens[paneID])
+        }
         guard let socketPath = snapshot.0, let token = snapshot.1 else {
             return ([:], nil)
         }
@@ -231,13 +246,16 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
             self.handleClient(descriptor: descriptor)
         }
     }
+}
 
+nonisolated extension CortaSocketServer {
     private func handleClient(descriptor: Int32) {
         let line = CortaIPCSocket.readLine(
             from: descriptor,
             limit: CortaIPCProtocol.requestLimit,
             timeoutSeconds: requestTimeoutSeconds)
-        readingClients.give()
+        var handedOff = false
+        defer { if !handedOff { readingClients.give() } }
 
         guard let line else {
             sendAndClose(
@@ -246,6 +264,41 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
             return
         }
 
+        guard let request = decodeRequest(line, descriptor: descriptor) else { return }
+
+        let id = UUID()
+        let handler = requestHandler
+        let budget = readingClients
+        handedOff = state.withLock { state in
+            guard let pane = request.paneId, let token = state.tokens[pane],
+                CortaIPCSocket.constantTimeEqual(request.token, token) else { return false }
+            let task = Task.detached(priority: .userInitiated) { [weak self] in
+                defer {
+                    self?.state.withLock { $0.jobs[id] = nil }
+                    budget.give()
+                }
+                let timeout = CortaIPCAction(rawValue: request.action)?.clientTimeoutSeconds ?? 10
+                let response = await withTaskGroup(of: CortaIPCResponse.self) { group in
+                    group.addTask { await handler(request) }
+                    group.addTask {
+                        try? await Task.sleep(for: .seconds(timeout - 2))
+                        return .failure(code: "TIMEOUT", message: "Simulator operation ended before completion.")
+                    }
+                    let first = await group.next()
+                    group.cancelAll()
+                    return first ?? .failure(code: "CANCELLED", message: "IPC stopped.")
+                }
+                Self.sendAndClose(response, to: descriptor)
+            }
+            state.jobs[id] = (pane, task)
+            return true
+        }
+        if !handedOff {
+            sendAndClose(.failure(code: "UNAUTHORIZED", message: "Invalid pane or token."), to: descriptor)
+        }
+    }
+
+    private func decodeRequest(_ line: Data, descriptor: Int32) -> CortaIPCRequest? {
         let request: CortaIPCRequest
         do {
             request = try JSONDecoder().decode(CortaIPCRequest.self, from: line)
@@ -253,7 +306,7 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
             sendAndClose(
                 CortaIPCResponse.failure(code: "INVALID_JSON", message: "Malformed JSON request."),
                 to: descriptor)
-            return
+            return nil
         }
 
         guard request.version == CortaIPCProtocol.version else {
@@ -262,22 +315,9 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
                     code: "UNSUPPORTED_VERSION",
                     message: "Unsupported protocol version \(request.version)."),
                 to: descriptor)
-            return
+            return nil
         }
-
-        let expectedToken = state.withLock { $0.token }
-        guard let expectedToken, CortaIPCSocket.constantTimeEqual(request.token, expectedToken) else {
-            sendAndClose(
-                CortaIPCResponse.failure(code: "UNAUTHORIZED", message: "Invalid IPC token."),
-                to: descriptor)
-            return
-        }
-
-        let handler = requestHandler
-        Task.detached(priority: .userInitiated) {
-            let response = await handler(request)
-            Self.sendAndClose(response, to: descriptor)
-        }
+        return request
     }
 
     private static func sendAndClose(_ response: CortaIPCResponse, to descriptor: Int32) {

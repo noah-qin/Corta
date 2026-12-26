@@ -76,7 +76,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
                 Self.logger.info("dtuhidd digitizer warmed up for \(key, privacy: .public)")
             } catch {
                 let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                Self.logger.error("dtuhidd digitizer warm-up failed for \(key, privacy: .public): \(message, privacy: .public)")
+                Self.logger.error("digitizer warm-up failed \(key, privacy: .public): \(message, privacy: .public)")
             }
         }
         group.enter()
@@ -88,7 +88,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
                 Self.logger.info("dtuhidd button warmed up for \(key, privacy: .public)")
             } catch {
                 let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                Self.logger.error("dtuhidd button warm-up failed for \(key, privacy: .public): \(message, privacy: .public)")
+                Self.logger.error("button warm-up failed \(key, privacy: .public): \(message, privacy: .public)")
             }
         }
         _ = group.wait(timeout: .now() + 2)
@@ -156,7 +156,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         xpc_dictionary_set_uint64(payload, "state", down ? 1 : 2)
         send(
             connection,
-            messageType: "IndigoButtonEvent",
+            messageType: usagePage == 7 ? "IndigoKeyboardButtonEvent" : "IndigoButtonEvent",
             feature: Self.buttonService,
             payload: payload)
     }
@@ -212,7 +212,9 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         }
         return created
     }
+}
 
+nonisolated extension SimulatorDTUHIDClient {
     private func connect(udid: String, service: String, slot: Slot) throws -> xpc_connection_t {
         let device = try SimulatorHIDBridge.shared.resolvedDevice(for: udid)
         let lookupSel = NSSelectorFromString("lookup:error:")
@@ -248,12 +250,11 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         let endpointFromPort = unsafeBitCast(endpointSym, to: EndpointFromPort.self)
         let connectionFromEndpoint = unsafeBitCast(connectionSym, to: ConnectionFromEndpoint.self)
         let enableSim2Host = unsafeBitCast(enableSym, to: EnableSim2Host.self)
-        guard let endpoint = endpointFromPort(port, 0, 0)?.takeRetainedValue(),
-            let connection = connectionFromEndpoint(endpoint as! xpc_object_t)?.takeRetainedValue()
+        guard let endpoint = endpointFromPort(port, 0, 0)?.takeRetainedValue() as? xpc_object_t,
+            let typed = connectionFromEndpoint(endpoint)?.takeRetainedValue() as? xpc_connection_t
         else {
             throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Could not open \(service).")
         }
-        let typed = connection as! xpc_connection_t
         enableSim2Host(typed)
         xpc_connection_set_event_handler(typed) { [weak self] event in
             if xpc_get_type(event) == XPC_TYPE_ERROR {

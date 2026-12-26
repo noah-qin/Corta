@@ -60,7 +60,7 @@ nonisolated enum AndroidSDKLocator {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> AndroidSDKPaths? {
-        let fm = FileManager.default
+        let fileManager = FileManager.default
         var candidates: [URL] = []
         if let envHome = environment["ANDROID_HOME"], !envHome.isEmpty {
             candidates.append(URL(fileURLWithPath: envHome, isDirectory: true))
@@ -78,8 +78,8 @@ nonisolated enum AndroidSDKLocator {
             guard seen.insert(path).inserted else { continue }
             let adbPath = candidate.appendingPathComponent("platform-tools/adb").path
             let emulatorPath = candidate.appendingPathComponent("emulator/emulator").path
-            guard fm.isExecutableFile(atPath: adbPath),
-                fm.isExecutableFile(atPath: emulatorPath)
+            guard fileManager.isExecutableFile(atPath: adbPath),
+                fileManager.isExecutableFile(atPath: emulatorPath)
             else { continue }
 
             let avdRoot: URL
@@ -100,9 +100,9 @@ nonisolated enum AndroidSDKLocator {
     }
 
     static func installedSystemImages(in sdkRoot: URL) -> [AndroidSystemImage] {
-        let fm = FileManager.default
+        let fileManager = FileManager.default
         let imagesRoot = sdkRoot.appendingPathComponent("system-images", isDirectory: true)
-        guard let apiDirs = try? fm.contentsOfDirectory(
+        guard let apiDirs = try? fileManager.contentsOfDirectory(
             at: imagesRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
         else { return [] }
 
@@ -111,26 +111,11 @@ nonisolated enum AndroidSDKLocator {
             let apiName = apiDir.lastPathComponent
             guard apiName.hasPrefix("android-") else { continue }
             let apiLevel = String(apiName.dropFirst("android-".count))
-            guard let tagDirs = try? fm.contentsOfDirectory(
+            guard let tagDirs = try? fileManager.contentsOfDirectory(
                 at: apiDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
             else { continue }
             for tagDir in tagDirs {
-                let tag = tagDir.lastPathComponent
-                guard let abiDirs = try? fm.contentsOfDirectory(
-                    at: tagDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-                else { continue }
-                for abiDir in abiDirs {
-                    let abi = abiDir.lastPathComponent
-                    let hasSystemImage = fm.fileExists(atPath: abiDir.appendingPathComponent("system.img").path)
-                    let hasSourceProps = fm.fileExists(atPath: abiDir.appendingPathComponent("source.properties").path)
-                    guard hasSystemImage || hasSourceProps else { continue }
-                    let relative = "system-images/\(apiName)/\(tag)/\(abi)/"
-                    results.append(AndroidSystemImage(
-                        apiLevel: apiLevel,
-                        tag: tag,
-                        abi: abi,
-                        relativeSysdir: relative))
-                }
+                results += images(in: tagDir, apiLevel: apiLevel)
             }
         }
 
@@ -152,16 +137,41 @@ nonisolated enum AndroidSDKLocator {
         }
     }
 
+    private static func images(in tagDir: URL, apiLevel: String) -> [AndroidSystemImage] {
+        let fileManager = FileManager.default
+        var results: [AndroidSystemImage] = []
+        let tag = tagDir.lastPathComponent
+        guard let abiDirs = try? fileManager.contentsOfDirectory(
+            at: tagDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        else { return [] }
+        for abiDir in abiDirs {
+            let abi = abiDir.lastPathComponent
+            let hasSystemImage = fileManager.fileExists(atPath: abiDir
+                .appendingPathComponent("system.img").path)
+            let hasSourceProps = fileManager.fileExists(atPath: abiDir
+                .appendingPathComponent("source.properties").path)
+            guard hasSystemImage || hasSourceProps else { continue }
+            let relative = "system-images/android-\(apiLevel)/\(tag)/\(abi)/"
+            results.append(AndroidSystemImage(
+                apiLevel: apiLevel,
+                tag: tag,
+                abi: abi,
+                relativeSysdir: relative))
+        }
+        return results
+    }
+
     private static func locateAAPT2(in sdkRoot: URL) -> String? {
-        let fm = FileManager.default
+        let fileManager = FileManager.default
         let buildToolsRoot = sdkRoot.appendingPathComponent("build-tools", isDirectory: true)
-        guard let versions = try? fm.contentsOfDirectory(
+        guard let versions = try? fileManager.contentsOfDirectory(
             at: buildToolsRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
         else { return nil }
-        let sorted = versions.sorted { compareVersions($0.lastPathComponent, $1.lastPathComponent) == .orderedDescending }
+        let sorted = versions.sorted { compareVersions($0.lastPathComponent,
+            $1.lastPathComponent) == .orderedDescending }
         for versionDir in sorted {
             let candidate = versionDir.appendingPathComponent("aapt2").path
-            if fm.isExecutableFile(atPath: candidate) {
+            if fileManager.isExecutableFile(atPath: candidate) {
                 return candidate
             }
         }

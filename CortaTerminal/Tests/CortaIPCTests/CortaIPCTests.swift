@@ -73,12 +73,15 @@ struct CortaIPCTests {
         #expect(try CortaCLICommand.parse(["--help"]).get() == .help)
         #expect(try CortaCLICommand.parse(["--version"]).get() == .version)
         #expect(try CortaCLICommand.parse(["sim", "--help"]).get() == .simHelp)
-        #expect(try CortaCLICommand.parse(["sim", "list"]).get() == .simList(bootedOnly: false, platform: nil, json: false))
-        #expect(try CortaCLICommand.parse(["sim", "list", "--booted"]).get() == .simList(bootedOnly: true, platform: nil, json: false))
+        #expect(try CortaCLICommand.parse(["sim", "list"]).get() == .simList(bootedOnly: false, platform: nil,
+            json: false))
+        #expect(try CortaCLICommand.parse(["sim", "list",
+            "--booted"]).get() == .simList(bootedOnly: true, platform: nil, json: false))
         #expect(
             try CortaCLICommand.parse(["sim", "list", "--platform", "android", "--booted", "--json"]).get()
                 == .simList(bootedOnly: true, platform: "android", json: true))
-        #expect(try CortaCLICommand.parse(["sim", "list", "--platform", "ios", "--json"]).get() == .simList(bootedOnly: false, platform: "ios", json: true))
+        #expect(try CortaCLICommand.parse(["sim", "list", "--platform", "ios",
+            "--json"]).get() == .simList(bootedOnly: false, platform: "ios", json: true))
         #expect(
             try CortaCLICommand.parse([
                 "sim", "run",
@@ -109,6 +112,10 @@ struct CortaIPCTests {
                     app: "/tmp/app.apk",
                     bundleId: nil,
                     json: false))
+    }
+
+    @Test("CLI parser handles screenshots, gestures and close")
+    func cliParserDeviceCommands() throws {
         #expect(
             try CortaCLICommand.parse(["sim", "screenshot", "--out", "/tmp/a.png"]).get()
                 == .simScreenshot(out: "/tmp/a.png", udid: nil, json: false))
@@ -152,11 +159,34 @@ struct CortaIPCTests {
         let ascii = "Same Sky · Demo"
         // "Same Sky · " (11) + 4 CJK chars * 2 (8) = 19
         #expect(CortaCLITableLayout.displayWidth(cjk) == 19)
+        #expect(CortaCLITableLayout.truncate("A中文Z", maxWidth: 4) == "A中…")
+        #expect(CortaCLITableLayout.truncate("模拟", maxWidth: 4) == "模拟")
         // "Same Sky · Demo" = 15
         #expect(CortaCLITableLayout.displayWidth(ascii) == 15)
         let paddedCJK = CortaCLITableLayout.pad(cjk, to: 24)
         let paddedASCII = CortaCLITableLayout.pad(ascii, to: 24)
         #expect(CortaCLITableLayout.displayWidth(paddedCJK) == 24)
         #expect(CortaCLITableLayout.displayWidth(paddedASCII) == 24)
+    }
+
+    @Test("Automation commands preserve target and reject malformed input")
+    func automation() throws {
+        for args in [["status"], ["capabilities"], ["wait", "--text", "设置", "--timeout", "3"],
+                     ["record", "start", "--out", "test.mp4"], ["record", "stop"], ["record", "retry"],
+                     ["text", "中文 test"], ["key", "enter"], ["rotate", "right"], ["launch", "--bundle-id", "abc"],
+                     ["tap", "--units", "px", "--x", "1", "--y", "0"], ["close", "--shutdown"]] {
+            let command = try CortaCLICommand.parse(["sim"] + args + ["--udid", "android:Pixel_XL", "--json"]).get()
+            guard case .operation(let action, let payload, true) = command else {
+                Issue.record("Unexpected command")
+                continue
+            }
+            #expect(action.rawValue == "sim." + args[0])
+            #expect(payload.udid == "android:Pixel_XL")
+        }
+        for args in [["record", "stop", "--out", "x"], ["wait", "--timeout", "nan"], ["launch"], ["find"],
+                     ["tap", "--x", "inf", "--y", "0"], ["tap", "--x", "-1", "--y", "1"],
+                     ["rotate", "sideways"], ["key", "unknown"], ["text", ""], ["record", "foreign"]] {
+            #expect(throws: CortaCLICommand.ParseError.self) { _ = try CortaCLICommand.parse(["sim"] + args).get() }
+        }
     }
 }

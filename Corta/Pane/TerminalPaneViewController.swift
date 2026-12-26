@@ -301,6 +301,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     /// `deinit`: the reader thread retains the session, so a closed window's
     /// shell would run on as an orphan.
     func teardown() {
+        CortaSocketServer.shared.revoke(paneID: ipcPaneID.uuidString)
         guard !didTeardown else { return }
         didTeardown = true
         if pendingWorkspaceStart != nil { workspaceRecovery.dismiss() }

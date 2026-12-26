@@ -264,7 +264,9 @@ struct SimulatorInspectorPopover: View {
             opaque: reduceTransparency,
             increaseContrast: contrast == .increased)
     }
+}
 
+extension SimulatorInspectorPopover {
     @ViewBuilder
     private func locationMenuLabel(title: String, selected: Bool) -> some View {
         if selected {
