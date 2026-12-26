@@ -57,7 +57,7 @@ struct CortaSocketServerTests {
     }
 
     @Test("accepts valid token and rejects wrong token")
-    func authenticationEnforcement() throws {
+    func authenticationEnforcement() async throws {
         let baseDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("ca-\(UUID().uuidString.prefix(8))", isDirectory: true)
         try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
@@ -72,11 +72,7 @@ struct CortaSocketServerTests {
         let socketPath = try #require(server.activeSocketPath)
         let token = try #require(server.childEnvironment(paneID: "pane-42").variables[CortaIPCProtocol.tokenVariable])
 
-        let okResult = CortaIPCSocket.send(
-            request: CortaIPCRequest(token: token, paneId: "pane-42", action: CortaIPCAction.simList.rawValue),
-            to: socketPath,
-            timeoutSeconds: 5)
-        let okResponse = try okResult.get()
+        let okResponse = try await send(token: token, pane: "pane-42", to: socketPath)
         #expect(okResponse.ok)
         #expect(okResponse.message == "handled:sim.list")
         #expect(okResponse.data?.deviceName == "pane-42")
@@ -85,18 +81,24 @@ struct CortaSocketServerTests {
         #expect(other != token)
         server.revoke(paneID: "pane-42")
         for pane in ["pane-43", "pane-42"] {
-            let result = try CortaIPCSocket.send(
-                request: CortaIPCRequest(token: token, paneId: pane, action: "sim.list"),
-                to: socketPath, timeoutSeconds: 5).get()
+            let result = try await send(token: token, pane: pane, to: socketPath)
             #expect(result.error?.code == "UNAUTHORIZED")
         }
-        let badResult = CortaIPCSocket.send(
-            request: CortaIPCRequest(token: "wrong-token", action: CortaIPCAction.simList.rawValue),
-            to: socketPath,
-            timeoutSeconds: 5)
-        let badResponse = try badResult.get()
+        let badResponse = try await send(token: "wrong-token", pane: nil, to: socketPath)
         #expect(!badResponse.ok)
         #expect(badResponse.error?.code == "UNAUTHORIZED")
+    }
+
+    // The server handles requests on the cooperative pool. Run the blocking
+    // client off that pool so it cannot starve its own response on small runners.
+    private func send(token: String, pane: String?, to path: String) async throws -> CortaIPCResponse {
+        let request = CortaIPCRequest(token: token, paneId: pane, action: CortaIPCAction.simList.rawValue)
+        let timeout = 5 * Double(testTimeoutScale)
+        return try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: CortaIPCSocket.send(request: request, to: path, timeoutSeconds: timeout))
+            }
+        }
     }
 
     @Test("pruneAbandoned removes dead PID dirs and preserves live PID dirs")

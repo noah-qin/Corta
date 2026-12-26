@@ -132,22 +132,26 @@ extension SimctlManagerTests {
             .write(to: resources.appendingPathComponent("PowerBTN.pdf"))
     }
 
-    @Test("SimulatorDeviceChrome loads installed DeviceKit metadata for iPhone 18 Pro")
+    // Both layouts run on every Xcode version. If the real profiles are installed
+    // we also check the same geometry and HID mappings against DeviceKit.
+    @Test("Phone metadata maps the action button and filters camera controls")
+    func parsesPhoneButtons() throws {
+        let parsed = try fixtureProfile(displays: [
+            ["displayType": "integrated", "scale": 3, "width": 1206, "height": 2622,
+             "cornerRadiusUL": 62, "chromeIdentifier": "phone"],
+        ])
+        checkPhone(parsed)
+    }
+
+    @Test("SimulatorDeviceChrome loads installed DeviceKit metadata for iPhone 18 Pro",
+          .enabled(if: installedProfile("iPhone 18 Pro") && FileManager.default.fileExists(
+              atPath: "/Library/Developer/DeviceKit/Chrome/phone11.devicechrome")))
     func loadsInstalledChromeMetadataForIPhone18Pro() throws {
-        let deviceType = "/Library/Developer/CoreSimulator/Profiles/DeviceTypes/iPhone 18 Pro.simdevicetype"
-        let chrome = "/Library/Developer/DeviceKit/Chrome/phone11.devicechrome"
-        try #require(FileManager.default.fileExists(atPath: deviceType))
-        try #require(FileManager.default.fileExists(atPath: chrome))
+        let bundle = URL(fileURLWithPath: "/Library/Developer/DeviceKit/Chrome/phone11.devicechrome")
+        checkPhone(try readInstalledProfile("iPhone 18 Pro", chrome: bundle))
+    }
 
-        let resources = URL(fileURLWithPath: deviceType).appendingPathComponent("Contents/Resources")
-        let capabilities = try Data(contentsOf: resources.appendingPathComponent("capabilities.plist"))
-        let profile = try Data(contentsOf: resources.appendingPathComponent("profile.plist"))
-        let parsed = try #require(SimulatorDeviceChrome.parseProfile(
-            capabilitiesPlistData: capabilities,
-            profilePlistData: profile,
-            chromeBundleURL: URL(fileURLWithPath: chrome),
-            deviceResourcesURL: resources))
-
+    private func checkPhone(_ parsed: SimulatorDeviceChromeProfile) {
         #expect(parsed.logicalScreenSize == CGSize(width: 402, height: 874))
         #expect(parsed.displays.count == 1)
         let primary = parsed.display(matching: CGSize(width: 1206, height: 2622))
@@ -160,18 +164,22 @@ extension SimctlManagerTests {
 
     @Test("SimulatorDeviceChrome parses multi-display iPhone Duo and matches active screen")
     func parsesIPhoneDuoMultiDisplay() throws {
-        let deviceType = "/Library/Developer/CoreSimulator/Profiles/DeviceTypes/iPhone Duo.simdevicetype"
-        try #require(FileManager.default.fileExists(atPath: deviceType))
+        let parsed = try fixtureProfile(displays: [
+            ["displayType": "integrated", "scale": 3, "width": 1398, "height": 2034,
+             "cornerRadiusUL": 8, "cornerRadiusLL": 8, "cornerRadiusUR": 59, "cornerRadiusLR": 59,
+             "chromeIdentifier": "outer"],
+            ["displayType": "integrated", "scale": 3, "width": 2007, "height": 2853,
+             "cornerRadiusUL": 55, "chromeIdentifier": "inner"],
+        ])
+        checkDuo(parsed)
+    }
 
-        let resources = URL(fileURLWithPath: deviceType).appendingPathComponent("Contents/Resources")
-        let capabilities = try Data(contentsOf: resources.appendingPathComponent("capabilities.plist"))
-        let profile = try Data(contentsOf: resources.appendingPathComponent("profile.plist"))
-        let parsed = try #require(SimulatorDeviceChrome.parseProfile(
-            capabilitiesPlistData: capabilities,
-            profilePlistData: profile,
-            chromeBundleURL: nil,
-            deviceResourcesURL: resources))
+    @Test("DeviceKit iPhone Duo metadata matches both active screens", .enabled(if: installedProfile("iPhone Duo")))
+    func loadsInstalledDuo() throws {
+        checkDuo(try readInstalledProfile("iPhone Duo", chrome: nil))
+    }
 
+    private func checkDuo(_ parsed: SimulatorDeviceChromeProfile) {
         #expect(parsed.displays.count == 2)
 
         let outer = parsed.display(matching: CGSize(width: 1398, height: 2034))
@@ -188,6 +196,48 @@ extension SimctlManagerTests {
         #expect(inner.cornerRadii == .uniform(55))
         #expect(inner.buttons.contains { $0.id == "volume-up" && $0.edge == .left })
         #expect(inner.buttons.contains { $0.id == "power" && $0.edge == .top })
+    }
+
+    private static func installedProfile(_ model: String) -> Bool {
+        FileManager.default.fileExists(atPath: deviceResources(model).path)
+    }
+
+    private static func deviceResources(_ model: String) -> URL {
+        URL(fileURLWithPath: "/Library/Developer/CoreSimulator/Profiles/DeviceTypes")
+            .appendingPathComponent("\(model).simdevicetype/Contents/Resources")
+    }
+
+    private func readInstalledProfile(_ model: String, chrome: URL?) throws -> SimulatorDeviceChromeProfile {
+        let resources = Self.deviceResources(model)
+        let capabilities = try Data(contentsOf: resources.appendingPathComponent("capabilities.plist"))
+        let profile = try Data(contentsOf: resources.appendingPathComponent("profile.plist"))
+        return try #require(SimulatorDeviceChrome.parseProfile(
+            capabilitiesPlistData: capabilities, profilePlistData: profile, chromeBundleURL: chrome))
+    }
+
+    private func fixtureProfile(displays: [[String: Any]]) throws -> SimulatorDeviceChromeProfile {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let capabilities = try PropertyListSerialization.data(
+            fromPropertyList: ["capabilities": ["displays": displays]], format: .xml, options: 0)
+        for name in ["phone", "outer", "inner"] {
+            let resources = root.appendingPathComponent("\(name)/Contents/Resources")
+            try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+            let volume = name == "outer" ? "top" : "left"
+            let power = name == "inner" ? "top" : "right"
+            let json = """
+            {"inputs": [
+                {"name":"action","anchor":"left","usagePage":11,"usage":45},
+                {"name":"volume-up","anchor":"\(volume)","usagePage":12,"usage":233},
+                {"name":"power","anchor":"\(power)","usagePage":12,"usage":48},
+                {"name":"camera","anchor":"right","onTop":true,"usagePage":12,"usage":1}
+            ]}
+            """
+            try Data(json.utf8).write(to: resources.appendingPathComponent("chrome.json"))
+        }
+        return try #require(SimulatorDeviceChrome.parseProfile(
+            capabilitiesPlistData: capabilities, profilePlistData: nil, chromeBundleURL: nil,
+            locateBundle: { root.appendingPathComponent($0) }))
     }
 
     @Test("SimulatorDTUHIDClient detects all four edges and interior touches")

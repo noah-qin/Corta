@@ -385,6 +385,10 @@ link-activation = command
 allow-clipboard-write = false
 secure-keyboard-entry = false
 simulator-cli = false
+simulator-cli-capture = true
+simulator-cli-input = true
+simulator-cli-install = true
+simulator-cli-shutdown = false
 android-performance = compact
 
 # Notifications

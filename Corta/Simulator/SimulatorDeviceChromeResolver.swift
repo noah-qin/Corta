@@ -101,8 +101,7 @@ nonisolated enum SimulatorDeviceChrome {
         let resolved = parseProfile(
             capabilitiesPlistData: capabilitiesData,
             profilePlistData: profileData,
-            chromeBundleURL: nil,
-            deviceResourcesURL: resourcesURL) ?? .defaultPhone
+            chromeBundleURL: nil) ?? .defaultPhone
 
         cache.withLock { $0[bundlePath] = resolved }
         return resolved
@@ -149,9 +148,8 @@ nonisolated extension SimulatorDeviceChrome {
         capabilitiesPlistData: Data?,
         profilePlistData: Data?,
         chromeBundleURL: URL?,
-        deviceResourcesURL: URL? = nil
+        locateBundle: (String) -> URL? = locateChromeBundle(identifier:)
     ) -> SimulatorDeviceChromeProfile? {
-        _ = deviceResourcesURL
         let capabilitiesPlist = plist(capabilitiesPlistData)
         let profilePlist = plist(profilePlistData)
         if capabilitiesPlist == nil && profilePlist == nil {
@@ -176,10 +174,11 @@ nonisolated extension SimulatorDeviceChrome {
             for (index, displayDict) in integratedDisplays.enumerated() {
                 parsedDisplays.append(parseDisplay(
                     displayDict, index: index, isTablet: isTablet, fallbackRadius: fallbackRadius,
-                    chrome: (profileChromeID, chromeBundleURL)))
+                    resolvedChromeURL: displayBundle(
+                        for: displayDict, profileID: profileChromeID, explicit: chromeBundleURL, lookup: locateBundle)))
             }
         } else {
-            let resolvedChromeURL = chromeBundleURL ?? profileChromeID.flatMap { locateChromeBundle(identifier: $0) }
+            let resolvedChromeURL = chromeBundleURL ?? profileChromeID.flatMap(locateBundle)
             let (bezelRatio, buttons) = parseChromeMetadata(
                 chromeBundleURL: resolvedChromeURL,
                 logicalSize: defaultLogical,
@@ -243,11 +242,21 @@ nonisolated extension SimulatorDeviceChrome {
         return integratedDisplays
     }
 
+    private static func displayBundle(
+        for display: [String: Any], profileID: String?, explicit: URL?, lookup: (String) -> URL?
+    ) -> URL? {
+        let identifier = (display["chromeIdentifier"] as? String).flatMap {
+            $0.isEmpty ? nil : $0
+        } ?? profileID
+        guard let identifier else { return explicit }
+        if let explicit, bundleMatches(explicit, identifier: identifier) { return explicit }
+        return lookup(identifier) ?? explicit
+    }
+
     private static func parseDisplay(
         _ displayDict: [String: Any], index: Int, isTablet: Bool, fallbackRadius: CGFloat,
-        chrome: (id: String?, url: URL?)
+        resolvedChromeURL: URL?
     ) -> SimulatorDisplaySpec {
-        let (profileChromeID, chromeBundleURL) = chrome
         let defaultLogical = isTablet
             ? SimulatorDeviceChromeProfile.defaultTablet.logicalScreenSize
             : SimulatorDeviceChromeProfile.defaultPhone.logicalScreenSize
@@ -269,23 +278,6 @@ nonisolated extension SimulatorDeviceChrome {
         }
 
         let cornerRadii = parseCornerRadii(displayDict: displayDict, fallbackRadius: fallbackRadius)
-        let displayChromeID = (displayDict["chromeIdentifier"] as? String).flatMap {
-            $0.isEmpty ? nil : $0
-        } ?? profileChromeID
-
-        let resolvedChromeURL: URL? = {
-            if let displayChromeID,
-                let explicit = chromeBundleURL,
-                bundleMatches(explicit, identifier: displayChromeID)
-            {
-                return explicit
-            }
-            if let displayChromeID, let located = locateChromeBundle(identifier: displayChromeID) {
-                return located
-            }
-            return chromeBundleURL
-        }()
-
         let (bezelRatio, buttons) = parseChromeMetadata(
             chromeBundleURL: resolvedChromeURL,
             logicalSize: logicalSize,
