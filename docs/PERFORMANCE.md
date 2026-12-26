@@ -1011,6 +1011,10 @@ typing with the in-app counter.
 
 ### 5.8 The frame-CPU baseline, under Release (D17)
 
+The [terminal V2 comparison](#533-terminal-v2-measurements) uses the
+same Benchmark configuration. It measures the 120 × 40 frame alongside
+four 400 × 120 panes with a single dirty row and a complete rebuild.
+
 The November 7, 2026 stability pass measured a 120 × 40 full rebuild over
 60 iterations in the Release-equivalent Benchmark configuration. Frame CPU
 was 0.360 ms mean, 0.288 ms p50, 0.570 ms p95, and 2.525 ms p99. The
@@ -2182,4 +2186,111 @@ hang.
 Cross-terminal `vtebench` under §5.5's AC-power environment has not yet
 been re-run against Ghostty 1.4.0 and iTerm2 3.7.8; §5.5 remains the
 latest three-way comparison.
+
+### 5.33 Terminal V2 measurements
+
+**2026-12-26, development builds.** Apple M5 with 32 GiB RAM, macOS
+27.3 (26C62), Xcode 27.3 (27C47), Swift 6.4.4, arm64, AC power.
+The reference is `8fd5514e`. Its terminal sources, renderer and performance
+tests match the UI base `29189eb4`. Both core builds used
+`swift build --package-path CortaTerminal -c release --product corta-bench`.
+The same optimized driver linked against each production module. Neither
+module used `-enable-testing`. Trials alternated versions. Other jobs
+on the machine varied substantially, so the tables distinguish process
+CPU time, wall time and memory. Figures are medians.
+
+#### History resize
+
+One process per trial, four trials per build and workload. Start at
+120 × 50 with compressed logs, hold a grid snapshot while resizing and
+record footprint five seconds after cold compression finishes. The peak
+column is resident memory over the process lifetime up to the resize.
+Both memory columns cover the whole benchmark process. Core time ends
+at resize completion, before the final compression pass and wait.
+Each pair retained the same line counts, push counters and cursor position.
+
+| Input and final width | CPU ms, before → V2 | Wall ms, before → V2 | Peak RSS MiB, before → V2 | Footprint MiB, before → V2 |
+| --- | ---: | ---: | ---: | ---: |
+| 100,000 rows, 140 | 201.31 → 1.24 | 287.30 → 1.59 | 392.1 → 16.4 | 277.1 → 13.4 |
+| 100,000 rows, 80 | 185.87 → 77.98 | 359.09 → 102.29 | 222.4 → 21.5 | 169.6 → 16.4 |
+| 100,000 rows, mixed scripts and emoji, 80 | 222.57 → 164.91 | 287.81 → 199.10 | 220.0 → 33.0 | 99.8 → 27.8 |
+| 10,000 rows, 80 | 22.80 → 8.12 | 196.12 → 9.85 | 42.4 → 13.7 | 21.4 → 10.5 |
+| Four panes of 10,000 rows each, 80 | 82.65 → 31.14 | 97.25 → 41.17 | 75.8 → 23.3 | 54.3 → 20.1 |
+| 10,000 rows, five successive resizes | 59.19 → 33.53 | 79.39 → 38.62 | 74.0 → 15.8 | 21.4 → 12.8 |
+| 200 rows, 80 | 0.56 → 0.36 | 0.57 → 0.80 | 6.8 → 6.3 | 3.8 → 3.3 |
+
+The widening case can share the original rows. Narrowing packs completed
+rows as it goes. Repeated widths were 80, 140, 60, 120 and 80. Run
+`corta-bench --reflow-sample` with one of `--grow`, `--mixed`,
+`--default-history`, `--panes`, `--repeat` or `--short`, or no modifier
+for the 100,000-row shrink. Scheduling affected short trials in both
+directions. The 200-row wall median increased by 0.23 ms, and the
+10,000-row wall difference overstates the CPU saving.
+
+The previous implementation could join words at a soft wrap. After
+narrowing and widening, 1,287 of 3,780 text comparisons and 390 cursor
+comparisons differed from the expected result on the reference build.
+V2 had zero differences in both sets. A separate full-reflow reference
+with the same space correction matched V2 byte-for-byte across 60
+checkpoints, including wide glyphs, style, cursor and command marks.
+
+#### Search and text processing
+
+Literal search in 100,000 lines of compressed history, six process pairs
+with four timed calls after warm-up in each. The frequent match stops at
+5,000 results. The sparse match occurs once per 1,000 lines. Both builds
+returned the same counts for each query and first page.
+
+| Query | Matches | CPU ms, before → V2 | Wall ms, before → V2 |
+| --- | ---: | ---: | ---: |
+| ASCII in English, frequent | 5,000 | 3.10 → 1.44 | 3.79 → 1.59 |
+| ASCII in English, absent | 0 | 57.85 → 24.56 | 87.54 → 35.95 |
+| Chinese in English, absent | 0 | 38.48 → 5.05 | 51.28 → 6.78 |
+| Chinese in Chinese, absent | 0 | 39.55 → 26.36 | 55.36 → 34.56 |
+| Chinese in Chinese, sparse | 100 | 59.91 → 49.32 | 79.54 → 61.51 |
+
+The feed test uses a 200 × 50 terminal and a 10,000-row limit. It passes
+about 8 MiB of repeated UTF-8 lines directly to `Terminal.feed` per trial.
+Six process pairs each ran one warm-up and three measured trials. The
+byte counts and grid checks agreed. This fixture has different line
+lengths and colour sequences from the older `--unicode` table in §5.32.
+
+| Text | MiB per CPU second, before → V2 | MiB per elapsed second, before → V2 |
+| --- | ---: | ---: |
+| ANSI ASCII log | 118.58 → 117.46 | 67.74 → 72.36 |
+| Chinese and Japanese | 100.30 → 131.98 | 62.29 → 75.71 |
+| Box drawing | 67.61 → 247.35 | 34.87 → 152.30 |
+| Accented Latin | 56.94 → 56.15 | 30.08 → 33.96 |
+| Emoji and borders | 44.05 → 49.85 | 21.45 → 34.55 |
+| Mixed CLI output | 87.45 → 89.39 | 43.56 → 60.69 |
+
+Box drawing and kana benefit from batched processing. The CPU figures
+for ASCII and accented Latin were about 1% lower, and elapsed rates
+varied with machine load. These measurements exclude PTY and rendering.
+
+#### PTY scheduling and reader wakeups
+
+The interactive probe used zsh's line editor and raw `cat` with zero,
+three or seven neighbouring producers. It timed each accepted key to its
+expected cell, checked the final row and cursor, and measured concurrent
+output. Twelve rounds rotated the reference, V2 with equal priority and
+V2 with unfocused neighbours. All 216,000 echoes matched. With eight
+panes one short raw burst on each of the reference and unfocused V2 builds
+had a producer advance zero rows. The median alone hides that detail.
+
+With four real readers held behind resize for one second, a separate
+instrumented Debug probe recorded a median of 6,216 → 1 interrupt wakeups
+and 26.274 → 0.014 ms of process CPU over three trials. Unblocked idle
+readers recorded one wake in both builds. All four resumed after release.
+The change replaces a timed poll with a condition wait. This is a
+controlled stall measurement and cannot predict battery life.
+
+#### Frame CPU and display scope
+
+The on-screen comparison with iTerm2 and Ghostty remains dated to
+[§5.5](#55-cross-terminal-comparison). A PTY echo ends at the grid and a
+frame CPU sample ends before display. Neither establishes visible FPS or
+keypress-to-glass latency. Interactive input and scrolling request the
+full display rate, subject to thermal limits. A quiet unfocused split
+requests a maximum of 30 Hz.
 

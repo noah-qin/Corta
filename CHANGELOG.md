@@ -13,15 +13,22 @@ Versioning for compatibility changes.
 ### Changed
 
 - Resizing long terminal histories reuses unchanged packed rows and
-  compresses rewrapped rows in batches. Inactive panes pace presentation
-  while active editing and scrolling retain priority.
+  compresses rewrapped rows in batches. On a 100,000-line log widened
+  from 120 to 140 columns, median process footprint five seconds after
+  compression fell from 277.1 to 13.4 MiB in the
+  [core benchmark](docs/PERFORMANCE.md#533-terminal-v2-measurements).
+  Inactive panes request fewer frames while editing and scrolling
+  retain priority.
 - Short keys can reach an idle PTY directly. Searches over compressed
   history and processing of CJK text and repeated borders have faster paths.
-- Private windows keep their tabs and splits out of session restore, saved workspaces, shared search and agent lists. They skip recent directory and SSH host writes, automatic clipboard writes and simulator CLI credentials.
-- Agent drafts preview likely secrets and home paths locally with masking on. Review the text, hide an additional path or turn masking off for that transfer.
-- Automatic selection copies now stay on this Mac by default. Existing explicit clipboard preferences still apply in regular windows.
-- The optional simulator CLI starts with device discovery. Grant control, screen access, installation or shutdown to one pane for 15 minutes and revoke them from the Shell menu.
-
+- Agent drafts preview likely secrets and home paths locally with masking
+  enabled. Review the text, hide an additional path or turn masking off
+  for that transfer.
+- Automatic selection copies now stay on this Mac by default. Existing
+  explicit clipboard preferences still apply in regular windows.
+- The optional simulator CLI starts with device discovery. Grant control,
+  screen access, installation or shutdown to one pane for 15 minutes and
+  revoke them from the Shell menu. Installation also requires control.
 - Primary and secondary actions share native glass styles across Settings,
   workspaces, terminal panels, simulators and remote tools. The light accent,
   selection marks, icon targets and content surfaces are more consistent.
@@ -77,6 +84,10 @@ Versioning for compatibility changes.
 
 ### Added
 
+- Private windows (⇧⌘N) keep their tabs and splits out of session restore,
+  saved workspaces, shared search and agent lists. They skip recent
+  directory and SSH host writes, automatic clipboard writes and simulator
+  CLI credentials. External programs can still keep their own records.
 - Quick Jump (⇧⌘J) brings live panes, workspaces, agent status, failures,
   recent folders and Git worktrees into one search.
 - Find in Workspace can include other windows, filter by host, folder
@@ -88,7 +99,6 @@ Versioning for compatibility changes.
 - Import selected iTerm2 and Ghostty settings with a preview and undo.
 - Mark SSH aliases as staging or production. Production rules require
   explicit paste approval for matching and unverified remote sessions.
-
 - Test iOS and Android apps with simulator status, input, rotation, screen assertions and native MP4 capture from the bundled CLI. The sidebar adds frame styles, 2× zoom and separate tablet widths.
 
 - Automatic cleanup at launch removes retired Corta-owned files
