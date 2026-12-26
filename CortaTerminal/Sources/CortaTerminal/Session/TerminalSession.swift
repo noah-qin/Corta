@@ -143,6 +143,7 @@ public final class TerminalSession: @unchecked Sendable {
 
     /// The newest requested size; older queued resizes are skipped.
     let requestedResize = Mutex<(serial: UInt64, size: TerminalSize)?>(nil)
+    let resizeCompletion = NSCondition()
 
     let resizeWorkGate: (@Sendable () -> Void)?
     let resizeCommitGate: (@Sendable () -> Void)?
@@ -437,8 +438,7 @@ extension TerminalSession {
                         current.terminal.installCompression(result)
                         return true
                     }
-                    if installed { break }
-                    Thread.sleep(forTimeInterval: 0.0005)
+                    if installed || !self.waitOutResize() { break }
                 }
                 self.yieldToStateWaiters()
             }
@@ -583,6 +583,7 @@ extension TerminalSession {
             return was
         }
         guard !wasStopped else { return }
+        wakeResizeWaiters()
         pendingWrites.withLock { $0.removeAll() }
         // The grid stays readable, but its images no longer count against
         // panes that are still live. Under `state`, so a slice the reader is

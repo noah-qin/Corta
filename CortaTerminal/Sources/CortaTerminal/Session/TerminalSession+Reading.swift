@@ -246,17 +246,6 @@ extension TerminalSession {
         }
     }
 
-    /// Parks the reader until a resize has committed; false if the session
-    /// stopped first. Polled: it is short, this runs only while one is under
-    /// way, and a wait nothing can wake is the one thing `stop()` must not meet.
-    private func waitOutResize() -> Bool {
-        while state.withLock({ $0.isResizing }) {
-            if stopped.withLock({ $0 }) { return false }
-            Thread.sleep(forTimeInterval: 0.0005)
-        }
-        return true
-    }
-
     /// After the last read: ends a `?2026` episode the dead child never
     /// will, then reports how the child ended — or why it cannot be known.
     private func finishReading() {
