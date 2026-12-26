@@ -19,7 +19,7 @@
 //   swift scripts/brand/social-preview.swift docs/brand/social-preview.png [dark|light]
 //
 // Pure AppKit and Core Text, so it needs nothing installed. Run it from the
-// repository root — the mascot is loaded by a relative path.
+// repository root so the app icon resolves relative to it.
 
 import AppKit
 
@@ -41,8 +41,7 @@ func rgb(_ r: Int, _ g: Int, _ b: Int, _ a: Double = 1) -> NSColor {
     NSColor(srgbRed: Double(r)/255, green: Double(g)/255, blue: Double(b)/255, alpha: a)
 }
 
-// Palette. The dark card is a slate blue rather than near-black: the mascot
-// is warm and needs a ground with some light in it to sit on.
+// Card colours for each appearance.
 let groundTop = isLight ? rgb(247, 249, 251) : rgb(38, 52, 68)
 let groundBot = isLight ? rgb(232, 237, 243) : rgb(28, 39, 52)
 let cyan      = isLight ? rgb(0, 150, 156)   : rgb(46, 226, 226)
@@ -53,7 +52,7 @@ let gridInk   = isLight ? rgb(20, 32, 51, 0.05) : rgb(255, 255, 255, 0.05)
 NSGradient(colors: [groundTop, groundBot])!.draw(
     in: NSRect(x: 0, y: 0, width: canvasWidth, height: canvasHeight), angle: -90)
 
-// A faint terminal grid — the scales motif, at the threshold of visible.
+// A faint terminal grid behind the icon and wordmark.
 cgContext.saveGState()
 cgContext.setStrokeColor(gridInk.cgColor)
 cgContext.setLineWidth(1)
@@ -68,17 +67,17 @@ while y <= canvasHeight {
 cgContext.strokePath()
 cgContext.restoreGState()
 
-// A cyan glow behind the mascot.
+// A cyan glow behind the app icon.
 cgContext.saveGState()
 let glowStrength = isLight ? 0.10 : 0.18
 NSGradient(colors: [cyan.withAlphaComponent(glowStrength), cyan.withAlphaComponent(0)])!
     .draw(in: NSRect(x: 40, y: 60, width: 520, height: 520), relativeCenterPosition: .zero)
 cgContext.restoreGState()
 
-let mascot = NSImage(contentsOfFile: "docs/brand/corta-pangolin-mascot.png")!
-let side = 430.0
-mascot.draw(in: NSRect(x: 96, y: (canvasHeight - side) / 2, width: side, height: side),
-            from: .zero, operation: .sourceOver, fraction: 1.0)
+let appIcon = NSImage(contentsOfFile: "docs/brand/app-icon.png")!
+let side = 384.0
+appIcon.draw(in: NSRect(x: 112, y: (canvasHeight - side) / 2, width: side, height: side),
+             from: .zero, operation: .sourceOver, fraction: 1.0)
 
 func draw(_ text: String, _ font: NSFont, _ color: NSColor, x: Double, y: Double, tracking: Double = 0) {
     NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .kern: tracking])

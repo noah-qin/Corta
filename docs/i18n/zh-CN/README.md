@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../brand/corta-pangolin-mascot.png" width="160" alt="Corta 的穿山甲吉祥物，身体蜷成字母 C，尾巴是一个青色光标">
+<img src="../../brand/app-icon.png" width="160" alt="Corta 应用图标，两个蓝色终端窗口前后叠放">
 
 # Corta
 
@@ -28,7 +28,7 @@ Metal 4 渲染 · 原生中日韩输入法 · SSH、SFTP 与远程编辑
 🇺🇸 [English](../../../README.md) · 🇨🇳 [简体中文](README.md) · 🇭🇰 [繁體中文](../zh-Hant/README.md) · 🇯🇵 [日本語](../ja/README.md) · 🇰🇷 [한국어](../ko/README.md) · 🇩🇪 [Deutsch](../de/README.md) · 🇫🇷 [Français](../fr/README.md) · 🇪🇸 [Español](../es/README.md) · 🇧🇷 [Português](../pt-BR/README.md)
 
 <a href="https://corta.noahqin.dev/zh-CN/#demo">
-  <img src="../../brand/screenshot.png" width="960" alt="Corta 的三个分屏：git log 与中日韩及 emoji 对齐表、在终端中显示的穿山甲图片、24 位色彩渐变">
+  <img src="../../brand/screenshot.png" width="960" alt="Corta 的三个分屏分别显示 Git 提交记录、Vim 中的 Swift 代码和 Python 交互会话">
 </a>
 
 </div>
@@ -203,6 +203,5 @@ Corta 由一个人公开开发和维护。如果它已经成为你日常的一�
 
 ## 许可与标识
 
-源代码采用 [Apache 2.0](../../../LICENSE) 许可。Corta 名称、穿山甲吉祥物和应用图标另有条款，见
-[NOTICE](../../../NOTICE)。穿山甲蜷起的身体组成字母 C，青色的尾巴是终端光标。
-[品牌素材](../../brand/README.md)包括吉祥物和社交预览图。
+源代码采用 [Apache 2.0](../../../LICENSE) 许可。Corta 名称和应用图标的使用条款见 [NOTICE](../../../NOTICE)。
+[品牌素材](../../brand/README.md)包含正式版和开发版图标以及社交分享预览图。

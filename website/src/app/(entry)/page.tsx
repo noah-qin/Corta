@@ -15,17 +15,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { languages } from "@/lib/i18n";
-import { asset, chooserMetadata, href, manifest } from "@/lib/site";
+import { appIcon, chooserMetadata, href, manifest } from "@/lib/site";
 export const metadata = chooserMetadata();
 export default function Entry() {
   return (
     <main id="main" className="language-entry wrap">
-      <img
-        src={asset("corta-pangolin-mascot.png")}
-        width="180"
-        height="180"
-        alt="Corta"
-      />
+      <img src={appIcon} width="180" height="180" alt="Corta" />
       <h1>Corta</h1>
       <p>{manifest.home.en.title}</p>
       <nav aria-label="Language">

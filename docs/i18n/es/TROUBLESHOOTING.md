@@ -66,11 +66,13 @@ ofrece abrir ese en lugar de sustituirlo por la copia más antigua.
 
 ### Hay dos iconos de Corta en el Dock
 
-Uno de ellos es una compilación de desarrollo. El Finder lo llama **Corta Dev**, la barra de menús **CortaDev**, su icono
-tiene un fondo naranja en lugar de azul, y su identificador de paquete es `dev.noahqin.Corta.dev`. Guarda su configuración
-y su estado en `~/Library/Application Support/Corta Dev/`, nunca en `~/.config/corta/config` ni en
-`~/Library/Application Support/Corta/`, y no tiene la opción de menú «Buscar actualizaciones…» — así que el del icono azul
-es el Corta instalado, sea cual sea el orden en que aparezcan. Salir de uno o eliminarlo no afecta al otro. Solo tiene uno
+Ambas versiones usan el mismo icono azul por defecto. La versión de desarrollo lleva
+la etiqueta **DEV** en la esquina inferior derecha, incluso con iconos transparentes o teñidos.
+La versión de desarrollo aparece como **Corta Dev** en el Finder y **CortaDev** en la
+barra de menús. Su identificador de paquete es `dev.noahqin.Corta.dev`. Guarda su configuración y su estado en
+`~/Library/Application Support/Corta Dev/`, nunca en `~/.config/corta/config` ni en `~/Library/Application Support/Corta/`,
+y no tiene la opción de menú «Buscar actualizaciones…». Cerrar o eliminar una versión no afecta a la otra.
+Solo tiene uno
 quien compila Corta desde el código fuente (`CONTRIBUTING.md`, «Developing Corta in Corta»).
 
 ### «Esta versión de Corta requiere macOS 26.0 o posterior» ("This version of Corta requires macOS 26.0 or later")

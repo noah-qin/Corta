@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../brand/corta-pangolin-mascot.png" width="160" alt="La mascotte pangolin de Corta, enroulée en forme de C, avec un curseur cyan au bout de la queue">
+<img src="../../brand/app-icon.png" width="160" alt="Icône de Corta avec deux fenêtres de terminal bleues superposées">
 
 # Corta
 
@@ -28,7 +28,7 @@ Rendu Metal 4 · Saisie CJK / IME native · SSH, SFTP et édition à distance
 🇺🇸 [English](../../../README.md) · 🇨🇳 [简体中文](../zh-CN/README.md) · 🇭🇰 [繁體中文](../zh-Hant/README.md) · 🇯🇵 [日本語](../ja/README.md) · 🇰🇷 [한국어](../ko/README.md) · 🇩🇪 [Deutsch](../de/README.md) · 🇫🇷 [Français](README.md) · 🇪🇸 [Español](../es/README.md) · 🇧🇷 [Português](../pt-BR/README.md)
 
 <a href="https://corta.noahqin.dev/fr/#demo">
-  <img src="../../brand/screenshot.png" width="960" alt="Corta avec trois volets : un git log et un tableau d’alignement chinois, japonais, coréen et emoji ; la mascotte pangolin affichée en image dans le terminal ; et des dégradés en couleurs 24 bits">
+  <img src="../../brand/screenshot.png" width="960" alt="Trois volets de Corta affichant l’historique Git, du code Swift dans Vim et une session Python">
 </a>
 
 </div>
@@ -217,6 +217,6 @@ Merci à toutes les personnes qui ont contribué à Corta.
 
 ## Licence et identité
 
-Le code source est distribué sous licence [Apache 2.0](../../../LICENSE). Le nom Corta, la mascotte pangolin et l’icône de l’app
-font l’objet de conditions séparées dans [NOTICE](../../../NOTICE). Le corps enroulé du pangolin forme un C ; sa queue cyan est un
-curseur de terminal. Les [ressources de marque](../../brand/README.md) comprennent la mascotte et l’aperçu pour les réseaux sociaux.
+Le code source est distribué sous licence [Apache 2.0](../../../LICENSE). Les conditions d’utilisation du nom Corta et
+des icônes de l’app figurent dans [NOTICE](../../../NOTICE). Les [ressources de marque](../../brand/README.md)
+comprennent les deux icônes et l’aperçu pour les réseaux sociaux.

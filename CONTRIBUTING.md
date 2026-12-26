@@ -110,6 +110,7 @@ make that safe (`docs/DECISIONS.md` D22):
 | | Daily driver | Development build |
 | --- | --- | --- |
 | Bundle | `/Applications/Corta.app` | `CortaDev.app` ("Corta Dev" in Finder), from the `Corta (Dev)` scheme |
+| Default icon | Blue | Blue with a **DEV** badge |
 | Identifier | `dev.noahqin.Corta` | `dev.noahqin.Corta.dev` |
 | Configuration | `~/.config/corta/config` | `~/Library/Application Support/Corta Dev/config` |
 | State | `~/Library/Application Support/Corta/` | the same stage directory |
@@ -374,5 +375,4 @@ Corta is licensed under the Apache License 2.0. Under Section 5 of that
 licence, anything you deliberately submit for inclusion is licensed the
 same way. There is no separate CLA to sign.
 
-The Corta name, the pangolin mascot and the application icon are not
-covered by the source licence — see `NOTICE`.
+See `NOTICE` for the separate terms covering the Corta name and app icons.

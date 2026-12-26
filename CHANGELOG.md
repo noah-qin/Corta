@@ -50,6 +50,10 @@ Versioning for compatibility changes.
   `IOSurface` through Metal, skips redraws when the surface seed is
   unchanged, and stops the stream while the window is hidden or the
   panel is closed.
+- Corta and Corta Dev share a blue icon with two overlapping terminal panes.
+  Corta Dev adds a **DEV** badge in the lower-right corner that stays visible
+  in clear and tinted appearances.
+
 - Open workspaces now auto-save live changes (tabs, splits, window size,
   custom tab titles, selected tab, focused pane and kernel-confirmed
   local working directories) with debouncing and flush on window close

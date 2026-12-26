@@ -63,11 +63,12 @@ Corta が `~/Downloads` などのフォルダから起動されています。�
 
 ### Dock に Corta のアイコンが 2 つある
 
-一方は開発版です。Finder では **Corta Dev**、メニューバーでは **CortaDev** と表示され、アイコンの背景は青ではなくオレンジで、
-バンドル ID は `dev.noahqin.Corta.dev` です。設定と状態は `~/Library/Application Support/Corta Dev/` に置き、
-`~/.config/corta/config` や `~/Library/Application Support/Corta/` は決して使いません。また「アップデートを確認…」の
-メニュー項目がありません——なので、どちらの順で並んでいても、青いアイコンのほうがインストール済みの Corta です。
-どちらかを終了または削除しても、もう一方には影響しません。開発版を持っているのは、ソースから Corta をビルドしている人だけです
+通常版も開発版も標準のアイコンは青です。クリアや色合いを調整したアイコンでも、開発版の右下には **DEV** バッジが付きます。
+開発版は Finder では **Corta Dev**、メニューバーでは **CortaDev** と表示されます。バンドル ID は `dev.noahqin.Corta.dev` です。
+設定と状態は `~/Library/Application Support/Corta Dev/` に保存され、`~/.config/corta/config` や
+`~/Library/Application Support/Corta/` は使いません。開発版には「アップデートを確認…」メニューがありません。
+どちらかを終了または削除しても、もう一方には影響しません。
+開発版を持っているのは、ソースから Corta をビルドしている人だけです
 （`CONTRIBUTING.md` の「Developing Corta in Corta」）。
 
 ### 「このバージョンの Corta には macOS 26.0 以降が必要です」（"This version of Corta requires macOS 26.0 or later"）

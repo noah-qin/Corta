@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../brand/corta-pangolin-mascot.png" width="160" alt="Cortas Schuppentier-Maskottchen, zu einem C eingerollt, mit einem cyanfarbenen Cursor am Schwanz">
+<img src="../../brand/app-icon.png" width="160" alt="Corta-App-Symbol mit zwei überlappenden blauen Terminalfenstern">
 
 # Corta
 
@@ -28,7 +28,7 @@ Metal-4-Rendering · Native CJK-Eingabe / IME · SSH, SFTP und Bearbeiten aus de
 🇺🇸 [English](../../../README.md) · 🇨🇳 [简体中文](../zh-CN/README.md) · 🇭🇰 [繁體中文](../zh-Hant/README.md) · 🇯🇵 [日本語](../ja/README.md) · 🇰🇷 [한국어](../ko/README.md) · 🇩🇪 [Deutsch](README.md) · 🇫🇷 [Français](../fr/README.md) · 🇪🇸 [Español](../es/README.md) · 🇧🇷 [Português](../pt-BR/README.md)
 
 <a href="https://corta.noahqin.dev/de/#demo">
-  <img src="../../brand/screenshot.png" width="960" alt="Corta mit drei geteilten Bereichen: ein git log und eine Ausrichtungstabelle mit Chinesisch, Japanisch, Koreanisch und Emoji; das Schuppentier-Maskottchen als Bild im Terminal; und 24-Bit-Farbverläufe">
+  <img src="../../brand/screenshot.png" width="960" alt="Drei Corta-Bereiche mit Git-Verlauf, Swift-Code in Vim und einer Python-Sitzung">
 </a>
 
 </div>
@@ -213,7 +213,6 @@ Danke an alle, die zu Corta beigetragen haben.
 
 ## Lizenz und Identität
 
-Der Quellcode steht unter der [Apache-2.0-Lizenz](../../../LICENSE). Für den Namen Corta, das Schuppentier-Maskottchen und das
-App-Symbol gelten gesonderte Bedingungen in [NOTICE](../../../NOTICE). Der eingerollte Körper des Schuppentiers bildet ein C;
-sein cyanfarbener Schwanz ist ein Terminal-Cursor. Die [Markenmaterialien](../../brand/README.md) enthalten das
-Maskottchen und die Social-Media-Vorschau.
+Der Quellcode steht unter der [Apache-2.0-Lizenz](../../../LICENSE). Für den Namen Corta und die App-Symbole gelten
+die gesonderten Bedingungen in [NOTICE](../../../NOTICE). Die [Markenmaterialien](../../brand/README.md)
+enthalten beide App-Symbole und die Social-Media-Vorschau.
