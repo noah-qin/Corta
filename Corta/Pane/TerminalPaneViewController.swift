@@ -38,7 +38,8 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var terminalView: TerminalView!
     var terminalRenderer: TerminalRenderer!
     var session: TerminalSession!
-    let ipcPaneID = UUID()
+    private(set) var isPrivate = false
+    let simulatorAuthorization = SimulatorAuthorization()
     var workspacePaneID: UUID?
     var isWorkspaceImport = false
     var pendingWorkspaceStart: WorkspacePaneStart?
@@ -133,6 +134,8 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     /// Runs once, as the first frame with output is prepared.
     var onFirstOutputFrame: (() -> Void)?
     var selection: TerminalSelection?
+    private(set) lazy var keyboardCopy = PaneKeyboardCopy(self)
+    var outputReviewPending = false
     /// Non-nil exactly when `isOperable` is false.
     var failureView: PaneFailureView?
     /// Shown from the moment this pane's session ends until a new one
@@ -192,15 +195,6 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         }
     }
 
-    /// The child sees the final size now, not after the debounce.
-    func endLiveResize() { resizeDebouncer?.flush() }
-
-    /// Read per pane, not at launch: a config change applies to the next
-    /// window, the only moment an initial size can apply.
-    private var configuredGridSize: TerminalSize {
-        let configuration = ConfigurationStore.shared.configuration
-        return TerminalSize(rows: UInt16(configuration.rows), columns: UInt16(configuration.columns))
-    }
     /// Frame minus content layout rect — the only measure that follows a tab
     /// bar appearing. Before the window exists, the titlebar alone.
     var windowChrome: CGFloat {
@@ -302,8 +296,8 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     /// `deinit`: the reader thread retains the session, so a closed window's
     /// shell would run on as an orphan.
     func teardown() {
-        CortaSocketServer.shared.revoke(paneID: ipcPaneID.uuidString)
         guard !didTeardown else { return }
+        simulatorAuthorization.reset()
         didTeardown = true
         if pendingWorkspaceStart != nil { workspaceRecovery.dismiss() }
         restoredShellSpawn?.cancel()
@@ -314,6 +308,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         inputSourceIndicator.stop()
         windowTitle.stop()
         search.close()
+        keyboardCopy.discard()
         composer.detach()
         commands.stop()
         agents.reset()
@@ -391,14 +386,6 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         return Self.actionOwnerClasses.contains { $0.instancesRespond(to: aSelector) }
     }
 
-    /// Every owner of an item's action gets its say; one that does not own
-    /// it answers yes.
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        actionOwners.allSatisfy {
-            ($0 as? NSMenuItemValidation)?.validateMenuItem(menuItem) ?? true
-        }
-    }
-
     /// Only what the pane itself does not answer: `NSObject`'s and
     /// `NSResponder`'s own selectors stay the pane's. Actions are sent on the
     /// main thread; one sent from another would not be forwarded, and the
@@ -440,6 +427,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         // selection or offset would name the wrong text. A row-only change is
         // ordinary growth, already handled.
         if lastRequestedSize.map({ $0.columns != size.columns }) ?? false {
+            keyboardCopy.discard()
             selection = nil
             scrollOffset = 0
         }
@@ -459,6 +447,19 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
 }
 
 extension TerminalPaneViewController {
+    /// Every owner of an item's action gets its say; one that does not own
+    /// it answers yes.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(reuseArgument(_:)) { return canReuseArgument }
+        if menuItem.action == #selector(toggleKeyboardCopy(_:)) {
+            return keyboardCopy.isActive || (isOperable && sessionEndedPanel == nil && !composer.isOpen
+                && terminalView?.hasMarkedText() == false)
+        }
+        return actionOwners.allSatisfy {
+            ($0 as? NSMenuItemValidation)?.validateMenuItem(menuItem) ?? true
+        }
+    }
+
     func updateReaderPriority(input: Bool = false) {
         guard let session, !didTeardown else { return }
         readerDemotion?.cancel()
@@ -714,13 +715,13 @@ extension TerminalPaneViewController {
         let checked = inheritedDirectoryChecked
         inheritedDirectoryChecked = false
         let preset = preset
-        let paneID = ipcPaneID.uuidString
+        let origin = spawnOrigin
         restoredShellSpawn = Task { [weak self] in
             // This task begins after the synchronous layout restoration.
             guard !Task.isCancelled, let size = self?.restoredGridSize() else { return }
             guard let result = await PaneSpawn.startRestored(
                 size: size, directory: directory, directoryChecked: checked,
-                configuration: configuration, preset: preset, paneID: paneID) else { return }
+                configuration: configuration, preset: preset, origin: origin) else { return }
             guard !Task.isCancelled, let self, !self.didTeardown else {
                 if case .success(let started) = result {
                     started.discard()
@@ -815,7 +816,7 @@ extension TerminalPaneViewController {
             if strictRespawn, let command = remote.reconnectCommand {
                 return try PaneSpawn.respawn(
                     command, size: size, configuration: configuration, preset: preset,
-                    workingDirectory: inheritedWorkingDirectory, paneID: ipcPaneID.uuidString)
+                    workingDirectory: inheritedWorkingDirectory, origin: spawnOrigin)
             }
             defer { inheritedDirectoryChecked = false }
             return try PaneSpawn.start(
@@ -824,7 +825,7 @@ extension TerminalPaneViewController {
                 commandHistoryLimit: configuration.commandHistoryLimit, preset: preset,
                 directoryCompletion: configuration.directoryCompletion,
                 historySuggestions: configuration.historySuggestions,
-                paneID: ipcPaneID.uuidString)
+                origin: spawnOrigin)
         } catch {
             presentSpawnFailure(error)
             return nil
@@ -994,7 +995,7 @@ extension TerminalPaneViewController {
         guard isOperable else { return }
         // Reader priority was raised by the view's `noteUserInput`, and
         // by the session's own write.
-        if bytes.contains(0x0D) { taskNotifier.noteCommandSubmitted(in: view?.window) }
+        if !isPrivate, bytes.contains(0x0D) { taskNotifier.noteCommandSubmitted(in: view?.window) }
         pointer.returnToBottomOnInput()
         // Ctrl-C under a large paste: queued behind it, the interrupt
         // waited for the whole paste — or, past the back-pressure cap,
@@ -1032,8 +1033,8 @@ extension TerminalPaneViewController {
         view.applicationKeypad = { [weak self] in
             self?.session?.applicationKeypadEnabled ?? false
         }
-        view.optionAsMeta = {
-            ConfigurationStore.shared.configuration.optionAsMeta
+        view.optionBehavior = { flags in
+            ConfigurationStore.shared.configuration.sendsMeta(flags)
         }
         view.keybindings = {
             ConfigurationStore.shared.configuration.keybindings
@@ -1205,7 +1206,7 @@ extension TerminalPaneViewController {
             windowTitle.invalidateProcessFacts()
             windowTitle.apply()
         }
-        if boundary.hasShellIntegration {
+        if !isPrivate, boundary.hasShellIntegration {
             taskNotifier.noteCommandRunning(
                 boundary.isCommandRunning,
                 exitStatus: finished == nil ? nil : boundary.lastCompletedExitStatus,
@@ -1344,6 +1345,7 @@ extension TerminalPaneViewController {
     @MainActor
     private func noteChildExit(_ exit: ProcessExit, generation: Int) {
         guard !didTeardown, frameLoop.isCurrent(generation) else { return }
+        simulatorAuthorization.reset()
         agents.exited(exit) // Reads the final output itself first.
         // A dead child produces no output to rebuild the title; the `Remote: host`
         // badge would outlive its connection.
@@ -1509,6 +1511,7 @@ extension TerminalPaneViewController {
     }
 
     private func rebuildPane(strictRespawn: Bool, showsReconnectNotice: Bool) {
+        simulatorAuthorization.reset()
         restoredShellSpawn?.cancel()
         restoredShellSpawn = nil
         restoredInput.removeAll()
@@ -1529,6 +1532,7 @@ extension TerminalPaneViewController {
         // Its matches and any sweep in flight read the old session's grid.
         search.close()
         // The field goes with the session it was opened for; its draft stays.
+        keyboardCopy.discard()
         composer.detach()
         taskNotifier.cancel()
         frameLoop.detach()
@@ -1609,5 +1613,25 @@ extension TerminalPaneViewController {
         if let controller = viewIfLoaded?.window?.windowController as? TerminalWindowController {
             controller.workspaceCoordinator?.scheduleAutoSave(for: controller)
         }
+    }
+}
+
+extension TerminalPaneViewController {
+    var ipcPaneID: UUID { simulatorAuthorization.paneID }
+    var spawnOrigin: PaneSpawn.Origin { isPrivate ? .privateSession : .regular(ipcPaneID) }
+
+    convenience init(isPrivate: Bool) {
+        self.init(nibName: nil, bundle: nil)
+        self.isPrivate = isPrivate
+    }
+
+    /// The child sees the final size now, not after the debounce.
+    func endLiveResize() { resizeDebouncer?.flush() }
+
+    /// Read per pane, not at launch: a config change applies to the next
+    /// window, the only moment an initial size can apply.
+    private var configuredGridSize: TerminalSize {
+        let configuration = ConfigurationStore.shared.configuration
+        return TerminalSize(rows: UInt16(configuration.rows), columns: UInt16(configuration.columns))
     }
 }

@@ -170,7 +170,29 @@ struct LargeTextTaskTests {
         await commands.largeTextTask?.value
         commands.copySelection(source: .automatic, configuration: Configuration())
         await commands.largeTextTask?.value
-        #expect(writes == [.currentHostOnly, [], [], [], []])
+        config.copyOnSelectLocalOnly = false
+        commands.copySelection(source: .automatic, configuration: config)
+        await commands.largeTextTask?.value
+        #expect(writes == [.currentHostOnly, [], [], [], .currentHostOnly, []])
+    }
+
+    @Test func privateCopiesRequireExplicitActionAndStayOnThisMac() async throws {
+        let copy = try await makeHeldCopy()
+        defer { copy.stop() }
+        copy.host.isPrivate = true
+        var writes: [NSPasteboard.ContentsOptions] = []
+        let commands = PaneCommands(host: copy.host, pasteboard: copy.pasteboard, writeSelection: { _, _, options in
+            writes.append(options)
+            return true
+        })
+        var config = Configuration()
+        config.copyOnSelect = true
+        config.copyOnSelectLocalOnly = false
+        commands.copySelection(source: .automatic, configuration: config)
+        #expect(commands.largeTextTask == nil)
+        commands.copySelection(source: .manual, configuration: config)
+        await commands.largeTextTask?.value
+        #expect(writes == [.currentHostOnly])
     }
 
     @Test func manualCopySupersedesAParkedLocalCopy() async throws {

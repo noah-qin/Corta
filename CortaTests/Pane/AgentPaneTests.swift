@@ -142,6 +142,28 @@ struct AgentPanePayloadTests {
 @MainActor
 @Suite(.serialized)
 struct AgentPaneTargetsTests {
+    @Test func targetPickerDistinguishesDuplicateLabelsWithoutChangingPaneIDs() throws {
+        let window = TerminalWindowController(setup: .init())
+        defer {
+            for tab in window.tabs { tab.split.teardown() }
+            window.window?.close()
+        }
+        let first = try #require(window.selectedTab)
+        let second = window.addTab(select: false)
+        first.customTitle = "Build"
+        second.customTitle = "Build"
+        let left = try #require(first.split.panes.first)
+        let right = try #require(second.split.panes.first)
+        let hidden = TerminalPaneViewController(isPrivate: true)
+        let targets = AgentPaneTargets.pickerTargets(for: [left, hidden, right])
+        #expect(targets.map(\.id) == [left.taskNotifier.paneID, right.taskNotifier.paneID])
+        #expect(targets.map(\.title) == [1, 2].map { index in
+            "Build · " + L10n.format("workspace.tab", index) + " › " + L10n.format("workspace.pane", 1)
+        })
+        let single = AgentPaneTargets.pickerTargets(for: [hidden, left])
+        #expect(single.first?.title == left.windowTitle.notificationTitle)
+    }
+
     @Test func candidatesUseForegroundIdentityAcrossTabsOfOneWindow() throws {
         let window = TerminalWindowController(setup: .init())
         let other = TerminalWindowController(setup: .init())

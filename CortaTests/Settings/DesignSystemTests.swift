@@ -78,7 +78,7 @@ struct DesignSystemTests {
     @Test func recentFailuresKeepsItsFooterInsideShortWindows() {
         let selection = FailureSelection()
         let host = NSHostingController(rootView: RecentFailuresView(
-            selection: selection, refresh: {}, jump: { _ in }))
+            selection: selection, refresh: {}, jump: { _ in }, inspect: { _ in }))
         for size in [RecentFailuresPanel.minimumSize, NSSize(width: 490, height: 220),
                      RecentFailuresPanel.initialSize] {
             // The header and actions must fit even when the center needs to scroll.

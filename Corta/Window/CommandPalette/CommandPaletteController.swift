@@ -65,12 +65,16 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
             Self.isAvailable(command.action, in: self?.invokingWindow ?? NSApp.mainWindow, fromPalette: true)
         }
         model.onRun = { [weak self] command in
+            // A focus change while dismissing the palette must not redirect
+            // private Remote Projects to another window's connection scope.
+            let origin = self?.invokingWindow
             self?.close()
             // Once the terminal window is key again. Something may have
             // changed since the list was built: refused or unanswered, it
             // beeps, as a disabled menu item's key does.
             DispatchQueue.main.async {
-                guard Self.isAvailable(command.action, in: NSApp.keyWindow, fromPalette: true),
+                guard command != .remoteProjects || NSApp.keyWindow === origin,
+                    Self.isAvailable(command.action, in: NSApp.keyWindow, fromPalette: true),
                     NSApp.sendAction(command.action, to: nil, from: nil)
                 else {
                     NSSound.beep()

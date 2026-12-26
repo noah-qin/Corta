@@ -1,0 +1,34 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+
+extension AppDelegate {
+    /// "Corta Help" (⌘?) opens the README, which links on to `docs/`.
+    @objc func showHelpDocumentation(_: Any?) {
+        NSWorkspace.shared.open(Self.helpURL)
+    }
+
+    static let helpURL = URL(string: "https://github.com/noah-qin/Corta#readme")!
+
+    @objc func showShortcutsWindow(_ sender: Any?) {
+        ShortcutsWindowController.shared.show(sender)
+    }
+
+    @objc func showAboutWindow(_ sender: Any?) {
+        AboutWindowController.shared.show(sender)
+    }
+}

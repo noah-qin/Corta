@@ -19,7 +19,7 @@ import Synchronization
 import UserNotifications
 
 @main
-class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+class AppDelegate: NSObject, NSApplicationDelegate {
     /// The entry point. No nib: the delegate is created here, and builds the
     /// menu bar (`installMenus`) and the first window
     /// (`applicationDidFinishLaunching`) itself. `NSApplication`'s reference
@@ -42,10 +42,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let workspaces = WorkspaceCoordinator()
     var workspaceBrowser: WorkspaceBrowser?
     var workspaceCreationPanel: WorkspaceCreationPanel?
-    var projectsPanel: RemoteProjectsPanel?
+    var projectPanels: [RemoteProjectsPanel.Scope: RemoteProjectsPanel] = [:]
     weak var workspaceMenu: NSMenu?
     var failuresPanel: RecentFailuresPanel?
     var workspaceSearchPanel: WorkspaceSearchPanel?
+    var quickJumpPanel: QuickJumpPanel?
     weak var fileMenu: NSMenu?
     /// The terminal windows, in opening order.
     var terminalWindowControllers: [TerminalWindowController] {
@@ -246,36 +247,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func nextWaitingPane(_: Any?) { AgentDirectory.jumpToNextWaitingPane() }
 
-    /// Ticks the live theme and appearance as the menu opens.
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if let available = workspaceAvailability(menuItem.action, in: NSApp.keyWindow) {
-            if TerminalCommand.workspaceSaveCommands.contains(where: { menuItem.action == $0.action }) {
-                menuItem.isHidden = !available
-            }
-            return available
-        }
-        let configuration = ConfigurationStore.shared.configuration
-        switch menuItem.action {
-        case #selector(nextWaitingPane(_:)):
-            return AgentDirectory.canJumpToNextWaitingPane
-        case #selector(selectTheme(_:)):
-            let themes = Theme.all(in: configuration)
-            menuItem.state =
-                menuItem.tag < themes.count
-                && themes[menuItem.tag].name == configuration.themeName(dark: AppearanceController.shared.isDark)
-                ? .on : .off
-        case #selector(selectAppearance(_:)):
-            menuItem.state =
-                Configuration.Appearance.allCases[menuItem.tag] == configuration.appearance
-                ? .on : .off
-        case #selector(toggleSecureKeyboardEntry(_:)):
-            menuItem.state = configuration.secureKeyboardEntry ? .on : .off
-        default:
-            break
-        }
-        return true
-    }
-
     /// Runs before the first window exists, so it opens with the right theme
     /// rather than re-theming a frame later.
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -283,6 +254,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Command-line CPU/Metal tests must not activate a window, start a
         // shell or alter secure input on the user's desktop.
         NSApp.setActivationPolicy(.prohibited)
+        #if DEBUG
+        installMenus()
+        #endif
         #else
         _ = ConfigurationStore.shared
         _ = UpdateController.shared
@@ -291,6 +265,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // become key.
         SecureInput.shared.start()
         installMenus()
+        TerminalRecall.shared.start()
         // Before launching finishes: a service that launched Corta is
         // delivered as soon as it has (`AppDelegate+Folders.swift`).
         NSApp.servicesProvider = self
@@ -339,7 +314,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Starts or stops the opt-in local IPC socket server to match `simulator-cli`.
     func syncSimulatorCLIServer() {
-        if ConfigurationStore.shared.configuration.simulatorCLI {
+        let configuration = ConfigurationStore.shared.configuration
+        for tab in terminalWindowControllers.flatMap(\.tabs) {
+            for pane in tab.split.panes { pane.simulatorAuthorization.restrict(to: configuration) }
+        }
+        if configuration.simulatorCLI {
             CortaSocketServer.shared.start()
         } else {
             CortaSocketServer.shared.stop()
@@ -358,4 +337,38 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return false
     }
 
+}
+
+extension AppDelegate: NSMenuItemValidation {
+    /// Ticks the live theme and appearance as the menu opens.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if let available = workspaceAvailability(menuItem.action, in: NSApp.keyWindow) {
+            if TerminalCommand.workspaceSaveCommands.contains(where: { menuItem.action == $0.action }) {
+                menuItem.isHidden = !available
+            }
+            return available
+        }
+        let configuration = ConfigurationStore.shared.configuration
+        switch menuItem.action {
+        case #selector(manageSimulatorPermissions(_:)):
+            return NSApp.keyWindow?.terminalSplit?.focusedPane?.isPrivate == false
+        case #selector(nextWaitingPane(_:)):
+            return AgentDirectory.canJumpToNextWaitingPane
+        case #selector(selectTheme(_:)):
+            let themes = Theme.all(in: configuration)
+            menuItem.state =
+                menuItem.tag < themes.count
+                && themes[menuItem.tag].name == configuration.themeName(dark: AppearanceController.shared.isDark)
+                ? .on : .off
+        case #selector(selectAppearance(_:)):
+            menuItem.state =
+                Configuration.Appearance.allCases[menuItem.tag] == configuration.appearance
+                ? .on : .off
+        case #selector(toggleSecureKeyboardEntry(_:)):
+            menuItem.state = configuration.secureKeyboardEntry ? .on : .off
+        default:
+            break
+        }
+        return true
+    }
 }

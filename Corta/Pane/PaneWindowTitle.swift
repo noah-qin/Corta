@@ -143,6 +143,7 @@ final class PaneWindowTitle {
         guard let session else { return "Corta" }
         refreshProcessFactsIfStale(session, scheduleTrailing: scheduleTrailing)
         var parts: [String] = []
+        if let badge = environment.badge { parts.append("[" + badge + "]") }
         // The badge's host and directory are the remote shell's own OSC 7
         // text, percent-decoded — as hostile as any other child-supplied
         // component, and sanitised the same way.
@@ -188,8 +189,8 @@ final class PaneWindowTitle {
         let icon = cachedIsInteractive ? program : .terminal
         let directory = Self.sanitizedTitleComponent(cachedDirectory.map(Self.abbreviated)) ?? ""
         let remote = Self.sanitizedTitleComponent(cachedRemoteState.titleComponent)
-        return ProgramTabLabel(icon: icon, name: icon.displayName ?? process,
-                               context: remote.map { $0 + (directory.isEmpty ? "" : " · " + directory) } ?? directory)
+        let context = [environment.badge, remote, directory.isEmpty ? nil : directory].compactMap { $0 }
+        return ProgramTabLabel(icon: icon, name: icon.displayName ?? process, context: context.joined(separator: " · "))
     }
 
     /// The finished-task notice's title: the user's own tab name, else the
@@ -247,12 +248,16 @@ final class PaneWindowTitle {
             pendingOutputTitle = nil
             controller?.refreshTabTitle()
         }
-        let base = tab?.customTitle ?? composed
-        let title = controller?.workspaceName.map { $0 + " — " + base } ?? base
+        let isPrivate = controller?.isPrivate == true
+        let base = tab?.customTitle.map { custom in
+            if let session { refreshProcessFactsIfStale(session) }
+            return environment.titlePrefix + custom
+        } ?? composed
+        let title = isPrivate ? L10n.text("privacy.window")
+            : (controller?.workspaceName.map { $0 + " — " + base } ?? base)
         if window.title != title { window.title = title }
-        if window.representedURL != representedDirectory {
-            window.representedURL = representedDirectory
-        }
+        let directory = isPrivate ? nil : representedDirectory
+        if window.representedURL != directory { window.representedURL = directory }
     }
 
     /// Panes refused a probe while the budget was spent, newest last, each
@@ -469,4 +474,12 @@ extension PaneWindowTitle {
     }
 
     private static let transientSizeDuration: TimeInterval = 1.5
+}
+
+extension PaneWindowTitle {
+    var environment: ServerEnvironments.Destination {
+        let rules = ConfigurationStore.shared.configuration.serverEnvironments
+        guard !rules.rules.isEmpty else { return .local }
+        return rules.destination(cachedRemoteState, reportedHost: session?.remoteContext?.host)
+    }
 }

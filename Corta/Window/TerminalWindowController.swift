@@ -22,6 +22,7 @@ import CortaIPC
 /// whose strip shows them, and is the window's delegate —
 /// `windowShouldClose` is where the "still running" confirmation lives.
 final class TerminalWindowController: NSWindowController, NSWindowDelegate {
+    private(set) var isPrivate = false
     var simulatorRequestID = UUID()
     /// The mask every terminal window has from creation. Content runs under
     /// the titlebar; the grid's top inset follows the chrome
@@ -53,6 +54,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     /// centred on the main screen; the caller cascades or places them after.
     convenience init(setup: SplitViewController.Setup) {
         self.init(window: Self.makeWindow())
+        isPrivate = setup.adopting?.isPrivate ?? setup.isPrivate
         dressWindow()
         // Loads the split's view, which spawns the root pane from `setup`.
         let tab = makeTab(setup: setup, hidden: false)
@@ -67,6 +69,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     convenience init(adopting tab: TerminalTab, frame: NSRect) {
         let window = Self.makeWindow()
         self.init(window: window)
+        isPrivate = tab.split.setup.isPrivate
         dressWindow()
         // `prepareWindow` does this for a window born with its tab.
         applyCanvasAppearance()
@@ -129,6 +132,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
 extension TerminalWindowController {
 
     private func makeTab(setup: SplitViewController.Setup, hidden: Bool) -> TerminalTab {
+        var setup = setup
+        setup.isPrivate = isPrivate
         let split = SplitViewController(setup: setup)
         let tab = TerminalTab(split: split)
         adopt(tab)

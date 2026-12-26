@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import CortaIPC
 import CortaTerminal
 import Foundation
 import Synchronization
@@ -46,7 +47,7 @@ nonisolated enum PaneSpawn {
     }()
 
     private static func shellEnvironment(
-        for preset: Preset?, paneID: String? = nil
+        for preset: Preset?, origin: Origin = .detached
     ) throws(PTYError) -> (environment: [String: String], cliBinDirectory: String?) {
         var environment: [String: String]
         var cliBinDirectory: String?
@@ -65,7 +66,7 @@ nonisolated enum PaneSpawn {
             environment = ChildEnvironment.default()
             // Inject opt-in IPC variables after `ChildEnvironment.sanitized`,
             // which strips inherited `CORTA_*` variables.
-            let ipc = CortaSocketServer.shared.childEnvironment(paneID: paneID ?? "")
+            let ipc = CortaSocketServer.shared.childEnvironment(paneID: origin.paneID ?? "")
             for (key, value) in ipc.variables {
                 environment[key] = value
             }
@@ -80,6 +81,7 @@ nonisolated enum PaneSpawn {
         }
         // A preset adds and overrides, never removes (`SECURITY.md` §4.3).
         for (key, value) in preset?.environment ?? [:] { environment[key] = value }
+        if origin == .privateSession { protectPrivateEnvironment(&environment) }
         return (environment, cliBinDirectory)
     }
 
@@ -158,12 +160,12 @@ nonisolated enum PaneSpawn {
         probe: @escaping @Sendable (String) -> Int32 = directoryError,
         beforeSpawn: ((Attempt) throws(PTYError) -> Void)? = nil, exactPreset: Bool = false,
         requireResolvedDirectory: Bool = false,
-        paneID: String? = nil
+        origin: Origin = .detached
     ) throws(PTYError) -> Started {
         guard !requireResolvedDirectory || strictDirectory else { throw .spawnFailed(code: EINVAL) }
         guard !strictDirectory || (directory != nil && preset == nil) else { throw .spawnFailed(code: EINVAL) }
         // An uninstalled preset shell degrades to a working terminal.
-        let (environment, cliBinDirectory) = try shellEnvironment(for: preset, paneID: paneID)
+        let (environment, cliBinDirectory) = try shellEnvironment(for: preset, origin: origin)
         let configured = preset?.shell ?? configuredShell ?? (testHome == nil
             ? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh" : "/bin/sh")
         let arguments = preset.map { $0.arguments.isEmpty ? ["-l"] : $0.arguments } ?? ["-l"]
@@ -181,10 +183,11 @@ nonisolated enum PaneSpawn {
             else { continue }
             // Only for the preset's own shell; a fallback may not understand them.
             let attemptArguments = attempt.shell == configured ? arguments : ["-l"]
-            let prepared = directoryCompletion || historySuggestions || cliBinDirectory != nil
+            let needsHooks = directoryCompletion || historySuggestions || cliBinDirectory != nil
+            let prepared = needsHooks || origin == .privateSession
                 ? ZshBootstrap.prepare(environment, executable: attempt.shell, arguments: attemptArguments,
                     directoryCompletion: directoryCompletion, historySuggestions: historySuggestions,
-                    extraPathDirectory: cliBinDirectory)
+                    extraPathDirectory: cliBinDirectory, privateSession: origin == .privateSession)
                 : ZshBootstrap.Prepared(environment: environment)
             do throws(PTYError) {
                 var resolved: ResolvedDirectory?
@@ -235,7 +238,7 @@ nonisolated enum PaneSpawn {
     static func startRestored(
         size: TerminalSize, directory: String?, directoryChecked: Bool,
         configuration: Configuration, preset: Preset?, strictDirectory: Bool = false, exactPreset: Bool = false,
-        requireResolvedDirectory: Bool = false, paneID: String? = nil
+        requireResolvedDirectory: Bool = false, origin: Origin = .detached
     ) async -> Result<Started, PTYError>? {
         let cancelled = Atomic(false)
         return await withTaskCancellationHandler {
@@ -255,7 +258,7 @@ nonisolated enum PaneSpawn {
                             beforeSpawn: { (_) throws(PTYError) in
                                 if cancelled.load(ordering: .relaxed) { throw .spawnFailed(code: ECANCELED) }
                             }, exactPreset: exactPreset, requireResolvedDirectory: requireResolvedDirectory,
-                            paneID: paneID)
+                            origin: origin)
                     }
                     continuation.resume(returning: result)
                 }
@@ -270,18 +273,19 @@ nonisolated enum PaneSpawn {
     static func respawn(
         _ command: (executable: String, arguments: [String]),
         size: TerminalSize, configuration: Configuration, preset: Preset?,
-        workingDirectory: String?, paneID: String? = nil
+        workingDirectory: String?, origin: Origin = .detached
     ) throws(PTYError) -> Started {
-        let (baseEnvironment, cliBinDirectory) = try shellEnvironment(for: preset, paneID: paneID)
+        let (baseEnvironment, cliBinDirectory) = try shellEnvironment(for: preset, origin: origin)
         var environment = baseEnvironment
         var folder: URL?
         var token: String?
-        if configuration.directoryCompletion || configuration.historySuggestions || cliBinDirectory != nil {
+        let needsHooks = configuration.directoryCompletion || configuration.historySuggestions || cliBinDirectory != nil
+        if needsHooks || origin == .privateSession {
             let prepared = ZshBootstrap.prepare(
                 environment, executable: command.executable, arguments: command.arguments,
                 directoryCompletion: configuration.directoryCompletion,
                 historySuggestions: configuration.historySuggestions,
-                extraPathDirectory: cliBinDirectory)
+                extraPathDirectory: cliBinDirectory, privateSession: origin == .privateSession)
             environment = prepared.environment
             folder = prepared.folder
             token = prepared.token
@@ -324,4 +328,29 @@ extension ImageMemoryBudget {
     /// Every pane's Kitty images together (`SECURITY.md` §3): one hostile
     /// stream per pane could otherwise retain a pane budget in each.
     nonisolated static let app = ImageMemoryBudget()
+}
+
+extension PaneSpawn {
+    /// A private spawn cannot carry a regular pane's authority. Tests and
+    /// probes that launch without a window have no IPC identity either.
+    nonisolated enum Origin: Sendable, Equatable {
+        case regular(UUID)
+        case privateSession
+        case detached
+
+        var paneID: String? {
+            guard case .regular(let id) = self else { return nil }
+            return id.uuidString
+        }
+    }
+
+    /// Apply after preset overrides, also when the zsh wrapper is unavailable.
+    /// A shell's own scripts and a remote host can still log independently.
+    nonisolated static func protectPrivateEnvironment(_ environment: inout [String: String]) {
+        environment[CortaIPCProtocol.socketVariable] = nil
+        environment[CortaIPCProtocol.tokenVariable] = nil
+        environment[CortaIPCProtocol.paneIDVariable] = nil
+        environment["HISTFILE"] = "/dev/null"
+        environment["SHELL_SESSIONS_DISABLE"] = "1"
+    }
 }

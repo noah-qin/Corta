@@ -19,12 +19,15 @@ import SwiftUI
 
 extension AppDelegate {
     @objc func remoteProjects(_ sender: Any?) {
-        let owner = NSApp.keyWindow?.windowController as? TerminalWindowController
-        showRemoteProjects(for: owner?.workspaceID)
+        let window = NSApp.keyWindow
+        let owner = window?.windowController as? TerminalWindowController
+        showRemoteProjects(for: owner?.workspaceID, scope: .init(window: window))
     }
 
-    func showRemoteProjects(for id: UUID?, editing project: RemoteProject? = nil) {
-        if let panel = projectsPanel {
+    func showRemoteProjects(
+        for id: UUID?, editing project: RemoteProject? = nil, scope: RemoteProjectsPanel.Scope = .regular
+    ) {
+        if let panel = projectPanels[scope] {
             if panel.attachedSheet == nil {
                 if let project {
                     panel.model.select(project.id, editing: project)
@@ -35,31 +38,56 @@ extension AppDelegate {
             (panel.attachedSheet ?? panel).makeKeyAndOrderFront(nil)
             return
         }
-        let panel = RemoteProjectsPanel(model: RemoteProjectModel(coordinator: workspaces))
+        projectPanel(for: scope).present(id, editing: project)
+    }
+
+    /// A pending confirmation or an unsaved draft must never change context
+    /// when Remote Projects is invoked from another window.
+    func projectPanel(for scope: RemoteProjectsPanel.Scope) -> RemoteProjectsPanel {
+        if let panel = projectPanels[scope] { return panel }
+        let panel = RemoteProjectsPanel(model: RemoteProjectModel(coordinator: workspaces), scope: scope)
         panel.didClose = { [weak self, weak panel] in
-            if self?.projectsPanel === panel { self?.projectsPanel = nil }
+            if self?.projectPanels[scope] === panel { self?.projectPanels[scope] = nil }
         }
         panel.model.open = { [weak self] action, project in
             switch action {
             case .ssh:
-                self?.launchConnection(SSHDestination.preset(for: project.target), from: nil, inNewWindow: true)
-            case .sftp: SFTPBrowserController.openProject(project)
+                self?.launchConnection(SSHDestination.preset(for: project.target), from: nil, inNewWindow: true,
+                                       isPrivate: scope == .privateWindow)
+            case .sftp: SFTPBrowserController.openProject(project, isPrivate: scope == .privateWindow)
             case .remove: break
             }
         }
-        projectsPanel = panel
-        panel.present(id, editing: project)
+        projectPanels[scope] = panel
+        return panel
     }
 }
 
 /// A separate nonmodal window keeps project data out of tab restoration.
 /// A connection and removal each have their own cancel-by-default sheet.
 final class RemoteProjectsPanel: NSPanel, NSWindowDelegate {
+    enum Scope: Hashable {
+        case regular, privateWindow
+
+        @MainActor init(window: NSWindow?) {
+            let source = (window as? WorkspaceBrowser)?.host ?? window?.sheetParent ?? window
+            if let panel = source as? RemoteProjectsPanel {
+                self = panel.scope
+            } else {
+                let terminal = source?.windowController as? TerminalWindowController
+                let files = source?.windowController as? SFTPBrowserController
+                self = terminal?.isPrivate == true || files?.model.isPrivate == true ? .privateWindow : .regular
+            }
+        }
+    }
+
+    let scope: Scope
     let model: RemoteProjectModel
     var didClose: (() -> Void)?
 
-    init(model: RemoteProjectModel) {
+    init(model: RemoteProjectModel, scope: Scope = .regular) {
         self.model = model
+        self.scope = scope
         super.init(contentRect: NSRect(x: 0, y: 0, width: 540, height: 372),
                    styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         delegate = self
@@ -67,7 +95,8 @@ final class RemoteProjectsPanel: NSPanel, NSWindowDelegate {
         isRestorable = false
         hidesOnDeactivate = false
         identifier = .init("Corta.RemoteProjects")
-        title = L10n.text("project.title")
+        title = scope == .privateWindow
+            ? L10n.text("privacy.tab") + " — " + L10n.text("project.title") : L10n.text("project.title")
         collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         let view = RemoteProjectsView(model: model, confirm: { [weak self] in self?.confirm($0) })
         let content = NSHostingController(rootView: view)

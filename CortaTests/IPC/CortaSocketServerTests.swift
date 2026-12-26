@@ -17,6 +17,7 @@
 import CortaIPC
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -87,6 +88,38 @@ struct CortaSocketServerTests {
         let badResponse = try await send(token: "wrong-token", pane: nil, to: socketPath)
         #expect(!badResponse.ok)
         #expect(badResponse.error?.code == "UNAUTHORIZED")
+    }
+
+    @Test("Changing a grant cancels in-flight work and keeps the pane credential for device discovery")
+    func cancelOnGrantChange() async throws {
+        let started = Mutex(false)
+        let server = CortaSocketServer { request in
+            if request.paneId == "active" {
+                started.withLock { $0 = true }
+                try? await Task.sleep(for: .seconds(10))
+            }
+            return .success(message: "stale operation")
+        }
+        #expect(server.start())
+        defer { server.stop() }
+        let path = try #require(server.activeSocketPath)
+        let variables = server.childEnvironment(paneID: "active").variables
+        let token = try #require(variables[CortaIPCProtocol.tokenVariable])
+        let peer = server.childEnvironment(paneID: "peer").variables
+        let peerToken = try #require(peer[CortaIPCProtocol.tokenVariable])
+        #expect(server.childEnvironment(paneID: "").variables.isEmpty)
+        async let result = send(token: token, pane: "active", to: path)
+        let deadline = SuspendingClock.now + .seconds(3 * Double(testTimeoutScale))
+        while !started.withLock({ $0 }) && SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(started.withLock { $0 })
+        server.revoke(paneID: "active", keepingToken: true)
+        let cancelled = try await result
+        #expect(cancelled.error?.code == "CANCELLED")
+        #expect(server.childEnvironment(paneID: "active").variables == variables)
+        let other = try await send(token: peerToken, pane: "peer", to: path)
+        #expect(other.ok)
     }
 
     // The server handles requests on the cooperative pool. Run the blocking

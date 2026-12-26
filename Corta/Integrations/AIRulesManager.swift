@@ -78,7 +78,7 @@ nonisolated enum AIRuleStatus: Equatable, Sendable {
 /// - When Corta creates a brand-new file, it prepends `createdHeader` so
 ///   removing the rule deletes the file cleanly, leaving zero residue.
 nonisolated struct AIRulesManager: Sendable {
-    static let templateVersion = 3
+    static let templateVersion = 4
     static let startMarkerPrefix = "<!-- corta-sim-start"
     static let startMarker = "<!-- corta-sim-start v\(templateVersion) -->"
     static let endMarker = "<!-- corta-sim-end -->"
@@ -91,7 +91,7 @@ nonisolated struct AIRulesManager: Sendable {
 
         > **Scope**: Apply these instructions **only** when the environment variable `CORTA_SOCKET` is set **and** you are working on an iOS or Android app project. If `CORTA_SOCKET` is unset (or you are in another terminal), ignore this section completely and use `xcrun simctl` or `adb` directly.
 
-        This terminal is running inside **Corta** with its opt-in Simulator sidebar enabled. Control both iOS Simulators (`.app`) and Android Emulators (`.apk`) using the bundled `corta sim` CLI (no Xcode or Android Studio GUI needed):
+        Use the bundled `corta sim` CLI for iOS Simulators (`.app`) and Android Emulators (`.apk`). New panes start with device discovery. If a command returns `PERMISSION_DENIED`, stop and tell the user which access it needs in **Shell → Simulator Permissions**. The user can grant it to this pane for 15 minutes.
 
         1. Use `corta sim list --json` and choose one matching UDID. Keep passing `--udid <id> --json` to each command. Never print the IPC token or dump the environment.
         2. Use `corta sim run --udid <id> --app <path> --json` with the built .app or .apk. For an installed app use `launch --bundle-id <id>`. Check `ok`, `error.code` and the returned UDID. Stop on ambiguity or a target change.

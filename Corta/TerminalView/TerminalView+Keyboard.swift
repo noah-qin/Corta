@@ -29,6 +29,7 @@ extension TerminalView {
     /// ⌃Tab never reaches `keyDown`: AppKit takes it for the key-view loop
     /// first. Claimed here, while this view has the keyboard.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self, handleSequence(event) { return true }
         if window?.firstResponder === self, let step = tabCycleStep(for: event), onCycleTab?(step) == true {
             return true
         }
@@ -36,7 +37,9 @@ extension TerminalView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if activeCopyMode?.handle(event) == true { return }
         if onEndedSessionKey?(event) == true { return }
+        if pendingSequence.isWaiting, handleSequence(event) { return }
         // From the bindings, never a literal: a literal fired exactly when the
         // menu stopped claiming the key, i.e. after a rebind or unbind.
         let bindings = keybindings?() ?? Keybindings()
@@ -55,7 +58,7 @@ extension TerminalView {
         if let step = tabCycleStep(for: event), onCycleTab?(step) == true { return }
         // A consumed event ends here; the IME answers via `insertText`, or
         // `doCommand(by:)` while this event is the one it is handling.
-        if Self.routesEventThroughIME(event, optionAsMeta: optionAsMeta?() ?? false),
+        if Self.routesEventThroughIME(event, optionAsMeta: sendsMeta(for: event)),
             let inputContext
         {
             keyEventInInputContext = event
@@ -75,7 +78,7 @@ extension TerminalView {
                 for: event, enhancements: enhancements, newLineMode: isNewLineMode?() ?? false,
                 applicationCursorKeys: applicationCursorKeys?() ?? false,
                 applicationKeypad: applicationKeypad?() ?? false,
-                optionAsMeta: optionAsMeta?() ?? false)
+                optionAsMeta: sendsMeta(for: event))
         else {
             super.keyUp(with: event)
             return
@@ -91,7 +94,7 @@ extension TerminalView {
                 newLineMode: isNewLineMode?() ?? false,
                 applicationCursorKeys: applicationCursorKeys?() ?? false,
                 applicationKeypad: applicationKeypad?() ?? false,
-                optionAsMeta: optionAsMeta?() ?? false)
+                optionAsMeta: sendsMeta(for: event))
         else {
             super.keyDown(with: event)
             return
@@ -162,6 +165,7 @@ extension TerminalView {
     /// The Edit menu's Paste; ⌘V arrives via `keyDown`. From
     /// `NSStandardKeyBindingProviding`, not an `NSResponder` override.
     func paste(_: Any?) {
+        guard activeCopyMode == nil else { return }
         onPaste?()
     }
 

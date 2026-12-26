@@ -45,7 +45,7 @@ extension AppDelegate {
             return
         }
         let model = WorkspaceCreationModel(coordinator: workspaces)
-        let panel = WorkspaceCreationPanel(model: model, source: source, parent: host)
+        let panel = WorkspaceCreationPanel(model: model, source: source?.isPrivate == true ? nil : source, parent: host)
         workspaceCreationPanel = panel
         panel.didDismiss = { [weak self, weak panel] in
             if self?.workspaceCreationPanel === panel { self?.workspaceCreationPanel = nil }
@@ -68,7 +68,8 @@ extension AppDelegate {
     @objc func saveWorkspaceAs(_ sender: Any?) { reviewWorkspace(.saveAs) }
 
     private func reviewWorkspace(_ mode: WorkspaceReview.Mode) {
-        guard let source = NSApp.keyWindow?.windowController as? TerminalWindowController else { return }
+        guard let source = NSApp.keyWindow?.windowController as? TerminalWindowController, !source.isPrivate
+        else { return }
         workspaces.review(source, mode: mode)
     }
 
@@ -77,6 +78,11 @@ extension AppDelegate {
     func workspaceAvailability(_ action: Selector?, in window: NSWindow?) -> Bool? {
         let source = window?.windowController as? TerminalWindowController
         switch action {
+        case #selector(newPrivateWindow(_:)):
+            // Files uses Shift-Command-N to create a remote folder.
+            return !(window?.windowController is SFTPBrowserController)
+        case #selector(quickJump(_:)):
+            return source?.isPrivate != true && window?.attachedSheet == nil && !(window is QuickJumpPanel)
         case #selector(switchWorkspace(_:)):
             return window?.attachedSheet == nil && !(window is WorkspaceBrowser)
         case #selector(newWorkspace(_:)):
@@ -89,7 +95,7 @@ extension AppDelegate {
         case #selector(previousWorkspace(_:)):
             return workspaces.previous(from: source) != nil
         case #selector(saveWorkspace(_:)), #selector(saveWorkspaceAs(_:)):
-            guard let source, !source.busyForMerge, window?.isVisible == true else { return false }
+            guard let source, !source.isPrivate, !source.busyForMerge, window?.isVisible == true else { return false }
             return (source.workspaceID == nil) == (action == #selector(saveWorkspace(_:)))
         default: return nil
         }

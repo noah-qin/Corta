@@ -101,24 +101,6 @@ final class SplitViewController: NSViewController {
         for pane in panes { pane.showsHeader = multiple }
     }
 
-    /// What the window's root pane spawns as: given at construction, since
-    /// the root pane spawns as the view loads.
-    struct Setup {
-        var restore: WindowState?
-        /// `restore`'s directories, or `workingDirectory`, were checked just
-        /// now, off the main thread (`AppDelegate.openInitialWindows`,
-        /// `FolderRequest`): a pane spawning into one has no reason to wait
-        /// on it a second time.
-        var directoriesChecked = false
-        var deferRestoredShellSpawn = false
-        var preset: Preset?
-        /// The folder a window was opened for from Finder or the Dock;
-        /// ignored when `restore` or `preset` names one.
-        var workingDirectory: String?
-        /// A running pane from another tab, to be this tab's root in place of
-        /// a new one.
-        var adopting: TerminalPaneViewController?
-    }
     let splitTransition = SplitTransition()
     /// `adopting` is emptied once the view has taken the pane: a tab outlives
     /// a pane that moves on or closes, and must not keep it alive.
@@ -187,7 +169,7 @@ final class SplitViewController: NSViewController {
     func prepareWindow(_ window: NSWindow) {
         guard !didSetUpWindow, let pane = focusedPane else { return }
         didSetUpWindow = true
-        window.title = "Corta"
+        window.title = setup.isPrivate ? L10n.text("privacy.window") : "Corta"
         // Corta draws its own tabs (D30).
         window.tabbingMode = .disallowed
         // Chrome follows the system appearance; the terminal surface stays dark.
@@ -503,3 +485,25 @@ extension SplitViewController {
 }
 
 // MARK: - Splitting and closing
+
+extension SplitViewController {
+    /// What the window's root pane spawns as: given at construction, since
+    /// the root pane spawns as the view loads.
+    struct Setup {
+        var isPrivate = false
+        var restore: WindowState?
+        /// `restore`'s directories, or `workingDirectory`, were checked just
+        /// now, off the main thread (`AppDelegate.openInitialWindows`,
+        /// `FolderRequest`): a pane spawning into one has no reason to wait
+        /// on it a second time.
+        var directoriesChecked = false
+        var deferRestoredShellSpawn = false
+        var preset: Preset?
+        /// The folder a window was opened for from Finder or the Dock;
+        /// ignored when `restore` or `preset` names one.
+        var workingDirectory: String?
+        /// A running pane from another tab, to be this tab's root in place of
+        /// a new one.
+        var adopting: TerminalPaneViewController?
+    }
+}

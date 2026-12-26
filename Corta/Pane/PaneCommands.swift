@@ -18,7 +18,7 @@ import AppKit
 import CortaTerminal
 
 /// What a pane's commands act on.
-protocol PaneCommandsHost: AnyObject {
+protocol PaneCommandsHost: PanePrivacy {
     var session: TerminalSession! { get }
     /// False for a pane whose setup failed.
     var isOperable: Bool { get }
@@ -156,7 +156,7 @@ final class PaneCommands: NSObject, NSMenuItemValidation {
             pane.shell.copyCommandOutput(for: record, pasteboard: self.pasteboard)
         }
         let contextSession = host?.session?.id
-        let canSendOutput = clickedCommand?.hasOutput == true
+        let canSendOutput = host?.isPrivate != true && clickedCommand?.hasOutput == true
         contextItem(in: menu, key: "context.sendCommandOutputToAgent", enabled: canSendOutput) { [weak self] in
             guard let self, let session = self.host?.session, session.id == contextSession, let commandID else {
                 return
@@ -227,7 +227,7 @@ final class PaneCommands: NSObject, NSMenuItemValidation {
     }
 
     private func copyContextText(_ text: String) {
-        pasteboard.clearContents()
+        pasteboard.prepareForNewContents(with: host?.isPrivate == true ? .currentHostOnly : [])
         pasteboard.setString(text, forType: .string)
     }
 
@@ -425,9 +425,9 @@ extension PaneCommands {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(sendSelectionToAgent(_:)):
-            return host?.isOperable == true && host?.selection != nil
+            return host?.isPrivate == false && host?.isOperable == true && host?.selection != nil
         case #selector(sendCommandOutputToAgent(_:)):
-            guard let host, host.isOperable else { return false }
+            guard let host, !host.isPrivate, host.isOperable else { return false }
             let grid = host.session.snapshot()
             return !grid.isAlternateScreenActive
                 && PaneShellIntegration.hasCommandOutput(grid: grid, record: host.effectiveCommand)

@@ -244,7 +244,7 @@ extension SplitViewController {
         workingDirectory: String?, initialGridSize: TerminalSize?, preset: Preset? = nil,
         remote: PaneRemoteRestore? = nil, workspace: WorkspaceSlot? = nil
     ) -> TerminalPaneViewController {
-        let pane = TerminalPaneViewController()
+        let pane = TerminalPaneViewController(isPrivate: setup.isPrivate)
         // Before `pane.view` loads: the preset supplies spawn settings.
         pane.workspacePaneID = workspace?.id
         pane.workspaceLocalOverride = workspace?.localOverride == true
