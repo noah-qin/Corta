@@ -161,7 +161,6 @@ struct SimulatorAppsPopover: View {
         }
         .padding(14)
         .frame(width: 332)
-        .tint(CortaDesign.Colors.accent)
         .task(id: udid) {
             await reloadApps()
         }

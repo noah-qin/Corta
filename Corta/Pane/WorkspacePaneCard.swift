@@ -140,19 +140,19 @@ final class WorkspacePaneCard: NSView {
             button.tag = index
             button.consumesReturnUntilRelease = ["retry", "homeOnce", "local"].contains(action.identifier)
             let home = action.identifier == "homeOnce"
-            button.bezelStyle = home ? .push : .glass
-            button.controlSize = home ? .regular : .large
+            let primary = index == 0 && action.identifier != "cancelStart" && !home
+            if !home { button.applyCortaGlass(primary: primary) }
             button.cell?.lineBreakMode = .byTruncatingMiddle
             button.toolTip = action.fullTitle ?? action.title
             button.setAccessibilityIdentifier("workspace." + action.identifier)
             button.setAccessibilityLabel(action.fullTitle ?? action.title)
             button.onFocus = disclosure.onFocus
-            if index == 0 && action.identifier != "cancelStart" {
-                button.bezelColor = .controlAccentColor
-                button.tintProminence = .primary
+            if primary {
                 button.font = .systemFont(ofSize: 13, weight: .medium)
             }
             if home {
+                button.bezelStyle = .push
+                button.controlSize = .regular
                 button.isBordered = false
                 button.font = .systemFont(ofSize: 12)
                 button.contentTintColor = .secondaryLabelColor

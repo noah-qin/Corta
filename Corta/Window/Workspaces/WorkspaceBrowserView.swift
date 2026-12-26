@@ -42,7 +42,6 @@ struct WorkspaceBrowserView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .buttonBorderShape(.capsule)
         .background(.regularMaterial)
     }
 
@@ -101,7 +100,7 @@ struct WorkspaceBrowserView: View {
                     Label(L10n.text("workspace.newAction"), systemImage: "plus")
                         .lineLimit(1)
                 }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
                 .disabled(selection.readOnly)
                 .help(L10n.text("workspace.newAction"))
                 .accessibilityIdentifier("workspace.new")
@@ -111,14 +110,13 @@ struct WorkspaceBrowserView: View {
                         Label(footer, systemImage: "macwindow")
                             .lineLimit(1).truncationMode(.middle)
                     }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
                     .disabled(selection.readOnly)
                     .help(footer).accessibilityIdentifier("workspace.review")
                 } else {
-                    Button(L10n.text("common.close")) { act(.dismiss) }.buttonStyle(.glass)
+                    Button(L10n.text("common.close")) { act(.dismiss) }.cortaSecondaryGlassButton()
                 }
             }
-            .buttonBorderShape(.capsule)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
     }
@@ -238,11 +236,12 @@ private struct WorkspaceBrowserRow: View {
         }
         .padding(.horizontal, 10)
         .background {
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: CortaDesign.Radius.control)
                 .fill(selected ? Color.accentColor.opacity(0.15) : Color.clear)
                 .overlay {
                     if differentiate && selected {
-                        RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 1.5)
+                        RoundedRectangle(cornerRadius: CortaDesign.Radius.control)
+                            .strokeBorder(Color.accentColor, lineWidth: 1.5)
                     }
                 }
         }

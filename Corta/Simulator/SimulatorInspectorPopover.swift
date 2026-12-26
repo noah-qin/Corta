@@ -62,7 +62,7 @@ struct SimulatorInspectorPopover: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
             HStack {
                 Text(L10n.text("simulator.inspector.title"))
                     .font(.system(size: 13, weight: .semibold))
@@ -96,10 +96,10 @@ struct SimulatorInspectorPopover: View {
                     )
                     .frame(width: 124)
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, CortaDesign.Spacing.row)
                 .padding(.vertical, 10)
 
-                Divider().padding(.horizontal, 12)
+                Divider().padding(.horizontal, CortaDesign.Spacing.row)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -124,7 +124,7 @@ struct SimulatorInspectorPopover: View {
                         step: 1)
                     .controlSize(.small)
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, CortaDesign.Spacing.row)
                 .padding(.vertical, 10)
             }
 
@@ -137,7 +137,7 @@ struct SimulatorInspectorPopover: View {
                             state.increaseContrast = newValue
                             applyIncreaseContrast(newValue)
                         }))
-                Divider().padding(.horizontal, 12)
+                Divider().padding(.horizontal, CortaDesign.Spacing.row)
                 inspectorToggle(
                     title: L10n.text("simulator.inspector.reduceMotion"),
                     isOn: Binding(
@@ -146,7 +146,7 @@ struct SimulatorInspectorPopover: View {
                             state.reduceMotion = newValue
                             applyReduceMotion(newValue)
                         }))
-                Divider().padding(.horizontal, 12)
+                Divider().padding(.horizontal, CortaDesign.Spacing.row)
                 inspectorToggle(
                     title: L10n.text("simulator.inspector.slowAnimations"),
                     isOn: Binding(
@@ -158,7 +158,7 @@ struct SimulatorInspectorPopover: View {
             }
 
             CortaGlassFormCard {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: CortaDesign.Spacing.item) {
                     HStack {
                         Text(L10n.text("simulator.inspector.location"))
                             .font(.system(size: 12))
@@ -189,7 +189,7 @@ struct SimulatorInspectorPopover: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, CortaDesign.Spacing.row)
                 .padding(.vertical, 10)
             }
 
@@ -200,9 +200,8 @@ struct SimulatorInspectorPopover: View {
                     .lineLimit(2)
             }
         }
-        .padding(16)
+        .padding(CortaDesign.Spacing.section)
         .frame(width: 316)
-        .tint(CortaDesign.Colors.accent)
         .task(id: udid) {
             isLoading = true
             errorMessage = nil
@@ -286,8 +285,8 @@ extension SimulatorInspectorPopover {
                 .toggleStyle(.switch)
                 .controlSize(.small)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, CortaDesign.Spacing.row)
+        .padding(.vertical, CortaDesign.Spacing.item)
     }
 
     private func runUpdate(_ operation: @escaping () async throws -> Void) {

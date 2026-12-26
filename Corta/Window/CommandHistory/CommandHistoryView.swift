@@ -42,13 +42,12 @@ struct CommandHistoryView: View {
                     }
                     Spacer()
                     Button(L10n.text("commandHistory.clear")) { model.clearHistory() }
-                        .buttonStyle(.glass)
+                        .cortaSecondaryGlassButton()
                         .controlSize(.large)
                         .disabled(model.noPaneMessage != nil)
                 }
             }
         }
-        .buttonBorderShape(.capsule)
         .task(id: model.projectLookupPaths) { await model.resolveProjectRoots() }
         .padding(20)
         .frame(width: Self.size.width, height: Self.size.height)
@@ -102,12 +101,12 @@ struct CommandHistoryView: View {
             Spacer(minLength: 0)
         }
         .toggleStyle(.button)
-        .buttonStyle(.glass)
+        .cortaSecondaryGlassButton()
         .fixedSize(horizontal: true, vertical: false)
         .controlSize(.large)
     }
 
-    /// The records in a card of glass, or what there is instead of them.
+    /// Keep the scrollable results independent of the glass controls.
     private func results(_ rows: [CommandHistoryModel.Row]) -> some View {
         Group {
             if let message = model.noPaneMessage {
@@ -127,8 +126,8 @@ struct CommandHistoryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(.rect(cornerRadius: 18, style: .continuous))
-        .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+        .clipShape(.rect(cornerRadius: CortaDesign.Radius.card, style: .continuous))
+        .cortaContentSurface()
     }
 }
 
@@ -173,15 +172,15 @@ private struct CommandHistoryRowView: View {
                 Button(L10n.text("commandHistory.run")) { model.run(id: row.id, shown: row.commandText) }
                     .disabled(!row.canFillOrRun)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.borderless)
             .controlSize(.small)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(isHovered ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear),
-                    in: .rect(cornerRadius: 10, style: .continuous))
+                    in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
         .onHover { isHovered = $0 }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(row.accessibilityLabel)
     }
 }

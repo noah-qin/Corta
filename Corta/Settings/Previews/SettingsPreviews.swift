@@ -144,20 +144,21 @@ struct ThemePreviewCard: View {
                 }
                 .padding(EdgeInsets(top: 11, leading: 13, bottom: 10, trailing: 13))
                 .frame(width: 132, height: 80, alignment: .leading)
-                .background(color(variant.background), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(color(variant.background),
+                    in: RoundedRectangle(cornerRadius: CortaDesign.Radius.card, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: CortaDesign.Radius.card, style: .continuous)
                         .strokeBorder(.primary.opacity(0.12), lineWidth: 0.5)
                 )
-                .padding(2.5)
+                .padding(CortaDesign.Radius.previewInset)
                 .background(
                     Color(nsColor: .controlBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 16.5, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: CortaDesign.Radius.previewMat, style: .continuous)
                 )
-                .padding(2.5)
+                .padding(CortaDesign.Radius.previewInset)
                 .background(
                     isSelected ? Color.accentColor : .clear,
-                    in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: CortaDesign.Radius.previewRing, style: .continuous))
                 Text(theme.displayName)
                     .font(.callout.weight(isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)

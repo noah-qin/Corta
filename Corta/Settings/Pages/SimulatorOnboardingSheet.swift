@@ -38,7 +38,7 @@ struct SimulatorOnboardingSheet: View {
             Divider()
             ScrollView {
                 stepContent
-                    .padding(24)
+                    .padding(CortaDesign.Spacing.sheet)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
@@ -70,7 +70,7 @@ struct SimulatorOnboardingSheet: View {
     }
 
     private var stepHeader: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: CortaDesign.Spacing.row) {
             Image(systemName: "iphone.badge.play")
                 .font(.system(size: 24))
                 .foregroundStyle(CortaDesign.Colors.accent)
@@ -90,8 +90,8 @@ struct SimulatorOnboardingSheet: View {
                 }
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
+        .padding(.horizontal, CortaDesign.Spacing.sheet)
+        .padding(.vertical, CortaDesign.Spacing.section)
     }
 
     @ViewBuilder
@@ -119,7 +119,7 @@ struct SimulatorOnboardingSheet: View {
                         title: L10n.text("simulator.guide.bulletCleanTitle"),
                         detail: L10n.text("simulator.guide.bulletCleanDetail"))
                 }
-                .padding(.top, 4)
+                .padding(.top, CortaDesign.Spacing.tight)
 
                 HStack(spacing: 10) {
                     if model.configuration.simulatorCLI {
@@ -132,12 +132,12 @@ struct SimulatorOnboardingSheet: View {
                         .cortaPrimaryGlassButton()
                     }
                 }
-                .padding(.top, 8)
+                .padding(.top, CortaDesign.Spacing.item)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
         case .aiRules:
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
                 Text(L10n.text("simulator.guide.aiRulesTitle"))
                     .font(.system(size: 14, weight: .semibold))
                 Text(L10n.text("simulator.guide.aiRulesBody"))
@@ -156,7 +156,7 @@ struct SimulatorOnboardingSheet: View {
                             set: { checked in
                                 if checked { selectedAgents.insert(agent) } else { selectedAgents.remove(agent) }
                             })) {
-                            HStack(spacing: 8) {
+                            HStack(spacing: CortaDesign.Spacing.item) {
                                 Text(verbatim: agent.displayName)
                                     .font(.system(size: 13, weight: .medium))
                                 Text(verbatim: "~/" + agent.relativeFilePath)
@@ -220,7 +220,7 @@ struct SimulatorOnboardingSheet: View {
                 Text(L10n.text("simulator.guide.readyNote"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .padding(.top, 4)
+                    .padding(.top, CortaDesign.Spacing.tight)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -285,8 +285,8 @@ extension SimulatorOnboardingSheet {
                 AppPasteboard.clipboard.setString(command, forType: .string)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, CortaDesign.Spacing.row)
+        .padding(.vertical, CortaDesign.Spacing.item)
         .background(
             CortaDesign.Colors.surfaceFill,
             in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
@@ -344,7 +344,7 @@ extension SimulatorOnboardingSheet {
                 }
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 12)
+        .padding(.horizontal, CortaDesign.Spacing.sheet)
+        .padding(.vertical, CortaDesign.Spacing.row)
     }
 }

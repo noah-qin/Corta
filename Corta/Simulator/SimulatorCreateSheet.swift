@@ -94,7 +94,7 @@ struct SimulatorCreateSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
+            HStack(spacing: CortaDesign.Spacing.row) {
                 Text(L10n.text("simulator.create.title"))
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
@@ -114,7 +114,7 @@ struct SimulatorCreateSheet: View {
             }
 
             if isLoading {
-                HStack(spacing: 8) {
+                HStack(spacing: CortaDesign.Spacing.item) {
                     ProgressView()
                         .controlSize(.small)
                     Text(L10n.text("simulator.create.loading"))
@@ -128,14 +128,14 @@ struct SimulatorCreateSheet: View {
                     Text(L10n.text("simulator.create.noRuntimes"))
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
-                        .padding(16)
+                        .padding(CortaDesign.Spacing.section)
                 }
             } else if platform == .android && androidImages.isEmpty {
                 CortaGlassFormCard {
                     Text(L10n.text("simulator.create.noSystemImages"))
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
-                        .padding(16)
+                        .padding(CortaDesign.Spacing.section)
                 }
             } else if platform == .android {
                 CortaGlassFormCard {
@@ -240,10 +240,9 @@ struct SimulatorCreateSheet: View {
                 }
             }
         }
-        .padding(24)
+        .padding(CortaDesign.Spacing.sheet)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
-        .tint(CortaDesign.Colors.accent)
         .task {
             await loadCatalog()
         }
@@ -270,14 +269,14 @@ struct SimulatorCreateSheet: View {
 
 extension SimulatorCreateSheet {
     private func formRow<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: CortaDesign.Spacing.row) {
             Text(label)
                 .font(.system(size: 13))
             Spacer(minLength: 8)
             content()
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, CortaDesign.Spacing.row)
     }
 
     private func nameField(prompt: String) -> some View {

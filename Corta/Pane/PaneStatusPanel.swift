@@ -52,7 +52,7 @@ final class PaneStatusPanel: NSView {
 
     /// Widest the text runs, so a sentence stays a sentence in a wide pane.
     static let textWidth: CGFloat = 340
-    static let cornerRadius: CGFloat = 26
+    static let cornerRadius = CortaDesign.Radius.panel
     private let glass = NSGlassEffectView()
 
     init(_ content: Content, actions: [Action]) {
@@ -151,12 +151,7 @@ final class PaneStatusPanel: NSView {
         for (index, action) in actions.enumerated() {
             let button = NSButton(title: action.title, target: self, action: #selector(runAction(_:)))
             button.tag = index
-            button.bezelStyle = .glass
-            button.controlSize = .large
-            if action.isPrimary {
-                button.bezelColor = .controlAccentColor
-                button.contentTintColor = .white
-            }
+            button.applyCortaGlass(primary: action.isPrimary)
             row.addArrangedSubview(button)
             buttons.append(button)
             handlers.append(action.handler)
@@ -178,9 +173,12 @@ final class PaneStatusPanel: NSView {
 
     private func makeDetails(_ details: String) -> (NSView, NSView) {
         let toggle = NSButton(title: L10n.text("panel.details"), target: self, action: #selector(toggleDetails(_:)))
-        toggle.bezelStyle = .disclosure
+        toggle.bezelStyle = .glass
         toggle.setButtonType(.pushOnPushOff)
+        toggle.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+        toggle.alternateImage = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
         toggle.imagePosition = .imageLeading
+        toggle.setAccessibilityLabel(L10n.text("panel.details"))
         toggle.font = .systemFont(ofSize: 11, weight: .medium)
         toggle.contentTintColor = .secondaryLabelColor
         toggle.setAccessibilityIdentifier("status-panel-details")
@@ -188,7 +186,7 @@ final class PaneStatusPanel: NSView {
 
         let box = NSView()
         box.wantsLayer = true
-        box.layer?.cornerRadius = 10
+        box.layer?.cornerRadius = CortaDesign.Radius.control
         box.layer?.cornerCurve = .continuous
         let text = NSTextField(wrappingLabelWithString: details)
         text.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)

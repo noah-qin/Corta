@@ -230,7 +230,7 @@ struct SettingsSidebar: View {
         .foregroundStyle(colorScheme == .dark ? Color(white: 0.9) : Color(white: 0.15))
         .background(
             highlighted == result ? Color.accentColor.opacity(0.16) : selected ? Color.primary.opacity(0.07) : .clear,
-            in: .rect(cornerRadius: 10)
+            in: .rect(cornerRadius: CortaDesign.Radius.control)
         )
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityLabel(result.label)

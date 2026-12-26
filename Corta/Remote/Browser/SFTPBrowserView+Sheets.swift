@@ -26,7 +26,7 @@ extension SFTPBrowserView {
         let model: SFTPBrowserModel
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
                 Text(L10n.text("sftp.conflict.title"))
                     .font(.headline)
                 Text(message)
@@ -50,8 +50,7 @@ extension SFTPBrowserView {
                         model.resolveConflict(prompt.id, choice: .overwrite)
                     }
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
+                .cortaSecondaryGlassButton()
             }
             .padding(20)
             .frame(minWidth: 420)
@@ -80,7 +79,7 @@ extension SFTPBrowserView {
         }
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
                 Text(prompt.title)
                     .font(.headline)
                 Text(prompt.message)
@@ -92,13 +91,12 @@ extension SFTPBrowserView {
                 HStack {
                     Spacer()
                     Button(L10n.text("common.cancel")) { model.textPrompt = nil }
-                        .buttonStyle(.glass)
+                        .cortaSecondaryGlassButton()
                         .keyboardShortcut(.cancelAction)
                     Button(prompt.title) { model.commitTextPrompt(text) }
-                        .buttonStyle(.glassProminent)
+                        .cortaPrimaryGlassButton()
                         .keyboardShortcut(.defaultAction)
                 }
-                .buttonBorderShape(.capsule)
             }
             .padding(20)
             .frame(minWidth: 320)

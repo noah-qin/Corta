@@ -145,7 +145,7 @@ struct SFTPBrowserView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 6))
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: CortaDesign.Radius.control))
         }
     }
 
@@ -176,12 +176,11 @@ struct SFTPBrowserView: View {
                         Button(L10n.text(edit)) {
                             model.editConnection()
                         }
-                        .buttonStyle(.glass)
+                        .cortaSecondaryGlassButton()
                         Button(L10n.text("failure.button.retry")) { model.retry() }
-                            .buttonStyle(.glassProminent)
+                            .cortaPrimaryGlassButton()
                             .keyboardShortcut(.defaultAction)
                     }
-                    .buttonBorderShape(.capsule)
                     .controlSize(.large)
                     .padding(.top, 10)
                 }
@@ -189,8 +188,9 @@ struct SFTPBrowserView: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 20)
                 // `PaneStatusPanel`'s card: the same edge and shadow.
-                .background(.background, in: .rect(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.14), lineWidth: 1))
+                .background(.background, in: .rect(cornerRadius: CortaDesign.Radius.card))
+                .overlay(RoundedRectangle(cornerRadius: CortaDesign.Radius.card)
+                    .strokeBorder(.primary.opacity(0.14), lineWidth: 1))
                 .shadow(color: .black.opacity(0.22), radius: 9, y: 6)
                 .accessibilityElement(children: .contain)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
@@ -209,8 +209,7 @@ struct SFTPBrowserView: View {
             Text(L10n.format("sftp.connecting", model.displayHost ?? ""))
                 .foregroundStyle(.secondary)
             Button(L10n.text("common.cancel")) { model.cancelConnect() }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
+                .cortaSecondaryGlassButton()
                 .keyboardShortcut(.cancelAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

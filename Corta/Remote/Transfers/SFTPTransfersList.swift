@@ -69,8 +69,7 @@ struct SFTPTransfersList: View {
                 Text(L10n.text("sftp.transfers.title")).font(.headline)
                 Spacer()
                 Button(L10n.text("sftp.transfers.clear")) { model.clearFinishedTransfers() }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
+                    .cortaSecondaryGlassButton()
                     .disabled(!model.transfers.contains(where: \.isFinished))
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
@@ -171,7 +170,7 @@ private struct DirectoryDetails: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 7))
+        .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: CortaDesign.Radius.control))
     }
 }
 

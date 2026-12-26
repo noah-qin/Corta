@@ -86,7 +86,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         let view = WorkspaceBrowserView(
             selection: selection, fieldReady: { [weak self] in self?.focusSearch($0) },
             act: { [weak self] in self?.perform($0) })
-        let controller = NSHostingController(rootView: view.clipShape(.rect(cornerRadius: 22)))
+        let controller = NSHostingController(rootView: view.clipShape(.rect(cornerRadius: CortaDesign.Radius.panel)))
         controller.sizingOptions = []
         contentViewController = controller
         setContentSize(size)

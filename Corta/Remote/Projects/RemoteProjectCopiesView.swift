@@ -84,8 +84,7 @@ private struct RemoteCopyDisclosure: View {
                         guard let url = file.verifiedURL else { stale = true; return }
                         NSWorkspace.shared.activateFileViewerSelecting([url])
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
+                    .cortaSecondaryGlassButton()
                     .accessibilityIdentifier("project.revealCopy")
                 }
             }

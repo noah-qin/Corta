@@ -79,7 +79,7 @@ struct SimulatorSettingsView: View {
                 .disabled(!model.configuration.simulatorCLI)
 
                 LabeledContent(L10n.text("simulator.settings.socketStatus")) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: CortaDesign.Spacing.tight) {
                         CortaStatusDot(state: model.simulatorSocketRunning ? .running : .idle)
                         Text(model.simulatorSocketRunning
                             ? L10n.text("simulator.settings.listening")
@@ -89,7 +89,7 @@ struct SimulatorSettingsView: View {
                 }
 
                 LabeledContent(L10n.text("simulator.settings.cliLocation")) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: CortaDesign.Spacing.item) {
                         Text(model.simulatorCLIBundled
                             ? L10n.text("simulator.settings.cliBundled")
                             : L10n.text("simulator.settings.cliMissing"))
@@ -130,14 +130,14 @@ struct SimulatorSettingsView: View {
                         RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
                             .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, CortaDesign.Spacing.tight)
                 }
 
                 if model.aiRulesNotice.kind != .none {
                     StatusRowView(status: model.aiRulesNotice, action: nil)
                 }
 
-                GlassEffectContainer(spacing: 8) {
+                GlassEffectContainer(spacing: CortaDesign.Spacing.item) {
                     HStack {
                         Button(L10n.text("simulator.aiRules.refresh")) {
                             model.refreshSimulatorState()
@@ -181,7 +181,7 @@ struct SimulatorSettingsView: View {
     private func agentRow(_ agent: AIAgentKind) -> some View {
         let status = model.aiRuleStatuses[agent] ?? .notInstalled(directoryExists: false)
         return LabeledContent {
-            HStack(spacing: 8) {
+            HStack(spacing: CortaDesign.Spacing.item) {
                 statusLabel(status)
                 actionButtons(agent: agent, status: status)
             }

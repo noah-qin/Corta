@@ -32,7 +32,7 @@ struct RecentFailuresView: View {
                     .font(.callout.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(10)
-                    .background(.orange.opacity(0.12), in: .rect(cornerRadius: 10))
+                    .background(.orange.opacity(0.12), in: .rect(cornerRadius: CortaDesign.Radius.control))
                     .padding(.horizontal, 16).padding(.bottom, 10)
                     .accessibilityIdentifier("failures.notice")
             }
@@ -52,7 +52,7 @@ struct RecentFailuresView: View {
                 Button(action: refresh) {
                     Label(L10n.text("failure.refresh"), systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
                 .keyboardShortcut("r").accessibilityIdentifier("failures.refresh")
                 Button {
                     showingCoverage.toggle()
@@ -76,13 +76,12 @@ struct RecentFailuresView: View {
                     Button(L10n.text("failure.jump")) {
                         if let target = selection.current?.id { jump(target) }
                     }
-                    .buttonStyle(.glassProminent)
+                    .cortaPrimaryGlassButton()
                     .accessibilityIdentifier("failures.jump")
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
-        .buttonBorderShape(.capsule)
         .background(.regularMaterial)
     }
 
@@ -136,7 +135,7 @@ struct RecentFailuresView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(selected ? Color.accentColor.opacity(0.18) : .clear,
-                        in: RoundedRectangle(cornerRadius: 9))
+                        in: RoundedRectangle(cornerRadius: CortaDesign.Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

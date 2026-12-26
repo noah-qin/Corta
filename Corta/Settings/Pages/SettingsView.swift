@@ -93,7 +93,6 @@ struct SettingsView: View {
             .id(category)
             .environment(navigation)
             .safeAreaInset(edge: .top, spacing: 0) { saveBanner }
-            .buttonBorderShape(.capsule)
             .frame(minWidth: 480, minHeight: 400)
             .sheet(item: $themeEditor) { editor in
                 ThemeEditorView(editor: editor, preview: model.preview)
@@ -117,8 +116,7 @@ struct SettingsView: View {
                     HStack {
                         Spacer()
                         Button(L10n.text("common.close")) { navigation.showHostDetails = false }
-                            .buttonStyle(.glass)
-                            .buttonBorderShape(.capsule)
+                            .cortaSecondaryGlassButton()
                             .keyboardShortcut(.cancelAction)
                     }
                     .padding(.horizontal, 20).padding(.vertical, 12)
@@ -436,7 +434,7 @@ extension SettingsView {
                     .accessibilityLabel(L10n.text("settings.footer.pathLabel"))
                 Spacer(minLength: 12)
                 Button(L10n.text("settings.footer.reveal")) { model.revealConfigFile() }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
             }
             .settingTarget(.config)
         }

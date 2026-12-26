@@ -103,7 +103,7 @@ struct WorkspaceStartRow: View {
         .padding(.vertical, 10)
         .padding(.horizontal, 10)
         .background(row.needsConfirmation ? Color.accentColor.opacity(0.09) : .clear,
-                    in: .rect(cornerRadius: 12))
+                    in: .rect(cornerRadius: CortaDesign.Radius.card))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityName)
         .accessibilityIdentifier("workspace.startRow")

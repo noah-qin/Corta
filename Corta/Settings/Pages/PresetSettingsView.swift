@@ -25,7 +25,7 @@ struct PresetSettingsView: View {
         SettingsPage {
             SettingsSection {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 16) {
+                    HStack(alignment: .center, spacing: CortaDesign.Spacing.section) {
                         Text(L10n.text("ui.presets.help"))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -51,7 +51,7 @@ struct PresetSettingsView: View {
                 )
             ) {
                 if model.presets.isEmpty {
-                    VStack(spacing: 12) {
+                    VStack(spacing: CortaDesign.Spacing.row) {
                         Image(systemName: "terminal").font(.system(size: 30)).foregroundStyle(.secondary)
                         Text(L10n.text("ui.presets.empty")).foregroundStyle(.secondary)
                         Button {
@@ -59,12 +59,12 @@ struct PresetSettingsView: View {
                         } label: {
                             Label(L10n.text("ui.presets.add"), systemImage: "plus")
                         }
-                        .buttonStyle(.glass)
+                        .cortaSecondaryGlassButton()
                     }.frame(maxWidth: .infinity).padding(.vertical, 20)
                 }
                 ForEach(model.presets, id: \.name) { preset in
                     HStack {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: CortaDesign.Spacing.tight) {
                             Text(preset.name).fontWeight(.medium)
                             Text(AppDelegate.summary(of: preset))
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -73,7 +73,7 @@ struct PresetSettingsView: View {
                         Button(L10n.text("ui.presets.open")) {
                             (NSApp.delegate as? AppDelegate)?.launchPreset(preset, inNewWindow: true)
                         }
-                        .buttonStyle(.glass)
+                        .cortaSecondaryGlassButton()
                         Menu {
                             Button(L10n.text("ui.presets.edit")) {
                                 editor = PresetDraft(preset: preset, originalName: preset.name)
@@ -110,7 +110,7 @@ struct PresetSettingsView: View {
         } label: {
             Label(L10n.text("ui.ssh.title"), systemImage: "network")
         }
-        .buttonStyle(.glass)
+        .cortaSecondaryGlassButton()
         .settingTarget(.ssh)
     }
 }
@@ -150,7 +150,7 @@ private struct PresetEditor: View {
             HStack {
                 Text(L10n.text("ui.presets.edit")).font(.title2.bold())
                 Spacer()
-            }.padding(24)
+            }.padding(CortaDesign.Spacing.sheet)
             SettingsPage {
                 SettingsSection(L10n.text("settings.presets.basics")) {
                     LabeledContent(L10n.text("ui.presets.name")) {
@@ -173,7 +173,8 @@ private struct PresetEditor: View {
                         Text(L10n.text("ui.presets.environment"))
                         TextEditor(text: $environment).font(.system(.callout, design: .monospaced))
                             .frame(height: 100).padding(6)
-                            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 8))
+                            .background(Color(nsColor: .textBackgroundColor),
+                                in: .rect(cornerRadius: CortaDesign.Radius.control))
                             .accessibilityLabel(L10n.text("ui.presets.environment"))
                     }
                 }
@@ -183,13 +184,12 @@ private struct PresetEditor: View {
             HStack {
                 Spacer()
                 Button(L10n.text("common.cancel")) { dismiss() }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
                     .keyboardShortcut(.cancelAction)
                 Button(L10n.text("ui.common.save"), action: save).keyboardShortcut(.defaultAction)
-                    .buttonStyle(.glassProminent)
+                    .cortaPrimaryGlassButton()
             }.padding(20)
         }
-        .buttonBorderShape(.capsule)
         .frame(width: 600, height: 600)
     }
 

@@ -112,12 +112,12 @@ struct SearchBarView: View {
             .padding(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 6))
             // Untinted: a window-background tint matched the terminal's own
             // background and the pill vanished into it.
-            .cortaGlass(in: .rect(cornerRadius: 14), opaque: reduceTransparency)
+            .cortaGlass(in: .rect(cornerRadius: CortaDesign.Radius.card), opaque: reduceTransparency)
             // Glass over a flat terminal background has nothing to refract,
             // so on its own it read as no bar at all: a hairline and a soft
             // shadow lift it off the output. Increase Contrast gets the
             // stronger edge.
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(borderColor, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: CortaDesign.Radius.card).strokeBorder(borderColor, lineWidth: 1))
             .shadow(color: .black.opacity(0.16), radius: 10, y: 3)
         }
         .fixedSize(horizontal: false, vertical: true)

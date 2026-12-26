@@ -18,7 +18,7 @@ import AppKit
 import SwiftUI
 
 /// The hosts the connect form suggests — recent connections and
-/// `~/.ssh/config` aliases — in a card of glass: a click fills the fields
+/// `~/.ssh/config` aliases — in a content card: a click fills the fields
 /// and highlights the row, a double-click connects; a recent host is
 /// forgotten from its ✕ or its menu. The list fills the space left by
 /// the fields, up to about five rows.
@@ -36,12 +36,9 @@ struct RemoteConnectSuggestionList: View {
     let onForget: (SSHTarget) -> Void
 
     @State private var hovered: Suggestion?
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let card = RoundedRectangle(cornerRadius: RemoteConnectForm.cardRadius)
-        let border = Color(nsColor: contrast == .increased ? .labelColor : .separatorColor)
         VStack(spacing: 0) {
             heading
             ScrollView {
@@ -56,13 +53,9 @@ struct RemoteConnectSuggestionList: View {
         }
         .frame(minHeight: min(height, 4 * Self.rowHeight), idealHeight: height, maxHeight: height)
         .clipShape(card)
-        .cortaGlass(in: card, opaque: reduceTransparency)
-        .overlay {
-            card.strokeBorder(border, lineWidth: 1).allowsHitTesting(false)
-        }
+        .cortaContentSurface()
     }
 
-    // A glass surface can show rows through a pinned section header.
     // Reserve a separate, fixed band above the scroll view for the sources.
     private var heading: some View {
         HStack(spacing: 16) {
@@ -131,7 +124,7 @@ struct RemoteConnectSuggestionList: View {
             .background(
                 isPicked ? AnyShapeStyle(Color.accentColor.opacity(0.16))
                     : isHovered ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear),
-                in: .rect(cornerRadius: 10))
+                in: .rect(cornerRadius: CortaDesign.Radius.control))
             .padding(.vertical, 2)
             .contentShape(.rect)
         }

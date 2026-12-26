@@ -51,7 +51,7 @@ struct CommandPaletteView: View {
 
     /// Rounded as the connect sheet's glass cards are, not a pill: a panel
     /// reads as a window.
-    private static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: CortaDesign.Radius.panel, style: .continuous)
 
     var body: some View {
         GlassEffectContainer {
@@ -156,7 +156,7 @@ private struct AgentScreenPreviewView: View {
 
     var body: some View {
         let screenText = lines.joined(separator: "\n")
-        let shape = RoundedRectangle(cornerRadius: 6)
+        let shape = RoundedRectangle(cornerRadius: CortaDesign.Radius.control)
         Text(verbatim: screenText)
             .font(.system(size: 11, design: .monospaced))
             .fixedSize(horizontal: false, vertical: true)
@@ -177,7 +177,7 @@ private struct CommandPaletteRowView: View {
     let isSelected: Bool
     var unavailable = Set<UUID>()
 
-    static let rowShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    static let rowShape = RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
 
     /// The accent, softly, as the connect sheet marks its picked row.
     static func highlight(_ isSelected: Bool) -> AnyShapeStyle {

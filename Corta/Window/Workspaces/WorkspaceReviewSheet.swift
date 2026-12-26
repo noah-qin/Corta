@@ -61,7 +61,6 @@ struct WorkspaceReviewSheet: View {
             }
         }
         .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .buttonBorderShape(.capsule)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workspace.review")
     }
@@ -69,7 +68,7 @@ struct WorkspaceReviewSheet: View {
     private var diagrams: some View {
         WorkspaceDiagrams(review: review)
             .padding(10)
-            .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))
+            .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: CortaDesign.Radius.card))
     }
 
     private func start(_ index: Int, in scroll: ScrollViewProxy) -> some View {
@@ -124,7 +123,7 @@ private struct WorkspaceReviewHeader: View {
                         }
                         .fixedSize()
                     }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
                     .accessibilityIdentifier("workspace.nextChoice")
                 }
             }
@@ -175,11 +174,11 @@ private struct WorkspaceReviewFooter: View {
                 GlassEffectContainer(spacing: 12) {
                     HStack(spacing: 12) {
                         Button(L10n.text("common.cancel"), action: cancel)
-                            .buttonStyle(.glass)
+                            .cortaSecondaryGlassButton()
                             .keyboardShortcut(.cancelAction)
                             .disabled(review.isSaving)
                         Button(L10n.text("ui.common.save"), action: save)
-                            .buttonStyle(.glassProminent)
+                            .cortaPrimaryGlassButton()
                             .keyboardShortcut(.defaultAction)
                             .disabled(!review.canSave)
                             .accessibilityIdentifier("workspace.save")
