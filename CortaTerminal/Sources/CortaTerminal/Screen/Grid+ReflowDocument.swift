@@ -58,9 +58,9 @@ extension Grid {
             repeat {
                 let next = min(cells.count, start + width)
                 if pushed >= skip {
-                    var last = next
-                    while last > start && cells[last - 1].isBlank { last -= 1 }
-                    history.appendRow(cells[start..<last], wrapped: next < cells.count, mark: start == 0 ? mark : .none)
+                    history.appendRow(
+                        cells[start..<next], ending: next < cells.count ? .soft : .hard,
+                        mark: start == 0 ? mark : .none)
                     compressIfNeeded()
                 }
                 start = next

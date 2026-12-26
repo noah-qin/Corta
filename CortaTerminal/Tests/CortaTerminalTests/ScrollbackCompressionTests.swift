@@ -261,7 +261,7 @@ import Testing
                 let scalar = UInt32(0x41 + (offset &* (index + 3)) % 26)
                 cells.append(Cell(scalar: scalar, foreground: .default, background: .default, attributes: []))
             }
-            let rows = ContiguousArray([Scrollback.RowSpan(start: 0, length: Int32(cells.count), wrapped: false)])
+            let rows = ContiguousArray([Scrollback.RowSpan(start: 0, length: Int32(cells.count), ending: .hard)])
             return Scrollback.CompressionWork(id: index, namespace: UUID(), cells: cells, rows: rows)
         }
         let results = Mutex<[Int: (ContiguousArray<UInt8>, Int)]>([:])

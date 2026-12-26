@@ -105,7 +105,7 @@ extension Grid {
                     return scrollback.appendCells(at: index, reader: &historyReader, into: &cells)
                 }
                 let line = lines[index - oldScrollbackCount]
-                cells.append(contentsOf: line.cells)
+                cells.append(contentsOf: line.cells[..<line.textCount])
                 return (line.wrapped, line.mark)
             }, toColumns: newColumns,
             cursor: (cursorOldRow, cursor.column + (pendingWrap ? 1 : 0)))

@@ -274,7 +274,7 @@ extension Grid {
             // A pair may not straddle the margin: blank the last column and wrap
             // (as xterm does).
             blankWidePairHalves(row: cursor.row, column: cursor.column)
-            lines[cursor.row][cursor.column] = pen.eraseCell
+            lines[cursor.row].endBeforeWideWrap(at: cursor.column, with: pen.eraseCell)
             pendingWrap = true
         }
         if pendingWrap {
@@ -324,7 +324,7 @@ extension Grid {
         if target.column == columns - 1 {
             // Moving the pair to the next row is a wrap.
             guard autowrapEnabled else { return }
-            lines[target.row][target.column] = pen.eraseCell
+            lines[target.row].endBeforeWideWrap(at: target.column, with: pen.eraseCell)
             cursor.row = target.row
             cursor.column = target.column
             pendingWrap = true

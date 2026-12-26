@@ -181,9 +181,8 @@ public enum Selection {
     /// Two rules, both load-bearing (`DECISIONS.md` D03):
     ///
     /// - A row whose `wrapped` flag is set joins the next row with NO
-    ///   newline — a soft-wrapped command copies as one line. A wrapped row
-    ///   is full to the right margin by construction, so its trailing cells
-    ///   are content and are kept verbatim.
+    ///   newline. Keep real trailing spaces but omit any unused margin
+    ///   before a wide character continues on the next row.
     /// - Every other row (a hard line end, and the last selected row) has
     ///   trailing blanks trimmed.
     ///
@@ -233,7 +232,8 @@ public enum Selection {
             let firstColumn = range.firstColumn(on: row)
             let lastColumn = range.lastColumn(on: row, width: grid.columns)
             var rowText = characters(
-                of: line, from: max(0, firstColumn), through: min(lastColumn, grid.columns - 1), in: grid)
+                of: line, from: max(0, firstColumn),
+                through: min(lastColumn, grid.columns - 1, line.textCount - 1), in: grid)
             let last = row == range.end.row
             let continues = !last && !range.isRectangular && line.wrapped
             if !continues {

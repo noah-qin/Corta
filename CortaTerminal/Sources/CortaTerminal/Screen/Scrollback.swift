@@ -41,9 +41,13 @@ public struct Scrollback: Sendable {
     struct RowSpan: Sendable {
         var start: Int32
         var length: Int32
-        var wrapped: Bool
-        /// Free: fits the padding after `wrapped`.
+        var ending: Line.Ending
+        var wrapped: Bool { ending != .hard }
+        var textCount: Int { Int(length) - (ending == .paintedMargin ? 1 : 0) }
+        /// Both fit the padding after `ending`. Blanks before a continuation
+        /// belong to the text, but need no cells in the packed arena.
         var mark: LineMark = .none
+        var continuationBlanks: UInt16 = 0
     }
 
     struct Batch: Sendable {
@@ -55,13 +59,6 @@ public struct Scrollback: Sendable {
         var rowHyperlinks: [Int: Set<HyperlinkID>] = [:]
         var rowGraphemes: [Int: Set<GraphemeID>] = [:]
         var rowUnderlineColors: [Int: Set<UInt16>] = [:]
-
-        @inline(__always)
-        mutating func append(cells: ArraySlice<Cell>, wrapped: Bool, mark: LineMark) {
-            let start = Int32(arena.count)
-            arena.append(contentsOf: cells)
-            rows.append(RowSpan(start: start, length: Int32(cells.count), wrapped: wrapped, mark: mark))
-        }
     }
 
     struct ASCIIPlane: Sendable {
@@ -221,25 +218,19 @@ public struct Scrollback: Sendable {
     public var isEmpty: Bool { count == 0 }
     public var isFull: Bool { count == limit }
 
-    /// `self[index].wrapped` without copying the row's cells out.
-    public func isWrapped(at index: Int) -> Bool {
-        guard index >= 0, index < count else { return false }
-        let global = index + headSkip
-        let batchIndex = batchHead + global / batchSize
-        let rowIndex = global % batchSize
-        guard batchIndex < batches.count, rowIndex < batches[batchIndex].rows.count else { return false }
-        return batches[batchIndex].rows[rowIndex].wrapped
-    }
-
-    /// History cells are immutable, but command status may update a mark.
-    /// The renderer checks this metadata without copying an arena row out.
-    public func mark(at index: Int) -> LineMark {
-        guard index >= 0, index < count else { return .none }
+    /// Read history metadata without copying the row's cells out.
+    private func span(at index: Int) -> RowSpan? {
+        guard index >= 0, index < count else { return nil }
         let global = index + headSkip
         let batchIndex = batchHead + global / batchSize, rowIndex = global % batchSize
-        guard batchIndex < batches.count, rowIndex < batches[batchIndex].rows.count else { return .none }
-        return batches[batchIndex].rows[rowIndex].mark
+        guard batchIndex < batches.count, rowIndex < batches[batchIndex].rows.count else { return nil }
+        return batches[batchIndex].rows[rowIndex]
     }
+
+    public func isWrapped(at index: Int) -> Bool { span(at: index)?.wrapped ?? false }
+
+    /// History cells are immutable, but command status may update a mark.
+    public func mark(at index: Int) -> LineMark { span(at: index)?.mark ?? .none }
 
     struct LineReader {
         fileprivate var id = -1
@@ -251,7 +242,10 @@ public struct Scrollback: Sendable {
         let global = index + headSkip, batch = batches[batchHead + global / batchSize]
         if reader.id != batch.id { reader.cells = arena(batch, cached: false); reader.id = batch.id }
         let span = batch.rows[global % batchSize]
-        cells.append(contentsOf: reader.cells[Int(span.start)..<(Int(span.start) + Int(span.length))])
+        cells.append(contentsOf: reader.cells[Int(span.start)..<(Int(span.start) + span.textCount)])
+        if span.continuationBlanks > 0 {
+            cells.append(contentsOf: repeatElement(.blank, count: Int(span.continuationBlanks)))
+        }
         return (span.wrapped, span.mark)
     }
 
@@ -266,7 +260,10 @@ public struct Scrollback: Sendable {
         let span = batch.rows[rowIndex]
         let start = Int(span.start)
         let end = start + Int(span.length)
-        return Line(wrapped: span.wrapped, mark: span.mark, cells: arena(batch)[start..<end])
+        var line = Line(wrapped: span.wrapped, mark: span.mark, cells: arena(batch)[start..<end],
+                        continuationBlanks: Int(span.continuationBlanks))
+        line.ending = span.ending
+        return line
     }
 
     /// A command's status arrives after its prompt row may have scrolled
@@ -295,11 +292,11 @@ public struct Scrollback: Sendable {
 
     mutating func push(borrowing line: borrowing Line) {
         guard limit > 0 else { totalPushed += 1; return }
-        appendRow(line.cells[..<line.trimmedCount], wrapped: line.wrapped, mark: line.mark)
+        appendRow(line.cells[...], ending: line.ending, mark: line.mark)
     }
 
-    /// Already trimmed. Reflow can copy directly from one logical line.
-    mutating func appendRow(_ cells: ArraySlice<Cell>, wrapped: Bool, mark: LineMark) {
+    /// Reflow can copy directly from one logical line.
+    mutating func appendRow(_ cells: ArraySlice<Cell>, ending: Line.Ending, mark: LineMark) {
         if batchHead >= batches.count || batches[batches.count - 1].rows.count >= batchSize {
             var batch = Batch(id: totalPushed)
             if batchHead < batches.count {
@@ -309,7 +306,7 @@ public struct Scrollback: Sendable {
             batches.append(batch)
         }
         let tailIndex = batches.count - 1
-        batches[tailIndex].append(cells: cells, wrapped: wrapped, mark: mark)
+        batches[tailIndex].append(cells: cells, ending: ending, mark: mark)
 
         totalPushed += 1
         if count < limit {
@@ -380,10 +377,13 @@ extension Scrollback {
         let plane = plane(forBatchIndex: batchIndex, batch: batch, reader: &reader)
         guard !plane.unsupported[rowIndex], plane.nonASCII[rowIndex].allSatisfy(nonASCIIIsOpaque) else { return false }
         let span = batch.rows[rowIndex]
-        for column in 0..<Int(span.length) {
+        for column in 0..<span.textCount {
             let byte = plane.bytes[Int(span.start) + column]
             if byte == 0x81 { continue }
             line.append(byte, row: Int32(documentRow), column: Int32(column))
+        }
+        for offset in 0..<Int32(span.continuationBlanks) {
+            line.append(0x20, row: Int32(documentRow), column: span.length + offset)
         }
         return true
     }
@@ -507,7 +507,12 @@ extension Scrollback {
         for index in headSkip..<(headSkip + end) {
             let row = batches[batchHead + index / batchSize].rows[index % batchSize]
             if row.wrapped || row.length > width { fits = false }
-            length += Int(row.length)
+            // If the continuation was erased, a painted margin (or an
+            // oversized synthetic row) can hide a run of trimmable spaces.
+            // Only count cells guaranteed to survive the chain's final trim.
+            if row.ending != .paintedMargin && row.continuationBlanks != .max {
+                length += Int(row.length)
+            }
             if row.wrapped { continue }
             minimum += width == 1 ? 1 : max(1, (length + width - 1) / width)
             length = 0

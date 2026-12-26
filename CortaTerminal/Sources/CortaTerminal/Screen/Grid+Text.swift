@@ -151,7 +151,7 @@ extension Grid {
             }
             let currentLine = documentLine(row)
             var column = 0
-            while column < currentLine.count {
+            while column < currentLine.textCount {
                 let cell = currentLine[column]
                 defer { column += 1 }
                 // Parity with `joinedLogicalLine`: reflow can leave a lone spacer.
@@ -296,7 +296,7 @@ extension Grid {
             // Each scalar's cell; a character takes its first scalar's.
             var scalarColumns: [Int] = []
             var column = 0
-            while column < currentLine.count {
+            while column < currentLine.textCount {
                 let cell = currentLine[column]
                 defer { column += 1 }
                 if cell.attributes.contains(.wideSpacer) { continue }
