@@ -44,8 +44,11 @@ struct WorkspaceLiveSyncTests {
     }
 
     func clean() {
-        WorkspaceStore.writeQueue.sync {}
-        try? FileManager.default.removeItem(at: root)
+        // Queue cleanup behind the last write for this test's unique directory.
+        // A concurrent review can synchronously recheck its UI on the main actor.
+        WorkspaceStore.writeQueue.async { [root] in
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 
     func open(

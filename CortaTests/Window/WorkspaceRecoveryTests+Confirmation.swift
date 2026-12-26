@@ -171,7 +171,7 @@ extension WorkspaceRecoveryTests {
     }
 
     @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement),
-          arguments: [UInt16(36), UInt16(76)])
+          .returnKeySerialized, arguments: [UInt16(36), UInt16(76)])
     func holdingTheConfirmationKeyCannotSendInputToANewShell(_ code: UInt16) async throws {
         let controller = open(record(pane(remote, focus: true)))
         defer { close(controller) }
