@@ -172,6 +172,11 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
         var lastMenuKey: MenuKey?
         private var actions: [() -> Void] = []
 
+        override var intrinsicContentSize: NSSize {
+            let size = super.intrinsicContentSize
+            return NSSize(width: size.width, height: max(size.height, 24))
+        }
+
         override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
 
         override func becomeFirstResponder() -> Bool {

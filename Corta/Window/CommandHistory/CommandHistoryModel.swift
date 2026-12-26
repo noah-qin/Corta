@@ -103,6 +103,7 @@ final class CommandHistoryModel {
     }
 
     private(set) var knownHosts: [String] = []
+    var hasRecords: Bool { !cachedRecords.isEmpty }
     private var cachedRecords: [CommandRecord] = []
     private var cachedRows: [Row] = []
     private var currentDirectory: String?

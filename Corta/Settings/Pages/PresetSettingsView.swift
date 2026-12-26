@@ -43,7 +43,7 @@ struct PresetSettingsView: View {
             SettingsSection(
                 L10n.text("ui.presets.title"),
                 summary: L10n.text("ui.sftp.authHelp"),
-                action: SettingsSectionAction(
+                action: model.presets.isEmpty ? nil : SettingsSectionAction(
                     title: L10n.text("settings.action.new"),
                     symbol: "plus.circle",
                     identifier: "presets-settings-new",
@@ -60,6 +60,7 @@ struct PresetSettingsView: View {
                             Label(L10n.text("ui.presets.add"), systemImage: "plus")
                         }
                         .cortaSecondaryGlassButton()
+                        .accessibilityIdentifier("presets-settings-new")
                     }.frame(maxWidth: .infinity).padding(.vertical, 20)
                 }
                 ForEach(model.presets, id: \.name) { preset in
@@ -80,7 +81,7 @@ struct PresetSettingsView: View {
                             }
                             Button(L10n.text("ui.presets.remove"), role: .destructive) { removing = preset.name }
                         } label: {
-                            Image(systemName: "ellipsis.circle")
+                            Image(systemName: "ellipsis.circle").cortaIconTarget()
                         }
                         .menuStyle(.borderlessButton).fixedSize()
                         .accessibilityLabel(L10n.format("settings.presets.actions", preset.name))
@@ -146,28 +147,30 @@ private struct PresetEditor: View {
             .joined(separator: "\n"))
     }
     var body: some View {
+        let preset = validatedPreset
         VStack(spacing: 0) {
             HStack {
-                Text(L10n.text("ui.presets.edit")).font(.title2.bold())
+                Text(L10n.text(draft.originalName == nil ? "ui.presets.new" : "ui.presets.edit"))
+                    .font(.title2.bold())
                 Spacer()
             }.padding(CortaDesign.Spacing.sheet)
             SettingsPage {
                 SettingsSection(L10n.text("settings.presets.basics")) {
                     LabeledContent(L10n.text("ui.presets.name")) {
-                        TextField("", text: $name).labelsHidden().frame(width: 260)
+                        TextField(L10n.text("ui.presets.name"), text: $name).labelsHidden().frame(width: 260)
                     }
                     LabeledContent(L10n.text("ui.presets.shell")) {
-                        TextField("", text: $shell).labelsHidden().frame(width: 260)
+                        TextField(L10n.text("ui.presets.shell"), text: $shell).labelsHidden().frame(width: 260)
                     }
                     LabeledContent(L10n.text("ui.presets.directory")) {
-                        TextField("", text: $directory).labelsHidden().frame(width: 260)
+                        TextField(L10n.text("ui.presets.directory"), text: $directory).labelsHidden().frame(width: 260)
                     }
                 }
                 SettingsSection(
                     L10n.text("settings.presets.launch"), summary: L10n.text("ui.presets.formatHelp")
                 ) {
                     LabeledContent(L10n.text("ui.presets.arguments")) {
-                        TextField("", text: $arguments).labelsHidden().frame(width: 260)
+                        TextField(L10n.text("ui.presets.arguments"), text: $arguments).labelsHidden().frame(width: 260)
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         Text(L10n.text("ui.presets.environment"))
@@ -178,47 +181,58 @@ private struct PresetEditor: View {
                             .accessibilityLabel(L10n.text("ui.presets.environment"))
                     }
                 }
-                if let error { Text(error).foregroundStyle(.red).font(.callout) }
             }
             Divider()
             HStack {
+                if let problem = preset == nil && !name.isEmpty ? L10n.text("ui.presets.invalid") : error {
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer()
                 Button(L10n.text("common.cancel")) { dismiss() }
                     .cortaSecondaryGlassButton()
                     .keyboardShortcut(.cancelAction)
-                Button(L10n.text("ui.common.save"), action: save).keyboardShortcut(.defaultAction)
+                Button(L10n.text("ui.common.save")) {
+                    if let preset { save(preset) }
+                }
+                    .disabled(preset == nil || (draft.originalName != nil && draft.preset == preset))
+                    .keyboardShortcut(.defaultAction)
                     .cortaPrimaryGlassButton()
             }.padding(20)
         }
         .frame(width: 600, height: 600)
     }
 
-    private func save() {
+    private var validatedPreset: Preset? {
         var preset = Preset(name: name.trimmingCharacters(in: .whitespaces))
         guard SettingsModel.validPresetName(preset.name),
             !shell.contains(where: { $0.isNewline || $0 == "\0" }),
             !directory.contains(where: { $0.isNewline || $0 == "\0" }),
             !arguments.contains(where: { $0.isNewline || $0 == "\0" })
         else {
-            error = L10n.text("ui.presets.invalid")
-            return
+            return nil
         }
         preset.shell = shell.isEmpty ? nil : shell
         preset.directory = directory.isEmpty ? nil : (directory as NSString).expandingTildeInPath
         preset.arguments = arguments.split(separator: " ").map(String.init)
         for line in environment.split(separator: "\n") {
             guard let separator = line.firstIndex(of: "="), separator != line.startIndex else {
-                error = L10n.text("ui.presets.invalid")
-                return
+                return nil
             }
             let key = String(line[..<separator])
             let value = String(line[line.index(after: separator)...])
             guard !key.contains(where: { $0.isWhitespace || $0 == "\0" }), !value.contains("\0") else {
-                error = L10n.text("ui.presets.invalid")
-                return
+                return nil
             }
             preset.environment[key] = value
         }
+        guard preset.isUsable,
+              !model.presets.contains(where: { $0.name == preset.name && $0.name != draft.originalName })
+        else { return nil }
+        return preset
+    }
+
+    private func save(_ preset: Preset) {
         switch model.savePreset(preset, replacing: draft.originalName) {
         case .saved: dismiss()
         case .invalid: error = L10n.text("ui.presets.invalid")

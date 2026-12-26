@@ -95,6 +95,12 @@ struct RecentFailuresView: View {
             Text(verbatim: L10n.text("failure.explanation"))
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
                 .frame(maxWidth: 360).fixedSize(horizontal: false, vertical: true)
+            Button(L10n.text("settings.label.shellIntegration")) {
+                let settings = SettingsWindowController.shared
+                settings.navigation.open(.control(.shellIntegration))
+                settings.show(nil)
+            }
+            .cortaSecondaryGlassButton()
         }
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -233,6 +233,7 @@ struct SimulatorDeviceStage: View {
 // MARK: - Pop-Out Hardware Bezel Button
 
 private struct HardwareSideButtonBody: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) var colorScheme
     let edge: SimulatorHardwareButtonSpec.Edge
     let length: CGFloat
@@ -291,8 +292,8 @@ private struct HardwareSideButtonBody: View {
             width: isHorizontalEdge ? length + 6 : 10,
             height: isHorizontalEdge ? 10 : length + 6)
         .contentShape(Rectangle())
-        .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isHovered)
-        .animation(.spring(response: 0.14, dampingFraction: 0.8), value: isPressed)
+        .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.72), value: isHovered)
+        .animation(reduceMotion ? nil : .spring(response: 0.14, dampingFraction: 0.8), value: isPressed)
     }
 }
 
@@ -334,6 +335,12 @@ private struct HardwareSideButton: View {
                 }
             }
             .help(help ?? "")
+            .accessibilityLabel(help ?? "")
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                guard !isPressed else { return }
+                onPressChanged(true)
+                onPressChanged(false)
+            }
     }
 }

@@ -81,6 +81,7 @@ struct SimulatorSidebarView: View {
                         Label("⌃ Esc", systemImage: "keyboard")
                     }
                     .help(L10n.text("simulator.sidebar.captureKeyboardActive"))
+                    .accessibilityLabel(L10n.text("simulator.sidebar.captureKeyboardActive"))
                 }
                 if model.zoom > 1 {
                     Button { model.zoom = 1 } label: { Label("2×", systemImage: "arrow.down.right.and.arrow.up.left") }
@@ -126,12 +127,14 @@ struct SimulatorSidebarView: View {
             }
         } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 15))
+                .frame(width: CortaDesign.Metrics.target, height: CortaDesign.Metrics.target)
+                .contentShape(.rect)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(L10n.text("simulator.preview.style"))
-        .accessibilityLabel(L10n.text("simulator.preview.style"))
+        .help(L10n.text("simulator.preview.more"))
+        .accessibilityLabel(L10n.text("simulator.preview.more"))
         .popover(isPresented: $model.isShowingTextInput) {
             VStack(alignment: .leading, spacing: 10) {
                 TextField(L10n.text("simulator.preview.input"), text: $textInput)
@@ -157,6 +160,15 @@ struct SimulatorSidebarView: View {
 
 extension SimulatorSidebarView {
     private var header: some View {
+        GlassEffectContainer(spacing: CortaDesign.Spacing.tight) {
+            headerControls
+        }
+        .padding(.horizontal, CortaDesign.Spacing.row)
+        .padding(.top, CortaDesign.Spacing.row)
+        .padding(.bottom, 6)
+    }
+
+    private var headerControls: some View {
         HStack(spacing: 6) {
             devicePicker
             Spacer(minLength: 4)
@@ -253,9 +265,6 @@ extension SimulatorSidebarView {
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 12)
-        .padding(.bottom, 6)
     }
 
     private var devicePicker: some View {

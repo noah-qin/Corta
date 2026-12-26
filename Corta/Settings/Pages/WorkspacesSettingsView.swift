@@ -52,7 +52,7 @@ struct WorkspacesSettingsView: View {
         SettingsSection(
             L10n.text("workspace.savedLayouts"),
             summary: L10n.text("workspace.explanation"),
-            action: SettingsSectionAction(
+            action: items.isEmpty ? nil : SettingsSectionAction(
                 title: L10n.text("settings.action.new"),
                 symbol: "plus.circle",
                 identifier: "workspaces-settings-new",
@@ -164,7 +164,7 @@ struct WorkspacesSettingsView: View {
                     performRowIntent(intent, item: item)
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "ellipsis.circle").cortaIconTarget()
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

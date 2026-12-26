@@ -175,7 +175,7 @@ struct SearchBarView: View {
 
     private static let symbolFont = Font.system(size: 11, weight: .semibold).leading(.tight)
     /// Each button's square hit area.
-    private static let buttonSide: CGFloat = 20
+    private static let buttonSide = CortaDesign.Metrics.compactTarget
 
     private var secondary: Color {
         increasedContrast ? Color(nsColor: .labelColor) : Color(nsColor: .secondaryLabelColor)
@@ -189,6 +189,7 @@ struct SearchBarView: View {
         Button(action: action) {
             Image(systemName: symbol).font(Self.symbolFont)
                 .frame(width: Self.buttonSide, height: Self.buttonSide)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .foregroundStyle(secondary)
@@ -203,8 +204,12 @@ struct SearchBarView: View {
         Button(action: action) {
             Image(systemName: symbol).font(Self.symbolFont)
                 .frame(width: Self.buttonSide, height: Self.buttonSide)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            if isOn { Capsule().frame(width: 12, height: 2).allowsHitTesting(false) }
+        }
         .foregroundStyle(isOn ? Color.accentColor : secondary)
         .help(label)
         .accessibilityLabel(label)

@@ -159,6 +159,7 @@ struct ThemePreviewCard: View {
                 .background(
                     isSelected ? Color.accentColor : .clear,
                     in: RoundedRectangle(cornerRadius: CortaDesign.Radius.previewRing, style: .continuous))
+                .cortaSelectionMark(isSelected)
                 Text(theme.displayName)
                     .font(.callout.weight(isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)

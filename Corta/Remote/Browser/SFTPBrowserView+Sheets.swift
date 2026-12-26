@@ -46,7 +46,8 @@ extension SFTPBrowserView {
                             model.resolveConflict(prompt.id, choice: .resume)
                         }
                     }
-                    Button(L10n.text("sftp.conflict.overwrite")) {
+                    Divider().frame(height: CortaDesign.Metrics.compactTarget)
+                    Button(L10n.text("sftp.conflict.overwrite"), role: .destructive) {
                         model.resolveConflict(prompt.id, choice: .overwrite)
                     }
                 }
@@ -78,6 +79,16 @@ extension SFTPBrowserView {
             _text = State(initialValue: prompt.initialText)
         }
 
+        private var canSubmit: Bool {
+            SFTPBrowserModel.validPromptName(text)
+                && text.trimmingCharacters(in: .whitespaces) != prompt.initialText
+        }
+
+        private func submit() {
+            guard canSubmit else { return }
+            model.commitTextPrompt(text)
+        }
+
         var body: some View {
             VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
                 Text(prompt.title)
@@ -85,15 +96,22 @@ extension SFTPBrowserView {
                 Text(prompt.message)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextField("", text: $text)
+                TextField(prompt.message, text: $text)
+                    .labelsHidden()
+                    .accessibilityLabel(prompt.message)
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit { model.commitTextPrompt(text) }
+                    .onSubmit(submit)
+                if !text.isEmpty && !SFTPBrowserModel.validPromptName(text) {
+                    Text(L10n.text("sftp.name.invalid")).font(.callout)
+                        .foregroundStyle(CortaDesign.Colors.statusError)
+                }
                 HStack {
                     Spacer()
                     Button(L10n.text("common.cancel")) { model.textPrompt = nil }
                         .cortaSecondaryGlassButton()
                         .keyboardShortcut(.cancelAction)
-                    Button(prompt.title) { model.commitTextPrompt(text) }
+                    Button(prompt.title, action: submit)
+                        .disabled(!canSubmit)
                         .cortaPrimaryGlassButton()
                         .keyboardShortcut(.defaultAction)
                 }

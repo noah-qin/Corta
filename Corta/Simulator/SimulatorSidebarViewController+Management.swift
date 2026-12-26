@@ -82,7 +82,8 @@ extension SimulatorSidebarViewController {
         alert.messageText = L10n.format("simulator.sidebar.eraseConfirmTitle", target.name)
         alert.informativeText = L10n.text("simulator.sidebar.eraseConfirmMessage")
         alert.addButton(withTitle: L10n.text("simulator.sidebar.eraseConfirmAction"))
-        alert.addButton(withTitle: L10n.text("common.cancel"))
+        let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
+        alert.requireExplicitChoice(cancel: cancel)
         if let eraseButton = alert.buttons.first {
             eraseButton.hasDestructiveAction = true
         }
@@ -185,7 +186,8 @@ extension SimulatorSidebarViewController {
         alert.messageText = L10n.format("simulator.sidebar.deleteConfirmTitle", target.name)
         alert.informativeText = L10n.text("simulator.sidebar.deleteConfirmMessage")
         alert.addButton(withTitle: L10n.text("simulator.sidebar.deleteConfirmAction"))
-        alert.addButton(withTitle: L10n.text("common.cancel"))
+        let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
+        alert.requireExplicitChoice(cancel: cancel)
         if let deleteButton = alert.buttons.first {
             deleteButton.hasDestructiveAction = true
         }

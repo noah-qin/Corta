@@ -122,6 +122,8 @@ struct SimulatorInspectorPopover: View {
                         value: contentSizeIndex,
                         in: 0...Double(SimulatorContentSize.allCases.count - 1),
                         step: 1)
+                    .accessibilityLabel(L10n.text("simulator.inspector.textSize"))
+                    .accessibilityValue(state.contentSize.shortLabel)
                     .controlSize(.small)
                 }
                 .padding(.horizontal, CortaDesign.Spacing.row)
@@ -180,12 +182,19 @@ struct SimulatorInspectorPopover: View {
                                     RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
                                         .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.75)
                                 }
-                                .onSubmit { applyCustomLocation() }
+                                .accessibilityLabel(L10n.text("simulator.inspector.locationCustom"))
+                                .onSubmit { if customLocationValid { applyCustomLocation() } }
                             Button(L10n.text("simulator.inspector.locationApply")) {
                                 applyCustomLocation()
                             }
                             .cortaPrimaryGlassButton()
                             .controlSize(.small)
+                            .disabled(!customLocationValid)
+                        }
+                        if !customLocationText.isEmpty && !customLocationValid {
+                            Text(L10n.text("simulator.inspector.locationInvalid"))
+                                .font(.caption).foregroundStyle(CortaDesign.Colors.statusError)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -197,7 +206,8 @@ struct SimulatorInspectorPopover: View {
                 Text(errorMessage)
                     .font(.system(size: 11))
                     .foregroundStyle(CortaDesign.Colors.statusError)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         }
         .padding(CortaDesign.Spacing.section)
@@ -280,7 +290,7 @@ extension SimulatorInspectorPopover {
             Text(title)
                 .font(.system(size: 12))
             Spacer()
-            Toggle("", isOn: isOn)
+            Toggle(title, isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
@@ -364,6 +374,10 @@ extension SimulatorInspectorPopover {
                     udid: udid, latitude: preset.latitude, longitude: preset.longitude)
             }
         }
+    }
+
+    private var customLocationValid: Bool {
+        SimctlManager.parseCoordinates(customLocationText) != nil
     }
 
     private func applyCustomLocation() {

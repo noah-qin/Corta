@@ -69117,7 +69117,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべての AI ルールを削除"
+            "value": "Corta のルールを削除"
           }
         },
         "ko": {
@@ -71354,44 +71354,44 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Einige KI-Regeldateien enthalten noch Cortas iOS-Simulator-Anweisungen. Für einen sauberen Zustand ebenfalls entfernen?"
+            "state": "needs_review",
+            "value": "Einige KI-Regeldateien enthalten noch Cortas Simulator-Anweisungen. Für einen sauberen Zustand ebenfalls entfernen?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some AI agent rule files still contain Corta's iOS Simulator instructions. Remove them too for a clean state?"
+            "value": "Some AI agent files still contain Corta’s simulator instructions. Remove those instructions too?"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Algunos archivos de reglas de IA aún contienen las instrucciones del simulador de iOS de Corta. ¿Eliminarlos también para dejarlo limpio?"
+            "state": "needs_review",
+            "value": "Algunos archivos de reglas de IA aún contienen las instrucciones del simulador de Corta. ¿Eliminar también esas instrucciones?"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Certains fichiers de règles IA contiennent encore les instructions du simulateur iOS de Corta. Les supprimer également ?"
+            "state": "needs_review",
+            "value": "Certains fichiers de règles IA contiennent encore les instructions du simulateur de Corta. Les supprimer également ?"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "一部の AI ルールファイルに Corta の iOS シミュレータ手順が残っています。一緒に削除しますか？"
+            "state": "needs_review",
+            "value": "一部の AI ルールファイルに Corta のシミュレータ手順が残っています。一緒に削除しますか？"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "일부 AI 규칙 파일에 Corta iOS 시뮬레이터 지침이 남아 있습니다. 함께 제거할까요?"
+            "state": "needs_review",
+            "value": "일부 AI 규칙 파일에 Corta 시뮬레이터 지침이 남아 있습니다. 함께 제거할까요?"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Alguns arquivos de regras de IA ainda contêm as instruções do simulador iOS do Corta. Removê-los também?"
+            "state": "needs_review",
+            "value": "Alguns arquivos de regras de IA ainda contêm as instruções do simulador do Corta. Remover também essas instruções?"
           }
         },
         "zh-Hans": {
@@ -71470,56 +71470,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS-Simulator-CLI deaktivieren?"
+            "state": "needs_review",
+            "value": "Simulator-CLI deaktivieren?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disable iOS Simulator CLI?"
+            "value": "Disable Simulator CLI?"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "¿Desactivar CLI del simulador de iOS?"
+            "state": "needs_review",
+            "value": "¿Desactivar CLI del simulador?"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Désactiver la CLI du simulateur iOS ?"
+            "state": "needs_review",
+            "value": "Désactiver la CLI du simulateur ?"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS シミュレータ CLI を無効にしますか？"
+            "state": "needs_review",
+            "value": "シミュレータ CLI を無効にしますか？"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 시뮬레이터 CLI를 비활성화할까요?"
+            "state": "needs_review",
+            "value": "시뮬레이터 CLI를 비활성화할까요?"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Desativar CLI do Simulador iOS?"
+            "state": "needs_review",
+            "value": "Desativar CLI do Simulador?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "关闭 iOS 模拟器 CLI？"
+            "state": "needs_review",
+            "value": "关闭模拟器 CLI？"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "關閉 iOS 模擬器 CLI？"
+            "state": "needs_review",
+            "value": "關閉模擬器 CLI？"
           }
         }
       }
@@ -71934,56 +71934,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "In den Papierkorb, null Rückstände"
+            "state": "needs_review",
+            "value": "Temporäre Dateien automatisch entfernen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag to Trash, Zero Residue"
+            "value": "Automatic Cleanup of Temporary Files"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "A la Papelera, cero residuos"
+            "state": "needs_review",
+            "value": "Limpieza automática de archivos temporales"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "À la Corbeille, zéro résidu"
+            "state": "needs_review",
+            "value": "Nettoyage automatique des fichiers temporaires"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "ゴミ箱へドラッグで残留ゼロ"
+            "state": "needs_review",
+            "value": "一時ファイルの自動削除"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "휴지통으로 이동 시 잔여 파일 없음"
+            "state": "needs_review",
+            "value": "임시 파일 자동 정리"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Para o Lixo, zero resíduos"
+            "state": "needs_review",
+            "value": "Limpeza automática de arquivos temporários"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "拖入废纸篓，彻底零残留"
+            "state": "needs_review",
+            "value": "自动清理临时文件"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "拖入垃圾桶，徹底零殘留"
+            "state": "needs_review",
+            "value": "自動清理暫存檔"
           }
         }
       }
@@ -72108,56 +72108,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS-Simulator-CLI ist aktiviert"
+            "state": "needs_review",
+            "value": "Simulator-CLI ist aktiviert"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS Simulator CLI is enabled"
+            "value": "Simulator CLI is enabled"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "La CLI del simulador de iOS está activada"
+            "state": "needs_review",
+            "value": "La CLI del simulador está activada"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "La CLI du simulateur iOS est activée"
+            "state": "needs_review",
+            "value": "La CLI du simulateur est activée"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS シミュレータ CLI は有効です"
+            "state": "needs_review",
+            "value": "シミュレータ CLI は有効です"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 시뮬레이터 CLI가 활성화됨"
+            "state": "needs_review",
+            "value": "시뮬레이터 CLI가 활성화됨"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "CLI do Simulador iOS ativada"
+            "state": "needs_review",
+            "value": "CLI do Simulador ativada"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器 CLI 已启用"
+            "state": "needs_review",
+            "value": "模拟器 CLI 已启用"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模擬器 CLI 已啟用"
+            "state": "needs_review",
+            "value": "模擬器 CLI 已啟用"
           }
         }
       }
@@ -72282,56 +72282,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Jetzt aktivieren"
+            "state": "needs_review",
+            "value": "Aktivieren und weiter"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable Now"
+            "value": "Enable & Continue"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Activar ahora"
+            "state": "needs_review",
+            "value": "Activar y continuar"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Activer maintenant"
+            "state": "needs_review",
+            "value": "Activer et continuer"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "今すぐ有効にする"
+            "state": "needs_review",
+            "value": "有効にして続ける"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "지금 활성화"
+            "state": "needs_review",
+            "value": "활성화하고 계속"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Ativar agora"
+            "state": "needs_review",
+            "value": "Ativar e continuar"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "立即启用"
+            "state": "needs_review",
+            "value": "启用并继续"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "立即啟用"
+            "state": "needs_review",
+            "value": "啟用並繼續"
           }
         }
       }
@@ -72398,56 +72398,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Lass Coding-Agents in Corta iOS-Simulatoren direkt neben deinem Terminal starten, anzeigen und aufnehmen – ohne dein System zu verändern."
+            "state": "needs_review",
+            "value": "Tools in neuen Corta-Terminals dürfen iOS-Simulatoren und Android-Emulatoren mit den gewählten Berechtigungen steuern."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Let coding agents inside Corta boot, preview, and screenshot iOS Simulators right beside your terminal—without modifying your system."
+            "value": "Allow tools in new Corta terminals to control iOS simulators and Android emulators using the permissions you select in Settings."
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Permite que los agentes de código en Corta inicien, previsualicen y capturen simuladores de iOS junto a tu terminal, sin modificar tu sistema."
+            "state": "needs_review",
+            "value": "Permite que las herramientas de los nuevos terminales de Corta controlen simuladores iOS y emuladores Android según los permisos elegidos."
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Permettez aux agents de code dans Corta de démarrer, prévisualiser et capturer des simulateurs iOS à côté du terminal, sans modifier votre système."
+            "state": "needs_review",
+            "value": "Les outils des nouveaux terminaux Corta peuvent contrôler les simulateurs iOS et les émulateurs Android selon les autorisations choisies."
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "システムを変更することなく、Corta 内のコーディングエージェントから iOS シミュレータの起動・プレビュー・スクリーンショット撮影を行えます。"
+            "state": "needs_review",
+            "value": "新しい Corta ターミナルのツールに、設定で選んだ権限で iOS シミュレータと Android エミュレータの操作を許可します。"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "시스템을 변경하지 않고도 Corta 터미널의 코딩 에이전트가 iOS 시뮬레이터를 부팅, 미리보기, 스크린샷 캡처할 수 있습니다."
+            "state": "needs_review",
+            "value": "새 Corta 터미널의 도구가 설정에서 선택한 권한으로 iOS 및 Android 기기를 제어하도록 허용합니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Permita que agentes de código no Corta iniciem, visualizem e capturem simuladores iOS ao lado do terminal sem modificar seu sistema."
+            "state": "needs_review",
+            "value": "Permita que as ferramentas de novos terminais Corta controlem simuladores iOS e emuladores Android com as permissões escolhidas."
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "让运行在 Corta 终端内的 AI Agent 直接在右侧栏启动、预览和截取 iOS 模拟器，无需改动系统环境。"
+            "state": "needs_review",
+            "value": "允许新 Corta 终端中的工具按设置中选择的权限控制 iOS 和 Android 模拟器。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "讓執行在 Corta 終端內的 AI Agent 直接在右側欄啟動、預覽和截取 iOS 模擬器，無需改動系統環境。"
+            "state": "needs_review",
+            "value": "允許新 Corta 終端機中的工具依設定中的權限控制 iOS 與 Android 模擬器。"
           }
         }
       }
@@ -72456,56 +72456,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Rückstandsfreie lokale Steuerung"
+            "state": "needs_review",
+            "value": "Lokale Gerätesteuerung"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zero-Residue Local Control"
+            "value": "Local Device Control"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Control local sin residuos"
+            "state": "needs_review",
+            "value": "Control local de dispositivos"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Contrôle local sans résidu"
+            "state": "needs_review",
+            "value": "Contrôle local des appareils"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "残留ゼロのローカル制御"
+            "state": "needs_review",
+            "value": "ローカルデバイスの操作"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "잔여 파일 없는 로컬 제어"
+            "state": "needs_review",
+            "value": "로컬 기기 제어"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Controle local sem resíduos"
+            "state": "needs_review",
+            "value": "Controle local de dispositivos"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "零残留本地控制"
+            "state": "needs_review",
+            "value": "本地设备控制"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "零殘留本地控制"
+            "state": "needs_review",
+            "value": "本機裝置控制"
           }
         }
       }
@@ -72630,56 +72630,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Du kannst diese Anleitung jederzeit unter Einstellungen ▸ iOS-Simulator erneut öffnen oder alle KI-Regeln entfernen."
+            "state": "needs_review",
+            "value": "Du kannst diese Anleitung jederzeit unter Einstellungen ▸ Simulatoren erneut öffnen oder die Regeln von Corta entfernen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can reopen this guide or remove all AI rules anytime in Settings ▸ iOS Simulator."
+            "value": "Reopen this guide or remove Corta’s rules in Settings ▸ Simulators."
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Puedes volver a abrir esta guía o eliminar todas las reglas de IA en Ajustes ▸ Simulador de iOS."
+            "state": "needs_review",
+            "value": "Puedes volver a abrir esta guía o eliminar las reglas de Corta en Ajustes ▸ Simuladores."
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Vous pouvez rouvrir ce guide ou supprimer toutes les règles IA dans Réglages ▸ Simulateur iOS."
+            "state": "needs_review",
+            "value": "Vous pouvez rouvrir ce guide ou supprimer les règles de Corta dans Réglages ▸ Simulateurs."
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "設定 ▸ iOS シミュレータからいつでもこのガイドを開いたり、すべての AI ルールを削除したりできます。"
+            "state": "needs_review",
+            "value": "設定 ▸ シミュレータからいつでもこのガイドを開いたり、Corta のルールを削除したりできます。"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "설정 ▸ iOS 시뮬레이터에서 언제든 이 안내를 다시 열거나 모든 AI 규칙을 제거할 수 있습니다."
+            "state": "needs_review",
+            "value": "설정 ▸ 시뮬레이터에서 언제든 이 안내를 다시 열거나 Corta 규칙을 제거할 수 있습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Você pode reabrir este guia ou remover todas as regras de IA em Ajustes ▸ Simulador iOS."
+            "state": "needs_review",
+            "value": "Você pode reabrir este guia ou remover as regras do Corta em Ajustes ▸ Simuladores."
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "你随时可以在「设置 ▸ iOS 模拟器」中重新打开本引导，或一键移除全部 AI 规则。"
+            "state": "needs_review",
+            "value": "你随时可以在「设置 ▸ 模拟器」中重新打开本引导，或移除 Corta 写入的规则。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "你隨時可以在「設定 ▸ iOS 模擬器」中重新開啟本引導，或一鍵移除全部 AI 規則。"
+            "state": "needs_review",
+            "value": "你隨時可以在「設定 ▸ 模擬器」中重新開啟本引導，或移除 Corta 寫入的規則。"
           }
         }
       }
@@ -72858,60 +72858,414 @@
         }
       }
     },
+    "simulator.preview.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More Simulator Actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更多模拟器操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更多模擬器操作"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "シミュレータのその他の操作"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시뮬레이터 추가 동작"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Weitere Simulatoraktionen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Autres actions du simulateur"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Más acciones del simulador"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mais ações do simulador"
+          }
+        }
+      }
+    },
+    "simulator.apps.uninstallConfirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall %@ (%@) from this device? Its app data will also be removed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "从此设备卸载 %@（%@）？该应用的数据也会被删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "從此裝置解除安裝 %@（%@）？該 App 的資料也會被刪除。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "このデバイスから %@（%@）を削除しますか？アプリのデータも削除されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이 기기에서 %@(%@)을 삭제할까요? 앱 데이터도 삭제됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ (%@) von diesem Gerät deinstallieren? Die App-Daten werden ebenfalls gelöscht."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Désinstaller %@ (%@) de cet appareil ? Les données de l’app seront aussi supprimées."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "¿Desinstalar %@ (%@) de este dispositivo? También se eliminarán sus datos."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Desinstalar %@ (%@) deste dispositivo? Os dados do app também serão apagados."
+          }
+        }
+      }
+    },
+    "simulator.guide.skipped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rules written in this step."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "此步骤未写入规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "此步驟未寫入規則。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "この手順でルールは書き込まれていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이 단계에서 규칙을 작성하지 않았습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "In diesem Schritt wurden keine Regeln geschrieben."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucune règle écrite à cette étape."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se escribieron reglas en este paso."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhuma regra foi gravada nesta etapa."
+          }
+        }
+      }
+    },
+    "simulator.guide.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator CLI unavailable. Check the CLI and socket status in Settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "模拟器 CLI 不可用。请在设置中检查 CLI 和套接字状态。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "模擬器 CLI 無法使用。請在設定中檢查 CLI 和通訊端狀態。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "シミュレータ CLI を使用できません。設定で CLI とソケットの状態を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시뮬레이터 CLI를 사용할 수 없습니다. 설정에서 CLI 및 소켓 상태를 확인하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Simulator-CLI nicht verfügbar. CLI und Socket in den Einstellungen prüfen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "CLI indisponible. Vérifiez la CLI et le socket dans les réglages."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "CLI no disponible. Comprueba la CLI y el socket en Ajustes."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "CLI indisponível. Confira a CLI e o soquete nos ajustes."
+          }
+        }
+      }
+    },
+    "ui.presets.new": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Preset"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新建预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新增預設"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新規プリセット"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "새 프리셋"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Neue Voreinstellung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nouveau préréglage"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nuevo preajuste"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nova predefinição"
+          }
+        }
+      }
+    },
+    "commandHistory.confirmClear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all command records for this session, including filtered results?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "清空本次会话的所有命令记录，包括筛选隐藏的记录？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "清除本次工作階段的所有指令記錄，包含篩選隱藏的記錄？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "絞り込みで非表示の項目も含め、このセッションのすべてのコマンド履歴を消去しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "필터로 숨겨진 항목을 포함하여 이 세션의 명령 기록을 모두 지울까요?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Alle Befehle dieser Sitzung einschließlich ausgeblendeter Einträge löschen?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Effacer tout l’historique de cette session, y compris les entrées masquées ?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "¿Borrar todo el historial de comandos de esta sesión, incluidas las entradas ocultas?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Apagar todo o histórico de comandos desta sessão, incluindo itens ocultos?"
+          }
+        }
+      }
+    },
     "simulator.guide.title": {
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS-Simulator-Einrichtung"
+            "state": "needs_review",
+            "value": "Simulator-Einrichtung"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS Simulator Setup Guide"
+            "value": "Simulator Setup Guide"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Guía del simulador de iOS"
+            "state": "needs_review",
+            "value": "Guía del simulador"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Guide du simulateur iOS"
+            "state": "needs_review",
+            "value": "Guide du simulateur"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS シミュレータセットアップガイド"
+            "state": "needs_review",
+            "value": "シミュレータセットアップガイド"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 시뮬레이터 설정 안내"
+            "state": "needs_review",
+            "value": "시뮬레이터 설정 안내"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Guia do Simulador iOS"
+            "state": "needs_review",
+            "value": "Guia do Simulador"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器配置引导"
+            "state": "needs_review",
+            "value": "模拟器配置引导"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模擬器設定引導"
+            "state": "needs_review",
+            "value": "模擬器設定引導"
           }
         }
       }
@@ -74721,56 +75075,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS-Simulator-CLI aktivieren"
+            "state": "needs_review",
+            "value": "Simulator-CLI aktivieren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable iOS Simulator CLI"
+            "value": "Enable Simulator CLI"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Activar CLI del simulador de iOS"
+            "state": "needs_review",
+            "value": "Activar CLI del simulador"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Activer la CLI du simulateur iOS"
+            "state": "needs_review",
+            "value": "Activer la CLI du simulateur"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS シミュレータ CLI を有効にする"
+            "state": "needs_review",
+            "value": "シミュレータ CLI を有効にする"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 시뮬레이터 CLI 활성화"
+            "state": "needs_review",
+            "value": "시뮬레이터 CLI 활성화"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Ativar CLI do Simulador iOS"
+            "state": "needs_review",
+            "value": "Ativar CLI do Simulador"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "启用 iOS 模拟器 CLI"
+            "state": "needs_review",
+            "value": "启用模拟器 CLI"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "啟用 iOS 模擬器 CLI"
+            "state": "needs_review",
+            "value": "啟用模擬器 CLI"
           }
         }
       }
@@ -75417,56 +75771,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS-Simulator-CLI (rückstandsfrei)"
+            "state": "needs_review",
+            "value": "Simulator-CLI"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS Simulator CLI (Zero-Residue)"
+            "value": "Simulator CLI"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "CLI del simulador de iOS (sin residuos)"
+            "state": "needs_review",
+            "value": "CLI de simuladores"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "CLI du simulateur iOS (sans résidu)"
+            "state": "needs_review",
+            "value": "CLI des simulateurs"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS シミュレータ CLI（残留ゼロ）"
+            "state": "needs_review",
+            "value": "シミュレータ CLI"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 시뮬레이터 CLI(잔여 파일 없음)"
+            "state": "needs_review",
+            "value": "시뮬레이터 CLI"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "CLI do Simulador iOS (sem resíduos)"
+            "state": "needs_review",
+            "value": "CLI de simuladores"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器 CLI（零残留）"
+            "state": "needs_review",
+            "value": "模拟器 CLI"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模擬器 CLI（零殘留）"
+            "state": "needs_review",
+            "value": "模擬器 CLI"
           }
         }
       }
@@ -75649,56 +76003,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS-Simulator"
+            "state": "needs_review",
+            "value": "Simulatoren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS Simulator"
+            "value": "Simulators"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulador de iOS"
+            "state": "needs_review",
+            "value": "Simuladores"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulateur iOS"
+            "state": "needs_review",
+            "value": "Simulateurs"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS シミュレータ"
+            "state": "needs_review",
+            "value": "シミュレータ"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 시뮬레이터"
+            "state": "needs_review",
+            "value": "시뮬레이터"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulador iOS"
+            "state": "needs_review",
+            "value": "Simuladores"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器"
+            "state": "needs_review",
+            "value": "模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模擬器"
+            "state": "needs_review",
+            "value": "模擬器"
           }
         }
       }
@@ -77389,56 +77743,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Keine verfügbaren iOS-Simulatoren"
+            "state": "needs_review",
+            "value": "Keine Geräte verfügbar"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No available iOS Simulators"
+            "value": "No simulators or emulators available"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "No hay simuladores de iOS disponibles"
+            "state": "needs_review",
+            "value": "No hay dispositivos disponibles"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Aucun simulateur iOS disponible"
+            "state": "needs_review",
+            "value": "Aucun appareil disponible"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "利用可能な iOS シミュレータがありません"
+            "state": "needs_review",
+            "value": "使用可能なデバイスがありません"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "사용 가능한 iOS 시뮬레이터 없음"
+            "state": "needs_review",
+            "value": "사용 가능한 기기가 없습니다"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Nenhum simulador iOS disponível"
+            "state": "needs_review",
+            "value": "Nenhum dispositivo disponível"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "未找到可用的 iOS 模拟器"
+            "state": "needs_review",
+            "value": "没有可用的模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "找不到可用的 iOS 模擬器"
+            "state": "needs_review",
+            "value": "沒有可用的模擬器"
           }
         }
       }
@@ -78607,56 +78961,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS-Simulator"
+            "state": "needs_review",
+            "value": "Simulatoren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS Simulator"
+            "value": "Simulators"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulador de iOS"
+            "state": "needs_review",
+            "value": "Simuladores"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulateur iOS"
+            "state": "needs_review",
+            "value": "Simulateurs"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS シミュレータ"
+            "state": "needs_review",
+            "value": "シミュレータ"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 시뮬레이터"
+            "state": "needs_review",
+            "value": "시뮬레이터"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulador iOS"
+            "state": "needs_review",
+            "value": "Simuladores"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器"
+            "state": "needs_review",
+            "value": "模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模擬器"
+            "state": "needs_review",
+            "value": "模擬器"
           }
         }
       }
@@ -78897,56 +79251,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS-Simulator"
+            "state": "needs_review",
+            "value": "Simulatoren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS Simulator"
+            "value": "Simulators"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulador de iOS"
+            "state": "needs_review",
+            "value": "Simuladores"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulateur iOS"
+            "state": "needs_review",
+            "value": "Simulateurs"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS シミュレータ"
+            "state": "needs_review",
+            "value": "シミュレータ"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 시뮬레이터"
+            "state": "needs_review",
+            "value": "시뮬레이터"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulador iOS"
+            "state": "needs_review",
+            "value": "Simuladores"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模拟器"
+            "state": "needs_review",
+            "value": "模拟器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 模擬器"
+            "state": "needs_review",
+            "value": "模擬器"
           }
         }
       }
@@ -78955,56 +79309,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS-Simulator-Seitenleiste ein- oder ausblenden"
+            "state": "needs_review",
+            "value": "Simulator-Seitenleiste ein-/ausblenden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show or hide the iOS Simulator sidebar"
+            "value": "Toggle Simulator Sidebar"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Mostrar u ocultar la barra lateral del simulador de iOS"
+            "state": "needs_review",
+            "value": "Mostrar u ocultar la barra de simuladores"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Afficher ou masquer la barre latérale du simulateur iOS"
+            "state": "needs_review",
+            "value": "Afficher ou masquer les simulateurs"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS シミュレータサイドバーを表示／非表示"
+            "state": "needs_review",
+            "value": "シミュレータのサイドバーを切り替える"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "iOS 시뮬레이터 사이드바 표시/숨기기"
+            "state": "needs_review",
+            "value": "시뮬레이터 사이드바 보기 전환"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Mostrar ou ocultar a barra lateral do Simulador iOS"
+            "state": "needs_review",
+            "value": "Mostrar ou ocultar a barra de simuladores"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "显示或隐藏 iOS 模拟器侧边栏"
+            "state": "needs_review",
+            "value": "显示或隐藏模拟器侧边栏"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "顯示或隱藏 iOS 模擬器側邊欄"
+            "state": "needs_review",
+            "value": "顯示或隱藏模擬器側邊欄"
           }
         }
       }

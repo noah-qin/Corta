@@ -22,6 +22,16 @@ struct SimulatorSettingsView: View {
     @State private var showOnboarding = false
     @State private var showPromptPreview = false
     @State private var showDisableAlert = false
+    @State private var showRemovalAlert = false
+
+    private var ruleFiles: String {
+        AIAgentKind.allCases.compactMap { agent in
+            switch model.aiRuleStatuses[agent] {
+            case .installed, .outdated: return "~/" + agent.relativeFilePath
+            default: return nil
+            }
+        }.joined(separator: "\n")
+    }
 
     private func permission(_ setting: Setting, _ path: WritableKeyPath<Configuration, Bool>) -> some View {
         Toggle(L10n.text(setting.details.title), isOn: Binding(
@@ -55,8 +65,7 @@ struct SimulatorSettingsView: View {
                         get: { model.configuration.simulatorCLI },
                         set: { newValue in
                             if newValue {
-                                model.setSimulatorCLI(true)
-                                if !model.hasAnyInstalledAIRule {
+                                if model.setSimulatorCLI(true), !model.hasAnyInstalledAIRule {
                                     showOnboarding = true
                                 }
                             } else if model.hasAnyInstalledAIRule {
@@ -66,6 +75,7 @@ struct SimulatorSettingsView: View {
                             }
                         })
                 )
+                .disabled(model.isCheckingAIRules)
                 .accessibilityIdentifier("simulator-cli-toggle")
                 .help(L10n.text("simulator.settings.enableHelp"))
                 .settingTarget(.simulatorCLI)
@@ -134,7 +144,7 @@ struct SimulatorSettingsView: View {
                 }
 
                 if model.aiRulesNotice.kind != .none {
-                    StatusRowView(status: model.aiRulesNotice, action: nil)
+                    StatusRowView(status: model.aiRulesNotice, action: nil, maximumLines: nil)
                 }
 
                 GlassEffectContainer(spacing: CortaDesign.Spacing.item) {
@@ -149,11 +159,11 @@ struct SimulatorSettingsView: View {
                         Spacer()
 
                         Button(L10n.text("simulator.aiRules.removeAll"), role: .destructive) {
-                            model.removeAllAIRules()
+                            showRemovalAlert = true
                         }
                         .cortaSecondaryGlassButton()
                         .controlSize(.small)
-                        .disabled(model.isCheckingAIRules || !model.hasAnyInstalledAIRule)
+                        .disabled(model.isCheckingAIRules || ruleFiles.isEmpty)
                     }
                 }
             }
@@ -164,10 +174,15 @@ struct SimulatorSettingsView: View {
         .sheet(isPresented: $showOnboarding) {
             SimulatorOnboardingSheet(model: model)
         }
+        .alert(L10n.text("simulator.aiRules.removeAll"), isPresented: $showRemovalAlert) {
+            Button(L10n.text("settings.action.remove"), role: .destructive) { model.removeAllAIRules() }
+            Button(L10n.text("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(verbatim: ruleFiles)
+        }
         .alert(L10n.text("simulator.disable.title"), isPresented: $showDisableAlert) {
             Button(L10n.text("simulator.disable.andRemoveRules"), role: .destructive) {
-                model.setSimulatorCLI(false)
-                model.removeAllAIRules()
+                if model.setSimulatorCLI(false) { model.removeAllAIRules() }
             }
             Button(L10n.text("simulator.disable.only")) {
                 model.setSimulatorCLI(false)
@@ -228,15 +243,17 @@ struct SimulatorSettingsView: View {
         switch status {
         case .notInstalled:
             Button(L10n.text("simulator.aiRules.write")) {
-                model.installOrUpdateAIRules([agent], enableCLI: false)
+                model.installOrUpdateAIRules([agent])
             }
+            .accessibilityLabel(L10n.text("simulator.aiRules.write") + " " + agent.displayName)
             .cortaSecondaryGlassButton()
             .controlSize(.small)
             .disabled(model.isCheckingAIRules)
         case .installed:
-            Button(L10n.text("settings.action.remove")) {
+            Button(L10n.text("settings.action.remove"), role: .destructive) {
                 model.removeAIRule(agent)
             }
+            .accessibilityLabel(L10n.text("settings.action.remove") + " " + agent.displayName)
             .cortaSecondaryGlassButton()
             .controlSize(.small)
             .disabled(model.isCheckingAIRules)
@@ -244,14 +261,16 @@ struct SimulatorSettingsView: View {
             GlassEffectContainer(spacing: 6) {
                 HStack(spacing: 6) {
                     Button(L10n.text("settings.action.update")) {
-                        model.installOrUpdateAIRules([agent], enableCLI: false)
+                        model.installOrUpdateAIRules([agent])
                     }
+                    .accessibilityLabel(L10n.text("settings.action.update") + " " + agent.displayName)
                     .cortaSecondaryGlassButton()
                     .controlSize(.small)
                     .disabled(model.isCheckingAIRules)
-                    Button(L10n.text("settings.action.remove")) {
+                    Button(L10n.text("settings.action.remove"), role: .destructive) {
                         model.removeAIRule(agent)
                     }
+                    .accessibilityLabel(L10n.text("settings.action.remove") + " " + agent.displayName)
                     .cortaSecondaryGlassButton()
                     .controlSize(.small)
                     .disabled(model.isCheckingAIRules)

@@ -413,6 +413,14 @@ suggest-applications-folder = true
 
 ### Simulator testing
 
+Choose **View ▸ Toggle Simulator Sidebar** to show or hide the sidebar.
+In **Settings ▸ Simulators**, the setup guide's **Enable & Continue** turns
+on `simulator-cli` with the permissions selected on that page. The next
+step offers optional instructions for selected AI tools. Skipping this
+step leaves their files alone. After a partial write, check the named
+tools and retry the remaining selections. Removing all managed rules
+requires confirmation and leaves other instructions in place.
+
 The Android performance setting applies the next time **Corta** boots a
 stopped device. Attaching to an existing emulator leaves its settings alone.
 No mode changes the device resolution, density or saved AVD configuration.

@@ -70,8 +70,8 @@ struct AboutView: View {
             .padding(.bottom, 8)
 
             Text(Self.copyrightLine)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(EdgeInsets(top: 28, leading: 24, bottom: 20, trailing: 24))
         .frame(width: 420)

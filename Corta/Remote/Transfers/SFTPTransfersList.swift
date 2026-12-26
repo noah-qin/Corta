@@ -291,12 +291,12 @@ private struct TransferRow: View {
 
     private func iconButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 17))
+            Image(systemName: symbol).font(.system(size: 17)).cortaIconTarget()
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
         .help(title)
-        .accessibilityLabel(title)
+        .accessibilityLabel(title + " · " + transfer.label)
     }
 }
 

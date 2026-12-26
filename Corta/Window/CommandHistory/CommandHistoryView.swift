@@ -22,6 +22,7 @@ import SwiftUI
 /// only hosts this view in an `NSHostingController` and forwards `show(for:)`.
 struct CommandHistoryView: View {
     @Bindable var model: CommandHistoryModel
+    @State private var clearing: TerminalSession?
 
     /// The window's content size, fixed: the controller builds the window
     /// from it.
@@ -41,10 +42,20 @@ struct CommandHistoryView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button(L10n.text("commandHistory.clear")) { model.clearHistory() }
+                    Button(L10n.text("commandHistory.clear")) { clearing = model.pane?.session }
                         .cortaSecondaryGlassButton()
                         .controlSize(.large)
-                        .disabled(model.noPaneMessage != nil)
+                        .disabled(model.noPaneMessage != nil || !model.hasRecords)
+                        .alert(
+                            L10n.text("commandHistory.confirmClear"),
+                            isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }),
+                            presenting: clearing
+                        ) { session in
+                            Button(L10n.text("common.cancel"), role: .cancel) {}
+                            Button(L10n.text("commandHistory.clear"), role: .destructive) {
+                                if model.pane?.session === session { model.clearHistory() }
+                            }
+                        }
                 }
             }
         }

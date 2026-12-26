@@ -38,7 +38,7 @@ struct WorkspaceDetails: View {
                 Menu {
                     WorkspaceEditActions(item: item, readOnly: readOnly, act: act)
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").cortaIconTarget()
                 }
                 .menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize()
                 .accessibilityLabel(L10n.format("workspace.more", item.record.name))

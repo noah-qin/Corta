@@ -68,6 +68,11 @@ struct SimulatorDevicePickerPopover: View {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var deleteTitle: String {
+        selectedDevice.map { L10n.format("simulator.sidebar.deleteDevice", $0.name) }
+            ?? L10n.text("simulator.sidebar.deleteConfirmAction")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if devices.count > 6 {
@@ -171,24 +176,21 @@ struct SimulatorDevicePickerPopover: View {
                         disabled: selectedDevice == nil,
                         action: onShowInFinder)
 
-                    CortaCircularGlassButton(
-                        symbol: "eraser",
-                        help: L10n.text("simulator.sidebar.eraseDevice"),
-                        size: CortaDesign.Metrics.circularButtonSmall,
-                        iconSize: 11,
-                        role: .destructive,
-                        disabled: selectedDevice == nil,
-                        action: onErase)
-
-                    CortaCircularGlassButton(
-                        symbol: "trash",
-                        help: selectedDevice.map { L10n.format("simulator.sidebar.deleteDevice", $0.name) }
-                            ?? L10n.text("simulator.sidebar.deleteConfirmAction"),
-                        size: CortaDesign.Metrics.circularButtonSmall,
-                        iconSize: 11,
-                        role: .destructive,
-                        disabled: selectedDevice == nil,
-                        action: onDelete)
+                    Menu {
+                        Button(L10n.text("simulator.sidebar.eraseDevice"), systemImage: "eraser",
+                               role: .destructive, action: onErase)
+                        Button(deleteTitle, systemImage: "trash", role: .destructive, action: onDelete)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .frame(width: CortaDesign.Metrics.target, height: CortaDesign.Metrics.target)
+                            .contentShape(.rect)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel(L10n.text("simulator.preview.more"))
+                    .help(L10n.text("simulator.preview.more"))
+                    .disabled(selectedDevice == nil)
 
                     CortaCircularGlassButton(
                         symbol: "arrow.trianglehead.2.clockwise",
@@ -304,6 +306,9 @@ private struct DeviceRow: View {
 
                 Spacer(minLength: 6)
 
+                if isSelected {
+                    Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+                }
                 if isBooted {
                     Text(L10n.text("simulator.picker.runningBadge"))
                         .font(.system(size: 10, weight: .medium))
@@ -325,6 +330,7 @@ private struct DeviceRow: View {
             .contentShape(.rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { isHovered = $0 }
     }
 

@@ -58,7 +58,7 @@ struct CortaGlassSegmentedControl<Selection: Hashable>: View {
                     Text(option.title)
                         .font(font)
                         .lineLimit(1)
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        .foregroundStyle(CortaActionInk(fill: isSelected ? .accentColor : nil))
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selection)
                         .frame(maxWidth: .infinity, minHeight: height)
                         .padding(.horizontal, 10)
@@ -149,6 +149,11 @@ private struct CortaSlidingGlassPill: NSViewRepresentable {
             fatalError("init(coder:) is not used")
         }
 
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            refreshColors()
+        }
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidChangeEffectiveAppearance() {
@@ -188,6 +193,7 @@ private struct CortaSlidingGlassPill: NSViewRepresentable {
         }
 
         func update(index: Int, count: Int, animated: Bool, reduceTransparency: Bool) {
+            refreshColors()
             glass.isHidden = reduceTransparency
             opaquePill.isHidden = !reduceTransparency
             let changed = index != lastIndex || count != lastCount

@@ -85,6 +85,7 @@ struct SettingsSection<Content: View>: View {
                             .buttonStyle(.borderless).foregroundStyle(Color.accentColor)
                             .disabled(action.disabled)
                             .modifier(OptionalKeyboardShortcut(key: action.shortcut))
+                            .accessibilityLabel(action.title + " · " + title)
                             .accessibilityIdentifier(action.identifier)
                     }
                 }.padding(.horizontal, 10)
@@ -142,6 +143,7 @@ struct SettingsChoice<Content: View>: View {
                     .padding(CortaDesign.Radius.previewInset)
                     .background(selected ? Color.accentColor : .clear,
                         in: .rect(cornerRadius: CortaDesign.Radius.previewRing))
+                    .cortaSelectionMark(selected)
                 Text(title).font(.callout.weight(selected ? .medium : .regular))
                     .foregroundStyle(selected ? .primary : .secondary)
                     .frame(width: 122)

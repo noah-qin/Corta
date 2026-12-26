@@ -228,7 +228,7 @@ private struct WorkspaceBrowserRow: View {
             .accessibilityIdentifier("workspace.row.\(item.id.uuidString)")
             .contextMenu { actions }
             Menu { actions } label: {
-                Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(Rectangle())
+                Image(systemName: "ellipsis").cortaIconTarget()
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel(L10n.format("workspace.more", item.record.name))

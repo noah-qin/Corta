@@ -56,7 +56,7 @@ struct WorkspaceAlertTests {
         #expect(alert.buttons.count == 2)
     }
 
-    @Test func removeShowsTheCompleteNameAndDefaultsToCancellation() throws {
+    @Test func removeShowsTheCompleteNameAndRequiresAnExplicitChoice() throws {
         let name = String(repeating: "工作区", count: 55)
         let short = WorkspaceAlert.inlineName(name)
         #expect(short.contains("…") && short.count <= 44)
@@ -65,7 +65,9 @@ struct WorkspaceAlertTests {
         WorkspaceAlert.showFullNameIfNeeded(name, in: alert)
         let scroll = try #require(alert.accessoryView as? NSScrollView)
         #expect((scroll.documentView as? NSTextView)?.string == name)
-        #expect(alert.window.defaultButtonCell?.title == L10n.text("common.cancel"))
+        #expect(alert.window.defaultButtonCell == nil)
+        #expect(alert.buttons.first(where: { $0.keyEquivalent == "\u{1B}" })?.title == L10n.text("common.cancel"))
+        #expect(!alert.buttons.contains { $0.keyEquivalent == "\r" })
         #expect(WorkspaceAlert.inlineName("Dev") == "Dev")
     }
 }

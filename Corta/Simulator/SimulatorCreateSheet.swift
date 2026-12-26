@@ -98,7 +98,7 @@ struct SimulatorCreateSheet: View {
                 Text(L10n.text("simulator.create.title"))
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
-                if !isLoading && (!runtimes.isEmpty || !androidImages.isEmpty) {
+                if !isLoading {
                     CortaGlassSegmentedControl(
                         selection: $platform,
                         options: [
@@ -213,6 +213,12 @@ struct SimulatorCreateSheet: View {
 
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
+                    if !isLoading && (platform == .android ? androidImages.isEmpty : runtimes.isEmpty) {
+                        Button(L10n.text("simulator.aiRules.refresh")) {
+                            Task { await loadCatalog() }
+                        }
+                        .cortaSecondaryGlassButton()
+                    }
                     Spacer()
                     Button(L10n.text("common.cancel")) {
                         onCancel()
@@ -315,7 +321,7 @@ extension SimulatorCreateSheet {
             let (loadedRuntimes, loadedTypes) = try await (runtimesTask, typesTask)
             runtimes = loadedRuntimes
             allDeviceTypes = loadedTypes
-            if selectedRuntimeID.isEmpty {
+            if !loadedRuntimes.contains(where: { $0.identifier == selectedRuntimeID }) {
                 selectedRuntimeID = loadedRuntimes.first?.identifier ?? ""
             }
             ensureValidDeviceTypeSelection()
@@ -326,7 +332,7 @@ extension SimulatorCreateSheet {
         }
 
         androidImages = await loadedAndroidImages
-        if selectedAndroidImageID.isEmpty {
+        if !androidImages.contains(where: { $0.id == selectedAndroidImageID }) {
             selectedAndroidImageID = androidImages.first?.id ?? ""
         }
         if runtimes.isEmpty && !androidImages.isEmpty {

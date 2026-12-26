@@ -12,6 +12,16 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Primary and secondary actions share native glass styles across Settings,
+  workspaces, terminal panels, simulators and remote tools. The light accent,
+  selection marks, icon targets and content surfaces are more consistent.
+- View can toggle the simulator sidebar. Setup asks before enabling local
+  control and reports each rule write after checking the file. Removing all
+  rules, uninstalling a simulator app and clearing history ask for confirmation.
+- Preset, remote project and SFTP name fields flag invalid input before
+  submission. Holding Return through a workspace handoff no longer sends
+  repeats into the terminal when the sheet closes.
+
 - The embedded simulator CLI can inspect and assert on iOS accessibility
   identifiers and Android resource IDs, enter Unicode in supported iOS
   fields, and export PNG screenshots and MP4 recordings. Enable

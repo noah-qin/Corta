@@ -123,9 +123,10 @@ extension WorkspaceDirectoryTests {
             let alert = WorkspaceManagement.confirmation(title: "Layout", detail: "Dev", clear: clear)
             let cancel = try #require(alert.buttons.first)
             let remove = try #require(alert.buttons.last)
-            #expect(cancel.title == L10n.text("common.cancel") && cancel.keyEquivalent == "\r")
+            #expect(cancel.title == L10n.text("common.cancel") && cancel.keyEquivalent == "\u{1B}")
             #expect(remove.keyEquivalent.isEmpty && remove.hasDestructiveAction)
-            #expect(alert.window.defaultButtonCell === cancel.cell)
+            #expect(alert.window.defaultButtonCell == nil)
+            #expect(alert.window.initialFirstResponder === cancel)
         }
     }
 

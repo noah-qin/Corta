@@ -68,7 +68,8 @@ struct RemoteConnectForm: View {
     private var verticalInset: CGFloat { isCompact ? 14 : 24 }
 
     private var canConnect: Bool {
-        !fields.hasInvalidPort && (!fields.isEmpty || (paneFiles != nil && mode == .sftp))
+        if fields.isEmpty { return paneFiles != nil && mode == .sftp && !fields.hasInvalidPort }
+        return fields.inputProblem == nil
     }
 
     var body: some View {
@@ -135,6 +136,8 @@ struct RemoteConnectForm: View {
             }
             if let error {
                 validationMessage(error).padding(.horizontal, 6)
+            } else if !fields.isEmpty, let problem = fields.inputProblem, problem != .port || !showsAdvanced {
+                validationMessage(Self.message(problem)).padding(.horizontal, 6)
             }
             if !shown.recents.isEmpty || !shown.aliases.isEmpty {
                 RemoteConnectSuggestionList(
@@ -173,7 +176,7 @@ struct RemoteConnectForm: View {
     }
 
     private func submit() {
-        if !fields.hasInvalidPort { onConnect() }
+        if canConnect { onConnect() }
     }
 
     private func validationMessage(_ message: String) -> some View {
@@ -188,7 +191,7 @@ struct RemoteConnectForm: View {
         HStack(alignment: .center, spacing: 14) {
             Image(systemName: modeSelection == nil ? mode.symbol : "network")
                 .font(.system(size: isCompact ? 20 : 24, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(CortaActionInk(fill: .accentColor))
                 .frame(width: isCompact ? 36 : 48, height: isCompact ? 36 : 48)
                 .background(Color.accentColor.gradient, in: .rect(cornerRadius: CortaDesign.Radius.card))
                 .accessibilityHidden(true)
@@ -235,7 +238,7 @@ struct RemoteConnectForm: View {
         .overlay {
             Capsule()
                 .strokeBorder(Color.accentColor.opacity(hostFocused ? 0.7 : 0), lineWidth: 2)
-                .animation(.easeOut(duration: 0.15), value: hostFocused)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hostFocused)
         }
         .contentShape(.capsule)
         .onTapGesture { hostFocused = true }

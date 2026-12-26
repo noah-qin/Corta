@@ -55,6 +55,21 @@ enum CortaDesign {
     }
 }
 
+/// Choose the more legible foreground on a custom tinted surface, including
+/// user-selected light accents. Native prominent buttons resolve their own ink.
+struct CortaActionInk: ShapeStyle {
+    var fill: Color?
+    var fallback: Color = .primary
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        guard let fill else { return fallback }
+        let rgb = fill.resolve(in: environment)
+        let luminance = 0.2126 * rgb.linearRed + 0.7152 * rgb.linearGreen + 0.0722 * rgb.linearBlue
+        // Equal black and white contrast occurs at sqrt(1.05 * 0.05) - 0.05.
+        return luminance > 0.179 ? .black : .white
+    }
+}
+
 /// Consistent status indicator replacing raw Unicode bullets across sidebars,
 /// popovers, and settings rows.
 struct CortaStatusDot: View {
@@ -129,7 +144,7 @@ struct CortaCircularGlassButton: View {
         Button(role: role, action: action) {
             Image(systemName: symbol)
                 .font(.system(size: iconSize, weight: .medium))
-                .foregroundStyle(isActive ? Color.white : inactiveForeground)
+                .foregroundStyle(CortaActionInk(fill: isActive ? activeColor : nil, fallback: inactiveForeground))
                 .frame(width: size, height: size)
                 .contentShape(.circle)
         }
@@ -255,11 +270,30 @@ extension NSButton {
         bezelStyle = .glass
         controlSize = .large
         bezelColor = primary ? .controlAccentColor : nil
-        if primary { tintProminence = .primary }
+        tintProminence = primary ? .primary : .none
     }
 }
 
 extension View {
+    func cortaSelectionMark(_ selected: Bool) -> some View {
+        overlay(alignment: .topTrailing) {
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .background(Color(nsColor: .controlBackgroundColor), in: .circle)
+                    .padding(CortaDesign.Spacing.item)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    func cortaIconTarget() -> some View {
+        frame(minWidth: CortaDesign.Metrics.target, minHeight: CortaDesign.Metrics.target)
+            .contentShape(.rect)
+    }
+
     func cortaContentSurface() -> some View {
         modifier(CortaContentSurface())
     }
@@ -298,5 +332,14 @@ extension View {
                     }
                 }
         }
+    }
+}
+
+extension NSAlert {
+    /// For irreversible decisions, Return must not resolve the alert.
+    func requireExplicitChoice(cancel: NSButton) {
+        window.defaultButtonCell = nil
+        for button in buttons { button.keyEquivalent = button === cancel ? "\u{1B}" : "" }
+        window.initialFirstResponder = cancel
     }
 }

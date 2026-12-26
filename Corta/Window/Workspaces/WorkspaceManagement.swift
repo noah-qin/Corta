@@ -134,10 +134,7 @@ enum WorkspaceManagement {
         let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
         let remove = alert.addButton(withTitle: L10n.text(clear ? "settings.action.clear" : "settings.action.remove"))
         remove.hasDestructiveAction = true
-        remove.keyEquivalent = ""
-        cancel.keyEquivalent = "\r"
-        alert.window.defaultButtonCell = cancel.cell as? NSButtonCell
-        alert.window.initialFirstResponder = cancel
+        alert.requireExplicitChoice(cancel: cancel)
         return alert
     }
 

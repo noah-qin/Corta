@@ -249,6 +249,14 @@ nonisolated struct SSHTargetFields: Equatable, Sendable {
         SSHTarget.parse(host: host, user: user, port: port, identityFile: identityFile)
     }
 
+    /// Safe while editing. Connection submission still checks the actual file.
+    var inputProblem: SSHTarget.Problem? {
+        let parsed = SSHTarget.parse(
+            host: host, user: user, port: port, identityFile: identityFile, checkingFiles: false)
+        if case .failure(let problem) = parsed { return problem }
+        return nil
+    }
+
     var isEmpty: Bool { host.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var hasInvalidPort: Bool {

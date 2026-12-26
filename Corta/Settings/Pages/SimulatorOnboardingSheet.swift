@@ -30,7 +30,10 @@ struct SimulatorOnboardingSheet: View {
 
     @State private var step: Step = .overview
     @State private var selectedAgents: Set<AIAgentKind> = []
-    @State private var didApplyRules = false
+    @State private var editedSelection = false
+    @State private var writing = false
+    @State private var notice = RowStatus()
+    @State private var applied: [String] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,16 +44,21 @@ struct SimulatorOnboardingSheet: View {
                     .padding(CortaDesign.Spacing.sheet)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if notice.kind == .failed {
+                StatusRowView(status: notice, action: nil, maximumLines: nil)
+                    .padding(.horizontal, CortaDesign.Spacing.sheet)
+            }
             Divider()
-            stepFooter
+            stepFooter.disabled(writing)
         }
         .frame(width: 560, height: 460)
+        .interactiveDismissDisabled(writing)
         .onAppear {
             model.refreshSimulatorState()
             preselectDetectedAgents()
         }
         .onChange(of: model.aiRuleStatuses) { _, _ in
-            if selectedAgents.isEmpty && !didApplyRules {
+            if !editedSelection && !writing {
                 preselectDetectedAgents()
             }
         }
@@ -121,18 +129,11 @@ struct SimulatorOnboardingSheet: View {
                 }
                 .padding(.top, CortaDesign.Spacing.tight)
 
-                HStack(spacing: 10) {
-                    if model.configuration.simulatorCLI {
-                        Label(L10n.text("simulator.guide.cliEnabled"), systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        Button(L10n.text("simulator.guide.enableNow")) {
-                            model.setSimulatorCLI(true)
-                        }
-                        .cortaPrimaryGlassButton()
-                    }
+                if model.simulatorReady {
+                    Label(L10n.text("simulator.guide.cliEnabled"), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .padding(.top, CortaDesign.Spacing.item)
                 }
-                .padding(.top, CortaDesign.Spacing.item)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -154,6 +155,7 @@ struct SimulatorOnboardingSheet: View {
                         Toggle(isOn: Binding(
                             get: { selectedAgents.contains(agent) },
                             set: { checked in
+                                editedSelection = true
                                 if checked { selectedAgents.insert(agent) } else { selectedAgents.remove(agent) }
                             })) {
                             HStack(spacing: CortaDesign.Spacing.item) {
@@ -166,7 +168,7 @@ struct SimulatorOnboardingSheet: View {
                                 agentBadge(status)
                             }
                         }
-                        .disabled(disabled)
+                        .disabled(disabled || writing || model.isCheckingAIRules)
                     }
                 }
                 .padding(10)
@@ -202,9 +204,20 @@ struct SimulatorOnboardingSheet: View {
 
         case .ready:
             VStack(alignment: .leading, spacing: 14) {
-                Label(L10n.text("simulator.guide.readyTitle"), systemImage: "checkmark.seal.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.green)
+                if model.simulatorReady && notice.kind == .failed {
+                    Label(L10n.text("simulator.guide.cliEnabled"), systemImage: "terminal")
+                } else if model.simulatorReady {
+                    Label(L10n.text("simulator.guide.readyTitle"), systemImage: "checkmark.seal.fill")
+                        .font(.headline)
+                        .foregroundStyle(.green)
+                } else {
+                    Label(L10n.text("simulator.guide.unavailable"), systemImage: "exclamationmark.triangle")
+                }
+                if !applied.isEmpty {
+                    Text(L10n.text("simulator.aiRules.updated") + " " + applied.formatted()).font(.callout)
+                } else if notice.kind != .failed {
+                    Text(L10n.text("simulator.guide.skipped")).font(.callout)
+                }
 
                 Text(L10n.text("simulator.guide.readyBody"))
                     .font(.system(size: 13))
@@ -296,11 +309,31 @@ extension SimulatorOnboardingSheet {
         }
     }
 
+    private func applyRules() {
+        guard !writing, !model.isCheckingAIRules, model.simulatorReady, !selectedAgents.isEmpty else { return }
+        let targets = AIAgentKind.allCases.filter { selectedAgents.contains($0) }
+        editedSelection = true
+        writing = true
+        notice = RowStatus()
+        model.installOrUpdateAIRules(targets) { result in
+            writing = false
+            notice = result.notice
+            for agent in result.completed {
+                if !applied.contains(agent.displayName) { applied.append(agent.displayName) }
+                selectedAgents.remove(agent)
+            }
+            if result.succeeded && model.simulatorReady {
+                step = .ready
+            }
+        }
+    }
+
     private var stepFooter: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 if step != .overview {
                     Button(L10n.text("simulator.guide.back")) {
+                        notice = RowStatus()
                         step = Step(rawValue: step.rawValue - 1) ?? .overview
                     }
                     .cortaSecondaryGlassButton()
@@ -314,27 +347,24 @@ extension SimulatorOnboardingSheet {
                 Spacer()
                 switch step {
                 case .overview:
-                    Button(L10n.text("simulator.guide.next")) {
-                        if !model.configuration.simulatorCLI {
-                            model.setSimulatorCLI(true)
+                    Button(L10n.text(model.simulatorReady ? "simulator.guide.next" : "simulator.guide.enableNow")) {
+                        notice = RowStatus()
+                        guard model.simulatorReady || model.setSimulatorCLI(true) else {
+                            notice = RowStatus(kind: .failed, message: L10n.text("simulator.guide.unavailable"))
+                            return
                         }
                         step = .aiRules
                     }
                     .cortaPrimaryGlassButton()
                 case .aiRules:
+                    if writing { ProgressView().controlSize(.small) }
                     Button(L10n.text("simulator.guide.skip")) {
                         step = .ready
                     }
                     .cortaSecondaryGlassButton()
-                    Button(L10n.text("simulator.guide.applyAndContinue")) {
-                        didApplyRules = true
-                        if !selectedAgents.isEmpty {
-                            model.installOrUpdateAIRules(Array(selectedAgents), enableCLI: true)
-                        }
-                        step = .ready
-                    }
-                    .cortaPrimaryGlassButton()
-                    .disabled(selectedAgents.isEmpty || model.isCheckingAIRules)
+                    Button(L10n.text("simulator.guide.applyAndContinue"), action: applyRules)
+                        .cortaPrimaryGlassButton()
+                        .disabled(selectedAgents.isEmpty || model.isCheckingAIRules || !model.simulatorReady)
                 case .ready:
                     Button(L10n.text("simulator.guide.done")) {
                         dismiss()

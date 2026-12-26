@@ -119,9 +119,9 @@ struct CommandPaletteView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     CommandPaletteRowView(
                                         row: row, isSelected: isSelected, unavailable: model.unavailable)
-                                        .onTapGesture {
-                                            model.run(row)
-                                        }
+                                        .onTapGesture { model.run(row) }
+                                        .accessibilityAddTraits(.isButton)
+                                        .accessibilityAction { model.run(row) }
                                     if isSelected, !model.agentPreview.isEmpty {
                                         AgentScreenPreviewView(lines: model.agentPreview)
                                     }

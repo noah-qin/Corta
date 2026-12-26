@@ -243,6 +243,7 @@ extension SimulatorSidebarView {
         .buttonStyle(.plain)
         .foregroundStyle(tint)
         .help(help)
+        .accessibilityLabel(help)
     }
 
     private var emptyState: some View {
@@ -275,6 +276,12 @@ extension SimulatorSidebarView {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
 
+                Button(L10n.text("simulator.sidebar.createDevice")) {
+                    model.onCreateDevice?()
+                }
+                .cortaPrimaryGlassButton()
+                .disabled(model.isLoadingDevices)
+
                 Button(L10n.text("simulator.sidebar.refreshDevices")) {
                     model.onRefreshDevices?()
                 }
@@ -292,7 +299,9 @@ extension SimulatorSidebarView {
                 Text(error)
                     .font(.system(size: 11))
                     .foregroundStyle(.red)
-                    .lineLimit(2)
+                    .lineLimit(3)
+                    .help(error)
+                    .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if let bundleId = model.bundleId, !bundleId.isEmpty {
                 Text(verbatim: bundleId)

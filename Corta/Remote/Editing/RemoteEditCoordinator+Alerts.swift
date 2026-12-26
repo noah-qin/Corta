@@ -87,12 +87,14 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
                 "remoteEdit.conflict.message",
                 SFTPBrowserModel.peerText(conflict.copy.remotePath), conflict.copy.host,
                 conflict.atDownloadDescription, conflict.remoteDescription)
-        alert.addButton(withTitle: L10n.text("remoteEdit.conflict.uploadAnyway"))
+        let upload = alert.addButton(withTitle: L10n.text("remoteEdit.conflict.uploadAnyway"))
+        upload.hasDestructiveAction = true
         let redownload = alert.addButton(
             withTitle: L10n.text("remoteEdit.conflict.redownload"))
         redownload.isEnabled = !conflict.remoteDeleted
         alert.addButton(withTitle: L10n.text("remoteEdit.conflict.saveCopy"))
-        alert.addButton(withTitle: L10n.text("common.cancel"))
+        let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
+        alert.requireExplicitChoice(cancel: cancel)
         switch alert.runModal() {
         case .alertFirstButtonReturn:
             coordinator?.resolveConflict(conflict.id, choice: .uploadAnyway)

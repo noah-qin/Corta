@@ -120,6 +120,12 @@ struct RemoteProjectsView: View {
         VStack(spacing: 12) {
             Image(systemName: icon).font(.largeTitle).foregroundStyle(.secondary)
             Text(verbatim: title).multilineTextAlignment(.center).frame(maxWidth: 325)
+            if model.layouts.isWritable, model.snapshot != nil {
+                Button(L10n.text("workspace.newAction")) {
+                    (NSApp.delegate as? AppDelegate)?.newWorkspace(nil)
+                }
+                .cortaPrimaryGlassButton()
+            }
         }
         .padding(22).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -157,7 +163,7 @@ struct RemoteProjectsView: View {
                     Button(L10n.text("project.removeAction"), role: .destructive) { confirm(.remove) }
                         .accessibilityIdentifier("project.remove")
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").cortaIconTarget()
                 }.menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize()
                     .accessibilityLabel(L10n.text("ui.common.more"))
             }
@@ -246,6 +252,11 @@ private extension RemoteProjectsView {
             } label: {
                 Text(L10n.text("ui.connect.advanced"))
             }
+            if let message = model.draft.validationMessage,
+               !model.draft.fields.host.isEmpty || !model.draft.directory.isEmpty {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
             Text(L10n.text("project.manual")).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -322,7 +333,7 @@ private extension RemoteProjectsView {
                 .cortaPrimaryGlassButton()
                 .fixedSize()
                 .accessibilityIdentifier("project.save")
-                .disabled(model.missingAlias ||
+                .disabled(model.missingAlias || model.draft.validationMessage != nil ||
                           (model.saved != nil && model.draft == RemoteProjectModel.Draft(model.saved)))
         }
     }
@@ -336,7 +347,7 @@ private extension RemoteProjectsView {
                 .accessibilityIdentifier("project.sftp")
         }
         .cortaSecondaryGlassButton().controlSize(.large)
-        .disabled(model.activity != nil || model.missingAlias)
+        .disabled(model.activity != nil || model.missingAlias || model.draft.validationMessage != nil)
     }
 
     var check: some View {
@@ -344,7 +355,7 @@ private extension RemoteProjectsView {
             .cortaSecondaryGlassButton()
             .accessibilityIdentifier("project.check")
             .help(L10n.text("project.reviewNote"))
-            .disabled(model.activity != nil)
+            .disabled(model.activity != nil || model.missingAlias || model.draft.validationMessage != nil)
     }
 
     var review: some View {
