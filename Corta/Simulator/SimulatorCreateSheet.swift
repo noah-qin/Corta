@@ -305,6 +305,7 @@ extension SimulatorCreateSheet {
             prompt: Text(verbatim: prompt)
         )
         .labelsHidden()
+        .accessibilityLabel(L10n.text("simulator.create.name"))
         .textFieldStyle(.plain)
         .font(.system(size: 12.5))
         .padding(.horizontal, 10)

@@ -22,6 +22,18 @@ import Testing
 
 @MainActor
 struct DesignSystemTests {
+    @Test func findFieldKeepsItsAccessibleNameWhileEditing() throws {
+        let host = SearchTestHost()
+        let window = NSWindow(contentRect: host.view.bounds,
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host.view
+        defer { host.search.close(); withExtendedLifetime(window) {} }
+        host.search.show()
+        let field = try #require(host.search.field)
+        field.stringValue = "README"
+        #expect(field.accessibilityLabel() == L10n.text("search.placeholder"))
+    }
+
     @Test func lightActionAccentIsCalibratedInDisplayP3() throws {
         let appearance = try #require(NSAppearance(named: .aqua))
         var resolved: NSColor?

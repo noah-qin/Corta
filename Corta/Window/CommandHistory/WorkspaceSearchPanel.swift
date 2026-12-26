@@ -152,7 +152,9 @@ private struct WorkspaceSearchView: View {
             HStack(spacing: 10) {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     TextField(L10n.text("workspaceFind.placeholder"), text: $search.query)
+                        .accessibilityLabel(L10n.text("workspaceFind.placeholder"))
                         .textFieldStyle(.plain).focused($editing).focusEffectDisabled()
                         .autocorrectionDisabled().accessibilityIdentifier("workspaceFind.field")
                 }

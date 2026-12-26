@@ -31,6 +31,7 @@ struct SimulatorAppsPopover: View {
 
     @State private var apps: [SimulatorInstalledApp] = []
     @State private var searchText = ""
+    @FocusState private var searching: Bool
     @State private var showSystemApps = false
     @State private var isLoading = true
     @State private var busyBundleID: String?
@@ -77,7 +78,7 @@ struct SimulatorAppsPopover: View {
 
                         CortaCircularGlassButton(
                             symbol: "arrow.trianglehead.2.clockwise",
-                            help: L10n.text("simulator.sidebar.refreshDevices"),
+                            help: L10n.text("simulator.apps.refresh"),
                             size: CortaDesign.Metrics.circularButtonSmall,
                             iconSize: 11,
                             disabled: isBusy
@@ -92,18 +93,20 @@ struct SimulatorAppsPopover: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 TextField(L10n.text("simulator.apps.searchPlaceholder"), text: $searchText)
+                    .accessibilityLabel(L10n.text("simulator.apps.searchPlaceholder"))
+                    .focused($searching)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                 if !searchText.isEmpty {
-                    Button {
+                    CortaContentIconButton(
+                        symbol: "xmark.circle.fill", help: L10n.text("settings.search.clear"),
+                        size: CortaDesign.Metrics.compactTarget, iconSize: 11.5
+                    ) {
                         searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.tertiary)
+                        searching = true
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 10)

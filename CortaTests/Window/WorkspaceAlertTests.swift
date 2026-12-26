@@ -56,6 +56,20 @@ struct WorkspaceAlertTests {
         #expect(alert.buttons.count == 2)
     }
 
+    @Test func clearKeepsCancelAsInitialFocusAfterLayout() throws {
+        let alert = WorkspaceManagement.confirmation(
+            title: L10n.format("workspace.clearTitle", 1), detail: L10n.text("workspace.clearBody"), clear: true)
+        alert.layout()
+        let cancel = try #require(alert.buttons.first)
+        let clear = try #require(alert.buttons.last)
+        #expect(alert.window.initialFirstResponder === cancel)
+        #expect(cancel.keyEquivalent == "\u{1B}")
+        #expect(!cancel.hasDestructiveAction)
+        #expect(alert.window.defaultButtonCell == nil)
+        #expect(clear.keyEquivalent.isEmpty)
+        #expect(clear.hasDestructiveAction)
+    }
+
     @Test func removeShowsTheCompleteNameAndRequiresAnExplicitChoice() throws {
         let name = String(repeating: "工作区", count: 55)
         let short = WorkspaceAlert.inlineName(name)

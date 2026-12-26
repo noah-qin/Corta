@@ -82,9 +82,11 @@ struct SimulatorOnboardingSheet: View {
             Image(systemName: "iphone.badge.play")
                 .font(.system(size: 24))
                 .foregroundStyle(CortaDesign.Colors.accent)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.text("simulator.guide.title"))
                     .font(.system(size: 16, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
                 Text(L10n.format("simulator.guide.stepCounter", step.rawValue + 1, Step.allCases.count))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -247,6 +249,7 @@ extension SimulatorOnboardingSheet {
                 .font(.system(size: 14))
                 .foregroundStyle(CortaDesign.Colors.accent)
                 .frame(width: 22)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13, weight: .medium))
                 Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)

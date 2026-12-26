@@ -76,6 +76,7 @@ struct CommandPaletteView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 TextField(L10n.text("commandPalette.placeholder"), text: $model.query)
+                    .accessibilityLabel(L10n.text("commandPalette.placeholder"))
                     .textFieldStyle(.plain)
                     .font(.system(size: 17))
                     .focused($searchFocused)
@@ -117,11 +118,17 @@ struct CommandPaletteView: View {
                             ForEach(model.rows) { row in
                                 let isSelected = row.id == model.selectedRowID
                                 VStack(alignment: .leading, spacing: 4) {
-                                    CommandPaletteRowView(
+                                    let content = CommandPaletteRowView(
                                         row: row, isSelected: isSelected, unavailable: model.unavailable)
-                                        .onTapGesture { model.run(row) }
-                                        .accessibilityAddTraits(.isButton)
-                                        .accessibilityAction { model.run(row) }
+                                    if case .header = row {
+                                        content.accessibilityAddTraits(.isHeader)
+                                    } else {
+                                        content
+                                            .onTapGesture { model.run(row) }
+                                            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                                            .accessibilityAction { model.run(row) }
+                                            .disabled(!row.selectable)
+                                    }
                                     if isSelected, !model.agentPreview.isEmpty {
                                         AgentScreenPreviewView(lines: model.agentPreview)
                                     }
@@ -256,7 +263,6 @@ private struct CommandPaletteRowView: View {
                 Text(shortcut).font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .foregroundStyle(row.selectable ? .primary : .tertiary)
-            .disabled(!row.selectable)
             .padding(.vertical, 7)
             .padding(.horizontal, 10)
             .background(Self.highlight(isSelected), in: Self.rowShape)

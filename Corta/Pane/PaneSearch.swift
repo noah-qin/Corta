@@ -275,6 +275,7 @@ final class PaneSearch: NSObject {
     private func makeField() -> NSSearchField {
         let field = NSSearchField()
         field.placeholderString = L10n.text("search.placeholder")
+        field.setAccessibilityLabel(L10n.text("search.placeholder"))
         field.sendsWholeSearchString = false
         field.sendsSearchStringImmediately = true
         field.delegate = self
