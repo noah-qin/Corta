@@ -77,6 +77,9 @@ extension SimulatorSidebarViewController {
     }
 
     func stopLiveStream(resetOrientation: Bool = true, animateSidebar: Bool = false) {
+        hingeTask?.cancel()
+        hingeTask = nil
+        model.isChangingHinge = false
         retryTask?.cancel()
         retryTask = nil
         retryCount = 0

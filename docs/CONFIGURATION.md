@@ -424,11 +424,15 @@ a frame locally and only adds a camera hole when Android reports a
 recognised circular cutout. No skin download or Android Studio installation
 is required. Frame artwork stays out of screenshots and recordings.
 
+On a booted iPhone Duo, choose **Unfold** or **Fold** next to Rotate
+below the preview. The button follows the active display, including on
+renamed simulators. The sidebar uses Xcode's simulator HID service and
+checks the active screen with CoreDevice. If the switch fails, or to
+set an intermediate angle, use the controls in Xcode's Device Hub.
+
 On dual-screen devices, start a recording after the display switch
 finishes. The recording stays on the panel selected at the start. Stop
-and restart it to capture the other panel. The sidebar follows display
-changes reported by the simulator. Use the simulator's controls to
-change the hinge angle.
+and restart it to capture the other panel.
 
 The Android performance setting applies the next time **Corta** boots a
 stopped device. Attaching to an existing emulator leaves its settings alone.

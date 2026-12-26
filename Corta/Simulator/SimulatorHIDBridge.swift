@@ -167,7 +167,7 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
     struct State {
         var loaded: LoadedSymbols?
         var clients: [String: AnyObject] = [:]
-        var touchTargets: [String: UInt32] = [:]
+        var touchTargets: [String: SimulatorIntegratedPanel] = [:]
     }
 
     static let logger = Logger(subsystem: "dev.noahqin.Corta", category: "simulator-hid")
@@ -234,9 +234,8 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
         SimulatorDTUHIDClient.shared.invalidate(udid: key)
     }
 
-    /// Caches the `IndigoHIDTarget` computed from the primary `SimScreen`'s `screenID`
-    /// (`screenType == 1 || 2 ? 0x1 : screenID | 0x40000000`).
-    func setTouchTarget(_ target: UInt32, for udid: String) {
+    /// Keep the active display for both legacy and dtuhidd input.
+    func setTouchPanel(_ target: SimulatorIntegratedPanel, for udid: String) {
         let key = udid.uppercased()
         state.withLock { $0.touchTargets[key] = target }
     }

@@ -1037,6 +1037,13 @@ its accessibility identifier, enter text, save, and assert the new label.
 Also assert an absent label and check for `ASSERTION_FAILED` and a nonzero
 exit. Check that a recording contains decodable, changing frames.
 
+For a disposable iPhone Duo, verify **Unfold** opens the inner panel
+and **Fold** returns to the cover. Check the active integrated display
+using `xcrun devicectl device info displays --device <UDID>` and compare
+the live surface dimensions and orientation. Tap a visible control on
+each panel and verify the change in a new screenshot. Repeat with the
+device renamed and verify a single-screen phone has no hinge control.
+
 For a presentation test, keep the app window visible, wait for a live
 connection, then scroll continuously in the guest. Collect idle,
 scrolling and closed-sidebar samples separately. Each `sim-frame` line

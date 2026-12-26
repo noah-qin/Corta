@@ -21,6 +21,8 @@ Versioning for compatibility changes.
   mask when available. Without a matching skin, Corta draws the device
   frame offline. Choose **Slim frame** or **Screen only** in Display options
   to hide the hardware details.
+- The iPhone Duo sidebar adds Unfold and Fold next to Rotate. Touches
+  follow the active display.
 - On dual-screen simulators the sidebar and captures now check which
   built-in display is active. Recordings use the panel active at the
   start of the recording.

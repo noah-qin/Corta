@@ -33,7 +33,7 @@ final class SimulatorSidebarModel {
             // A device change can race the asynchronous profile lookup.
             // Drop the previous panel's mask before its replacement draws.
             if let oldValue, oldValue.udid != device?.udid,
-                oldValue.platform == "android" || isAndroid
+                oldValue.platform == "android" || isAndroid || chromeProfile.displays.count > 1
             {
                 chromeProfile = .defaultPhone
             }
@@ -63,6 +63,7 @@ final class SimulatorSidebarModel {
     var isBooting = false
     var isLoadingDevices = false
     var isRecording = false
+    var isChangingHinge = false
     var isCapturingKeyboard = false
     var isSlowAnimationsEnabled = false
     var activeLocationID: String = "none"
@@ -88,6 +89,7 @@ final class SimulatorSidebarModel {
     var onShowToast: ((String) -> Void)?
     var onCaptureScreenshot: (() -> Void)?
     var onToggleRecording: (() -> Void)?
+    var onToggleHinge: (() -> Void)?
     var onRotate: ((SimctlManager.RotationDirection) -> Void)?
     var onPressHome: (() -> Void)?
     var onPressBack: (() -> Void)?
@@ -154,6 +156,7 @@ final class SimulatorSidebarViewController: NSViewController {
     var reportedLandscape = false
     private var occlusionObserver: (any NSObjectProtocol)?
     let recordingOwner = "ui:" + UUID().uuidString
+    var hingeTask: Task<Void, Never>?
     var recordingTask: Task<Void, Never>?
     var refreshTimer: Timer?
     var captureTask: Task<Void, Never>?
@@ -185,6 +188,7 @@ final class SimulatorSidebarViewController: NSViewController {
         studioWatcher = nil
         externalSyncTask?.cancel()
         chromeTask?.cancel()
+        hingeTask?.cancel()
         waitingPlaceholderTask?.cancel()
         transitionOverlayTask?.cancel()
         if let occlusionObserver {
@@ -292,6 +296,7 @@ extension SimulatorSidebarViewController {
             }
         }
         model.onToggleRecording = { [weak self] in self?.toggleRecording() }
+        model.onToggleHinge = { [weak self] in self?.toggleHinge() }
         model.onRotate = { [weak self] direction in self?.rotateDevice(direction) }
         model.onPressHome = { [weak self] in self?.pressHardwareButton(.home) }
         model.onPressBack = { [weak self] in self?.pressAndroidKey(.back) }

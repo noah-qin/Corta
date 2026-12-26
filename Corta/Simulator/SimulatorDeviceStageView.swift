@@ -47,6 +47,7 @@ struct SimulatorDeviceStage: View {
             deviceMockup(layout: layout, display: display)
                 .animation(nil, value: layout)
                 .animation(nil, value: rotationDegrees)
+                .modifier(SimulatorHingeEffect(model: model, controller: liveDisplayController, layout: layout))
                 .rotationEffect(.degrees(rotationDegrees))
                 .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
                 .onChange(of: androidPixels, initial: true) {
@@ -78,6 +79,10 @@ struct SimulatorDeviceStage: View {
     func panelAspectSize(surfaceSize: CGSize, display: SimulatorDisplaySpec) -> CGSize {
         guard surfaceSize.width > 0, surfaceSize.height > 0 else {
             return display.logicalSize
+        }
+        if !model.hasLiveStream && model.hingeAction != nil {
+            // simctl has already turned the screenshot into display coordinates.
+            return surfaceSize
         }
         if model.isAndroid {
             // Android stream frames stay in the panel's natural orientation

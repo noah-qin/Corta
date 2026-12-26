@@ -203,6 +203,10 @@ extension SimulatorSidebarView {
                     opaque: reduceTransparency,
                     increaseContrast: contrast == .increased)
 
+                if let hinge = model.hingeAction {
+                    hingeButton(hinge)
+                }
+
                 Button {
                     let direction: SimctlManager.RotationDirection =
                         NSEvent.modifierFlags.contains(.option) ? .left : .right
@@ -226,6 +230,33 @@ extension SimulatorSidebarView {
         }
         .padding(.top, 4)
         .padding(.bottom, 6)
+    }
+
+    private func hingeButton(_ action: SimulatorHingeAction) -> some View {
+        let title = L10n.text(action == .unfold ? "simulator.sidebar.unfold" : "simulator.sidebar.fold")
+        return Button {
+            model.onToggleHinge?()
+        } label: {
+            HStack(spacing: 5) {
+                if model.isChangingHinge {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: action == .unfold ? "book" : "book.closed")
+                }
+                Text(title).lineLimit(1)
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(canvasForeground)
+            .padding(.horizontal, 11)
+            .frame(height: CortaDesign.Metrics.circularButtonRegular)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .cortaInteractiveGlass(in: .capsule, opaque: reduceTransparency, increaseContrast: contrast == .increased)
+        .disabled(model.isChangingHinge)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("simulator.toggleHinge")
+        .help(title)
     }
 
     private func actionBarIconButton(

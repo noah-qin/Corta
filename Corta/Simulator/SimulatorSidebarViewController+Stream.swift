@@ -77,6 +77,7 @@ extension SimulatorSidebarViewController {
             await MainActor.run {
                 guard let self,
                     self.screenStream?.udid == normalized,
+                    self.screenStream?.isFoldable != true,
                     !self.isRotatingLocally,
                     self.rotationGeneration == startGeneration
                 else { return }
@@ -117,8 +118,8 @@ extension SimulatorSidebarViewController {
             onFrame: {
                 renderer.notifyFrame()
             },
-            onOrientationChange: { [weak self] _ in
-                self?.refreshOrientation(udid: normalized)
+            onOrientationChange: { [weak self] orientation in
+                self?.refreshOrientation(udid: normalized, orientation: orientation)
             },
             onFailure: { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -151,19 +152,22 @@ extension SimulatorSidebarViewController {
         }
     }
 
-    nonisolated private func refreshOrientation(udid normalized: String) {
+    nonisolated private func refreshOrientation(udid normalized: String, orientation: UInt32) {
         Task { [weak self] in
             guard let self else { return }
             let rotating = await MainActor.run { self.isRotatingLocally }
             guard !rotating else { return }
-            guard let actual = await SimctlManager.currentOrientation(udid: normalized) else { return }
+            let dual = await MainActor.run { self.screenStream?.isFoldable == true }
+            let resolved = dual ? SimctlManager.PhysicalOrientation(rawValue: orientation)
+                : await SimctlManager.currentOrientation(udid: normalized)
+            guard let actual = resolved else { return }
             await MainActor.run {
                 guard self.screenStream?.udid == normalized,
                     !self.isRotatingLocally
                 else { return }
                 self.knownOrientations[normalized] = actual
                 if self.model.orientation != actual {
-                    self.setOrientation(actual, animated: true)
+                    self.setOrientation(actual, animated: !dual, animateSidebar: true)
                 }
             }
         }

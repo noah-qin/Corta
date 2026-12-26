@@ -17,6 +17,7 @@
 import CortaIPC
 import Darwin
 import Foundation
+import IOKit
 import ObjectiveC
 import os
 import Synchronization
@@ -37,6 +38,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         var button: xpc_connection_t?
         var contactDown = false
         var activeEdge: UInt64 = 0
+        var activeTarget: UInt64 = 0
     }
 
     private let state = Mutex<[String: Connections]>([:])
@@ -105,7 +107,10 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
     func sendTouch(udid: String, point: CGPoint, phase: SimulatorHIDBridge.TouchPhase) throws {
         let key = udid.uppercased()
         let connection = try connection(for: key, service: Self.digitizerService, slot: .digitizer)
-        let (eventType, edge): (UInt64, UInt64) = state.withLock { store in
+        // Pin a gesture to the panel where it began, even if the hinge
+        // crosses the threshold while a finger is still down.
+        let target = phase == .began ? SimulatorHIDBridge.shared.resolveTouchPanel(for: key)?.digitizerTarget : nil
+        let (eventType, edge, screen) = state.withLock { store in
             var connections = store[key] ?? Connections()
             let type: UInt64
             let edge: UInt64
@@ -113,6 +118,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
             case .began:
                 if !connections.contactDown {
                     connections.activeEdge = Self.detectEdge(for: point)
+                    connections.activeTarget = target ?? 0
                     type = 0
                 } else {
                     type = 1
@@ -130,7 +136,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
                 connections.activeEdge = 0
             }
             store[key] = connections
-            return (type, edge)
+            return (type, edge, connections.activeTarget)
         }
         let payload = xpc_dictionary_create(nil, nil, 0)
         let pointDict = xpc_dictionary_create(nil, nil, 0)
@@ -139,7 +145,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         xpc_dictionary_set_value(payload, "pointOne", pointDict)
         xpc_dictionary_set_uint64(payload, "eventType", eventType)
         xpc_dictionary_set_uint64(payload, "edge", edge)
-        xpc_dictionary_set_uint64(payload, "target", 0)
+        xpc_dictionary_set_uint64(payload, "target", screen)
         send(
             connection,
             messageType: "IndigoDigitizerEvent",
@@ -215,7 +221,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
 }
 
 nonisolated extension SimulatorDTUHIDClient {
-    private func connect(udid: String, service: String, slot: Slot) throws -> xpc_connection_t {
+    private func connect(udid: String, service: String, slot: Slot?) throws -> xpc_connection_t {
         let device = try SimulatorHIDBridge.shared.resolvedDevice(for: udid)
         let lookupSel = NSSelectorFromString("lookup:error:")
         guard device.responds(to: lookupSel) else {
@@ -257,7 +263,7 @@ nonisolated extension SimulatorDTUHIDClient {
         }
         enableSim2Host(typed)
         xpc_connection_set_event_handler(typed) { [weak self] event in
-            if xpc_get_type(event) == XPC_TYPE_ERROR {
+            if let slot, xpc_get_type(event) == XPC_TYPE_ERROR {
                 self?.invalidateSlot(slot, for: udid)
             }
         }
@@ -265,7 +271,37 @@ nonisolated extension SimulatorDTUHIDClient {
         return typed
     }
 
-    private func confirmLiveness(_ connection: xpc_connection_t, feature: String) throws {
+    /// Device Hub's hinge slider uses the guest's vendor-defined HID
+    /// service. Keep this separate from the cached touch/button channels.
+    func setHinge(_ action: SimulatorHingeAction, udid: String) throws -> xpc_connection_t {
+        let service = "com.apple.coredevice.feature.remote.hid.vendordefined"
+        let control: NSDictionary = [
+            "provider": "com.apple.Virtualization.VirtualMachines",
+            "source": "hinge-slider-control", "type": "range", "value": action.rawValue,
+        ]
+        guard let data = IOCFSerialize(control, UInt(kIOCFSerializeToBinary)) as Data?, !data.isEmpty else {
+            throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Cannot encode hinge control.")
+        }
+        let payload = xpc_dictionary_create(nil, nil, 0)
+        xpc_dictionary_set_uint64(payload, "usagePage", 0xff61)
+        xpc_dictionary_set_uint64(payload, "usage", 0x5b)
+        xpc_dictionary_set_uint64(payload, "version", 0)
+        data.withUnsafeBytes { bytes in
+            xpc_dictionary_set_data(payload, "data", bytes.baseAddress, bytes.count)
+        }
+        let channel = try connect(udid: udid, service: service, slot: nil)
+        do {
+            try confirmLiveness(channel, feature: service, timeout: 4)
+            try Task.checkCancellation()
+            send(channel, messageType: "IndigoVendorDefinedEvent", feature: service, payload: payload)
+            return channel
+        } catch {
+            xpc_connection_cancel(channel)
+            throw error
+        }
+    }
+
+    private func confirmLiveness(_ connection: xpc_connection_t, feature: String, timeout: Double = 1.5) throws {
         let payload = xpc_dictionary_create(nil, nil, 0)
         xpc_dictionary_set_uint64(payload, "usageCode", 0)
         xpc_dictionary_set_uint64(payload, "state", 2)
@@ -282,7 +318,7 @@ nonisolated extension SimulatorDTUHIDClient {
             }
             semaphore.signal()
         }
-        _ = semaphore.wait(timeout: .now() + 1.5)
+        _ = semaphore.wait(timeout: .now() + timeout)
         guard replied.withLock({ $0 }) else {
             throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Simulator HID service \(feature) did not answer.")
         }

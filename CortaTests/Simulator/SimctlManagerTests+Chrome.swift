@@ -170,6 +170,9 @@ extension SimctlManagerTests {
         let selected = try #require(SimulatorIntegratedPanel.preferred(in: [external, outer, inner]))
         #expect(selected == inner)
         #expect(selected.touchTarget == 0x4000_0003)
+        #expect(selected.digitizerTarget == 3)
+        #expect(outer.digitizerTarget == 0)
+        #expect(external.digitizerTarget == 0)
         #expect(SimulatorIntegratedPanel.preferred(in: [external, outer])?.touchTarget == 0x4000_0001)
         #expect(SimulatorIntegratedPanel.preferred(in: [external])?.touchTarget == 1)
         #expect(SimulatorIntegratedPanel.preferred(in: []) == nil)
@@ -185,6 +188,54 @@ extension SimctlManagerTests {
              "cornerRadiusUL": 55, "chromeIdentifier": "inner"],
         ])
         checkDuo(parsed)
+    }
+
+    @Test("CoreDevice active display overrides a stale cover backlight and excludes external screens")
+    func activeDuoDisplay() {
+        let json = """
+        {"result":{"displays":[
+            {"displayId":1,"type":{"integrated":{}},"active":false,"backlightState":"activeOn","currentOrientation":"rot0"},
+            {"displayId":2,"type":{"external":{}},"active":true,"currentOrientation":"rot0"},
+            {"displayId":3,"type":{"integrated":{}},"active":true,"currentOrientation":"rot90"}
+        ]}}
+        """
+        let inner = SimulatorIntegratedPanel(id: 3, type: 0, orientation: 3, lit: true)
+        #expect(SimulatorIntegratedPanel.activeDisplay(in: Data(json.utf8)) == inner)
+        let both = json.replacingOccurrences(of: "false", with: "true")
+        #expect(SimulatorIntegratedPanel.activeDisplay(in: Data(both.utf8)) == nil)
+        #expect(SimulatorIntegratedPanel.activeDisplay(in: Data()) == nil)
+    }
+
+    @MainActor
+    @Test("A renamed Duo shows the action for the opposite panel, including rotated and snapshot previews")
+    func hingeActionFollowsActivePanel() throws {
+        let model = SimulatorSidebarModel()
+        model.device = CortaIPCDevice(udid: "A", name: "Test", runtime: "iOS 27.1", state: "Booted")
+        model.hasLiveStream = true
+        model.liveSurfaceSize = CGSize(width: 1398, height: 2034)
+        #expect(model.hingeAction == nil)
+        model.chromeProfile = try fixtureProfile(displays: [
+            ["displayType": "integrated", "screenID": 1, "scale": 3, "width": 1398, "height": 2034,
+             "chromeIdentifier": "outer"],
+            ["displayType": "tvOut", "screenID": 2, "width": 720, "height": 480],
+            ["displayType": "integrated", "screenID": 3, "scale": 3, "width": 2007, "height": 2853,
+             "chromeIdentifier": "inner"],
+        ])
+        #expect(model.hingeAction == .unfold)
+        #expect(model.hingeAction?.rawValue == 180)
+        model.liveSurfaceSize = CGSize(width: 2853, height: 2007)
+        #expect(model.hingeAction == .fold)
+        #expect(model.hingeAction?.rawValue == 0)
+        model.hasLiveStream = false
+        #expect(model.hingeAction == nil)
+        model.previewImage = NSImage(size: CGSize(width: 466, height: 678))
+        #expect(model.hingeAction == .unfold)
+        model.previewImage = NSImage(size: CGSize(width: 669, height: 951))
+        #expect(model.hingeAction == .fold)
+        model.device?.state = "Shutdown"
+        #expect(model.hingeAction == nil)
+        model.device = CortaIPCDevice(udid: "B", name: "iPhone Duo", runtime: "iOS 27.2", state: "Booted")
+        #expect(model.hingeAction == nil)
     }
 
     @Test("DeviceKit iPhone Duo metadata matches both active screens", .enabled(if: installedProfile("iPhone Duo")))

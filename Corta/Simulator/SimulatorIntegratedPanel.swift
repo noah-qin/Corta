@@ -29,10 +29,40 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
         type == 1 || type == 2 ? 1 : id | 0x4000_0000
     }
 
+    /// dtuhidd uses zero for the main digitizer and an untagged
+    /// screen ID for secondary integrated panels.
+    var digitizerTarget: UInt64 {
+        type == 0 && id > 1 ? UInt64(id) : 0
+    }
+
     static func preferred(in screens: [Self]) -> Self? {
         screens.first { $0.type == 0 && $0.lit }
             ?? screens.first { $0.type == 0 }
             ?? screens.first
+    }
+
+    /// On Duo, SimScreen.backlight may continue to report the cover as
+    /// lit after unfolding. CoreDevice reports which display is active,
+    /// including its own orientation (different from device orientation).
+    static func current(udid: String) async -> Self? {
+        let arguments = ["devicectl", "device", "info", "displays", "--device", udid, "--json-output", "-", "--quiet"]
+        guard let output = try? await SimctlManager.runXcrun(arguments, timeoutSeconds: 4),
+            output.status == 0 else { return nil }
+        return activeDisplay(in: output.stdout)
+    }
+
+    static func activeDisplay(in data: Data) -> Self? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let result = root["result"] as? [String: Any],
+            let displays = result["displays"] as? [[String: Any]] else { return nil }
+        let active = displays.filter { display in
+            let type = display["type"] as? [String: Any]
+            return type?["integrated"] != nil && display["active"] as? Bool == true
+        }
+        guard active.count == 1, let display = active.first, let id = display["displayId"] as? UInt32,
+            let angle = display["currentOrientation"] as? String else { return nil }
+        let orientations: [String: UInt32] = ["rot0": 1, "rot90": 3, "rot180": 2, "rot270": 4]
+        return Self(id: id, type: 0, orientation: orientations[angle] ?? 1, lit: true)
     }
 
     static func read(_ screen: AnyObject) -> Self? {

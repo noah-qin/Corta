@@ -22,29 +22,56 @@ import Foundation
 import ObjectiveC
 import os
 import Synchronization
+import XPC
 
 nonisolated extension SimulatorHIDBridge {
-    /// Resolves the universal `IndigoHIDTarget` for `udid`'s primary screen
-    /// (`screenType == 1 || 2 ? 0x1 : screenID | 0x40000000`), matching `SimulatorKit`.
-    func resolveTouchTarget(for udid: String) -> UInt32 {
+    func resolveTouchPanel(for udid: String) -> SimulatorIntegratedPanel? {
         let key = udid.uppercased()
         if let cached = state.withLock({ $0.touchTargets[key] }) {
             return cached
         }
         guard let panel = SimulatorIntegratedPanel.preferred(in: panels(for: key)) else {
-            return Self.fallbackTouchTarget
+            return nil
         }
-        setTouchTarget(panel.touchTarget, for: key)
-        return panel.touchTarget
+        setTouchPanel(panel, for: key)
+        return panel
     }
 
     /// Keep simctl's default on single-display devices. For a foldable,
-    /// query the current backlight again even if no sidebar is attached.
+    /// query the active display even if no sidebar is attached.
     @concurrent func captureDisplayArguments(for udid: String) async -> [String] {
         let screens = panels(for: udid.uppercased()).filter { $0.type == 0 }
-        guard screens.count > 1, let active = SimulatorIntegratedPanel.preferred(in: screens) else { return [] }
-        setTouchTarget(active.touchTarget, for: udid)
+        guard screens.count > 1 else { return [] }
+        let confirmed = await SimulatorIntegratedPanel.current(udid: udid)
+        guard let active = confirmed ?? SimulatorIntegratedPanel.preferred(in: screens) else { return [] }
+        setTouchPanel(active, for: udid)
         return ["--display=\(active.id)"]
+    }
+
+    /// Verify the active panel even when the guest acknowledges the event.
+    @concurrent func changeHinge(
+        _ action: SimulatorHingeAction, udid: String, target: Int
+    ) async -> SimulatorIntegratedPanel? {
+        let key = udid.uppercased()
+        let builtIn = panels(for: key).filter { $0.type == 0 }
+        guard !Task.isCancelled, builtIn.count == 2,
+            builtIn.contains(where: { Int($0.id) == target }) else { return nil }
+        do {
+            // Keep the guest's virtual HID service alive until the switch.
+            let channel = try SimulatorDTUHIDClient.shared.setHinge(action, udid: key)
+            defer { xpc_connection_cancel(channel) }
+            let deadline = ContinuousClock.now + .seconds(12)
+            repeat {
+                try await Task.sleep(for: .milliseconds(300))
+                if let panel = await SimulatorIntegratedPanel.current(udid: key), Int(panel.id) == target {
+                    setTouchPanel(panel, for: key)
+                    return panel
+                }
+            } while ContinuousClock.now < deadline
+        } catch {
+            return nil
+        }
+        return nil
     }
 
     private func panels(for key: String) -> [SimulatorIntegratedPanel] {

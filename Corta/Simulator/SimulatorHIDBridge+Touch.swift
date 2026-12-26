@@ -90,7 +90,7 @@ nonisolated extension SimulatorHIDBridge {
             return
         }
         let (symbols, client) = try ensureClient(for: udid)
-        let target = resolveTouchTarget(for: udid)
+        let target = resolveTouchPanel(for: udid)?.touchTarget ?? Self.fallbackTouchTarget
         let screenSize = CGSize(width: 1, height: 1)
         guard let message = symbols.makeMouse(
             &point, nil, target, phase.eventType, screenSize, 0)

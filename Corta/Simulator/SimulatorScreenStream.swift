@@ -69,6 +69,9 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
         var registrations: [UInt32: Registration] = [:]
         var active: SimulatorIntegratedPanel?
         var stopped = false
+        var integrated: [UInt32: SimulatorIntegratedPanel] = [:]
+        var panelProbe: Task<Void, Never>?
+        var panelRevision = 0
     }
 
     let udid: String
@@ -121,6 +124,8 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
     func stop() {
         let registrations = lock.withLock {
             state.stopped = true
+            state.panelProbe?.cancel()
+            state.panelProbe = nil
             defer { state.registrations.removeAll() }
             return state.registrations
         }
@@ -214,15 +219,17 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
         }
         guard lock.withLock({
             guard !state.stopped else { return false }
+            for (_, panel) in available where panel.type == 0 { state.integrated[panel.id] = panel }
             state.active = active
             return true
         }) else { return }
-        SimulatorHIDBridge.shared.setTouchTarget(active.touchTarget, for: udid)
+        SimulatorHIDBridge.shared.setTouchPanel(active, for: udid)
         // Register both built-in panels. The inactive display still emits
         // a black surface. Only the active panel may update the renderer.
         for (screen, panel) in available where panel.type == 0 || panel.id == active.id {
             registerCallbacks(on: screen, panel: panel)
         }
+        if isFoldable { refreshPanel() }
     }
 }
 
@@ -256,7 +263,7 @@ nonisolated extension SimulatorScreenStream {
             { [weak self] properties in
                 guard let properties, let updated = SimulatorIntegratedPanel.readProperties(properties),
                     updated.id == panel.id else { return }
-                self?.updatePanel(updated)
+                self?.propertiesChanged(updated)
             })
         if lock.withLock({ state.stopped }) { unregister(screen, uuid: uuid) }
     }
@@ -271,6 +278,52 @@ nonisolated extension SimulatorScreenStream {
         if let orientation { onSurfaceUpdate(surface, orientation) }
     }
 
+    var isFoldable: Bool {
+        lock.withLock { state.integrated.count > 1 }
+    }
+
+    private func propertiesChanged(_ panel: SimulatorIntegratedPanel) {
+        if !isFoldable {
+            updatePanel(panel)
+            return
+        }
+        let changed = lock.withLock {
+            state.integrated.updateValue(panel, forKey: panel.id) != panel
+        }
+        if changed { refreshPanel() }
+    }
+
+    // Probe at attach and coalesce changes to display properties. No
+    // per-frame commands or idle timer, including on single-screen devices.
+    private func refreshPanel() {
+        lock.withLock {
+            guard !state.stopped else { return }
+            state.panelProbe?.cancel()
+            state.panelRevision &+= 1
+            let revision = state.panelRevision
+            state.panelProbe = Task { [weak self, udid] in
+                try? await Task.sleep(for: .milliseconds(180))
+                guard !Task.isCancelled, let panel = await SimulatorIntegratedPanel.current(udid: udid),
+                    !Task.isCancelled else { return }
+                self?.streamQueue.async { [weak self] in
+                    guard let self, self.lock.withLock({ self.state.panelRevision == revision }) else { return }
+                    self.updatePanel(panel)
+                }
+            }
+        }
+    }
+
+    func selectPanel(_ panel: SimulatorIntegratedPanel) {
+        streamQueue.async { [weak self] in
+            guard let self else { return }
+            self.lock.withLock {
+                self.state.panelRevision &+= 1
+                self.state.panelProbe?.cancel()
+            }
+            self.updatePanel(panel)
+        }
+    }
+
     private func updatePanel(_ panel: SimulatorIntegratedPanel) {
         let change = lock.withLock { () -> (previous: SimulatorIntegratedPanel, surface: IOSurface?)? in
             guard !state.stopped, let previous = state.active,
@@ -281,9 +334,9 @@ nonisolated extension SimulatorScreenStream {
         }
         guard let change else { return }
         if change.previous.id != panel.id {
-            SimulatorHIDBridge.shared.setTouchTarget(panel.touchTarget, for: udid)
+            SimulatorHIDBridge.shared.setTouchPanel(panel, for: udid)
             if let surface = change.surface { onSurfaceUpdate(surface, panel.orientation) }
         }
-        if change.previous.orientation != panel.orientation { onOrientationChange(panel.orientation) }
+        if isFoldable || change.previous.orientation != panel.orientation { onOrientationChange(panel.orientation) }
     }
 }
