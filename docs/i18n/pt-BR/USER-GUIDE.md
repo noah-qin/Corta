@@ -279,6 +279,7 @@ Nomes e caminhos locais confirmados ficam em texto simples em `workspaces.json`.
   Solarized claro ao lado de um Corta escuro é `theme = light:solarized,dark:corta`. Uma troca funde a janela nas novas
   cores. Você pode definir seu próprio tema por **Visualização ▸ Editor de temas…** ou no
   arquivo de configuração, ou herdar de um e mudar algumas cores ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Botões.** As ações principais usam a cor de destaque do macOS. O Corta escolhe texto claro ou escuro conforme o fundo. Mudar o tema do terminal não altera a cor dos botões.
 - **Unicode.** Texto chinês, japonês e coreano ocupa duas colunas e se alinha com todo o resto; emoji, marcas combinantes,
   bandeiras e sequências de emoji são um agrupamento cada. Caracteres que faltam na fonte vêm das fontes de substituição do
   sistema. Sequências padronizadas de apresentação emoji (um caractere de texto seguido de VS16, como ⚠️ ou ✍️) ocupam duas

@@ -1046,6 +1046,23 @@ Never change global hotkeys, secure-input state, shell startup files or
 dependencies and per-process environments. Use temporary directories for
 fixtures and clean up the resources you create.
 
+### Primary button contrast
+
+Compare active windows in light and dark appearance on the same background.
+Use an isolated process per accent. Test the app default and the blue,
+purple, pink, red, orange, yellow, green and graphite system overrides.
+Include a SwiftUI primary button, an AppKit primary button, a selected
+segment and an active circular icon. Keep a secondary action and a disabled
+primary action nearby. Check the disabled state on both sides of the style
+modifier and verify the default and cancel shortcuts.
+
+Record the screenshot profile, scale and modal fill in a rectangle inside
+each control. Compare the label and fill in the same color space. Keep
+the unrounded ratios when screening ordinary text at 4.5 to 1 and
+essential icons at 3 to 1. A screenshot samples one backdrop. Repeat the
+check in a real sheet and on an inactive window. Check disabled controls
+for a distinct state separately.
+
 ### Simulator presentation and CLI verification
 
 Use a staged Release build and a disposable simulator. Enable

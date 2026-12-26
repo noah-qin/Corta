@@ -291,6 +291,7 @@ Les noms et les chemins locaux confirmés sont enregistrés en clair dans `works
   changement fond la fenêtre vers ses nouvelles couleurs. Vous pouvez définir votre propre thème via
   **Présentation ▸ Éditeur de thème…** ou dans le fichier de configuration, ou hériter d’un thème et changer quelques
   couleurs ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Boutons.** Les actions principales utilisent la couleur d’accentuation de macOS. Corta choisit un texte clair ou foncé selon le fond. Changer le thème du terminal ne modifie pas la couleur des boutons.
 - **Unicode.** Le texte chinois, japonais et coréen occupe deux colonnes et s’aligne avec le reste ; emoji, signes
   combinants, drapeaux et séquences d’emoji forment chacun une grappe. Les caractères absents de la police viennent des
   polices de secours du système. Les séquences de présentation emoji standardisées (un caractère texte suivi de VS16,

@@ -58,18 +58,55 @@ enum CortaDesign {
     }
 }
 
-/// Choose the more legible foreground on a custom tinted surface, including
-/// user-selected light accents. Native prominent buttons resolve their own ink.
+/// Use the same foreground for text and symbols on a given accent.
 struct CortaActionInk: ShapeStyle {
     var fill: Color?
     var fallback: Color = .primary
 
     func resolve(in environment: EnvironmentValues) -> Color {
         guard let fill else { return fallback }
-        let rgb = fill.resolve(in: environment)
-        let luminance = 0.2126 * rgb.linearRed + 0.7152 * rgb.linearGreen + 0.0722 * rgb.linearBlue
-        // Equal black and white contrast occurs at sqrt(1.05 * 0.05) - 0.05.
-        return luminance > 0.179 ? .black : .white
+        return Self.prefersBlack(fill.resolve(in: environment)) ? .black : .white
+    }
+
+    nonisolated static func prefersBlack(_ color: Color.Resolved) -> Bool {
+        // Display P3 accents can have negative extended-sRGB channels.
+        // Compare black and white against the bounded linear sRGB color.
+        func channel(_ value: Float) -> Float { min(1, max(0, value)) }
+        let luminance = 0.2126 * channel(color.linearRed)
+            + 0.7152 * channel(color.linearGreen)
+            + 0.0722 * channel(color.linearBlue)
+        return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+    }
+
+    static let appKitAccentInk = NSColor(name: nil) { appearance in
+        var ink = NSColor.labelColor
+        appearance.performAsCurrentDrawingAppearance {
+            guard let accent = NSColor.controlAccentColor.usingColorSpace(.sRGB) else { return }
+            let color = Color.Resolved(red: Float(accent.redComponent),
+                                       green: Float(accent.greenComponent),
+                                       blue: Float(accent.blueComponent))
+            ink = prefersBlack(color) ? .black : .white
+        }
+        return ink
+    }
+}
+
+/// A prominent button supplies its own foreground unless the style is
+/// applied to the label. Leave disabled and inactive text to the system.
+private struct CortaPrimaryGlassStyle: PrimitiveButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.appearsActive) private var active
+
+    func makeBody(configuration: PrimitiveButtonStyleConfiguration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            if enabled && active {
+                configuration.label.foregroundStyle(CortaActionInk(fill: .accentColor))
+            } else {
+                configuration.label
+            }
+        }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.capsule)
     }
 }
 
@@ -274,6 +311,16 @@ extension NSButton {
         controlSize = .large
         bezelColor = primary ? .controlAccentColor : nil
         tintProminence = primary ? .primary : .none
+
+        // Glass buttons ignore contentTintColor for their titles.
+        let text = NSMutableAttributedString(attributedString: attributedTitle)
+        let range = NSRange(location: 0, length: text.length)
+        if primary {
+            text.addAttribute(.foregroundColor, value: CortaActionInk.appKitAccentInk, range: range)
+        } else {
+            text.removeAttribute(.foregroundColor, range: range)
+        }
+        attributedTitle = text
     }
 }
 
@@ -303,8 +350,7 @@ extension View {
 
     /// Primary capsule Liquid Glass action button following `Color.accentColor`.
     func cortaPrimaryGlassButton() -> some View {
-        buttonStyle(.glassProminent)
-            .buttonBorderShape(.capsule)
+        buttonStyle(CortaPrimaryGlassStyle())
     }
 
     /// Secondary capsule Liquid Glass action button.

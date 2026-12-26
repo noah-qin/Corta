@@ -12,6 +12,9 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Primary glass buttons use dark or light labels to suit the accent color,
+  including graphite and the default blue. Selected segments and active icons
+  use the same contrast rule.
 - Clearing one saved workspace layout now uses a singular prompt. The
   confirmation lists the affected names and keeps Cancel focused.
 - VoiceOver announces the new command and its shortcut when you move with

@@ -44,8 +44,19 @@ Following Apple's Liquid Glass guidelines:
 The [accent asset](../Corta/Assets.xcassets/AccentColor.colorset/Contents.json)
 defines the input to the system material. Compare rendered samples in the same
 color space, appearance, window state and surroundings. A prominent action can
-look gray in an inactive window. Check its enabled state independently. Use
-`CortaActionInk` to choose legible icons on custom tinted fills.
+look gray in an inactive window. Check its enabled state independently.
+
+`CortaActionInk` chooses black or white for primary button labels, selected
+segments and active symbols. Convert the resolved fill to linear sRGB and
+clamp each channel before computing relative luminance. Extended sRGB
+can represent a Display P3 blue with a negative red component. Including
+that negative value can incorrectly favor white text.
+
+SwiftUI applies the foreground to the label inside the native prominent
+style. AppKit uses a dynamic title color on the glass button. Both retain
+the accent fill. Let macOS handle disabled text and secondary actions.
+Check the [foreground samples](TESTING.md#primary-button-contrast) after
+changing any of these styles.
 
 **Tinting rules**
 

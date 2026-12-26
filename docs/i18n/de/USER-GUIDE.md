@@ -294,6 +294,7 @@ Namen und bestätigte lokale Pfade stehen im Klartext in `workspaces.json`.
   Ein Wechsel blendet das Fenster sanft in seine neuen Farben über. Über **Darstellung ▸ Themeneditor…** oder in der
   Konfigurationsdatei kannst du ein eigenes Thema definieren oder von einem erben und ein paar Farben ändern
   ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Schaltflächen.** Primäre Aktionen verwenden die Akzentfarbe von macOS. Corta wählt je nach Hintergrund eine helle oder dunkle Beschriftung. Ein Wechsel des Terminalthemas ändert die Akzentfarbe der Schaltflächen nicht.
 - **Unicode.** Chinesischer, japanischer und koreanischer Text belegt zwei Spalten und richtet sich mit allem anderen aus;
   Emoji, kombinierende Zeichen, Flaggen und Emoji-Sequenzen sind jeweils ein Cluster. Zeichen, die der Schrift fehlen,
   kommen aus den Ersatzschriften des Systems. Standardisierte Emoji-Darstellungssequenzen (ein Textzeichen gefolgt von
