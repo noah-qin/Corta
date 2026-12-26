@@ -101,6 +101,10 @@ Le périmètre limité à macOS et l’absence de mode de contrôle tmux, d’IA
 [décisions arrêtées](../../DECISIONS.md) (en anglais) ; les sessions tmux ordinaires tournent dans Corta comme des
 programmes de terminal.
 
+### [Simulateurs mobiles](USER-GUIDE.md#mobile-simulators)
+
+Testez des apps iOS et Android à côté du terminal et enregistrez des captures PNG et des vidéos MP4.
+
 ## À votre façon
 
 Les réglages sont stockés dans `~/.config/corta/config`. La fenêtre Réglages native et le fichier texte modifient la

@@ -101,6 +101,10 @@ Que Corta sea solo para macOS y no incluya el modo de control de tmux, IA integr
 [decisiones tomadas](../../DECISIONS.md) (en inglés); las sesiones normales de tmux se ejecutan dentro de Corta como
 programas de terminal.
 
+### [Simuladores móviles](USER-GUIDE.md#mobile-simulators)
+
+Prueba apps de iOS y Android junto al terminal y guarda capturas PNG y grabaciones MP4.
+
 ## Hazlo tuyo
 
 Los ajustes se guardan en `~/.config/corta/config`. La ventana de Ajustes nativa y el archivo de texto editan la misma

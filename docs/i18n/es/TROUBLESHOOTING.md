@@ -389,6 +389,13 @@ Corta después de cambiarlo. El formato de los números sigue la región y puede
 
 ---
 
+<a id="mobile-simulators"></a>
+## Simuladores móviles
+
+Si falta el Duo, comprueba los modelos disponibles en Xcode con `xcrun simctl list devicetypes`. La lista solo incluye dispositivos ya creados. Espera a que aparezca la vista previa y busca el botón junto al de rotación. Si falla la vista nativa, elige «Solo pantalla». Android usa el marco integrado si no hay una apariencia compatible en el SDK.
+
+[Simuladores móviles](USER-GUIDE.md#mobile-simulators) · [Configuración y comandos](../../CONFIGURATION.md#simulator-testing)
+
 <a id="updating"></a>
 
 ## Actualizaciones

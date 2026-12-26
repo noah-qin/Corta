@@ -19,6 +19,7 @@ Corta 能做的一切，以及从哪里找到它。每一节都会说明功能�
 - [从其他终端迁移](#coming-from-another-terminal)
 - [窗口、标签页和窗格](#windows-tabs-and-panes)
 - [工作区](#workspaces)
+- [移动设备模拟器](#mobile-simulators)
 - [文字、字体和主题](#text-fonts-and-themes)
 - [个性化终端](#personalizing-the-terminal)
 - [会话结束时](#when-a-session-ends)
@@ -215,6 +216,17 @@ Corta 不会创建 Git 工作树或移动项目文件。
 **设置 ▸ 隐私与安全性 ▸ 本地数据**中可以核对数量、查看清单并清空已保存的工作区。
 移除后，原窗口会作为普通窗口继续运行，项目文件、历史记录、远程编辑副本和自动恢复功能都会保留。
 工作区名、自定义标签名和确认的本地目录保存在本机的 `workspaces.json` 中，请避免在名称中填写敏感信息。
+
+<a id="mobile-simulators"></a>
+## 移动设备模拟器
+
+点工具栏的手机图标，选择设备或点「新建模拟器」。iOS 需要兼容的 Xcode 运行时，Android 需要 SDK、模拟器及系统镜像。iPhone Duo 启动后，点预览下方的「展开」或「合拢」。兼容的 Xcode 可在「设备外观」中显示 Device Hub 原生视图。换屏前先停止录屏，切换后重新开始。
+
+Android 默认申请 2 GiB 访客内存，保留原分辨率和刷新率。脚本和 AI 助手需要先启用 `simulator-cli`，再从新窗格运行。该选项默认关闭。
+
+在有铰链传感器的 Android 设备上，可在显示选项中合拢、半开、展开或设置铰链角度。旋转按钮会模拟物理旋转，并保留系统的旋转锁定。按住 Option 拖动可模拟双指操作。在 SFTP 中选中一个普通文件，按空格可快速查看，右键可共享。两种操作都会下载临时副本。工作区文件夹移动后，请先核对建议路径再确认。
+
+[配置与命令](../../CONFIGURATION.md#simulator-testing) · [性能实测](../../PERFORMANCE.md#android-emulator-measurements)
 
 <a id="text-fonts-and-themes"></a>
 

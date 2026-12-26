@@ -12,6 +12,22 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Android foldables offer Fold, Unfold, Half open and hinge angle
+  presets. Rotate changes the virtual sensor. A separate action can lock
+  screen rotation. Touch and keyboard input share an ordered stream.
+- iOS uses Xcode's JSON device and display information, reboot with a
+  readiness check, and screen-specific captures with screenshot masks.
+  Both platforms observe recording process termination.
+- Split, sidebar, theme and tab scrolling animations follow the display.
+  AppKit manages tab and pane drag sessions and the search fields in
+  Command History and the Command Palette.
+- The SFTP listing uses native table drops, file-type icons, Quick Look,
+  Share and cancellable progress. Remote edits coordinate snapshot reads.
+- Workspace mapping can suggest a moved local folder for review. Rename
+  and Settings edits support Undo when the saved value still matches.
+- `corta sim fold` and `corta sim unfold` use the existing input permission.
+  Check `capabilities` first. Stop the current recording before switching
+  panels.
 - The embedded simulator CLI can inspect and assert on iOS accessibility
   identifiers and Android resource IDs, enter Unicode in supported iOS
   fields, and export PNG screenshots and MP4 recordings. Enable
@@ -21,8 +37,12 @@ Versioning for compatibility changes.
   mask when available. Without a matching skin, Corta draws the device
   frame offline. Choose **Slim frame** or **Screen only** in Display options
   to hide the hardware details.
-- The iPhone Duo sidebar adds Unfold and Fold next to Rotate. Touches
-  follow the active display.
+- The iPhone Duo sidebar adds **Unfold** and **Fold** beside Rotate.
+  Device frame hosts Xcode’s DeviceKit view on compatible installations.
+  Screen only remains available. Switching panels accounts for the
+  inner display’s quarter turn and follows the active touch target.
+- Removed the extra shadow around simulator frames that could leave a
+  dark strip at the bottom of the preview.
 - On dual-screen simulators the sidebar and captures now check which
   built-in display is active. Recordings use the panel active at the
   start of the recording.
@@ -36,7 +56,7 @@ Versioning for compatibility changes.
   presentation times with `CORTA_SIMULATOR_METRICS=1`.
 - Disposable test runs skip unused Metal archives. Regular launches reuse
   a stable temporary archive path to limit Metal usage index growth.
-- The iOS Simulator sidebar now draws each device with Apple's installed
+- On single-screen iOS devices, Device frame uses Apple's installed
   DeviceKit chrome and places the live screen in that chrome's display
   hole, including the hardware buttons listed in `chrome.json`.
 - The iOS Simulator sidebar keeps the last device list when `simctl`

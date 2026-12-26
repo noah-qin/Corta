@@ -94,6 +94,10 @@ shasum -a 256 -c Corta-x.y.z.dmg.sha256
 Corta 只做 macOS，不支持 tmux 控制模式、内置 AI 和脚本引擎，这些都是
 [已定的决策](../../DECISIONS.md)（英文）；普通的 tmux 会话作为终端程序在 Corta 里照常运行。
 
+### [移动设备模拟器](USER-GUIDE.md#mobile-simulators)
+
+在终端旁测试 iOS 和 Android 应用，可保存 PNG 截图和 MP4 录像。
+
 ## 按你的方式来
 
 设置保存在 `~/.config/corta/config`。原生设置窗口和这个文本文件编辑的是同一份配置。

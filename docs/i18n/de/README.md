@@ -100,6 +100,10 @@ Im Test meldete Codex 0.166.0 seinen Zustand über den allgemeinen Parser.
 Dass Corta nur macOS unterstützt und keinen tmux-Steuermodus, keine eingebaute KI und keine Skript-Engine hat, sind
 [getroffene Entscheidungen](../../DECISIONS.md) (Englisch); gewöhnliche tmux-Sitzungen laufen als Terminalprogramme in Corta.
 
+### [Mobile Simulatoren](USER-GUIDE.md#mobile-simulators)
+
+Teste iOS- und Android-Apps neben dem Terminal und speichere Screenshots als PNG und Aufnahmen als MP4.
+
 ## Mach es zu deinem
 
 Einstellungen werden in `~/.config/corta/config` gespeichert. Das native Einstellungsfenster und die Textdatei

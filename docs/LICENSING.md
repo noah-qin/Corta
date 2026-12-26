@@ -135,3 +135,9 @@ notices of the code it bundles are in
 version `Package.resolved` pins; `AcknowledgementsTests` fails when Sparkle
 is updated and the copy is not. Adding a dependency means adding its notice
 the same way.
+
+The [simulator sidebar](USER-GUIDE.md#mobile-simulators) reads device
+artwork and frameworks from the user's Xcode or Android SDK. Keep
+those resources out of source fixtures and release archives. Use
+synthetic profiles for portable tests and gate local integration
+checks on the installed device profiles.

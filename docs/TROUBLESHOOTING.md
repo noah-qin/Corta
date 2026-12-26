@@ -530,6 +530,46 @@ Number formatting follows the region and can differ from the language.
 
 ---
 
+## Mobile simulators
+
+**Duo is missing from the list.** The picker shows created devices.
+Choose **New Simulator…** and select a compatible iOS runtime. Check
+`xcode-select -p`, `xcrun simctl list devicetypes` and
+`xcrun simctl list runtimes`. The active Xcode must provide the Duo
+profile and a compatible runtime. Renaming a regular iPhone cannot add
+a second display.
+
+**Fold or Unfold is missing, or the screen looks sideways.** Wait for
+the live preview and look beside Rotate below the device. The label
+describes the next action. Try **Screen only**, check the app's rotation
+lock and compare the active display in
+`xcrun devicectl device info displays --device "$DEVICE"`. Device Hub
+and the guest can report different orientations. A native view that
+stays blank after an Xcode update can be bypassed with **Screen only**.
+
+**Android does not fold or rotate.** Check the selected AVD's hinge
+sensor and the local emulator controller. A hardware profile without
+that sensor has no fold menu. Rotate respects the guest's lock. Choose
+**Display options → Lock screen rotation → Use auto-rotate** if you
+want to release it. Test in a resizable app.
+
+**An SFTP preview is missing.** Select one regular file. Check that
+the transfer completed on the same connection and that macOS has a
+Quick Look preview for its type. Reconnecting invalidates old requests.
+
+**Android has no camera hole or uses too much memory.** Check the AVD's
+skin and display dimensions. Without matching artwork the offline frame
+only draws a camera hole for a recognised circular cutout. An already
+running emulator keeps its launch settings. Save your work and stop the
+AVD before starting it from Corta with a different [memory setting](CONFIGURATION.md#simulator-testing).
+QEMU's host footprint includes graphics and device state.
+
+**The CLI cannot capture or the video shows the old panel.** Check
+`simulator-cli` and `simulator-cli-capture`, open a new pane and use the
+exact ID from `corta sim list --json`. Stop recording before folding.
+Check `corta sim record status --udid "$DEVICE" --json` and use
+`record retry` with a fresh output path if export failed.
+
 ## Updating
 
 ### Check for Updates… finds nothing

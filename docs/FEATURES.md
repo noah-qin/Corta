@@ -254,6 +254,27 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
 See [Security](SECURITY.md) for the boundaries between terminal output, local
 files, remote connections and child-process input.
 
+## Mobile simulators
+
+- The [sidebar](USER-GUIDE.md#mobile-simulators) supports local iOS
+  simulators and Android AVDs, touch and keyboard input, package
+  installation, launch, PNG capture and MP4 recording.
+- Duo has a native Device frame option on compatible Xcode installations,
+  Fold and Unfold controls, and a screen-only fallback. Android uses
+  matching local SDK artwork or an offline frame. AVDs with a hinge
+  expose posture and angle controls. Physical rotation leaves the
+  Android rotation lock alone.
+- Option-drag sends two mirrored Android contacts. Right-click and wheel
+  input use the emulator controller. Pinch to zoom and scroll to pan.
+- [`corta sim`](CONFIGURATION.md#simulator-testing) is opt-in. A script
+  can fold and unfold compatible devices, wait for UI elements,
+  assert text or identifiers and export evidence.
+  OCR can match text when accessibility is unavailable. Identifiers
+  require native inspection. A recording stays on its starting panel.
+- [Low memory](PERFORMANCE.md#android-emulator-measurements) preserves
+  the Android display settings and requests 2 GiB of guest RAM on boot.
+  Use Standard when testing memory-sensitive behaviour.
+
 ## macOS integration
 
 - Open a folder in a new window: Finder's **New Corta Window Here** service,

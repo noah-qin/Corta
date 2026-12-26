@@ -13,6 +13,7 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 - [Coming from another terminal](#coming-from-another-terminal)
 - [Windows, tabs and panes](#windows-tabs-and-panes)
 - [Workspaces](#workspaces)
+- [Mobile simulators](#mobile-simulators)
 - [Text, fonts and themes](#text-fonts-and-themes)
 - [Personalizing the terminal](#personalizing-the-terminal)
 - [When a session ends](#when-a-session-ends)
@@ -210,6 +211,12 @@ its tab.
 
 ## Workspaces
 
+When a local folder moves, the mapping sheet may suggest the new
+location. Select the suggestion or an ancestor in the path control,
+review the affected panes and confirm the mapping. Moving a directory
+does not edit saved workspaces automatically. Use Undo for a workspace
+rename or a change made in Settings while the same value is current.
+
 Arrange a project in one window, then choose **File ▸ Save Current Window as
 Workspace…**. Choose a visible name. Names are unique regardless of case.
 Check the numbered pane diagrams and review the starting folder or manual
@@ -332,6 +339,54 @@ clearing them. Removal leaves running windows open as ordinary windows.
 Project files, automatic window restoration, history and remote edits stay
 intact. Choose names and paths with care, since both are stored locally in
 [plaintext metadata](SECURITY.md#5-data-at-rest).
+
+## Mobile simulators
+
+Click the phone in the toolbar. Select an existing device or choose
+**New Simulator…**. For iOS, the selected Xcode needs a compatible device
+type and runtime. For Android, install the SDK emulator, platform tools
+and a system image. You can use an existing Android Virtual Device (AVD).
+An SDK skin is optional.
+
+1. Boot the device and wait for the preview. Drag a simulator `.app` or
+   an Android `.apk` onto the matching preview to install it. Use the
+   app list to launch an installed app.
+2. Use **Display options** to select the frame or **Screen only**.
+   Command-double-click to zoom, then scroll to pan. Control-Escape
+   releases keyboard capture. Click Rotate for clockwise rotation or
+   Option-click for the other direction. Apps can lock orientation.
+3. On a booted **iPhone Duo**, choose **Unfold** below the cover or
+   **Fold** below the inner screen. Wait for the opposite action to
+   appear. Device frame uses the local Xcode Device Hub renderer on
+   compatible installations. Screen only keeps the display visible
+   when the native view is unavailable.
+4. Use the capture controls to save a screenshot or recording to the
+   Desktop. The files contain the guest display without the surrounding
+   frame or hinge animation. Stop recording before switching panels,
+   then start a new recording on the other screen.
+
+For repeatable tests, enable only the [simulator permissions](SECURITY.md#410-local-simulator-ipc-simulator-cli)
+you need. Open a new pane, run `corta sim list --json` and follow the
+[CLI walkthrough](CONFIGURATION.md#simulator-testing). A coding agent
+started in that pane inherits those permissions. Use disposable accounts
+and avoid real secrets in commands, logs and recordings.
+
+See [troubleshooting](TROUBLESHOOTING.md#mobile-simulators) if a device,
+button or frame is missing.
+
+### Test a folding Android app
+
+Select a running AVD with a hinge sensor. In **Display options** choose
+**Fold**, **Half open** or **Unfold**, or choose a preset under **Hinge
+angle**. Wait for the app to finish resizing. An AVD can simulate a hinge
+without switching panels at every angle.
+
+Rotate changes the virtual device's physical orientation. To test a
+fixed orientation, use **Lock screen rotation** and choose a quarter
+turn. Choose **Use auto-rotate** to release the lock. A guest app can
+restrict rotation. Option-drag sends a second, mirrored finger. At the
+default zoom, the wheel scrolls in Android. Pinch to enlarge the preview
+and scroll to pan it.
 
 ## Text, fonts and themes
 
@@ -887,6 +942,19 @@ Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
 `ProxyJump` all apply — and has no SSH implementation of its own.
 
 - [Link a remote project](#link-a-remote-project)
+
+### Preview or share an SFTP file
+
+Select one regular file and press Space for Quick Look. Use its context
+menu to share a copy with a macOS service. Both actions download the
+file through the transfer queue. Check the size first. Cancel an active
+transfer in the transfers list. Close Quick Look when done. Sharing
+services may retain their own copies.
+
+The icon comes from the filename extension. Hovering over a file does
+not fetch its contents. Drop local files on a directory row to upload
+there, or on empty space to upload into the current directory. Drag a
+remote file to Finder to start a download when the drop is accepted.
 
 ### Link a remote project
 

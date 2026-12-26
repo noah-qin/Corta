@@ -394,6 +394,13 @@ Redémarrez Corta après l’avoir changée. Le format des nombres suit la régi
 
 ---
 
+<a id="mobile-simulators"></a>
+## Simulateurs mobiles
+
+Si le Duo est absent, vérifiez les modèles de Xcode avec `xcrun simctl list devicetypes`. La liste contient uniquement les appareils déjà créés. Une fois l’aperçu chargé, cherchez la commande de pliage à côté de la rotation. Si la vue native échoue, choisissez « Écran seul ». Android utilise le cadre intégré si le SDK ne fournit aucun habillage adapté.
+
+[Simulateurs mobiles](USER-GUIDE.md#mobile-simulators) · [Configuration et commandes](../../CONFIGURATION.md#simulator-testing)
+
 <a id="updating"></a>
 
 ## Mises à jour

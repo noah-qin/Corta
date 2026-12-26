@@ -19,6 +19,7 @@ sauf Rechercher le suivant et Rechercher le précédent peuvent être modifiés 
 - [Venir d’un autre terminal](#coming-from-another-terminal)
 - [Fenêtres, onglets et volets](#windows-tabs-and-panes)
 - [Espaces de travail](#workspaces)
+- [Simulateurs mobiles](#mobile-simulators)
 - [Texte, polices et thèmes](#text-fonts-and-themes)
 - [Personnaliser le terminal](#personalizing-the-terminal)
 - [Quand une session se termine](#when-a-session-ends)
@@ -247,6 +248,17 @@ Avec **…** sur une ligne ou **Fenêtre ▸ Espaces de travail ▸ Gérer les e
 avant de tout effacer. Les fenêtres ouvertes deviennent des fenêtres ordinaires. Les fichiers du projet,
 la restauration des fenêtres, l’historique et les copies de fichiers distants sont conservés.
 Les noms et les chemins locaux confirmés sont enregistrés en clair dans `workspaces.json`.
+
+<a id="mobile-simulators"></a>
+## Simulateurs mobiles
+
+Cliquez sur le téléphone dans la barre d’outils et choisissez un appareil ou « Nouveau simulateur ». iOS nécessite un environnement Xcode compatible. Pour Android, installez le SDK, l’émulateur et une image système. Une fois l’iPhone Duo démarré, cliquez sur « Déplier » ou « Replier » sous l’aperçu. Avec une version compatible de Xcode, « Cadre de l’appareil » affiche la vue native de Device Hub. Arrêtez l’enregistrement avant de changer d’écran et relancez-le ensuite.
+
+Android demande par défaut 2 Gio de mémoire pour le système invité et conserve la résolution et la fréquence de rafraîchissement. Pour les scripts et agents IA, activez `simulator-cli`, désactivé par défaut, puis ouvrez un nouveau volet.
+
+Sur Android avec capteur de charnière, choisissez la position ou l’angle dans les options d’affichage. La rotation préserve le verrouillage de l’écran. Faites glisser avec Option pour simuler deux doigts. Dans SFTP, sélectionnez un fichier puis appuyez sur Espace pour un aperçu ou ouvrez le menu contextuel pour le partager. Ces actions téléchargent une copie temporaire. Après le déplacement d’un dossier d’espace de travail, vérifiez le chemin proposé avant de confirmer.
+
+[Configuration et commandes](../../CONFIGURATION.md#simulator-testing) · [Mesures](../../PERFORMANCE.md#android-emulator-measurements)
 
 <a id="text-fonts-and-themes"></a>
 

@@ -72,6 +72,14 @@ concentrically inside parent cards, popovers, and sheets.
 
 ## 4. Button Hierarchy
 
+**Simulator preview.** Keep the Fold or Unfold label beside Rotate below
+the device. The icon and localized label describe the next action.
+Disable repeated changes while waiting for the active panel. Test both
+canvas brightnesses at the narrow sidebar width. Device artwork supplies
+its own edge shading. Leave the full-device SwiftUI shadow off so the
+scroll view cannot clip a second halo. Keep the controls outside the
+display hit area and outside exported media.
+
 | Kind | Implementation | Layer & Shape |
 | :--- | :--- | :--- |
 | Primary action | `.cortaPrimaryGlassButton()` (`.buttonStyle(.glassProminent)`) | Controls — Capsule |

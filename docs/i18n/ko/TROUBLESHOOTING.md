@@ -354,6 +354,13 @@ Corta는 macOS가 Corta에 고른 언어를 따릅니다(시스템 설정 ▸ �
 
 ---
 
+<a id="mobile-simulators"></a>
+## 모바일 시뮬레이터
+
+Duo가 없으면 `xcrun simctl list devicetypes`로 현재 Xcode의 지원 기종을 확인하세요. 목록에는 생성된 기기만 표시됩니다. 미리보기가 나타나면 회전 버튼 옆을 확인하세요. 기본 보기를 사용할 수 없으면 ‘화면만’을 선택하세요. Android는 일치하는 SDK 스킨이 없으면 내장 프레임을 사용합니다.
+
+[모바일 시뮬레이터](USER-GUIDE.md#mobile-simulators) · [설정 및 명령어](../../CONFIGURATION.md#simulator-testing)
+
 <a id="updating"></a>
 
 ## 업데이트

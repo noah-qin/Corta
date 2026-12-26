@@ -196,6 +196,13 @@ the automation does not bypass the ruleset or push directly to `main`.
 
 ## Validation
 
+For simulator changes, smoke-test the signed app with the local Xcode
+and SDK using the [sidebar checklist](TESTING.md#simulator-presentation-and-cli-verification).
+Check launch without either optional toolchain, Duo Device frame and the
+screen-only fallback, and an Android AVD without an SDK skin. Record the
+tool versions and cases skipped. An ad hoc development build alone cannot
+verify library loading in the distributed app.
+
 ```sh
 python3 -B -m unittest discover -s scripts/tests -v
 bash -n scripts/prepare-release.sh

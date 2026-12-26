@@ -397,6 +397,13 @@ Starte Corta nach einer Änderung neu. Zahlenformate folgen der Region und könn
 
 ---
 
+<a id="mobile-simulators"></a>
+## Mobile Simulatoren
+
+Fehlt das Duo, prüfe die Gerätetypen von Xcode mit `xcrun simctl list devicetypes`. Die Liste enthält nur angelegte Geräte. Die Klappfunktion erscheint neben der Drehfunktion, sobald die Vorschau bereit ist. Wähle „Nur Bildschirm“, falls die native Ansicht ausfällt. Android verwendet ohne passenden SDK-Skin den integrierten Rahmen.
+
+[Mobile Simulatoren](USER-GUIDE.md#mobile-simulators) · [Konfiguration und Befehle](../../CONFIGURATION.md#simulator-testing)
+
 <a id="updating"></a>
 
 ## Aktualisieren

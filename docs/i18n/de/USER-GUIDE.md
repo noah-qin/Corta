@@ -19,6 +19,7 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 - [Von einem anderen Terminal umsteigen](#coming-from-another-terminal)
 - [Fenster, Tabs und Bereiche](#windows-tabs-and-panes)
 - [Arbeitsbereiche](#workspaces)
+- [Mobile Simulatoren](#mobile-simulators)
 - [Text, Schriften und Themen](#text-fonts-and-themes)
 - [Das Terminal personalisieren](#personalizing-the-terminal)
 - [Wenn eine Sitzung endet](#when-a-session-ends)
@@ -250,6 +251,17 @@ Unter **Einstellungen ▸ Datenschutz & Sicherheit ▸ Lokale Daten** kannst du 
 Arbeitsbereiche löschen. Geöffnete Fenster laufen als normale Fenster weiter. Projektdateien,
 Fensterwiederherstellung, Verlauf und lokale Kopien von entfernten Dateien bleiben erhalten.
 Namen und bestätigte lokale Pfade stehen im Klartext in `workspaces.json`.
+
+<a id="mobile-simulators"></a>
+## Mobile Simulatoren
+
+Klicke auf das Telefonsymbol und wähle ein Gerät oder „Neuer Simulator“. iOS braucht eine passende Xcode-Laufzeit, Android das SDK, den Emulator und ein Systemabbild. Beim gestarteten iPhone Duo findest du „Aufklappen“ und „Zuklappen“ unter der Vorschau. Mit einer kompatiblen Xcode-Version zeigt „Geräterahmen“ die native Ansicht von Device Hub. Beende die Aufnahme vor dem Displaywechsel und starte danach eine neue.
+
+Android fordert standardmäßig 2 GiB Gast-RAM an und behält Auflösung und Bildwiederholrate bei. Für Skripte und KI-Agenten aktiviere das standardmäßig ausgeschaltete `simulator-cli` und öffne einen neuen Bereich.
+
+Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger. In SFTP öffnet die Leertaste eine Vorschau der ausgewählten Datei. Teilen ist im Kontextmenü verfügbar. Beide Aktionen laden eine temporäre Kopie herunter. Prüfen Sie nach dem Verschieben eines Arbeitsbereichsordners den vorgeschlagenen Pfad vor dem Bestätigen.
+
+[Konfiguration und Befehle](../../CONFIGURATION.md#simulator-testing) · [Messwerte](../../PERFORMANCE.md#android-emulator-measurements)
 
 <a id="text-fonts-and-themes"></a>
 

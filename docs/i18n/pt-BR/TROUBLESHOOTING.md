@@ -385,6 +385,13 @@ o Corta depois de mudar. A formatação de números segue a região e pode ser d
 
 ---
 
+<a id="mobile-simulators"></a>
+## Simuladores móveis
+
+Se o Duo não aparecer, confira os modelos do Xcode com `xcrun simctl list devicetypes`. A lista só inclui dispositivos já criados. Após carregar a prévia, procure o botão ao lado do controle de rotação. Se a visualização nativa falhar, escolha “Apenas tela”. Sem uma aparência compatível no SDK, o Android usa a moldura integrada.
+
+[Simuladores móveis](USER-GUIDE.md#mobile-simulators) · [Configuração e comandos](../../CONFIGURATION.md#simulator-testing)
+
 <a id="updating"></a>
 
 ## Atualização

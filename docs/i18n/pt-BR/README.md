@@ -99,6 +99,10 @@ Nos testes, o Codex 0.166.0 informou seu estado pelo analisador genérico.
 O escopo exclusivo para macOS e a ausência do modo de controle do tmux, de IA embutida e de um mecanismo de scripts são
 [decisões tomadas](../../DECISIONS.md) (em inglês); sessões comuns do tmux rodam dentro do Corta como programas de terminal.
 
+### [Simuladores móveis](USER-GUIDE.md#mobile-simulators)
+
+Teste apps para iOS e Android ao lado do terminal e salve capturas em PNG e gravações em MP4.
+
 ## Do seu jeito
 
 Os ajustes ficam em `~/.config/corta/config`. A janela de Ajustes nativa e o arquivo de texto editam a mesma configuração.

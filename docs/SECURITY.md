@@ -751,6 +751,16 @@ replaced, and bounded (`SFTPBrowserModel.peerText`, 2,048 scalars). The name
 sent back to the server stays as it came, which is why a Rename field starts
 from the raw name.
 
+**SFTP files stay remote until requested.** The table resolves file
+icons by extension. Quick Look and Share explicitly request a regular
+file through the transfer queue, check the connection generation and
+use a private staging area. A preview releases its copy when closed.
+A share service may read the copy after its picker closes, so the
+browser keeps staging until teardown. A service chosen by the user can
+send data outside Corta. Check the file and the destination before
+sharing. File coordination during remote editing only coordinates
+local readers and writers. Remote conflict checks still apply.
+
 ### 4.9 Local status and themes cross no boundary
 
 The optional status bar reads local public OS counters and metadata. It neither
@@ -767,9 +777,23 @@ execution or clipboard trust boundaries described above.
 
 ### 4.10 Local simulator IPC (`simulator-cli`)
 
+The Android controller connects to the local emulator over loopback.
+Corta requests an ephemeral port with JWT authentication on startup.
+The screenshot, sensor, input and notification streams do not require
+opening a remote listener. Keep emulator credentials private.
+
+The sidebar can display the Duo model with the CLI disabled. Device
+frame loads the selected Xcode's DeviceKit into the app process. Corta
+checks that the resolved executable stays within its framework and checks
+the framework's Apple signature and bundle identifier before loading.
+The private API and its plug-ins depend on the local Xcode installation.
+Use a trusted Xcode. Screen only avoids constructing the native view.
+Android frame artwork comes from the local SDK or the built-in fallback.
+Neither mode requires a web service for device skins.
+
 The default is off. Enabling the setting adds `Contents/Resources/bin` to new terminal shells at runtime and exposes a Unix socket in a per-run `0700` directory. The socket mode is `0600`. The server checks the effective UID, a random 32-byte token scoped to the pane, and the live pane identity. The token is a bearer credential inherited by child processes. Enable this feature only in trusted environments. Closing a pane revokes its token. Disabling IPC cancels pending work. Already dispatched device operations cannot always be undone.
 
-- Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
+- Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, fold and unfold on compatible devices, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
 - Input is limited to 64 KiB per request. The server admits 16 clients including running commands. Device mutations are serialized by rejecting concurrent operations. Subprocess pipes, image dimensions and wait durations are bounded.
 - `text` can replace the guest clipboard, which may sync with the host. Arguments may appear in shell history. Inspections, captures and recordings can include sensitive information. Native inspection skips nodes marked as password or secure fields. The iOS helper runs in a separate process and receives input text on standard input. It uses the simulator accessibility bridge for the foreground guest app. OCR fallback and image captures have no semantic password detection. Inspection is opt-in.
 - Android PNG captures travel over stdout. iOS uses a unique private file, removed after each capture. Private screenshots are pruned on capture by age, count and bytes and removed on disable or quit. Android live frames use a private temporary mapping. A local emulator public key is removed when its registration is released.
@@ -794,6 +818,14 @@ the RemoteEdit folder; only that exact name shape, only regular files.
 **State directories and files are owner-only** as hardening: `~/Library` already
 keeps other accounts out. Directories Corta creates for state are `0700`, and a
 state file an older build left wider is tightened, its ACL cleared, as it loads.
+
+**Moved-folder hints are private to this Mac.** Alongside the library,
+an owner-only `workspace-folders.plist` can hold up to 256 local paths
+and Foundation bookmarks. Treat these as sensitive path metadata. The
+hints are omitted from workspace exports. Resolving a hint suppresses UI
+and mounting. It never authorizes a path change. Review and confirm the
+mapping before saving. Old hints may persist until the background update
+finishes.
 
 **Saved workspaces contain local plaintext metadata.** Corta writes
 `workspaces.json` in Application Support with mode `0600` on explicit

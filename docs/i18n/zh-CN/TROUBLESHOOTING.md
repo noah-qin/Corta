@@ -344,6 +344,13 @@ Corta 跟随 macOS 为它选择的语言（系统设置 ▸ 通用 ▸ 语言与
 
 ---
 
+<a id="mobile-simulators"></a>
+## 移动设备模拟器
+
+找不到 Duo 时，用 `xcrun simctl list devicetypes` 核对当前 Xcode 的设备类型。已有设备列表只显示已创建的设备。等预览出现后，在旋转按钮旁找开合按钮。原生视图不可用时选择「纯屏幕」。Android 缺少匹配的 SDK 皮肤时会自动使用内置外框。
+
+[移动设备模拟器](USER-GUIDE.md#mobile-simulators) · [配置与命令](../../CONFIGURATION.md#simulator-testing)
+
 <a id="updating"></a>
 
 ## 更新

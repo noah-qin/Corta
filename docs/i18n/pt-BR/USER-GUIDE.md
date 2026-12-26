@@ -19,6 +19,7 @@ alterados ([Atalhos de teclado](#keyboard-shortcuts)).
 - [Vindo de outro terminal](#coming-from-another-terminal)
 - [Janelas, abas e painéis](#windows-tabs-and-panes)
 - [Espaços de trabalho](#workspaces)
+- [Simuladores móveis](#mobile-simulators)
 - [Texto, fontes e temas](#text-fonts-and-themes)
 - [Personalizar o terminal](#personalizing-the-terminal)
 - [Quando uma sessão termina](#when-a-session-ends)
@@ -240,6 +241,17 @@ renomear o espaço (⌘R) ou removê-lo (⌘Delete). Em **Ajustes ▸ Privacidad
 apagar todos os espaços. As janelas abertas continuam como janelas comuns. Os arquivos do projeto,
 a restauração de janelas, o histórico e as cópias de edição remota são preservados.
 Nomes e caminhos locais confirmados ficam em texto simples em `workspaces.json`.
+
+<a id="mobile-simulators"></a>
+## Simuladores móveis
+
+Clique no telefone na barra de ferramentas e escolha um dispositivo ou “Novo Simulador”. O iOS requer um ambiente de execução compatível do Xcode. Para Android, instale o SDK, o emulador e uma imagem do sistema. Quando o iPhone Duo iniciar, clique em “Desdobrar” ou “Dobrar” abaixo da prévia. Com um Xcode compatível, “Moldura do dispositivo” exibe a visualização nativa do Device Hub. Pare a gravação antes de trocar de tela e inicie outra em seguida.
+
+Por padrão, o Android solicita 2 GiB de RAM para o sistema convidado e mantém a resolução e a taxa de atualização. Para usar scripts e agentes de IA, ative `simulator-cli`, desativado por padrão, e abra um novo painel.
+
+No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos. No SFTP, selecione um arquivo e pressione Espaço para visualizá-lo ou use o menu de contexto para compartilhar. Ambas as ações baixam uma cópia temporária. Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
+
+[Configuração e comandos](../../CONFIGURATION.md#simulator-testing) · [Medições](../../PERFORMANCE.md#android-emulator-measurements)
 
 <a id="text-fonts-and-themes"></a>
 

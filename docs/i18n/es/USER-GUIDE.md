@@ -19,6 +19,7 @@ Buscar anterior se pueden cambiar ([Atajos de teclado](#keyboard-shortcuts)).
 - [Si vienes de otro terminal](#coming-from-another-terminal)
 - [Ventanas, pestañas y paneles](#windows-tabs-and-panes)
 - [Espacios de trabajo](#workspaces)
+- [Simuladores móviles](#mobile-simulators)
 - [Texto, fuentes y temas](#text-fonts-and-themes)
 - [Personalizar el terminal](#personalizing-the-terminal)
 - [Cuando termina una sesión](#when-a-session-ends)
@@ -241,6 +242,17 @@ cambiar el nombre (⌘R) o eliminar el espacio (⌘Delete). En **Ajustes ▸ Pri
 lista antes de borrarlos todos. Las ventanas abiertas quedan como ventanas normales. Se conservan los archivos
 del proyecto, la restauración de ventanas, el historial y las copias de edición remota.
 Los nombres y las rutas locales confirmadas se guardan sin cifrar en `workspaces.json`.
+
+<a id="mobile-simulators"></a>
+## Simuladores móviles
+
+Pulsa el teléfono en la barra de herramientas y elige un dispositivo o «Nuevo simulador». iOS requiere un entorno de ejecución de Xcode compatible. Para Android instala el SDK, el emulador y una imagen del sistema. Cuando arranque el iPhone Duo, pulsa «Desplegar» o «Plegar» bajo la vista previa. Con un Xcode compatible, «Marco del dispositivo» muestra la vista nativa de Device Hub. Detén la grabación antes de cambiar de pantalla y empieza otra después.
+
+Android solicita 2 GiB de RAM para el sistema invitado de forma predeterminada y conserva la resolución y la frecuencia de actualización. Para usar scripts o agentes de IA, activa `simulator-cli`, desactivado por defecto, y abre un panel nuevo.
+
+En Android con sensor de bisagra, elige la posición o el ángulo en las opciones de visualización. Girar conserva el bloqueo de rotación. Arrastra con Opción para simular dos dedos. En SFTP, selecciona un archivo y pulsa Espacio para verlo o usa el menú contextual para compartirlo. Ambas acciones descargan una copia temporal. Si mueves una carpeta del espacio de trabajo, revisa la ruta sugerida antes de confirmar.
+
+[Configuración y comandos](../../CONFIGURATION.md#simulator-testing) · [Mediciones](../../PERFORMANCE.md#android-emulator-measurements)
 
 <a id="text-fonts-and-themes"></a>
 

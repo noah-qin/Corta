@@ -367,6 +367,13 @@ Corta は、macOS が Corta 用に選んだ言語に従います（システム�
 
 ---
 
+<a id="mobile-simulators"></a>
+## モバイルシミュレータ
+
+Duo が見つからない場合は `xcrun simctl list devicetypes` で Xcode の対応機種を確認します。一覧には作成済みのデバイスだけが表示されます。プレビューの表示後、回転ボタンの隣を確認してください。ネイティブビューが使えない場合は「画面のみ」を選びます。Android は対応する SDK スキンがなくても内蔵の枠を使えます。
+
+[モバイルシミュレータ](USER-GUIDE.md#mobile-simulators) · [設定とコマンド](../../CONFIGURATION.md#simulator-testing)
+
 <a id="updating"></a>
 
 ## アップデート

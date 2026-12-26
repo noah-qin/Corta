@@ -104,6 +104,20 @@ Corta's macOS-only scope and its exclusion of tmux control mode, built-in
 AI and a scripting engine are [settled decisions](docs/DECISIONS.md);
 ordinary tmux sessions run inside Corta as terminal programs.
 
+### Test mobile apps beside your terminal
+
+Use the [simulator sidebar](docs/USER-GUIDE.md#mobile-simulators) to
+run a local iOS Simulator or Android Virtual Device, inspect a screen,
+and save a PNG or MP4. The optional [`corta sim` commands](docs/CONFIGURATION.md#simulator-testing)
+let a test script or coding agent repeat those steps from a Corta pane.
+They are disabled by default.
+
+Use **Fold** and **Unfold** on iPhone Duo and supported Android foldables.
+Android also offers half-open and hinge angle controls under Display
+options. A local SDK skin is optional. The SFTP browser supports Space
+to preview a remote file and Share to send a downloaded copy through
+the macOS share sheet.
+
 ## Make it yours
 
 Settings are stored in `~/.config/corta/config`. The native Settings window

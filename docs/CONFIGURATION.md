@@ -127,7 +127,7 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | `android-performance` | `compact`, `standard`, `power-saver` | `compact` | Controls memory and refresh settings when Corta starts an Android emulator. |
 | `simulator-cli` | boolean | `false` | Enables local iOS and Android simulator control in new Corta panes. Their child processes inherit control, capture and install permissions. Disabling revokes tokens, stops pending commands and removes private screenshots. See `SECURITY.md` §4.10. |
 | `simulator-cli-capture` | boolean | `true` | Allows explicit inspection, waits, PNG screenshots and MP4 recordings when IPC is enabled. |
-| `simulator-cli-input` | boolean | `true` | Allows opening the sidebar, booting devices, launching apps, typing, rotating and gestures. |
+| `simulator-cli-input` | boolean | `true` | Allows opening the sidebar, booting devices, launching apps, typing, rotating, folding and gestures. |
 | `simulator-cli-install` | boolean | `true` | Allows installation via `run --app` with input permission. |
 | `simulator-cli-shutdown` | boolean | `false` | Allows `close --shutdown` for an unshared device booted by Corta. |
 
@@ -415,7 +415,7 @@ suggest-applications-folder = true
 
 The Android sidebar starts in **Device frame**. In **Display options**,
 choose **Slim frame** for a narrow bezel or **Screen only** for the raw
-display. The selection stays with that sidebar while switching devices.
+display. Duo keeps its own frame selection for that sidebar.
 
 Corta looks in the local Android SDK for a skin that matches both the
 AVD and the display dimensions. A skin can include separate open and
@@ -424,11 +424,29 @@ a frame locally and only adds a camera hole when Android reports a
 recognised circular cutout. No skin download or Android Studio installation
 is required. Frame artwork stays out of screenshots and recordings.
 
+AVDs that declare a hinge sensor expose the posture and angle commands
+under Display options. Rotate moves the sensor without writing guest
+rotation settings. Only the explicit rotation lock and auto-rotate
+actions change the guest policy. The emulator's local controller must
+be available for live streams, sensors and multi-touch.
+
+For iOS, choose **Device Hub** on a supported single-screen device to
+try Xcode's live view. Screenshots select the active integrated panel.
+Preview snapshots use a black mask and exported PNGs use an alpha mask.
+
 On a booted iPhone Duo, choose **Unfold** or **Fold** next to Rotate
 below the preview. The button follows the active display, including on
-renamed simulators. The sidebar uses Xcode's simulator HID service and
-checks the active screen with CoreDevice. If the switch fails, or to
-set an intermediate angle, use the controls in Xcode's Device Hub.
+renamed simulators. The sidebar sends the hinge angle and panel-relative
+orientation to Xcode's simulator HID service. CoreDevice reports the
+actual active display. An app may restrict orientation.
+
+Duo starts in **Device frame**. This mode embeds Xcode's private
+DeviceKit view for the live preview. Compatibility depends on the local
+Xcode installation. The implementation checks for Xcode 27-series
+DeviceKit, its Apple signature and the expected Swift entry points.
+If those checks fail, the sidebar selects **Screen only**. You can also
+select it manually. Snapshot fallback shows the guest screen alone.
+Use Xcode's Device Hub controls for an intermediate hinge angle.
 
 On dual-screen devices, start a recording after the display switch
 finishes. The recording stays on the panel selected at the start. Stop
@@ -461,11 +479,26 @@ corta sim screenshot --udid "$DEVICE" --out "$PWD/page.png" --json
 corta sim record stop --udid "$DEVICE" --json
 ```
 
+On a booted foldable, check `corta sim capabilities --udid "$DEVICE" --json`
+for `fold` and `unfold`. These actions require input permission. Finish
+any recording before switching panels.
+
+```sh
+corta sim unfold --udid "$DEVICE" --json
+corta sim status --udid "$DEVICE" --json
+corta sim fold --udid "$DEVICE" --json
+```
+
+iOS checks the active integrated display after the hinge request.
+Android acknowledges a posture request before the app necessarily
+finishes resizing. Wait for a layout-specific element before tapping
+or taking the next screenshot.
+
 Use `find --id`, `wait --id` or `assert --id` with an iOS accessibility identifier or a full Android resource ID. Check the returned `source`. When native iOS inspection is unavailable, text queries fall back to OCR. ID queries return `ACCESSIBILITY_UNAVAILABLE`. Bounds are in device pixels.
 
 Focus the field before sending `text`. iOS uses hardware keys for short US keyboard strings. For other text it tries to edit the selection in a focused, non-secure accessibility field and verifies the value. After `INPUT_UNVERIFIED`, inspect the field before retrying. Older runtimes can require a working guest clipboard and paste permission. Android supports a restricted ASCII fallback without the emulator clipboard service. Verify the result with `find` or a screenshot. Fields can reject input.
 
-Use fresh filenames under your home or temporary directory. Recordings stop automatically after 170 seconds. Use `record status` to check the result and `record retry --out <new.mp4>` after an export failure. The sidebar saves manual captures on the Desktop. The frame menu selects a slim frame, screen only or local device artwork when compatible. Command-double-click zooms to 2×. Scroll to pan and press Control-Escape to release keyboard capture.
+Use fresh filenames under your home or temporary directory. Recordings stop automatically after 170 seconds. Use `record status` to check the result and `record retry --out <new.mp4>` after an export failure. The sidebar saves manual captures on the Desktop. Command-double-click zooms to 2×. Scroll to pan and press Control-Escape to release keyboard capture.
 
 `corta sim --help` lists all commands. `inspect`, `find` and `assert` use visible Android accessibility nodes or iOS OCR. Bounds use screen pixels. A successful `text` command means paste was sent. Verify the resulting view separately.
 

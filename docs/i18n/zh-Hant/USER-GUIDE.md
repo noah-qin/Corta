@@ -19,6 +19,7 @@ Corta 能做的一切，以及從哪裡找到它。每一節都會說明功能�
 - [從其他終端機轉換](#coming-from-another-terminal)
 - [視窗、標籤頁和窗格](#windows-tabs-and-panes)
 - [工作區](#workspaces)
+- [行動裝置模擬器](#mobile-simulators)
 - [文字、字型和主題](#text-fonts-and-themes)
 - [個人化終端機](#personalizing-the-terminal)
 - [工作階段結束時](#when-a-session-ends)
@@ -204,6 +205,17 @@ Corta 也會記住自訂的標籤頁名稱、分割比例、視窗大小、選�
 在項目旁按 **…** 或選擇**視窗 ▸ 工作區 ▸ 管理工作區…**，即可檢視佈局和完整路徑（⌘I）、重新命名（⌘R）或移除（⌘Delete）。
 在**設定 ▸ 隱私權與安全性 ▸ 本機資料**中，可以先核對數量和清單再全部清除。原有的視窗會繼續作為一般視窗執行。
 專案檔案、視窗還原、歷史記錄和遠端編輯副本都會保留。名稱和確認過的本機路徑以明文儲存在 `workspaces.json` 中，請避免填寫敏感資訊。
+
+<a id="mobile-simulators"></a>
+## 行動裝置模擬器
+
+按工具列的手機圖示，選取裝置或按「新增模擬器」。iOS 需要相容的 Xcode 執行環境，Android 需要 SDK、模擬器和系統映像檔。iPhone Duo 啟動後，在預覽下方按「展開」或「闔上」。相容的 Xcode 可在「裝置外觀」顯示 Device Hub 原生檢視。切換螢幕前請先停止錄影，再於另一個螢幕重新開始。
+
+Android 預設要求 2 GiB 的客體記憶體，保留原本的解析度和更新率。若要讓指令碼或 AI 助理控制模擬器，請先啟用預設關閉的 `simulator-cli`，再開啟新窗格。
+
+在具備鉸鏈感測器的 Android 裝置上，可在顯示選項中摺疊、半開、展開或設定鉸鏈角度。旋轉按鈕會模擬實體旋轉，並保留系統的旋轉鎖定。按住 Option 拖移可模擬雙指操作。在 SFTP 選取一般檔案後，按空白鍵可快速查看，按右鍵可分享。兩者都會下載暫存副本。工作區檔案夾移動後，請核對建議路徑再確認。
+
+[設定與指令](../../CONFIGURATION.md#simulator-testing) · [效能實測](../../PERFORMANCE.md#android-emulator-measurements)
 
 <a id="text-fonts-and-themes"></a>
 

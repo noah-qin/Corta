@@ -192,6 +192,15 @@ not a feature. Automation that *runs commands* — a "run this" intent or
 URL — is likewise out: opening a window in a folder from Finder or the
 Dock ships, execution does not (`SECURITY.md` §4.6).
 
+**Mobile display amendment (2026-12-26).** Use the locally installed
+Apple DeviceKit view for Duo's live Device frame. This private interface
+can change between Xcode releases. Keep Screen only available, verify
+the active display after hinge commands and preserve the user’s screen
+orientation across the two differently mounted panels. Android can use
+a matching local SDK skin or a built-in frame. Neither path downloads
+artwork. The [Android measurements](PERFORMANCE.md#android-emulator-measurements)
+support the lower guest memory default. CPU savings were not established.
+
 **Opt-in mobile simulator CLI amendment (2026-12-26).** The bundled `corta` executable controls iOS and Android simulators from Corta terminals over a local authenticated Unix socket. `simulator-cli` defaults to off. A pane-scoped credential authorizes a fixed set of device actions and media exports, documented in `SECURITY.md` §4.10. No system-wide executable or shell startup edit is needed.
 
 ## D10 — One config file is the only settings store

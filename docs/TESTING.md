@@ -1044,6 +1044,26 @@ the live surface dimensions and orientation. Tap a visible control on
 each panel and verify the change in a new screenshot. Repeat with the
 device renamed and verify a single-screen phone has no hinge control.
 
+Start in portrait, unfold, rotate clockwise, rotate back and fold.
+Repeat under load. Verify the resulting orientation after activation,
+including a guest that locks rotation. Compare the target of a tap with
+the resulting UI change. Repeat in Screen only. Check the native
+Device frame in both appearances and inspect the bottom edge for clipped
+shadows. A host view in the hierarchy confirms loading. A guest screenshot
+does not show the native 3D motion. Log visible motion separately.
+
+For Android use a matching SDK skin, then an empty skin directory.
+Exercise the open, half-open, closed and reopened states of a foldable.
+Compare panel IDs and capture dimensions at every step. Keep the AVD
+resolution and test workload fixed across cold boots when comparing
+[memory profiles](PERFORMANCE.md#android-emulator-measurements).
+
+For an agent test, start the agent in a new authorized test pane. Give
+it a disposable device ID, an app and fresh media paths. Compare each
+reported action with the CLI exit status, inspect the PNG and decode
+the MP4. Repeat a denied action with that permission disabled in a new
+pane. Retain the failure and retry results separately.
+
 For a presentation test, keep the app window visible, wait for a live
 connection, then scroll continuously in the guest. Collect idle,
 scrolling and closed-sidebar samples separately. Each `sim-frame` line
@@ -1055,6 +1075,31 @@ and may report `offline` while the guest is still `Booted`. Discard
 occluded intervals from the visible-window comparison. For background
 runs, report guest frame statistics and offscreen GPU completions
 separately from window presentation.
+
+``` Native controls and remote files
+
+Run `SimulatorNativeTests` with `AndroidSkinTests` and
+`SimctlManagerTests`. Compare emulator rotation, folded bounds (including
+offsets), mode, sequence and timestamp before and after a turn. Read the
+guest rotation lock before and after using Rotate. Verify a mirrored
+Option-drag, wheel, right click, key, screenshot and GPS request. Verify
+stream shutdown with the recorder active, including early failure.
+
+For Xcode 27, check DeviceKit loading and the live simulator views
+independently of the CLI. In a local Duo test, the embedded hierarchy
+contained two `SimDisplayRenderableView` instances and a
+`RealityRendererHostView`. Hinge readings went from 0° to 180° to 0°.
+The XCUITest runner could tap guest controls but rejected both
+`XCUIHinge` endpoints as unsupported. Test those separately on a new
+runtime. The sidebar uses simulator HID for hinge requests.
+
+Run the SFTP header tests in Aqua and Dark Aqua. Check a promised file
+in Finder, a cancelled transfer and retry, Quick Look on Space, Share
+and a disconnect during download. A moved directory should be suggested
+without altering `workspaces.json`. Confirm the mapping explicitly.
+Try Undo after a rename and after an external configuration edit.
+When testing Command History and the palette, commit IME composition
+before using arrows, Return and Escape.
 
 ### SFTP rows dragged to Finder
 

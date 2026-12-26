@@ -331,6 +331,17 @@ whose record is a roadmap tick has not been re-run since it landed.
 
 ---
 
+### Mobile simulator checks
+
+Record the Xcode and runtime versions or the AVD, SDK and skin in use.
+Check both the live preview and a new guest capture. On a foldable,
+record the active panel and orientation before and after each change.
+Confirm the same visible control can be tapped in both orientations.
+A correct guest PNG proves the capture target. Checking the native
+Device Hub hinge motion, frame clipping and actual presentation timing
+also requires a visible sidebar. Keep those results separate in the
+[verification report](TESTING.md#simulator-presentation-and-cli-verification).
+
 ## 4. Measuring Completeness
 
 Built during **M1**. Fixing the long tail without these is guesswork.

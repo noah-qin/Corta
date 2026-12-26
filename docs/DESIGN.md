@@ -331,6 +331,21 @@ predicts the halves' grid with the header they are about to have: the child
 of a new window receives exactly one winsize, and a split or a close back to
 one pane resizes each pane once.
 
+### Simulator sidebar
+
+`SimulatorSidebarViewController` owns the device selection, live stream,
+input and capture lifecycle. The iOS stream observes IOSurfaces, while
+the Android client reads the local emulator stream. Both feed a Metal
+preview. Android artwork is resolved against the active panel dimensions
+and cached independently from live frames.
+
+On Duo, the device profile identifies the integrated panels. The
+active CoreDevice display supplies the orientation and digitizer target.
+`SimulatorDeviceKitPreview` hosts the Xcode view in the SwiftUI sidebar
+for Device frame. That view handles its own drawing and hit testing.
+Screen only uses Corta's Metal preview and gesture mapping. A screenshot
+or recording reads guest pixels directly. See [the switching checks](TESTING.md#simulator-presentation-and-cli-verification).
+
 ## 5. Milestones
 
 The original M1–M10 plan and its measurements are preserved in
@@ -734,3 +749,23 @@ training logs — a full day of use produces no reason to switch back.**
 
 That is a finite, reachable target. Section 3 of `CONFORMANCE.md` states
 it as a checklist.
+
+### Native controls and scheduling
+
+A weak target connects each view to its display link. Split transitions
+defer PTY resizing until the final layout. Deadlines settle hidden
+transitions. Tab and pane drags use AppKit dragging sessions. Search
+fields let the field editor finish composition before dispatching
+commands.
+
+The Android stream reads rotation and the folded region from ImageFormat.
+Pixels have already been rotated. The skin follows the panel while input
+uses the inverse transform and adds the active region offset. Network
+framework handles loopback transport. HTTP/2 framing, authentication
+and protobuf messages stay in the emulator client.
+
+The SFTP listing owns its table, row selection, hover target and file
+promises. The transfer queue retains one Foundation Progress per job
+attempt. Remote snapshot reads use file coordination. Workspace saves
+schedule local bookmark updates separately so directory probes hold
+neither the library lock nor the save queue.

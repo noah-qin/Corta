@@ -2183,3 +2183,54 @@ Cross-terminal `vtebench` under §5.5's AC-power environment has not yet
 been re-run against Ghostty 1.4.0 and iTerm2 3.7.8; §5.5 remains the
 latest three-way comparison.
 
+### Android emulator measurements
+
+On 2026-12-26 an Apple M5 ran a four-core AVD with a 590 × 1280
+preview. Each run had two preview intervals with a scrolling workload.
+The table uses the mean of the two interval means per run. CPU is in
+units of one core. Physical footprint is the host memory charged to the
+emulator process, in MiB. The Corta column measures the preview test
+process separately.
+
+| Guest RAM requested | Runs | QEMU CPU | QEMU footprint | Preview process CPU |
+| --- | ---: | ---: | ---: | ---: |
+| 4 GiB, Standard | 1 | 55.4% | 7,014 MiB | 3.2% |
+| 2 GiB, Low memory | 2 | 56.9–59.6% | 4,613–4,695 MiB | 3.3–3.7% |
+
+The smaller guest saved about 2.3 GiB of host memory in these samples.
+QEMU CPU was slightly higher. The four Low memory preview intervals
+completed 59.83–59.98 Metal frames/s. Two intervals at 1080 × 2340
+completed 59.59 and 60.00 frames/s. These were offscreen runs. They
+cannot establish visible frame rate, input latency or battery savings.
+A guest RAM request does not cap the total host footprint.
+
+[Low memory](CONFIGURATION.md#simulator-testing) keeps the AVD's core
+count, resolution, density and refresh rate. Use Standard for Quick Boot
+or when background app retention matters. Power saver caps the requested
+refresh rate at 30 Hz and requests two cores. Repeat the
+[presentation test](TESTING.md#simulator-presentation-and-cli-verification)
+on the target machine before comparing smoothness or energy use.
+
+### Android frame copies and rotation
+
+Four local microbenchmark runs used a 590 × 1280 RGBA buffer. Values
+are ranges of per-run medians in microseconds per frame.
+
+| Destination | Previous copy | Accelerate vImageCopyBuffer |
+| --- | ---: | ---: |
+| Contiguous | 70–127 | 56–88 |
+| 2,432 bytes per row | 111–169 | 62–109 |
+
+The stream uses vImage for both copies and opaque black fills when the
+display is off. This measures host memory operations alone. It does
+not measure emulator CPU or power.
+
+In a separate headless foldable run with a requested long edge of
+1,024 pixels, the stream delivered 987 × 1024 open, 467 × 1024 closed,
+987 × 1024 half-open and 1024 × 987 after rotation. Rotating back
+restored 987 × 1024. The sampled 196 messages had zero sequence gaps
+within their subscriptions. Each subscription starts its own sequence.
+The guest's automatic rotation setting stayed on. To inspect message
+counts, gaps and the last emulator timestamp at stream shutdown, set
+`CORTA_SIMULATOR_METRICS=1`. Visible frame rate requires presentation
+timestamps.
