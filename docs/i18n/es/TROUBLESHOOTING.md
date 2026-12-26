@@ -300,7 +300,7 @@ entre comillas al borrador del panel actual. Revísalo y pulsa ⌘Retorno para p
 
 ### Al pegar se sigue pidiendo confirmación
 
-Revisa **Shell ▸ Entornos de servidor…**. Si existe alguna regla de producción, los servidores de producción que
+Revisa **Shell ▸ Terminal y conexión ▸ Entornos de servidor…**. Si existe alguna regla de producción, los servidores de producción que
 coinciden y los destinos remotos sin verificar requieren confirmación incluso con `paste-warning = off`. Si cambia
 el destino o la tarea en primer plano, comprueba de nuevo el destino antes de reintentar. El editor gestionado
 también avisa antes de subir archivos a producción.
@@ -313,7 +313,7 @@ ubicación.
 
 ### `corta sim list` funciona pero la captura falla
 
-Tras activar `simulator-cli`, abre una nueva shell normal. En su panel, usa **Shell ▸ Permisos del simulador…** para
+Tras activar `simulator-cli`, abre una nueva shell normal. En su panel, usa **Shell ▸ Terminal y conexión ▸ Permisos del simulador…** para
 conceder o revocar el acceso. Los ajustes limitan las opciones. La instalación también requiere control. Los
 procesos que usan la misma credencial del panel comparten el permiso de 15 minutos. Reiniciar la shell lo anula.
 Para hacer capturas, selecciona **Inspeccionar y capturar pantallas**.

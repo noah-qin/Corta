@@ -380,7 +380,7 @@ Review the draft before pressing ⌘Return to paste.
 
 ### Pasting still asks for confirmation
 
-Check **Shell ▸ Server Environments…**. With any production rule, matching
+Check **Shell ▸ Terminal and Connection ▸ Server Environments…**. With any production rule, matching
 and unverified remote sessions require confirmation even with
 `paste-warning = off`. If the destination or foreground job changes, check
 the target again before retrying. The managed editor also warns before
@@ -396,7 +396,7 @@ destination.
 ### `corta sim list` works but capture fails
 
 After enabling `simulator-cli`, start a new regular shell. In its pane, use
-**Shell ▸ Simulator Permissions…** to grant or revoke access. Settings limit
+**Shell ▸ Terminal and Connection ▸ Simulator Permissions…** to grant or revoke access. Settings limit
 the available choices. Installation also needs control. Processes sharing
 the pane’s credential share its 15-minute grant. Restarting the shell ends
 it.

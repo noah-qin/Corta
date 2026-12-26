@@ -340,7 +340,7 @@ En **Shell ▸ Comandos y salida**, elige **Enviar la selección al panel del ag
 
 ![Vista previa del borrador para el agente con el token de ejemplo oculto](../../brand/agent-draft.png)
 
-La CLI del simulador viene desactivada. Actívala en **Ajustes ▸ Simuladores** y abre un nuevo shell normal. Al principio solo permite detectar dispositivos y consultar parte del estado. En el panel de la herramienta abre **Shell ▸ Permisos del simulador…**, elige permisos y pulsa **Permitir 15 min**. Instalar también exige control. Allí puedes consultar el tiempo restante y elegir **Revocar acceso**. Los ajustes limitan las opciones. Comparten el permiso los procesos con las credenciales del panel. Un shell nuevo requiere otro permiso.
+La CLI del simulador viene desactivada. Actívala en **Ajustes ▸ Simuladores** y abre un nuevo shell normal. Al principio solo permite detectar dispositivos y consultar parte del estado. En el panel de la herramienta abre **Shell ▸ Terminal y conexión ▸ Permisos del simulador…**, elige permisos y pulsa **Permitir 15 min**. Instalar también exige control. Allí puedes consultar el tiempo restante y elegir **Revocar acceso**. Los ajustes limitan las opciones. Comparten el permiso los procesos con las credenciales del panel. Un shell nuevo requiere otro permiso.
 
 <a id="personalizing-the-terminal"></a>
 
@@ -726,7 +726,7 @@ una implementación propia de SSH.
 
 ### Marcar servidores de producción y preproducción
 
-En **Shell ▸ Entornos de servidor…**, escribe `production:api, staging:preview` o usa `server-environments` (valor inicial `none`). Define una regla exacta por servidor o alias SSH. Se ignoran mayúsculas, usuario y puerto. Las conexiones que inicia Corta pueden mostrar producción en rojo y preproducción en naranja.
+En **Shell ▸ Terminal y conexión ▸ Entornos de servidor…**, escribe `production:api, staging:preview` o usa `server-environments` (valor inicial `none`). Define una regla exacta por servidor o alias SSH. Se ignoran mayúsculas, usuario y puerto. Las conexiones que inicia Corta pueden mostrar producción en rojo y preproducción en naranja.
 
 Confirma cada pegado en producción aunque desactives los avisos normales. Si hay una regla de producción, también se pide confirmación para destinos remotos sin verificar, como ciertas conexiones SSH manuales. Cambiar el destino protegido o el grupo de procesos en primer plano cancela el pegado. El editor remoto gestionado avisa al subir a producción y propone cancelar de forma predeterminada. No se aplica a la escritura directa ni a los scripts.
 

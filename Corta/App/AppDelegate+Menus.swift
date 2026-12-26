@@ -150,11 +150,12 @@ extension AppDelegate {
         ])
         shell.addItem(.separator())
         shell.addItem(item(for: .clearScreen))
-        group("menu.terminalState", [.clearHistory, .resetTerminal, .reconnectRemote, .killAndReconnectRemote])
+        group("menu.terminalState", [
+            .clearHistory, .resetTerminal, .reconnectRemote, .killAndReconnectRemote,
+            .manageEnvironments, .manageSimulatorPermissions,
+        ])
         shell.addItem(.separator())
         shell.addItem(item(for: .secureKeyboardEntry))
-        shell.addItem(item(for: .manageSimulatorPermissions))
-        shell.addItem(item(for: .manageEnvironments))
         return shell
     }
 

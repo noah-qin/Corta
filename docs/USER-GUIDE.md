@@ -494,7 +494,7 @@ destination draft. Adding a draft never submits it.
 **Simulator CLI permissions.** The CLI is off by default. Enable it in
 **Settings ▸ Simulators** and open a new regular shell. It starts with
 device discovery and limited status. Focus the pane running your tool,
-choose **Shell ▸ Simulator Permissions…**, select the access it needs and
+choose **Shell ▸ Terminal and Connection ▸ Simulator Permissions…**, select the access it needs and
 choose **Allow for 15 Minutes**. Installation also needs control. Return
 to the same command to check time left or revoke access. All processes
 with the pane’s credential share the grant. A replacement shell starts
@@ -1038,7 +1038,7 @@ Unicode characters are omitted.
 
 ### Mark a production or staging server
 
-Enter `production:api, staging:preview` in **Shell ▸ Server Environments…**
+Enter `production:api, staging:preview` in **Shell ▸ Terminal and Connection ▸ Server Environments…**
 or set `server-environments` in the configuration file (default `none`).
 Use exact hostnames or SSH aliases,
 one rule per host. Matching ignores case, the SSH username and port.

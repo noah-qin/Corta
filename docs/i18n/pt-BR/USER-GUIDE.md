@@ -337,7 +337,7 @@ Em **Shell ▸ Comandos e saída**, escolha **Enviar seleção ao painel do agen
 
 ![Prévia do rascunho para o agente com o token de exemplo oculto](../../brand/agent-draft.png)
 
-A CLI do simulador vem desativada. Ative em **Ajustes ▸ Simuladores** e abra um novo shell normal. Inicialmente, só há descoberta de dispositivos e consulta limitada de estado. No painel da ferramenta, abra **Shell ▸ Permissões do simulador…**, escolha os direitos e clique em **Permitir por 15 min**. A instalação também exige controle. Ali você pode ver o tempo restante e escolher **Revogar acesso**. Os ajustes limitam as opções. Os processos com as credenciais do painel compartilham a autorização. Um novo shell exige nova autorização.
+A CLI do simulador vem desativada. Ative em **Ajustes ▸ Simuladores** e abra um novo shell normal. Inicialmente, só há descoberta de dispositivos e consulta limitada de estado. No painel da ferramenta, abra **Shell ▸ Terminal e conexão ▸ Permissões do simulador…**, escolha os direitos e clique em **Permitir por 15 min**. A instalação também exige controle. Ali você pode ver o tempo restante e escolher **Revogar acesso**. Os ajustes limitam as opções. Os processos com as credenciais do painel compartilham a autorização. Um novo shell exige nova autorização.
 
 <a id="personalizing-the-terminal"></a>
 
@@ -715,7 +715,7 @@ implementação própria de SSH.
 
 ### Marcar servidores de produção e homologação
 
-Em **Shell ▸ Ambientes de servidor…**, digite `production:api, staging:preview` ou use `server-environments` (padrão `none`). Especifique uma regra exata por host ou apelido SSH. O Corta ignora maiúsculas, usuário e porta. Conexões iniciadas pelo Corta podem exibir produção em vermelho e homologação em laranja.
+Em **Shell ▸ Terminal e conexão ▸ Ambientes de servidor…**, digite `production:api, staging:preview` ou use `server-environments` (padrão `none`). Especifique uma regra exata por host ou apelido SSH. O Corta ignora maiúsculas, usuário e porta. Conexões iniciadas pelo Corta podem exibir produção em vermelho e homologação em laranja.
 
 Confirme cada colagem em produção mesmo que os avisos comuns estejam desativados. Se houver regra de produção, destinos remotos não verificados também pedem confirmação, inclusive certas sessões SSH manuais. Uma mudança do destino protegido ou do grupo de processos em primeiro plano cancela a colagem. O editor remoto gerenciado avisa antes de enviar à produção e sugere cancelar por padrão. Esses controles não abrangem digitação direta ou scripts.
 

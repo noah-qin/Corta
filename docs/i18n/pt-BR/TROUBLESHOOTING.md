@@ -296,7 +296,7 @@ ao rascunho do painel atual. Revise o rascunho e pressione ⌘Retorno para colar
 
 ### Ainda preciso confirmar ao colar
 
-Confira **Shell ▸ Ambientes de servidor…**. Se houver uma regra de produção, os servidores de produção
+Confira **Shell ▸ Terminal e conexão ▸ Ambientes de servidor…**. Se houver uma regra de produção, os servidores de produção
 correspondentes e os destinos remotos não verificados exigem confirmação mesmo com `paste-warning = off`. Se o
 destino ou a tarefa em primeiro plano mudar, confira o destino de novo antes de tentar mais uma vez. O editor
 gerenciado também avisa antes de enviar arquivos para produção.
@@ -308,7 +308,7 @@ não resolve esse conflito. Preserve o arquivo parcial e baixe o arquivo afetado
 
 ### `corta sim list` funciona, mas a captura falha
 
-Depois de ativar `simulator-cli`, abra um novo shell comum. No painel dele, use **Shell ▸ Permissões do simulador…**
+Depois de ativar `simulator-cli`, abra um novo shell comum. No painel dele, use **Shell ▸ Terminal e conexão ▸ Permissões do simulador…**
 para conceder ou revogar o acesso. Os ajustes limitam as opções. A instalação também exige controle. Os processos
 que usam a mesma credencial do painel compartilham a permissão de 15 minutos. Reiniciar o shell encerra a permissão.
 Para capturar a tela, selecione **Inspecionar e capturar telas**.

@@ -47,7 +47,8 @@ struct MenuStructureTests {
                 .openParentDirectoryInNewPane, .openProjectRootInNewPane, .browseRemoteFiles]),
             ("menu.paneLayout", [.zoomPane, .growPaneHorizontally, .shrinkPaneHorizontally,
                 .growPaneVertically, .shrinkPaneVertically, .equalizePanes, .splitBestFit]),
-            ("menu.terminalState", [.clearHistory, .resetTerminal, .reconnectRemote, .killAndReconnectRemote]),
+            ("menu.terminalState", [.clearHistory, .resetTerminal, .reconnectRemote, .killAndReconnectRemote,
+                .manageEnvironments, .manageSimulatorPermissions]),
         ]
         for (key, commands) in groups {
             let submenu = try #require(shell.items.first { $0.title == L10n.text(key) }?.submenu)

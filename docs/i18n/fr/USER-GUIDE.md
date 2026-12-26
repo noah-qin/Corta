@@ -349,7 +349,7 @@ Dans **Shell ▸ Commandes et sortie**, choisissez **Envoyer la sélection au pa
 
 ![Aperçu du brouillon destiné à l’agent avec le jeton d’exemple masqué](../../brand/agent-draft.png)
 
-La CLI du simulateur est désactivée par défaut. Activez-la dans **Réglages ▸ Simulateurs** et ouvrez un nouveau shell ordinaire. Seuls la découverte et quelques états sont disponibles au départ. Dans le volet concerné, ouvrez **Shell ▸ Autorisations du simulateur…**, sélectionnez les droits puis **Autoriser 15 min**. L’installation exige aussi le contrôle. Vous pouvez y voir la durée restante et choisir **Révoquer les droits**. Les réglages limitent les droits possibles. Les processus munis des identifiants du volet les partagent. Un nouveau shell exige une nouvelle autorisation.
+La CLI du simulateur est désactivée par défaut. Activez-la dans **Réglages ▸ Simulateurs** et ouvrez un nouveau shell ordinaire. Seuls la découverte et quelques états sont disponibles au départ. Dans le volet concerné, ouvrez **Shell ▸ Terminal et connexion ▸ Autorisations du simulateur…**, sélectionnez les droits puis **Autoriser 15 min**. L’installation exige aussi le contrôle. Vous pouvez y voir la durée restante et choisir **Révoquer les droits**. Les réglages limitent les droits possibles. Les processus munis des identifiants du volet les partagent. Un nouveau shell exige une nouvelle autorisation.
 
 <a id="personalizing-the-terminal"></a>
 
@@ -743,7 +743,7 @@ n’a pas sa propre implémentation de SSH.
 
 ### Identifier les serveurs de production et de préproduction
 
-Dans **Shell ▸ Environnements serveur…**, saisissez `production:api, staging:preview` ou utilisez `server-environments` (par défaut `none`). Indiquez une règle par hôte ou alias SSH exact. La casse, le nom d’utilisateur et le port sont ignorés. Corta peut marquer les connexions qu’il ouvre en rouge pour la production et en orange pour la préproduction.
+Dans **Shell ▸ Terminal et connexion ▸ Environnements serveur…**, saisissez `production:api, staging:preview` ou utilisez `server-environments` (par défaut `none`). Indiquez une règle par hôte ou alias SSH exact. La casse, le nom d’utilisateur et le port sont ignorés. Corta peut marquer les connexions qu’il ouvre en rouge pour la production et en orange pour la préproduction.
 
 Confirmez chaque collage en production, même si les avertissements ordinaires sont désactivés. Une règle de production impose aussi la confirmation pour les destinations distantes non vérifiées, y compris certaines connexions SSH manuelles. Un changement de cible protégée ou de groupe de processus au premier plan annule le collage. L’éditeur distant géré avertit avant un envoi en production et propose l’annulation par défaut. La saisie directe et les scripts échappent à ces contrôles.
 

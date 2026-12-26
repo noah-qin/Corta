@@ -307,7 +307,7 @@ collez-le avec ⌘Retour.
 
 ### Le collage demande toujours confirmation
 
-Vérifiez **Shell ▸ Environnements serveur…**. Dès qu’une règle de production existe, les hôtes de production
+Vérifiez **Shell ▸ Terminal et connexion ▸ Environnements serveur…**. Dès qu’une règle de production existe, les hôtes de production
 correspondants et les destinations distantes non vérifiées exigent une confirmation même avec `paste-warning = off`.
 Si la cible ou la tâche au premier plan change, vérifiez la destination avant de réessayer. L’éditeur géré avertit
 aussi avant un envoi en production.
@@ -321,7 +321,7 @@ nouvel emplacement.
 ### `corta sim list` fonctionne mais la capture échoue
 
 Après avoir activé `simulator-cli`, ouvrez un nouveau shell ordinaire. Dans son volet, utilisez
-**Shell ▸ Autorisations du simulateur…** pour accorder ou révoquer l’accès. Les réglages limitent les choix.
+**Shell ▸ Terminal et connexion ▸ Autorisations du simulateur…** pour accorder ou révoquer l’accès. Les réglages limitent les choix.
 L’installation exige aussi le contrôle. Les processus utilisant le même jeton du volet partagent l’autorisation de
 15 minutes. Redémarrer le shell y met fin.
 Pour une capture, cochez **Inspecter et capturer l’écran**.

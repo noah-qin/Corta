@@ -352,7 +352,7 @@ Wähle unter **Shell ▸ Befehle und Ausgabe** entweder **Auswahl an Agentenbere
 
 ![Vorschau des Agentenentwurfs mit maskiertem Beispieltoken](../../brand/agent-draft.png)
 
-Aktiviere die standardmäßig ausgeschaltete Simulator-CLI unter **Einstellungen  ▸ Simulatoren** und öffne eine neue normale Shell. Zunächst sind Geräteerkennung und begrenzte Statusabfragen möglich. Wähle im betreffenden Bereich unter **Shell ▸ Simulatorberechtigungen…** die Rechte und dann **15 Minuten erlauben**. Installation erfordert auch Steuerung. Dort siehst du die Restzeit und kannst **Zugriff entziehen** wählen. Die Einstellungen begrenzen die Auswahl. Alle Prozesse mit den Zugangsdaten des Bereichs teilen die Freigabe. Eine neue Shell benötigt eine neue Freigabe.
+Aktiviere die standardmäßig ausgeschaltete Simulator-CLI unter **Einstellungen  ▸ Simulatoren** und öffne eine neue normale Shell. Zunächst sind Geräteerkennung und begrenzte Statusabfragen möglich. Wähle im betreffenden Bereich unter **Shell ▸ Terminal und Verbindung ▸ Simulatorberechtigungen…** die Rechte und dann **15 Minuten erlauben**. Installation erfordert auch Steuerung. Dort siehst du die Restzeit und kannst **Zugriff entziehen** wählen. Die Einstellungen begrenzen die Auswahl. Alle Prozesse mit den Zugangsdaten des Bereichs teilen die Freigabe. Eine neue Shell benötigt eine neue Freigabe.
 
 <a id="personalizing-the-terminal"></a>
 
@@ -742,7 +742,7 @@ keine eigene SSH-Implementierung.
 
 ### Produktions- und Staging-Server kennzeichnen
 
-Trage unter **Shell ▸ Serverumgebungen…** etwa `production:api, staging:preview` ein oder nutze `server-environments` (Standard `none`). Pro Hostname oder SSH-Alias gilt eine exakte Regel ohne Beachtung von Großschreibung, Benutzer und Port. Von Corta gestartete Verbindungen können rot für Produktion oder orange für Staging markiert sein.
+Trage unter **Shell ▸ Terminal und Verbindung ▸ Serverumgebungen…** etwa `production:api, staging:preview` ein oder nutze `server-environments` (Standard `none`). Pro Hostname oder SSH-Alias gilt eine exakte Regel ohne Beachtung von Großschreibung, Benutzer und Port. Von Corta gestartete Verbindungen können rot für Produktion oder orange für Staging markiert sein.
 
 Bestätige jedes Einfügen in Produktion, auch bei abgeschalteten normalen Warnungen. Mit einer Produktionsregel gilt das auch für ungeklärte entfernte Ziele, etwa manuell gestartetes SSH. Wechselt das geschützte Ziel oder die Vordergrundprozessgruppe, wird das Einfügen abgebrochen. Der verwaltete Remote-Editor warnt vor Produktionsuploads und wählt standardmäßig Abbrechen. Direkte Eingaben und Skripte sind ausgenommen.
 

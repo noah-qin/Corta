@@ -305,7 +305,7 @@ ein.
 
 ### Einfügen erfordert weiterhin eine Bestätigung
 
-Prüfe **Shell ▸ Serverumgebungen…**. Sobald eine Produktionsregel besteht, ist die Bestätigung für passende
+Prüfe **Shell ▸ Terminal und Verbindung ▸ Serverumgebungen…**. Sobald eine Produktionsregel besteht, ist die Bestätigung für passende
 Produktionsziele und ungeklärte Fernziele auch bei `paste-warning = off` nötig. Prüfe das Ziel erneut, falls es oder
 der Vordergrundprozess wechselt. Der verwaltete Editor warnt auch vor dem Hochladen in die Produktion.
 
@@ -318,7 +318,7 @@ einzeln an einen neuen Ort herunter.
 ### `corta sim list` funktioniert, Bildschirmaufnahmen scheitern
 
 Öffne nach Aktivierung von `simulator-cli` eine neue normale Shell. In ihrem Bereich kannst du unter
-**Shell ▸ Simulatorberechtigungen…** Zugriff gewähren oder entziehen. Die Einstellungen begrenzen die Auswahl. Zur
+**Shell ▸ Terminal und Verbindung ▸ Simulatorberechtigungen…** Zugriff gewähren oder entziehen. Die Einstellungen begrenzen die Auswahl. Zur
 Installation ist auch die Steuerung nötig. Prozesse mit denselben Zugangsdaten des Bereichs teilen die Freigabe für
 15 Minuten. Ein Neustart der Shell beendet sie.
 Wähle für Bildschirmfotos **Bildschirm lesen und aufnehmen**.

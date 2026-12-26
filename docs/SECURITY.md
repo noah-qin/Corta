@@ -795,7 +795,7 @@ in trusted environments. Private panes receive no credential.
 Basic access covers discovery and limited status and capability queries.
 Screen details, recording paths and the foreground app require capture
 permission. Installation also requires control. Settings limit which
-purposes the user can grant through **Shell ▸ Simulator Permissions…**.
+purposes the user can grant through **Shell ▸ Terminal and Connection ▸ Simulator Permissions…**.
 Each grant lasts 15 minutes on a monotonic clock and applies to one pane.
 
 Revocation, expiry and narrower settings cancel pending work and stop the
