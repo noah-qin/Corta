@@ -142,6 +142,7 @@ struct SimulatorSidebarView: View {
                     .onSubmit { sendText() }
                 Text(L10n.text("simulator.preview.clipboard")).font(.caption).foregroundStyle(.secondary)
                 Button(L10n.text("common.paste")) { sendText() }
+                    .cortaPrimaryGlassButton()
                     .disabled(textInput.isEmpty)
             }
             .frame(width: 230)

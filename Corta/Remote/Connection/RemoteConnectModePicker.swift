@@ -50,6 +50,10 @@ struct RemoteConnectDestination: View {
                 .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 .modifier(RemoteConnectModeVisibility(visible: mode == .sftp))
         }
+        // Shorter translations can leave a gap after the last suggestion.
+        // Give that space to the destination row and yield it before scrolling hosts.
+        .frame(maxHeight: CortaDesign.Metrics.target, alignment: .leading)
+        .layoutPriority(-2)
     }
 }
 
