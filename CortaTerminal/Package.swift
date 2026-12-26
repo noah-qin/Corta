@@ -39,7 +39,7 @@ let package = Package(
         .library(name: "CortaSFTP", targets: ["CortaSFTP"]),
         .library(name: "CortaPOSIX", targets: ["CortaPOSIX"]),
         .library(name: "CortaIPC", targets: ["CortaIPC"]),
-        .executable(name: "corta", targets: ["corta"]),
+        .executable(name: "corta", targets: ["CortaCommandLine"]),
         .executable(name: "corta-dump", targets: ["corta-dump"]),
         .executable(name: "corta-record", targets: ["corta-record"]),
         .executable(name: "corta-bench", targets: ["corta-bench"]),
@@ -175,9 +175,12 @@ let package = Package(
         ),
         // Share the parser and wire types with the app. Xcode embeds the shared
         // product in Contents/Frameworks, two levels up from Resources/bin.
+        // Give the CLI and the app (Corta) distinct Swift module names
+        // on case-insensitive filesystems. Keep the installed executable name.
         .executableTarget(
-            name: "corta",
+            name: "CortaCommandLine",
             dependencies: ["CortaIPC"],
+            path: "Sources/corta",
             swiftSettings: swiftSettings,
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../../Frameworks"])]
         ),
