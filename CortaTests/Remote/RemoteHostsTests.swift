@@ -190,26 +190,31 @@ struct RecentHostsStoreTests {
         let url = temporaryStoreURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let host = try target("quit-host")
-        let queue = DispatchQueue(label: "test.recent-hosts.flush", attributes: .initiallyInactive)
+        let queue = DispatchQueue(
+            label: "test.recent-hosts.flush", qos: .userInitiated, attributes: .initiallyInactive)
         let store = RecentHostsStore(fileURL: url, writeQueue: queue)
         store.record(host)
         let group = DispatchGroup()
         let deadline = DispatchTime.now() + .seconds(5)
         store.flush(into: group, deadline: deadline)
-        // Measure the write barrier itself. A main-queue notification can
-        // arrive well after the write when other pane suites own the main actor.
-        let (joined, completed) = await withCheckedContinuation { continuation in
+        // Prove flush joined while the writer is still gated, then release it
+        // immediately. Waiting to schedule a worker first can spend the entire
+        // deadline with the writer deliberately inactive.
+        let joined = hasPendingWork(group)
+        queue.activate()
+        let completed = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                // Before activation no write can finish, so flush must still be in the group.
-                let joined = group.wait(timeout: .now()) == .timedOut
-                queue.activate()
-                let completed = group.wait(timeout: deadline) == .success
-                continuation.resume(returning: (joined, completed))
+                continuation.resume(returning: group.wait(timeout: deadline) == .success)
             }
         }
         #expect(joined)
         #expect(completed)
         #expect(RecentHostsStore(fileURL: url).targets.map(\.displayName) == ["quit-host"])
+    }
+
+    /// A zero-time probe only. The bounded wait runs off the main actor.
+    private func hasPendingWork(_ group: DispatchGroup) -> Bool {
+        group.wait(timeout: .now()) == .timedOut
     }
 
     @Test("a connection is remembered with the user, port and key it was made with")
