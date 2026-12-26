@@ -10,6 +10,9 @@ the [user guide](USER-GUIDE.md) says where each feature lives and how to use it.
 
 ## Terminal and text
 
+- Keyboard copy mode supports character, line and rectangular selection. Reuse a recent argument to add one quoted word to a draft.
+- Import selected iTerm2 and Ghostty settings with a preview and one in-memory undo. Configure each Option key, two-stroke shortcuts and inspect font fallback.
+
 - A Swift VT parser with true colour, alternate screens, scrollback, query
   responses, synchronized output and bracketed paste.
 - Unicode text, East Asian widths, combining marks and emoji, with Core Text
@@ -66,6 +69,10 @@ Protocol coverage and dated verification results are in [Conformance](CONFORMANC
 Rendering measurements and their conditions are in [Performance](PERFORMANCE.md).
 
 ## Windows and navigation
+
+- Quick Jump (⇧⌘J) finds active panes, agent state, failed commands, saved layouts, recent folders and Git worktrees.
+- An optional global shortcut recalls the last eligible terminal window and returns to the previous app.
+- Private windows (⇧⌘N) omit session restoration, shared searches, recent hosts and automatic copying.
 
 - [Workspaces](USER-GUIDE.md#workspaces) save named window layouts locally.
   Review tab names, pane arrangements, start folders and initial focus.
@@ -168,10 +175,12 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
 
 ## Shell and remote work
 
-- Find in Workspace searches text in the current window’s live
-  terminal panes on demand. A saved workspace includes every live pane
-  in that workspace. Matching lines link to their original positions,
+- Find in Workspace searches the current window or all active non-private
+  windows, with host, program and directory filters. Limit results to
+  failed or last command output. Matching lines link to their original positions,
   including text that wraps across rows.
+- Mark staging and production aliases. Production and unverified remote sessions require paste confirmation when a production rule exists.
+- Inspect errors from a failed command, group diagnostics, jump to a file or add a reviewed excerpt to a local agent draft.
 - Recent Failures lists the newest reported errors across live panes
   and jumps to the matching command. Interrupted commands and missing
   exit statuses are counted separately. Waiting agents retain their
@@ -245,9 +254,11 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
   where they are. Local Data also lists remote edits awaiting review and
   previews unused copies that still match the last transfer. Cleaning these
   copies leaves the server untouched.
-- Automatic selection copies can stay on this Mac with
+- Automatic selection copies stay on this Mac by default with
   `copy-on-select-local-only = true`. Manual Copy and OSC 52 writes are
   independent.
+- Agent transfers include a local masking preview for credentials and paths.
+- The optional simulator CLI starts with discovery. Screen access, input, installation and shutdown require per-pane grants that expire after 15 minutes.
 - Optional OSC 52 clipboard writes, disabled by default. Clipboard reads from
   terminal output are not implemented.
 

@@ -67,10 +67,14 @@ une fois par jour sauf si `update-auto-check = false`. Une mise à jour n’est 
 
 ## Venir d’un autre terminal
 
-Corta n’a pas d’outil d’importation : il lit un seul fichier texte, `~/.config/corta/config`, et la fenêtre Réglages
-modifie ce même fichier. La plupart des habitudes se transposent avec quelques clés. La colonne de gauche indique où
-l’habitude se trouve ailleurs ; celle de droite donne la clé Corta ([Configuration](../../CONFIGURATION.md), en anglais,
-donne les valeurs de chacune et quand elle s’applique).
+Dans **Réglages ▸ Général ▸ Fichier de configuration**, sélectionnez un profil, une palette ou un fichier de
+préférences iTerm2, ou une configuration Ghostty. L’aperçu indique les modifications, les conflits et les éléments
+ignorés. Après confirmation, Corta écrit uniquement les réglages pris en charge dans `~/.config/corta/config`.
+Les commandes du fichier source ne sont jamais exécutées. Pour annuler la dernière importation, ouvrez la palette
+de commandes (⇧⌘P) avant de modifier la configuration ou de quitter Corta.
+
+Vous pouvez aussi modifier ce fichier directement. Le tableau associe les fonctions courantes aux clés de Corta.
+[Configuration](../../CONFIGURATION.md) (en anglais) précise les valeurs et leur prise d’effet.
 
 | Si vous comptiez sur… | Dans Corta |
 | :--- | :--- |

@@ -67,10 +67,14 @@ dia, a menos que `update-auto-check = false`. Uma atualização só é instalada
 
 ## Vindo de outro terminal
 
-O Corta não tem importador: ele lê um único arquivo de texto, `~/.config/corta/config`, e a janela de Ajustes edita esse
-mesmo arquivo. A maioria dos hábitos se transfere com um punhado de chaves. A coluna da esquerda diz onde o hábito fica em
-outros terminais; a da direita, a chave do Corta ([Configuration](../../CONFIGURATION.md), em inglês, tem os valores de cada uma
-e quando se aplica).
+Em **Ajustes ▸ Geral ▸ Arquivo de configuração**, escolha um perfil, uma paleta ou um arquivo de preferências
+do iTerm2 ou uma configuração do Ghostty. Confira as alterações, os conflitos e os itens ignorados na prévia.
+Após a confirmação, o Corta grava apenas os ajustes compatíveis em `~/.config/corta/config`. Os comandos
+do arquivo de origem nunca são executados. Para desfazer a última importação, abra a paleta de comandos
+(⇧⌘P) antes de editar a configuração ou sair do Corta.
+
+Você também pode editar esse arquivo diretamente. A tabela indica a chave do Corta para cada recurso comum.
+Consulte [Configuration](../../CONFIGURATION.md) (em inglês) para saber os valores e quando entram em vigor.
 
 | Se você dependia de… | No Corta |
 | :--- | :--- |

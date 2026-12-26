@@ -258,9 +258,9 @@ Useful — it is how copying from Neovim on a remote host reaches the local
 clipboard — and genuinely dangerous.
 
 Automatic copies of selected text are separate from OSC 52. With
-`copy-on-select-local-only = true`, Corta asks macOS to keep those copies
+`copy-on-select-local-only = true` (the default), Corta asks macOS to keep those copies
 off Universal Clipboard. Local apps may still read them. Manual copies
-with ⌘C or Copy use the normal clipboard.
+with ⌘C or Copy use the normal clipboard in regular windows.
 
 - **Write** (remote sets the local clipboard): implemented in M7.11, off
   by default, behind `allow-clipboard-write`. Any output could place
@@ -767,6 +767,8 @@ execution or clipboard trust boundaries described above.
 
 ### 4.10 Local simulator IPC (`simulator-cli`)
 
+By default, a pane with an enabled CLI can list devices and query limited status and capabilities. Screen details, recording paths and the foreground app require capture permission. Each grant is bound to one live pane for 15 minutes on a monotonic clock. Settings cap the available purposes. Revocation, expiry and narrower settings cancel pending work and stop that pane's recordings. Child exit revokes the credential. A replacement shell gets a new identity. Closing a pane or disabling IPC revokes its credential. Revoking extra permissions leaves basic discovery available while the CLI remains enabled. Operations already sent to a device can take effect, and explicit exports remain on disk.
+
 The default is off. Enabling the setting adds `Contents/Resources/bin` to new terminal shells at runtime and exposes a Unix socket in a per-run `0700` directory. The socket mode is `0600`. The server checks the effective UID, a random 32-byte token scoped to the pane, and the live pane identity. The token is a bearer credential inherited by child processes. Enable this feature only in trusted environments. Closing a pane revokes its token. Disabling IPC cancels pending work. Already dispatched device operations cannot always be undone.
 
 - Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
@@ -775,7 +777,28 @@ The default is off. Enabling the setting adds `Contents/Resources/bin` to new te
 - Android PNG captures travel over stdout. iOS uses a unique private file, removed after each capture. Private screenshots are pruned on capture by age, count and bytes and removed on disable or quit. Android live frames use a private temporary mapping. A local emulator public key is removed when its registration is released.
 - PNG and MP4 exports use new, owner-only files in home or temporary directories. Android recording uses a unique device file. Successful exports are checked for a playable video track before device cleanup. Failed exports can leave recovery copies on the device or in a private staging directory. Explicit exports persist.
 
+### 4.11 Navigation and production hosts
+
+Quick Jump reads Git metadata off the main thread only for confirmed
+local working directories. It limits the files and entries examined,
+rejects symbolic links at the metadata leaf and requires matching
+pointers for linked checkouts. No Git hook or repository command runs.
+A recent directory is a suggestion from terminal reports. Opening one
+requires an explicit user choice.
+
+Server labels are local rules for Corta-initiated SSH targets. Terminal
+reports cannot assign a trusted staging badge or remove a production
+warning. With a production rule active, unverified remote destinations
+require explicit paste consent too. The destination and terminal session
+are checked again after review. Shell commands, jump hosts and same-user
+processes can obscure the actual destination. These labels give context
+and do not authenticate the remote host.
+
 ## 5. Data at Rest
+
+**Private windows.** Corta keeps the live scrollback and shell integration data in memory. A private pane is excluded from restoration, workspace capture, reopening closed splits, shared search, recent failures, agent transfers and the global waiting queue. It adds no recent directory or SSH host, posts no program notifications, receives no simulator CLI credential and refuses terminal-initiated clipboard writes. Private spawns set `HISTFILE=/dev/null` and `SHELL_SESSIONS_DISABLE=1`. The standard zsh startup wrapper restores this history setting and sets `SAVEHIST=0` after the user’s `.zshrc` and again after `.zlogin` for login shells. Managed remote edits are disabled because they require persistent local copies. An isolated Files browser still permits explicit uploads and downloads. Saving or deleting a Remote Project changes the shared project list even from a private window. Private mode cannot control shell history, SSH files, child processes, remote servers or local clipboard readers. Deliberate exports and downloads persist.
+
+**Clipboard and redaction.** Automatic selection copies use the macOS current-host-only option by default. An explicit `copy-on-select-local-only = false` restores Universal Clipboard eligibility in regular windows. Private windows suppress automatic copies and use local-only terminal copies. Local apps and clipboard managers may still read the clipboard. Agent draft masking is a local, reversible preview of the bounded source snapshot. Rules can miss custom, split or truncated secrets. The text you confirm is the text handed to the destination composer. The terminal buffer, ordinary copies and file exports retain their original text.
 
 **Terminal contents are not automatically persisted.** Scrollback routinely
 contains credentials. Cold scrollback compression and search indexes remain
@@ -884,7 +907,9 @@ program notice and cancels pending delivery and expiry.
 at `~/.config/corta/config` with no credential-shaped field, and nothing
 from the terminal stream is ever written into it.
 
-**Remote project links are separate local plaintext records.** Saving a
+**Remote project links are separate local plaintext records.** The
+private project panel opens independent private SSH and SFTP sessions.
+Explicit changes to the project list are shared across windows. Saving a
 link writes the workspace UUID, host or SSH alias, optional username and
 port, alias selection flag and absolute remote directory to
 `remote-projects.json` in Application Support (mode `0600`). The user

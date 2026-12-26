@@ -12,6 +12,16 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Resizing long terminal histories reuses unchanged packed rows and
+  compresses rewrapped rows in batches. Inactive panes pace presentation
+  while active editing and scrolling retain priority.
+- Short keys can reach an idle PTY directly. Searches over compressed
+  history and processing of CJK text and repeated borders have faster paths.
+- Private windows keep their tabs and splits out of session restore, saved workspaces, shared search and agent lists. They skip recent directory and SSH host writes, automatic clipboard writes and simulator CLI credentials.
+- Agent drafts preview likely secrets and home paths locally with masking on. Review the text, hide an additional path or turn masking off for that transfer.
+- Automatic selection copies now stay on this Mac by default. Existing explicit clipboard preferences still apply in regular windows.
+- The optional simulator CLI starts with device discovery. Grant control, screen access, installation or shutdown to one pane for 15 minutes and revoke them from the Shell menu.
+
 - Primary and secondary actions share native glass styles across Settings,
   workspaces, terminal panels, simulators and remote tools. The light accent,
   selection marks, icon targets and content surfaces are more consistent.
@@ -66,6 +76,18 @@ Versioning for compatibility changes.
   remote/preset slots remain preserved.
 
 ### Added
+
+- Quick Jump (⇧⌘J) brings live panes, workspaces, agent status, failures,
+  recent folders and Git worktrees into one search.
+- Find in Workspace can include other windows, filter by host, folder
+  or program, and search or copy completed command output.
+- Inspect errors from Recent Failures, use keyboard copy mode with
+  rectangular selection, or add a recent argument to a draft.
+- Recall the terminal with an optional global shortcut and configure
+  left and right Option keys, two-stroke shortcuts and font diagnostics.
+- Import selected iTerm2 and Ghostty settings with a preview and undo.
+- Mark SSH aliases as staging or production. Production rules require
+  explicit paste approval for matching and unverified remote sessions.
 
 - Test iOS and Android apps with simulator status, input, rotation, screen assertions and native MP4 capture from the bundled CLI. The sidebar adds frame styles, 2× zoom and separate tablet widths.
 
@@ -150,6 +172,12 @@ Versioning for compatibility changes.
   ([#680](https://github.com/noah-qin/Corta/issues/680)).
 
 ### Fixed
+
+- Automatic wrapping preserves spaces between words in compressed
+  scrollback, including around wide glyphs. Resizing no longer joins
+  those words during search or copy.
+- Concurrent SFTP downloads keep nested files under the right parent
+  when a sibling is empty. An incomplete listing stops the transfer.
 
 - Simulator previews stop when hidden. Android reuses Metal textures and backs off on connection failures. Simulator commands check the target pane and device, protect existing exports and verify recorded video before reporting success.
 

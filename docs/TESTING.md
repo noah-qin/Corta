@@ -711,6 +711,20 @@ Three narrower measurements:
   through PTYs instead (`--repository <package>`, `--root-find` or
   `--bounded-root-find` choose what they build and walk). Its figures are
   CPU and wall-time proxies, not watts.
+- **Interactive echo.** Run `swift run --package-path CortaTerminal -c release corta-bench --interactive`
+  twice, adding `--passive-neighbours` on the second invocation. Alternate
+  the order on subsequent pairs. The two drivers are a real zsh line
+  editor without user startup files and a raw echo process. Each sends
+  1,000 keys at 1, 4 and 8 panes and verifies the resulting cells. Check
+  errors and the slowest producer's row count alongside p50, p95 and p99.
+  The clock stops when the grid reflects the key. Display latency needs
+  the interactive test in `PERFORMANCE.md` §5.7.
+- **Session endurance.** `swift run --package-path CortaTerminal -c release corta-bench --stability`
+  opens and closes 100 PTYs. Add `--eight-hours` for 480 cycles spaced
+  one minute apart. Check the final cycle number, cumulative errors,
+  descriptors and footprint in the CSV. Each cycle resizes a PTY, checks
+  echo and verifies a marker across resize, compression and search in a
+  long-lived history. The process exits nonzero if any cycle fails.
 - **GPU resource lifetimes.** `TEST_RUNNER_CORTA_STRESS_SECONDS=300` with
   the whole `CortaTests/ImageMemoryAndTextureTests` suite; check the printed
   cycle count, since a method-only filter can select no Swift Testing case.

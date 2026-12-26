@@ -67,10 +67,14 @@ ejecuta una vez al día salvo que `update-auto-check = false`. Una actualizació
 
 ## Si vienes de otro terminal
 
-Corta no tiene importador: lee un único archivo de texto, `~/.config/corta/config`, y la ventana de Ajustes edita ese
-mismo archivo. La mayoría de las costumbres se trasladan con unas pocas claves. La columna izquierda indica dónde vive la
-costumbre en otros terminales; la derecha, la clave de Corta ([Configuration](../../CONFIGURATION.md), en inglés, tiene los
-valores de cada una y cuándo se aplica).
+En **Ajustes ▸ General ▸ Archivo de configuración**, elige un perfil, una paleta o un archivo de preferencias
+de iTerm2, o una configuración de Ghostty. Revisa los cambios, los conflictos y los elementos omitidos.
+Tras tu confirmación, Corta escribe solo los ajustes compatibles en `~/.config/corta/config`. Nunca ejecuta
+comandos del archivo de origen. Para deshacer la última importación, abre la paleta de comandos (⇧⌘P)
+antes de editar la configuración o salir de Corta.
+
+También puedes editar el archivo directamente. La tabla indica la clave de Corta para cada función habitual.
+Consulta [Configuration](../../CONFIGURATION.md) (en inglés) para ver los valores y cuándo se aplican.
 
 | Si dependías de… | En Corta |
 | :--- | :--- |

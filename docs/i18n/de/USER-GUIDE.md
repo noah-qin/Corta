@@ -67,10 +67,14 @@ Offizielle Releases sind mit Developer ID signiert und notarisiert. Lehnt macOS 
 
 ## Von einem anderen Terminal umsteigen
 
-Corta hat keinen Import: Es liest eine Textdatei, `~/.config/corta/config`, und das Einstellungsfenster bearbeitet
-dieselbe Datei. Die meisten Gewohnheiten lassen sich mit einer Handvoll Schlüssel übernehmen. Die linke Spalte nennt,
-wo die Gewohnheit anderswo zu Hause ist; die rechte den Corta-Schlüssel ([Configuration](../../CONFIGURATION.md), Englisch,
-hat die Werte und wann sie gelten).
+Wähle unter **Einstellungen ▸ Allgemein ▸ Konfigurationsdatei** ein iTerm2-Profil, eine Farbpalette oder
+eine Einstellungsdatei von iTerm2 oder eine Ghostty-Konfiguration aus. Die Vorschau zeigt Änderungen, Konflikte
+und übersprungene Einträge. Erst nach deiner Bestätigung schreibt Corta die unterstützten Einstellungen in
+`~/.config/corta/config`. Befehle aus der Quelldatei werden nicht ausgeführt. Den letzten Import kannst du
+in der Befehlspalette (⇧⌘P) rückgängig machen, bis du die Konfiguration änderst oder Corta beendest.
+
+Du kannst dieselbe Datei auch direkt bearbeiten. Die Tabelle ordnet vertrauten Funktionen die passenden
+Corta-Schlüssel zu. [Configuration](../../CONFIGURATION.md) (Englisch) beschreibt die Werte und wann sie gelten.
 
 | Wenn du dich verlassen hast auf … | In Corta |
 | :--- | :--- |
