@@ -25,6 +25,17 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
     let orientation: UInt32
     let lit: Bool
 
+    /// Device Hub's pose picker is relative to the cover. The inner
+    /// digitizer and framebuffer have a quarter-turn offset from it.
+    static func pose(for display: SimctlManager.PhysicalOrientation, inner: Bool) -> String {
+        switch inner ? display.rotated(.left) : display {
+        case .portrait: "portrait"
+        case .landscapeRight: "landscape-right"
+        case .portraitUpsideDown: "pud"
+        case .landscapeLeft: "landscape-left"
+        }
+    }
+
     var touchTarget: UInt32 {
         type == 1 || type == 2 ? 1 : id | 0x4000_0000
     }
@@ -44,9 +55,9 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
     /// On Duo, SimScreen.backlight may continue to report the cover as
     /// lit after unfolding. CoreDevice reports which display is active,
     /// including its own orientation (different from device orientation).
-    static func current(udid: String) async -> Self? {
+    static func current(udid: String, timeout: Double = 4) async -> Self? {
         let arguments = ["devicectl", "device", "info", "displays", "--device", udid, "--json-output", "-", "--quiet"]
-        guard let output = try? await SimctlManager.runXcrun(arguments, timeoutSeconds: 4),
+        guard let output = try? await SimctlManager.runXcrun(arguments, timeoutSeconds: timeout),
             output.status == 0 else { return nil }
         return activeDisplay(in: output.stdout)
     }

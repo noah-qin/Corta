@@ -78,7 +78,7 @@ nonisolated enum AIRuleStatus: Equatable, Sendable {
 /// - When Corta creates a brand-new file, it prepends `createdHeader` so
 ///   removing the rule deletes the file cleanly, leaving zero residue.
 nonisolated struct AIRulesManager: Sendable {
-    static let templateVersion = 3
+    static let templateVersion = 4
     static let startMarkerPrefix = "<!-- corta-sim-start"
     static let startMarker = "<!-- corta-sim-start v\(templateVersion) -->"
     static let endMarker = "<!-- corta-sim-end -->"
@@ -96,7 +96,7 @@ nonisolated struct AIRulesManager: Sendable {
         1. Use `corta sim list --json` and choose one matching UDID. Keep passing `--udid <id> --json` to each command. Never print the IPC token or dump the environment.
         2. Use `corta sim run --udid <id> --app <path> --json` with the built .app or .apk. For an installed app use `launch --bundle-id <id>`. Check `ok`, `error.code` and the returned UDID. Stop on ambiguity or a target change.
         3. Check `status` and `capabilities`. On Android use `wait --bundle-id <package>` to verify the foreground app. On either platform use `wait --text <label>` for a visible milestone. A sent input alone does not establish success.
-        4. Use `tap` or `swipe` with explicit `--units normalized` or `--units px`. Other actions include `home`, `back` (Android), `rotate left|right`, `key enter` and `text <value>`. Text input can replace the simulator clipboard. Do not paste secrets. Verify the result in the target field.
+        4. Use `tap` or `swipe` with explicit `--units normalized` or `--units px`. Other actions include `home`, `back` (Android), `rotate left|right`, `fold` and `unfold` (only when listed by `capabilities`, stop recordings first), `key enter` and `text <value>`. Text input can replace the simulator clipboard. Do not paste secrets. Verify the result in the target field.
         5. When needed use `find --text <label>` or `assert --text <label>`. Prefer `--id` for Android resource IDs and iOS accessibility identifiers. iOS can fall back to OCR for text. Check the source and verify the actual field after typing. Use `inspect` only when the visible contents are safe to collect.
         6. Use `corta sim screenshot --udid <id> --json` for a native PNG. For requested video use `record start --out <new.mp4>`, then `record stop` and verify `recordingState` is `saved`. Use `record retry` on export failure. Choose fresh paths and avoid capturing sensitive information.
         7. Use `close` to hide the sidebar. Only use `--shutdown` when explicitly requested. See `corta sim --help` for syntax.

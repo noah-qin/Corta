@@ -105,7 +105,8 @@ nonisolated extension AndroidEmulatorManager {
                     skinPath: skinPath,
                     deviceName: deviceName,
                     abi: abi,
-                    hasCoverDisplay: (Int(configProps["hw.displayRegion.0.1.width"] ?? "") ?? 0) > 0))
+                    hasCoverDisplay: (Int(configProps["hw.displayRegion.0.1.width"] ?? "") ?? 0) > 0,
+                    hasHinge: ["yes", "true", "1"].contains(configProps["hw.sensor.hinge"]?.lowercased() ?? "")))
             }
         }
         return metadataList

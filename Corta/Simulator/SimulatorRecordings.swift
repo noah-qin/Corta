@@ -28,6 +28,7 @@ final class SimulatorRecordings {
     private final class Session {
         let owner: String
         let process = Process()
+        let exit = AsyncStream<Void>.makeStream()
         let local: URL
         let remote: String
         let android: (AndroidSDKPaths, String)?
@@ -80,6 +81,15 @@ final class SimulatorRecordings {
         let entry = try Session(owner: owner, destination: destination, android: target)
         let process = entry.process
         configureRecorder(entry, udid: udid, display: display)
+        let signal = entry.exit.continuation
+        process.terminationHandler = { [weak self] stopped in
+            signal.finish()
+            Task { @MainActor [weak self] in
+                guard let self, let live = self.sessions[udid], live.process === stopped,
+                    live.state == "recording" else { return }
+                _ = try? await self.finish(udid, owner: owner)
+            }
+        }
         do { try process.run() } catch {
             try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
             throw error
@@ -98,11 +108,8 @@ final class SimulatorRecordings {
         }
         entry.state = "recording"
         entry.timer = Task { [weak self] in
-            for _ in 0..<170 {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled else { return }
-                if !process.isRunning { break }
-            }
+            do { try await Task.sleep(for: .seconds(170)) } catch { return }
+            guard self?.sessions[udid]?.process === process else { return }
             _ = try? await self?.finish(udid, owner: owner)
         }
         if Task.isCancelled || quitting {
@@ -128,7 +135,8 @@ final class SimulatorRecordings {
             process.environment = sdk.environment
         } else {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            process.arguments = ["simctl", "io", udid, "recordVideo", "--codec=h264"] + display + [entry.local.path]
+            process.arguments = ["simctl", "io", udid, "recordVideo", "--codec=h264", "--mask=black"]
+                + display + [entry.local.path]
         }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
@@ -175,6 +183,15 @@ final class SimulatorRecordings {
         }
     }
 
+    private static func waitForExit(_ signal: AsyncStream<Void>) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { for await _ in signal {} }
+            group.addTask { try? await Task.sleep(for: .seconds(10)) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     private func export(_ entry: Session) async throws {
         let process = entry.process
         func adb(_ arguments: [String], timeout: Double) async throws {
@@ -204,10 +221,7 @@ final class SimulatorRecordings {
             } else {
                 kill(process.processIdentifier, SIGINT)
             }
-            let deadline = ContinuousClock.now + .seconds(10)
-            while process.isRunning && ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(60))
-            }
+            await Self.waitForExit(entry.exit.stream)
             guard !process.isRunning else { throw CocoaError(.fileWriteUnknown) }
         }
         if entry.android != nil {

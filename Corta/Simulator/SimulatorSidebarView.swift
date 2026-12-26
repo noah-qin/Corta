@@ -31,7 +31,6 @@ struct SimulatorSidebarView: View {
     @State var isDropTargeted = false
     @State private var textInput = ""
     @State private var narrow = false
-    @State var zoomPosition = ScrollPosition(edge: .top)
 
     var canvasForeground: Color {
         PaneSurfaceView.isLightCanvas ? .black : .white
@@ -105,7 +104,10 @@ struct SimulatorSidebarView: View {
                 }.disabled(!model.isActiveBooted)
             }
             Picker(L10n.text("simulator.preview.style"), selection: $model.frameStyle) {
-                Text(L10n.text("simulator.preview.compact")).tag(SimulatorFrameStyle.compact)
+                if !model.isDualScreenIOS {
+                    if !model.isAndroid { Text("Device Hub").tag(SimulatorFrameStyle.native) }
+                    Text(L10n.text("simulator.preview.compact")).tag(SimulatorFrameStyle.compact)
+                }
                 Text(L10n.text("simulator.preview.screen")).tag(SimulatorFrameStyle.screen)
                 Text(L10n.text("simulator.preview.device")).tag(SimulatorFrameStyle.device)
             }
@@ -117,6 +119,8 @@ struct SimulatorSidebarView: View {
                 model.isShowingTextInput = true
             }.disabled(!model.isActiveBooted)
             if model.isAndroid {
+                AndroidSidebarControls(model: model)
+                    .disabled(!model.isActiveBooted || model.isChangingHinge)
                 Button(L10n.text("simulator.sidebar.lock")) { model.onAndroidKey?(.power, .press) }
                 Button(L10n.text("simulator.sidebar.volumeUp")) { model.onAndroidKey?(.volumeUp, .press) }
                 Button(L10n.text("simulator.sidebar.volumeDown")) { model.onAndroidKey?(.volumeDown, .press) }

@@ -37,20 +37,24 @@ nonisolated extension SimulatorHIDBridge {
         return panel
     }
 
-    /// Keep simctl's default on single-display devices. For a foldable,
-    /// query the active display even if no sidebar is attached.
+    /// Query CoreDevice first, including when there is no live screen adapter.
     @concurrent func captureDisplayArguments(for udid: String) async -> [String] {
+        // Snapshot polling must not spawn a second tool for single-panel devices.
+        if let profile = SimulatorDeviceChrome.cachedProfile(udid: udid, deviceTypeIdentifier: nil),
+            profile.displays.count == 1 { return [] }
+        if let active = await SimulatorIntegratedPanel.current(udid: udid) {
+            setTouchPanel(active, for: udid)
+            return ["--display=\(active.id)"]
+        }
         let screens = panels(for: udid.uppercased()).filter { $0.type == 0 }
-        guard screens.count > 1 else { return [] }
-        let confirmed = await SimulatorIntegratedPanel.current(udid: udid)
-        guard let active = confirmed ?? SimulatorIntegratedPanel.preferred(in: screens) else { return [] }
-        setTouchPanel(active, for: udid)
+        guard screens.count > 1, let active = resolveTouchPanel(for: udid) else { return [] }
         return ["--display=\(active.id)"]
     }
 
     /// Verify the active panel even when the guest acknowledges the event.
-    @concurrent func changeHinge(
-        _ action: SimulatorHingeAction, udid: String, target: Int
+    @concurrent func changePose(
+        _ action: SimulatorHingeAction?, udid: String, target: Int,
+        orientation: SimctlManager.PhysicalOrientation, inner: Bool
     ) async -> SimulatorIntegratedPanel? {
         let key = udid.uppercased()
         let builtIn = panels(for: key).filter { $0.type == 0 }
@@ -58,15 +62,31 @@ nonisolated extension SimulatorHIDBridge {
             builtIn.contains(where: { Int($0.id) == target }) else { return nil }
         do {
             // Keep the guest's virtual HID service alive until the switch.
-            let channel = try SimulatorDTUHIDClient.shared.setHinge(action, udid: key)
+            let value = SimulatorIntegratedPanel.pose(for: orientation, inner: inner)
+            let channel = try SimulatorDTUHIDClient.shared.setPose(action, orientation: value, udid: key)
             defer { xpc_connection_cancel(channel) }
-            let deadline = ContinuousClock.now + .seconds(12)
+            let deadline = ContinuousClock.now + .seconds(16)
+            // DeviceKit reapplies the physical pose as the model settles.
+            // An immediate display sample may still refer to the previous frame.
+            if action != nil {
+                try await Task.sleep(for: .milliseconds(1250))
+                try SimulatorDTUHIDClient.shared.setOrientation(value, on: channel)
+            }
+            var retried = false
             repeat {
-                try await Task.sleep(for: .milliseconds(300))
-                if let panel = await SimulatorIntegratedPanel.current(udid: key), Int(panel.id) == target {
-                    setTouchPanel(panel, for: key)
-                    return panel
+                try await Task.sleep(for: .milliseconds(retried ? 600 : 300))
+                guard let panel = await SimulatorIntegratedPanel.current(udid: key, timeout: 8),
+                    Int(panel.id) == target else { continue }
+                try Task.checkCancellation()
+                // The guest can reset the pose when it enables the other panel.
+                // Reapply once after activation, then respect rotation locks.
+                if panel.orientation != orientation.rawValue, !retried {
+                    try SimulatorDTUHIDClient.shared.setOrientation(value, on: channel)
+                    retried = true
+                    continue
                 }
+                setTouchPanel(panel, for: key)
+                return panel
             } while ContinuousClock.now < deadline
         } catch {
             return nil

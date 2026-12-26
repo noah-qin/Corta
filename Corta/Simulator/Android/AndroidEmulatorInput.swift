@@ -20,9 +20,8 @@ import os
 
 /// Delivers touches and keys to a running emulator over gRPC.
 ///
-/// One request is in flight at a time, because the emulator may handle
-/// concurrent ones out of order; drag points that queue up meanwhile collapse
-/// into the latest.
+/// A single ordered stream carries gestures and keyboard input. Clipboard
+/// writes keep their unary acknowledgement before a subsequent paste.
 nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     static let shared = AndroidEmulatorInput()
 
@@ -32,6 +31,28 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         case key(String, AndroidEmulatorMessages.KeyAction)
         case text(String)
         case clipboard(String)
+        case contacts([UInt8])
+        case mouse(x: Int, y: Int, buttons: Int)
+        case wheel(dx: Int, dy: Int)
+
+        var streamPayload: [UInt8]? {
+            typealias Message = AndroidEmulatorMessages
+            switch self {
+            case .touch(let x, let y, let pressed, _):
+                return Message.field(2, bytes: Message.touch(x: x, y: y, pressed: pressed))
+            case .contacts(let bytes): return Message.field(2, bytes: bytes)
+            case .mouse(let x, let y, let buttons):
+                let position = Message.field(1, varint: UInt64(max(x, 0))) + Message.field(2, varint: UInt64(max(y, 0)))
+                return Message.field(3, bytes: position + Message.field(3, varint: UInt64(buttons & 7)))
+            case .wheel(let dx, let dy):
+                let wheel = Message.field(1, varint: UInt64(bitPattern: Int64(dx)))
+                    + Message.field(2, varint: UInt64(bitPattern: Int64(dy)))
+                return Message.field(6, bytes: wheel)
+            case .key(let name, let action): return Message.field(1, bytes: Message.key(name, action: action))
+            case .text(let text): return Message.field(1, bytes: Message.text(text))
+            case .clipboard: return nil
+            }
+        }
     }
 
     private struct Pending {
@@ -45,8 +66,10 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     private let queue = DispatchQueue(label: "dev.noahqin.Corta.android-input", qos: .userInteractive)
     private var pending: [Pending] = []
     private var connections: [String: AndroidGRPCConnection] = [:]
+    private var legacy: Set<String> = []
     private var inFlight: UInt64?
     private var requestCount: UInt64 = 0
+    private var idle: DispatchSourceTimer?
 
     func send(serial: String, _ event: Event, onUnavailable: (@Sendable () -> Void)? = nil) {
         queue.async {
@@ -72,6 +95,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         queue.async {
             for item in self.pending where item.serial == serial { item.result?(false) }
             self.pending.removeAll { $0.serial == serial }
+            self.legacy.remove(serial)
             self.connections.removeValue(forKey: serial)?.close()
         }
     }
@@ -96,6 +120,24 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
             return
         }
 
+        if !legacy.contains(item.serial), let bytes = item.event.streamPayload {
+            let serial = item.serial
+            let accepted = connection.input(bytes) { [weak self, weak connection] in
+                self?.queue.async { [weak self, weak connection] in
+                    guard let self, let connection, self.connections[serial] === connection else { return }
+                    self.legacy.insert(serial)
+                }
+            }
+            if !accepted { item.onUnavailable?() }
+            requestCount &+= 1
+            inFlight = requestCount
+            complete(requestCount)
+            return
+        }
+        sendUnary(item, connection: connection)
+    }
+
+    private func sendUnary(_ item: Pending, connection: AndroidGRPCConnection) {
         let method: String
         let message: [UInt8]
         switch item.event {
@@ -105,6 +147,13 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         case .key(let name, let action):
             method = "sendKey"
             message = AndroidEmulatorMessages.key(name, action: action)
+        case .contacts(let data):
+            method = "sendTouch"
+            message = data
+        case .mouse, .wheel:
+            item.onUnavailable?()
+            queue.async { self.sendNext() }
+            return
         case .clipboard(let text):
             method = "setClipboard"
             message = AndroidEmulatorMessages.clipboard(text)
@@ -140,14 +189,21 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     private func complete(_ request: UInt64) {
         guard inFlight == request else { return }
         inFlight = nil
-        sendNext()
-        if inFlight == nil, pending.isEmpty {
-            queue.asyncAfter(deadline: .now() + 10) { [weak self] in
-                guard let self, self.requestCount == request, self.inFlight == nil else { return }
+        if !pending.isEmpty {
+            queue.async { self.sendNext() }
+            return
+        }
+        if idle == nil {
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.setEventHandler { [weak self] in
+                guard let self, self.inFlight == nil, self.pending.isEmpty else { return }
                 self.connections.values.forEach { $0.close() }
                 self.connections.removeAll()
             }
+            timer.resume()
+            idle = timer
         }
+        idle?.schedule(deadline: .now() + 10)
     }
 
     private func connection(for serial: String) -> AndroidGRPCConnection? {

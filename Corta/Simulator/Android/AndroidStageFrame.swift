@@ -17,7 +17,7 @@
 import SwiftUI
 
 /// All decoration lives outside the live surface. Snapshots already have
-/// Android's rotation applied, whereas the stream rotates with its stage.
+/// Android's rotation applied, as do the emulator's live Image messages.
 struct AndroidStageFrame {
     let layout: SimulatorDeviceStageLayout
     let skin: AndroidDeviceSkin?
@@ -30,13 +30,13 @@ struct AndroidStageFrame {
         guard model.isAndroid, model.frameStyle == .device else { return nil }
         let profile = model.chromeProfile
         let panel = profile.androidPanelSize
-        let rotated = !model.hasLiveStream && model.orientation.isLandscape
+        let rotated = model.orientation.isLandscape
         let size = layout.screenSize
         let natural = rotated ? CGSize(width: size.height, height: size.width) : size
         self.layout = layout
         screen = natural
-        tablet = profile.isTablet
-        degrees = model.hasLiveStream ? 0 : SimulatorSidebarViewController.canonicalDegrees(for: model.orientation)
+        tablet = model.androidDisplay.mode.map { $0 == .tablet || $0 == .desktop } ?? profile.isTablet
+        degrees = SimulatorSidebarViewController.canonicalDegrees(for: model.orientation)
         // A resized or folding panel may no longer match the AVD's original
         // shape. Never stretch a different screen's mask over the new one.
         let matches = panel.width > 0 && panel.height > 0 &&

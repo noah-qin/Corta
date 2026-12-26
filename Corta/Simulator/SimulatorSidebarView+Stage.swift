@@ -29,22 +29,10 @@ extension SimulatorSidebarView {
                     .id(overlay.id)
             } else if model.hasLiveStream || model.previewImage != nil {
                 GeometryReader { proxy in
-                    ScrollView([.horizontal, .vertical]) {
-                        SimulatorDeviceStage(model: model, liveDisplayController: liveDisplayController)
-                            .id(model.device?.udid)
-                            .frame(width: proxy.size.width * model.zoom, height: proxy.size.height * model.zoom)
-                            .simultaneousGesture(SpatialTapGesture(count: 2).modifiers(.command).onEnded { event in
-                                if model.zoom == 1 {
-                                    model.zoom = 2
-                                    zoomPosition.scrollTo(point: CGPoint(
-                                        x: max(0, event.location.x * 2 - proxy.size.width / 2),
-                                        y: max(0, event.location.y * 2 - proxy.size.height / 2)))
-                                } else { model.zoom = 1 }
-                            })
+                    SimulatorScrollView(zoom: $model.zoom, size: proxy.size) {
+                        previewContent.id(model.device?.udid)
+                            .frame(width: proxy.size.width, height: proxy.size.height)
                     }
-                    .scrollDisabled(model.zoom == 1)
-                    .scrollPosition($zoomPosition)
-                    .defaultScrollAnchor(.center)
                 }
             } else if model.isBooting {
                 VStack(spacing: 12) {
@@ -117,6 +105,17 @@ extension SimulatorSidebarView {
         .animation(.easeInOut(duration: 0.2), value: model.toastMessage)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleAppDrop(providers: providers)
+        }
+    }
+
+    @ViewBuilder
+    private var previewContent: some View {
+        if model.hasLiveStream, !model.isAndroid,
+            model.frameStyle == .native || (model.isDualScreenIOS && model.frameStyle == .device),
+            let udid = model.device?.udid {
+            SimulatorDeviceKitPreview(udid: udid, model: model)
+        } else {
+            SimulatorDeviceStage(model: model, liveDisplayController: liveDisplayController)
         }
     }
 
@@ -205,6 +204,8 @@ extension SimulatorSidebarView {
 
                 if let hinge = model.hingeAction {
                     hingeButton(hinge)
+                } else if model.hasAndroidHinge, let posture = model.androidPosture {
+                    hingeButton(posture == .closed ? .unfold : .fold)
                 }
 
                 Button {
@@ -225,6 +226,7 @@ extension SimulatorSidebarView {
                     in: .circle,
                     opaque: reduceTransparency,
                     increaseContrast: contrast == .increased)
+                .disabled(model.isChangingHinge)
                 .help(L10n.text("simulator.sidebar.rotate"))
             }
         }
@@ -235,7 +237,11 @@ extension SimulatorSidebarView {
     private func hingeButton(_ action: SimulatorHingeAction) -> some View {
         let title = L10n.text(action == .unfold ? "simulator.sidebar.unfold" : "simulator.sidebar.fold")
         return Button {
-            model.onToggleHinge?()
+            if model.isAndroid {
+                model.toggleAndroidHinge()
+            } else {
+                model.onToggleHinge?()
+            }
         } label: {
             HStack(spacing: 5) {
                 if model.isChangingHinge {
@@ -243,7 +249,7 @@ extension SimulatorSidebarView {
                 } else {
                     Image(systemName: action == .unfold ? "book" : "book.closed")
                 }
-                Text(title).lineLimit(1)
+                if !model.isAndroid { Text(title).lineLimit(1) }
             }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(canvasForeground)

@@ -158,6 +158,7 @@ nonisolated extension AndroidEmulatorManager {
         [
             "-avd", avdName,
             "-no-window",
+            "-grpc", "0", "-grpc-use-jwt",
             "-accel", "on",
             "-gpu", "host",
             "-no-audio",

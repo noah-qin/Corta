@@ -122,13 +122,22 @@ nonisolated extension SimctlManager {
                     fallback: "Failed to boot simulator \(udid).")
             }
         }
+        try await waitUntilBooted(udid: udid)
+    }
+
+    static func waitUntilBooted(udid: String) async throws {
         let status = try await runSimctl(["bootstatus", udid, "-b"], timeoutSeconds: 90)
-        if status.status != 0 {
+        if status.status != 0 || bootReportedFailure(status.stdout) || bootReportedFailure(status.stderr) {
             throw simctlError(
                 code: "SIMCTL_BOOT_TIMEOUT",
                 stderr: status.stderr,
                 fallback: "Simulator \(udid) did not finish booting.")
         }
+    }
+
+    // Some simctl builds report a terminal migration failure with exit 0.
+    static func bootReportedFailure(_ data: Data) -> Bool {
+        String(decoding: data, as: UTF8.self).contains("Data Migration Failed")
     }
 
     static func installAndLaunch(udid: String, appPath: String, bundleId: String?) async throws -> String {
@@ -180,7 +189,7 @@ nonisolated extension SimctlManager {
         let url = try SimulatorTempStorage.shared.makeFrameURL()
         defer { try? FileManager.default.removeItem(at: url) }
         let display = await SimulatorHIDBridge.shared.captureDisplayArguments(for: udid)
-        let mask = preview ? ["--mask=black"] : []
+        let mask = [preview ? "--mask=black" : "--mask=alpha"]
         let arguments = ["io", udid, "screenshot", "--type=png"] + display + mask + [url.path]
         let output = try await runSimctl(arguments, timeoutSeconds: 20)
         guard output.status == 0 else {

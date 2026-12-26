@@ -223,6 +223,9 @@ extension SimctlManagerTests {
         ])
         #expect(model.hingeAction == .unfold)
         #expect(model.hingeAction?.rawValue == 180)
+        #expect(model.frameStyle == .device)
+        model.frameStyle = .screen
+        #expect(model.frameStyle == .screen)
         model.liveSurfaceSize = CGSize(width: 2853, height: 2007)
         #expect(model.hingeAction == .fold)
         #expect(model.hingeAction?.rawValue == 0)
@@ -236,6 +239,17 @@ extension SimctlManagerTests {
         #expect(model.hingeAction == nil)
         model.device = CortaIPCDevice(udid: "B", name: "iPhone Duo", runtime: "iOS 27.2", state: "Booted")
         #expect(model.hingeAction == nil)
+    }
+
+    @Test("Duo preserves all four display orientations across the hinge")
+    func duoPose() {
+        let orientations: [SimctlManager.PhysicalOrientation] = [
+            .portrait, .landscapeRight, .portraitUpsideDown, .landscapeLeft,
+        ]
+        let outer = orientations.map { SimulatorIntegratedPanel.pose(for: $0, inner: false) }
+        let inner = orientations.map { SimulatorIntegratedPanel.pose(for: $0, inner: true) }
+        #expect(outer == ["portrait", "landscape-right", "pud", "landscape-left"])
+        #expect(inner == ["landscape-left", "portrait", "landscape-right", "pud"])
     }
 
     @Test("DeviceKit iPhone Duo metadata matches both active screens", .enabled(if: installedProfile("iPhone Duo")))

@@ -17,7 +17,7 @@
 import SwiftUI
 
 nonisolated enum SimulatorFrameStyle: String, CaseIterable, Sendable {
-    case compact, screen, device
+    case compact, screen, device, native
 }
 
 @MainActor
@@ -288,7 +288,6 @@ struct SimulatorTransitionStageView: View {
 
     let snapshot: SimulatorStageTransitionSnapshot
     let direction: Direction
-    @Environment(\.colorScheme) var colorScheme
     @State private var animated = false
 
     var opacity: Double {
@@ -367,7 +366,6 @@ struct SimulatorTransitionStageView: View {
                                 endPoint: .bottomTrailing),
                             lineWidth: 1)
                 }
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 14, y: 6)
                 .rotationEffect(.degrees(snapshot.rotationDegrees))
                 .scaleEffect(scale)
                 .blur(radius: blurRadius)

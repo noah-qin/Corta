@@ -35,19 +35,16 @@ nonisolated extension SimctlManager {
         guard let appPath = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) else {
             return
         }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        if appPath.hasSuffix("Simulator.app") {
-            process.arguments = ["-a", appPath, "--args", "-CurrentDeviceUDID", udid]
-        } else {
-            process.arguments = ["-a", appPath]
+        Task { @MainActor in
+            let configuration = NSWorkspace.OpenConfiguration()
+            if appPath.hasSuffix("Simulator.app") {
+                configuration.arguments = ["-CurrentDeviceUDID", udid]
+            }
+            _ = try? await NSWorkspace.shared.openApplication(
+                at: URL(fileURLWithPath: appPath), configuration: configuration)
         }
-        try? process.run()
     }
 
-    /// Captures a preview frame into a single reused file inside Corta's
-    /// private `0700` temporary directory (never passes `-`, which `xcrun simctl`
-    /// treats as a literal filename in the working directory on this macOS/Xcode).
     static func shutdown(udid: String) async throws {
         let output = try await runSimctl(["shutdown", udid], timeoutSeconds: 15)
         if output.status != 0 {
@@ -63,7 +60,8 @@ nonisolated extension SimctlManager {
 
     static func rotate(udid: String, direction: RotationDirection) async throws -> PhysicalOrientation? {
         let output = try await runXcrun(
-            ["devicectl", "device", "orientation", "rotate", "--device", udid, direction.rawValue],
+            ["devicectl", "device", "orientation", "rotate", "--device", udid, direction.rawValue,
+             "--json-output", "-", "--quiet"],
             timeoutSeconds: 10)
         guard output.status == 0 else {
             throw simctlError(
@@ -71,18 +69,16 @@ nonisolated extension SimctlManager {
                 stderr: output.stderr,
                 fallback: "Failed to rotate simulator \(direction.rawValue).")
         }
-        let stdoutText = String(decoding: output.stdout, as: UTF8.self)
-        return PhysicalOrientation.parse(devicectlOutput: stdoutText)
+        return PhysicalOrientation.parse(json: output.stdout)
     }
 
     static func currentOrientation(udid: String) async -> PhysicalOrientation? {
         guard let output = try? await runXcrun(
-            ["devicectl", "device", "orientation", "get", "--device", udid],
+            ["devicectl", "device", "orientation", "get", "--device", udid, "--json-output", "-", "--quiet"],
             timeoutSeconds: 5),
             output.status == 0
         else { return nil }
-        let stdoutText = String(decoding: output.stdout, as: UTF8.self)
-        return PhysicalOrientation.parse(devicectlOutput: stdoutText)
+        return PhysicalOrientation.parse(json: output.stdout)
     }
 
     static func toggleAppearance(udid: String) async throws -> String {
@@ -102,8 +98,12 @@ nonisolated extension SimctlManager {
     }
 
     static func restart(udid: String) async throws {
-        try? await shutdown(udid: udid)
-        try await bootIfNeeded(udid: udid)
+        let result = try await runSimctl(["reboot", udid], timeoutSeconds: 60)
+        guard result.status == 0 else {
+            throw simctlError(code: "SIMCTL_REBOOT_FAILED", stderr: result.stderr,
+                              fallback: "Failed to restart simulator.")
+        }
+        try await waitUntilBooted(udid: udid)
     }
 
     static func erase(udid: String) async throws {

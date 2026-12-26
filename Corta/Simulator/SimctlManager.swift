@@ -190,27 +190,17 @@ nonisolated enum SimctlManager {
             }
         }
 
-        static func parse(devicectlOutput: String) -> PhysicalOrientation? {
-            let prefixes = [
-                "New Device Orientation:",
-                "Current Device Non-flat Orientation:",
-                "Current Device Orientation:",
-            ]
-            for prefix in prefixes {
-                for line in devicectlOutput.split(whereSeparator: \.isNewline) {
-                    let trimmed = line.trimmingCharacters(in: .whitespaces)
-                    guard trimmed.hasPrefix(prefix) else { continue }
-                    let value = trimmed.dropFirst(prefix.count)
-                        .trimmingCharacters(in: .whitespaces)
-                        .lowercased()
-                        .filter { $0 != " " && $0 != "_" && $0 != "-" }
-                    switch value {
-                    case "portrait": return .portrait
-                    case "portraitupsidedown": return .portraitUpsideDown
-                    case "landscaperight": return .landscapeRight
-                    case "landscapeleft": return .landscapeLeft
-                    default: continue
-                    }
+        /// Physical pose only. Each integrated display has its own transform.
+        static func parse(json: Data) -> Self? {
+            guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+                let result = root["result"] as? [String: Any] else { return nil }
+            for key in ["deviceOrientationNonFlat", "deviceOrientation"] {
+                switch result[key] as? String {
+                case "portrait": return .portrait
+                case "portraitUpsideDown": return .portraitUpsideDown
+                case "landscapeRight": return .landscapeRight
+                case "landscapeLeft": return .landscapeLeft
+                default: continue
                 }
             }
             return nil

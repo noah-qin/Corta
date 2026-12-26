@@ -50,6 +50,10 @@ nonisolated extension AndroidEmulatorManager {
         guard let serial = await resolvedSerial(for: udid) else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
+        if metadata(for: udid)?.hasCoverDisplay != true,
+            let png = try? await AndroidEmulatorControl.screenshot(serial),
+            (try? SimulatorTempStorage.dimensions(png)) != nil { return png }
+        try Task.checkCancellation()
         let id = try await captureDisplayID(udid: udid, serial: serial)
         let selector = id.map { ["-d", String($0)] } ?? []
         let output = try await runProcess(
@@ -72,7 +76,8 @@ nonisolated extension AndroidEmulatorManager {
     static func enqueueTouch(
         udid: String,
         normalizedPoint: CGPoint,
-        phase: SimulatorHIDBridge.TouchPhase
+        phase: SimulatorHIDBridge.TouchPhase,
+        display: AndroidEmulatorMessages.Display = .init()
     ) {
         guard let serial = cachedSerial(for: udid) else { return }
         let start = gestureStart.withLock { start -> (point: CGPoint, time: ContinuousClock.Instant)? in
@@ -80,7 +85,7 @@ nonisolated extension AndroidEmulatorManager {
             defer { if phase == .ended { start = nil } }
             return start
         }
-        let pixel = panelPixel(normalizedPoint, size: panelSize(for: udid))
+        let pixel = display.pixel(normalizedPoint, panel: panelSize(for: udid))
         var fallback: (@Sendable () -> Void)?
         if phase == .ended, let start {
             fallback = { sendAsShellGesture(udid: udid, from: start, to: normalizedPoint) }

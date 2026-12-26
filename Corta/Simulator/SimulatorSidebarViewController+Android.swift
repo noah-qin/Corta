@@ -102,6 +102,39 @@ extension SimulatorSidebarViewController {
         }
     }
 
+    private func updateDisplay(_ display: AndroidEmulatorMessages.Display, udid: String, epoch: UUID) {
+        guard streamEpoch == epoch, model.device?.udid == udid else { return }
+        model.androidDisplay = display
+        if let orientation = display.orientation, orientation != model.orientation {
+            setOrientation(orientation, animated: false, animateSidebar: true)
+        }
+    }
+
+    private func updatePosture(_ value: AndroidEmulatorMessages.Posture, serial: String, epoch: UUID) {
+        guard streamEpoch == epoch, let udid = model.device?.udid, model.hasAndroidHinge else { return }
+        model.androidPosture = value
+        retryDisplayGeometry(udid: udid, serial: serial)
+    }
+
+    private func updateAndroidSurface(udid: String, serial: String, size: CGSize, hasSurface: Bool) {
+        if hasSurface {
+            retryCount = 0
+            clearWaitingPlaceholder()
+            stopPolling()
+            if model.liveSurfaceSize != size {
+                model.liveSurfaceSize = size
+                checkCoverDisplay(udid: udid, serial: serial, size: size)
+            }
+            model.lastError = nil
+            if !model.hasLiveStream {
+                attachIncomingTransitionSnapshotIfNeeded(surfaceSize: size)
+            }
+        }
+        if model.hasLiveStream != hasSurface {
+            model.hasLiveStream = hasSurface
+        }
+    }
+
     private func openAndroidStream(udid: String, serial: String) {
         liveDisplayController.setPaused(false)
         let renderer = liveDisplayController.renderer
@@ -112,6 +145,12 @@ extension SimulatorSidebarViewController {
             udid: udid,
             serial: serial,
             displaySize: AndroidEmulatorManager.panelSize(for: udid),
+            metadata: { [weak self] display in
+                Task { @MainActor [weak self] in self?.updateDisplay(display, udid: udid, epoch: epoch) }
+            },
+            posture: { [weak self] posture in
+                Task { @MainActor [weak self] in self?.updatePosture(posture, serial: serial, epoch: epoch) }
+            },
             onSurfaceUpdate: { [weak self] surface, lease in
                 let size = surface.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
                 let hasSurface = surface != nil
@@ -124,22 +163,7 @@ extension SimulatorSidebarViewController {
                 guard changed else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.streamEpoch == epoch, self.androidScreenStream?.udid == udid else { return }
-                    if hasSurface {
-                        self.retryCount = 0
-                        self.clearWaitingPlaceholder()
-                        self.stopPolling()
-                        if self.model.liveSurfaceSize != size {
-                            self.model.liveSurfaceSize = size
-                            self.checkCoverDisplay(udid: udid, serial: serial, size: size)
-                        }
-                        self.model.lastError = nil
-                        if !self.model.hasLiveStream {
-                            self.attachIncomingTransitionSnapshotIfNeeded(surfaceSize: size)
-                        }
-                    }
-                    if self.model.hasLiveStream != hasSurface {
-                        self.model.hasLiveStream = hasSurface
-                    }
+                    self.updateAndroidSurface(udid: udid, serial: serial, size: size, hasSurface: hasSurface)
                 }
             },
             onFailure: { [weak self] _ in

@@ -126,6 +126,9 @@ nonisolated extension AndroidEmulatorManager {
         else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
+        if (try? await AndroidEmulatorControl.request(
+            serial, "setGps", AndroidEmulatorMessages.gps(latitude, longitude))) != nil { return }
+        try Task.checkCancellation()
         let args = ["-s", serial] + formatGeoFixCommand(latitude: latitude, longitude: longitude)
         let out = try await runProcess(
             executable: sdk.adbPath,

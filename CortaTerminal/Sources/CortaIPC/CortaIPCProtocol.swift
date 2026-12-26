@@ -46,6 +46,8 @@ public enum CortaIPCAction: String, Codable, Sendable, Equatable {
     case simBack = "sim.back"
     case simHome = "sim.home"
     case simRotate = "sim.rotate"
+    case simFold = "sim.fold"
+    case simUnfold = "sim.unfold"
     case simInspect = "sim.inspect"
     case simFind = "sim.find"
     case simAssert = "sim.assert"

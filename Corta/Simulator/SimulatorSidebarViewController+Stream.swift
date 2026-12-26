@@ -155,7 +155,7 @@ extension SimulatorSidebarViewController {
     nonisolated private func refreshOrientation(udid normalized: String, orientation: UInt32) {
         Task { [weak self] in
             guard let self else { return }
-            let rotating = await MainActor.run { self.isRotatingLocally }
+            let rotating = await MainActor.run { self.isRotatingLocally || self.model.isChangingHinge }
             guard !rotating else { return }
             let dual = await MainActor.run { self.screenStream?.isFoldable == true }
             let resolved = dual ? SimctlManager.PhysicalOrientation(rawValue: orientation)
@@ -163,7 +163,7 @@ extension SimulatorSidebarViewController {
             guard let actual = resolved else { return }
             await MainActor.run {
                 guard self.screenStream?.udid == normalized,
-                    !self.isRotatingLocally
+                    !self.isRotatingLocally, !self.model.isChangingHinge
                 else { return }
                 self.knownOrientations[normalized] = actual
                 if self.model.orientation != actual {

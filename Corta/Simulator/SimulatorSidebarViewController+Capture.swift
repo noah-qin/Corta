@@ -134,7 +134,7 @@ extension SimulatorSidebarViewController {
             AndroidEmulatorManager.enqueueTouch(
                 udid: udid,
                 normalizedPoint: normalizedPoint,
-                phase: phase)
+                phase: phase, display: model.androidDisplay)
             if !model.hasLiveStream, phase == .ended {
                 refreshPreviewSoon()
             }

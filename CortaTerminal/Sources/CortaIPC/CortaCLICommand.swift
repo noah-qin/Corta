@@ -84,7 +84,7 @@ public enum CortaCLICommand: Equatable, Sendable {
 
           status | capabilities | launch --bundle-id <id>
           text <string> | key enter|delete|tab|escape|left|right|up|down
-          home | back (Android) | rotate left|right
+          home | back (Android) | rotate left|right | fold | unfold
           inspect | find --text <value> | assert --text <value>
           wait [--text <value>] [--bundle-id <Android package>] [--timeout 1...120]
               Use --id instead of --text for Android resource IDs or iOS accessibility IDs.

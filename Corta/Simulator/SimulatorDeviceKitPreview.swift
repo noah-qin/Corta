@@ -1,0 +1,100 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import CortaIPC
+import Darwin
+import Foundation
+import Security
+import SwiftUI
+
+/// Host Xcode's DeviceView directly. Its simulator plugin owns the live
+/// textures, RealityKit model, hinge animation, orientation and hit testing.
+/// Never put the Corta gesture overlay or a rotation transform over this view.
+struct SimulatorDeviceKitPreview: View {
+    let udid: String
+    @Bindable var model: SimulatorSidebarModel
+    @State private var device: AnyView?
+
+    var body: some View {
+        Group {
+            if let device {
+                device
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .task(id: udid) {
+            let view = await SimulatorDeviceKit.view(udid: udid)
+            guard !Task.isCancelled, model.device?.udid == udid else { return }
+            if let view {
+                device = view
+            } else {
+                model.frameStyle = .screen
+                model.onShowToast?(L10n.text("simulator.preview.nativeUnavailable"))
+            }
+        }
+    }
+}
+
+@MainActor
+enum SimulatorDeviceKit {
+    // Private Swift API. Resolve both the type and the exact initializer
+    // at runtime. No Xcode binaries or device resources ship with Corta.
+    private static let initializer = "$s9DeviceKit0A4ViewV16deviceIdentifierAC10Foundation4UUIDV_tcfC"
+    private static let checkedPath = Task.detached(priority: .userInitiated) { () -> String? in
+        let developer = URL(fileURLWithPath: SimulatorHIDBridge.resolveDeveloperDirectory())
+        let framework = developer.deletingLastPathComponent()
+            .appendingPathComponent("SharedFrameworks/DeviceKit.framework").resolvingSymlinksInPath()
+        let executable = framework.appendingPathComponent("DeviceKit").resolvingSymlinksInPath()
+        guard executable.path.hasPrefix(framework.path + "/"),
+            let bundle = Bundle(url: framework),
+            let version = bundle.object(forInfoDictionaryKey: "DTXcode") as? String,
+            version.hasPrefix("27"), isAppleDeviceKit(framework) else { return nil }
+        return executable.path
+    }
+
+    nonisolated private static func isAppleDeviceKit(_ framework: URL) -> Bool {
+        let flags = SecCSFlags()
+        var code: SecStaticCode?
+        var requirement: SecRequirement?
+        let rule = "anchor apple and identifier \"com.apple.dt.DeviceKit\"" as CFString
+        guard SecStaticCodeCreateWithPath(framework as CFURL, flags, &code) == errSecSuccess, let code,
+            SecRequirementCreateWithString(rule, flags, &requirement) == errSecSuccess, let requirement
+        else { return false }
+        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
+    }
+
+    private static var library: UnsafeMutableRawPointer?
+
+    static func view(udid: String) async -> AnyView? {
+        guard let id = UUID(uuidString: udid), let path = await checkedPath.value,
+            !Task.isCancelled else { return nil }
+        if library == nil { library = dlopen(path, RTLD_NOW | RTLD_LOCAL) }
+        guard let library, let symbol = dlsym(library, initializer),
+            let type = _typeByName("9DeviceKit0A4ViewV") as? any View.Type else { return nil }
+        return instantiate(type, symbol: symbol, id: id)
+    }
+
+    private static func instantiate<V: View>(_ type: V.Type, symbol: UnsafeMutableRawPointer, id: UUID) -> AnyView? {
+        // Open the actual Swift metatype so the runtime, not a local copy
+        // of its layout, allocates and destroys the resilient return value.
+        guard MemoryLayout<V>.size > 16, MemoryLayout<V>.size < 4096 else { return nil }
+        let make = unsafeBitCast(symbol, to: (@convention(thin) (UUID) -> V).self)
+        return AnyView(make(id))
+    }
+}

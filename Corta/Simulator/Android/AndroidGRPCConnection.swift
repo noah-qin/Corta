@@ -14,7 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import Darwin
+import Network
 import Foundation
 
 /// HTTP/2 framing (RFC 9113) for the little a cleartext gRPC client needs.
@@ -91,7 +91,11 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
     private static let maxMessageBytes = 32 * 1024 * 1024
     private static let receiveWindow: UInt32 = 16 * 1024 * 1024
 
-    private let fileDescriptor: Int32
+    private let transport: NWConnection
+    private let networkQueue = DispatchQueue(label: "dev.noahqin.Corta.emulator.network", qos: .userInteractive)
+    private var received = Data()
+    private var inputStream: UInt32?
+    private var inputBytes = 0
     private let auth: AndroidEmulatorAuth
     private let writeLock = NSLock()
     private let stateLock = NSLock()
@@ -101,55 +105,24 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
     private var isClosed = false
 
     init?(endpoint: AndroidEmulatorEndpoint) {
-        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { return nil }
-        var on: Int32 = 1
-        _ = setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, socklen_t(MemoryLayout<Int32>.size))
-        _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
-        var timeout = timeval(tv_sec: 2, tv_usec: 0)
-        _ = setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-
-        var address = sockaddr_in()
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = endpoint.port.bigEndian
-        address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
-        let connected = withUnsafePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        guard let port = NWEndpoint.Port(rawValue: endpoint.port),
+            let auth = AndroidEmulatorAuth.shared(
+                jwksDirectory: endpoint.jwksDirectory, activeJWK: endpoint.activeJWK)
+        else { return nil }
+        self.auth = auth
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        tcp.connectionTimeout = 3
+        transport = NWConnection(host: .ipv4(.loopback), port: port, using: NWParameters(tls: nil, tcp: tcp))
+        transport.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .failed, .waiting, .cancelled: self?.close()
+            default: break
             }
         }
-        guard connected == 0 else {
-            Darwin.close(fd)
-            return nil
-        }
-        self.fileDescriptor = fd
-        guard let auth = AndroidEmulatorAuth.shared(
-            jwksDirectory: endpoint.jwksDirectory, activeJWK: endpoint.activeJWK)
-        else {
-            Darwin.close(fd)
-            return nil
-        }
-        self.auth = auth
-
-        let hello = Self.connectionPreface()
-        guard writeLock.withLock({ writeAll(hello) }) else {
-            Darwin.close(fd)
-            return nil
-        }
-
-        // The reader owns a descriptor of its own, so neither side can close
-        // a number the other is still using.
-        let reader = Darwin.fcntl(fd, F_DUPFD_CLOEXEC, 0)
-        guard reader >= 0 else {
-            Darwin.close(fd)
-            return nil
-        }
-        let thread = Thread { [weak self] in Self.readLoop(fd: reader) { self } }
-        thread.name = "dev.noahqin.Corta.android-grpc"
-        thread.qualityOfService = .userInteractive
-        thread.start()
+        transport.start(queue: networkQueue)
+        writeAll(Self.connectionPreface())
+        receive()
     }
 
     private static func connectionPreface() -> [UInt8] {
@@ -167,19 +140,19 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
 
     deinit {
         close()
-        Darwin.close(fileDescriptor)
     }
 
     var isOpen: Bool {
         stateLock.withLock { !isClosed }
     }
 
-    /// Starts a call. `onClose` runs exactly once, on the reader thread or,
+    /// Starts a call. `onClose` runs on the network queue or,
     /// when the request could not be sent, on the caller's.
     @discardableResult
     func call(
         method: String,
         message: [UInt8],
+        clientStreaming: Bool = false,
         onMessage: @escaping @Sendable (ArraySlice<UInt8>) -> Void,
         onClose: @escaping @Sendable (Bool) -> Void
     ) -> UInt32? {
@@ -216,8 +189,9 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
             let request = HTTP2Frame.encode(
                 .headers, flags: HTTP2Frame.endHeaders, stream: reserved,
                 payload: HTTP2Frame.headerBlock(headers))
-                + HTTP2Frame.encode(.data, flags: HTTP2Frame.endStream, stream: reserved, payload: body)
-            _ = writeAll(request)
+                + HTTP2Frame.encode(.data, flags: clientStreaming ? 0 : HTTP2Frame.endStream,
+                                    stream: reserved, payload: body)
+            writeAll(request)
             return reserved
         }
         if streamID == nil { onClose(false) }
@@ -226,67 +200,75 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
 }
 
 nonisolated extension AndroidGRPCConnection {
+    /// Called from the serial input queue. Renew below the initial HTTP/2
+    /// stream window so a continuous drag never has to wait for a unary RPC.
+    func input(_ event: [UInt8], onRejected: @escaping @Sendable () -> Void) -> Bool {
+        let body = [0] + HTTP2Frame.bigEndian(UInt32(event.count)) + event
+        guard body.count <= 16_384 else { return false }
+        if let id = inputStream, stateLock.withLock({ calls[id] != nil }) {
+            if inputBytes + body.count <= 48_000 {
+                guard stateLock.withLock({
+                    guard !isClosed, body.count <= sendWindow else { return false }
+                    sendWindow -= body.count
+                    return true
+                }) else { return false }
+                send(.data, flags: 0, stream: id, payload: body)
+                inputBytes += body.count
+                return true
+            }
+            send(.data, flags: HTTP2Frame.endStream, stream: id, payload: [])
+        }
+        inputBytes = body.count
+        inputStream = call(method: "streamInputEvent", message: event, clientStreaming: true,
+                           onMessage: { _ in }, onClose: { [weak self] success in
+                               if !success, self?.isOpen == true { onRejected() }
+                           })
+        return inputStream != nil
+    }
+
     func cancel(_ streamID: UInt32) {
         guard stateLock.withLock({ calls.removeValue(forKey: streamID) }) != nil else { return }
         send(.rstStream, flags: 0, stream: streamID, payload: HTTP2Frame.bigEndian(8))
     }
 
     func close() {
-        stateLock.withLock { isClosed = true }
-        // Wakes the reader, which then fails whatever calls are open.
-        _ = Darwin.shutdown(fileDescriptor, SHUT_RDWR)
+        transport.cancel()
+        finishReading()
     }
 
     private func send(_ kind: HTTP2Frame.Kind, flags: UInt8, stream: UInt32, payload: [UInt8]) {
         let frame = HTTP2Frame.encode(kind, flags: flags, stream: stream, payload: payload)
-        writeLock.withLock { _ = writeAll(frame) }
+        writeLock.withLock { writeAll(frame) }
     }
 
-    private func writeAll(_ bytes: [UInt8]) -> Bool {
-        bytes.withUnsafeBytes { raw -> Bool in
-            guard let base = raw.baseAddress else { return false }
-            var written = 0
-            while written < raw.count {
-                let count = Darwin.send(fileDescriptor, base + written, raw.count - written, 0)
-                if count < 0 && errno == EINTR { continue }
-                if count <= 0 {
-                    _ = Darwin.shutdown(fileDescriptor, SHUT_RDWR)
-                    return false
-                }
-                written += count
-            }
-            return true
+    private func writeAll(_ bytes: [UInt8]) {
+        transport.send(content: Data(bytes), completion: .contentProcessed { [weak self] error in
+            if error != nil { self?.close() }
+        })
+    }
+
+    private func receive() {
+        transport.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, end, error in
+            guard let self, self.isOpen else { return }
+            if let data, !self.consume(data) { self.close(); return }
+            if end || error != nil { self.close() } else { self.receive() }
         }
     }
 
-    // MARK: - Reading
-
-    private static func readExactly(_ fd: Int32, count: Int) -> [UInt8]? {
-        var buffer = [UInt8](repeating: 0, count: count)
-        var filled = 0
-        while filled < count {
-            let received = buffer.withUnsafeMutableBytes { raw in
-                raw.baseAddress.map { Darwin.recv(fd, $0 + filled, count - filled, 0) } ?? -1
-            }
-            if received < 0 && errno == EINTR { continue }
-            if received <= 0 { return nil }
-            filled += received
-        }
-        return buffer
-    }
-
-    private static func readLoop(fd: Int32, owner: () -> AndroidGRPCConnection?) {
-        while let header = readExactly(fd, count: 9) {
+    /// NWConnection can deliver a partial frame or several complete ones.
+    private func consume(_ data: Data) -> Bool {
+        received.append(data)
+        while received.count >= 9 {
+            let header = Array(received.prefix(9))
             let length = Int(header[0]) << 16 | Int(header[1]) << 8 | Int(header[2])
-            guard length <= 1 << 20 else { break }
+            guard length <= 1 << 20 else { return false }
+            guard received.count >= length + 9 else { return true }
             let stream = header[5...8].reduce(0) { $0 << 8 | UInt32($1) } & 0x7FFF_FFFF
-            guard let payload = readExactly(fd, count: length),
-                let connection = owner(),
-                connection.handle(kind: header[3], flags: header[4], stream: stream, payload: payload)
-            else { break }
+            let payload = Array(received.dropFirst(9).prefix(length))
+            received.removeFirst(length + 9)
+            guard handle(kind: header[3], flags: header[4], stream: stream, payload: payload) else { return false }
         }
-        owner()?.finishReading()
-        Darwin.close(fd)
+        return true
     }
 
     private func handle(kind: UInt8, flags: UInt8, stream: UInt32, payload: [UInt8]) -> Bool {

@@ -194,6 +194,8 @@ extension SimctlManagerTests {
         #expect(CortaIPCRouter.allows(.simRun, empty, configuration: config))
         config.simulatorCLIInput = false
         #expect(!CortaIPCRouter.allows(.simTap, empty, configuration: config))
+        #expect(!CortaIPCRouter.allows(.simFold, empty, configuration: config))
+        #expect(!CortaIPCRouter.allows(.simUnfold, empty, configuration: config))
         config.simulatorCLICapture = false
         #expect(!CortaIPCRouter.allows(.simScreenshot, empty, configuration: config))
         #expect(!CortaIPCRouter.allows(.simInspect, empty, configuration: config))

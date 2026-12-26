@@ -25,17 +25,38 @@ nonisolated enum AndroidEmulatorMessages {
         case press = 2
     }
 
-    struct Frame: Equatable {
+    enum Mode: UInt64, Sendable { case phone, foldable, tablet, desktop }
+    enum Posture: UInt64, Sendable { case closed = 1, halfOpen, open, flipped, tent }
+
+    struct Display: Equatable, Sendable {
+        var rotation: Int?
+        var folded: CGRect?
+        var mode: Mode?
+        var orientation: SimctlManager.PhysicalOrientation? {
+            switch rotation {
+            case 0: .portrait
+            case 1: .landscapeLeft
+            case 2: .portraitUpsideDown
+            case 3: .landscapeRight
+            default: nil
+            }
+        }
+    }
+
+    struct Frame: Equatable, Sendable {
         /// Zero while the display is off.
         var width = 0
         var height = 0
         var sequence: UInt64 = 0
+        var timestampUs: UInt64 = 0
+        var display = Display()
     }
 
     /// `TouchEvent` with one finger; zero pressure lifts it.
-    static func touch(x: Int, y: Int, pressed: Bool) -> [UInt8] {
+    static func touch(x: Int, y: Int, pressed: Bool, id: UInt64 = 0) -> [UInt8] {
         var contact = field(1, varint: UInt64(max(0, x)))
         contact += field(2, varint: UInt64(max(0, y)))
+        if id > 0 { contact += field(3, varint: id) }
         contact += field(4, varint: pressed ? 512 : 0)
         return field(1, bytes: contact)
     }
@@ -70,13 +91,9 @@ nonisolated enum AndroidEmulatorMessages {
         while let (number, value) = reader.next() {
             switch (number, value) {
             case (1, .bytes(let format)):
-                var inner = ProtobufReader(bytes: format)
-                while let (innerNumber, innerValue) = inner.next() {
-                    if case .varint(let raw) = innerValue, raw <= 16_384 {
-                        if innerNumber == 3 { frame.width = Int(raw) }
-                        if innerNumber == 4 { frame.height = Int(raw) }
-                    }
-                }
+                guard parseFormat(format, into: &frame) else { return nil }
+            case (6, .varint(let stamp)):
+                frame.timestampUs = stamp
             case (5, .varint(let sequence)):
                 frame.sequence = sequence
             default:
@@ -84,6 +101,63 @@ nonisolated enum AndroidEmulatorMessages {
             }
         }
         return reader.failed ? nil : frame
+    }
+
+    private static func parseFormat(_ bytes: ArraySlice<UInt8>, into frame: inout Frame) -> Bool {
+        var reader = ProtobufReader(bytes: bytes)
+        while let (tag, value) = reader.next() {
+            switch (tag, value) {
+            case (2, .bytes(let data)):
+                guard let values = fields(data) else { return false }
+                let angle = values[1] ?? 0
+                guard angle < 4 else { return false }
+                frame.display.rotation = Int(angle)
+            case (3, .varint(let width)) where width <= 16_384: frame.width = Int(width)
+            case (4, .varint(let height)) where height <= 16_384: frame.height = Int(height)
+            case (7, .bytes(let data)):
+                guard let region = fields(data), region.values.allSatisfy({ $0 <= 16_384 }) else { return false }
+                if let w = region[1], let h = region[2], w > 0, h > 0 {
+                    frame.display.folded = CGRect(x: Int(region[3] ?? 0), y: Int(region[4] ?? 0),
+                                                  width: Int(w), height: Int(h))
+                }
+            case (8, .varint(let mode)): frame.display.mode = Mode(rawValue: mode)
+            default: break
+            }
+        }
+        return !reader.failed
+    }
+
+    private static func fields(_ data: ArraySlice<UInt8>) -> [UInt64: UInt64]? {
+        var reader = ProtobufReader(bytes: data)
+        var result: [UInt64: UInt64] = [:]
+        while let (tag, value) = reader.next() {
+            if case .varint(let number) = value { result[tag] = number }
+        }
+        return reader.failed ? nil : result
+    }
+
+    static func nested(_ tag: UInt64, in data: ArraySlice<UInt8>) -> ArraySlice<UInt8>? {
+        var reader = ProtobufReader(bytes: data)
+        while let (number, value) = reader.next() {
+            if number == tag, case .bytes(let bytes) = value { return bytes }
+        }
+        return nil
+    }
+
+    static func posture(_ data: ArraySlice<UInt8>) -> Posture? {
+        guard let number = fields(data)?[3] else { return nil }
+        return Posture(rawValue: number)
+    }
+
+    static func physical(_ target: UInt64, _ values: [Float]) -> [UInt8] {
+        let packed = values.flatMap { value in withUnsafeBytes(of: value.bitPattern.littleEndian) { Array($0) } }
+        return field(1, varint: target) + field(3, bytes: field(1, bytes: packed)) + field(4, varint: 1)
+    }
+
+    static func gps(_ latitude: Double, _ longitude: Double) -> [UInt8] {
+        let lat = withUnsafeBytes(of: latitude.bitPattern.littleEndian) { Array($0) }
+        let lon = withUnsafeBytes(of: longitude.bitPattern.littleEndian) { Array($0) }
+        return [17] + lat + [25] + lon + field(7, varint: 6)
     }
 
     static func varint(_ value: UInt64) -> [UInt8] {
@@ -97,11 +171,11 @@ nonisolated enum AndroidEmulatorMessages {
         return bytes
     }
 
-    private static func field(_ number: UInt64, varint value: UInt64) -> [UInt8] {
+    static func field(_ number: UInt64, varint value: UInt64) -> [UInt8] {
         varint(number << 3) + varint(value)
     }
 
-    private static func field(_ number: UInt64, bytes: [UInt8]) -> [UInt8] {
+    static func field(_ number: UInt64, bytes: [UInt8]) -> [UInt8] {
         varint(number << 3 | 2) + varint(UInt64(bytes.count)) + bytes
     }
 

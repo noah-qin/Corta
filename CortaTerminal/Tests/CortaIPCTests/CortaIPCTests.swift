@@ -173,7 +173,8 @@ struct CortaIPCTests {
     func automation() throws {
         for args in [["status"], ["capabilities"], ["wait", "--text", "设置", "--timeout", "3"],
                      ["record", "start", "--out", "test.mp4"], ["record", "stop"], ["record", "retry"],
-                     ["text", "中文 test"], ["key", "enter"], ["rotate", "right"], ["launch", "--bundle-id", "abc"],
+                     ["text", "中文 test"], ["key", "enter"], ["rotate", "right"], ["fold"], ["unfold"],
+                     ["launch", "--bundle-id", "abc"],
                      ["tap", "--units", "px", "--x", "1", "--y", "0"], ["close", "--shutdown"]] {
             let command = try CortaCLICommand.parse(["sim"] + args + ["--udid", "android:Pixel_XL", "--json"]).get()
             guard case .operation(let action, let payload, true) = command else {
@@ -185,7 +186,8 @@ struct CortaIPCTests {
         }
         for args in [["record", "stop", "--out", "x"], ["wait", "--timeout", "nan"], ["launch"], ["find"],
                      ["tap", "--x", "inf", "--y", "0"], ["tap", "--x", "-1", "--y", "1"],
-                     ["rotate", "sideways"], ["key", "unknown"], ["text", ""], ["record", "foreign"]] {
+                     ["fold", "extra"], ["unfold", "0"], ["rotate", "sideways"],
+                     ["key", "unknown"], ["text", ""], ["record", "foreign"]] {
             #expect(throws: CortaCLICommand.ParseError.self) { _ = try CortaCLICommand.parse(["sim"] + args).get() }
         }
     }

@@ -37,13 +37,21 @@ extension SimulatorSidebarModel {
 
 extension SimulatorSidebarViewController {
     func toggleHinge() {
-        guard !model.isChangingHinge, let action = model.hingeAction,
+        guard let action = model.hingeAction else { return }
+        changePose(action, orientation: model.orientation, inner: action == .unfold)
+    }
+
+    func changePose(
+        _ action: SimulatorHingeAction?, orientation: SimctlManager.PhysicalOrientation, inner: Bool
+    ) {
+        guard !model.isChangingHinge, model.isDualScreenIOS, model.isActiveBooted,
             let udid = model.device?.udid else { return }
-        let target = model.chromeProfile.displays[action == .unfold ? 1 : 0].screenID
+        let target = model.chromeProfile.displays[inner ? 1 : 0].screenID
         model.isChangingHinge = true
         model.hidError = nil
         hingeTask = Task { [weak self] in
-            let changed = await SimulatorHIDBridge.shared.changeHinge(action, udid: udid, target: target)
+            let changed = await SimulatorHIDBridge.shared.changePose(
+                action, udid: udid, target: target, orientation: orientation, inner: inner)
             guard !Task.isCancelled, let self, self.model.device?.udid == udid else { return }
             defer {
                 self.model.isChangingHinge = false
@@ -53,10 +61,14 @@ extension SimulatorSidebarViewController {
                 self.model.hidError = L10n.text("simulator.sidebar.hingeFailed")
                 return
             }
+            if let actual = SimctlManager.PhysicalOrientation(rawValue: panel.orientation) {
+                self.knownOrientations[udid.simulatorKey] = actual
+                self.setOrientation(actual, animated: action == nil, animateSidebar: true)
+            }
             self.screenStream?.selectPanel(panel)
             if !self.model.hasLiveStream {
                 self.refreshPreviewSoon()
-            } else if self.model.hingeAction == action {
+            } else if let action, self.model.hingeAction == action {
                 // Some runtimes report the new backlight before publishing
                 // the surface. Reattach only when a callback was missed.
                 try? await Task.sleep(for: .milliseconds(500))

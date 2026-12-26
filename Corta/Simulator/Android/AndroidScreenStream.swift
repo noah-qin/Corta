@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import Accelerate
 import CoreVideo
 import Darwin
 import Foundation
@@ -77,6 +78,11 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
     let udid: String
     private let serial: String
     private let displaySize: CGSize
+    private let metadata: @Sendable (AndroidEmulatorMessages.Display) -> Void
+    private let posture: @Sendable (AndroidEmulatorMessages.Posture) -> Void
+    private var lastPosture: AndroidEmulatorMessages.Posture?
+    private var lastDisplay: AndroidEmulatorMessages.Display?
+    private var statistics = AndroidStreamStatistics()
     private let endpointProvider: @Sendable (String) -> AndroidEmulatorEndpoint?
     private let onSurfaceUpdate: @Sendable (IOSurface?, AndroidFrameLease) -> Void
     private let onFailure: @Sendable (String) -> Void
@@ -109,6 +115,8 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         endpointProvider: @escaping @Sendable (String) -> AndroidEmulatorEndpoint? = {
             AndroidEmulatorDiscovery.endpoint(forSerial: $0)
         },
+        metadata: @escaping @Sendable (AndroidEmulatorMessages.Display) -> Void = { _ in },
+        posture: @escaping @Sendable (AndroidEmulatorMessages.Posture) -> Void = { _ in },
         onSurfaceUpdate: @escaping @Sendable (IOSurface?, AndroidFrameLease) -> Void,
         onFailure: @escaping @Sendable (String) -> Void
     ) {
@@ -117,6 +125,8 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         self.displaySize = displaySize
         self.longEdge = Self.quantizedLongEdge(longEdge, displaySize: displaySize)
         self.endpointProvider = endpointProvider
+        self.metadata = metadata
+        self.posture = posture
         self.onSurfaceUpdate = onSurfaceUpdate
         self.onFailure = onFailure
         self.queue = DispatchQueue(
@@ -144,6 +154,12 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
             return connection
         }
         closing?.close()
+        if closing != nil, DiagnosticsEnvironment.simulatorMetrics() {
+            let summary = metrics
+            Self.logger.notice(
+                "received=\(summary.received) sourceGaps=\(summary.skipped) timestampUs=\(summary.timestampUs)"
+            )
+        }
     }
 
     /// Asks for frames as large as they are shown, so the emulator does not
@@ -204,14 +220,42 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
             opened.close()
             return
         }
+        opened.call(method: "streamNotification", message: [], onMessage: { [weak self] notification in
+            if let data = AndroidEmulatorMessages.nested(4, in: notification),
+                let state = AndroidEmulatorMessages.posture(data) {
+                self?.panelChanged(state)
+            }
+        }, onClose: { _ in })
         subscribe()
     }
+
+    private func panelChanged(_ next: AndroidEmulatorMessages.Posture) {
+        let changed = lock.withLock {
+            defer { lastPosture = next }
+            return lastPosture != nil && lastPosture != next
+        }
+        posture(next)
+        guard changed else { return }
+        // Some foldables stop publishing the former panel without an end
+        // marker. Subscribe again after Android has activated the new panel.
+        queue.asyncAfter(deadline: .now() + .milliseconds(700)) { [weak self] in
+            guard let self, self.lock.withLock({ !self.stopped && self.lastPosture == next }) else { return }
+            self.subscribe()
+        }
+    }
+
+    var metrics: AndroidStreamStatistics { lock.withLock { statistics } }
 
     private func subscribe() {
         let (connection, previousCall, edge) = lock.withLock { (self.connection, call, longEdge) }
         guard let connection else { return }
 
-        let size = Self.requestedFrameSize(displaySize: displaySize, longEdge: edge)
+        let panel = lock.withLock { () -> CGSize in
+            let size = lastDisplay?.folded?.size ?? displaySize
+            if lastDisplay?.orientation?.isLandscape == true { return CGSize(width: size.height, height: size.width) }
+            return size
+        }
+        let size = Self.requestedFrameSize(displaySize: panel, longEdge: edge)
         guard size.width * size.height <= 16_777_216,
               let next = FrameMapping(length: size.width * size.height * 4) else {
             fail("Could not create the frame buffer.")
@@ -258,6 +302,25 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         _ message: ArraySlice<UInt8>, generation: Int, requested: (width: Int, height: Int)
     ) {
         guard let frame = AndroidEmulatorMessages.frame(from: message) else { return }
+        var rotated = false
+        let changed = lock.withLock {
+            guard !stopped, self.generation == generation else { return false }
+            statistics.record(frame, generation: generation)
+            guard frame.display != lastDisplay else { return false }
+            rotated = (lastDisplay?.orientation?.isLandscape ?? false)
+                != (frame.display.orientation?.isLandscape ?? false)
+            lastDisplay = frame.display
+            return true
+        }
+        if changed { metadata(frame.display) }
+        if rotated {
+            queue.asyncAfter(deadline: .now() + .milliseconds(160)) { [weak self] in
+                guard let self, self.lock.withLock({
+                    !self.stopped && self.generation == generation && self.lastDisplay == frame.display
+                }) else { return }
+                self.subscribe()
+            }
+        }
         let off = frame.width == 0 || frame.height == 0
         let width = off ? requested.width : frame.width
         let height = off ? requested.height : frame.height
@@ -330,28 +393,16 @@ nonisolated extension AndroidScreenStream {
         let destination = surface.baseAddress
         let destinationStride = surface.bytesPerRow
         let sourceStride = width * 4
+        var target = vImage_Buffer(data: destination, height: vImagePixelCount(height),
+                                   width: vImagePixelCount(width), rowBytes: destinationStride)
         guard let rgba else {
-            for row in 0..<height {
-                let line = destination.advanced(by: row * destinationStride)
-                    .assumingMemoryBound(to: UInt8.self)
-                for column in 0..<width {
-                    let pixel = line.advanced(by: column * 4)
-                    pixel[0] = 0
-                    pixel[1] = 0
-                    pixel[2] = 0
-                    pixel[3] = 255
-                }
-            }
+            let black: [UInt8] = [0, 0, 0, 255]
+            vImageBufferFill_ARGB8888(&target, black, vImage_Flags(kvImageNoFlags))
             return
         }
-        if destinationStride == sourceStride {
-            destination.copyMemory(from: rgba, byteCount: sourceStride * height)
-            return
-        }
-        for row in 0..<height {
-            destination.advanced(by: row * destinationStride)
-                .copyMemory(from: rgba.advanced(by: row * sourceStride), byteCount: sourceStride)
-        }
+        var source = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: rgba), height: target.height,
+                                   width: target.width, rowBytes: sourceStride)
+        vImageCopyBuffer(&source, &target, 4, vImage_Flags(kvImageNoFlags))
     }
 
     /// The shared file the emulator writes frames into, private to this user.

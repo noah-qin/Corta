@@ -27,23 +27,8 @@ nonisolated extension AndroidEmulatorManager {
     // MARK: - Orientation, inspector, & apps
 
     static func currentOrientation(udid: String) async -> SimctlManager.PhysicalOrientation? {
-        guard let sdk = AndroidSDKLocator.locate(),
-            let serial = await resolvedSerial(for: udid),
-            let out = try? await runProcess(
-                executable: sdk.adbPath,
-                arguments: ["-s", serial, "shell", "settings", "get", "system", "user_rotation"],
-                environment: sdk.environment,
-                timeoutSeconds: 4),
-            out.status == 0
-        else { return nil }
-        let raw = String(decoding: out.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return switch raw {
-        case "0": .portrait
-        case "1": .landscapeLeft
-        case "2": .portraitUpsideDown
-        case "3": .landscapeRight
-        default: .portrait
-        }
+        guard let serial = await resolvedSerial(for: udid) else { return nil }
+        return await AndroidEmulatorControl.orientation(serial)
     }
 
     static func cachedGeometry(for udid: String) -> AndroidDisplayGeometry? {
@@ -128,33 +113,20 @@ nonisolated extension AndroidEmulatorManager {
         udid: String,
         direction: SimctlManager.RotationDirection
     ) async throws -> SimctlManager.PhysicalOrientation {
-        guard let sdk = AndroidSDKLocator.locate(),
-            let serial = await resolvedSerial(for: udid)
-        else {
+        guard let serial = await resolvedSerial(for: udid) else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
-        let current = await currentOrientation(udid: udid) ?? .portrait
+        let current = await AndroidEmulatorControl.orientation(serial) ?? .portrait
         let next = current.rotated(direction)
-        let rotationValue: String = switch next {
-        case .portrait: "0"
-        case .landscapeLeft: "1"
-        case .portraitUpsideDown: "2"
-        case .landscapeRight: "3"
+        let angle: Float = switch next {
+        case .portrait: 0
+        case .landscapeLeft: 90
+        case .portraitUpsideDown: 180
+        case .landscapeRight: -90
         }
-        _ = try await runProcess(
-            executable: sdk.adbPath,
-            arguments: ["-s", serial, "shell", "settings", "put", "system", "accelerometer_rotation", "0"],
-            environment: sdk.environment,
-            timeoutSeconds: 5)
-        let result = try await runProcess(
-            executable: sdk.adbPath,
-            arguments: ["-s", serial, "shell", "settings", "put", "system", "user_rotation", rotationValue],
-            environment: sdk.environment,
-            timeoutSeconds: 5)
-        guard result.status == 0 else {
-            throw processError(code: "ADB_ROTATE_FAILED", stderr: result.stderr,
-                fallback: "Failed to rotate Android emulator.")
-        }
-        return next
+        _ = try await AndroidEmulatorControl.request(
+            serial, "setPhysicalModel", AndroidEmulatorMessages.physical(1, [0, 0, angle]))
+        try await Task.sleep(for: .milliseconds(250))
+        return await AndroidEmulatorControl.orientation(serial) ?? next
     }
 }

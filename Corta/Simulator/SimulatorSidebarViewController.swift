@@ -36,6 +36,8 @@ final class SimulatorSidebarModel {
                 oldValue.platform == "android" || isAndroid || chromeProfile.displays.count > 1
             {
                 chromeProfile = .defaultPhone
+                androidDisplay = AndroidEmulatorMessages.Display()
+                androidPosture = nil
             }
         }
     }
@@ -44,9 +46,20 @@ final class SimulatorSidebarModel {
     var hasLiveStream = false
     var isPolling = false
     private var chosenFrameStyle: SimulatorFrameStyle?
+    private var foldableStyle = SimulatorFrameStyle.device
+    private var nativePhone = false
+    var isDualScreenIOS: Bool { !isAndroid && chromeProfile.displays.count == 2 }
     var frameStyle: SimulatorFrameStyle {
-        get { chosenFrameStyle ?? (isAndroid ? .device : .compact) }
-        set { chosenFrameStyle = newValue }
+        get {
+            if isDualScreenIOS { return foldableStyle }
+            if !isAndroid, nativePhone { return .native }
+            return chosenFrameStyle ?? (isAndroid ? .device : .compact)
+        }
+        set {
+            if isDualScreenIOS { foldableStyle = newValue; return }
+            if !isAndroid { nativePhone = newValue == .native }
+            if newValue != .native { chosenFrameStyle = newValue }
+        }
     }
     var zoom: CGFloat = 1
     var isShowingTextInput = false
@@ -64,6 +77,12 @@ final class SimulatorSidebarModel {
     var isLoadingDevices = false
     var isRecording = false
     var isChangingHinge = false
+    var androidDisplay = AndroidEmulatorMessages.Display()
+    var androidPosture: AndroidEmulatorMessages.Posture?
+    var hasAndroidHinge: Bool {
+        guard isAndroid, let id = device?.udid else { return false }
+        return AndroidEmulatorManager.metadata(for: id)?.hasHinge == true
+    }
     var isCapturingKeyboard = false
     var isSlowAnimationsEnabled = false
     var activeLocationID: String = "none"

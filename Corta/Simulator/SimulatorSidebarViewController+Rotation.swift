@@ -22,6 +22,18 @@ import Synchronization
 import UniformTypeIdentifiers
 
 extension SimulatorSidebarViewController {
+    func syncPhysicalOrientation(_ orientation: SimctlManager.PhysicalOrientation, udid: String) async {
+        guard model.device?.udid == udid else { return }
+        if model.isDualScreenIOS {
+            guard let panel = await SimulatorIntegratedPanel.current(udid: udid),
+                let display = SimctlManager.PhysicalOrientation(rawValue: panel.orientation),
+                model.device?.udid == udid else { return }
+            syncOrientation(display)
+        } else {
+            syncOrientation(orientation)
+        }
+    }
+
     func syncOrientation(_ orientation: SimctlManager.PhysicalOrientation) {
         guard isPanelOpen, let id = model.device?.udid else { return }
         knownOrientations[id.simulatorKey] = orientation
@@ -33,6 +45,11 @@ extension SimulatorSidebarViewController {
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         let previous = model.orientation
         let predicted = previous.rotated(direction)
+        if model.isDualScreenIOS {
+            guard let next = model.hingeAction else { return }
+            changePose(nil, orientation: predicted, inner: next == .fold)
+            return
+        }
         let delta: Double = direction == .right ? 90 : -90
         rotationGeneration &+= 1
         let generation = rotationGeneration

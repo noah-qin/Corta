@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import CortaIPC
 import SwiftUI
 
 /// Unified simulator preview stage shared by iOS (including multi-display
@@ -22,14 +23,13 @@ struct SimulatorDeviceStage: View {
     @Bindable var model: SimulatorSidebarModel
     let liveDisplayController: SimulatorLiveDisplayController
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
         GeometryReader { proxy in
             let profile = model.chromeProfile
             let surfaceSize = activeSurfaceSize
             let display = profile.display(matching: surfaceSize)
-            let isTurned = model.hasLiveStream && model.orientation.isLandscape
+            let isTurned = model.hasLiveStream && !model.isAndroid && model.orientation.isLandscape
             let layout = SimulatorDeviceStageLayout(
                 panelAspectSize: panelAspectSize(surfaceSize: surfaceSize, display: display),
                 availableSize: proxy.size,
@@ -38,8 +38,8 @@ struct SimulatorDeviceStage: View {
                 isTablet: profile.isTablet,
                 display: display,
                 androidCornerRadiiPixels: profile.androidCornerRadiiPixels,
-                androidPanelSize: profile.androidPanelSize, style: model.frameStyle)
-            let rotationDegrees = model.hasLiveStream ? model.rotationDegrees : 0
+                androidPanelSize: profile.androidPanelSize, style: model.isDualScreenIOS ? .screen : model.frameStyle)
+            let rotationDegrees = model.hasLiveStream && !model.isAndroid ? model.rotationDegrees : 0
             let androidPixels = CGSize(
                 width: (layout.screenSize.width * displayScale).rounded(),
                 height: (layout.screenSize.height * displayScale).rounded())
@@ -47,7 +47,6 @@ struct SimulatorDeviceStage: View {
             deviceMockup(layout: layout, display: display)
                 .animation(nil, value: layout)
                 .animation(nil, value: rotationDegrees)
-                .modifier(SimulatorHingeEffect(model: model, controller: liveDisplayController, layout: layout))
                 .rotationEffect(.degrees(rotationDegrees))
                 .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
                 .onChange(of: androidPixels, initial: true) {
@@ -85,8 +84,7 @@ struct SimulatorDeviceStage: View {
             return surfaceSize
         }
         if model.isAndroid {
-            // Android stream frames stay in the panel's natural orientation
-            // (landscape for tablets, portrait for phones).
+            // ImageFormat.rotation is already applied to streamScreenshot pixels.
             return surfaceSize
         }
         // iOS frames rotate in concert with the portrait-space chrome and buttons.
@@ -100,12 +98,11 @@ struct SimulatorDeviceStage: View {
         display: SimulatorDisplaySpec
     ) -> some View {
         let android = AndroidStageFrame(model: model, layout: layout)
-        let asset = model.frameStyle == .device && !model.isAndroid ? display.shell : nil
+        let asset = model.frameStyle == .device && !model.isAndroid && !model.isDualScreenIOS ? display.shell : nil
         let shell = asset.flatMap { SimulatorShellImages.image($0) }
         return ZStack {
             if let android {
                 android.background
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.22), radius: 10, y: 4)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             } else if let asset, let shell {
@@ -126,10 +123,15 @@ struct SimulatorDeviceStage: View {
 
             // Sit above the thin bezel so bottom-edge Home swipes work even
             // when a drag starts on the bezel right below the screen.
-            SimulatorTouchOverlayView(
-                screenSize: layout.screenSize,
-                bezelPadding: layout.bezel,
-                onTouch: model.onTouch)
+            if model.isAndroid, let id = model.device?.udid {
+                AndroidPointerView(udid: id, model: model)
+                    .frame(width: layout.screenSize.width, height: layout.screenSize.height)
+            } else {
+                SimulatorTouchOverlayView(
+                    screenSize: layout.screenSize,
+                    bezelPadding: layout.bezel,
+                    onTouch: model.onTouch)
+            }
 
             if let android {
                 androidButtons(android)
@@ -193,8 +195,6 @@ struct SimulatorDeviceStage: View {
                     lineWidth: 1)
                 .opacity(!hasShell && layout.bezel > 0 ? 1 : 0)
         }
-        .shadow(color: model.isAndroid && hasShell ? .clear : .black.opacity(colorScheme == .dark ? 0.55 : 0.22),
-                radius: 14, y: 6)
     }
 
     private func androidButtons(_ android: AndroidStageFrame) -> some View {

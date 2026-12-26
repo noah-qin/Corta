@@ -152,7 +152,7 @@ struct AndroidSkinTests {
         func layout(for surface: CGSize) -> SimulatorDeviceStageLayout {
             SimulatorDeviceStageLayout(
                 panelAspectSize: surface, availableSize: CGSize(width: 360, height: 720),
-                isTurned: model.hasLiveStream, isAndroid: true, isTablet: true,
+                isTurned: false, isAndroid: true, isTablet: true,
                 display: model.chromeProfile.display(matching: surface), style: .device)
         }
         let snapshot = try #require(AndroidStageFrame(
@@ -161,8 +161,11 @@ struct AndroidSkinTests {
         let camera = try #require(snapshot.camera)
         #expect(abs(camera.midX - snapshot.screen.width / 2) < 0.0001)
         model.hasLiveStream = true
-        let live = try #require(AndroidStageFrame(model: model, layout: layout(for: natural)))
-        #expect(live.degrees == 0 && live.screen == snapshot.screen)
+        // ImageFormat.rotation is already applied to both live and still pixels.
+        model.androidDisplay = .init(rotation: 1)
+        let rotated = CGSize(width: natural.height, height: natural.width)
+        let live = try #require(AndroidStageFrame(model: model, layout: layout(for: rotated)))
+        #expect(live.degrees == -90 && live.screen == snapshot.screen)
         #expect(live.camera == snapshot.camera)
         let other = layout(for: CGSize(width: 2160, height: 2160))
         #expect(AndroidStageFrame(model: model, layout: other)?.camera == nil)

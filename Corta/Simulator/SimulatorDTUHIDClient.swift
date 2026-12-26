@@ -271,13 +271,37 @@ nonisolated extension SimulatorDTUHIDClient {
         return typed
     }
 
-    /// Device Hub's hinge slider uses the guest's vendor-defined HID
-    /// service. Keep this separate from the cached touch/button channels.
-    func setHinge(_ action: SimulatorHingeAction, udid: String) throws -> xpc_connection_t {
+    /// Use a single short-lived vendor channel to order these controls.
+    /// Keep the long-lived button and touch channels independent.
+    func setPose(_ hinge: SimulatorHingeAction?, orientation: String, udid: String) throws -> xpc_connection_t {
         let service = "com.apple.coredevice.feature.remote.hid.vendordefined"
+        let channel = try connect(udid: udid, service: service, slot: nil)
+        do {
+            try confirmLiveness(channel, feature: service, timeout: 4)
+            try Task.checkCancellation()
+            if let hinge {
+                let angle = try vendorPayload("hinge-slider-control", type: "range", value: hinge.rawValue)
+                send(channel, messageType: "IndigoVendorDefinedEvent", feature: service, payload: angle)
+            }
+            try setOrientation(orientation, on: channel)
+            return channel
+        } catch {
+            xpc_connection_cancel(channel)
+            throw error
+        }
+    }
+
+    func setOrientation(_ orientation: String, on channel: xpc_connection_t) throws {
+        try Task.checkCancellation()
+        let pose = try vendorPayload("orientation-picker-control", type: "enum", value: orientation)
+        send(channel, messageType: "IndigoVendorDefinedEvent",
+             feature: "com.apple.coredevice.feature.remote.hid.vendordefined", payload: pose)
+    }
+
+    private func vendorPayload(_ source: String, type: String, value: Any) throws -> xpc_object_t {
         let control: NSDictionary = [
             "provider": "com.apple.Virtualization.VirtualMachines",
-            "source": "hinge-slider-control", "type": "range", "value": action.rawValue,
+            "source": source, "type": type, "value": value,
         ]
         guard let data = IOCFSerialize(control, UInt(kIOCFSerializeToBinary)) as Data?, !data.isEmpty else {
             throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Cannot encode hinge control.")
@@ -289,16 +313,7 @@ nonisolated extension SimulatorDTUHIDClient {
         data.withUnsafeBytes { bytes in
             xpc_dictionary_set_data(payload, "data", bytes.baseAddress, bytes.count)
         }
-        let channel = try connect(udid: udid, service: service, slot: nil)
-        do {
-            try confirmLiveness(channel, feature: service, timeout: 4)
-            try Task.checkCancellation()
-            send(channel, messageType: "IndigoVendorDefinedEvent", feature: service, payload: payload)
-            return channel
-        } catch {
-            xpc_connection_cancel(channel)
-            throw error
-        }
+        return payload
     }
 
     private func confirmLiveness(_ connection: xpc_connection_t, feature: String, timeout: Double = 1.5) throws {

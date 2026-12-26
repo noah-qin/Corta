@@ -32,7 +32,7 @@ enum CortaIPCRouter {
         case .simRun: configuration.simulatorCLIInput && (params.app == nil || configuration.simulatorCLIInstall)
         case .simClose: params.shutdown == true ? configuration.simulatorCLIShutdown : configuration.simulatorCLIInput
         case .simLaunch, .simTap, .simSwipe, .simText, .simHome,
-            .simKey, .simRotate, .simBack: configuration.simulatorCLIInput
+            .simKey, .simRotate, .simFold, .simUnfold, .simBack: configuration.simulatorCLIInput
         }
     }
 
@@ -283,8 +283,7 @@ extension CortaIPCRouter {
         data.platform = device.platform
         data.state = device.state
         var message = "Completed \(action.rawValue) on \(id)."
-        let booted = device.state == "Booted"
-        guard booted || [.simStatus, .simCapabilities, .simWait, .simRecord].contains(action) else {
+        guard device.state == "Booted" || [.simStatus, .simCapabilities, .simWait, .simRecord].contains(action) else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Device is not booted.")
         }
         switch action {
@@ -313,6 +312,9 @@ extension CortaIPCRouter {
         case .simKey, .simHome, .simBack:
             let key = action == .simHome ? "home" : action == .simBack ? "back" : params.key ?? ""
             try await SimulatorAutomation.key(key, udid: id)
+        case .simFold, .simUnfold:
+            guard params.operation == nil else { throw invalid }
+            try await switchPanel(device, opening: action == .simUnfold, sidebar: sidebar)
         case .simRotate:
             try await rotate(params, device: device, sidebar: sidebar, data: &data)
         case .simTap, .simSwipe:
@@ -322,11 +324,18 @@ extension CortaIPCRouter {
             message = "Matched \(data.elements?.count ?? 0) item(s) on \(id)."
         default: throw invalid
         }
+        refreshIfPolling(sidebar, id: id, after: action)
+        return .success(message: message, data: data)
+    }
+
+    private static func refreshIfPolling(
+        _ sidebar: SimulatorSidebarViewController?, id: String, after action: CortaIPCAction
+    ) {
         if sidebar?.model.device?.udid == id, sidebar?.model.isPolling == true,
-            [.simTap, .simSwipe, .simText, .simKey, .simHome, .simBack, .simRotate, .simLaunch].contains(action) {
+            [.simTap, .simSwipe, .simText, .simKey, .simHome, .simBack, .simRotate,
+             .simFold, .simUnfold, .simLaunch].contains(action) {
             sidebar?.refreshPreviewSoon()
         }
-        return .success(message: message, data: data)
     }
 
     private static func record(
@@ -360,7 +369,7 @@ extension CortaIPCRouter {
             : try await SimctlManager.rotate(udid: id, direction: direction)
         if let orientation {
             data.orientation = String(describing: orientation)
-            if sidebar?.model.device?.udid == id { sidebar?.syncOrientation(orientation) }
+            await sidebar?.syncPhysicalOrientation(orientation, udid: id)
         }
     }
 
@@ -397,38 +406,6 @@ extension CortaIPCRouter {
         }
     }
 
-    private static func status(
-        _ initial: CortaIPCData, device: CortaIPCDevice, pane: String, sidebar: SimulatorSidebarViewController?
-    ) async throws -> CortaIPCData {
-        var data = initial
-        let id = device.udid
-        let android = device.platform == "android"
-        let recordings = SimulatorRecordings.shared
-        data.recordingState = recordings.state(id, owner: pane)
-        data.recording = recordings.output(id, owner: pane)
-        data.capabilities = ["run", "launch", "screenshot", "tap", "swipe", "home", "text", "key",
-                             "rotate", "record", "wait", "inspect", "find", "assert"]
-            + (android ? ["back", "foreground", "id"] : (SimulatorAutomation.accessibilityHelper == nil ? [] : ["id"]))
-        data.source = android ? "uiautomator" : (SimulatorAutomation.accessibilityHelper
-            == nil ? "ocr" : "accessibility")
-        if device.state == "Booted" {
-            let size = try await screenSize(id, sidebar: sidebar)
-            data.width = Int(size.width)
-            data.height = Int(size.height)
-            let orientation = android ? await AndroidEmulatorManager.currentOrientation(udid: id)
-                : await SimctlManager.currentOrientation(udid: id)
-            data.orientation = orientation.map { String(describing: $0) }
-            if android { data.foreground = try await AndroidEmulatorManager.foreground(udid: id) }
-        }
-        if let model = sidebar?.model, model.device?.udid == id {
-            data.connection = model.hasLiveStream ? (android
-                ? "grpc" : "iosurface") : model.isPolling ? "snapshot" : "offline"
-        } else { data.connection = "detached" }
-        return data
-    }
-}
-
-extension CortaIPCRouter {
     private static func targetWindowController(paneID: String) -> TerminalWindowController? {
         (NSApp.delegate as? AppDelegate)?.terminalWindowControllers.first { controller in
             controller.tabs.contains { tab in

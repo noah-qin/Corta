@@ -112,31 +112,17 @@ extension SimctlManagerTests {
         #expect(SimulatorMetalRenderer.textureFormat(for: rgba) == .rgba8Unorm)
     }
 
-    @Test("PhysicalOrientation parses devicectl output variants and rotates in 4-step cycles")
+    @Test("Physical orientation reads devicectl JSON independently of display rotation")
     func parsesAndRotatesPhysicalOrientation() {
-        #expect(
-            SimctlManager.PhysicalOrientation.parse(devicectlOutput: "New Device Orientation: landscapeRight")
-                == .landscapeRight)
-        #expect(
-            SimctlManager.PhysicalOrientation.parse(
-                devicectlOutput: "Current Device Non-flat Orientation: landscape left")
-                == .landscapeLeft)
-        #expect(
-            SimctlManager.PhysicalOrientation.parse(
-                devicectlOutput: "Current Device Orientation: portrait_upside_down")
-                == .portraitUpsideDown)
-        #expect(
-            SimctlManager.PhysicalOrientation.parse(
-                devicectlOutput: "Current Device Orientation: portrait")
-                == .portrait)
-        #expect(
-            SimctlManager.PhysicalOrientation.parse(
-                devicectlOutput: "Current Device Orientation: faceUp")
-                == nil)
-        #expect(
-            SimctlManager.PhysicalOrientation.parse(
-                devicectlOutput: "Current Device Orientation: landscape-right")
-                == .landscapeRight)
+        func read(_ result: String) -> SimctlManager.PhysicalOrientation? {
+            SimctlManager.PhysicalOrientation.parse(json: Data(#"{"result":\#(result)}"#.utf8))
+        }
+        #expect(read(#"{"deviceOrientation":"portrait","currentOrientation":"rot90"}"#) == .portrait)
+        #expect(read(#"{"deviceOrientationNonFlat":"landscapeLeft","deviceOrientation":"faceUp"}"#) == .landscapeLeft)
+        #expect(read(#"{"deviceOrientation":"portraitUpsideDown"}"#) == .portraitUpsideDown)
+        #expect(read(#"{"deviceOrientation":"landscapeRight"}"#) == .landscapeRight)
+        #expect(read(#"{"deviceOrientation":"faceUp"}"#) == nil)
+        #expect(read("unknown") == nil)
 
         var clockwise = SimctlManager.PhysicalOrientation.portrait
         clockwise = clockwise.rotated(.right)

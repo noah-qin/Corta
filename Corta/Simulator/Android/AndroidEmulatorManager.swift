@@ -38,6 +38,7 @@ nonisolated struct AndroidAVDMetadata: Sendable, Equatable {
     var deviceName: String?
     var abi: String?
     var hasCoverDisplay = false
+    var hasHinge = false
 
     var isTablet: Bool {
         let smallestWidthDp = (min(lcdWidth, lcdHeight) * 160) / max(1, lcdDensity)
