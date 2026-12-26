@@ -140,8 +140,8 @@ struct SFTPBrowserToolbarTests {
         return window
     }
 
-    private static func table(in view: NSView) -> NSOutlineView? {
-        if let table = view as? NSOutlineView { return table }
+    private static func table(in view: NSView) -> SFTPTableView? {
+        if let table = view as? SFTPTableView { return table }
         return view.subviews.lazy.compactMap { table(in: $0) }.first
     }
 

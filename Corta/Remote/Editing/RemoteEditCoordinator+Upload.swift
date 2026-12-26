@@ -60,7 +60,20 @@ extension RemoteEditCoordinator {
         from source: URL, at snapshot: URL, rootURL: URL
     ) async throws {
         try RemoteEditStore.secureCopy(at: snapshot, rootURL: rootURL)
-        try FileManager.default.copyItem(at: source, to: snapshot)
+        var coordinationError: NSError?
+        var result: Result<Void, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &coordinationError) { url in
+            result = Result {
+                guard url.standardizedFileURL == source.standardizedFileURL,
+                    RemoteEditStore.contains(url, in: rootURL) else { throw POSIXError(.EACCES) }
+                let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard info.isRegularFile == true, info.isSymbolicLink != true else { throw POSIXError(.EACCES) }
+                try FileManager.default.copyItem(at: url, to: snapshot)
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let result else { throw POSIXError(.EIO) }
+        try result.get()
         try RemoteEditStore.secureCopy(at: snapshot, rootURL: rootURL)
     }
 

@@ -209,7 +209,9 @@ private struct TransferRow: View {
                 .truncationMode(.middle)
             if case .active(let completed, let total) = transfer.state {
                 Group {
-                    if let total, total > 0 {
+                    if let progress = model.transferQueue.progressByID[transfer.id], progress.totalUnitCount > 0 {
+                        ProgressView(progress)
+                    } else if let total, total > 0 {
                         ProgressView(value: Double(min(completed, total)), total: Double(total))
                     } else {
                         ProgressView()
@@ -275,7 +277,11 @@ private struct TransferRow: View {
         switch transfer.state {
         case .queued, .active:
             iconButton("xmark.circle.fill", L10n.text("common.cancel")) {
-                model.cancelTransfer(transfer.id)
+                if let progress = model.transferQueue.progressByID[transfer.id] {
+                    progress.cancel()
+                } else {
+                    model.cancelTransfer(transfer.id)
+                }
             }
         case _ where transfer.canRetry:
             iconButton("arrow.clockwise.circle.fill", L10n.text("sftp.retry")) {

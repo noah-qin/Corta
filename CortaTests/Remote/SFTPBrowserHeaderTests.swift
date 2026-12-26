@@ -39,7 +39,7 @@ struct SFTPBrowserHeaderTests {
         }
         let table = try #require(window.contentView.flatMap { Self.table(in: $0) })
         let header = try #require(table.headerView)
-        await waitUntil("the header clip") { header.layer?.mask != nil }
+        #expect(header is SFTPTableHeader)
         #expect(!table.usesAutomaticRowHeights, "single-line rows must not reenter the delegate for heights")
         #expect(table.rowHeight > 0)
         header.layoutSubtreeIfNeeded()
@@ -137,8 +137,8 @@ struct SFTPBrowserHeaderTests {
         return runs
     }
 
-    private static func table(in view: NSView) -> NSOutlineView? {
-        if let table = view as? NSOutlineView { return table }
+    private static func table(in view: NSView) -> SFTPTableView? {
+        if let table = view as? SFTPTableView { return table }
         return view.subviews.lazy.compactMap { table(in: $0) }.first
     }
 }

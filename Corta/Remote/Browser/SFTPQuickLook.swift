@@ -1,0 +1,129 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import Quartz
+import UniformTypeIdentifiers
+
+/// Export only on an explicit request. Use the same private staging,
+/// transfer queue and connection-generation checks as a Finder download.
+@MainActor
+final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    private var url: URL?
+    private var cleanup: (@Sendable (URL) async -> Void)?
+    private var pending: Task<Void, Never>?
+    private var picker: NSSharingServicePicker?
+
+    func present(_ entry: SFTPBrowserModel.Entry, model: SFTPBrowserModel, table: NSTableView, share: Bool) {
+        if !share, QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
+            panel.isVisible, panel.dataSource === self {
+            panel.close()
+            return
+        }
+        guard entry.kind == .file, SFTPBrowserModel.isPlainEntryName(entry.name) else { return }
+        pending?.cancel()
+        let item = model.dragItem(for: entry)
+        let generation = model.connectionGeneration
+        pending = Task { [weak self, weak table, weak model] in
+            do {
+                let file = try await item.export()
+                guard !Task.isCancelled, let self, let table, table.window != nil,
+                    model?.connectionGeneration == generation, model?.connectionState == .connected,
+                    let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                    values.isRegularFile == true, values.isSymbolicLink != true else {
+                    await item.delivered(file)
+                    return
+                }
+                if share {
+                    // Services can read after the picker closes. The browser
+                    // owns the staging directory until window teardown.
+                    let picker = NSSharingServicePicker(items: [file])
+                    self.picker = picker
+                    picker.show(relativeTo: table.visibleRect, of: table, preferredEdge: .maxY)
+                } else {
+                    self.show(file, item: item)
+                }
+            } catch {
+                if !Task.isCancelled { model?.receptionError = error.localizedDescription }
+            }
+        }
+    }
+
+    private func show(_ file: URL, item: SFTPDragItem) {
+        clear()
+        url = file
+        cleanup = item.delivered
+        guard let panel = QLPreviewPanel.shared() else { clear(); return }
+        panel.delegate = self
+        panel.dataSource = self
+        panel.reloadData()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { url == nil ? 0 : 1 }
+
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        url as NSURL?
+    }
+
+    func windowWillClose(_ notification: Notification) { clear() }
+
+    private func clear() {
+        if let url, let cleanup { Task { await cleanup(url) } }
+        url = nil
+        cleanup = nil
+    }
+
+    isolated deinit { pending?.cancel(); clear() }
+}
+
+/// The provider advertises a promise without exposing a local URL at hover.
+nonisolated final class SFTPFilePromise: NSObject, NSFilePromiseProviderDelegate, Sendable {
+    private let item: SFTPDragItem
+    init(_ item: SFTPDragItem) { self.item = item }
+
+    static func provider(for item: SFTPDragItem) -> NSFilePromiseProvider {
+        let delegate = SFTPFilePromise(item)
+        let type = UTType(filenameExtension: (item.name as NSString).pathExtension) ?? .data
+        let provider = NSFilePromiseProvider(fileType: type.identifier, delegate: delegate)
+        provider.userInfo = delegate
+        return provider
+    }
+
+    func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
+        item.name
+    }
+
+    func filePromiseProvider(
+        _ provider: NSFilePromiseProvider, writePromiseTo url: URL,
+        completionHandler: @escaping (Error?) -> Void
+    ) {
+        let completion = Completion(reply: completionHandler)
+        Task.detached { [item] in
+            do {
+                let source = try await item.export()
+                do {
+                    try FileManager.default.copyItem(at: source, to: url)
+                    completion.reply(nil)
+                } catch { completion.reply(error) }
+                await item.delivered(source)
+            } catch { completion.reply(error) }
+        }
+    }
+
+    // AppKit's promise completion is invoked once on the file operation queue.
+    private struct Completion: @unchecked Sendable { let reply: (Error?) -> Void }
+}
