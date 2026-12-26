@@ -20,7 +20,6 @@ import AppKit
 /// to a terminal. A fresh press is always a distinct user gesture.
 enum WorkspaceKeys {
     private static var monitor: Any?
-    private static var observer: NSObjectProtocol?
     private static var heldCodes = Set<UInt16>()
 
     // periphery:ignore - the workspace switcher reads this for IME-safe keys
@@ -36,37 +35,22 @@ enum WorkspaceKeys {
         return (responder as? NSView)?.inputContext?.client.hasMarkedText() == true
     }
 
-    private static func cancel() {
-        heldCodes.removeAll()
-        if let monitor {
-            NSEvent.removeMonitor(monitor)
-            self.monitor = nil
-        }
-        if let observer {
-            NotificationCenter.default.removeObserver(observer)
-            self.observer = nil
-        }
-    }
-
     static func consumeUntilRelease(_ event: NSEvent) {
         guard event.type == .keyDown, event.keyCode == 36 || event.keyCode == 76 else { return }
-        // A slow save may outlast the initial repeat delay by several seconds.
-        // Track the physical keys independently until release or a fresh press.
+        // Saving can outlast the repeat delay, even across application changes.
+        // Losing focus doesn't end a press. If the key-up went to another app,
+        // the next nonrepeating key-down still clears the guard and passes through.
         heldCodes.insert(event.keyCode)
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { next in
             guard heldCodes.contains(next.keyCode) else { return next }
             if next.type == .keyDown && next.isARepeat { return nil }
             heldCodes.remove(next.keyCode)
-            if heldCodes.isEmpty { cancel() }
+            if heldCodes.isEmpty, let token = monitor {
+                NSEvent.removeMonitor(token)
+                monitor = nil
+            }
             return next.type == .keyUp ? nil : next
-        }
-        // The sheet resigning key is the expected handoff to the terminal.
-        // Only leaving the app can lose the matching key-up during that handoff.
-        observer = NotificationCenter.default.addObserver(
-            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { cancel() }
         }
     }
 }
