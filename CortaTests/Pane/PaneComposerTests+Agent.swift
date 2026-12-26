@@ -43,12 +43,13 @@ extension PaneComposerTests {
         host.isReleasedWhenClosed = false
         defer { host.close() }
         let payload = try #require(AgentPanePayload.make(
-            text: "日志🙂 /original/path\u{1b}\nexpected 200", paneName: "Build", host: "build.invalid",
+            text: "日志🙂 /original/path\u{1b}\nexpected 200\ntoken=example", paneName: "Build", host: "build.invalid",
             directory: "/generated", command: command ? "test" : nil, exitStatus: command ? 1 : nil))
         let composer = fixture.composer
         try #require(composer.offer("existing"))
         for cancel in [true, false] {
-            AgentPanePreview.present(payload, to: "Local Agent", in: host) { text in
+            AgentPanePreview.present(payload, to: "Local Agent", in: host) { text, name in
+                #expect(name == (bodyOnly ? "Terminal" : "Build"))
                 #expect(composer.offer(text))
             }
             let sheet = try #require(host.preview)
@@ -56,18 +57,15 @@ extension PaneComposerTests {
             view.layoutSubtreeIfNeeded()
             try #require(!sheet.isVisible && !host.isVisible)
             let preview = try chooseMode(bodyOnly, in: view)
-            let expected = bodyOnly ? payload.fencedBody : payload.text
-            #expect(preview == expected && preview.contains("/original/path"))
+            let expected = ShareRedaction.mask(bodyOnly ? payload.fencedBody : payload.text)
+            #expect(preview == expected && preview.contains("/original/path") && !preview.contains("token=example"))
             #expect(composer.textView?.string == "existing")
             let character = cancel ? "\u{1b}" : "\r"
             let event = try #require(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: sheet.windowNumber,
                 context: nil, characters: character, charactersIgnoringModifiers: character,
                 isARepeat: false, keyCode: cancel ? 53 : 36))
-            if !cancel, ProcessInfo.processInfo.environment["CORTA_SHOTS"] != nil {
-                let png = try capture(sheet, in: view)
-                Attachment.record(png, named: "agent-\(command)-\(bodyOnly).png")
-            }
+            if !cancel { try recordHiddenWindow(sheet, named: "agent-\(command)-\(bodyOnly)") }
             #expect(sheet.performKeyEquivalent(with: event))
             host.finish?(cancel ? .alertSecondButtonReturn : .alertFirstButtonReturn)
             #expect(composer.textView?.string == (cancel ? "existing" : "existing\n\n" + preview))
@@ -75,28 +73,12 @@ extension PaneComposerTests {
         }
     }
 
-    private func capture(_ sheet: NSWindow, in view: NSView) throws -> Data {
-        sheet.displayIfNeeded()
-        let frame = view.superview ?? view
-        let bitmap = try #require(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
-        let context = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
-        // A hidden sheet has no compositor behind its translucent material.
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        NSGraphicsContext.current = context
-        frame.effectiveAppearance.performAsCurrentDrawingAppearance {
-            NSColor.windowBackgroundColor.setFill()
-            frame.bounds.fill()
-            frame.displayIgnoringOpacity(frame.bounds, in: context)
-        }
-        return try #require(bitmap.representation(using: .png, properties: [:]))
-    }
-
     private func chooseMode(_ bodyOnly: Bool, in root: NSView) throws -> String {
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { descendants($0) } }
         let views = descendants(root)
-        let field = try #require(views.compactMap { $0 as? NSTextView }.first)
-        #expect(field.accessibilityIdentifier() == "agent-transfer-preview")
+        let field = try #require(views.compactMap { $0 as? NSTextView }.first {
+            $0.accessibilityIdentifier() == "agent-transfer-preview"
+        })
         let buttons = views.compactMap { $0 as? NSButton }
         let source = try #require(buttons.first { $0.title == L10n.text("agent.transfer.source") })
         let body = try #require(buttons.first { $0.title == L10n.text("agent.transfer.body") })
@@ -105,6 +87,21 @@ extension PaneComposerTests {
         body.performClick(nil)
         #expect(source.state == .off && body.state == .on)
         if !bodyOnly { source.performClick(nil) }
+        let mask = try #require(buttons.first { $0.title == L10n.text("privacy.share.mask") })
+        let pane = try #require(views.compactMap { $0 as? AgentPanePreview }.first)
+        let path = try #require(views.compactMap { $0 as? NSTextField }.first {
+            $0.placeholderString == L10n.text("privacy.share.path")
+        })
+        #expect(mask.state == .on && path.isEnabled && path.stringValue.isEmpty)
+        path.stringValue = "/original/path"
+        pane.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: path))
+        #expect(!field.string.contains(path.stringValue))
+        mask.performClick(nil)
+        #expect(!path.isEnabled && field.string.contains("token=example") && field.string.contains("/original/path"))
+        mask.performClick(nil)
+        #expect(!field.string.contains(path.stringValue) && !field.string.contains("token=example"))
+        path.stringValue = ""
+        pane.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: path))
         return field.string
     }
 

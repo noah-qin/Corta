@@ -63,6 +63,13 @@ launching the app. App-layer changes do. Changes to the render loop also need
 a frame-CPU baseline measured under Release
 (`-testPlan Release -configuration Benchmark`, [Performance](docs/PERFORMANCE.md) §5.8).
 
+For terminal changes, compare the same workload on both builds. Report
+how many runs completed and where the timer stopped. A key reaching the
+grid and a frame reaching the screen are different measurements.
+The [V2 results](docs/PERFORMANCE.md#533-terminal-v2-measurements) show
+how to record memory after compression and background pane progress
+alongside input latency.
+
 A change to what a window looks like also refreshes the images in
 `docs/brand/` that show it; [the brand guide](docs/brand/README.md) has the
 recipe, which never touches your own shell or configuration.

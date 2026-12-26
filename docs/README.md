@@ -9,15 +9,22 @@ change: in its pull request, and in the release notes.
 
 ## For users
 
+**V2 is in development.** These pages describe the development branch.
+Check [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest)
+for the latest published build.
+
 | Document | Read it when |
 | :--- | :--- |
 | [User guide](USER-GUIDE.md) | You want to learn every feature, where it lives and how to use it. |
+| [Quick Jump and Git worktrees](USER-GUIDE.md#quick-jump-and-git-worktrees) | You want to switch to a pane, reopen a workspace or start a shell in another checkout. |
+| [Failed commands](USER-GUIDE.md#inspect-a-failed-command) · [Keyboard copy mode](USER-GUIDE.md#keyboard-copy-mode) · [Recent arguments](USER-GUIDE.md#reuse-a-recent-argument) | You want to jump to a source line, copy a block of output or reuse a path in a draft. |
+| [Private sessions and sharing](USER-GUIDE.md#private-sessions-and-sharing) · [Production and staging hosts](USER-GUIDE.md#mark-a-production-or-staging-server) | You want to know what Corta keeps, how to review text before sharing it, or when a paste needs confirmation. |
 | [Features](FEATURES.md) | You want an overview of what the development tree does and its known limits. |
 | [Configuration](CONFIGURATION.md) | You want to change a setting, define a theme, rebind a key, add a preset, or find out when a change takes effect. Every key in `~/.config/corta/config`, in one table each. |
 | [Simulators](USER-GUIDE.md#simulators) | Choose a device, find installed apps, [troubleshoot missing images](TROUBLESHOOTING.md#simulators) or configure [optional CLI access](CONFIGURATION.md#simulator-testing). |
 | [Troubleshooting](TROUBLESHOOTING.md) | Corta will not install, will not start, or does something your last terminal did not. Ends with how to uninstall cleanly. |
 | [Translations](i18n/) | The project overview, the user guide and troubleshooting in Simplified and Traditional Chinese, Japanese, Korean, German, French, Spanish and Brazilian Portuguese, one folder per language — the language bar at the top of each links them. Each names the English commit it was translated from; the English documents remain the reference. |
-| [Changelog](../CHANGELOG.md) | You want to know what changed in a release, or what has landed on `main` since the last one. |
+| [Changelog](../CHANGELOG.md) | You want to see what shipped in a release and which changes are still in development. |
 
 Coding-agent state was developed against **Claude Code** (checked reference
 version 2.1.310), and Codex 0.166.0 was checked to report its own state through
@@ -38,7 +45,7 @@ for cursor defaults, the optional system bar, host details and graphical themes.
 | [Design](DESIGN.md) | Goals, the architecture, every module and its boundaries, the non-goals. |
 | [Design system](DESIGN-SYSTEM.md) | Corta's unified macOS 26 Liquid Glass colors and color spaces, spacing, corners, button sizes, keyboard behavior and accessibility labels. |
 | [Conformance](CONFORMANCE.md) | Feature priorities (P0/P1/P2), the daily-driver checklist, the test strategy — esctest, the fuzz harness, and the launched-app check every app-layer change gets. |
-| [Performance](PERFORMANCE.md) | Targets, the hot-path rules, how each number is measured, and the numbers. |
+| [Performance](PERFORMANCE.md) | Targets, hot paths, measurement methods and results, including the [Terminal V2 measurements (§5.33)](PERFORMANCE.md#533-terminal-v2-measurements). |
 | [Security](SECURITY.md) | The threat model, escape-sequence injection, resource caps, process safety and the four trust boundaries. A change's security reasoning lives in its pull request; the earlier S-series log is linked from §8. |
 | [Website](../website/README.md) | The website at https://corta.noahqin.dev: how it renders these documents, its checks, and how Pages deploys it (D31). |
 | [Release copy](releases/README.md) | Prepare and preview the version file required for stable releases from 1.9.0 onward. |

@@ -506,8 +506,13 @@ root. Failure, cancellation and auth-required lifecycles need separate
 acceptance; this test does not claim them.
 
 The background-safe checks for this integration are `ProgramSignalsTests`
-(core), `PaneAgentsTests`, `ProgramNotificationTests`, `AgentTabViewTests`
-and the notification routing tests under the headless host described below.
+(core), `PaneAgentsTests`, `AgentWaitGateTests`, `ProgramNotificationTests`,
+`AgentTabViewTests` and the notification routing tests under the headless
+host described below. In pane tests, use `deliverAgentTestOutput` before
+simulating a process exit. A title can change while the reader is still
+identifying the foreground program. The output callback carrying that
+title runs after the reader has finished the check.
+
 Wire fixtures independently transcribe 2.1.310's emitters, including BEL/ST,
 all typed states, optional blocked kind, main plus 32 subtasks, and kitty's
 body packet without `d=0` followed by its empty final packet. These distribution-derived fixtures are distinct from the checked-in,
@@ -568,9 +573,10 @@ prompt did not load. Their shared launcher also isolates `HOME` and
 ### Running app suites without a window
 
 For the pure-policy and offscreen Metal suites, a test host built with
-`CORTA_HEADLESS_TESTS` starts no window, shell, menus or
-secure-input monitoring and never activates. It is a compile-time flag,
-never set for a shipping build:
+`CORTA_HEADLESS_TESTS` suppresses automatic window creation, shell
+launch and secure-input monitoring. It prohibits application activation.
+The Debug host still installs the menus so shortcut and menu tests can
+inspect them. This compile-time flag is confined to test builds.
 
 ```sh
 xcodebuild build-for-testing -project Corta.xcodeproj -scheme Corta \
@@ -585,9 +591,18 @@ xcodebuild test-without-building -project Corta.xcodeproj -scheme Corta \
 Under `Benchmark` the flag is `BENCHMARK CORTA_HEADLESS_TESTS`, and the
 Release plan's offscreen suites (`FrameCPUBaselineTests`,
 `InstanceUploadBenchmarkTests`, `RenderAllocationTests`) run the same way.
-Without menus, the checks that read `NSApp.mainMenu` fail; window, focus
-and UI tests are not made safe to run unattended, and nothing here
-satisfies D14.
+The Benchmark host omits the menus. Select unattended cases individually.
+Tests that order windows or change focus can still affect the desktop.
+Interactive verification is tracked separately under D14.
+
+For V2 panel fixtures, pass `TEST_RUNNER_CORTA_SHOTS=1` to the second
+command above and select `CortaTests/TerminalPanelTests` and
+`CortaTests/PaneComposerTests`. The result bundle includes Quick Jump,
+Recent Failures, workspace search and four draft previews. The capture
+helper checks that the window remains hidden and paints the window
+background behind translucent controls. These fixtures cover content
+and layout. Use a foreground check for material, focus and keyboard
+routing.
 
 ### Terminal feedback regression (#213)
 
@@ -696,7 +711,7 @@ both, with `drawableWait`, beside `gpu` whenever their rings filled, so a
 `gpu` tail can be read as a wait for a drawable, GPU work or a late
 callback (#337, question 3); the header names `CORTA_FRAME_DRIVER`.
 
-Three narrower measurements:
+Additional measurements:
 
 - **A Kitty image to glass.** Place a 4096 × 4096 PNG at
   `measurement/corta-4096.png` under the newly prepared fixture root
@@ -711,6 +726,20 @@ Three narrower measurements:
   through PTYs instead (`--repository <package>`, `--root-find` or
   `--bounded-root-find` choose what they build and walk). Its figures are
   CPU and wall-time proxies, not watts.
+- **Interactive echo.** Run `swift run --package-path CortaTerminal -c release corta-bench --interactive`
+  twice, adding `--passive-neighbours` on the second invocation. Alternate
+  the order on subsequent pairs. The two drivers are a real zsh line
+  editor without user startup files and a raw echo process. Each sends
+  1,000 keys at 1, 4 and 8 panes and verifies the resulting cells. Check
+  errors and the slowest producer's row count alongside p50, p95 and p99.
+  The clock stops when the grid reflects the key. Display latency needs
+  the interactive test in `PERFORMANCE.md` §5.7.
+- **Session endurance.** `swift run --package-path CortaTerminal -c release corta-bench --stability`
+  opens and closes 100 PTYs. Add `--eight-hours` for 480 cycles spaced
+  one minute apart. Check the final cycle number, cumulative errors,
+  descriptors and footprint in the CSV. Each cycle resizes a PTY, checks
+  echo and verifies a marker across resize, compression and search in a
+  long-lived history. The process exits nonzero if any cycle fails.
 - **GPU resource lifetimes.** `TEST_RUNNER_CORTA_STRESS_SECONDS=300` with
   the whole `CortaTests/ImageMemoryAndTextureTests` suite; check the printed
   cycle count, since a method-only filter can select no Swift Testing case.
@@ -1048,12 +1077,21 @@ fixtures and clean up the resources you create.
 
 ### Simulator presentation and CLI verification
 
+The headless `CortaSocketServerTests.cancelOnGrantChange()` test uses a
+local socket. It waits for the request handler to start before revoking
+the grant. Check that the handler sees cancellation, the client receives
+`CANCELLED`, the original credential stays valid for discovery and a
+second pane can still make requests.
+
 Use a staged Release build and a disposable simulator. Enable
 `simulator-cli` only in that stage. Launch with
-`CORTA_SIMULATOR_METRICS=1` and capture standard error. In the staged
-terminal, run the [simulator CLI examples](CONFIGURATION.md) against the
-test UDID. Verify the foreground app on Android. Select a form field by
-its accessibility identifier, enter text, save, and assert the new label.
+`CORTA_SIMULATOR_METRICS=1` and capture standard error. Open a new regular
+pane and grant the required permissions under **Shell ▸ Terminal and
+Connection ▸ Simulator Permissions…**. Grants expire after 15 minutes.
+Run the [simulator CLI examples](CONFIGURATION.md#simulator-testing)
+from that pane against the test UDID. Verify the foreground app on Android.
+Select a form field by its accessibility identifier, enter text, save,
+and assert the new label.
 Also assert an absent label and check for `ASSERTION_FAILED` and a nonzero
 exit. Check that a recording contains decodable, changing frames.
 

@@ -204,14 +204,24 @@ nonisolated enum SimulatorAutomation {
         return ("ocr", items)
     }
 
-    static func screenSize(udid: String) async throws -> CGSize {
-        if AndroidEmulatorManager.isAndroidUDID(udid) {
+    static func screenSize(udid: String, canCapture: Bool = true) async throws -> CGSize {
+        let android = AndroidEmulatorManager.isAndroidUDID(udid)
+        if android {
             if let sdk = AndroidSDKLocator.locate(),
                let serial = await AndroidEmulatorManager.resolvedSerial(for: udid),
                 let output = try? await AndroidEmulatorManager.runProcess(
                     executable: sdk.adbPath, arguments: ["-s", serial, "shell", "dumpsys", "window", "displays"],
                     environment: sdk.environment, timeoutSeconds: 4),
                 let size = currentSize(String(decoding: output.stdout, as: UTF8.self)) { return size }
+        }
+        // Gesture input can use known dimensions without permission to
+        // inspect the screen. Reading a PNG is itself a capture.
+        try Task.checkCancellation()
+        guard canCapture else {
+            throw CortaIPCError(code: "PERMISSION_DENIED",
+                message: "Screen access is required to determine this device's dimensions.")
+        }
+        if android {
             let size = try SimulatorTempStorage.dimensions(await AndroidEmulatorManager.screenPNG(udid: udid))
             return CGSize(width: size.width, height: size.height)
         }

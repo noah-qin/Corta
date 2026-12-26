@@ -19,6 +19,25 @@ import Synchronization
 
 /// Resizing: the grid first, then the child's signal. Any thread.
 extension TerminalSession {
+    /// Sleep only while the reflow is outstanding. Test the predicates
+    /// under the condition to cover a commit or stop just before wait().
+    /// Publishers release both state locks before taking the condition.
+    func waitOutResize() -> Bool {
+        resizeCompletion.lock()
+        defer { resizeCompletion.unlock() }
+        while !isStopped {
+            if !state.withLock({ $0.isResizing }) { return true }
+            resizeCompletion.wait()
+        }
+        return false
+    }
+
+    func wakeResizeWaiters() {
+        resizeCompletion.lock()
+        resizeCompletion.broadcast()
+        resizeCompletion.unlock()
+    }
+
     /// The child must never see (`TIOCGWINSZ`/`SIGWINCH`) a size the grid has
     /// not adopted, or its redraw is parsed into old-size cells — lasting, on the
     /// alternate screen, which is never reflowed. So on `resizeQueue`, in order:
@@ -38,7 +57,7 @@ extension TerminalSession {
         }
         resizeQueue.async { [self] in
             resizeWorkGate?()
-            guard requestedResize.withLock({ $0?.serial == serial }) else { return }
+            guard !isStopped, requestedResize.withLock({ $0?.serial == serial }) else { return }
             guard rebuildGrid(for: size, serial: serial) else { return }
             scheduleCompression()
             try? pty.resize(to: size)
@@ -66,7 +85,7 @@ extension TerminalSession {
         rebuilt.resize(rows: rows, columns: columns)
         resizeCommitGate?()
         let finished = rebuilt
-        let current = requestedResize.withLock { $0?.serial == serial }
+        let current = !isStopped && requestedResize.withLock { $0?.serial == serial }
         registerStateWaiter {
             state.withLock { locked in
                 defer { locked.isResizing = false }
@@ -82,6 +101,8 @@ extension TerminalSession {
                 locked.terminal.grid.cellPixelWidth = size.cellPixelWidth
             }
         }
+        // Superseded resizes must also release both the reader and compressor.
+        wakeResizeWaiters()
         // Freed here rather than in the lock: a whole scrollback's arenas.
         withExtendedLifetime(original) {}
         return current

@@ -49,11 +49,7 @@ struct PaneAgentsTests {
         return condition()
     }
     private func send(_ payload: String, to pane: TerminalPaneViewController) async throws {
-        let marker = UUID().uuidString
-        // OSC 2 seals this test batch without draining any notification.
-        pane.session.write(Array((payload + "\u{1B}]2;" + marker + "\u{1B}\\\n").utf8))
-        #expect(await waitUntilTrue(timeout: .seconds(5)) { pane.session.windowTitle == marker })
-        pane.agents.readOutput()
+        try await deliverAgentTestOutput(payload, to: pane)
     }
     private func osc(_ payload: String) -> String { "\u{1B}]" + payload + "\u{1B}\\" }
 
@@ -242,6 +238,7 @@ struct PaneAgentsTests {
             let pane = try pane()
             defer { pane.agents.reset(); pane.session.stop() }
             try await send(osc("7501;state=blocked:kind=permission:progress=30"), to: pane)
+            try #require(pane.agents.status?.state == .blocked)
             pane.agents.exited(exit)
             #expect(pane.agents.status?.state == expected)
             #expect(pane.agents.status?.kind == nil)

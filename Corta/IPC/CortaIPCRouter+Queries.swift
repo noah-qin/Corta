@@ -28,9 +28,11 @@ extension CortaIPCRouter {
         return nil
     }
 
-    static func screenSize(_ id: String, sidebar: SimulatorSidebarViewController?) async throws -> CGSize {
+    static func screenSize(
+        _ id: String, sidebar: SimulatorSidebarViewController?, canCapture: Bool
+    ) async throws -> CGSize {
         if let size = liveScreenSize(id, sidebar: sidebar) { return size }
-        return try await SimulatorAutomation.screenSize(udid: id)
+        return try await SimulatorAutomation.screenSize(udid: id, canCapture: canCapture)
     }
 
     static func point(_ x: Double, _ y: Double, pixels: Bool, size: CGSize?) throws -> CGPoint {

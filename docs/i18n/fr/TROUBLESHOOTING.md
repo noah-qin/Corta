@@ -211,6 +211,23 @@ C’est le comportement par défaut de macOS, et Corta le conserve. Mettez `opti
 touche, comme la touche Alt d’un clavier de PC. Les touches spéciales (flèches, touches de fonction) transmettent ⌥ comme
 modificateur xterm dans tous les cas.
 
+Avec `left-option = meta` et `right-option = text`, la touche ⌥ droite reste disponible pour les accents. Si la
+valeur est `inherit` ou que le côté est inconnu, `option-as-meta` s’applique.
+
+### Un raccourci ne répond pas
+
+Le raccourci global est désactivé par défaut. Ouvrez une fenêtre ordinaire, fermez ses boîtes de dialogue et essayez
+un raccourci libre comme `recall-hotkey = alt+space`. Pour une séquence, activez le terminal, terminez la saisie en
+cours et tapez la seconde combinaison en moins de 1,25 seconde. Vérifiez les conflits pour les deux combinaisons.
+
+### Des réglages manquent après l’import depuis iTerm2 ou Ghostty
+
+Avec ⇧⌘P, choisissez **Importer les réglages du terminal…** et ouvrez un fichier ordinaire de 1 Mio maximum.
+L’aperçu indique les conflits et les éléments ignorés. Corta ignore les commandes shell et les directives
+d’inclusion. **Annuler l’importation des réglages du terminal** reste disponible pour le dernier import jusqu’à la
+fermeture de Corta ou la modification du fichier. En cas de caractères manquants, lancez **Diagnostic des polices…**
+dans le volet concerné.
+
 ### Les couleurs ou `TERM` semblent incorrects via ssh
 
 Corta annonce volontairement `TERM=xterm-256color` (`docs/DECISIONS.md` D08). Partager cette valeur de TERM n’implique pas
@@ -263,17 +280,64 @@ reçoivent la version fournie au démarrage d’un nouveau shell.
 
 ## Comportements différents des autres terminaux
 
+### Une fenêtre privée n’a pas été restaurée
+
+Les fenêtres privées ouvertes avec ⇧⌘N sont exclues de la restauration, de la recherche entre volets et des envois
+aux agents. L’édition distante gérée est désactivée car elle nécessite une copie locale persistante. Les
+téléchargements explicites, l’historique du shell géré par d’autres outils et les journaux du serveur peuvent
+subsister.
+
+### Il manque un arbre de travail ou une sortie de commande
+
+Dans un volet ordinaire, accédez au répertoire de travail local. Attendez que le shell signale ce répertoire avant
+de rouvrir ⇧⌘J. Pour un arbre de travail lié, les références Git doivent concorder dans les deux sens. Dans
+**Rechercher dans l’espace de travail…**, choisissez **Toutes les fenêtres** et effacez les filtres.
+
+Si ⌘I dans **Échecs récents…** ou les touches `[`, `]` et `o` en mode copie au clavier ne trouvent aucune sortie,
+vérifiez l’intégration du shell. Les marqueurs OSC 133 d’invite, de début de sortie et de fin de commande doivent
+encore être présents. Échap quitte ce mode sans copier.
+
+### L’ajout au brouillon n’a rien envoyé
+
+Choisissez un agent local dans la même fenêtre. **Corps uniquement** retire uniquement l’en-tête de provenance.
+Activez et désactivez le masquage pour comparer avec l’original, masquez un autre chemin si nécessaire et cherchez
+les données sensibles oubliées. **Réutiliser un argument récent…** ignore les lignes portant des indices courants
+d’identifiants et ajoute un argument entre guillemets au brouillon du volet courant. Relisez le brouillon puis
+collez-le avec ⌘Retour.
+
+### Le collage demande toujours confirmation
+
+Vérifiez **Shell ▸ Terminal et connexion ▸ Environnements serveur…**. Dès qu’une règle de production existe, les hôtes de production
+correspondants et les destinations distantes non vérifiées exigent une confirmation même avec `paste-warning = off`.
+Si la cible ou la tâche au premier plan change, vérifiez la destination avant de réessayer. L’éditeur géré avertit
+aussi avant un envoi en production.
+
+### Le téléchargement SFTP d’un dossier s’arrête sur un conflit `.corta-part`
+
+Recherchez un téléchargement partiel local ou deux noms distants tels que `app` et `app.corta-part`. Écraser le
+dossier ne résout pas ce conflit. Conservez le fichier partiel et téléchargez séparément le fichier concerné dans un
+nouvel emplacement.
+
+### `corta sim list` fonctionne mais la capture échoue
+
+Après avoir activé `simulator-cli`, ouvrez un nouveau shell ordinaire. Dans son volet, utilisez
+**Shell ▸ Terminal et connexion ▸ Autorisations du simulateur…** pour accorder ou révoquer l’accès. Les réglages limitent les choix.
+L’installation exige aussi le contrôle. Les processus utilisant le même jeton du volet partagent l’autorisation de
+15 minutes. Redémarrer le shell y met fin.
+Pour une capture, cochez **Inspecter et capturer l’écran**.
+
 ### La copie se fait dès que je termine ma sélection
 
-`copy-on-select` est activé par défaut et confirme par une étiquette dans le coin du volet. Mettez-le à `false` pour ⌘C uniquement.
-
-Pour exclure les copies automatiques du presse-papiers universel, utilisez `copy-on-select-local-only = true`. ⌘C et les écritures OSC 52 restent inchangés.
+`copy-on-select` et `copy-on-select-local-only` valent `true` par défaut. Réglez le premier sur `false` pour copier
+manuellement ou le second sur `false` pour autoriser le presse-papiers universel pour les copies automatiques. Dans
+les fenêtres ordinaires, ⌘C utilise le presse-papiers habituel. Les fenêtres privées désactivent la copie
+automatique et gardent les copies manuelles sur ce Mac. Les apps locales peuvent toujours les lire.
 
 ### Un programme a dit avoir copié dans mon presse-papiers, et rien n’a été copié
 
-L’*écriture* OSC 52 est désactivée par défaut : sinon n’importe quelle sortie de programme pourrait mettre dans le
-presse-papiers un texte que vous colleriez ensuite. `allow-clipboard-write = true` l’active, et c’est ce dont ont besoin
-`tmux` et une session `ssh` distante. Le sens *lecture* n’existe sous aucun réglage.
+Toute sortie du terminal pourrait remplacer le contenu du presse-papiers. L’écriture OSC 52 est donc désactivée par
+défaut. Réservez `allow-clipboard-write = true` aux sources fiables. Les fenêtres privées refusent toujours ces
+écritures. La lecture OSC 52 est toujours désactivée.
 
 ### Fermer une fenêtre me demande si je suis sûr
 

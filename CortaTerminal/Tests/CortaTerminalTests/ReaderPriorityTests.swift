@@ -50,7 +50,8 @@ struct ReaderPriorityTests {
         #expect(observed.withLock { $0 } == .background)
     }
 
-    @Test func inputRaisesTheReaderBeforeItsEchoIsParsed() async throws {
+    @Test(arguments: [TerminalSession.ReaderPriority.background, .unfocused])
+    func inputRaisesTheReaderBeforeItsEchoIsParsed(priority: TerminalSession.ReaderPriority) async throws {
         let session = try TerminalSession(
             executable: "/bin/sh",
             arguments: ["-c", "printf ready; read line; printf done"],
@@ -69,10 +70,10 @@ struct ReaderPriorityTests {
                 ready.signal()
             }
         }
-        session.setReaderPriority(.background)
+        session.setReaderPriority(priority)
         session.start()
         #expect(await waitForReader(ready) == .success)
-        #expect(session.readerPriority == .background)
+        #expect(session.readerPriority == priority)
         input.store(true, ordering: .releasing)
         session.write(Array("ping\n".utf8))
         #expect(await waitForReader(echo) == .success)

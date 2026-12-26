@@ -116,10 +116,10 @@ nonisolated struct AgentPanePayload {
     ) -> RowBytes {
         var writer = RowBytes(store: store)
         let line = grid.documentLine(row)
-        let firstColumn = row == range.start.row ? max(0, range.start.column) : 0
-        let lastColumn = row == range.end.row ? min(range.end.column, grid.columns - 1) : grid.columns - 1
+        let firstColumn = max(0, range.firstColumn(on: row))
+        let lastColumn = min(range.lastColumn(on: row, width: grid.columns), grid.columns - 1)
         let last = row == range.end.row
-        let continues = !last && line.wrapped
+        let continues = !last && !range.isRectangular && line.wrapped
         if firstColumn <= lastColumn {
             let cells = line.cells
             let trimming = !continues

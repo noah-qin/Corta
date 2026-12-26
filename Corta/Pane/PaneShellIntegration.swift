@@ -18,7 +18,7 @@ import AppKit
 import CortaTerminal
 
 /// What shell integration needs from the pane.
-protocol PaneShellIntegrationHost: AnyObject {
+protocol PaneShellIntegrationHost: PanePrivacy {
     var session: TerminalSession! { get }
     var isOperable: Bool { get }
     var terminalView: TerminalView! { get }
@@ -193,13 +193,13 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
                 kind: .warning)
             return
         }
-        pasteboard.clearContents()
+        pasteboard.prepareForNewContents(with: host?.isPrivate == true ? .currentHostOnly : [])
         pasteboard.setString(text, forType: .string)
         terminalView?.showToast(L10n.text("toast.copiedCommandOutput"))
     }
 
     @objc func searchCommandHistory(_: Any?) {
-        guard isOperable, let pane = host as? TerminalPaneViewController else { return }
+        guard isOperable, let pane = host as? TerminalPaneViewController, !pane.isPrivate else { return }
         CommandHistoryController.shared.show(for: pane)
     }
 
@@ -389,7 +389,7 @@ final class PaneShellIntegration: NSObject, NSMenuItemValidation {
         }
         let stamped = "\(L10n.format("snapshot.header", Self.snapshotTimestampFormatter.string(from: Date())))\n\(text)"
         let pasteboard = AppPasteboard.clipboard
-        pasteboard.clearContents()
+        pasteboard.prepareForNewContents(with: host?.isPrivate == true ? .currentHostOnly : [])
         pasteboard.setString(stamped, forType: .string)
         terminalView?.showToast(L10n.text("toast.snapshotCopied"))
     }
@@ -450,7 +450,7 @@ extension PaneShellIntegration {
         case #selector(openFileReferenceInCommand(_:)):
             return openFileReferenceItemEnabled()
         case #selector(searchCommandHistory(_:)):
-            return isOperable
+            return host?.isPrivate != true && isOperable
         default:
             return true
         }

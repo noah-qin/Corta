@@ -44,7 +44,9 @@ nonisolated extension TerminalRenderer {
         rowDecorations.removeAll(keepingCapacity: true)
         var bgRun = BackgroundRun(rowY: Float(row) * cell.y, cell: cell)
         var colors = CellColors()
-        for column in 0..<line.count {
+        let start = cursor.isEmpty && selected.isEmpty
+            ? appendPlainPrefix(line, row: row, paint: paint, glyphs: &glyphs) : 0
+        for column in start..<line.count {
             let current = line[column]
             let attributes = current.attributes
             let underCursor = cursor.contains(column)
@@ -107,6 +109,34 @@ nonisolated extension TerminalRenderer {
                     rgba: color))
             start = -1
         }
+    }
+
+    /// Logs, builds and redraws often fill most of a row with regular
+    /// ASCII. Stop before the first cell needing shaping, decoration or
+    /// an atlas fill and let the full path continue from that exact cell.
+    private func appendPlainPrefix(
+        _ line: Line, row: Int, paint: RowPaint, glyphs: inout ContiguousArray<QuadInstance>
+    ) -> Int {
+        let cell = paint.cell
+        let y = Float(row) * cell.y
+        var lastColor: UInt32 = .max
+        var packed: UInt32 = 0
+        let cells = line.cells
+        let table = glyphAtlas.asciiTable
+        for column in cells.indices {
+            guard let plain = cells[column].plainASCII else { return column }
+            if plain.scalar == 0x20 { continue }
+            guard let info = table[Int(plain.scalar)], !info.isMissing,
+                !info.isColor, info.size != .zero else { return column }
+            if plain.foreground.rawValue != lastColor {
+                lastColor = plain.foreground.rawValue
+                packed = QuadInstance.packColor(
+                    paint.palette.resolveForeground(plain.foreground, indexedOverrides: paint.overrides))
+            }
+            let origin = SIMD2<Float>(Float(column) * cell.x, y)
+            glyphs.append(placed(info, at: origin, cell: cell, wide: false, rgba: packed))
+        }
+        return line.count
     }
 
     /// What every cell of one row is coloured from, read once per row.

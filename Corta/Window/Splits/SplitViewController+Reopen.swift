@@ -43,7 +43,7 @@ extension SplitViewController {
     /// Records a pane's place before removal; not for a window's last pane,
     /// which is `SessionRestore`'s.
     func noteClosing(_ pane: TerminalPaneViewController) {
-        guard hasMultiplePanes,
+        guard !pane.isPrivate, hasMultiplePanes,
             let split = pane.view.superview as? NSSplitView, split.subviews.count == 2,
             let index = split.subviews.firstIndex(of: pane.view)
         else {

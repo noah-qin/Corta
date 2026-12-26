@@ -276,6 +276,38 @@ extension RemoteProjectModelTests {
         #expect(palette.selectedCommand == command)
     }
 
+    @Test func privateAndRegularPanelsKeepSeparateDraftsAndConnectionScopes() {
+        let app = AppDelegate()
+        let regular = app.projectPanel(for: .regular)
+        let isolated = app.projectPanel(for: .privateWindow)
+        defer { regular.close(); isolated.close() }
+        #expect(!regular.isVisible && !isolated.isVisible)
+        #expect(RemoteProjectsPanel.Scope(window: regular) == .regular)
+        #expect(RemoteProjectsPanel.Scope(window: isolated) == .privateWindow)
+        #expect(isolated.title.contains(L10n.text("privacy.tab")))
+        isolated.model.draft.fields.host = "private.example"
+        #expect(regular.model.draft.fields.host.isEmpty)
+        #expect(app.projectPanel(for: .privateWindow) === isolated)
+        #expect(app.projectPanel(for: .regular) === regular)
+    }
+
+    @Test func privateProjectFilesKeepDirectoryWithoutSharingHostsOrManagedCopies() throws {
+        let project = RemoteProject(workspaceID: dev.id, target: SSHTarget(host: "test-box"),
+                                    directory: "/srv/Private Project", usesAlias: true)
+        let files = try #require(SFTPBrowserController.projectBrowser(project, isPrivate: true))
+        defer { files.close() }
+        let model = files.model
+        #expect(files.window?.isVisible == false)
+        #expect(RemoteProjectsPanel.Scope(window: files.window) == .privateWindow)
+        #expect(model.isPrivate && model.client == nil)
+        #expect(model.projectSelection == project && model.projectDirectory == project.directory)
+        #expect(model.shouldStartConnection == nil && model.onConnected == nil)
+        #expect(model.onEditFile == nil && model.onEditProject != nil)
+        let invalid = RemoteProject(workspaceID: dev.id, target: project.target,
+                                    directory: "/../escape", usesAlias: true)
+        #expect(SFTPBrowserController.projectBrowser(invalid, isPrivate: true) == nil)
+    }
+
     @Test func removedTypedAliasStaysBlockedOnRepeatedAttempt() async throws {
         defer { finish() }
         let model = try await fresh()

@@ -33,9 +33,9 @@ Renderizado con Metal 4 · Entrada CJK / IME nativa · SSH, SFTP y edición remo
 
 </div>
 
-> Esta página es una traducción del [README.md](../../../README.md) en inglés, tal como estaba en el commit
+> Esta traducción se basa en el [README.md](../../../README.md) en inglés del commit
 > [`bdcf6da`](https://github.com/noah-qin/Corta/blob/bdcf6daab52425e20f6e953a1b0de152d2dfe2bf/README.md).
-> Si la versión en inglés ha cambiado desde entonces, o si ambas difieren, prevalece la versión en inglés.
+> La información sobre la V2 refleja la rama de desarrollo. En caso de discrepancia, prevalece la versión en inglés.
 
 ## Instalación
 
@@ -74,23 +74,27 @@ Si una integración instalada está desactualizada, elige Actualizar y abre un s
 
 ## Por qué Corta
 
+Esta sección describe la rama de desarrollo. El enlace de descarga de arriba lleva a la última versión publicada.
+
 | | |
 | :--- | :--- |
+| **Salto rápido** | **La V2 está en desarrollo.** Pulsa ⇧⌘J para [buscar un panel, un espacio de trabajo o un árbol de trabajo de Git](USER-GUIDE.md#quick-jump-and-git-worktrees). Busca en la salida de varias ventanas y filtra por host, directorio o programa. |
 | **Simuladores** | Usa un simulador de iOS o un emulador de Android junto al terminal. Busca apps instaladas por nombre o identificador. |
-| **Entrada nativa de Mac** | Entrada CJK y composición con IME, fuentes de respaldo de Core Text, VoiceOver, Entrada de teclado segura, Servicios y acciones de Atajos — a través de AppKit, no rodeándolo. |
-| **Rápido, con pruebas** | 2,3 veces el rendimiento del núcleo de la 1.1, un fotograma menos de latencia de entrada a pantalla completa y 11 MiB en lugar de 185 MiB para 100.000 líneas de historial. Cada cifra se publica con su método y sus limitaciones (abajo). |
-| **Trabajo remoto integrado** | El OpenSSH del sistema con tu `~/.ssh/config`, un explorador SFTP al estilo del Finder con arrastrar y soltar, y archivos remotos abiertos en tu editor local con una comprobación de conflictos antes de subirlos. Con ⌘F puedes filtrar los nombres de todo el directorio SFTP cargado. Tras la transferencia puedes revisar los archivos omitidos. |
-| **Buscar ajustes** | Busca una clave o un atajo para ir al control correspondiente. Ajustes y `~/.config/corta/config` comparten los mismos valores. |
-| **Borradores para agentes** | Revisa la selección o la salida del comando, elige el panel de destino y decide si quieres incluir el origen antes de editar el borrador. |
-| **Gestionar copias locales** | Limita las copias automáticas a este Mac. Revisa los cambios pendientes y comprueba qué copias locales puedes eliminar de forma segura. |
+| **Entrada nativa de Mac** | AppKit ofrece composición CJK mediante IME, fuentes de respaldo de Core Text, VoiceOver y entrada de teclado segura. Configura cada tecla Opción por separado, asigna atajos en dos pasos o usa un atajo global para volver a una ventana normal abierta. |
+| **Rápido, con pruebas** | Al cambiar el tamaño, Corta reutiliza el historial sin cambios y comprime por lotes las líneas redistribuidas. Las secuencias cortas de teclas pueden llegar directamente a una PTY libre. |
+| **Trabajo remoto integrado** | Usa la configuración OpenSSH del sistema, filtra archivos SFTP con ⌘F y edítalos localmente. Corta comprueba los conflictos antes de subirlos y pide confirmación antes de pegar en los servidores marcados como producción. |
+| **Buscar ajustes** | Busca por clave de configuración o nombre del atajo. Revisa los ajustes compatibles de iTerm2 o Ghostty y elige cuáles importar. |
+| **Borradores para agentes** | Examina los errores de un comando fallido o añade un argumento reciente a un borrador. Antes de compartir la salida con un agente, revisa la vista previa por si quedan datos sensibles sin ocultar. El borrador no se envía automáticamente. |
+| **Gestionar copias locales** | Copia una selección rectangular con el teclado. Por omisión, las selecciones copiadas automáticamente se quedan en este Mac. Revisa las modificaciones pendientes antes de borrar copias locales. |
+| **Ventanas privadas** | ⇧⌘N abre una [ventana privada](USER-GUIDE.md#private-sessions-and-sharing) excluida de la restauración de sesiones y de la búsqueda entre ventanas. Los intérpretes de comandos y los servicios remotos pueden conservar sus propios registros. |
 | **Núcleo pequeño, salvaguardas serias** | Un núcleo de terminal en Swift sin dependencias de terceros, límites de recursos para salidas no fiables y un decodificador de imágenes en un entorno aislado; la app solo añade [Sparkle](https://sparkle-project.org) para las actualizaciones. La lectura del portapapeles y las consultas de título no existen a propósito ([modelo de seguridad](../../SECURITY.md), en inglés). |
 
 Paneles divididos, búsqueda en el historial, color verdadero, enlaces OSC 8, los protocolos de teclado y de gráficos de
 Kitty, integración del shell y disposiciones restauradas: todo está ahí; la
 [referencia de funciones](../../FEATURES.md) (en inglés) lo enumera todo, con requisitos y limitaciones, y describe
-`main` — una versión publicada puede no incluir todavía todos los elementos. Cómo se compara Corta con iTerm2 y Ghostty,
+la rama de desarrollo — una versión publicada puede no incluir todavía todos los elementos. Cómo se compara Corta con iTerm2 y Ghostty,
 y cuándo elegir uno de ellos, está en [Features → How Corta compares](../../FEATURES.md#how-corta-compares) (en inglés).
-Para el estado de las tareas de agentes de código, el árbol de desarrollo integra hoy **solo Claude Code**; las demás herramientas
+El seguimiento de tareas de agentes de código se desarrolló con **Claude Code**. Las demás herramientas
 tienen soporte genérico de protocolos y detección de procesos, sin adaptadores de estado dedicados
 ([alcance y límites](../../CONFORMANCE.md#cli-signal-compatibility), en inglés). Desarrollado y validado con Claude Code 2.1.310:
 estado OSC 7501 en sesiones interactivas, con elección explícita del canal para el texto de los mensajes de Claude. tmux, las
@@ -118,9 +122,11 @@ bind.command-palette = cmd+shift+p
 
 **Visualización ▸ Editor de temas…** abre selectores de color y vistas previas separadas para claro y oscuro.
 **Ajustes ▸ Apariencia ▸ Cursor** elige bloque, barra o subrayado, con un interruptor de parpadeo independiente; el valor
-predeterminado es un bloque que no parpadea. La monoespaciada del sistema es la única fuente principal compatible, con
-tamaño ajustable y respaldo del sistema para los caracteres que faltan.
-**Ajustes ▸ Terminal ▸ Barra de estado inferior** activa métricas locales a elegir (desactivada por defecto); haz clic en
+predeterminado es un bloque que no parpadea.
+La fuente predeterminada es la monoespaciada del sistema.
+En **Ajustes ▸ Apariencia ▸ Fuente** puedes elegir una fuente monoespaciada compatible instalada,
+ajustar el tamaño y configurar las fuentes de respaldo.
+**Ajustes ▸ Apariencia ▸ Barra de estado inferior** activa métricas locales a elegir (desactivada por defecto); haz clic en
 ella para ver los detalles del equipo, o usa **Visualización ▸ Detalles del equipo local…**. Consulta el
 [tutorial de personalización](USER-GUIDE.md#personalizing-the-terminal) para ver los pasos, la elección de la
 interfaz de red y las limitaciones del estado térmico.
@@ -147,16 +153,17 @@ máquina o carga de trabajo. Cada fila indica en qué versión se midió.
 
 | Comprobación | Resultado registrado | Medido en | Prueba |
 | :--- | :--- | :--- | :--- |
+| Proceso de prueba del núcleo del terminal, 100.000 líneas de historial, de 120 a 140 columnas | Mediana de memoria física ocupada 5 s después de la recompresión, **277,0 → 10,7 MiB** | `8fd5514e` y V2 en desarrollo, 4 ejecuciones por versión | [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) |
 | Rendimiento del núcleo (analizador, cuadrícula e historial; sin PTY ni renderizado) | **317,3 MiB/s**, antes 137,2 | 1.2 frente a 1.1 | [Performance §5.14](../../PERFORMANCE.md#514-scrolling-without-per-line-screen-allocation-281-283) |
 | Rendimiento de analizador + cuadrícula | **355,9 MiB/s**, antes 158,0 | 1.2 frente a 1.1 | ídem |
 | Memoria del historial, 100.000 × 120 líneas | **11,4 MiB**, antes 185 | 1.2 frente a 1.1 | [Performance §5.6](../../PERFORMANCE.md#56-numbers-by-release) |
 | Desplazamiento de región, CPU por fotograma, p50 | **0,026 ms**, antes 0,130 | 1.2 frente a 1.1 | [Performance §5.14](../../PERFORMANCE.md#514-scrolling-without-per-line-screen-allocation-281-283) |
 | CPU por fotograma, reconstrucción completa de 120 × 40, Release | **0,37–0,39 ms** | 1.2 | [Performance §5.17](../../PERFORMANCE.md#517-full-screen-without-the-compositor-285-2026-10-13) |
 | De la tecla a la pantalla, pantalla completa, un panel, 60 Hz, una persona escribiendo | p50 **49,1–50,8 ms**, p99 82,9–84,2 ms (antes p50 64–68 ms) | 1.2 | [Performance §5.17](../../PERFORMANCE.md#517-full-screen-without-the-compositor-285-2026-10-13) |
-| CPU en reposo, Release, 20 segundos | 0,05 % | **1.0.0** (2026-09-18); no se ha vuelto a medir desde el trabajo sobre los despertares en reposo de la 1.2 | [Performance](../../PERFORMANCE.md) |
+| CPU en reposo, Release, 20 segundos | 0,05 % | **1.0.0** (2026-09-18) | [Performance](../../PERFORMANCE.md) |
 | esctest2 | 131 superadas, 334 errores conocidos, 102 fallidas; 567 en total | **1.1.5** (2026-10-07) | [Resultados en bruto](https://github.com/noah-qin/Corta/blob/f632d5918653cc2feee28fe1baa0c0fd01e93c0e/docs/esctest/2026-10-07-results.txt) |
 
-Medido en un MacBook Air con Apple M5 (macOS 27.0.1); las filas de la 1.2, entre el 2026-10-09 y el 2026-10-13, cada par
+**Versiones anteriores.** Medido en un MacBook Air con Apple M5 (macOS 27.0.1); las filas de la 1.2, entre el 2026-10-09 y el 2026-10-13, cada par
 antes/después en la misma máquina y con la misma cadena de herramientas. Las secciones fechadas de
 [Performance](../../PERFORMANCE.md) (en inglés) recogen las condiciones, cada ejecución y lo que una cifra no demuestra.
 La cifra del 82,0 % de esctest2 que a veces se cita cuenta las superadas **más los errores conocidos** y no es una tasa de

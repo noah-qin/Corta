@@ -10,6 +10,7 @@
 > Les noms d’interface suivent l’interface française de Corta ; clés de configuration, commandes et code restent en version originale.
 > Les modifications concernant le collage, les liens et le travail distant suivent ce commit anglais : [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > La section [Espaces de travail](../../USER-GUIDE.md#workspaces) suit le texte anglais du commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
+> Les passages consacrés à la V2 suivent la branche de développement actuelle.
 
 Tout ce que fait Corta, et comment y accéder. Chaque section indique où se trouve la fonctionnalité — un menu, un
 raccourci, un réglage — et renvoie à la référence qui donne les détails. Les raccourcis sont ceux par défaut, et tous
@@ -18,17 +19,23 @@ sauf Rechercher le suivant et Rechercher le précédent peuvent être modifiés 
 - [Installer et mettre à jour](#install-and-update)
 - [Venir d’un autre terminal](#coming-from-another-terminal)
 - [Fenêtres, onglets et volets](#windows-tabs-and-panes)
+  - [Accès rapide et arbres de travail Git](#quick-jump-and-git-worktrees)
 - [Espaces de travail](#workspaces)
 - [Texte, polices et thèmes](#text-fonts-and-themes)
+- [Sessions privées et partage](#private-sessions-and-sharing)
 - [Personnaliser le terminal](#personalizing-the-terminal)
 - [Quand une session se termine](#when-a-session-ends)
 - [Historique, recherche et sélection](#scrollback-search-and-selection)
+  - [Examiner un échec](#inspect-a-failed-command)
+  - [Mode copie au clavier](#keyboard-copy-mode)
+  - [Réutiliser un argument récent](#reuse-a-recent-argument)
 - [Liens et références de fichiers](#links-and-file-references)
 - [Intégration du shell](#shell-integration)
 - [Le répertoire de travail](#the-working-directory)
 - [Suggestions de dossiers (zsh)](#directory-suggestions-zsh)
 - [Suggestions de l’historique (zsh)](#history-suggestions-zsh)
 - [Travail à distance : SSH et SFTP](#remote-work-ssh-and-sftp)
+  - [Identifier les serveurs de production et de préproduction](#mark-a-production-or-staging-server)
 - [Images dans le terminal](#images-in-the-terminal)
 - [Simulateurs](#simulators)
 - [La palette de commandes](#the-command-palette)
@@ -68,15 +75,21 @@ une fois par jour sauf si `update-auto-check = false`. Une mise à jour n’est 
 
 ## Venir d’un autre terminal
 
-Corta n’a pas d’outil d’importation : il lit un seul fichier texte, `~/.config/corta/config`, et la fenêtre Réglages
-modifie ce même fichier. La plupart des habitudes se transposent avec quelques clés. La colonne de gauche indique où
-l’habitude se trouve ailleurs ; celle de droite donne la clé Corta ([Configuration](../../CONFIGURATION.md), en anglais,
-donne les valeurs de chacune et quand elle s’applique).
+Dans **Réglages ▸ Général ▸ Fichier de configuration**, sélectionnez un profil, une palette ou un fichier de
+préférences iTerm2, ou une configuration Ghostty. L’aperçu indique les modifications, les conflits et les éléments
+ignorés. Après confirmation, Corta écrit uniquement les réglages pris en charge dans `~/.config/corta/config`.
+Les commandes du fichier source ne sont jamais exécutées. Pour annuler la dernière importation, ouvrez la palette
+de commandes (⇧⌘P) avant de modifier la configuration ou de quitter Corta.
+
+**Corta ▸ Importer les réglages du terminal…** accepte aussi des fichiers de 1 Mio au maximum. Choisissez un seul profil iTerm2 si nécessaire. Corta ignore les inclusions et les variables d’environnement. **Corta ▸ Annuler l’importation des réglages du terminal** restaure l’unique sauvegarde conservée en mémoire.
+
+Vous pouvez aussi modifier ce fichier directement. Le tableau associe les fonctions courantes aux clés de Corta.
+[Configuration](../../CONFIGURATION.md) (en anglais) précise les valeurs et leur prise d’effet.
 
 | Si vous comptiez sur… | Dans Corta |
 | :--- | :--- |
 | ⌥ comme Meta / Alt (*Left Option key: Esc+* dans iTerm2, `macos-option-as-alt` dans Ghostty) | `option-as-meta = true`. Désactivé par défaut, pour que ⌥ tape `é`, `ø` et `–` comme le fait macOS. |
-| Copier à la sélection | `copy-on-select`, **activé** par défaut. Mettez `false` pour ⌘C uniquement. |
+| Copier à la sélection | `copy-on-select = true` · [`copy-on-select-local-only = true`](#private-sessions-and-sharing) |
 | Des programmes qui copient dans le presse-papiers via `ssh` ou depuis `tmux` (OSC 52) | `allow-clipboard-write = true`. Désactivé par défaut ; lire le presse-papiers est impossible quel que soit le réglage. |
 | Une confirmation avant de fermer une fenêtre occupée | `confirm-close`, activé par défaut. |
 | Des fenêtres qui rouvrent là où vous les aviez laissées | `restore-windows`, activé par défaut. Dispositions, onglets et répertoires de travail reviennent ; les processus et le texte du terminal, non. |
@@ -118,6 +131,8 @@ suit l’onglet que vous sélectionnez.
 | Pour… | Utilisez |
 | --- | --- |
 | Ouvrir une fenêtre / un onglet | ⌘N / ⌘T |
+| Nouvelle fenêtre privée | ⇧⌘N |
+| Accès rapide… | ⇧⌘J |
 | Onglet précédent / suivant | ⇧⌘[ / ⇧⌘], ou ⇧⌃Tab / ⌃Tab |
 | Afficher l’onglet 1 à 8 / le dernier | ⌘1–⌘8 / ⌘9 |
 | Renommer l’onglet courant | Double-clic sur le titre de l’onglet, ou clic droit ▸ Renommer l’onglet… |
@@ -148,6 +163,18 @@ suit l’onglet que vous sélectionnez.
   configuration. **Shell ▸ Nouveau volet avec préréglage** en ouvre un ; maintenez ⌥ pour l’ouvrir dans une fenêtre à
   part ([Presets](../../CONFIGURATION.md#4a-presets)).
 - Les nouvelles fenêtres s’ouvrent à `columns` × `rows` cellules (120 × 30 par défaut).
+
+Pour rappeler le terminal depuis une autre app, enregistrez dans **Réglages ▸ Clavier et souris ▸ Raccourci global du terminal** une combinaison avec ⌘ ou ⌃, ou ⌥Espace (`recall-hotkey = alt+space`). Cette fonction est désactivée par défaut. Si Corta est lancé, elle rappelle la dernière fenêtre ordinaire disponible, même réduite. Elle ignore les fenêtres privées et les dialogues ouverts. Sans cible, rien ne s’ouvre. Appuyez à nouveau dans cette fenêtre pour revenir à l’app initiale si elle fonctionne toujours.
+
+<a id="quick-jump-and-git-worktrees"></a>
+
+### Accès rapide et arbres de travail Git
+
+Avec ⇧⌘J ou **Fenêtre ▸ Accès rapide…**, saisissez un projet, une branche, un programme, un dossier ou un hôte SSH. Sélectionnez avec ↑↓ et validez avec Retour l’action à droite pour activer un volet, retrouver un échec, ouvrir un espace enregistré ou lancer un shell dans un dossier. Échap ferme la liste.
+
+**Arbres de travail Git** se limite aux copies de travail repérées dans les répertoires locaux confirmés des volets actifs. Une HEAD détachée affiche l’identifiant court du commit. Corta lit les métadonnées sans lancer Git. Les dossiers récents nécessitent l’historique des répertoires.
+
+![Les arbres de travail Git main et fix/login dans l’accès rapide](../../brand/quick-jump.png)
 
 <a id="workspaces"></a>
 
@@ -302,6 +329,28 @@ Les noms et les chemins locaux confirmés sont enregistrés en clair dans `works
   `option-as-meta = true` pour des touches Meta à la manière d’Emacs.
 - **Bip.** Un éclair du volet (`bell = visual`), ou un son (`bell = audible`).
 
+Dans **Réglages ▸ Clavier et souris**, les deux touches ⌥ utilisent `inherit` et suivent `option-as-meta`, désactivé par défaut. Avec `left-option = meta`, la gauche envoie le préfixe Échap. Avec `right-option = text`, la droite permet les accents.
+
+**Présentation ▸ Diagnostic des polices…** affiche la taille des cellules, les polices réellement utilisées et les glyphes manquants pour huit exemples du volet actif, dont des caractères latins, han, kana et hangul, un emoji et trois symboles Nerd Font. Les ligatures sur plusieurs cellules ne sont pas prises en charge.
+
+<a id="private-sessions-and-sharing"></a>
+
+## Sessions privées et partage
+
+Choisissez **Fichier ▸ Nouvelle fenêtre privée** (⇧⌘N). Les nouveaux onglets et volets restent privés. Corta les exclut de la restauration, de l’enregistrement des dispositions, de la réouverture, des recherches partagées et des échecs récents. Les dossiers et hôtes SSH récents, notifications des programmes, transferts aux agents et identifiants de la CLI du simulateur sont désactivés. Corta demande au shell de ne pas écrire d’historique sur disque. Vos scripts et services distants peuvent garder des traces.
+
+Depuis une fenêtre privée, **Projets distants…** utilise un panneau distinct. SSH et SFTP restent privés. Enregistrer ou supprimer explicitement un projet modifie la liste partagée. L’édition distante gérée est désactivée. Les téléchargements et exports restent sur disque.
+
+**Réglages ▸ Confidentialité et sécurité ▸ Conserver les copies automatiques sur ce Mac uniquement**
+
+Dans une fenêtre ordinaire, les copies automatiques restent sur ce Mac par défaut. Pour copier uniquement à la main, réglez `copy-on-select = false`. `copy-on-select-local-only = false` autorise le presse-papiers universel. En privé, les copies automatiques et l’écriture par les programmes sont bloquées même avec `allow-clipboard-write = true`. ⌘C copie localement. D’autres apps sur ce Mac peuvent lire la copie.
+
+Dans **Shell ▸ Commandes et sortie**, choisissez **Envoyer la sélection au panneau de l’agent** ou **Envoyer la sortie de la dernière commande au panneau de l’agent**, puis un agent local de la même fenêtre. L’aperçu masque localement les mots de passe et jetons courants, URL avec identifiants, clés privées et chemins personnels. Vous pouvez omettre la source, masquer un chemin littéral supplémentaire ou désactiver le masquage pour ce transfert. Vérifiez tout l’aperçu, car la détection peut manquer des secrets. La confirmation ajoute le texte au brouillon sans l’envoyer.
+
+![Aperçu du brouillon destiné à l’agent avec le jeton d’exemple masqué](../../brand/agent-draft.png)
+
+La CLI du simulateur est désactivée par défaut. Activez-la dans **Réglages ▸ Simulateurs** et ouvrez un nouveau shell ordinaire. Seuls la découverte et quelques états sont disponibles au départ. Dans le volet concerné, ouvrez **Shell ▸ Terminal et connexion ▸ Autorisations du simulateur…**, sélectionnez les droits puis **Autoriser 15 min**. L’installation exige aussi le contrôle. Vous pouvez y voir la durée restante et choisir **Révoquer les droits**. Les réglages limitent les droits possibles. Les processus munis des identifiants du volet les partagent. Un nouveau shell exige une nouvelle autorisation.
+
 <a id="personalizing-the-terminal"></a>
 
 ## Personnaliser le terminal
@@ -437,7 +486,7 @@ ou, pour une connexion, **Reconnecter** ; le texte d’erreur du système est so
   configuration (`search-case-sensitive`, `search-regex`). La barre se place en haut à droite du volet et passe en bas
   tant que le curseur ou le résultat courant se trouverait dessous ; dans une division étroite, elle se rétrécit plutôt
   que de couvrir le volet. Chaque volet a sa propre barre.
-- **Sélection.** Faites glisser pour sélectionner, double-cliquez pour un mot, triple-cliquez pour une ligne. Une
+- **Sélection.** Faites glisser pour sélectionner, double-cliquez pour un mot, triple-cliquez pour une ligne. Dans une fenêtre ordinaire, la
   sélection terminée est copiée aussitôt (`copy-on-select`) ; ⌘C copie aussi. Une copie est confirmée par une bande de lumière qui
   glisse une fois le long du texte copié (un seul flash doux avec Réduire les animations), ou par un message si le texte est
   hors de vue. Dans un programme qui utilise la souris —
@@ -450,12 +499,11 @@ ou, pour une connexion, **Reconnecter** ; le texte d’erreur du système est so
   vers un shell (ou `bash <(curl …)` et ses variantes), sudo, une suppression récursive forcée, une continuation par
   barre oblique inverse, ou des caractères invisibles / bidirectionnels. Lisez les phrases de risque et l’aperçu du texte
   avant de choisir **Coller** ou **Annuler** ; les caractères cachés apparaissent sous forme de codes comme `⟦U+202E⟧`.
-  **Ne plus avertir pour ce volet** dure jusqu’à la fermeture de ce volet. Réglez `paste-warning = always` pour être averti
-  à chaque collage de plusieurs lignes, ou `off` pour désactiver ces boîtes de dialogue. Ce sont des motifs prudents, pas un
+  **Ne plus avertir pour ce volet** dure jusqu’à la fermeture de ce volet. La valeur par défaut `paste-warning = dangerous` équivaut à l’ancien `always`. `off` désactive les alertes ordinaires mais conserve la confirmation en production. Ce sont des motifs prudents, pas un
   analyseur de shell ni une garantie que le reste du texte est sûr. Un gros collage que le shell traite encore peut être
   annulé avec ⌃C : la partie pas encore envoyée est abandonnée et l’interruption passe directement.
 
-  Au-delà de 64 KiB, le collage est vérifié en arrière-plan et la fenêtre reste utilisable. Un nouveau collage remplace le texte en cours de vérification. Au-delà de 4 MiB, rien n’est envoyé et Corta le signale. Un programme peut activer le collage encadré sans le comprendre réellement. Un collage qui contient un saut de ligne est donc annoncé avant l’envoi, que le mode soit actif ou non.
+  Au-delà de 64 KiB, le collage est vérifié en arrière-plan et la fenêtre reste utilisable. Un nouveau collage remplace le texte en cours de vérification. Au-delà de 4 MiB, rien n’est envoyé et Corta le signale.
 - **Déposer des fichiers.** Déposez des fichiers, ou des fichiers fournis par une autre app, sur un panneau pour saisir leurs chemins entre guillemets par le canal de collage, sans Retour. Le survol ne lance aucun téléchargement. La réception est asynchrone et cesse d'attendre après 120 secondes ; les échecs s'affichent dans le panneau. Si la session ou le groupe de processus au premier plan change entre-temps, Corta abandonne le dépôt.
 
   **Un fichier du Finder est utilisé là où il se trouve, et Corta ne le supprime jamais. Un fichier que seule une autre app peut fournir, comme une photo ou une pièce jointe de Mail, arrive sous forme de copie temporaire :** enregistrez-le ailleurs pour le conserver. La copie disparaît à la fermeture de son panneau, y compris avec son onglet ou sa fenêtre, ou quand Corta quitte. Un programme encore en cours ne peut plus la lire, et un chemin copié ailleurs ne vaut plus. Il en va de même des anciens chemins dans l'historique de défilement et celui du shell, et ⇧⌘T rouvre un panneau sans ses copies. Déplacer le panneau vers un autre onglet ou une autre fenêtre les conserve. Si un autre programme garde un fichier ouvert ou qu'un instantané système existe, l'espace peut ne pas revenir tout de suite. **Réglages ▸ Confidentialité et sécurité ▸ Données locales** indique l'espace et propose **Nettoyer maintenant…**.
@@ -481,6 +529,26 @@ ou, pour une connexion, **Reconnecter** ; le texte d’erreur du système est so
 
   Effacer l’historique et Réinitialiser le terminal demandent d’abord et indiquent combien de lignes seraient supprimées —
   sauf si l’historique est vide ou si `confirm-close = false` désactive la question.
+
+<a id="inspect-a-failed-command"></a>
+
+### Examiner un échec
+
+Dans **Fenêtre ▸ Échecs récents…**, choisissez avec ↑↓ et appuyez sur ⌘I (**Voir les erreurs**) pour grouper les erreurs répétées par fichier, ligne et colonne. Retour rejoint la commande. **Ouvrir dans l’éditeur** utilise `open-file-command`. Les chemins relatifs partent du dossier local d’origine. À distance, il faut un chemin absolu et la même connexion active à l’hôte. **Copier le contexte** copie uniquement sur ce Mac. **Brouillon IA…** montre l’extrait masqué, le nom du volet et le code de sortie avant l’ajout au brouillon.
+
+<a id="keyboard-copy-mode"></a>
+
+### Mode copie au clavier
+
+Terminez la composition et fermez **Rédiger du texte…**, puis choisissez **Édition ▸ Activer ou désactiver la copie au clavier**. Déplacez-vous avec les flèches ou `hjkl`, par mot avec `w b`, aux extrémités de la ligne avec `0 $`, du document avec `g G` et par page avec Page haut/bas. `v` ou Espace, ⇧V et ⌃V sélectionnent par caractère, ligne logique ou rectangle. `t` sélectionne une URL, une référence de fichier ou un mot. `[`, `]` et `o` sélectionnent la sortie terminée précédente, suivante ou courante. `y` ou Retour copie et quitte. Échap ou `q` quitte sans copier. La position et la sélection encore disponible sont rétablies.
+
+<a id="reuse-a-recent-argument"></a>
+
+### Réutiliser un argument récent
+
+Avec **Édition ▸ Réutiliser un argument récent…**, filtrez les chemins, empreintes et branches Git, conteneurs, pods, ports et identifiants de requête ou de trace du volet. Vérifiez les guillemets puis choisissez **Ajouter au brouillon**. Un argument rejoint le brouillon du volet sans saisie dans le shell ni historique séparé. Les lignes présentant des marques habituelles d’identifiants sont ignorées.
+
+Ces deux examens lisent à la demande jusqu’à 2 048 lignes physiques et 384 000 cellules récentes. Les lignes logiques incomplètes ou dépassant 4 096 octets UTF-8 sont ignorées. Limite de 100 diagnostics ou 80 arguments distincts. Si la source ou la session change, refaites la sélection.
 
 <a id="links-and-file-references"></a>
 
@@ -539,6 +607,8 @@ Une fois les hooks chargés, automatiquement ou via le fichier de démarrage :
   reste en attente et **Rechercher plus loin** le réessaie au retour du shell. Les lignes trop longues ignorées sont également
   signalées. Si le texte d’origine a changé ou expiré, relancez la recherche. Aucun historique de recherche n’est enregistré.
 
+  **Toutes les fenêtres** inclut les autres fenêtres. Les volets privés restent exclus. Plusieurs mots peuvent filtrer hôte, dossier et programme au premier plan. **Commandes en échec** et **Dernière commande** exigent les marques d’invite, de début de sortie et de fin. Sans limites de sortie, utilisez **Toutes les sorties**. Le bouton de copie d’un résultat copie toute la sortie associée uniquement sur ce Mac.
+
 - **Échecs récents.** Choisissez **Fenêtre ▸ Échecs récents…** ou recherchez l’action dans la palette de commandes. Chaque ligne
   indique l’espace de travail (le cas échéant), l’onglet, le volet, le code de sortie signalé et l’heure. Si deux onglets portent
   le même titre dans une fenêtre, leur numéro les distingue. Cliquez sur une ligne ou utilisez ↑, ↓ et Retour pour afficher la
@@ -585,7 +655,7 @@ palette de commandes :
 
 L’icône de dossier dans la barre de titre représente aussi ce dossier : faites-la glisser, ou ⌘-cliquez dessus pour voir
 le chemin. Avec `directory-history` activé (par défaut), Corta enregistre les dossiers locaux dans lesquels vos commandes
-ont été exécutées. Rien dans l’app ne les liste encore ; **Réglages ▸ Confidentialité et sécurité ▸ Historique** indique
+ont été exécutées. ⇧⌘J retrouve les dossiers récents. **Réglages ▸ Confidentialité et sécurité ▸ Historique** indique
 leur nombre et les efface.
 
 <a id="directory-suggestions-zsh"></a>
@@ -668,6 +738,14 @@ sont omises.
 
 Corta utilise l’OpenSSH du système — votre `~/.ssh/config`, vos clés, votre agent et `ProxyJump` s’appliquent tous — et
 n’a pas sa propre implémentation de SSH.
+
+<a id="mark-a-production-or-staging-server"></a>
+
+### Identifier les serveurs de production et de préproduction
+
+Dans **Shell ▸ Terminal et connexion ▸ Environnements serveur…**, saisissez `production:api, staging:preview` ou utilisez `server-environments` (par défaut `none`). Indiquez une règle par hôte ou alias SSH exact. La casse, le nom d’utilisateur et le port sont ignorés. Corta peut marquer les connexions qu’il ouvre en rouge pour la production et en orange pour la préproduction.
+
+Confirmez chaque collage en production, même si les avertissements ordinaires sont désactivés. Une règle de production impose aussi la confirmation pour les destinations distantes non vérifiées, y compris certaines connexions SSH manuelles. Un changement de cible protégée ou de groupe de processus au premier plan annule le collage. L’éditeur distant géré avertit avant un envoi en production et propose l’annulation par défaut. La saisie directe et les scripts échappent à ces contrôles.
 
 <a id="link-a-remote-project"></a>
 
@@ -827,15 +905,10 @@ quoi vous attendre.
   file classique, mesure de compatibilité face à un plantage de WindowServer (#380) ; les chiffres de latence ci-dessus
   n’ont pas été mesurés sur ce système. (`CORTA_DIRECT_FULLSCREEN=0` dans l’environnement de lancement désactive les
   changements liés au plein écran, mais pas le chemin de compatibilité de macOS 26.)
-- **Lecture de la sortie et affichage ont des rythmes séparés.** Le lecteur PTY continue d’analyser pendant que l’écran
-  présente le dernier état au rythme de l’affichage. Un banc d’essai mesuré du débit du cœur a atteint 317,3 Mio/s ; ce
-  chiffre exclut les E/S du PTY, le rendu et l’affichage, et ne promet pas une vitesse pour un vrai journal de build ou
-  pour `yes`.
+- **Lecture et affichage avancent séparément.** Le lecteur PTY poursuit l’analyse et l’écran présente le dernier état à son rythme. [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) distingue les mesures V2 de l’analyse, de l’entrée PTY et du rendu.
 - **Le défilement et les programmes plein écran ne redessinent que ce qui a changé.** vim, less, tmux et une ligne d’état
   défilent en décalant ce qui est déjà dessiné.
-- **Un long historique reste léger.** L’historique est compressé en mémoire à mesure qu’il sort de l’écran — l’augmentation
-  mesurée de la mémoire pour 100 000 lignes de 120 colonnes était d’environ 11 Mio — et la recherche, la copie et le
-  redimensionnement travaillent directement dessus.
+- **L’historique est compressé en mémoire.** Pour 100 000 lignes passées de 120 à 140 colonnes, l’empreinte physique médiane du processus de test cinq secondes après la recompression est passée de 277,0 à 10,7 Mio. Elle varie selon le texte et la taille de la fenêtre.
 - **Au repos, c’est vraiment au repos.** Un curseur clignotant est animé par macOS au lieu d’être redessiné par Corta, un
   shell au repos ne provoque aucun réveil périodique, et une fenêtre couverte ou réduite cesse complètement de dessiner.
 - **Les volets masqués cèdent la place.** Deux secondes après qu’un volet est masqué — un autre onglet, une fenêtre
@@ -903,6 +976,8 @@ bind.equalize-panes = ctrl+cmd+e
 bind.close =
 ```
 
+Avec `sequence.split-right = ctrl+cmd+k > r`, appuyez dans le terminal sur ⌃⌘K puis R en moins de 1,25 seconde. Échap annule. La première combinaison doit être libre et inclure ⌘. ⌘D reste actif. La composition de texte et le mode copie au clavier ont priorité.
+
 **Aide ▸ Raccourcis clavier** affiche ceux qui sont en vigueur en colonnes alignées ; les commandes sans raccourci sont
 marquées **Non défini**. Le menu contextuel du terminal affiche les mêmes raccourcis configurés.
 
@@ -916,6 +991,9 @@ liste de référence :
 | Commande | Raccourci |
 | --- | --- |
 | Nouvelle fenêtre / Nouvel onglet | ⌘N / ⌘T |
+| Nouvelle fenêtre privée | ⇧⌘N |
+| Accès rapide… | ⇧⌘J |
+| Aller au prochain volet en attente | ⌥⌘J |
 | Fermer | ⌘W |
 | Diviser le volet à droite / vers le bas | ⌘D / ⇧⌘D |
 | Déplacer le focus | ⌥⌘ + flèche |

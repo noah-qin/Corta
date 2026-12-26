@@ -20,11 +20,11 @@ import Testing
 
 @testable import CortaTerminal
 
-// The write path is a bounded, ordered, cancellable queue drained by a
-// serial writer queue — `write` itself only enqueues. These tests use the
-// `writerSink` seam to gate and record outbound bytes deterministically;
-// like `TerminalSessionTests` they wait on conditions, never on the clock,
-// and the only deadlines are hang ceilings (see that suite's header).
+// Only a short key on an idle PTY can bypass the bounded FIFO. Queued
+// writes have a serial drain. Tests can use the `writerSink` seam to
+// gate and record outbound bytes deterministically. Like
+// `TerminalSessionTests`, they wait on conditions, never on the clock.
+// The only deadlines are hang ceilings (see that suite's header).
 @Suite(.serialized) struct TerminalSessionWriteQueueTests {
     /// Keyboard input and the parser's query replies share one FIFO: a DA1
     /// query fed to the reader between two user writes must reach the pty
@@ -353,6 +353,55 @@ extension TerminalSessionWriteQueueTests {
         #expect(drained, "expected the fitting paste to drain")
         let markers = recorded.withLock { $0.map { $0.first ?? 0xFF } }
         #expect(markers == [0, 1, 2, 3, 4])
+    }
+
+    @Test func idleKeyBypassesDispatchButNeverAnEarlierPaste() throws {
+        let session = try TerminalSession(executable: "/bin/cat")
+        defer { session.stop() }
+        session.start()
+        let first = String(repeating: "x", count: 64)  // Largest direct key.
+        session.writerQueue.suspend()
+        do {
+            defer { session.writerQueue.resume() }
+            #expect(session.write(Array(first.utf8)) == .accepted)
+            let text = awaitGrid(session, timeout: testTimeout(5)) { $0.contains(first) }
+            #expect(text.contains(first))
+            #expect(!session.hasPendingInput)
+            #expect(session.write(paste: [Array("-middle".utf8)], closing: nil) == .accepted)
+            #expect(session.hasPendingPaste)
+            #expect(session.write(Array("-last".utf8)) == .accepted)
+            #expect(session.pendingWrites.withLock { $0.bytes } == 12)
+        }
+        let expected = first + "-middle-last"
+        let combined = awaitGrid(session) { $0.contains(expected) }
+        #expect(combined.contains(expected))
+        #expect(!session.hasPendingPaste)
+    }
+
+    /// Hold the status check long enough for stop to begin. The key must
+    /// already own the queue, and once released must observe the stop.
+    @Test func stoppingDuringKeyAdmissionRejectsTheDirectWrite() throws {
+        let session = try TerminalSession(executable: "/bin/cat")
+        defer { session.stop() }
+        let result = Mutex<TerminalSession.WriteOutcome?>(nil)
+        let finished = DispatchGroup()
+        let timeout = testTimeout(5)
+        let (checking, stopping) = session.callbacks.withLock { _ in
+            DispatchQueue.global().async(group: finished) {
+                let outcome = session.write([0x61])
+                result.withLock { $0 = outcome }
+            }
+            let checking = awaitCondition(timeout: timeout) {
+                session.pendingWrites.withLockIfAvailable { _ in true } == nil
+            }
+            DispatchQueue.global().async(group: finished) { session.stop() }
+            return (checking, awaitCondition(timeout: timeout) { session.isStopped })
+        }
+        #expect(checking)
+        #expect(stopping)
+        try #require(finished.wait(timeout: .now() + testTimeoutInterval(5)) == .success)
+        #expect(result.withLock { $0 } == .stopped)
+        #expect(!session.hasPendingInput)
     }
 
     /// End to end, with the real pty as the sink: queued writes reach the

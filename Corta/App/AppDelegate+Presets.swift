@@ -151,7 +151,8 @@ extension AppDelegate {
         // A new window's own first pane is created as its view loads, so the
         // preset goes in with the setup rather than opening a second pane and
         // closing the first — which is what an extra split would be.
-        let controller = makeWindowController(setup: SplitViewController.Setup(preset: preset))
+        let isPrivate = (NSApp.keyWindow?.windowController as? TerminalWindowController)?.isPrivate == true
+        let controller = makeWindowController(setup: .init(isPrivate: isPrivate, preset: preset))
         cascade(controller)
         controller.showWindow(self)
         controller.window?.makeKeyAndOrderFront(self)
@@ -161,7 +162,7 @@ extension AppDelegate {
     /// A closed source or a menu with no terminal window opens a new window.
     @discardableResult
     func launchConnection(
-        _ preset: Preset, from source: NSWindow?, inNewWindow: Bool
+        _ preset: Preset, from source: NSWindow?, inNewWindow: Bool, isPrivate: Bool = false
     ) -> TerminalWindowController {
         if !inNewWindow, let source, source.isVisible,
             let owner = source.windowController as? TerminalWindowController,
@@ -180,7 +181,8 @@ extension AppDelegate {
             }
             return owner
         }
-        let controller = makeWindowController(setup: .init(preset: preset))
+        let protect = isPrivate || (source?.windowController as? TerminalWindowController)?.isPrivate == true
+        let controller = makeWindowController(setup: .init(isPrivate: protect, preset: preset))
         cascade(controller)
         controller.showWindow(self)
         controller.window?.makeKeyAndOrderFront(self)

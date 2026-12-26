@@ -95,56 +95,68 @@ extension Grid {
         }
 
         let cursorOldRow = min(oldScrollbackCount + cursor.row, oldRowCount - 1)
-        // A pending wrap sits after the last column's character, not on it.
+        let oldBase = scrollback.totalPushed - oldScrollbackCount
+        var document = ReflowDocument(history: scrollback, end: historyPrefix(cursorOldRow, newRows),
+                                      width: newColumns, rowCount: oldRowCount)
         var historyReader = Scrollback.LineReader()
-        let retention = Retention(history: scrollback.limit, screen: newRows,
-            prune: newColumns < columns && oldScrollbackCount > Scrollback.defaultLimit)
-        let rewrapped = Self.rewrap(
-            rowCount: oldRowCount, retention: retention, appendLineAt: { index, cells in
+        Self.rewrap(
+            rowCount: oldRowCount, document: &document, appendLineAt: { index, cells in
                 if index < oldScrollbackCount {
                     return scrollback.appendCells(at: index, reader: &historyReader, into: &cells)
                 }
                 let line = lines[index - oldScrollbackCount]
-                cells.append(contentsOf: line.cells)
+                cells.append(contentsOf: line.cells[..<line.textCount])
                 return (line.wrapped, line.mark)
             }, toColumns: newColumns,
             cursor: (cursorOldRow, cursor.column + (pendingWrap ? 1 : 0)))
-        let oldBase = scrollback.totalPushed - oldScrollbackCount
-
-        let totalRows = rewrapped.rows.count
-        let historyCount =
+        let tail = document.tail
+        let top =
             newRows < rows && scrollback.limit > 0
             ? Self.historyCountForShrink(
-                totalRows: totalRows, cursorRow: rewrapped.cursorRow, newRows: newRows,
-                lineAt: { rewrapped.rows[$0] })
-            : Self.rowsToHistory(of: totalRows, keepingOnScreen: rewrapped.cursorRow, rows: newRows)
-        // Counting on, never back: anchors (a scroll position, a search
-        // match, a selection) re-anchor by how far `totalPushed` grew. A
-        // narrower reflow pushes more rows than there were; a wider one
-        // fewer, and then the history's rows renumber as though the
-        // difference had been evicted.
+                totalRows: tail.count, cursorRow: document.cursor.row, newRows: newRows,
+                lineAt: { tail[$0] })
+            : Self.rowsToHistory(of: tail.count, keepingOnScreen: document.cursor.row, rows: newRows)
+        let historyCount = document.pushed + top
         let newBase = max(scrollback.totalPushed - historyCount, oldBase)
-        let newScrollback = retention.rebuild(rewrapped.rows, count: historyCount, base: newBase)
+        for index in 0..<top { document.history.push(tail[index]) }
+        document.history.finishReflow(minimumPushed: scrollback.totalPushed)
         rowRemaps.append(
             RowRemap(
                 oldBase: oldBase, newBase: newBase,
-                newRowOfOldRow: rewrapped.starts.map(\.row),
-                newColumnOfOldRow: rewrapped.starts.map(\.column),
-                newRowCount: totalRows, newColumns: newColumns))
-        var newScreen = ContiguousArray(
-            rewrapped.rows[historyCount..<min(historyCount + newRows, totalRows)])
+                newRowOfOldRow: document.rowMap, newColumnOfOldRow: document.columnMap,
+                newRowCount: document.pushed + tail.count, newColumns: newColumns))
+        var newScreen = ContiguousArray(tail[top..<min(top + newRows, tail.count)])
         if newScreen.count < newRows {
             newScreen.append(contentsOf: repeatElement(Line(), count: newRows - newScreen.count))
         }
-
-        scrollback = newScrollback
+        scrollback = document.history
         lines = ScreenLines(newScreen)
         columns = newColumns
-
-        let cursorScreenRow = rewrapped.cursorRow - historyCount
+        let cursorScreenRow = document.cursor.row - top
         cursor.row = min(max(0, cursorScreenRow), newRows - 1)
-        cursor.column = min(max(0, rewrapped.cursorColumn), newColumns - 1)
-        pendingWrap = cursorScreenRow >= 0 && rewrapped.cursorPendingWrap && autowrapEnabled
+        cursor.column = min(max(0, document.cursor.column), newColumns - 1)
+        pendingWrap = cursorScreenRow >= 0 && document.pending && autowrapEnabled
+    }
+
+    /// Each logical line produces at least one row, even when blank. Keep
+    /// the cursor's entire chain and at least a screen of logical lines
+    /// ending there. Everything earlier is certain to stay in history.
+    private func historyPrefix(_ cursorRow: Int, _ height: Int) -> Int {
+        var first = cursorRow
+        var remaining = height - 1
+        let count = scrollback.count
+        while first > 0 {
+            let prior = first - 1
+            let wraps = prior < count ? scrollback.isWrapped(at: prior) : lines[prior - count].wrapped
+            if !wraps {
+                if remaining == 0 { break }
+                remaining -= 1
+            }
+            first -= 1
+        }
+        first = min(first, count)
+        while first > 0 && scrollback.isWrapped(at: first - 1) { first -= 1 }
+        return first
     }
 
     /// A width change without a height shrink, or a grid without history:
@@ -152,36 +164,6 @@ extension Grid {
     private static func rowsToHistory(of totalRows: Int, keepingOnScreen cursorRow: Int, rows: Int) -> Int {
         guard totalRows > rows else { return 0 }
         return min(totalRows - rows, max(0, cursorRow - (rows - 1)))
-    }
-
-    private struct Retention {
-        let history: Int
-        let screen: Int
-        // With default-sized histories, changing the allocation pattern
-        // can leave more pages resident even after cold compression.
-        let prune: Bool
-        var released = 0
-
-        // Before the cursor chain, the cursor must land at or beyond
-        // rows.count. Both screen splits can keep at most one screen
-        // before it. Leave slots in place for the remap and release
-        // cells in batches so later wraps can reuse them.
-        mutating func releasePrefix(of rows: inout [Line]) {
-            guard rows.count > history else { return }
-            let end = rows.count - history - screen
-            guard end - released >= 256 else { return }
-            for row in released..<end { rows[row] = Line() }
-            released = end
-        }
-
-        func rebuild(_ rows: [Line], count historyCount: Int, base: Int) -> Scrollback {
-            // The ring would immediately evict this prefix. Keep its absolute
-            // numbering for anchors and the remap without copying its cells.
-            let skipped = prune ? max(0, historyCount - history) : 0
-            var newScrollback = Scrollback(limit: history, alreadyPushed: base + skipped)
-            for index in skipped..<historyCount { newScrollback.push(rows[index]) }
-            return newScrollback
-        }
     }
 
     /// Rewraps `rows` — already known to obey the `wrapped`-chain
@@ -197,20 +179,11 @@ extension Grid {
     /// an output-start one. `newStartOfOldRow` is where each old row's first
     /// cell went.
     private static func rewrap(
-        rowCount: Int, retention: Retention,
+        rowCount: Int, document: inout ReflowDocument,
         appendLineAt: (Int, inout [Cell]) -> (wrapped: Bool, mark: LineMark), toColumns newColumns: Int,
         cursor: (row: Int, column: Int)
-    ) -> Wrapped {
-        var result: [Line] = []
-        result.reserveCapacity(rowCount)
-        var window = retention
-        var newStartOfOldRow: [(row: Int, column: Int)] = []
-        newStartOfOldRow.reserveCapacity(rowCount)
-        var cursorRow = 0
-        var cursorColumn = 0
-        var cursorPendingWrap = false
-
-        var index = 0
+    ) {
+        var index = document.rowMap.count
         // Reuse scratch storage across logical lines instead of allocating
         // two arrays for each of hundreds of thousands of history lines.
         var cells: [Cell] = []
@@ -238,33 +211,27 @@ extension Grid {
                 (chainStart..<index).contains(cursor.row)
                 ? rowStarts[cursor.row - chainStart] + cursor.column : nil
 
+            if index <= document.end, rowStarts.count == 1,
+                document.appendNarrow(cells, width: newColumns, mark: rowMarks[0])
+            { continue }
+
             var wrapped = wrapCells(cells, toColumns: newColumns, cursorAt: target, rowStarts: rowStarts)
             if target != nil {
-                cursorRow = result.count + wrapped.cursorRow
-                cursorColumn = wrapped.cursorColumn
-                cursorPendingWrap = wrapped.cursorPendingWrap
+                document.cursor = Cursor(row: document.tail.count + wrapped.cursorRow, column: wrapped.cursorColumn)
+                document.pending = wrapped.cursorPendingWrap
             }
-            for (offset, start) in wrapped.starts.enumerated() {
-                newStartOfOldRow.append((result.count + start.row, start.column))
-                let mark = rowMarks[offset]
-                guard mark != .none else { continue }
-                let existing = wrapped.rows[start.row].mark
-                if existing == .none || (mark.isPrompt && !existing.isPrompt) {
-                    wrapped.rows[start.row].mark = mark
-                }
+            document.recordStarts(of: &wrapped, marks: rowMarks)
+            if index <= document.end {
+                for row in wrapped.rows { document.append(row) }
+            } else {
+                document.tail.append(contentsOf: wrapped.rows)
             }
-            result.append(contentsOf: wrapped.rows)
-
-            if window.prune, index <= cursor.row { window.releasePrefix(of: &result) }
         }
-        return Wrapped(
-            rows: result, cursorRow: cursorRow, cursorColumn: cursorColumn,
-            cursorPendingWrap: cursorPendingWrap, starts: newStartOfOldRow)
     }
 
     /// Rows wrapped to a width: the new rows, where the cursor lands in
     /// them, and where each old row's first cell went.
-    private struct Wrapped {
+    struct Wrapped {
         var rows: [Line]
         var cursorRow: Int
         var cursorColumn: Int

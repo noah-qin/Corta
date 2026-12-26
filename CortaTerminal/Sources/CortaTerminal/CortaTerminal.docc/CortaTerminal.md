@@ -52,7 +52,11 @@ core's lack of actor isolation does not make concurrent mutation safe.
 
 From the repository root, run `swift test --package-path CortaTerminal` to
 exercise the core. The repository's `docs/TESTING.md` explains golden fixtures,
-fuzzing and app-level verification.
+fuzzing and app-level verification. For a windowless check with real child
+processes, run `swift run --package-path CortaTerminal -c release corta-bench --interactive`.
+Each sample ends when the expected cell changes. Use `--stability` in
+place of `--interactive` to exercise 100 PTY lifetimes alongside a single
+history that repeatedly changes width.
 
 ## Topics
 

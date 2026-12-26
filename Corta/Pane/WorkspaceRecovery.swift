@@ -44,13 +44,13 @@ final class WorkspaceRecovery {
         get {
             if let customStart { return customStart }
             let slot = pane?.pendingWorkspaceStart
-            let paneID = pane?.ipcPaneID.uuidString
+            let origin = pane?.spawnOrigin ?? .detached
             return { size, path, chosen, configuration in
                 await PaneSpawn.startRestored(
                     size: size, directory: path, directoryChecked: false, configuration: configuration,
                     preset: chosen, strictDirectory: chosen == nil, exactPreset: chosen != nil,
                     requireResolvedDirectory: chosen == nil && slot?.isMapped == true && path == slot?.directory,
-                    paneID: paneID)
+                    origin: origin)
             }
         }
         set { customStart = newValue }

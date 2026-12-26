@@ -12,17 +12,23 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 - [Install and update](#install-and-update)
 - [Coming from another terminal](#coming-from-another-terminal)
 - [Windows, tabs and panes](#windows-tabs-and-panes)
+  - [Quick Jump and Git worktrees](#quick-jump-and-git-worktrees)
 - [Workspaces](#workspaces)
 - [Text, fonts and themes](#text-fonts-and-themes)
+- [Private sessions and sharing](#private-sessions-and-sharing)
 - [Personalizing the terminal](#personalizing-the-terminal)
 - [When a session ends](#when-a-session-ends)
 - [Scrollback, search and selection](#scrollback-search-and-selection)
+  - [Inspect a failed command](#inspect-a-failed-command)
+  - [Keyboard copy mode](#keyboard-copy-mode)
+  - [Reuse a recent argument](#reuse-a-recent-argument)
 - [Links and file references](#links-and-file-references)
 - [Shell integration](#shell-integration)
 - [The working directory](#the-working-directory)
 - [Directory suggestions (zsh)](#directory-suggestions-zsh)
 - [History suggestions (zsh)](#history-suggestions-zsh)
 - [Remote work: SSH and SFTP](#remote-work-ssh-and-sftp)
+  - [Mark a production or staging server](#mark-a-production-or-staging-server)
 - [Images in the terminal](#images-in-the-terminal)
 - [Simulators](#simulators)
 - [The command palette](#the-command-palette)
@@ -59,16 +65,27 @@ installed when you say so.
 
 ## Coming from another terminal
 
-Corta has no importer: it reads one text file, `~/.config/corta/config`, and
-the Settings window edits the same file. Most habits carry over through a
-handful of keys. The left column names where the habit lives elsewhere; the
-right is the Corta key ([Configuration](CONFIGURATION.md) has each one's
-values and when it applies).
+Choose **Corta ▸ Import Terminal Settings…** or use **Settings ▸ General
+▸ Configuration File**. Select an iTerm2 profile,
+palette or preferences file, or a Ghostty config. Review the proposed
+changes, conflicts and skipped items. Only the settings you confirm are
+written to `~/.config/corta/config`. Corta never runs commands from the
+source file. Choose **Corta ▸ Undo Terminal Settings Import** or find it in
+the command palette (⇧⌘P) before editing the configuration or quitting Corta.
+The [importer](CONFIGURATION.md#importing-terminal-settings) keeps one
+in-memory backup. Files can be up to 1 MiB. For an iTerm2 file with
+multiple profiles, choose one. Review fonts, colours, cursor, clipboard
+behaviour and supported shortcuts. Commands, includes and environment
+variables are skipped.
+
+You can also edit the same file by hand. The table below maps common
+habits to Corta settings. See [Configuration](CONFIGURATION.md) for values
+and when changes take effect.
 
 | If you relied on… | In Corta |
 | :--- | :--- |
 | ⌥ as Meta / Alt (iTerm2's *Left Option key: Esc+*, Ghostty's `macos-option-as-alt`) | `option-as-meta = true`. Off by default, so ⌥ types `é`, `ø` and `–` as macOS does. |
-| Copy on select | `copy-on-select`, **on** by default. Set `false` for ⌘C only. |
+| Copy on select | `copy-on-select` and `copy-on-select-local-only` default to **on**. Private windows require a manual copy. |
 | Programs copying to the clipboard over `ssh` or from `tmux` (OSC 52) | `allow-clipboard-write = true`. Off by default; reading the clipboard is not possible under any setting. |
 | Being asked before closing a busy window | `confirm-close`, on by default. |
 | Windows reopening where you left them | `restore-windows`, on by default. Layouts, tabs and working directories come back; processes and terminal text do not. A pane that was on a connect-sheet SSH session comes back as an ended connection with Reconnect and New Session, not a new connection. |
@@ -93,6 +110,15 @@ Behaviour that differs in smaller ways — copying, closing, remote badges — i
 [Troubleshooting → Behaviour that differs](TROUBLESHOOTING.md#behaviour-that-differs-from-other-terminals).
 
 ## Windows, tabs and panes
+
+To recall a terminal from another app, record a **Global terminal shortcut**
+in **Settings ▸ Keyboard & Mouse**. Use ⌘ or ⌃ in the combination, or try
+⌥Space (`recall-hotkey = alt+space`). It is off by default. Corta must be
+running. It reuses the most recent eligible regular window, even if minimised.
+It skips private windows and open sheets. If none qualifies, nothing opens.
+Press again in that window to return to the original app while it is running.
+See [Global terminal shortcut](CONFIGURATION.md#global-terminal-shortcut)
+if the key is unavailable.
 
 Tabs sit in the titlebar row, beside the window's close, minimise and zoom
 buttons. Each shows the program its focused pane runs — a dark prompt tile for
@@ -125,6 +151,8 @@ its tab.
 | To… | Use |
 | --- | --- |
 | Open a window / a tab | ⌘N / ⌘T |
+| Open a private window | ⇧⌘N |
+| Quick Jump | ⇧⌘J |
 | Previous / next tab | ⇧⌘[ / ⇧⌘], or ⇧⌃Tab / ⌃Tab |
 | Show tab 1–8 / the last tab | ⌘1–⌘8 / ⌘9 |
 | Rename the current tab | Double-click the tab title, or right-click ▸ Rename Tab… |
@@ -208,6 +236,23 @@ its tab.
   hold ⌥ to open it in a window of its own
   ([Presets](CONFIGURATION.md#4a-presets)).
 - New windows open at `columns` × `rows` cells (120 × 30 by default).
+
+### Quick Jump and Git worktrees
+
+Press ⇧⌘J or choose **Window ▸ Quick Jump…**. Type any combination of a
+project name, branch, current program, directory or SSH host. The action
+on the right tells you whether Return focuses a live pane, reveals a
+failed command, opens a saved workspace or starts a shell in a folder.
+The arrow keys move the selection. Esc closes the list.
+
+**Git worktrees** narrows the list to checkouts discovered from live,
+confirmed local working directories. For a linked checkout, both Git
+pointers must agree. A detached HEAD shows a short commit ID. Corta
+reads bounded metadata in the background and runs no Git commands.
+An existing layout can be [reused in another folder](#reuse-a-layout-in-another-folder).
+Recently visited folders appear only with directory history enabled.
+
+![Quick Jump listing the main and fix/login Git worktrees](brand/quick-jump.png)
 
 ## Workspaces
 
@@ -400,10 +445,62 @@ intact. Choose names and paths with care, since both are stored locally in
   method compose in place, with the candidate window beside the cursor.
 - **True colour.** 24-bit colour, the 256-colour palette, bold, italic,
   underline, strikethrough, dim and reverse.
-- **⌥ as Meta.** Off by default, so ⌥ types the layout's characters. Set
-  `option-as-meta = true` for Emacs-style Meta keys.
+- **⌥ as Meta.** Off by default, so ⌥ types the layout's characters.
+  In **Settings ▸ Keyboard & Mouse**, set `left-option = meta` and
+  `right-option = text` to send an Esc prefix on the left and type accents
+  on the right. Both default to `inherit`, following `option-as-meta`.
+- **View ▸ Font Diagnostics…** shows the focused pane’s font, cell size
+  and the actual fonts used for Latin, Han, kana, Hangul, emoji and three
+  Nerd Font symbols. A missing sample flags a gap in coverage. The report
+  checks only those eight samples. Cross-cell ligatures remain unsupported.
 - **Bell.** A flash of the pane (`bell = visual`), or a sound
   (`bell = audible`).
+
+## Private sessions and sharing
+
+**Private windows.** Choose **File ▸ New Private Window** (⇧⌘N). Tabs
+and splits inherit the window’s privacy. Corta excludes them from session
+restore, saved layouts, reopening closed panes, shared search, recent
+failures and agent transfers. It skips recent directory and SSH host
+records, program notifications and simulator CLI credentials. Automatic
+copying and terminal clipboard writes are disabled. Use ⌘C for a local
+copy. Other apps on this Mac may still read it.
+
+Private panes ask the shell to skip on-disk history. Custom scripts and
+remote services can still keep records. Managed remote editing is disabled.
+Files you explicitly export or download remain on disk.
+
+When you open Remote Projects from a private window or its workspace
+browser, Corta uses a separate panel. SSH and SFTP connections stay private. Explicitly
+saving or deleting a project still changes the shared project list.
+
+**Clipboard.** Automatic copies in regular windows stay on this Mac by
+default. Use `copy-on-select = false` to copy manually, or
+`copy-on-select-local-only = false` to allow Universal Clipboard for
+automatic copies. In a private window, even
+`allow-clipboard-write = true` leaves terminal clipboard writes disabled.
+
+**Sharing with an agent.** In **Shell ▸ Commands and Output**, choose
+**Send Selection to Agent Pane** or **Send Last Command Output to Agent Pane**.
+Choose an eligible local agent in the same window. In the preview, you can
+omit the source header, mask an additional literal path or turn masking off
+for this transfer. Corta masks common passwords, tokens, credential URLs,
+private keys and home paths locally by default. Unusual or partial secrets
+can escape detection. Check the entire preview before adding it to the
+destination draft. Adding a draft never submits it.
+
+![Agent draft preview masking a sample token](brand/agent-draft.png)
+
+**Simulator CLI permissions.** The CLI is off by default. Enable it in
+**Settings ▸ Simulators** and open a new regular shell. It starts with
+device discovery and limited status. Focus the pane running your tool,
+choose **Shell ▸ Terminal and Connection ▸ Simulator Permissions…**, select the access it needs and
+choose **Allow for 15 Minutes**. Installation also needs control. Return
+to the same command to check time left or revoke access. All processes
+with the pane’s credential share the grant. A replacement shell starts
+without it. [Simulator settings](CONFIGURATION.md#simulator-testing)
+limit which permissions you can grant. If you installed Corta’s optional
+agent instructions, choose Update there to refresh them.
 
 ## Personalizing the terminal
 
@@ -563,10 +660,11 @@ own error text is under **Details**.
   leaves the bar open, and the scrollback is searched once for the committed
   text.
 - **Selecting.** Drag to select, double-click for a word, triple-click for
-  a line. A finished selection is copied at once (`copy-on-select`); ⌘C
-  copies too. In **Settings ▸ Privacy & Security**, turn on **Keep automatic
-  copies on this Mac only** to exclude automatic copies from Universal Clipboard.
-  Local apps may still read them. ⌘C and the Copy menu item work as before.
+  a line. In regular windows a finished selection is copied at once (`copy-on-select`). ⌘C
+  copies too. In **Settings ▸ Privacy & Security**, **Keep automatic
+  copies on this Mac only** defaults to on. Corta preserves an explicit
+  preference. Local apps may still read the clipboard. In regular windows,
+  ⌘C and the Copy menu item use the normal clipboard.
   Terminal programs need separate permission to write via OSC 52.
   A copy is confirmed by a band of light sweeping once along the
   copied text (a single soft flash with Reduce Motion), or a toast when the
@@ -584,8 +682,11 @@ own error text is under **Details**.
   **Paste** or **Cancel**; hidden characters appear as `⟦U+202E⟧` codes.
   **Don’t warn again for this pane** lasts until that pane closes.
   **Settings ▸ Keyboard & Mouse ▸ Paste warning** defaults to
-  **Multiline or high-risk text (recommended)**. Both `dangerous` and the legacy
-  value `always` select it. With `off`, commands may run without warning.
+  **Multiline or high-risk text (recommended)**. The default
+  `paste-warning = dangerous` and the legacy value `always` both select
+  it. With `off`, commands may run without warning.
+  [Production safeguards](#mark-a-production-or-staging-server) still apply
+  even if you turn warnings off or suppress them for one pane.
   These are conservative patterns, not a shell
   parser or a guarantee that other text is safe. A large
   paste the shell is still working through can be cancelled with ⌃C: the
@@ -670,6 +771,42 @@ own error text is under **Details**.
   would discard — unless the scrollback is empty, or `confirm-close = false`
   turns the question off.
 
+### Inspect a failed command
+
+In Recent Failures, use the arrow keys to select a command and press ⌘I (Inspect Errors). Return still jumps to the command. The list excludes private panes and reads only command metadata. Inspect focuses the original pane and scans the selected command’s output in the background. It groups repeated diagnostics by file and shows line and column numbers where available. Recognised forms include Swift, Clang and Rust file references, TypeScript coordinates, Python tracebacks and common errors without a file.
+
+Open in Editor uses the configured `open-file-command`. Use a template such as `/opt/homebrew/bin/code --goto {file}:{line}:{column}` to jump to a column. Verify the displayed destination first. Relative paths use the original local working directory. Remote jumps require an absolute path and the same live host, and follow Corta’s managed remote editing flow. Copy Context copies the preview to the local Mac only. Automatic redaction is best effort. Review the surrounding lines before sharing.
+
+Add to AI Draft… passes just the masked excerpt, pane label and exit status to the existing agent preview. Choose a local AI pane in the same window if several are available. Check the preview before confirming. Only the approved text reaches that pane’s Compose Text draft. There is no automatic send. Private panes are excluded from both sides.
+
+### Keyboard copy mode
+
+Choose **Edit ▸ Toggle Keyboard Copy Mode** or use the command palette.
+Finish any input-method composition and close Compose Text first. The
+highlight follows a local cursor. Exit restores the previous scroll
+position and any selection still present.
+
+| Keys | Action |
+| --- | --- |
+| h j k l or arrows | Move by cell or row |
+| w b, 0 $, g G, Page Up or Page Down | Move by word, row edge, document edge or page |
+| v or Space, Shift-V, Control-V | Extend a character, logical line or rectangular selection |
+| t | Select the current URL, file reference or word |
+| [ ] or o | Select previous, next or current completed command output |
+| y or Return | Copy and exit |
+| Escape or q | Exit without copying |
+
+### Reuse a recent argument
+
+Choose **Edit ▸ Reuse Recent Argument…** to find paths, Git hashes and
+branches, container or pod names, ports, and request or trace IDs in the
+current pane. Filter the list, review the quoted text, then choose **Add
+to Draft**. This appends one word to that pane’s Compose Text draft.
+The action sends no input to the session. It keeps no separate history
+and skips lines with common credential markers.
+
+Both reviews scan at most 2,048 recent physical rows and 384,000 cells on request. They omit partial logical lines and lines over 4,096 UTF-8 bytes. The results include up to 100 diagnostic entries or 80 distinct arguments. Restarting a session, losing a command mark or rewriting the source text invalidates the affected action.
+
 ## Links and file references
 
 - **URLs** show their target and the ⌘-click instruction on hover, and open with ⌘-click; set `link-activation = click` to open them
@@ -732,6 +869,17 @@ With the hooks loaded, automatically or through startup-file installation:
   distinguishes identical lines in one pane. Each matching line appears
   once. Click it or use ↑, ↓ and Return to select its last match. Esc
   closes the panel.
+
+  Select **All windows** to include other live workspaces. Private panes
+  are always excluded. Enter a host, folder or foreground program to filter
+  the current pane metadata. The words can match different fields. Choose
+  **Failed commands** or **Last command** to restrict the search to completed
+  output with retained prompt, output-start and completion marks. A status
+  of 130 counts as interrupted. If the shell omits the output boundary,
+  the text stays searchable in **All output** without a whole-output copy button.
+  Hits appear as each pane returns. Use the copy button next to a marked
+  hit to copy the associated output to this Mac. Replacing a session or
+  changing the clipboard during the copy cancels the write.
 
   Each page shows up to 100 lines. **Search Older** replaces the current
   page with the next older matches. Click **Find** to start over. A pane
@@ -802,8 +950,8 @@ integration does). From the command palette:
 
 The folder icon in the title bar is the directory too: drag it, or ⌘-click
 it to see the path. With `directory-history` on (the default), Corta records
-the local directories your commands ran in. Nothing in the app lists them
-yet; **Settings ▸ Privacy & Security ▸ History** shows how many there are
+the local directories your commands ran in. Press ⇧⌘J to find recent folders.
+**Settings ▸ Privacy & Security ▸ History** shows how many there are
 and clears them.
 
 ## Directory suggestions (zsh)
@@ -887,6 +1035,25 @@ startup files unchanged. Corta uses zsh's in-memory history, never reads
 Unicode characters are omitted.
 
 ## Remote work: SSH and SFTP
+
+### Mark a production or staging server
+
+Enter `production:api, staging:preview` in **Shell ▸ Terminal and Connection ▸ Server Environments…**
+or set `server-environments` in the configuration file (default `none`).
+Use exact hostnames or SSH aliases,
+one rule per host. Matching ignores case, the SSH username and port.
+Use `none` to remove the rules. Local sessions keep their usual title.
+Connections Corta started can show a red **PRODUCTION** or orange
+**STAGING** label. When any production rule exists, unverified remote
+destinations also ask before pasting. An SSH command typed into a shell
+may only be identifiable as an unverified remote session.
+
+Confirm each paste to production after reviewing the preview. A change
+of protected destination or foreground process group cancels the paste.
+The managed remote editor also flags production uploads and defaults
+to dismissal.
+These checks do not control text typed directly into a shell or commands
+run by scripts.
 
 Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
 `ProxyJump` all apply — and has no SSH implementation of its own.
@@ -1172,15 +1339,14 @@ what it does, so you know what to expect.
   compatibility path.)
 - **Output reading and display have separate paces.** The PTY reader
   continues parsing while the screen presents the latest state at the
-  display's pace. A measured core-feed benchmark reached 317.3 MiB/s;
-  that figure excludes PTY I/O, rendering and display and is not a promised
-  speed for a real build log or `yes`.
+  display's pace. [Performance §5.33](PERFORMANCE.md#533-terminal-v2-measurements)
+  gives separate V2 measurements for parsing, PTY input and rendering.
 - **Scrolling and full-screen programs redraw only what changed.** vim, less,
   tmux and a status line scroll by shifting what is already drawn.
-- **Long scrollback stays small.** History is compressed in memory as it
-  scrolls away — the measured memory increment for 100,000 lines of
-  120 columns was about 11 MiB — and
-  search, copy and resizing work on it directly.
+- **Scrollback is compressed in memory.** With 100,000 lines resized from
+  120 to 140 columns, the median physical footprint of the benchmark
+  process five seconds after recompression fell from 277.0 MiB to 10.7 MiB
+  in V2. Actual memory use depends on the text and window size.
 - **Idle means idle.** A blinking cursor is animated by macOS rather than
   redrawn by Corta, an idle shell causes no periodic wakeups, and a window
   that is covered or minimized stops drawing entirely.
@@ -1257,6 +1423,12 @@ bind.close =
 commands without a binding are labelled **Not Set**. The terminal context
 menu shows the same configured shortcuts.
 
+For a [two-stroke shortcut](CONFIGURATION.md#two-stroke-terminal-shortcuts),
+add `sequence.split-right = ctrl+cmd+k > r`. With the terminal focused,
+press ⌃⌘K then R within 1.25 seconds. Esc cancels. The first stroke needs
+⌘ and must be free of existing shortcuts. The ordinary ⌘D still works.
+Input-method composition and keyboard copy mode take precedence.
+
 The **Shell** menu keeps splitting, reopening and Clear Screen directly
 available. Other tools are grouped under **Move Focus**, **Commands and
 Output**, **Working Directory**, **Pane Layout**, and **Terminal and
@@ -1268,6 +1440,8 @@ is the authoritative list:
 | Command | Shortcut |
 | --- | --- |
 | New Window / New Tab | ⌘N / ⌘T |
+| New Private Window | ⇧⌘N |
+| Quick Jump… / Jump to Next Waiting Pane | ⇧⌘J / ⌥⌘J |
 | Close | ⌘W |
 | Split Pane Right / Down | ⌘D / ⇧⌘D |
 | Move Focus | ⌥⌘ + arrow |
@@ -1289,9 +1463,9 @@ is the authoritative list:
 | Switch to Previous Workspace | ⌥⌘B |
 | Command Palette… | ⇧⌘P |
 
-Every other command — Equalize Panes, Clear History, Reset Terminal,
-Browse Remote Files…, the command-output and working-directory commands —
-has no default key and is one search away in the command palette.
+Other commands such as Equalize Panes, Clear History, Reset Terminal,
+Browse Remote Files… and the working-directory commands
+have no default key and are one search away in the command palette.
 [Keyboard shortcuts](CONFIGURATION.md#5-keyboard-shortcuts) has the full
 table with each command's `bind.` name.
 

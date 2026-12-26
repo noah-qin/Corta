@@ -529,7 +529,8 @@ extension SettingsModel {
     func setShortcut(_ value: Shortcut?, for command: TerminalCommand) {
         commit { configuration in
             if let value,
-                AppDelegate.hasFixedMenuShortcut(value)
+                AppDelegate.hasFixedMenuShortcut(value) || configuration.recallHotKey == value
+                    || configuration.keybindings.sequences.values.contains(where: { $0.prefix == value })
                     || TerminalCommand.allCases.contains(where: {
                         $0 != command && configuration.keybindings[$0] == value
                     })

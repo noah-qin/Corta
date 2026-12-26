@@ -35,8 +35,8 @@ enum WorkspaceKeys {
         return (responder as? NSView)?.inputContext?.client.hasMarkedText() == true
     }
 
-    static func consumeUntilRelease(_ event: NSEvent) {
-        guard event.type == .keyDown, event.keyCode == 36 || event.keyCode == 76 else { return }
+    static func consumeUntilRelease(_ event: NSEvent, localMode: Bool = false) {
+        guard event.type == .keyDown, localMode || event.keyCode == 36 || event.keyCode == 76 else { return }
         // Saving can outlast the repeat delay, even across application changes.
         // Losing focus doesn't end a press. If the key-up went to another app,
         // the next nonrepeating key-down still clears the guard and passes through.

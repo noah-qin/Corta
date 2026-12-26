@@ -54,7 +54,7 @@ extension SplitViewController {
             return
         }
         guard let focusedPane else {
-            window.title = tab?.controller?.workspaceName ?? "Corta"
+            window.title = setup.isPrivate ? L10n.text("privacy.window") : (tab?.controller?.workspaceName ?? "Corta")
             window.representedURL = nil
             return
         }

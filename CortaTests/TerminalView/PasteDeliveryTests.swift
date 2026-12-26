@@ -28,12 +28,12 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct PasteDeliveryTests {
-    @MainActor private final class Log {
+    @MainActor final class Log {
         var sent = 0
         var discarded = 0
     }
 
-    private func live(script: String = "exec cat") throws -> (CommandsTestHost, TerminalSession) {
+    func live(script: String = "exec cat") throws -> (CommandsTestHost, TerminalSession) {
         let host = CommandsTestHost()
         host.terminalView = TerminalView(frame: .zero)
         let session = try TerminalSession(
@@ -44,7 +44,7 @@ struct PasteDeliveryTests {
         return (host, session)
     }
 
-    private func paste(_ text: String, into host: CommandsTestHost, log: Log) {
+    func paste(_ text: String, into host: CommandsTestHost, log: Log) {
         host.commands.insertAsPaste(
             text, onDiscard: { log.discarded += 1 }, onSent: { log.sent += 1 })
     }
@@ -246,7 +246,7 @@ extension PasteDeliveryTests {
         return (host, session)
     }
 
-    private func delivery(_ session: TerminalSession, log: Log, warns: Bool = true) -> PaneCommands.PasteDelivery {
+    func delivery(_ session: TerminalSession, log: Log, warns: Bool = true) -> PaneCommands.PasteDelivery {
         PaneCommands.PasteDelivery(
             session: session, bracketed: true, warns: warns, validate: nil,
             onRejection: { _ in log.discarded += 1 }, onSent: { log.sent += 1 })

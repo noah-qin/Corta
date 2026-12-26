@@ -21,6 +21,7 @@ struct RecentFailuresView: View {
     let selection: FailureSelection
     let refresh: () -> Void
     let jump: (RecentFailures.Target) -> Void
+    let inspect: (RecentFailures.Target) -> Void
 
     @State private var showingCoverage = false
 
@@ -80,6 +81,18 @@ struct RecentFailuresView: View {
                     }
                     .cortaSecondaryGlassButton()
                 } else if selection.current != nil {
+                    Button {
+                        if let target = selection.current?.id { inspect(target) }
+                    } label: {
+                        ViewThatFits(in: .horizontal) {
+                            Text(verbatim: L10n.text("diagnostics.inspect")).fixedSize()
+                            Image(systemName: "text.magnifyingglass")
+                        }
+                    }
+                    .cortaSecondaryGlassButton()
+                    .accessibilityLabel(L10n.text("diagnostics.inspect"))
+                    .help(L10n.text("diagnostics.inspect"))
+                    .keyboardShortcut("i").accessibilityIdentifier("failures.inspect")
                     Button(L10n.text("failure.jump")) {
                         if let target = selection.current?.id { jump(target) }
                     }

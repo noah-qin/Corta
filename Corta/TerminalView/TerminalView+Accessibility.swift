@@ -114,12 +114,13 @@ extension TerminalView {
             Self.trace?.debug("selectedText -> nil")
             return nil
         }
-        let text = (snapshot.text as NSString).substring(with: snapshot.selectedRange)
+        let text = snapshot.selectedRanges.map { (snapshot.text as NSString).substring(with: $0) }
+            .joined(separator: "\n")
         Self.trace?.debug("selectedText -> \(text.utf16.count, privacy: .public) units")
         return text
     }
 
-    /// `AXSelectedTextRanges`: the one selection, or empty — not a
+    /// `AXSelectedTextRanges`: each visible range, or empty — not a
     /// zero-length range, which would mean one empty selection.
     override func accessibilitySelectedTextRanges() -> [NSValue]? {
         guard let snapshot = accessibilitySnapshot(), snapshot.selectedRange.length > 0
@@ -131,7 +132,7 @@ extension TerminalView {
             selectedTextRanges -> [\(snapshot.selectedRange.location, privacy: .public)+\
             \(snapshot.selectedRange.length, privacy: .public)]
             """)
-        return [NSValue(range: snapshot.selectedRange)]
+        return snapshot.selectedRanges.map { NSValue(range: $0) }
     }
 
     /// `AXSetSelectedTextRange`: a screen reader's own text-selection commands

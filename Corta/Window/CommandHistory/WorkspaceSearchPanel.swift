@@ -39,7 +39,7 @@ final class WorkspaceSearchPanel: NSPanel, NSWindowDelegate {
 
     init(scope: any WorkspaceSearchScope, name: String) {
         search = WorkspaceSearch(scope: scope)
-        let size = NSSize(width: 580, height: 434)
+        let size = NSSize(width: 680, height: 486)
         super.init(contentRect: NSRect(origin: .zero, size: size),
                    styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         isRestorable = false
@@ -55,7 +55,7 @@ final class WorkspaceSearchPanel: NSPanel, NSWindowDelegate {
             search: search, reveal: { [weak self] in self?.reveal($0) }))
         content.sizingOptions = []
         contentViewController = content
-        contentMinSize = NSSize(width: 432, height: 292)
+        contentMinSize = NSSize(width: 488, height: 334)
         setContentSize(size)
     }
 
@@ -129,7 +129,7 @@ final class WorkspaceSearchPanel: NSPanel, NSWindowDelegate {
                                                 .priority: NSAccessibilityPriorityLevel.medium.rawValue])
             }
         case 36, 76:
-            guard !event.isARepeat, !search.running else { return true }
+            guard !event.isARepeat else { return true }
             WorkspaceKeys.consumeUntilRelease(event)
             if let row = search.current { reveal(row.id) } else { search.start() }
         case 53:
@@ -178,6 +178,7 @@ private struct WorkspaceSearchView: View {
                 }
             }
             .padding(14)
+            filters
             Divider()
             if search.rows.isEmpty {
                 CortaEmptyState(symbol: "text.magnifyingglass", message: search.status, busy: search.running)
@@ -202,6 +203,23 @@ private struct WorkspaceSearchView: View {
         .onAppear { editing = true }
     }
 
+    private var filters: some View {
+        HStack(spacing: 10) {
+            Toggle(L10n.text("workspaceFind.allWindows"), isOn: $search.allWindows)
+                .toggleStyle(.checkbox)
+            Picker(L10n.text("workspaceFind.output"), selection: $search.output) {
+                ForEach(WorkspaceOutput.Filter.allCases, id: \.self) { option in
+                    Text(verbatim: L10n.text("workspaceFind." + option.rawValue)).tag(option)
+                }
+            }.labelsHidden().fixedSize()
+            TextField(L10n.text("workspaceFind.metadata"), text: $search.metadata)
+                .accessibilityLabel(L10n.text("workspaceFind.metadata"))
+                .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                .accessibilityIdentifier("workspaceFind.metadata")
+        }
+        .padding(.horizontal, 14).padding(.bottom, 12)
+    }
+
     private var status: some View {
         Text(verbatim: search.status)
             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -213,7 +231,17 @@ private struct WorkspaceSearchView: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(search.rows) { row in
-                        result(row, selected: row.id == search.selected)
+                        HStack(spacing: 4) {
+                            result(row, selected: row.id == search.selected)
+                            if row.command != nil {
+                                Button { search.copy(row.id) } label: {
+                                    Image(systemName: search.copying ? "clock" : "doc.on.doc")
+                                }
+                                .buttonStyle(.borderless).disabled(search.copying)
+                                .help(L10n.text("context.copyCommandOutput"))
+                                .accessibilityLabel(L10n.text("context.copyCommandOutput"))
+                            }
+                        }
                     }
                 }.padding(8)
             }

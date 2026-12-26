@@ -48,3 +48,17 @@ private let bmpPropertiesTable: [UInt8] = (0..<0x10000).map { raw in
 func bmpProperties(for scalar: UInt32) -> UInt8 {
     bmpPropertiesTable[Int(scalar)]
 }
+
+/// Emoji and symbols in the supplementary plane recur heavily in status
+/// output. Lazily spend 3 KiB on the same generated width data as the BMP.
+private let symbolWidths: [UInt8] = (0x1F000...0x1FBFF).map {
+    UInt8(searchedDisplayWidth(of: UInt32($0)))
+}
+
+@inline(__always)
+func supplementaryWidth(of scalar: Unicode.Scalar) -> Int {
+    if (0x1F000...0x1FBFF).contains(scalar.value) {
+        return Int(symbolWidths[Int(scalar.value) - 0x1F000])
+    }
+    return displayWidth(of: scalar)
+}

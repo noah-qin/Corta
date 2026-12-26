@@ -90,15 +90,20 @@ Windows are cheap composition: each window is a `SplitViewController`
 owning a binary split tree whose leaves are `TerminalPaneViewController` +
 `TerminalSession` pairs (⌘N builds another `TerminalWindowController`;
 `AppDelegate` retains the window controllers until their windows close).
-Nothing is shared between windows — that is what D07 buys.
+Each window owns its split tree and sessions. Shared navigation resolves a
+target back to its owner at the point of use (§7.7).
 
 The two thread boundaries are the interesting part of this diagram:
 
 - **PTY/parse → render** is a snapshot taken at vsync, not a push. The
   parser runs as fast as data arrives; the renderer runs at most once per
   frame and always reads a consistent grid.
-- **Main thread → PTY** is a write; the main thread never touches the
-  grid directly.
+- **Main thread → PTY** goes through the session's admission check. If
+  the writer is idle a key up to 64 bytes can take a single nonblocking
+  write. The same lock puts an unwritten suffix ahead of later input.
+  Pastes, protocol replies and focus reports keep their queued ordering.
+  The reader waits on a condition during reflow and wakes on completion
+  or shutdown. It can drain output independently of the refresh rate.
 
 ### 3.1 Document coordinates
 
@@ -146,6 +151,10 @@ Reflow and search must preserve these invariants: reflow
 rewrites document rows wholesale and must invalidate or re-anchor any
 live selection, and search matches must be reported in the same document
 coordinates so a match can be selected verbatim.
+
+Keyboard copy mode uses the same anchors. A rectangular selection takes
+the column interval on each physical row, including soft wraps. Highlight,
+copy and accessibility use the same per-row spans.
 
 **Every consumer shifts by `totalPushed`, through one mapping.**
 `ScrollbackCoordinates` (core) is the single translation between a stored
@@ -248,7 +257,7 @@ Xcode filesystem-synchronized groups; SwiftPM discovers sources recursively.
 | `Corta/Simulator/` | Device discovery, sidebar, display, installed apps and local simulator control. Setup lives in Settings. |
 | `Corta/Window/Splits/` | Split tree, split controller, pane dragging and drop planning |
 | `Corta/Window/Tabs/` | Tabs, tab strip, tab icons and waiting-pane queue |
-| `Corta/Window/CommandPalette/`, `CommandHistory/`, `StatusBar/` | Palette and agent directory, history UI, system metrics and status UI |
+| `Corta/Window/CommandPalette/`, `CommandHistory/`, `Navigation/`, `StatusBar/` | Palette and agent directory, history UI, Quick Jump and worktrees, system metrics and status UI |
 | `Corta/Window/Workspaces/` | Live auto-saving workspace records (`WorkspaceLiveSync`), store (`WorkspaceStore.replace` / `updateRecord`), and pane start slots. Disk I/O belongs off the main thread |
 | `Corta/Window/` | Window controller, content composition, restore and shared window UI |
 | `Corta/Remote/Connection/`, `Authentication/` | Host selection, connection consent, SSH targets and askpass |
@@ -533,6 +542,15 @@ The record of the audit that established this table is
 
 ### 7.7 Search state is pane-local, all the way
 
+Find in Workspace and Quick Jump are separate from the pane find bars.
+They exclude private windows. A cross-window search collects bounded
+pages and can filter by host, directory, foreground program or command
+output. A match keeps its originating session and document position.
+Before revealing or copying it, the app checks for a replaced session
+or rewritten document. A change of scope invalidates the selection.
+Quick Jump also reads linked worktree metadata from confirmed local
+directories without invoking Git. See [Security §4.11](SECURITY.md#411-navigation-and-production-hosts).
+
 Two panes searching at once must not affect each other, and an app-wide
 event monitor makes that easy to get wrong:
 
@@ -711,6 +729,15 @@ identity and generation still match. Snapshot readers share the immutable
 storage, with bounded decoded caches for search, reflow and copy. The
 history line cap still drops the oldest rows; compression is in memory,
 not on disk (`PERFORMANCE.md` §5.15).
+
+On a width change, `Grid.ReflowDocument` can retain the original packed
+rows when their line boundaries and widths still fit. It resets the
+query cache and remaps the screen. When rows must wrap, the pass packs
+completed rows incrementally while keeping the current logical line
+and the unresolved screen tail. Each wrapped row records the meaningful
+text boundary so that typed spaces survive compression and padding for
+a wide character stays out of search and copy. See
+[the resize measurements](PERFORMANCE.md#533-terminal-v2-measurements).
 
 The renderer's instances are 24-byte quads with integer atlas rectangles
 and a rectangle table uploaded only when it changes. A scroll journal

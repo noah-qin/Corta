@@ -141,7 +141,7 @@ nonisolated extension TerminalRenderer {
         case (nil, nil): return true
         case let (a?, b?):
             return a.start == b.start && a.end == b.end
-                && a.baseScrollbackTotal == b.baseScrollbackTotal
+                && a.baseScrollbackTotal == b.baseScrollbackTotal && a.isRectangular == b.isRectangular
         default: return false
         }
     }
@@ -160,8 +160,9 @@ nonisolated extension TerminalRenderer {
             from: selection.baseScrollbackTotal, to: grid.scrollback.totalPushed) + offset
         for row in 0..<grid.rows {
             guard row >= first, row <= last else { columns.append(0..<0); continue }
-            let start = row == first ? min(max(0, selection.start.column), grid.columns) : 0
-            let end = row == last ? min(max(0, selection.end.column + 1), grid.columns) : grid.columns
+            let start = selection.isRectangular || row == first ? min(max(0, selection.start.column), grid.columns) : 0
+            let end = selection.isRectangular || row == last
+                ? min(max(0, selection.end.column + 1), grid.columns) : grid.columns
             columns.append(start..<max(start, end))
         }
     }
@@ -203,9 +204,10 @@ nonisolated extension TerminalRenderer {
         guard lastRow >= 0, firstRow < grid.rows else { return }
         for row in max(0, firstRow)...min(grid.rows - 1, lastRow) {
             let startColumn =
-                row == firstRow ? min(max(0, selection.start.column), grid.columns) : 0
+                selection.isRectangular || row == firstRow ? min(max(0, selection.start.column), grid.columns) : 0
             let endColumn =
-                row == lastRow ? min(max(0, selection.end.column) + 1, grid.columns) : grid.columns
+                selection.isRectangular || row == lastRow
+                ? min(max(0, selection.end.column) + 1, grid.columns) : grid.columns
             guard endColumn > startColumn else { continue }
             quads.append(
                 QuadInstance(

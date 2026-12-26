@@ -243,7 +243,7 @@ extension SFTPBrowserModel {
     /// purpose: whether the copy should track the link or its target is a
     /// question the UI has no answer for yet, so it does not pretend.
     var canEditSelection: Bool {
-        selectedEntries.count == 1 && selectedEntries.first?.kind == .file
+        !isPrivate && selectedEntries.count == 1 && selectedEntries.first?.kind == .file
     }
 
     /// The Edit button. The coordinator call itself is the controller's

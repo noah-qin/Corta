@@ -172,6 +172,17 @@ extension PaneCommands {
         let onRejection: (PasteRejection) -> Void
         /// The whole paste entered the queue. The child may never read it.
         let onSent: (() -> Void)?
+        var protectedTarget: ServerEnvironments.Destination?
+        var protectedContext: FileDropInputContext?
+    }
+
+    /// Two unverified SSH jobs can have the same label in one session.
+    /// Consent stays with the foreground group that requested the paste.
+    private func sameDestination(_ delivery: PasteDelivery) -> Bool {
+        guard delivery.protectedTarget == host?.protectedDestination else { return false }
+        guard delivery.protectedTarget != nil else { return true }
+        guard let original = delivery.protectedContext else { return false }
+        return original == dropInputContext
     }
 
     /// Drops and Services go down the ⌘V path (`SECURITY.md` §2.3): C0
@@ -214,11 +225,13 @@ extension PaneCommands {
             onRejection(.tooLarge)
             return
         }
-        let policy = ConfigurationStore.shared.configuration.pasteWarning
+        let target = host?.protectedDestination
+        let policy = target == nil ? ConfigurationStore.shared.configuration.pasteWarning : .always
         let delivery = PasteDelivery(
             session: session, bracketed: session.isBracketedPasteEnabled,
-            warns: !suppressPasteWarnings && policy != .off,
-            validate: validate, onRejection: onRejection, onSent: onSent)
+            warns: target != nil || (!suppressPasteWarnings && policy != .off),
+            validate: validate, onRejection: onRejection, onSent: onSent, protectedTarget: target,
+            protectedContext: target == nil ? nil : dropInputContext)
         // UTF-8 is at most three bytes per UTF-16 unit, so this bound keeps
         // the synchronous walk under the scan limit. A larger paste counts
         // its UTF-8 off the main thread.
@@ -295,7 +308,9 @@ extension PaneCommands {
         chunks: Paste.PreparedChunks? = nil
     ) {
         guard !sanitized.isEmpty else { delivery.onRejection(.discarded); return }
-        guard !risks.isEmpty, let host else {
+        guard sameDestination(delivery) else { delivery.onRejection(.discarded); return }
+        let challenge = delivery.protectedTarget?.challenge
+        guard challenge != nil || !risks.isEmpty, let host else {
             deliver(sanitized, risks: risks, delivery: delivery, chunks: chunks)
             return
         }
@@ -306,13 +321,19 @@ extension PaneCommands {
         }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = L10n.text("paste.warning.title")
+        alert.messageText = challenge ?? L10n.text("paste.warning.title")
         alert.informativeText = risks.map { L10n.text($0.localizationKey) }.joined(separator: "\n")
         alert.accessoryView = Self.pastePreview(sanitized)
-        alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = L10n.text("paste.warning.suppress")
-        alert.addButton(withTitle: L10n.text("common.paste"))
-        alert.addButton(withTitle: L10n.text("common.cancel"))
+        if challenge == nil {
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = L10n.text("paste.warning.suppress")
+        }
+        let paste = alert.addButton(withTitle: L10n.text("common.paste"))
+        let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
+        if challenge != nil {
+            paste.hasDestructiveAction = true
+            alert.requireExplicitChoice(cancel: cancel)
+        }
         alert.present(for: host.view.window) { [weak self] response in
             guard let self, response == .alertFirstButtonReturn else { delivery.onRejection(.discarded); return }
             if alert.suppressionButton?.state == .on { self.suppressPasteWarnings = true }
@@ -329,13 +350,14 @@ extension PaneCommands {
         chunks: Paste.PreparedChunks? = nil
     ) {
         guard let host, !host.didTeardown, host.session === delivery.session, !delivery.session.isStopped,
-            delivery.validate?() != false
+            sameDestination(delivery), delivery.validate?() != false
         else { delivery.onRejection(.discarded); return }
         let live = delivery.session.isBracketedPasteEnabled
         if delivery.warns, delivery.bracketed, !live, Paste.containsNewline(sanitized) {
             let judgedAgain = PasteDelivery(
                 session: delivery.session, bracketed: false, warns: true, validate: delivery.validate,
-                onRejection: delivery.onRejection, onSent: delivery.onSent)
+                onRejection: delivery.onRejection, onSent: delivery.onSent,
+                protectedTarget: delivery.protectedTarget, protectedContext: delivery.protectedContext)
             decide(
                 sanitized, risks: risks.filter { $0 != .multiline } + [.multiline], delivery: judgedAgain,
                 chunks: chunks)

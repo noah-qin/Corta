@@ -72,7 +72,8 @@ extension SplitViewController {
     /// The focused pane stands on `direction`'s side of `anchor`, in this tab or
     /// another of the window. Already there, nothing changes, without a beep.
     func moveFocusedPane(beside anchor: TerminalPaneViewController, direction: SplitMoveDirection) {
-        guard let pane = focusedPane, pane !== anchor, let destination = anchor.splitController else { return }
+        guard let pane = focusedPane, pane !== anchor, pane.isPrivate == anchor.isPrivate,
+            let destination = anchor.splitController else { return }
         if destination === self {
             guard !tree.isBeside(pane.view, anchor.view, direction: direction) else { return }
             rearrangeFocusedPane {
@@ -96,7 +97,8 @@ extension SplitViewController {
     /// The focused pane and `other` change places, each keeping the other's
     /// size, whichever tab of the window `other` is in.
     func swapFocusedPane(with other: TerminalPaneViewController) {
-        guard let pane = focusedPane, pane !== other, let destination = other.splitController else { return }
+        guard let pane = focusedPane, pane !== other, pane.isPrivate == other.isPrivate,
+            let destination = other.splitController else { return }
         if destination === self {
             rearrangeFocusedPane { self.tree.swap($0, other.view); return true }
             return
@@ -274,6 +276,7 @@ extension SplitViewController {
 
     func moveFocusedPane(to target: TerminalTab) {
         guard let pane = focusedPane, let source = tab, target !== source,
+            pane.isPrivate == target.split.setup.isPrivate,
             let controller = tab?.controller, view.window?.attachedSheet == nil
         else {
             NSSound.beep()

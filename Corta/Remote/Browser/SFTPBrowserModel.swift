@@ -243,6 +243,7 @@ final class SFTPBrowserModel {
     /// local copy (`RemoteEditCoordinator` owns download, watch and the
     /// upload-back decision). Set by the controller; any error wording is
     /// handed back for the listing's error line.
+    var isPrivate = false
     var onEditFile: ((Entry) -> Void)?
     /// Called with the window's title text whenever it should change.
     var onTitleChange: ((String) -> Void)?

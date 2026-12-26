@@ -253,6 +253,26 @@ That is the macOS default and Corta keeps it. Set `option-as-meta = true`
 to make ⌥ send `ESC` + key, the way a PC keyboard's Alt does. Special
 keys (arrows, function keys) carry ⌥ as the xterm modifier either way.
 
+Set `left-option = meta` and `right-option = text` to keep one ⌥ for
+accents. A side set to `inherit` or an unidentified key follows
+`option-as-meta`.
+
+### A shortcut does nothing
+
+Global recall is off by default. Try an unused shortcut such as
+`recall-hotkey = alt+space` with an ordinary window open and its dialogs
+closed. For a two-stroke shortcut, focus the terminal, finish any input
+method composition and press the second key within 1.25 seconds. Check both
+strokes for conflicts.
+
+### Some iTerm2 or Ghostty settings are missing
+
+Press ⇧⌘P, choose **Import Terminal Settings…** and open a regular file
+of at most 1 MiB. The preview lists skipped settings and conflicts. Corta ignores
+shell commands and includes. **Undo Terminal Settings Import** works for the
+latest import until you quit or edit the file. For missing glyphs, run
+**Font Diagnostics…** in the affected pane.
+
 ### Colours or `TERM` look wrong over ssh
 
 Corta announces `TERM=xterm-256color` deliberately (`docs/DECISIONS.md`
@@ -332,18 +352,70 @@ The limit is fixed, and nothing was sent. Write the text to a file and have the
 program read that, or paste it in parts. A paste this size through a terminal
 takes seconds even when it is allowed.
 
+### A private window was not restored
+
+⇧⌘N opens a private window. It stays out of restoration, shared search and
+agent transfers. Managed remote editing requires a persistent local copy and
+is disabled here. Explicit downloads, shell history managed by other tools
+and server logs can persist.
+
+### A checkout, command or output is missing
+
+Open a regular pane in the local checkout and wait for the shell to report
+its directory before pressing ⇧⌘J again. Linked Git worktrees need matching
+pointers. In **Find in Workspace…**, select **All windows** and clear
+filters.
+
+For ⌘I in **Recent Failures…** or `[`, `]` and `o` in keyboard copy mode,
+check shell integration. These actions need retained prompt, output-start
+and completion marks (OSC 133). Esc exits copy mode without copying.
+
+### Adding a draft did not send anything
+
+Choose a local agent pane in the same window. **Body only** drops only the
+source header. Compare the masked preview with the original, hide another
+path if needed and check for missed secrets. **Reuse Recent Argument…** adds
+a quoted word to the current pane’s draft and skips common credential lines.
+Review the draft before pressing ⌘Return to paste.
+
+### Pasting still asks for confirmation
+
+Check **Shell ▸ Terminal and Connection ▸ Server Environments…**. With any production rule, matching
+and unverified remote sessions require confirmation even with
+`paste-warning = off`. If the destination or foreground job changes, check
+the target again before retrying. The managed editor also warns before
+uploading to production.
+
+### An SFTP folder download stops at a `.corta-part` conflict
+
+Check for an earlier partial download or two remote names such as `app` and
+`app.corta-part`. Overwriting the folder cannot resolve this safely. Keep
+the partial and download the affected file separately to a fresh
+destination.
+
+### `corta sim list` works but capture fails
+
+After enabling `simulator-cli`, start a new regular shell. In its pane, use
+**Shell ▸ Terminal and Connection ▸ Simulator Permissions…** to grant or revoke access. Settings limit
+the available choices. Installation also needs control. Processes sharing
+the pane’s credential share its 15-minute grant. Restarting the shell ends
+it.
+For a screenshot, select **Inspect and capture screens**.
+
 ### Copying happens as soon as I finish selecting
 
-`copy-on-select` is on by default. Set it to `false` to copy manually.
-To keep automatic copies on this Mac, set `copy-on-select-local-only = true`.
-Local apps may still read them. ⌘C and Copy still use the usual clipboard.
+`copy-on-select` and `copy-on-select-local-only` both default to `true`. Set
+the first to `false` to copy manually, or the second to `false` to allow
+Universal Clipboard for automatic copies. In regular windows ⌘C uses the
+usual clipboard. Private windows disable automatic copies and keep terminal
+copies on this Mac. Local apps can still read them.
 
 ### A program said it copied to my clipboard, and nothing was copied
 
-OSC 52 *write* is off by default: any program output at all could put text
-on the clipboard for you to paste later. `allow-clipboard-write = true`
-turns it on, which is what `tmux` and a remote `ssh` session need. The
-*read* direction does not exist under any setting.
+Any terminal output could replace your clipboard, so OSC 52 writes are off
+by default. Enable `allow-clipboard-write = true` only for trusted programs
+such as a remote editor. Private windows always refuse these writes. OSC 52
+reads are always disabled.
 
 ### Closing a window asks whether I am sure
 

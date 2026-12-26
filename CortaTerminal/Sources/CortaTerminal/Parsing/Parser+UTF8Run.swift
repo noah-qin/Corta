@@ -26,7 +26,7 @@ extension Parser {
         _ span: Span<UInt8>, _ bytes: ArraySlice<UInt8>, from offset: Int, performer: inout P
     ) -> Int? {
         let lead = span[offset]
-        if lead >= 0xE4, lead <= 0xE9, let end = cjkRunEnd(span, from: offset) {
+        if lead >= 0xE3, lead <= 0xE9, let end = cjkRunEnd(span, from: offset) {
             // A run of whole ideograph sequences: one call, as for ASCII.
             performer.printCJK(bytes[(bytes.startIndex + offset)..<(bytes.startIndex + end)])
             return end
@@ -42,6 +42,18 @@ extension Parser {
         if lead >= 0xC2, let (scalar, length) = wholeScalar(span, at: offset) {
             // A complete, well-formed sequence already in this slice: no
             // decoder state to carry, so the parser stays in ground.
+            if length == 3, (0x2500...0x257F).contains(scalar) {
+                var end = offset + 3
+                while end + 2 < span.count, span[end] == lead,
+                    span[end + 1] == span[offset + 1], span[end + 2] == span[offset + 2]
+                {
+                    end += 3
+                }
+                if end > offset + 3 {
+                    performer.printBoxDrawing(scalar, count: (end - offset) / 3)
+                    return end
+                }
+            }
             performer.print(scalar)
             return offset + length
         }
@@ -89,7 +101,7 @@ extension Parser {
         return (high | UInt32(third & 0x3F) << 6 | UInt32(fourth & 0x3F), 4)
     }
 
-    /// Where a run of CJK Unified Ideographs (U+4E00...U+9FFF, three bytes
+    /// Where a run of ideographs or spacing kana (three bytes
     /// each) starting at `offset` ends, or nil when fewer than two complete
     /// sequences are there. Every scalar of the block is width 2, none
     /// combines, is a control, conceals, or is East Asian Ambiguous, so the
@@ -102,9 +114,14 @@ extension Parser {
         var end = offset
         while end + 2 < span.count {
             let lead = span[end], second = span[end + 1], third = span[end + 2]
-            guard lead >= 0xE4, lead <= 0xE9, second & 0xC0 == 0x80, third & 0xC0 == 0x80,
-                lead != 0xE4 || second >= 0xB8
-            else { break }
+            guard second & 0xC0 == 0x80, third & 0xC0 == 0x80 else { break }
+            if lead == 0xE3 {
+                // Spacing kana only. Combining dakuten stays on the scalar path.
+                let value = UInt16(second & 0x3F) << 6 | UInt16(third & 0x3F)
+                guard (0x041...0x096).contains(value) || (0x0A1...0x0FA).contains(value) else { break }
+            } else if lead < 0xE4 || lead > 0xE9 || (lead == 0xE4 && second < 0xB8) {
+                break
+            }
             end += 3
         }
         return end - offset >= 6 ? end : nil

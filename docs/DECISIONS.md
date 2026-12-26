@@ -156,7 +156,9 @@ keyed by position, not a new field. `CellTests` asserts the size.
 **Decision.** Selection coordinates are document rows — scrollback counts
 backwards from the screen boundary — never viewport rows. The rules that
 consult the `wrapped` flag live in the core's `Selection.swift`; the
-app stores only the range.
+app stores the range and its selection mode. For a rectangle, the core
+maps the same column interval onto each physical row. Linear copy still
+joins wrapped lines and preserves typed spaces at wrap boundaries.
 
 **Why.** A selection anchored to the viewport moves when output scrolls.
 One that lives in the core follows its text, and can be tested without a
@@ -172,6 +174,11 @@ window". No singletons in the core.
 a renderer that assumed one window would have had to be rewritten for
 the first of them. Written against a `TerminalSession` and a target
 rectangle, a split is "instantiate another session".
+
+**Terminal V2.** Quick Jump and cross-window search live in the app.
+They look up eligible targets by identity and recheck them when a
+result is used. Each pane still owns its session. Private windows take
+no part in these shared indexes.
 
 ## D08 — `$TERM` is `xterm-256color`
 

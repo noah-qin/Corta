@@ -77,6 +77,7 @@ final class RemoteConnectController: NSWindowController {
     static let shared = RemoteConnectController()
     private let draft = RemoteConnectDraft()
     private(set) weak var sourceWindow: NSWindow?
+    private var privateSource = false
     private var selectPreset: ((Preset) -> Void)?
 
     private init() {
@@ -112,6 +113,7 @@ final class RemoteConnectController: NSWindowController {
         sourceWindow = Self.terminalWindow(
             from: (sender as? NSView)?.window ?? NSApp.keyWindow,
             main: NSApp.mainWindow, ordered: NSApp.orderedWindows)
+        privateSource = (sourceWindow?.windowController as? TerminalWindowController)?.isPrivate == true
         draft.reset(mode: mode, paneFiles: paneFiles)
         window.title = L10n.text("ui.connect.title")
         if let parent = NSApp.keyWindow ?? NSApp.mainWindow, parent.isVisible,
@@ -141,6 +143,7 @@ final class RemoteConnectController: NSWindowController {
         draft.reset(mode: .ssh)
         draft.isPaneChoice = true
         sourceWindow = parent
+        privateSource = (parent.windowController as? TerminalWindowController)?.isPrivate == true
         selectPreset = selection
         window.title = L10n.text("workspace.connect")
         updateSheetSize(for: parent)
@@ -168,6 +171,11 @@ final class RemoteConnectController: NSWindowController {
 
     override func close() {
         selectPreset = nil
+        if privateSource {
+            draft.fields = SSHTargetFields()
+            draft.paneFiles = nil
+            draft.problem = nil
+        }
         if let window, let parent = window.sheetParent {
             parent.endSheet(window)
         } else {
@@ -200,10 +208,11 @@ final class RemoteConnectController: NSWindowController {
             // Recorded once the connection is established, by the pane
             // (`PaneRemote.watchForEstablishedConnection`).
             (NSApp.delegate as? AppDelegate)?.launchConnection(
-                SSHDestination.preset(for: target), from: sourceWindow, inNewWindow: draft.inNewWindow)
+                SSHDestination.preset(for: target), from: sourceWindow,
+                inNewWindow: draft.inNewWindow, isPrivate: privateSource)
         case .sftp:
             // Recorded once connected, by the browser.
-            SFTPBrowserController.open(target)
+            SFTPBrowserController.open(target, isPrivate: privateSource)
         }
         return nil
     }
