@@ -58,6 +58,20 @@ public struct SelectionPoint: Equatable, Comparable, Sendable {
 public struct SelectionRange: Equatable, Sendable {
     public var start: SelectionPoint
     public var end: SelectionPoint
+    public private(set) var isRectangular = false
+
+    /// Each visual row contributes the same inclusive columns, even on
+    /// soft wraps. Both axes normalize independently for reverse drags.
+    public init(rectangleFrom anchor: SelectionPoint, to head: SelectionPoint) {
+        start = SelectionPoint(row: min(anchor.row, head.row), column: min(anchor.column, head.column))
+        end = SelectionPoint(row: max(anchor.row, head.row), column: max(anchor.column, head.column))
+        isRectangular = true
+    }
+
+    public func firstColumn(on row: Int) -> Int { isRectangular || row == start.row ? start.column : 0 }
+    public func lastColumn(on row: Int, width: Int) -> Int {
+        isRectangular || row == end.row ? end.column : width - 1
+    }
 
     /// Normalizes, so a drag upwards or leftwards still yields `start <= end`.
     public init(anchor: SelectionPoint, head: SelectionPoint) {
@@ -76,12 +90,10 @@ public struct SelectionRange: Equatable, Sendable {
 
     /// Applies the shared row mapping to both ends, preserving columns.
     public func reanchored(from oldTotal: Int, to newTotal: Int) -> SelectionRange {
-        SelectionRange(
-            start: SelectionPoint(
-                row: ScrollbackCoordinates.reanchoredRow(start.row, from: oldTotal, to: newTotal),
-                column: start.column),
-            end: SelectionPoint(
-                row: ScrollbackCoordinates.reanchoredRow(end.row, from: oldTotal, to: newTotal), column: end.column))
+        var copy = self
+        copy.start.row = ScrollbackCoordinates.reanchoredRow(start.row, from: oldTotal, to: newTotal)
+        copy.end.row = ScrollbackCoordinates.reanchoredRow(end.row, from: oldTotal, to: newTotal)
+        return copy
     }
 
     /// Re-anchors after output pushed `growth` lines from the screen into
@@ -91,9 +103,10 @@ public struct SelectionRange: Equatable, Sendable {
     /// both ends of a range at once — pass it the same
     /// `max(0, newTotal - oldTotal)` that function computes internally.
     public func shifted(byScrollbackGrowth growth: Int) -> SelectionRange {
-        SelectionRange(
-            start: SelectionPoint(row: start.row - growth, column: start.column),
-            end: SelectionPoint(row: end.row - growth, column: end.column))
+        var copy = self
+        copy.start.row -= growth
+        copy.end.row -= growth
+        return copy
     }
 }
 
@@ -217,12 +230,12 @@ public enum Selection {
         guard range.start <= range.end else { return }
         for row in range.start.row...range.end.row {
             let line = line(at: row, in: grid)
-            let firstColumn = row == range.start.row ? range.start.column : 0
-            let lastColumn = row == range.end.row ? range.end.column : grid.columns - 1
+            let firstColumn = range.firstColumn(on: row)
+            let lastColumn = range.lastColumn(on: row, width: grid.columns)
             var rowText = characters(
                 of: line, from: max(0, firstColumn), through: min(lastColumn, grid.columns - 1), in: grid)
             let last = row == range.end.row
-            let continues = !last && line.wrapped
+            let continues = !last && !range.isRectangular && line.wrapped
             if !continues {
                 while rowText.last == " " { rowText.removeLast() }
             }
@@ -310,13 +323,10 @@ public enum Selection {
     /// The logical line containing `point`: from the first row of the wrap
     /// chain, column 0, to the last row of the chain, full width.
     private static func logicalLineRange(at point: SelectionPoint, in grid: Grid) -> SelectionRange {
-        var top = point.row
-        while continues(fromAbove: top, in: grid) { top -= 1 }
-        var bottom = point.row
-        while bottom < grid.rows - 1, line(at: bottom, in: grid).wrapped { bottom += 1 }
+        let span = grid.logicalLineRowSpan(containing: point.row)
         return SelectionRange(
-            start: SelectionPoint(row: top, column: 0),
-            end: SelectionPoint(row: bottom, column: grid.columns - 1))
+            start: SelectionPoint(row: span.first, column: 0),
+            end: SelectionPoint(row: span.last, column: grid.columns - 1))
     }
 }
 
@@ -399,8 +409,8 @@ extension Selection {
         _ range: SelectionRange, documentRow: Int, shift: Int, in grid: Grid
     ) -> String {
         let row = documentRow - shift
-        let start = documentRow == range.start.row ? range.start.column : 0
-        let end = documentRow == range.end.row ? range.end.column : grid.columns - 1
+        let start = range.firstColumn(on: documentRow)
+        let end = range.lastColumn(on: documentRow, width: grid.columns)
         return text(
             of: SelectionRange(
                 start: SelectionPoint(row: row, column: start), end: SelectionPoint(row: row, column: end)),
