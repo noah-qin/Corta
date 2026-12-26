@@ -63,7 +63,7 @@ Corta が `~/Downloads` などのフォルダから起動されています。�
 
 ### Dock に Corta のアイコンが 2 つある
 
-標準のアイコンは通常版が青、開発版が紫です。クリアまたは色合いを調整したアイコンを使う場合は、アプリ名で見分けられます。
+標準のアイコンは通常版が青、開発版が紫です。クリアや色合いを調整したアイコンでも、開発版の右下には **DEV** バッジが付きます。
 開発版は Finder では **Corta Dev**、メニューバーでは **CortaDev** と表示されます。バンドル ID は `dev.noahqin.Corta.dev` です。
 設定と状態は `~/Library/Application Support/Corta Dev/` に保存され、`~/.config/corta/config` や
 `~/Library/Application Support/Corta/` は使いません。開発版には「アップデートを確認…」メニューがありません。

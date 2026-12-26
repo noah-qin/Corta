@@ -68,8 +68,9 @@ s’y trouve déjà, il propose d’ouvrir celui-là plutôt que de le remplacer
 
 ### Il y a deux icônes Corta dans le Dock
 
-Par défaut, l’icône de Corta est bleue et celle de la version de développement est violette. Si les icônes sont
-transparentes ou teintées, vérifiez le nom. La version de développement s’appelle **Corta Dev** dans le Finder et
+Par défaut, l’icône de Corta est bleue et celle de la version de développement est violette. Le badge **DEV** reste
+visible en bas à droite de l’icône de développement, même avec des icônes transparentes ou teintées.
+La version de développement s’appelle **Corta Dev** dans le Finder et
 **CortaDev** dans la barre des menus. Son identifiant de bundle est `dev.noahqin.Corta.dev`. Elle enregistre sa
 configuration et son état dans `~/Library/Application Support/Corta Dev/`, jamais dans `~/.config/corta/config` ni
 `~/Library/Application Support/Corta/`. Elle ne propose pas « Rechercher les mises à jour… ». Quitter ou supprimer une

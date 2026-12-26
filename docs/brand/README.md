@@ -4,13 +4,14 @@ The Corta name and icons have separate terms in [NOTICE](../../NOTICE).
 
 | Corta | Corta Dev |
 | --- | --- |
-| <img src="app-icon.png" width="128" alt="Blue terminal panes"> | <img src="app-icon-dev.png" width="128" alt="Purple terminal panes"> |
+| <img src="app-icon.png" width="128" alt="Blue terminal panes"> | <img src="app-icon-dev.png" width="128" alt="Purple terminal panes with a DEV badge"> |
 | Release | Debug and Benchmark |
 
-Both icons show a terminal prompt on two overlapping panes. The Icon Composer
-bundles hold the source SVGs and appearance settings. The monochrome settings
-lower the opacity of the panes and their shadows for clear and tinted modes
-while keeping the prompt legible. Use the blue export for the website and
+Both icons show a terminal prompt on two overlapping panes. The development
+build keeps a **DEV** badge in the lower-right corner in every appearance.
+The Icon Composer bundles hold the source SVGs and appearance settings.
+In clear and tinted modes, the panes and their shadows have lower opacity
+so the prompt and badge stay legible. Use the blue export for the website and
 README in every language.
 
 ## Files

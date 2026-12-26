@@ -20,6 +20,20 @@
     {
       "layers": [
         {
+          "image-name": "DevLabel.svg",
+          "name": "DEV",
+          "glass": false,
+          "hidden": false,
+          "opacity": 1
+        },
+        {
+          "image-name": "DevBackground.svg",
+          "name": "Badge background",
+          "glass": false,
+          "opacity": 1,
+          "hidden": false
+        },
+        {
           "glass": true,
           "hidden": false,
           "image-name": "Cursor.svg",

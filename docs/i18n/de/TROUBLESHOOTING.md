@@ -68,8 +68,9 @@ Corta, bietet es an, dieses zu öffnen, statt es durch die ältere Kopie zu erse
 
 ### Im Dock sind zwei Corta-Symbole
 
-Standardmäßig ist das Symbol von Corta blau und das der Entwicklungsversion violett. Bei transparenten oder
-eingefärbten Symbolen hilft der Name. Die Entwicklungsversion heißt im Finder **Corta Dev** und in der Menüleiste
+Standardmäßig ist das Symbol von Corta blau und das der Entwicklungsversion violett. Auch bei transparenten oder
+eingefärbten Symbolen trägt die Entwicklungsversion unten rechts die Kennzeichnung **DEV**.
+Die Entwicklungsversion heißt im Finder **Corta Dev** und in der Menüleiste
 **CortaDev**. Ihre Bundle-ID lautet `dev.noahqin.Corta.dev`. Sie speichert Konfiguration und Zustand in
 `~/Library/Application Support/Corta Dev/`, nie in `~/.config/corta/config` oder `~/Library/Application Support/Corta/`,
 und hat keinen Menüpunkt „Nach Updates suchen…“. Du kannst beide Versionen unabhängig voneinander beenden oder löschen.

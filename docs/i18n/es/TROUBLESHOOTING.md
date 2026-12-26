@@ -66,8 +66,9 @@ ofrece abrir ese en lugar de sustituirlo por la copia más antigua.
 
 ### Hay dos iconos de Corta en el Dock
 
-Por defecto, el icono de Corta es azul y el de la versión de desarrollo es morado. Si usas iconos transparentes o
-teñidos, fíjate en el nombre. La versión de desarrollo aparece como **Corta Dev** en el Finder y **CortaDev** en la
+Por defecto, el icono de Corta es azul y el de la versión de desarrollo es morado. La versión de desarrollo lleva
+la etiqueta **DEV** en la esquina inferior derecha, incluso con iconos transparentes o teñidos.
+La versión de desarrollo aparece como **Corta Dev** en el Finder y **CortaDev** en la
 barra de menús. Su identificador de paquete es `dev.noahqin.Corta.dev`. Guarda su configuración y su estado en
 `~/Library/Application Support/Corta Dev/`, nunca en `~/.config/corta/config` ni en `~/Library/Application Support/Corta/`,
 y no tiene la opción de menú «Buscar actualizaciones…». Cerrar o eliminar una versión no afecta a la otra.
