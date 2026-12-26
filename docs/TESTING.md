@@ -1070,12 +1070,21 @@ fixtures and clean up the resources you create.
 
 ### Simulator presentation and CLI verification
 
+The headless `CortaSocketServerTests.cancelOnGrantChange()` test uses a
+local socket. It waits for the request handler to start before revoking
+the grant. Check that the handler sees cancellation, the client receives
+`CANCELLED`, the original credential stays valid for discovery and a
+second pane can still make requests.
+
 Use a staged Release build and a disposable simulator. Enable
 `simulator-cli` only in that stage. Launch with
-`CORTA_SIMULATOR_METRICS=1` and capture standard error. In the staged
-terminal, run the [simulator CLI examples](CONFIGURATION.md) against the
-test UDID. Verify the foreground app on Android. Select a form field by
-its accessibility identifier, enter text, save, and assert the new label.
+`CORTA_SIMULATOR_METRICS=1` and capture standard error. Open a new regular
+pane and grant the required permissions under **Shell ▸ Terminal and
+Connection ▸ Simulator Permissions…**. Grants expire after 15 minutes.
+Run the [simulator CLI examples](CONFIGURATION.md#simulator-testing)
+from that pane against the test UDID. Verify the foreground app on Android.
+Select a form field by its accessibility identifier, enter text, save,
+and assert the new label.
 Also assert an absent label and check for `ASSERTION_FAILED` and a nonzero
 exit. Check that a recording contains decodable, changing frames.
 
