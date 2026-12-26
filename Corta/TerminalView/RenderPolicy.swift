@@ -38,6 +38,7 @@ final class RenderPolicy {
     private var keyObserver: NSObjectProtocol?
     private var resignObserver: NSObjectProtocol?
     private var isWindowActive: Bool
+    private var isFocusedPane = true
     private var isScrolling = false
     private(set) var isTyping = false
     private weak var window: NSWindow?
@@ -55,6 +56,7 @@ final class RenderPolicy {
         var isLowPowerModeEnabled: Bool
         var isWindowActive: Bool
         var maximumFramesPerSecond: Int
+        var isFocusedPane = true
     }
 
     nonisolated static func range(for inputs: Inputs) -> CAFrameRateRange {
@@ -69,6 +71,7 @@ final class RenderPolicy {
         if inputs.thermalState == .serious { return thermalPressure }
         if inputs.isLowPowerModeEnabled { return lowPower }
         if !inputs.isWindowActive { return inactiveWindow }
+        if !inputs.isFocusedPane { return CAFrameRateRange(minimum: 1, maximum: 30, preferred: 30) }
         return maxFPS > 60
             ? CAFrameRateRange(minimum: 60, maximum: maxFPS, preferred: 60)
             : .default
@@ -185,12 +188,20 @@ final class RenderPolicy {
         apply()
     }
 
+    /// Passive splits share the same main thread as the active editor. Only
+    /// pace presentation: PTY bytes, bells and command boundaries still flow.
+    func paneFocusChanged(_ focused: Bool) {
+        guard isFocusedPane != focused else { return }
+        isFocusedPane = focused
+        apply()
+    }
+
     private func apply() {
         guard let scheduler else { return }
         let info = ProcessInfo.processInfo
         scheduler.preferredFrameRateRange = Self.range(for: Inputs(
             isScrolling: isScrolling, isTyping: isTyping, thermalState: info.thermalState,
             isLowPowerModeEnabled: info.isLowPowerModeEnabled, isWindowActive: isWindowActive,
-            maximumFramesPerSecond: window?.screen?.maximumFramesPerSecond ?? 60))
+            maximumFramesPerSecond: window?.screen?.maximumFramesPerSecond ?? 60, isFocusedPane: isFocusedPane))
     }
 }

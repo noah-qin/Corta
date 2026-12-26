@@ -485,6 +485,8 @@ extension TerminalSession {
     public enum ReaderPriority: Int, Sendable {
         case interactive = 0
         case background = 1
+        /// Keep visible builds moving while another split owns the keyboard.
+        case unfocused = 2
     }
 
     /// Only the reader changes its pthread QoS. Requests do not wake an idle PTY.
@@ -497,9 +499,12 @@ extension TerminalSession {
     func applyReaderPriority() {
         let requested = requestedReaderPriority.load(ordering: .acquiring)
         guard requested != appliedReaderPriority.load(ordering: .relaxed) else { return }
-        let qos =
-            requested == ReaderPriority.background.rawValue
-            ? QOS_CLASS_UTILITY : QOS_CLASS_USER_INITIATED
+        let qos: qos_class_t
+        switch ReaderPriority(rawValue: requested) ?? .interactive {
+        case .background: qos = QOS_CLASS_UTILITY
+        case .unfocused: qos = QOS_CLASS_DEFAULT
+        case .interactive: qos = QOS_CLASS_USER_INITIATED
+        }
         if pthread_set_qos_class_self_np(qos, 0) == 0 {
             appliedReaderPriority.store(requested, ordering: .releasing)
         }

@@ -46,7 +46,12 @@ final class SplitViewController: NSViewController {
     /// `TerminalView.becomeFirstResponder`, so every route to focus funnels
     /// through one place; `SplitViewController+Restore` sets it to rebuild a
     /// saved layout through the same split path as ⌘D.
-    var focusedPane: TerminalPaneViewController?
+    var focusedPane: TerminalPaneViewController? {
+        didSet {
+            guard oldValue !== focusedPane else { return }
+            [oldValue, focusedPane].forEach { $0?.updateReaderPriority() }
+        }
+    }
     /// A move is rearranging the tree: panes wait for the settled sizes rather
     /// than resize to a step on the way (`SplitViewController+Moving.swift`).
     var isRearrangingPanes = false

@@ -62,6 +62,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     private var idleGlyphTrim: DispatchWorkItem?
     private var didTrimIdleGlyphs = false
     private var readerHiddenSince: TimeInterval?
+    private var readerPassiveSince: TimeInterval?
     private var readerLastInput: TimeInterval?
 
     /// Decides when a frame is owed and draws it; the pane supplies the
@@ -476,15 +477,19 @@ extension TerminalPaneViewController {
             if readerHiddenSince == nil { readerHiddenSince = now }
             scheduleIdleGlyphTrim()
         }
+        let focused = splitController?.focusedPane == nil || isFocusedPane
+        terminalView?.renderPolicy?.paneFocusChanged(focused)
+        let selected = focused && window?.isKeyWindow == true
+        readerPassiveSince = visible && selected ? nil : (readerPassiveSince ?? now)
         let priority = ReaderPriorityPolicy.priority(
-            visible: visible, selected: true,
-            hiddenSince: readerHiddenSince, lastInput: readerLastInput, now: now)
+            visible: visible, selected: selected,
+            hiddenSince: readerPassiveSince, lastInput: readerLastInput, now: now)
         session.setReaderPriority(priority)
-        if priority == .interactive, !visible {
+        if priority == .interactive, let passive = readerPassiveSince {
             let work = DispatchWorkItem { [weak self] in self?.updateReaderPriority() }
             readerDemotion = work
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + ReaderPriorityPolicy.grace, execute: work)
+            let deadline = max(passive, readerLastInput ?? 0) + ReaderPriorityPolicy.grace
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline - now), execute: work)
         }
     }
 

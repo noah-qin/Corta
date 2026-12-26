@@ -62,7 +62,7 @@ private enum InteractiveEcho {
             let producer = try TerminalSession(
                 executable: "/usr/bin/yes", arguments: ["0123456789abcdef0123456789abcdef0123456789abcdef"],
                 size: TerminalSize(rows: 40, columns: 120), scrollbackLimit: 1_000)
-            if passive { producer.setReaderPriority(.background) }
+            if passive { producer.setReaderPriority(.unfocused) }
             sessions.append(producer)
             producer.start()
         }
