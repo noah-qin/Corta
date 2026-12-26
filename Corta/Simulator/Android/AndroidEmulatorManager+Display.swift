@@ -46,45 +46,35 @@ nonisolated extension AndroidEmulatorManager {
         }
     }
 
-    static func cachedDisplayCornerRadii(for udid: String) -> SimulatorCornerRadii? {
-        cachedCornerRadii.withLock { $0[udid] }
+    static func cachedGeometry(for udid: String) -> AndroidDisplayGeometry? {
+        displayGeometries.withLock { $0[udid] }
     }
 
-    static func cacheDisplayCornerRadii(_ radii: SimulatorCornerRadii?, for udid: String) {
-        cachedCornerRadii.withLock { store in
-            if let radii {
-                store[udid] = radii
-            } else {
-                store.removeValue(forKey: udid)
-            }
-        }
+    static func cacheGeometry(_ geometry: AndroidDisplayGeometry?, for udid: String) {
+        displayGeometries.withLock { $0[udid] = geometry }
     }
 
-    /// Reads the physical rounded corner radii (in natural panel pixels)
-    /// reported by Android's `dumpsys display`, returning `nil` for generic
-    /// AVDs that have no built-in corner mask.
-    static func displayCornerRadii(for udid: String, serial: String? = nil) async -> SimulatorCornerRadii? {
-        guard let sdk = AndroidSDKLocator.locate() else { return nil }
-        let resolved: String?
-        if let serial {
-            resolved = serial
-        } else {
-            resolved = await resolvedSerial(for: udid)
-        }
-        guard let resolved,
+    static func displayGeometry(for udid: String, serial: String) async -> AndroidDisplayGeometry? {
+        guard let sdk = AndroidSDKLocator.locate(),
             let out = try? await runProcess(
                 executable: sdk.adbPath,
-                arguments: ["-s", resolved, "shell", "dumpsys", "display"],
+                arguments: ["-s", serial, "shell", "dumpsys", "display"],
                 environment: sdk.environment,
                 timeoutSeconds: 4),
-            out.status == 0
+            out.status == 0, !Task.isCancelled else { return nil }
+        return AndroidDisplayGeometry.parse(String(decoding: out.stdout, as: UTF8.self), panel: panelSize(for: udid))
+    }
+
+    /// On dual-display AVDs the default screencap may return the inactive
+    /// panel and write a warning into the PNG stream. Recheck on each capture.
+    static func captureDisplayID(udid: String, serial: String) async throws -> UInt64? {
+        guard metadata(for: udid)?.hasCoverDisplay == true || cachedGeometry(for: udid)?.displayID != nil
         else { return nil }
-        let text = String(decoding: out.stdout, as: UTF8.self)
-        if let radii = parseDisplayCornerRadii(from: text) {
-            cacheDisplayCornerRadii(radii, for: udid)
-            return radii
+        guard let geometry = await displayGeometry(for: udid, serial: serial) else {
+            throw CortaIPCError(code: "DISPLAY_UNAVAILABLE", message: "Waiting for the active Android panel.")
         }
-        return nil
+        cacheGeometry(geometry, for: udid)
+        return geometry.displayID
     }
 
     /// Pure parser for Android `dumpsys display` `RoundedCorners{[...]}` output.

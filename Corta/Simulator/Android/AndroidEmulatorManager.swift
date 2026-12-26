@@ -37,6 +37,7 @@ nonisolated struct AndroidAVDMetadata: Sendable, Equatable {
     var skinPath: String?
     var deviceName: String?
     var abi: String?
+    var hasCoverDisplay = false
 
     var isTablet: Bool {
         let smallestWidthDp = (min(lcdWidth, lcdHeight) * 160) / max(1, lcdDensity)
@@ -99,7 +100,7 @@ nonisolated enum AndroidEmulatorManager {
     static let serialByAVDCache = Mutex<[String: String]>([:])
     static let metadataByAVDCache = Mutex<[String: AndroidAVDMetadata]>([:])
     static let screenSizeBySerialCache = Mutex<[String: CGSize]>([:])
-    static let cachedCornerRadii = Mutex<[String: SimulatorCornerRadii]>([:])
+    static let displayGeometries = Mutex<[String: AndroidDisplayGeometry]>([:])
 
     static let contentSizeFontScales: [SimulatorContentSize: Double] = [
         .extraSmall: 0.85,

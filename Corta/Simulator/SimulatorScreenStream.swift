@@ -38,8 +38,6 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
     static let logger = Logger(subsystem: "dev.noahqin.Corta", category: "simulator-stream")
 
     private typealias ObjGetterIMP = @convention(c) (AnyObject, Selector) -> AnyObject?
-    private typealias UInt32GetterIMP = @convention(c) (AnyObject, Selector) -> UInt32
-    private typealias UInt64GetterIMP = @convention(c) (AnyObject, Selector) -> UInt64
     private typealias EnumScreensIMP = @convention(c) (
         AnyObject,
         Selector,
@@ -61,11 +59,15 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
         NSUUID
     ) -> Void
 
+    private struct Registration {
+        let screen: AnyObject
+        let uuid: NSUUID
+        var surface: IOSurface?
+    }
+
     private struct StreamState {
-        var screen: AnyObject?
-        var registrationUUID: NSUUID?
-        var latestSurface: IOSurface?
-        var uiOrientation: UInt32 = 1
+        var registrations: [UInt32: Registration] = [:]
+        var active: SimulatorIntegratedPanel?
         var stopped = false
     }
 
@@ -117,20 +119,17 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
     }
 
     func stop() {
-        let target: (AnyObject, NSUUID)? = lock.withLock {
+        let registrations = lock.withLock {
             state.stopped = true
-            guard let screen = state.screen, let uuid = state.registrationUUID else {
-                state.screen = nil
-                state.registrationUUID = nil
-                state.latestSurface = nil
-                return nil
-            }
-            state.screen = nil
-            state.registrationUUID = nil
-            state.latestSurface = nil
-            return (screen, uuid)
+            defer { state.registrations.removeAll() }
+            return state.registrations
         }
-        guard let (screen, uuid) = target else { return }
+        for registration in registrations.values {
+            unregister(registration.screen, uuid: registration.uuid)
+        }
+    }
+
+    private func unregister(_ screen: AnyObject, uuid: NSUUID) {
         let unregSel = NSSelectorFromString("unregisterScreenCallbacksWithUUID:")
         guard screen.responds(to: unregSel) else { return }
         let unregIMP = unsafeBitCast(
@@ -206,143 +205,85 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
     }
 
     private func attachPrimaryScreen(_ list: [AnyObject]) {
-        let propsSel = NSSelectorFromString("screenProperties")
-        let screenTypeSel = NSSelectorFromString("screenType")
-
-        var chosen: AnyObject?
-        var chosenType: UInt64 = .max
-        var chosenProps: AnyObject?
-        var initialOrientation: UInt32 = 1
-        for candidate in list {
-            let props = candidate.responds(to: propsSel)
-                ? unsafeBitCast(
-                    class_getMethodImplementation(type(of: candidate), propsSel),
-                    to: ObjGetterIMP.self)(candidate, propsSel)
-                : nil
-            let screenType: UInt64 = {
-                guard let props, props.responds(to: screenTypeSel) else { return .max }
-                return unsafeBitCast(
-                    class_getMethodImplementation(type(of: props), screenTypeSel),
-                    to: UInt64GetterIMP.self)(props, screenTypeSel)
-            }()
-            if screenType == 0 {
-                chosen = candidate
-                chosenType = screenType
-                chosenProps = props
-                initialOrientation = orientation(of: props)
-                break
-            }
+        let available = list.compactMap { screen in
+            SimulatorIntegratedPanel.read(screen).map { (screen, $0) }
         }
-        let screen = chosen ?? list[0]
-        if chosen == nil,
-            screen.responds(to: propsSel),
-            let props = unsafeBitCast(
-                class_getMethodImplementation(type(of: screen), propsSel),
-                to: ObjGetterIMP.self)(screen, propsSel)
-        {
-            chosenProps = props
-            if props.responds(to: screenTypeSel) {
-                chosenType = unsafeBitCast(
-                    class_getMethodImplementation(type(of: props), screenTypeSel),
-                    to: UInt64GetterIMP.self)(props, screenTypeSel)
-            }
-            initialOrientation = orientation(of: props)
+        guard let active = SimulatorIntegratedPanel.preferred(in: available.map(\.1)) else {
+            onFailure("Simulator screen properties are unavailable.")
+            return
         }
-
-        if let props = chosenProps { configureTouch(props, chosenType: chosenType) }
-        registerCallbacks(on: screen, initialOrientation: initialOrientation)
-    }
-
-    private func orientation(of props: AnyObject?) -> UInt32 {
-        let selector = NSSelectorFromString("uiOrientation")
-        guard let props, props.responds(to: selector) else { return 1 }
-        return unsafeBitCast(
-            class_getMethodImplementation(type(of: props), selector),
-            to: UInt32GetterIMP.self)(props, selector)
-    }
-
-    private func configureTouch(_ props: AnyObject, chosenType: UInt64) {
-        let screenIDSel = NSSelectorFromString("screenID")
-        let touchTarget: UInt32?
-        if chosenType == 1 || chosenType == 2 {
-            touchTarget = 0x1
-        } else if props.responds(to: screenIDSel) {
-            let screenID = unsafeBitCast(
-                class_getMethodImplementation(type(of: props), screenIDSel),
-                to: UInt32GetterIMP.self)(props, screenIDSel)
-            touchTarget = screenID | 0x4000_0000
-        } else {
-            touchTarget = nil
-        }
-        if let touchTarget {
-            SimulatorHIDBridge.shared.setTouchTarget(touchTarget, for: udid)
-            Self.logger.info(
-                "Touch target for \(self.udid, privacy: .public) = \(touchTarget)")
+        guard lock.withLock({
+            guard !state.stopped else { return false }
+            state.active = active
+            return true
+        }) else { return }
+        SimulatorHIDBridge.shared.setTouchTarget(active.touchTarget, for: udid)
+        // Register both built-in panels. The inactive display still emits
+        // a black surface. Only the active panel may update the renderer.
+        for (screen, panel) in available where panel.type == 0 || panel.id == active.id {
+            registerCallbacks(on: screen, panel: panel)
         }
     }
-
 }
 
 nonisolated extension SimulatorScreenStream {
-    private func registerCallbacks(on screen: AnyObject, initialOrientation: UInt32) {
-        let regSel = NSSelectorFromString(
+    private func registerCallbacks(on screen: AnyObject, panel: SimulatorIntegratedPanel) {
+        let selector = NSSelectorFromString(
             "registerScreenCallbacksWithUUID:callbackQueue:frameCallback:"
                 + "surfacesChangedCallback:propertiesChangedCallback:")
-        guard screen.responds(to: regSel) else {
+        guard screen.responds(to: selector) else {
             onFailure("SimScreen does not support registerScreenCallbacks.")
             return
         }
-
         let uuid = NSUUID()
-        let shouldProceed = lock.withLock { () -> Bool in
-            guard !state.stopped else { return false }
-            state.screen = screen
-            state.registrationUUID = uuid
-            state.uiOrientation = initialOrientation
+        guard lock.withLock({
+            guard !state.stopped, state.registrations[panel.id] == nil else { return false }
+            state.registrations[panel.id] = Registration(screen: screen, uuid: uuid)
             return true
-        }
-        guard shouldProceed else { return }
-
-        let regIMP = unsafeBitCast(
-            class_getMethodImplementation(type(of: screen), regSel),
-            to: RegisterCallbacksIMP.self)
-        let orientSel = NSSelectorFromString("uiOrientation")
-
-        regIMP(
-            screen,
-            regSel,
-            uuid,
-            streamQueue,
+        }) else { return }
+        let register = unsafeBitCast(class_getMethodImplementation(type(of: screen), selector),
+                                     to: RegisterCallbacksIMP.self)
+        register(
+            screen, selector, uuid, streamQueue,
             { [weak self] in
-                guard let self, !self.lock.withLock({ self.state.stopped }) else { return }
+                guard let self, self.lock.withLock({ !self.state.stopped && self.state.active?.id == panel.id })
+                else { return }
                 self.onFrame()
             },
             { [weak self] unmasked, masked in
-                self?.replaceSurface(masked ?? unmasked)
+                self?.replaceSurface(masked ?? unmasked, id: panel.id)
             },
-            { [weak self] props in
-                guard let self, let props, props.responds(to: orientSel) else { return }
-                let orientation = unsafeBitCast(
-                    class_getMethodImplementation(type(of: props), orientSel),
-                    to: UInt32GetterIMP.self)(props, orientSel)
-                let changed = self.lock.withLock { () -> Bool in
-                    guard !self.state.stopped, self.state.uiOrientation != orientation else { return false }
-                    self.state.uiOrientation = orientation
-                    return true
-                }
-                if changed { self.onOrientationChange(orientation) }
-            }
-        )
-        Self.logger.info("IOSurface connected \(self.udid, privacy: .public) (orientation=\(initialOrientation))")
+            { [weak self] properties in
+                guard let properties, let updated = SimulatorIntegratedPanel.readProperties(properties),
+                    updated.id == panel.id else { return }
+                self?.updatePanel(updated)
+            })
+        if lock.withLock({ state.stopped }) { unregister(screen, uuid: uuid) }
     }
 
-    private func replaceSurface(_ surface: IOSurface?) {
+    private func replaceSurface(_ surface: IOSurface?, id: UInt32) {
         let orientation = lock.withLock { () -> UInt32? in
             guard !state.stopped else { return nil }
-            state.latestSurface = surface
-            return state.uiOrientation
+            state.registrations[id]?.surface = surface
+            guard state.active?.id == id else { return nil }
+            return state.active?.orientation
         }
-        guard let orientation else { return }
-        onSurfaceUpdate(surface, orientation)
+        if let orientation { onSurfaceUpdate(surface, orientation) }
+    }
+
+    private func updatePanel(_ panel: SimulatorIntegratedPanel) {
+        let change = lock.withLock { () -> (previous: SimulatorIntegratedPanel, surface: IOSurface?)? in
+            guard !state.stopped, let previous = state.active,
+                let registration = state.registrations[panel.id] else { return nil }
+            guard panel.id == previous.id || panel.lit else { return nil }
+            state.active = panel
+            return (previous, registration.surface)
+        }
+        guard let change else { return }
+        if change.previous.id != panel.id {
+            SimulatorHIDBridge.shared.setTouchTarget(panel.touchTarget, for: udid)
+            if let surface = change.surface { onSurfaceUpdate(surface, panel.orientation) }
+        }
+        if change.previous.orientation != panel.orientation { onOrientationChange(panel.orientation) }
     }
 }

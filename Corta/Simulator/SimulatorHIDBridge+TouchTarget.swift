@@ -31,31 +31,39 @@ nonisolated extension SimulatorHIDBridge {
         if let cached = state.withLock({ $0.touchTargets[key] }) {
             return cached
         }
-        guard let device = try? resolvedDevice(for: key) else {
+        guard let panel = SimulatorIntegratedPanel.preferred(in: panels(for: key)) else {
             return Self.fallbackTouchTarget
         }
-        let enumSel = NSSelectorFromString("enumerateScreensWithCompletionQueue:completionHandler:")
-        guard let adapter = Self.screenAdapter(device, selector: enumSel) else { return Self.fallbackTouchTarget }
+        setTouchTarget(panel.touchTarget, for: key)
+        return panel.touchTarget
+    }
 
-        let resultBox = Mutex<UInt32?>(nil)
+    /// Keep simctl's default on single-display devices. For a foldable,
+    /// query the current backlight again even if no sidebar is attached.
+    @concurrent func captureDisplayArguments(for udid: String) async -> [String] {
+        let screens = panels(for: udid.uppercased()).filter { $0.type == 0 }
+        guard screens.count > 1, let active = SimulatorIntegratedPanel.preferred(in: screens) else { return [] }
+        setTouchTarget(active.touchTarget, for: udid)
+        return ["--display=\(active.id)"]
+    }
+
+    private func panels(for key: String) -> [SimulatorIntegratedPanel] {
+        let enumSel = NSSelectorFromString("enumerateScreensWithCompletionQueue:completionHandler:")
+        guard let device = try? resolvedDevice(for: key),
+            let adapter = Self.screenAdapter(device, selector: enumSel) else { return [] }
+        let resultBox = Mutex<[SimulatorIntegratedPanel]>([])
         let semaphore = DispatchSemaphore(value: 0)
         let enumIMP = unsafeBitCast(
             class_getMethodImplementation(type(of: adapter), enumSel),
             to: EnumScreensIMP.self)
         enumIMP(adapter, enumSel, screenEnumQueue) { screens, _ in
             defer { semaphore.signal() }
-            guard let list = screens as? [AnyObject], !list.isEmpty else { return }
-            let target = Self.touchTarget(in: list)
-            resultBox.withLock { $0 = target }
+            guard let list = screens as? [AnyObject] else { return }
+            let panels = list.compactMap(SimulatorIntegratedPanel.read)
+            resultBox.withLock { $0 = panels }
         }
         _ = semaphore.wait(timeout: .now() + .seconds(1))
-        if let resolved = resultBox.withLock({ $0 }) {
-            state.withLock { $0.touchTargets[key] = resolved }
-            Self.logger.info(
-                "HID target \(key, privacy: .public): 0x\(String(resolved, radix: 16), privacy: .public)")
-            return resolved
-        }
-        return Self.fallbackTouchTarget
+        return resultBox.withLock { $0 }
     }
 
     private static func screenAdapter(_ device: AnyObject, selector enumSel: Selector) -> AnyObject? {
@@ -84,44 +92,5 @@ nonisolated extension SimulatorHIDBridge {
             }
         }
         return nil
-    }
-
-    private static func touchTarget(in list: [AnyObject]) -> UInt32? {
-        let propsSel = NSSelectorFromString("screenProperties")
-        let screenTypeSel = NSSelectorFromString("screenType")
-        let screenIDSel = NSSelectorFromString("screenID")
-
-        var chosenProps: AnyObject?
-        var chosenType: UInt64 = .max
-        for candidate in list {
-            guard candidate.responds(to: propsSel),
-                let props = unsafeBitCast(
-                    class_getMethodImplementation(type(of: candidate), propsSel),
-                    to: ObjGetterIMP.self)(candidate, propsSel)
-            else { continue }
-            let screenType: UInt64 = props.responds(to: screenTypeSel)
-                ? unsafeBitCast(
-                    class_getMethodImplementation(type(of: props), screenTypeSel),
-                    to: UInt64GetterIMP.self)(props, screenTypeSel)
-                : .max
-            if screenType == 0 {
-                chosenProps = props
-                chosenType = screenType
-                break
-            }
-            if chosenProps == nil {
-                chosenProps = props
-                chosenType = screenType
-            }
-        }
-        guard let props = chosenProps else { return nil }
-        if chosenType == 1 || chosenType == 2 {
-            return 0x1
-        }
-        guard props.responds(to: screenIDSel) else { return nil }
-        let screenID = unsafeBitCast(
-            class_getMethodImplementation(type(of: props), screenIDSel),
-            to: UInt32GetterIMP.self)(props, screenIDSel)
-        return screenID | 0x4000_0000
     }
 }

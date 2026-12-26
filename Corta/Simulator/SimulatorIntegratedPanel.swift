@@ -1,0 +1,70 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import ObjectiveC
+
+/// SimScreen power alone cannot distinguish the two built-in displays.
+/// Both can be powered while only one backlight is active.
+nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
+    let id: UInt32
+    let type: UInt64
+    let orientation: UInt32
+    let lit: Bool
+
+    var touchTarget: UInt32 {
+        type == 1 || type == 2 ? 1 : id | 0x4000_0000
+    }
+
+    static func preferred(in screens: [Self]) -> Self? {
+        screens.first { $0.type == 0 && $0.lit }
+            ?? screens.first { $0.type == 0 }
+            ?? screens.first
+    }
+
+    static func read(_ screen: AnyObject) -> Self? {
+        object(screen, property: "screenProperties").flatMap(readProperties)
+    }
+
+    static func readProperties(_ properties: AnyObject) -> Self? {
+        guard let id = number(properties, property: "screenID") else { return nil }
+        let typeSelector = NSSelectorFromString("screenType")
+        typealias TypeGetter = @convention(c) (AnyObject, Selector) -> UInt64
+        let type = properties.responds(to: typeSelector)
+            ? unsafeBitCast(class_getMethodImplementation(Swift.type(of: properties), typeSelector),
+                            to: TypeGetter.self)(properties, typeSelector)
+            : .max
+        let light = object(properties, property: "backlight").flatMap { number($0, property: "state") }
+        return Self(id: id, type: type, orientation: number(properties, property: "uiOrientation") ?? 1,
+                    lit: light.map { Int32(bitPattern: $0) == 2 } ?? false)
+    }
+
+    private static func number(_ obj: AnyObject, property: String) -> UInt32? {
+        let selector = NSSelectorFromString(property)
+        guard obj.responds(to: selector) else { return nil }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> UInt32
+        return unsafeBitCast(class_getMethodImplementation(Swift.type(of: obj), selector),
+                             to: Getter.self)(obj, selector)
+    }
+
+    private static func object(_ obj: AnyObject, property: String) -> AnyObject? {
+        let selector = NSSelectorFromString(property)
+        guard obj.responds(to: selector) else { return nil }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> AnyObject?
+        return unsafeBitCast(class_getMethodImplementation(Swift.type(of: obj), selector),
+                             to: Getter.self)(obj, selector)
+    }
+}

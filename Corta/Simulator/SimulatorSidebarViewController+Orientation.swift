@@ -60,7 +60,7 @@ extension SimulatorSidebarViewController {
         }
     }
 
-    private static func canonicalDegrees(for orientation: SimctlManager.PhysicalOrientation) -> Double {
+    static func canonicalDegrees(for orientation: SimctlManager.PhysicalOrientation) -> Double {
         switch orientation {
         case .portrait: 0
         case .landscapeRight: 90

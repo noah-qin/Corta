@@ -154,6 +154,6 @@ nonisolated extension AndroidEmulatorManager {
         }
         metadataByAVDCache.withLock { _ = $0.removeValue(forKey: avdName) }
         serialByAVDCache.withLock { _ = $0.removeValue(forKey: avdName) }
-        cacheDisplayCornerRadii(nil, for: udid)
+        cacheGeometry(nil, for: udid)
     }
 }

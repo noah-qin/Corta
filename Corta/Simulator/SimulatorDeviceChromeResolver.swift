@@ -107,15 +107,15 @@ nonisolated enum SimulatorDeviceChrome {
         return resolved
     }
 
-    /// Android uses a clean procedural bezel driven strictly by the live panel
-    /// geometry and never synthesizes hardware bezel buttons.
     static func resolveAndroid(udid: String) -> SimulatorDeviceChromeProfile {
         let meta = AndroidEmulatorManager.metadata(for: udid)
         let panel = AndroidEmulatorManager.panelSize(for: udid)
         let density = max(1, CGFloat(meta?.lcdDensity ?? 420))
-        let isTablet = meta?.isTablet ?? false
-        let cornerRadii = AndroidEmulatorManager.cachedDisplayCornerRadii(for: udid)
-            ?? readSkinCornerRadiusPixels(skinPath: meta?.skinPath)
+        let isTablet = min(panel.width, panel.height) * 160 / density >= 600
+        let skin = meta.flatMap {
+            AndroidDeviceSkin.resolve(metadata: $0, panel: panel, sdk: AndroidSDKLocator.locate()?.sdkRoot)
+        }
+        let geometry = AndroidEmulatorManager.cachedGeometry(for: udid)
 
         return SimulatorDeviceChromeProfile(
             logicalScreenSize: CGSize(
@@ -125,20 +125,9 @@ nonisolated enum SimulatorDeviceChrome {
             isTablet: isTablet,
             buttons: [],
             androidPanelSize: panel,
-            androidShell: SimulatorShellAsset.android(directory: meta?.skinPath, panel: panel),
-            androidCornerRadiiPixels: cornerRadii)
-    }
-
-    private static func readSkinCornerRadiusPixels(skinPath: String?) -> SimulatorCornerRadii? {
-        guard let skinPath, skinPath.hasPrefix("/") else { return nil }
-        let layoutURL = URL(fileURLWithPath: skinPath, isDirectory: true).appendingPathComponent("layout")
-        guard let bytes = try? layoutURL.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes < 262144,
-            let text = try? String(contentsOf: layoutURL, encoding: .utf8),
-            let range = text.range(of: #"corner_radius\s+([0-9]+(?:\.[0-9]+)?)"#, options: .regularExpression)
-        else { return nil }
-        let numberText = text[range].split(whereSeparator: { !$0.isNumber && $0 != "." }).first
-        guard let value = numberText.flatMap({ Double($0) }), value > 0 else { return nil }
-        return .uniform(CGFloat(value))
+            androidSkin: skin,
+            androidCamera: geometry?.camera,
+            androidCornerRadiiPixels: geometry?.corners ?? skin?.corners)
     }
 }
 

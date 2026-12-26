@@ -170,16 +170,19 @@ nonisolated extension SimctlManager {
     }
 
     static func capturePreviewImage(udid: String) async throws -> NSImage? {
-        let png = try await screenPNG(udid: udid)
+        let png = try await screenPNG(udid: udid, preview: true)
         _ = try SimulatorTempStorage.dimensions(png)
         return NSImage(data: png)
     }
 
-    static func screenPNG(udid: String) async throws -> Data {
+    static func screenPNG(udid: String, preview: Bool = false) async throws -> Data {
         // Some simctl versions treat "-" as a literal file name despite the help text.
         let url = try SimulatorTempStorage.shared.makeFrameURL()
         defer { try? FileManager.default.removeItem(at: url) }
-        let output = try await runSimctl(["io", udid, "screenshot", "--type=png", url.path], timeoutSeconds: 20)
+        let display = await SimulatorHIDBridge.shared.captureDisplayArguments(for: udid)
+        let mask = preview ? ["--mask=black"] : []
+        let arguments = ["io", udid, "screenshot", "--type=png"] + display + mask + [url.path]
+        let output = try await runSimctl(arguments, timeoutSeconds: 20)
         guard output.status == 0 else {
             throw simctlError(code: "SIMCTL_SCREENSHOT_FAILED", stderr: output.stderr, fallback: "Screenshot failed.")
         }
