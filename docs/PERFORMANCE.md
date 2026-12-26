@@ -1018,9 +1018,10 @@ typing with the in-app counter.
 
 ### 5.8 The frame-CPU baseline, under Release (D17)
 
-The [terminal V2 comparison](#533-terminal-v2-measurements) uses the
-same Benchmark configuration. It measures the 120 × 40 frame alongside
-four 400 × 120 panes with a single dirty row and a complete rebuild.
+The [terminal V2 comparison](#533-terminal-v2-measurements) on 2026-12-26
+measured a 120 × 40 frame at 0.427 ms mean, 0.304 ms p50, 0.994 ms p95
+and 5.039 ms p99 under Benchmark. These are medians of twelve runs of
+60 frames. See §5.33 for the concurrent reference, range and limits.
 
 The November 7, 2026 stability pass measured a 120 × 40 full rebuild over
 60 iterations in the Release-equivalent Benchmark configuration. Frame CPU
@@ -2199,7 +2200,7 @@ latest three-way comparison.
 **2026-12-26, development builds.** Apple M5 with 32 GiB RAM, macOS
 27.3 (26C62), Xcode 27.3 (27C47), Swift 6.4.4, arm64, AC power.
 The reference is `8fd5514e`. Its terminal sources, renderer and performance
-tests match the UI base `29189eb4`. Both core builds used
+tests match the UI base `2cdee66a`. Both core builds used
 `swift build --package-path CortaTerminal -c release --product corta-bench`.
 The same optimized driver linked against each production module. Neither
 module used `-enable-testing`. Trials alternated versions. Other jobs
@@ -2275,6 +2276,31 @@ Box drawing and kana benefit from batched processing. The CPU figures
 for ASCII and accented Latin were about 1% lower, and elapsed rates
 varied with machine load. These measurements exclude PTY and rendering.
 
+#### Large ANSI log through the PTY
+
+The same two Release drivers also ran `/bin/cat` in a 120 × 30 PTY
+with output newline conversion enabled and 10,000 history rows.
+Each session timed three reads of the 100 MiB colour listing from the
+cross-terminal workload in §5.5. All 44 sessions exited cleanly. Each
+delivered 5,998,230 lines and the expected last filename. The driver
+checked that count and marker, without creating a window.
+
+| Alternating batch | Reads per build | Reference MiB/s | V2 MiB/s |
+| --- | ---: | ---: | ---: |
+| 1 | 12 | 72.07 | 62.24 |
+| 2 | 18 | 75.14 | 60.78 |
+| 3 | 18 | 58.99 | 68.00 |
+| 4, V2 first | 18 | 58.05 | 59.43 |
+| Median of all reads | 66 | 62.79 | 60.69 |
+
+The pooled median fell 3.3%. V2 was faster in eight of 22 paired
+sessions. The median paired change over the entire three-read session
+was −4.0%. Throughput per CPU second in the parent process was
+47.12 → 46.71 MiB/s. Individual reads spanned 25.10–109.65 MiB/s on
+the reference and 31.93–108.07 MiB/s on V2. The direction changed
+between batches. These results leave a small bulk-output regression
+to investigate and do not support a speedup claim for this workload.
+
 #### PTY scheduling and reader wakeups
 
 The interactive probe used zsh's line editor and raw `cat` with zero,
@@ -2285,6 +2311,28 @@ V2 with unfocused neighbours. All 216,000 echoes matched. With eight
 panes one short raw burst on each of the reference and unfocused V2 builds
 had a producer advance zero rows. The median alone hides that detail.
 
+The table shows medians of per-run percentiles in microseconds. Each
+cell compares the reference to V2 using unfocused neighbours.
+
+| Echo and pane count | p50 µs | p95 µs | p99 µs |
+| --- | ---: | ---: | ---: |
+| zsh, 1 | 55.6 → 44.7 | 146.5 → 82.9 | 413.5 → 125.4 |
+| zsh, 4 | 103.2 → 66.6 | 234.5 → 122.0 | 476.6 → 173.5 |
+| zsh, 8 | 102.0 → 82.6 | 181.9 → 142.4 | 238.3 → 207.4 |
+| Raw, 1 | 39.5 → 28.1 | 76.6 → 48.3 | 108.1 → 76.6 |
+| Raw, 4 | 51.6 → 43.2 | 115.3 → 98.1 | 311.8 → 273.5 |
+| Raw, 8 | 86.3 → 61.0 | 132.6 → 118.0 | 194.7 → 170.5 |
+
+To check sustained progress, a second probe paused 1 ms between keys
+and checked every producer every 250 keys. Six pairs at four and eight
+panes with both drivers completed 48,000 additional keys. All 960
+producer intervals advanced. The slowest V2 interval advanced 31,873
+rows. The eight-pane zsh p50 fell from 103.3 to 86.9 µs, but p99 rose
+from 198.3 to 212.1 µs. In the four-pane zsh test the other panes
+processed 2.63 → 2.22 million rows/s together. The raw four-pane run
+went from 2.97 to 3.12 million rows/s. The focus policy trades some
+background throughput for responsiveness, with a workload-dependent tail.
+
 With four real readers held behind resize for one second, a separate
 instrumented Debug probe recorded a median of 6,216 → 1 interrupt wakeups
 and 26.274 → 0.014 ms of process CPU over three trials. Unblocked idle
@@ -2293,6 +2341,34 @@ The change replaces a timed poll with a condition wait. This is a
 controlled stall measurement and cannot predict battery life.
 
 #### Frame CPU and display scope
+
+The D17 command in [§5.8](#58-the-frame-cpu-baseline-under-release-d17)
+used the Release plan and Benchmark configuration on a real Metal device.
+The host stayed offscreen. Two sets of six alternating pairs reversed
+the starting order. Each entry below is the median of the corresponding
+per-run statistic across all twelve runs per build. The four-pane test
+uses cached, plain ASCII glyphs, with five warm-up frames and 60 samples
+per condition. Other scripts and styled cells can use the general path.
+
+| CPU time in ms | Reference | V2 |
+| --- | ---: | ---: |
+| 120 × 40 full, mean | 0.708 | 0.427 |
+| 120 × 40 full, p50 | 0.570 | 0.304 |
+| 120 × 40 full, p95 | 1.379 | 0.994 |
+| 120 × 40 full, p99 | 5.385 | 5.039 |
+| Four 400 × 120 panes, complete rebuild p50 | 10.345 | 2.517 |
+| Four panes, complete rebuild p95 | 12.333 | 3.288 |
+| Four panes, complete rebuild p99 | 15.201 | 4.300 |
+| Four panes, one dirty row p50 | 0.643 | 0.724 |
+| Four panes, one dirty row p95 | 1.123 | 1.252 |
+| Typing upload benchmark, p50 | 0.067 | 0.049 |
+| History scroll by one row, p50 | 0.052 | 0.058 |
+
+All twelve V2 large-grid full rebuild medians were below the 4 ms
+target (1.644–3.543 ms). The one-row median cost 0.081 ms more.
+The 120 × 40 p95 moved in opposite directions in the two sets
+(1.264 → 1.621 ms, then 1.430 → 0.926 ms). Host load affects the tail.
+Median bytes uploaded per frame stayed the same in all nine scenarios.
 
 The on-screen comparison with iTerm2 and Ghostty remains dated to
 [§5.5](#55-cross-terminal-comparison). A PTY echo ends at the grid and a
