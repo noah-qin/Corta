@@ -75,20 +75,24 @@ choose Update and open a new shell. See the
 
 ## Why Corta
 
+This section covers the development branch. The download above points to the latest published release.
+
 | | |
 | :--- | :--- |
-| **Native Mac input** | CJK input and IME composition, Core Text font fallback, VoiceOver, Secure Keyboard Entry, Services, folders opened from Finder and the Dock — through AppKit, not around it. |
-| **Fast, with evidence** | Keypress latency level with Ghostty's, less memory and idle energy than Ghostty or iTerm2, and 4.4 MB instead of 185 MB for 100,000 lines of history. Every figure is published with its method and its gaps (below). |
-| **Remote work built in** | System OpenSSH with your `~/.ssh/config`, a Finder-like SFTP browser with drag and drop, and remote files opened in your local editor with a conflict check before upload. Filter file names across the loaded SFTP directory with ⌘F and review skipped transfers. |
-| **Find a setting** | Search by config key or shortcut name and jump to the matching control. Settings and `~/.config/corta/config` share one store. |
-| **Review agent drafts** | Preview a selection or command output, choose a destination pane and decide whether to include source details before editing the draft. |
-| **Control local copies** | Keep automatic selection copies on this Mac. Review pending remote edits and see which local copies you can safely remove. |
+| **Quick Jump** | **V2 is in development.** Press ⇧⌘J to [find a pane, workspace or Git worktree](docs/USER-GUIDE.md#quick-jump-and-git-worktrees). Search output across windows by host, directory or program. |
+| **Native Mac input** | AppKit handles CJK composition, Core Text font fallback, VoiceOver and Secure Keyboard Entry. Set each Option key separately, bind two-stroke shortcuts or recall an open, non-private window with a global shortcut. |
+| **Fast, with evidence** | Resizing reuses unchanged scrollback and compresses rewrapped rows in batches. Short keystrokes can go straight to an idle PTY. |
+| **Remote work built in** | Use your system OpenSSH configuration, filter SFTP files with ⌘F and edit them locally with conflict checks. Mark production hosts to require confirmation before pasting. |
+| **Find a setting** | Search by config key or shortcut name. Preview supported iTerm2 or Ghostty settings and choose which ones to import. |
+| **Review agent drafts** | Inspect an error from a failed command or reuse a recent argument in a draft. Before sharing output with an agent, review the masked preview for missed secrets. Adding a draft never submits it. |
+| **Control local copies** | Copy a rectangular selection with the keyboard. Automatic selection copies stay on this Mac by default. Review pending remote edits before removing local copies. |
+| **Private windows** | Press ⇧⌘N for a [private window](docs/USER-GUIDE.md#private-sessions-and-sharing) excluded from session restore and shared searches. Shells and remote services can still keep records. |
 | **Small core, serious safeguards** | A Swift terminal core with no third-party dependencies, resource limits for untrusted output, and a sandboxed image decoder; the app adds only [Sparkle](https://sparkle-project.org) for updates. Clipboard reads and title queries are deliberately absent ([security model](docs/SECURITY.md)). |
 
 Split panes, scrollback search, true colour, OSC 8 links, the Kitty keyboard
 and graphics protocols, shell integration and restored layouts are all
 there; the [feature reference](docs/FEATURES.md) lists everything, with
-requirements and limitations, and describes `main` — a published release
+requirements and limitations, and describes the development branch — a published release
 may not have every item yet. How Corta compares with iTerm2 and Ghostty,
 and when to pick one of them instead, is in
 [Features → How Corta compares](docs/FEATURES.md#how-corta-compares).
@@ -121,9 +125,10 @@ bind.command-palette = cmd+shift+p
 **View ▸ Theme editor…** opens
 color pickers and separate light/dark previews. **Settings ▸ Appearance ▸
 Cursor** selects block, bar or underline and an independent blink switch; the
-default is a nonblinking block. System Monospaced is the only supported
-primary font, with adjustable size and system fallback for missing characters.
-**Settings ▸ Appearance ▸ Bottom status bar** enables selectable local metrics
+default is a nonblinking block.
+System Monospaced is the default. Choose a compatible installed monospace
+family under **Settings ▸ Appearance ▸ Font** and adjust the size and fallback.
+**Settings ▸ Appearance ▸ Bottom Status Bar** enables selectable local metrics
 (default off); click it for host details, or use **View ▸ Local host details…**.
 See the [personalization tutorial](docs/USER-GUIDE.md#personalizing-the-terminal)
 for the steps, network-interface selection and thermal-state limitations.
@@ -149,10 +154,11 @@ says which check each change needs.
 
 Corta is under active development and has known issues. These measurements
 are snapshots, not guarantees for every machine or workload. Each row says
-which release it was measured on.
+which build was measured.
 
 | Check | Recorded result | Measured on | Evidence |
 | :--- | :--- | :--- | :--- |
+| Terminal core benchmark process, 100,000 lines of history, 120 → 140 columns | Median physical footprint 5 s after recompression, **277.1 → 13.4 MiB** | `8fd5514e` vs V2 development build, 4 runs each | [Performance §5.33](docs/PERFORMANCE.md#533-terminal-v2-measurements) |
 | Keypress to glass, in a window, Typometer, 60 Hz | **21.0 ms** p50, 48.6 ms p99; Ghostty 1.4.0 20.9 / 45.5, iTerm2 3.7.8 22.2 / 55.6 | **1.7.0** vs Ghostty and iTerm2 | [Performance §5.5](docs/PERFORMANCE.md#55-cross-terminal-comparison) |
 | Memory with 100,000 lines of history, whole app | **98 MB**; Ghostty 133 MB, iTerm2 265 MB | **1.7.0** vs Ghostty and iTerm2 | same |
 | Idle, one window, 60 seconds | **0.0%** CPU, 19 wakeups; Ghostty 0.3% / 384, iTerm2 0.9% / 365 | **1.7.0** vs Ghostty and iTerm2 | same |
@@ -161,7 +167,7 @@ which release it was measured on.
 | Longest a hostile stream holds a pane's lock, 120 × 400, one 16 KiB slice | **0.16 ms**, down from 1,761 (`ESC # 8`); coloured erase **≤ 7 ms**, down from 57 | 1.7 vs 1.6.5 | [Performance §5.30](docs/PERFORMANCE.md#530-where-the-session-lock-a-title-change-and-the-image-caps-stand-2026-11-18) |
 | Malformed UTF-8 throughput (`0xFF` / `0x80`) | **245 / 473 MiB/s**, up from 26 / 33 | 1.7 vs 1.6.5 | same |
 
-Measured on an Apple M5 MacBook Air, macOS 27.2: the 1.7 vs 1.6.5 rows on
+**Earlier releases.** Measured on an Apple M5 MacBook Air, macOS 27.2: the 1.7 vs 1.6.5 rows on
 2026-11-19 and the 1.7.0 rows on 2026-11-20 (on AC), each comparison on the
 same machine and day. The 1.7 vs 1.6.5 rows are a misbehaving or hostile
 program's worst case; the 1.7.0 rows put the released app beside Ghostty
