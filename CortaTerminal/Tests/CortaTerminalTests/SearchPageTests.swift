@@ -21,6 +21,29 @@ import Testing
 
 @Suite("Bounded logical-line pages")
 struct SearchPageTests {
+    @Test func commandRangesSkipUnrelatedRowsWithoutLosingAnOlderHit() throws {
+        var terminal = Terminal(rows: 4, columns: 20, scrollbackLimit: 300)
+        for index in 0..<120 { terminal.feed(Array("hit \(index)\r\n".utf8)) }
+        let grid = terminal.grid
+        let base = grid.scrollback.totalPushed
+        let ranges = [88, 2, 4, 119].map { ($0 - base)...($0 - base) }
+        let page = Search.linePage("hit", in: grid, limit: 2, within: ranges)
+        #expect(page.hits.map(\.excerpt) == ["hit 119", "hit 88"])
+        let cursor = try #require(page.older)
+        let next = Search.linePage("hit", in: grid, from: cursor, limit: 2, within: ranges)
+        #expect(next.hits.map(\.excerpt) == ["hit 4", "hit 2"])
+        #expect(next.older == nil)
+        #expect(Search.linePage("hit", in: grid, within: []).hits.isEmpty)
+    }
+
+    @Test func commandScopeNeverMatchesAPartialWrappedLine() {
+        var terminal = Terminal(rows: 4, columns: 10)
+        terminal.feed(Array("abcd构建Error[1]\r\nend".utf8))
+        #expect(Search.linePage("Error", in: terminal.grid, within: [0...1]).hits.count == 1)
+        #expect(Search.linePage("Error", in: terminal.grid, within: [0...0, 1...1]).hits.isEmpty)
+        #expect(Search.linePage("abcd", in: terminal.grid, within: [0...0]).hits.isEmpty)
+    }
+
     @Test func literalAcrossWrapsAndWideCharacters() throws {
         var terminal = Terminal(rows: 4, columns: 10)
         terminal.feed(Array("abcd构建Error[1]\r\nend".utf8))

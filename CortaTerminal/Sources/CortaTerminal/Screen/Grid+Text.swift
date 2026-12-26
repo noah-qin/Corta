@@ -185,18 +185,36 @@ extension Grid {
     func historyLacksRequiredScalar(
         _ required: [UInt32], firstRow: Int, lastRow: Int, reader: inout Scrollback.ASCIIReader
     ) -> Bool {
-        guard lastRow < 0, !required.isEmpty else { return false }
+        guard lastRow < 0 else { return false }
+        // Inspect the index before materialising any cell positions. A
+        // non-ASCII query without ideographs only excludes all-ASCII rows.
+        if firstRow == lastRow {
+            guard let scalars = scrollback.nonASCIIScalars(at: scrollback.count + firstRow, reader: &reader)
+            else { return false }
+            return Self.canSkip(scalars, requiring: required)
+        }
         var missing = required
         for row in firstRow...lastRow {
             guard let scalars = scrollback.nonASCIIScalars(at: scrollback.count + row, reader: &reader) else {
                 return false
             }
+            if required.isEmpty, !scalars.isEmpty { return false }
             for scalar in scalars {
-                if (0xF900...0xFAFF).contains(scalar) || (0x2F800...0x2FA1F).contains(scalar) { return false }
+                if Self.isCompatibilityIdeograph(scalar) { return false }
                 if let hit = missing.firstIndex(of: scalar) { missing.remove(at: hit) }
             }
         }
-        return !missing.isEmpty
+        return required.isEmpty || !missing.isEmpty
+    }
+
+    private static func canSkip(_ scalars: [UInt32], requiring required: [UInt32]) -> Bool {
+        if scalars.isEmpty { return true }
+        guard !required.isEmpty, !scalars.contains(where: isCompatibilityIdeograph) else { return false }
+        return !required.allSatisfy(scalars.contains)
+    }
+
+    private static func isCompatibilityIdeograph(_ scalar: UInt32) -> Bool {
+        (0xF900...0xFAFF).contains(scalar) || (0x2F800...0x2FA1F).contains(scalar)
     }
 
     public func logicalLine(containing row: Int) -> LogicalLine {

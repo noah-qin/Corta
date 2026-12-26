@@ -112,7 +112,17 @@ extension Search {
         let requiredIdeographs = cannotMatchASCIIOnlyLine ? unifiedIdeographs(in: query) : []
         for span in grid.reversedLogicalLineSpans(from: lastRow, downToRow: downToRow) {
             let stopped: Bool
-            if cannotMatchASCIIOnlyLine,
+            if let direct = matcher?.scanHistory(
+                span, in: grid, reader: &historyReader, into: &matches, shouldStop: shouldStop)
+            {
+                stopped = direct
+            } else if cannotMatchASCIIOnlyLine, span.lastRow < 0,
+                grid.historyLacksRequiredScalar(
+                    requiredIdeographs, firstRow: span.firstRow, lastRow: span.lastRow, reader: &historyReader)
+            {
+                if shouldStop() { break }
+                continue
+            } else if cannotMatchASCIIOnlyLine, span.lastRow >= 0,
                 grid.fillWithASCIILogicalLine(
                     firstRow: span.firstRow, lastRow: span.lastRow, into: &haystack,
                     historyReader: &historyReader)
@@ -121,19 +131,13 @@ extension Search {
                 // or cluster, so `true` here means every cell was ASCII.
                 if !haystack.text.isEmpty, shouldStop() { break }
                 continue
-            } else if !requiredIdeographs.isEmpty,
-                grid.historyLacksRequiredScalar(
-                    requiredIdeographs, firstRow: span.firstRow, lastRow: span.lastRow, reader: &historyReader)
-            {
-                if shouldStop() { break }
-                continue
             } else if let matcher,
                 grid.fillWithASCIILogicalLine(
                     firstRow: span.firstRow, lastRow: span.lastRow, into: &haystack,
                     historyReader: &historyReader, nonASCIIIsOpaque: { scalarOpacity.isOpaque($0) })
             {
-                guard !haystack.text.isEmpty else { continue }
-                stopped = shouldStop() || matcher.scan(haystack, into: &matches, shouldStop: shouldStop)
+                stopped = !haystack.text.isEmpty
+                    && (shouldStop() || matcher.scan(haystack, into: &matches, shouldStop: shouldStop))
             } else {
                 let line = grid.logicalLine(firstRow: span.firstRow, lastRow: span.lastRow)
                 guard !line.text.isEmpty else { continue }
@@ -225,18 +229,42 @@ extension Search {
             self.caseSensitive = caseSensitive
         }
 
+        func scanHistory(
+            _ span: LogicalLineSpan, in grid: Grid, reader: inout Scrollback.ASCIIReader,
+            into matches: inout Matches, shouldStop: () -> Bool
+        ) -> Bool? {
+            let row = span.firstRow
+            guard row < 0, row == span.lastRow,
+                let (bytes, range) = grid.scrollback.plainASCIIRow(at: grid.scrollback.count + row, reader: &reader)
+            else { return nil }
+            guard !range.isEmpty else { return false }
+            return shouldStop() || scan(bytes, range: range, into: &matches, shouldStop: shouldStop) {
+                SelectionPoint(row: row, column: $0 - range.lowerBound)
+            }
+        }
+
         /// Adds the line's matches, rightmost first, then only what lies
         /// wholly to its left: a self-overlapping query ("aa" in "aaa")
         /// reports the later occurrence. True when the sweep must stop.
         func scan(_ line: Grid.ASCIILine, into matches: inout Matches, shouldStop: () -> Bool) -> Bool {
-            let haystack = line.text
+            scan(line.text, range: line.text.indices, into: &matches, shouldStop: shouldStop) {
+                SelectionPoint(row: Int(line.rows[$0]), column: Int(line.columns[$0]))
+            }
+        }
+
+        private func scan(
+            _ haystack: ContiguousArray<UInt8>, range: Range<Int>, into matches: inout Matches,
+            shouldStop: () -> Bool, position: (Int) -> SelectionPoint
+        ) -> Bool {
             let count = needle.count
             var matched = 0
-            var index = haystack.count - 1
+            var index = range.upperBound - 1
             var sincePoll = 0
             let needleTail = SIMD16(repeating: needle[0])
-            while index >= 0 {
-                if matched == 0, index >= 15, !mayEnd(in: haystack, at: index, matching: needleTail) {
+            while index >= range.lowerBound {
+                if matched == 0, index - range.lowerBound >= 15,
+                    !mayEnd(in: haystack, at: index, matching: needleTail)
+                {
                     index -= 16
                     sincePoll += 16
                     if sincePoll >= Search.stopPollInterval { sincePoll = 0; if shouldStop() { return true } }
@@ -249,10 +277,7 @@ extension Search {
                 if byte == needle[matched] { matched += 1 }
                 if matched == count {
                     let last = index + count - 1
-                    matches.ranges.append(
-                        SelectionRange(
-                            start: SelectionPoint(row: Int(line.rows[index]), column: Int(line.columns[index])),
-                            end: SelectionPoint(row: Int(line.rows[last]), column: Int(line.columns[last]))))
+                    matches.ranges.append(SelectionRange(start: position(index), end: position(last)))
                     matched = 0
                     if matches.isFull || shouldStop() { return true }
                 }
