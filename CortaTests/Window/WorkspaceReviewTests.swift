@@ -21,7 +21,7 @@ import Testing
 @testable import Corta
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .workspaceKeysSerialized)
 struct WorkspaceReviewTests {
     let root = URL(fileURLWithPath: "/private/tmp/Review-\(UUID())", isDirectory: true)
     var store: WorkspaceStore { WorkspaceStore(directory: root.appendingPathComponent("Data")) }

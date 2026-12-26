@@ -21,7 +21,7 @@ import Testing
 @testable import Corta
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .workspaceKeysSerialized)
 struct WorkspaceRecoveryTests {
     let frame = CGRect(x: 50, y: 50, width: 1_080, height: 690)
     let remote = WorkspacePaneStart.manualRemote(fallbackDirectory: "/tmp")

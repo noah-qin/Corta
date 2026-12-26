@@ -210,8 +210,21 @@ final class ConfigurationStore {
             configuration = previous
             return false
         }
+        if let window = NSApp?.keyWindow, window.identifier?.rawValue == "Corta.Settings",
+            let undo = window.undoManager {
+            registerUndo(in: undo, expected: configuration, restore: previous)
+        }
         NotificationCenter.default.post(name: Self.didChange, object: nil)
         return true
+    }
+
+    /// Never overwrite a different revision, including a manual config edit.
+    private func registerUndo(in manager: UndoManager, expected: Configuration, restore: Configuration) {
+        manager.registerUndo(withTarget: self) { store in
+            _ = store.update { current in
+                if current == expected { current = restore }
+            }
+        }
     }
 
     /// Creates the file with current values, for Reveal in Finder and a

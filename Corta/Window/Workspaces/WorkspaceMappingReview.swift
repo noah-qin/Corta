@@ -69,6 +69,16 @@ final class WorkspaceMappingReview {
         self.relocating = relocating
     }
 
+    func suggestedFolder() async -> String? {
+        let path = source
+        guard saved.panes.contains(where: { $0.start.kind == .local && $0.start.directory == path }) else {
+            return nil
+        }
+        let store = coordinator.store
+        let suggested = await Task.detached(priority: .utility) { store.movedFolder(for: path) }.value
+        return !cancelled && !Task.isCancelled && path == source ? suggested : nil
+    }
+
     var temporary: Bool { !relocating && !saveCopy }
     var busy: Bool { checking || submitting }
     var canCheck: Bool {

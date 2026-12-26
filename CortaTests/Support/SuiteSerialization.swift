@@ -76,6 +76,9 @@ extension Trait where Self == SuiteSerializationTrait {
     /// See `SuiteSerializationTrait`.
     static var metalSerialized: Self { Self(gate: .metal) }
 
+    /// NSApp has one active key window and WorkspaceKeys has one monitor.
+    static var workspaceKeysSerialized: Self { Self(gate: .workspaceKeys) }
+
     /// See `SuiteSerializationTrait`.
     static var configurationSerialized: Self { Self(gate: .configuration) }
 }
@@ -86,6 +89,7 @@ extension Trait where Self == SuiteSerializationTrait {
 actor SuiteGate {
     static let metal = SuiteGate()
     static let configuration = SuiteGate()
+    static let workspaceKeys = SuiteGate()
 
     private var isHeld = false
     private var waiters: [CheckedContinuation<Void, Never>] = []

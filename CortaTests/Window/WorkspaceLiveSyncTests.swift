@@ -44,8 +44,11 @@ struct WorkspaceLiveSyncTests {
     }
 
     func clean() {
-        WorkspaceStore.writeQueue.sync {}
-        try? FileManager.default.removeItem(at: root)
+        // A concurrent review may be waiting for a final main-actor check
+        // inside the write queue. Enqueue cleanup after this fixture's saves.
+        WorkspaceStore.writeQueue.async { [root] in
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 
     func open(

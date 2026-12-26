@@ -22,10 +22,16 @@ struct WorkspaceMappingSheet: View {
     let close: () -> Void
     let accept: () -> Void
     @State private var editRoots = false
+    @State private var suggestedFolder: String?
 
     var body: some View {
         ScrollViewReader { scroll in
             content(scroll)
+                .task(id: review.source) {
+                    suggestedFolder = nil
+                    let value = await review.suggestedFolder()
+                    if !Task.isCancelled { suggestedFolder = value }
+                }
         }
     }
 
@@ -44,6 +50,18 @@ struct WorkspaceMappingSheet: View {
                     // Keep the field identity stable when the first edit invalidates the preview.
                     if review.mapping == nil || editRoots {
                         roots
+                        if let suggestedFolder {
+                            Button {
+                                review.target = suggestedFolder
+                            } label: {
+                                Label(suggestedFolder, systemImage: "folder.badge.questionmark")
+                            }
+                            .disabled(review.busy)
+                        }
+                        if WorkspacePaneStart.validPath(review.target) {
+                            WorkspacePathControl(path: review.target) { review.target = $0 }
+                                .frame(height: 24).disabled(review.busy)
+                        }
                         if !review.relocating { saveOption }
                     }
                     if let mapping = review.mapping { preview(mapping) }

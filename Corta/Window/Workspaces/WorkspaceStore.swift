@@ -228,6 +228,7 @@ nonisolated struct WorkspaceStore: Sendable {
                     return shouldCommit()
                 } catch { return false }
             }, prepare: prepare)
+            scheduleBookmarks(for: records, revision: data)
             return next
         }
     }
@@ -264,6 +265,7 @@ nonisolated struct WorkspaceStore: Sendable {
                         return shouldCommit()
                     } catch { return false }
                 }, prepare: prepare)
+                scheduleBookmarks(for: records, revision: data)
                 return next
             }
         } catch let error as POSIXError where error.code == .ENOENT {

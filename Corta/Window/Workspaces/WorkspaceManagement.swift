@@ -155,6 +155,28 @@ enum WorkspaceManagement {
         }
     }
 
+    /// Rename one record only. External edits and stale revisions still
+    /// go through the same comparison as the original operation.
+    private static func registerRename(
+        id: UUID, expected: String, restore: String, in undo: UndoManager, using coordinator: WorkspaceCoordinator
+    ) {
+        undo.registerUndo(withTarget: coordinator) { [weak undo] owner in
+            guard let undo, owner.snapshot[id]?.name == expected else { return }
+            let before = owner.snapshot
+            registerRename(id: id, expected: restore, restore: expected, in: undo, using: owner)
+            owner.suspendAutoSave()
+            Task {
+                defer { owner.resumeAutoSave() }
+                do {
+                    try await owner.apply(.rename(id, restore), reviewing: before)
+                } catch {
+                    await owner.refreshFromDisk()
+                    NSSound.beep()
+                }
+            }
+        }
+    }
+
     private static func commit(
         _ edit: WorkspaceCoordinator.Edit, previous: WorkspaceStore.Snapshot,
         using coordinator: WorkspaceCoordinator, in parent: NSWindow
@@ -163,6 +185,10 @@ enum WorkspaceManagement {
             defer { coordinator.resumeAutoSave() }
             do {
                 try await coordinator.apply(edit, reviewing: previous)
+                if case .rename(let id, _) = edit, let old = previous[id],
+                    let next = coordinator.snapshot[id], let undo = parent?.undoManager {
+                    registerRename(id: id, expected: next.name, restore: old.name, in: undo, using: coordinator)
+                }
             } catch {
                 let key: String
                 switch error {
