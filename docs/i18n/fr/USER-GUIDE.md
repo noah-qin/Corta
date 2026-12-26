@@ -793,7 +793,7 @@ Tapez quelques lettres et appuyez sur Retour. Les lettres correspondent dans l�
 trouve aussi. Les commandes récemment exécutées apparaissent en premier. Cliquer sur une autre fenêtre ferme la palette et
 laisse cette fenêtre au premier plan. C’est le moyen le plus rapide d’atteindre les commandes sans raccourci par défaut.
 
-Les titres regroupent les résultats. Parcourez les commandes disponibles avec les flèches. Les outils d’accessibilité identifient séparément la commande sélectionnée.
+Les titres regroupent les résultats. Lorsque vous utilisez les flèches, VoiceOver lit le résultat sélectionné et son éventuel raccourci clavier. Le champ de recherche garde le focus.
 
 <a id="macos-integration"></a>
 

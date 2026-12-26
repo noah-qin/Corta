@@ -791,7 +791,7 @@ Tippe ein paar Buchstaben und drücke Return. Buchstaben passen in ihrer Reihenf
 (`new-tab`) findet ihn. Kürzlich ausgeführte Befehle stehen oben. Ein Klick auf ein anderes Fenster schließt die Palette
 und lässt dieses Fenster vorne. Sie ist der schnellste Weg zu den Befehlen ohne Standard-Kurzbefehl.
 
-Die Überschriften gliedern die Treffer. Mit den Pfeiltasten wechselst du zwischen verfügbaren Befehlen. Die Bedienungshilfen erkennen den ausgewählten Befehl unabhängig von der Gruppe.
+Die Überschriften gliedern die Treffer. Beim Wechsel mit den Pfeiltasten liest VoiceOver den ausgewählten Eintrag und den zugewiesenen Kurzbefehl vor. Der Fokus bleibt im Suchfeld.
 
 <a id="macos-integration"></a>
 

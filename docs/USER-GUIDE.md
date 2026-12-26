@@ -1117,7 +1117,7 @@ a project to return to its live window or reopen its saved layout.
 Clicking another window closes the palette and leaves that window in front.
 It is the quickest way to reach the commands that have no default shortcut.
 
-Group headings label the results. Use the arrow keys to move between available commands. The selected command has its own accessibility state.
+Group headings label the results. While you use the arrow keys, VoiceOver reads the selected result and its shortcut, if assigned. Keyboard focus stays in the search field.
 
 ## macOS integration
 

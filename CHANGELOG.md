@@ -14,6 +14,8 @@ Versioning for compatibility changes.
 
 - Clearing one saved workspace layout now uses a singular prompt. The
   confirmation lists the affected names and keeps Cancel focused.
+- VoiceOver announces the new command and its shortcut when you move with
+  the arrow keys in the palette. You can keep typing in the search field.
 - Command palette headings, selected commands and unavailable actions now
   expose distinct accessibility states. Find and search fields keep their
   names while typing, including the editable pane search cell.

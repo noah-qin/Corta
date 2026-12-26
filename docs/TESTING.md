@@ -1022,6 +1022,13 @@ devices, credentials or saved workspaces to capture a confirmation.
 
 Inspect the accessibility tree after entering text. Check the editable find
 cell as well as its parent, palette headings, selection and disabled rows.
+With VoiceOver on in a foreground session, use Up and Down in the palette.
+The selected result should be spoken once while the search field keeps focus.
+Check the first and last rows for repeated announcements and verify that
+disabled commands are skipped. For ⌘N listen for both the Command modifier
+and the letter N. Changing the query alone should not trigger
+the arrow-key announcement.
+
 Clear the simulator app filter and check that focus returns. Exercise Return,
 keypad Enter and Escape on a disposable host-key sheet with a stubbed reply.
 Check that workspace clearing has no destructive default.

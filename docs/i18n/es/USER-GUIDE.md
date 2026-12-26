@@ -774,7 +774,7 @@ nombre de un grupo (`panes`) o el nombre de configuración de un comando (`new-t
 que ejecutaste hace poco aparecen primero. Hacer clic en otra ventana cierra la paleta y deja esa ventana delante. Es la
 forma más rápida de llegar a los comandos que no tienen atajo predeterminado.
 
-Los encabezados agrupan los resultados. Usa las flechas para pasar de un comando disponible a otro. Las funciones de accesibilidad identifican el comando seleccionado por separado.
+Los encabezados agrupan los resultados. Al moverte con las flechas, VoiceOver lee el resultado seleccionado y su atajo de teclado, si lo tiene. El foco permanece en el campo de búsqueda.
 
 <a id="macos-integration"></a>
 

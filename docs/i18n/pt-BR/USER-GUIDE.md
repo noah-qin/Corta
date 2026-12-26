@@ -758,7 +758,7 @@ nome de um grupo (`panes`) ou o nome de configuração de um comando (`new-tab`)
 recentemente aparecem primeiro. Clicar em outra janela fecha a paleta e deixa essa janela na frente. É o jeito mais rápido
 de chegar aos comandos que não têm atalho padrão.
 
-Os títulos agrupam os resultados. Use as setas para percorrer os comandos disponíveis. Os recursos de acessibilidade identificam o comando selecionado separadamente.
+Os títulos agrupam os resultados. Ao navegar com as setas, o VoiceOver lê o resultado selecionado e o atalho de teclado, se houver. O foco permanece no campo de busca.
 
 <a id="macos-integration"></a>
 

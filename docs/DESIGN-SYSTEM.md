@@ -128,6 +128,11 @@ chrome.
   preview fields with `SearchBarView.makeField()` to label both objects.
 - Expose group titles as headings. Only command rows have an action. Reflect
   selection and availability separately. Skip disabled rows during navigation.
+  If a search field retains keyboard focus, announce the new item when an
+  arrow key changes selection. Use its accessible name, including any shortcut.
+  Speak modifier names such as Command and Shift explicitly, since VoiceOver
+  can skip their symbols. Keep silent when the list refreshes or the selection
+  stays on the same row.
 - Label icon buttons by their action and scope. In the app list, clearing
   restores search focus and Refresh Apps reloads that list. Hide decorative
   symbols next to a named field or heading.
