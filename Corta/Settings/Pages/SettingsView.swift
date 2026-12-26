@@ -432,7 +432,13 @@ extension SettingsView {
                 Text(model.pathLabel).font(.callout).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).help(model.pathLabel)
                     .accessibilityLabel(L10n.text("settings.footer.pathLabel"))
+                    .accessibilityValue(model.pathLabel)
+                    .textSelection(.enabled)
                 Spacer(minLength: 12)
+                CortaContentIconButton(symbol: "doc.on.doc", help: L10n.text("context.copyPath")) {
+                    AppPasteboard.clipboard.clearContents()
+                    AppPasteboard.clipboard.setString(model.pathLabel, forType: .string)
+                }
                 Button(L10n.text("settings.footer.reveal")) { model.revealConfigFile() }
                     .cortaSecondaryGlassButton()
             }

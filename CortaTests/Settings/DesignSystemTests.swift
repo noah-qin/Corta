@@ -93,6 +93,18 @@ struct DesignSystemTests {
         #expect(draft.validationMessage == nil)
     }
 
+    @Test func resettingHistoryFiltersRestoresEveryScope() {
+        let model = CommandHistoryModel()
+        model.query = "missing"
+        model.directoryOnly = true
+        model.projectOnly = true
+        model.exitFilter = .failed
+        model.hostScope = .host("example.test")
+        model.resetFilters()
+        #expect(model.query.isEmpty && !model.directoryOnly && !model.projectOnly)
+        #expect(model.exitFilter == .any && model.hostScope == .any)
+    }
+
     @Test func filePromptsRejectEmptyAndTraversalNamesBeforeSubmission() {
         for name in ["", "  ", ".", "..", " .. ", "new/file", "a\0b"] {
             #expect(!SFTPBrowserModel.validPromptName(name))

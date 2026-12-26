@@ -94,7 +94,7 @@ struct CommandHistoryView: View {
                 ForEach(CommandHistoryModel.ExitFilter.allCases) { filter in
                     Text(filter.title).tag(filter)
                 }
-            } label: { EmptyView() }
+            } label: { Text(L10n.text("commandHistory.exitAny")) }
             .labelsHidden()
             // "Which machine did it run on", alongside the existing
             // where-did-it-run filters. The hosts on offer are the ones this
@@ -107,7 +107,7 @@ struct CommandHistoryView: View {
                 ForEach(model.knownHosts, id: \.self) { host in
                     Text(RemoteContext.displayText(host)).tag(CommandHistoryModel.HostScope.host(host))
                 }
-            } label: { EmptyView() }
+            } label: { Text(L10n.text("commandHistory.hostAny")) }
             .labelsHidden()
             Spacer(minLength: 0)
         }
@@ -121,7 +121,22 @@ struct CommandHistoryView: View {
     private func results(_ rows: [CommandHistoryModel.Row]) -> some View {
         Group {
             if let message = model.noPaneMessage {
-                ContentUnavailableView(message, systemImage: "terminal")
+                ContentUnavailableView {
+                    Label(message, systemImage: "terminal")
+                } actions: {
+                    Button(TerminalCommand.newWindow.title) {
+                        model.onDismiss?()
+                        (NSApp.delegate as? AppDelegate)?.newDocument(nil)
+                    }
+                    .cortaSecondaryGlassButton()
+                }
+            } else if rows.isEmpty && model.hasRecords {
+                ContentUnavailableView {
+                    Label(L10n.text("search.noResults"), systemImage: "magnifyingglass")
+                } actions: {
+                    Button(L10n.text("commandHistory.resetFilters")) { model.resetFilters() }
+                        .cortaSecondaryGlassButton()
+                }
             } else if rows.isEmpty {
                 ContentUnavailableView(
                     L10n.text("commandHistory.empty"), systemImage: "clock.arrow.circlepath")

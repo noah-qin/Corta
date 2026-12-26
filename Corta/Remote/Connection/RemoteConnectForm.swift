@@ -130,9 +130,7 @@ struct RemoteConnectForm: View {
             // Files has no window option. Keep its space so switching modes
             // never moves the host list or asks AppKit to resize the sheet.
             if let inNewWindow {
-                Toggle(L10n.text("ui.connect.inNewWindow"), isOn: inNewWindow)
-                    .accessibilityIdentifier("connect-new-window")
-                    .modifier(RemoteConnectModeVisibility(visible: mode == .ssh))
+                RemoteConnectDestination(mode: mode, inNewWindow: inNewWindow)
             }
             if let error {
                 validationMessage(error).padding(.horizontal, 6)

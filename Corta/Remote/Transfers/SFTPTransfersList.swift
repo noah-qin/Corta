@@ -178,6 +178,7 @@ private struct TransferRow: View {
     let transfer: SFTPBrowserModel.Transfer
     let model: SFTPBrowserModel
     @State private var expanded = false
+    @State private var showError = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -256,12 +257,17 @@ private struct TransferRow: View {
             Text(L10n.text("sftp.transfer.skipped")).font(.caption).foregroundStyle(.secondary)
         case .failed(let message, _):
             // A symbol and the words, never the colour alone.
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.red)
-                .lineLimit(3)
-                .help(message)
-                .textSelection(.enabled)
+            DisclosureGroup(isExpanded: $showError) {
+                Text(verbatim: message).font(.callout)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } label: {
+                Label(showError ? L10n.text("panel.details") : message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(CortaDesign.Colors.statusError)
+                    .lineLimit(3)
+                    .help(message)
+            }
         }
     }
 

@@ -80,6 +80,9 @@ struct SimulatorSettingsView: View {
                 .help(L10n.text("simulator.settings.enableHelp"))
                 .settingTarget(.simulatorCLI)
 
+                Text(L10n.text("simulator.settings.permissionsHelp"))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Group {
                     permission(.simulatorCLICapture, \.simulatorCLICapture)
                     permission(.simulatorCLIInput, \.simulatorCLIInput)
@@ -189,7 +192,8 @@ struct SimulatorSettingsView: View {
             }
             Button(L10n.text("common.cancel"), role: .cancel) {}
         } message: {
-            Text(L10n.text("simulator.disable.message"))
+            Text([L10n.text("simulator.disable.message"), ruleFiles]
+                .filter { !$0.isEmpty }.joined(separator: "\n\n"))
         }
     }
 

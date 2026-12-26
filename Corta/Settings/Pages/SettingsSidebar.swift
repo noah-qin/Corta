@@ -136,7 +136,7 @@ struct SettingsSidebar: View {
                     Button {
                         navigation.editSearch("")
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
+                        Image(systemName: "xmark.circle.fill").cortaIconTarget()
                     }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .accessibilityLabel(L10n.text("settings.search.clear"))
@@ -161,8 +161,21 @@ struct SettingsSidebar: View {
                 }
             }
             .padding(.horizontal, Self.horizontalInset).padding(.top, 6)
-            if results.isEmpty {
-                Text(L10n.text("settings.search.empty")).foregroundStyle(.secondary).padding()
+            if searching && results.isEmpty {
+                VStack(spacing: CortaDesign.Spacing.item) {
+                    Text(L10n.text("settings.search.empty"))
+                        .font(.callout).multilineTextAlignment(.center)
+                    Button(L10n.text("settings.search.clear")) {
+                        navigation.editSearch("")
+                        searchField.window?.makeFirstResponder(searchField)
+                    }
+                    .cortaSecondaryGlassButton()
+                }
+                .padding(.horizontal, Self.horizontalInset)
+                .onAppear {
+                    guard (searchField.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+                    announce(L10n.text("settings.search.empty") + " · " + navigation.selection.title)
+                }
             }
             ScrollViewReader { proxy in
                 List {

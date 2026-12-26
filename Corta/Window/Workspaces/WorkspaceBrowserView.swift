@@ -54,7 +54,8 @@ struct WorkspaceBrowserView: View {
             Text(verbatim: L10n.text(isNew ? "workspace.empty" : "search.noResults"))
                 .font(.title3.weight(.semibold))
             if isNew {
-                Text(verbatim: L10n.text("workspace.explanation"))
+                let canSave = selection.footer != nil && !selection.readOnly
+                Text(verbatim: L10n.text(canSave ? "workspace.emptyActions" : "workspace.explanation"))
                     .foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .frame(maxWidth: 345).fixedSize(horizontal: false, vertical: true)
             }

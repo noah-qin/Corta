@@ -180,7 +180,10 @@ extension SettingsView {
             .buttonStyle(.plain).accessibilityIdentifier("host-details")
             .settingTarget(.host)
         }
-        SettingsSection(L10n.text("settings.status.items"), summary: L10n.text("status.settings.help")) {
+        SettingsSection(
+            L10n.text("settings.status.items"),
+            summary: L10n.text(model.statusBar ? "status.settings.help" : "status.settings.inactive")
+        ) {
             // All six switches must exist before an offscreen search can reveal one.
             let items = SystemMetrics.Item.allCases
             Grid(horizontalSpacing: 28, verticalSpacing: 20) {
@@ -203,6 +206,7 @@ extension SettingsView {
             .settingTarget(.statusItems)
             StatusNetworkInterfaceField(model: model)
                 .settingTarget(.statusNetworkInterface)
-        }.disabled(!model.statusBar)
+        }
+        .disabled(!model.statusBar)
     }
 }

@@ -72976,6 +72976,238 @@
         }
       }
     },
+    "status.settings.inactive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aktiviere die Anzeige des Systemstatus, um diese Werte zu nutzen. Die Auswahl bleibt erhalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Show system status to use these metrics. Your selections are preserved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activa la vista del estado del sistema para usar estas métricas. Se guardan tus selecciones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activez l’affichage de l’état du système pour utiliser ces mesures. Vos choix sont conservés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「システム状況を表示」をオンにすると、選択した項目が有効になります。選択内容は保持されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시스템 상태 표시를 켜면 선택한 지표가 적용됩니다. 선택 사항은 유지됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ative a exibição do estado do sistema para usar estas métricas. Suas escolhas serão mantidas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "开启「显示系统状态」后，以下指标才会生效。已保留你的选择。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "開啟「顯示系統狀態」後，下列指標才會生效。已保留你的選擇。"
+          }
+        }
+      }
+    },
+    "commandHistory.resetFilters": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Filter zurücksetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Filters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Restablecer filtros"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Réinitialiser les filtres"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "フィルタをリセット"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "필터 재설정"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Redefinir filtros"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重置筛选条件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重設篩選條件"
+          }
+        }
+      }
+    },
+    "workspace.emptyActions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erstelle einen leeren Arbeitsbereich oder sichere die Tabs, Bereiche und Startordner dieses Fensters."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a blank workspace or save the tabs, panes and starting folders in this window."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Crea un espacio vacío o guarda las pestañas, paneles y carpetas iniciales de esta ventana."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Créez un espace de travail vide ou enregistrez les onglets, volets et dossiers de départ de cette fenêtre."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "空のワークスペースを作成するか、現在のウインドウのタブ、ペイン、開始フォルダを保存します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "빈 작업 공간을 만들거나 현재 창의 탭, 패널 및 시작 폴더를 저장하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Crie um espaço em branco ou salve as abas, painéis e pastas iniciais desta janela."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新建空白工作区，或保存当前窗口的标签页、窗格和起始目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新增空白工作區，或儲存目前視窗的分頁、窗格與起始目錄。"
+          }
+        }
+      }
+    },
+    "simulator.settings.permissionsHelp": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bei aktivierter CLI übernehmen Werkzeuge in neuen Terminalsitzungen diese Berechtigungen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the CLI is enabled, tools in new terminal sessions inherit the permissions below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Al activar la CLI, las herramientas de las nuevas sesiones de terminal heredan estos permisos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Quand la CLI est activée, les outils des nouvelles sessions du terminal héritent des autorisations ci-dessous."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "CLI を有効にすると、新しいターミナルセッションのツールが以下の権限を継承します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "CLI를 활성화하면 새 터미널 세션의 도구에 아래 권한이 적용됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Com a CLI ativada, as ferramentas das novas sessões de terminal herdam as permissões abaixo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "启用 CLI 后，新终端会话中的工具会继承以下权限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "啟用 CLI 後，新終端機工作階段中的工具會繼承下列權限。"
+          }
+        }
+      }
+    },
     "simulator.guide.skipped": {
       "extractionState": "manual",
       "localizations": {

@@ -83,6 +83,9 @@ struct RecentFailuresView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .background(.regularMaterial)
+        .onChange(of: selection.summary.counts) { _, counts in
+            AccessibilityNotification.Announcement(counts).post()
+        }
     }
 
     private var empty: some View {
@@ -90,17 +93,20 @@ struct RecentFailuresView: View {
             Image(systemName: "terminal")
                 .font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(verbatim: L10n.text("failure.empty"))
+            let hasHistory = selection.summary.panes > selection.summary.unavailable
+            Text(verbatim: L10n.text(hasHistory ? "failure.empty" : "commandHistory.empty"))
                 .font(.title3.weight(.semibold))
             Text(verbatim: L10n.text("failure.explanation"))
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
                 .frame(maxWidth: 360).fixedSize(horizontal: false, vertical: true)
-            Button(L10n.text("settings.label.shellIntegration")) {
-                let settings = SettingsWindowController.shared
-                settings.navigation.open(.control(.shellIntegration))
-                settings.show(nil)
+            if !hasHistory || selection.summary.unavailable > 0 {
+                Button(L10n.text("settings.label.shellIntegration")) {
+                    let settings = SettingsWindowController.shared
+                    settings.navigation.open(.control(.shellIntegration))
+                    settings.show(nil)
+                }
+                .cortaSecondaryGlassButton()
             }
-            .cortaSecondaryGlassButton()
         }
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

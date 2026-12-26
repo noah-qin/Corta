@@ -144,22 +144,24 @@ struct SimulatorCreateSheet: View {
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.systemImage")) {
-                        Picker("", selection: $selectedAndroidImageID) {
+                        Picker(L10n.text("simulator.create.systemImage"), selection: $selectedAndroidImageID) {
                             ForEach(androidImages) { image in
                                 Text(verbatim: image.displayName).tag(image.id)
                             }
                         }
                         .labelsHidden()
+                        .help(selectedAndroidImage?.displayName ?? "")
                         .frame(width: 240, alignment: .trailing)
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.deviceProfile")) {
-                        Picker("", selection: $selectedAndroidPresetID) {
+                        Picker(L10n.text("simulator.create.deviceProfile"), selection: $selectedAndroidPresetID) {
                             ForEach(AndroidDevicePreset.presets) { preset in
                                 Text(verbatim: preset.name).tag(preset.id)
                             }
                         }
                         .labelsHidden()
+                        .help(selectedAndroidPreset.name)
                         .frame(width: 240, alignment: .trailing)
                     }
                 }
@@ -171,17 +173,18 @@ struct SimulatorCreateSheet: View {
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.osVersion")) {
-                        Picker("", selection: $selectedRuntimeID) {
+                        Picker(L10n.text("simulator.create.osVersion"), selection: $selectedRuntimeID) {
                             ForEach(runtimes) { runtime in
                                 Text(runtime.name).tag(runtime.identifier)
                             }
                         }
                         .labelsHidden()
+                        .help(selectedRuntime?.name ?? "")
                         .frame(width: 240, alignment: .trailing)
                     }
                     Divider().padding(.horizontal, 14)
                     formRow(label: L10n.text("simulator.create.model")) {
-                        Picker("", selection: $selectedDeviceTypeID) {
+                        Picker(L10n.text("simulator.create.model"), selection: $selectedDeviceTypeID) {
                             if !iPhoneTypes.isEmpty {
                                 Section("iPhone") {
                                     ForEach(iPhoneTypes) { type in
@@ -198,6 +201,7 @@ struct SimulatorCreateSheet: View {
                             }
                         }
                         .labelsHidden()
+                        .help(selectedDeviceType?.name ?? "")
                         .frame(width: 240, alignment: .trailing)
                     }
                 }
@@ -287,7 +291,7 @@ extension SimulatorCreateSheet {
 
     private func nameField(prompt: String) -> some View {
         TextField(
-            "",
+            L10n.text("simulator.create.name"),
             text: Binding(
                 get: { deviceName },
                 set: { newValue in
@@ -296,6 +300,7 @@ extension SimulatorCreateSheet {
                 }),
             prompt: Text(verbatim: prompt)
         )
+        .labelsHidden()
         .textFieldStyle(.plain)
         .font(.system(size: 12.5))
         .padding(.horizontal, 10)

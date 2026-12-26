@@ -35,6 +35,24 @@ struct RemoteConnectModePicker: View {
     }
 }
 
+/// Reserve the same height for either mode, with a distinct destination
+/// for Files and no hidden interactive control in the tab order.
+struct RemoteConnectDestination: View {
+    let mode: RemoteConnectMode
+    @Binding var inNewWindow: Bool
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Toggle(L10n.text("ui.connect.inNewWindow"), isOn: $inNewWindow)
+                .accessibilityIdentifier("connect-new-window")
+                .modifier(RemoteConnectModeVisibility(visible: mode == .ssh))
+            Label(L10n.text("ui.connect.sftp.title"), systemImage: "folder")
+                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                .modifier(RemoteConnectModeVisibility(visible: mode == .sftp))
+        }
+    }
+}
+
 /// A mode change affects visibility, never the form's fitting size.
 /// Keep inactive controls out of mouse, keyboard and VoiceOver navigation.
 struct RemoteConnectModeVisibility: ViewModifier {

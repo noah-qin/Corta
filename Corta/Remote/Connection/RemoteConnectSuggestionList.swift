@@ -117,7 +117,7 @@ struct RemoteConnectSuggestionList: View {
                         .truncationMode(.middle)
                 }
                 rowAccessory(suggestion, isPicked: isPicked, isHovered: isHovered)
-                    .frame(width: 18)
+                    .frame(width: CortaDesign.Metrics.compactTarget)
             }
             .padding(.horizontal, 10)
             .frame(height: Self.rowHeight - 4)
@@ -141,6 +141,10 @@ struct RemoteConnectSuggestionList: View {
             onPick(suggestion)
             onConnect()
         })
+        .accessibilityAction(named: Text(L10n.text("sftp.host.connect"))) {
+            onPick(suggestion)
+            onConnect()
+        }
         .contextMenu {
             if case .recent(let target) = suggestion {
                 Button(L10n.text("ui.connect.removeRecent")) { onForget(target) }
@@ -171,10 +175,12 @@ struct RemoteConnectSuggestionList: View {
                 onForget(target)
             } label: {
                 Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    .frame(width: CortaDesign.Metrics.compactTarget, height: CortaDesign.Metrics.compactTarget)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .help(L10n.text("ui.connect.removeRecent"))
-            .accessibilityLabel(L10n.text("ui.connect.removeRecent"))
+            .accessibilityLabel(L10n.text("ui.connect.removeRecent") + " · " + suggestion.name)
         } else if isPicked {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(.tint)

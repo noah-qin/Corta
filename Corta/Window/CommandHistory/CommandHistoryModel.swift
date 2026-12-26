@@ -294,6 +294,14 @@ extension CommandHistoryModel {
                 commandText ?? L10n.text("commandHistory.textGone")))
     }
 
+    func resetFilters() {
+        directoryOnly = false
+        projectOnly = false
+        exitFilter = .any
+        hostScope = .any
+        query = ""
+    }
+
     func clearHistory() {
         pane?.session?.clearCommandRecords()
         refresh()

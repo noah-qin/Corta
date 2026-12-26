@@ -362,7 +362,8 @@ extension SimulatorOnboardingSheet {
                         step = .ready
                     }
                     .cortaSecondaryGlassButton()
-                    Button(L10n.text("simulator.guide.applyAndContinue"), action: applyRules)
+                    let applyTitle = L10n.text("simulator.guide.applyAndContinue")
+                    Button("\(applyTitle) (\(selectedAgents.count))", action: applyRules)
                         .cortaPrimaryGlassButton()
                         .disabled(selectedAgents.isEmpty || model.isCheckingAIRules || !model.simulatorReady)
                 case .ready:

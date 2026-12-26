@@ -167,7 +167,10 @@ struct WorkspaceMappingSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle(L10n.text("workspace.copyLayout"), isOn: $review.saveCopy)
                 .accessibilityIdentifier("workspace.copyLayout")
-            if review.saveCopy {
+            if !review.saveCopy {
+                Text(L10n.text("workspace.ordinaryNote")).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
                 TextField(L10n.text("workspace.name"), text: $review.name)
                     .textFieldStyle(.roundedBorder).controlSize(.large)
                     .accessibilityIdentifier("workspace.copyName")
