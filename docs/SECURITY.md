@@ -84,8 +84,8 @@ Copying a command from a web page where a hidden element appended
   (and the same feed through `bash <(…)` or `sh -c "$(curl …)"`),
   `sudo`, recursive forced `rm`, backslash-newline continuations and
   `ConcealingScalars`, regardless of bracketed paste. `always` gives the same
-  protection. `off` disables dialogs. The pane-local
-  suppression checkbox lasts only for the pane. The dialog names each risk
+  protection. `off` disables these content warnings. The suppression
+  checkbox lasts only for the pane. The dialog names each risk
   and displays concealed scalars as Unicode codes. Cancel queues no bytes;
   cancellation of an already queued paste still uses `Paste.closing`.
   Deterministic conservative patterns can produce false positives and do
@@ -103,20 +103,23 @@ Copying a command from a web page where a hidden element appended
   the bytes cannot be closed from here.
 - A newline warns even when the child claims `?2004`. Output can turn that
   mode on with nothing behind it that treats the markers as data, such as an
-  old line editor beyond `ssh`. The pane's suppression checkbox still lasts
-  only for that pane; `paste-warning = off` is what disables the dialog.
+  old line editor beyond `ssh`.
+- Production rules (§4.11) add a separate confirmation for each paste to
+  a matching host or an unverified remote destination. Neither the checkbox
+  nor `paste-warning = off` suppresses it. A change of protected destination
+  or foreground process group invalidates the approval.
 - A paste, like any other input, is bound to the session it was asked for. If
   that session has stopped, or the pane has a new one, by the time the warning
   is answered or the scan finishes, nothing is sent.
 
-**Send Selection to Agent Pane** and **Send Last Command Output to Agent
-Pane** enter the same paste path as Compose Text. The user starts the
-transfer between panes of one window, then sends from the agent pane’s
-in-memory draft. Before adding to the draft, review the preview. **Body
-only** removes the generated source header. It leaves any hostnames,
-paths, secrets or instructions in the terminal text itself. Both modes
-wrap the text in a code fence. An agent may still follow instructions
-inside it, just as with a manual paste.
+**Send Selection to Agent Pane**, **Send Last Command Output to Agent
+Pane** and the diagnostic preview target a local agent in the same window.
+Private panes are excluded. The user reviews a local preview before adding
+text to the destination's in-memory draft. **Body only** removes the
+generated source header. Masking is a separate, reversible step (§5).
+Review the remaining text for credentials and instructions. A code fence
+cannot prevent an agent from following instructions inside it. Adding a
+draft sends no input. Pasting the draft uses the Compose Text paste path.
 
 ### 2.4 URLs and hyperlinks
 
@@ -260,7 +263,10 @@ clipboard — and genuinely dangerous.
 Automatic copies of selected text are separate from OSC 52. With
 `copy-on-select-local-only = true` (the default), Corta asks macOS to keep those copies
 off Universal Clipboard. Local apps may still read them. Manual copies
-with ⌘C or Copy use the normal clipboard in regular windows.
+with ⌘C or Copy use the normal clipboard in regular windows. Private
+windows disable automatic selection copies, keep manual terminal copies
+on this Mac and refuse program-initiated clipboard writes even when
+`allow-clipboard-write` is enabled.
 
 - **Write** (remote sets the local clipboard): implemented in M7.11, off
   by default, behind `allow-clipboard-write`. Any output could place
@@ -587,6 +593,11 @@ application is frontmost the lock is open, and the titlebar says so. It is
 a user-facing option rather than a default because it is system-wide and
 also blocks accessibility clients, macro tools and text expanders.
 
+The optional `recall-hotkey` registers a single system shortcut without
+requesting Accessibility or Input Monitoring. It can reveal an existing
+ordinary terminal window, including a minimized one. It skips private
+windows and windows waiting on a sheet or close confirmation.
+
 ### 4.6 External automation is a third trust boundary
 
 Three routes let something *outside* a Corta window open one: Finder's
@@ -767,9 +778,24 @@ execution or clipboard trust boundaries described above.
 
 ### 4.10 Local simulator IPC (`simulator-cli`)
 
-By default, a pane with an enabled CLI can list devices and query limited status and capabilities. Screen details, recording paths and the foreground app require capture permission. Each grant is bound to one live pane for 15 minutes on a monotonic clock. Settings cap the available purposes. Revocation, expiry and narrower settings cancel pending work and stop that pane's recordings. Child exit revokes the credential. A replacement shell gets a new identity. Closing a pane or disabling IPC revokes its credential. Revoking extra permissions leaves basic discovery available while the CLI remains enabled. Operations already sent to a device can take effect, and explicit exports remain on disk.
+The CLI is off by default. Enabling it adds `Contents/Resources/bin` to
+new regular shells and exposes a Unix socket in a per-run `0700` directory.
+The socket mode is `0600`. The server checks the effective UID, a random
+32-byte token scoped to the pane and the live pane identity. Child processes
+inherit this bearer credential and share its grants. Enable the CLI only
+in trusted environments. Private panes receive no credential.
 
-The default is off. Enabling the setting adds `Contents/Resources/bin` to new terminal shells at runtime and exposes a Unix socket in a per-run `0700` directory. The socket mode is `0600`. The server checks the effective UID, a random 32-byte token scoped to the pane, and the live pane identity. The token is a bearer credential inherited by child processes. Enable this feature only in trusted environments. Closing a pane revokes its token. Disabling IPC cancels pending work. Already dispatched device operations cannot always be undone.
+Basic access covers discovery and limited status and capability queries.
+Screen details, recording paths and the foreground app require capture
+permission. Installation also requires control. Settings limit which
+purposes the user can grant through **Shell ▸ Simulator Permissions…**.
+Each grant lasts 15 minutes on a monotonic clock and applies to one pane.
+
+Revocation, expiry and narrower settings cancel pending work and stop the
+pane's recordings. Revoking extra permissions leaves basic discovery
+available. Shell exit, pane closure or disabling IPC revokes the credential.
+A replacement shell gets a new identity. Operations already sent to a
+device can take effect, and explicit exports remain on disk.
 
 - Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
 - Input is limited to 64 KiB per request. The server admits 16 clients including running commands. Device mutations are serialized by rejecting concurrent operations. Subprocess pipes, image dimensions and wait durations are bounded.
@@ -786,13 +812,32 @@ pointers for linked checkouts. No Git hook or repository command runs.
 A recent directory is a suggestion from terminal reports. Opening one
 requires an explicit user choice.
 
+Failure inspection, keyboard selection of command output and command-scoped
+workspace search require retained prompt, output-start and completion
+marks. The shell supplies these marks, so they cannot authenticate output.
+**Copy Context** uses the local clipboard. **Reuse Recent Argument…**
+scans the current pane on request and adds a quoted word to its draft
+without keeping a separate history. Review both the text and destination
+before pasting. Credential filters can miss sensitive values.
+
 Server labels are local rules for Corta-initiated SSH targets. Terminal
 reports cannot assign a trusted staging badge or remove a production
 warning. With a production rule active, unverified remote destinations
 require explicit paste consent too. The destination and terminal session
 are checked again after review. Shell commands, jump hosts and same-user
 processes can obscure the actual destination. These labels give context
-and do not authenticate the remote host.
+and do not authenticate the remote host. The managed editor flags uploads
+to production and defaults to dismissal. These checks do not intercept
+commands typed directly into the shell.
+
+### 4.12 Terminal settings import
+
+The iTerm2 and Ghostty importer accepts regular files up to 1 MiB. It maps
+recognized settings to a limited set of Corta configuration lines and
+shows them before appending. It ignores commands, environment values,
+triggers, connection details and include directives. Conflicting shortcuts
+are skipped. The last import retains one in-memory backup until Corta quits.
+Undo checks the current file first to avoid overwriting subsequent edits.
 
 ## 5. Data at Rest
 

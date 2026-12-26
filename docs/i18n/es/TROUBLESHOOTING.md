@@ -200,6 +200,22 @@ Ese es el comportamiento predeterminado de macOS, y Corta lo mantiene. Pon `opti
 + tecla, como hace la tecla Alt de un teclado de PC. Las teclas especiales (flechas, teclas de función) transmiten ⌥ como
 modificador de xterm en cualquier caso.
 
+Con `left-option = meta` y `right-option = text`, la tecla ⌥ derecha queda libre para escribir caracteres
+especiales. Si usas `inherit` o no se distingue el lado, se aplica `option-as-meta`.
+
+### Un atajo no responde
+
+El atajo global está desactivado por defecto. Abre una ventana normal, cierra sus diálogos y prueba una combinación
+libre como `recall-hotkey = alt+space`. Para una secuencia, enfoca el terminal, termina la composición de texto y
+pulsa la segunda combinación antes de que pasen 1,25 segundos. Comprueba si hay conflictos en ambos pasos.
+
+### Faltan ajustes al importar desde iTerm2 o Ghostty
+
+Pulsa ⇧⌘P, elige **Importar ajustes del terminal…** y abre un archivo normal de hasta 1 MiB. La vista previa indica
+los conflictos y los elementos omitidos. Corta ignora las órdenes de shell y las directivas de inclusión de otros
+archivos. **Deshacer importación de ajustes del terminal** solo se aplica a la última importación hasta que cierres
+Corta o edites el archivo. Si faltan caracteres, ejecuta **Diagnóstico de fuentes…** en el panel afectado.
+
 ### Los colores o `TERM` se ven mal a través de ssh
 
 Corta anuncia `TERM=xterm-256color` a propósito (`docs/DECISIONS.md` D08). Compartir ese valor de TERM no implica una
@@ -250,18 +266,62 @@ sesiones locales estándar de zsh que usan los hooks automáticos reciben la ver
 
 ## Comportamientos distintos de otros terminales
 
+### No se ha restaurado una ventana privada
+
+Las ventanas privadas abiertas con ⇧⌘N quedan fuera de la restauración, la búsqueda entre paneles y los envíos a
+agentes. La edición remota gestionada se desactiva porque requiere una copia local persistente. Las descargas
+explícitas, el historial de la shell gestionado por otras herramientas y los registros del servidor pueden
+conservarse.
+
+### Falta un árbol de trabajo o la salida de una orden
+
+En un panel normal, ve al directorio de trabajo local y espera a que la shell comunique el directorio antes de
+volver a pulsar ⇧⌘J. En los árboles vinculados deben coincidir ambas referencias de Git. En
+**Buscar en el espacio de trabajo…**, elige **Todas las ventanas** y borra los filtros.
+
+Si ⌘I en **Fallos recientes…** o las teclas `[`, `]` y `o` en el modo de copia por teclado no encuentran la salida,
+comprueba la integración de la shell. Deben conservarse las marcas OSC 133 del indicador, el inicio de la salida y
+el fin de la orden. Esc sale del modo sin copiar.
+
+### Añadir al borrador no ha enviado nada
+
+Elige un agente local en la misma ventana. **Solo el cuerpo** solo elimina el encabezado de origen. Alterna el
+enmascaramiento para comparar con el original, oculta otra ruta si hace falta y revisa si quedan datos sensibles.
+**Reutilizar un argumento reciente…** omite líneas con indicios habituales de credenciales y añade un argumento
+entre comillas al borrador del panel actual. Revísalo y pulsa ⌘Retorno para pegarlo.
+
+### Al pegar se sigue pidiendo confirmación
+
+Revisa **Shell ▸ Entornos de servidor…**. Si existe alguna regla de producción, los servidores de producción que
+coinciden y los destinos remotos sin verificar requieren confirmación incluso con `paste-warning = off`. Si cambia
+el destino o la tarea en primer plano, comprueba de nuevo el destino antes de reintentar. El editor gestionado
+también avisa antes de subir archivos a producción.
+
+### La descarga de una carpeta por SFTP se detiene por un conflicto de `.corta-part`
+
+Comprueba si quedó una descarga parcial o si en el servidor hay nombres como `app` y `app.corta-part`. Sobrescribir
+la carpeta no resuelve el conflicto. Conserva el archivo parcial y descarga el archivo afectado por separado en otra
+ubicación.
+
+### `corta sim list` funciona pero la captura falla
+
+Tras activar `simulator-cli`, abre una nueva shell normal. En su panel, usa **Shell ▸ Permisos del simulador…** para
+conceder o revocar el acceso. Los ajustes limitan las opciones. La instalación también requiere control. Los
+procesos que usan la misma credencial del panel comparten el permiso de 15 minutos. Reiniciar la shell lo anula.
+Para hacer capturas, selecciona **Inspeccionar y capturar pantallas**.
+
 ### Se copia nada más terminar de seleccionar
 
-`copy-on-select` está activado por defecto y lo confirma con una etiqueta en la esquina del panel. Ponlo en `false` para
-copiar solo con ⌘C.
-
-Usa `copy-on-select-local-only = true` para excluir las copias automáticas del portapapeles universal. ⌘C y las escrituras OSC 52 siguen igual.
+`copy-on-select` y `copy-on-select-local-only` valen `true` por defecto. Pon la primera opción en `false` para
+copiar manualmente o la segunda en `false` para permitir el portapapeles universal en copias automáticas. En
+ventanas normales ⌘C usa el portapapeles habitual. Las ventanas privadas desactivan la copia automática y mantienen
+las copias manuales en este Mac. Las apps locales pueden seguir leyéndolas.
 
 ### Un programa dijo que había copiado al portapapeles, y no se copió nada
 
-La *escritura* de OSC 52 está desactivada por defecto: de lo contrario, cualquier salida de un programa podría poner en el
-portapapeles un texto que luego pegarías. `allow-clipboard-write = true` la activa, y es lo que necesitan `tmux` y una
-sesión `ssh` remota. La dirección de *lectura* no existe con ningún ajuste.
+Cualquier salida del terminal podría sobrescribir el portapapeles, por lo que la escritura OSC 52 está desactivada
+por defecto. Usa `allow-clipboard-write = true` solo con fuentes de confianza. Las ventanas privadas siempre
+rechazan estas escrituras. La lectura OSC 52 siempre está desactivada.
 
 ### Al cerrar una ventana me pregunta si estoy seguro
 
