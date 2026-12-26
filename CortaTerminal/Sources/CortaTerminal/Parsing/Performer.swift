@@ -80,6 +80,10 @@ struct Performer: ParserPerformer, Sendable {
         grid.writeCJK(bytes)
     }
 
+    mutating func printBoxDrawing(_ scalar: UInt32, count: Int) {
+        grid.writeRepeatedNarrow(scalar, count: count)
+    }
+
     mutating func printReplacements(_ count: Int) {
         grid.writeReplacements(count)
     }

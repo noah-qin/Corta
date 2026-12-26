@@ -28,10 +28,13 @@ public protocol ParserPerformer {
     /// dispatch per byte on the common path.
     mutating func printASCII(_ bytes: ArraySlice<UInt8>)
 
-    /// A run of two or more whole three-byte sequences for CJK Unified
-    /// Ideographs (U+4E00...U+9FFF) in the ground state, already validated by
+    /// A run of two or more whole three-byte sequences for CJK
+    /// ideographs and spacing kana in the ground state, already validated by
     /// the parser: `bytes.count` is a multiple of three.
     mutating func printCJK(_ bytes: ArraySlice<UInt8>)
+
+    /// Repeated identical box-drawing characters in U+2500...U+257F.
+    mutating func printBoxDrawing(_ scalar: UInt32, count: Int)
 
     /// `count` U+FFFD in a row, one for each byte of a run that is malformed
     /// UTF-8 on its own (a stray continuation, `C0`, `C1`, `F5`–`FF`) in the
@@ -79,6 +82,10 @@ extension ParserPerformer {
 
     public mutating func printASCII(_ bytes: ArraySlice<UInt8>) {
         for byte in bytes { print(UInt32(byte)) }
+    }
+
+    public mutating func printBoxDrawing(_ scalar: UInt32, count: Int) {
+        for _ in 0..<count { print(scalar) }
     }
 
     public mutating func printReplacements(_ count: Int) {

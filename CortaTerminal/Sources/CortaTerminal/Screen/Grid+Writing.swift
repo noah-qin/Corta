@@ -48,7 +48,7 @@ extension Grid {
             combine(scalar, row: target.row, column: target.column)
             return
         }
-        switch displayWidth(of: value) {
+        switch supplementaryWidth(of: value) {
         case 0:
             writeZeroWidth(scalar)
         case 2 where columns >= 2:
@@ -160,7 +160,11 @@ extension Grid {
     /// Asian Ambiguous), insert mode, and autowrap off, where the cursor stays
     /// on the last column and the cell before it is the join target.
     public mutating func writeReplacements(_ count: Int) {
-        let replacement = UTF8Decoder.replacement
+        writeRepeatedNarrow(UTF8Decoder.replacement, count: count)
+    }
+
+    /// Repeated box-drawing characters and U+FFFD share the same rules.
+    mutating func writeRepeatedNarrow(_ replacement: UInt32, count: Int) {
         guard count > 0 else { return }
         write(replacement)
         var remaining = count - 1
@@ -190,17 +194,19 @@ extension Grid {
         }
     }
 
-    /// A run of CJK Unified Ideographs from the parser (three bytes each, a
+    /// A run of CJK ideographs and spacing kana (three bytes each, a
     /// multiple of three, two or more of them): width 2, never combining. The
-    /// first goes the ordinary way, since it may continue a ZWJ cluster; after
+    /// first goes the ordinary way if it could continue a ZWJ cluster; after
     /// it the previous cell is an ideograph. Whole pairs that fit the row are
     /// written in one go; a pending wrap, the last column, insert mode,
     /// autowrap off and a one-column screen take `write` for the scalar, which
     /// is what they always did.
     public mutating func writeCJK(_ bytes: ArraySlice<UInt8>) {
         var index = bytes.startIndex
-        write(Self.ideograph(bytes, at: index))
-        index += 3
+        if hasZWJInGraphemes {
+            write(Self.ideograph(bytes, at: index))
+            index += 3
+        }
         while index < bytes.endIndex {
             if pendingWrap || insertMode || !autowrapEnabled || columns < 2 || cursor.column >= columns - 1 {
                 write(Self.ideograph(bytes, at: index))
