@@ -24,6 +24,7 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 - [History suggestions (zsh)](#history-suggestions-zsh)
 - [Remote work: SSH and SFTP](#remote-work-ssh-and-sftp)
 - [Images in the terminal](#images-in-the-terminal)
+- [Simulators](#simulators)
 - [The command palette](#the-command-palette)
 - [macOS integration](#macos-integration)
 - [Speed and battery](#speed-and-battery)
@@ -750,7 +751,9 @@ With the hooks loaded, automatically or through startup-file installation:
   Exit status 130 counts as interrupted. A missing status is unknown.
   The summary counts the most recent running commands separately and
   flags panes without history. An empty list can mean that the shell
-  reported no statuses. Entries can expire after a clear, a session
+  reported no statuses. Open the info button for coverage details. If the
+  footer offers **Shell Integration**, use it to review the settings for
+  command reporting. Entries can expire after a clear, a session
   restart or a scrollback eviction. An alternate screen must be closed
   before you can return to a prompt behind it. ⌥⌘J still goes to the
   next waiting pane.
@@ -1094,6 +1097,12 @@ long as they send the image itself: Corta refuses by design to read a file
 path a program names, and animation is not supported. A picture larger than the
 pane is scaled to fit it.
 
+## Simulators
+
+In View, choose **Toggle Simulator Sidebar**. Select a device or use **New Simulator**. For Android, check the API level, architecture and image variant before creating the device.
+
+Open **Apps** on a running device and type part of a name or identifier. Clearing the search keeps the field ready for typing. Use **Refresh Apps** after installing an app.
+
 ## The command palette
 
 ⇧⌘P opens the command palette: every command Corta has, searchable by
@@ -1105,6 +1114,8 @@ A search also matches saved workspace names and folder segments. Choose
 a project to return to its live window or reopen its saved layout.
 Clicking another window closes the palette and leaves that window in front.
 It is the quickest way to reach the commands that have no default shortcut.
+
+Group headings label the results. Use the arrow keys to move between available commands. The selected command has its own accessibility state.
 
 ## macOS integration
 

@@ -767,7 +767,13 @@ execution or clipboard trust boundaries described above.
 
 ### 4.10 Local simulator IPC (`simulator-cli`)
 
-The default is off. Enabling the setting adds `Contents/Resources/bin` to new terminal shells at runtime and exposes a Unix socket in a per-run `0700` directory. The socket mode is `0600`. The server checks the effective UID, a random 32-byte token scoped to the pane, and the live pane identity. The token is a bearer credential inherited by child processes. Enable this feature only in trusted environments. Closing a pane revokes its token. Disabling IPC cancels pending work. Already dispatched device operations cannot always be undone.
+Opening the sidebar or filtering installed apps leaves CLI access off by
+default. **Enable & Continue** in the setup guide applies the selected
+permissions. The following step can write instructions for selected tools.
+Skip it to leave those files alone. After partial success, check which
+files were updated before retrying. See [simulator settings](CONFIGURATION.md#simulator-testing).
+
+Enabling the setting adds `Contents/Resources/bin` to new terminal shells at runtime and exposes a Unix socket in a per-run `0700` directory. The socket mode is `0600`. The server checks the effective UID, a random 32-byte token scoped to the pane, and the live pane identity. The token is a bearer credential inherited by child processes. Enable this feature only in trusted environments. Closing a pane revokes its token. Disabling IPC cancels pending work. Already dispatched device operations cannot always be undone.
 
 - Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
 - Input is limited to 64 KiB per request. The server admits 16 clients including running commands. Device mutations are serialized by rejecting concurrent operations. Subprocess pipes, image dimensions and wait durations are bounded.

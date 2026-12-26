@@ -5,6 +5,13 @@
 Performance is the first priority (`DESIGN.md` §1). This document states
 the targets, the rules that protect them, and how they are measured.
 
+**Embedded simulators.** The measurements below concern the terminal.
+For the sidebar, follow the [simulator measurement procedure](TESTING.md#simulator-presentation-and-cli-verification).
+Compute displayed frame intervals from nonzero presentation timestamps
+while the sidebar is visible. Report guest updates, offscreen GPU
+completions and unpresented frames separately. Include device model,
+platform, resolution, workload and whether the window was occluded.
+
 **The language is not the bottleneck.** Every modern GPU terminal —
 Ghostty, Alacritty, kitty — shares the same architecture: a glyph atlas
 and instanced quads. What separates fast from slow is the two decisions

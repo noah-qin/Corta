@@ -99,6 +99,12 @@ names an Intel one.
 
 ---
 
+## Simulators
+
+### Creation is unavailable or an app is missing
+
+Check that Xcode has a compatible iOS runtime or the Android SDK has a matching system image. If the device is running, clear the app search, include system apps if needed and choose **Refresh Apps**. **Refresh Devices** reloads the device list.
+
 ## Starting
 
 ### The window opens blank, or opens and closes

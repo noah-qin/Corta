@@ -1013,6 +1013,19 @@ of the launch you control, never through `launchctl setenv`. Then run the
 launched-app check in
 [conformance §4.4](CONFORMANCE.md#44-app-layer-verification-requires-a-launched-app).
 
+**Window-free UI checks.** Use an isolated stage with window restoration
+disabled. Keep the host inactive and windows unordered. Record visible window
+count and process activation with each capture. Render synthetic content and
+read back Metal layers separately when a view snapshot omits the terminal.
+Record which states were injected. Never submit test commands or modify
+devices, credentials or saved workspaces to capture a confirmation.
+
+Inspect the accessibility tree after entering text. Check the editable find
+cell as well as its parent, palette headings, selection and disabled rows.
+Clear the simulator app filter and check that focus returns. Exercise Return,
+keypad Enter and Escape on a disposable host-key sheet with a stubbed reply.
+Check that workspace clearing has no destructive default.
+
 **Glass under the accessibility settings.** Reduce Transparency and
 Increase Contrast are system settings, so they are not switched to check
 the find bar and the command palette. The development build's

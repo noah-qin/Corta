@@ -30,6 +30,7 @@ alterados ([Atalhos de teclado](#keyboard-shortcuts)).
 - [Sugestões do histórico (zsh)](#history-suggestions-zsh)
 - [Trabalho remoto: SSH e SFTP](#remote-work-ssh-and-sftp)
 - [Imagens no terminal](#images-in-the-terminal)
+- [Simuladores](#simulators)
 - [A paleta de comandos](#the-command-palette)
 - [Integração com o macOS](#macos-integration)
 - [Velocidade e bateria](#speed-and-battery)
@@ -739,6 +740,14 @@ de pixels no total. Outras ferramentas compatíveis com o protocolo, como `timg`
 enviem a própria imagem: o Corta se recusa, por projeto, a ler um caminho de arquivo indicado por um programa, e animação
 não é compatível. Uma imagem maior que o painel é reduzida para caber nele.
 
+<a id="simulators"></a>
+
+## Simuladores
+
+No menu Visualização, escolha **Mostrar ou ocultar a barra de simuladores**. Selecione um dispositivo ou clique em **Novo Simulador**. No Android, confira o nível da API, a arquitetura e a variante da imagem.
+
+Abra **Apps** com o dispositivo em execução e digite parte do nome ou identificador. Ao limpar a busca, o campo continua em foco. Após instalar um app, escolha **Atualizar lista de apps**.
+
 <a id="the-command-palette"></a>
 
 ## A paleta de comandos
@@ -748,6 +757,8 @@ letras e pressione Return. As letras correspondem em ordem, não necessariamente
 nome de um grupo (`panes`) ou o nome de configuração de um comando (`new-tab`) também o encontram. Os comandos executados
 recentemente aparecem primeiro. Clicar em outra janela fecha a paleta e deixa essa janela na frente. É o jeito mais rápido
 de chegar aos comandos que não têm atalho padrão.
+
+Os títulos agrupam os resultados. Use as setas para percorrer os comandos disponíveis. Os recursos de acessibilidade identificam o comando selecionado separadamente.
 
 <a id="macos-integration"></a>
 

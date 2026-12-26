@@ -61,13 +61,8 @@ enum GlassAppearancePreview {
     }
 
     private static func field() -> NSSearchField {
-        let field = NSSearchField()
+        let field = SearchBarView.makeField()
         field.stringValue = "README"
-        field.isBezeled = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        (field.cell as? NSSearchFieldCell)?.searchButtonCell = nil
-        (field.cell as? NSSearchFieldCell)?.cancelButtonCell = nil
         return field
     }
 }

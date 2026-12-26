@@ -244,6 +244,8 @@ Xcode filesystem-synchronized groups; SwiftPM discovers sources recursively.
 
 | Directory | Contents |
 | --- | --- |
+| `Corta/DesignSystem/` | Shared colors, shapes, spacing, action styles and adaptive content surfaces. See the [design system](DESIGN-SYSTEM.md). |
+| `Corta/Simulator/` | Device discovery, sidebar, display, installed apps and local simulator control. Setup lives in Settings. |
 | `Corta/Window/Splits/` | Split tree, split controller, pane dragging and drop planning |
 | `Corta/Window/Tabs/` | Tabs, tab strip, tab icons and waiting-pane queue |
 | `Corta/Window/CommandPalette/`, `CommandHistory/`, `StatusBar/` | Palette and agent directory, history UI, system metrics and status UI |

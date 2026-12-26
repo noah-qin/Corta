@@ -12,6 +12,15 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Command palette headings, selected commands and unavailable actions now
+  expose distinct accessibility states. Find and search fields keep their
+  names while typing, including the editable pane search cell.
+- The simulator app list names its refresh action in all nine languages.
+  Clearing the filter returns focus to search. Android image choices show
+  the API level, architecture and variant.
+- Recent Failures keeps its actions visible in compact windows and offers
+  Shell Integration when history is missing. Command History separates
+  filling a prompt from running a command.
 - Primary and secondary actions share native glass styles across Settings,
   workspaces, terminal panels, simulators and remote tools. The light accent,
   selection marks, icon targets and content surfaces are more consistent.
