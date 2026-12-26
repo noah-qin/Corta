@@ -121,7 +121,7 @@ private struct SlidingGlassPill: NSViewRepresentable {
             wantsLayer = true
             glass.wantsLayer = true
             glass.style = .regular
-            glass.tintColor = .controlAccentColor
+            glass.tintColor = NSColor(named: "AccentColor") ?? .systemBlue
             opaquePill.wantsLayer = true
             addSubview(glass)
             addSubview(opaquePill)
@@ -140,8 +140,9 @@ private struct SlidingGlassPill: NSViewRepresentable {
 
         private func refreshColors() {
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                glass.tintColor = .controlAccentColor
-                opaquePill.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+                let accent = NSColor(named: "AccentColor") ?? .systemBlue
+                glass.tintColor = accent
+                opaquePill.layer?.backgroundColor = accent.cgColor
             }
         }
 

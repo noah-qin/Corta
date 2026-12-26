@@ -1,0 +1,350 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import SwiftUI
+
+/// Three-step guided onboarding sheet for Corta's zero-residue iOS Simulator
+/// CLI and English AI agent instruction blocks.
+struct SimulatorOnboardingSheet: View {
+    @Bindable var model: SettingsModel
+    @Environment(\.dismiss) private var dismiss
+
+    enum Step: Int, CaseIterable {
+        case overview = 0
+        case aiRules = 1
+        case ready = 2
+    }
+
+    @State private var step: Step = .overview
+    @State private var selectedAgents: Set<AIAgentKind> = []
+    @State private var didApplyRules = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            stepHeader
+            Divider()
+            ScrollView {
+                stepContent
+                    .padding(24)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            stepFooter
+        }
+        .frame(width: 560, height: 460)
+        .onAppear {
+            model.refreshSimulatorState()
+            preselectDetectedAgents()
+        }
+        .onChange(of: model.aiRuleStatuses) { _, _ in
+            if selectedAgents.isEmpty && !didApplyRules {
+                preselectDetectedAgents()
+            }
+        }
+    }
+
+    private func preselectDetectedAgents() {
+        var detected: Set<AIAgentKind> = []
+        for agent in AIAgentKind.allCases {
+            switch model.aiRuleStatuses[agent] {
+            case .notInstalled(directoryExists: true), .outdated:
+                detected.insert(agent)
+            default:
+                break
+            }
+        }
+        selectedAgents = detected
+    }
+
+    private var stepHeader: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "iphone.badge.play")
+                .font(.system(size: 24))
+                .foregroundStyle(CortaDesign.Colors.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.text("simulator.guide.title"))
+                    .font(.system(size: 16, weight: .semibold))
+                Text(L10n.format("simulator.guide.stepCounter", step.rawValue + 1, Step.allCases.count))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            HStack(spacing: 6) {
+                ForEach(Step.allCases, id: \.self) { item in
+                    Capsule()
+                        .fill(item.rawValue <= step.rawValue ? Color.accentColor : Color.primary.opacity(0.15))
+                        .frame(width: item == step ? 22 : 8, height: 6)
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+    }
+
+    @ViewBuilder
+    private var stepContent: some View {
+        switch step {
+        case .overview:
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L10n.text("simulator.guide.overviewTitle"))
+                    .font(.system(size: 14, weight: .semibold))
+                Text(L10n.text("simulator.guide.overviewBody"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    bullet(
+                        symbol: "shippingbox",
+                        title: L10n.text("simulator.guide.bulletBundledTitle"),
+                        detail: L10n.text("simulator.guide.bulletBundledDetail"))
+                    bullet(
+                        symbol: "lock.shield",
+                        title: L10n.text("simulator.guide.bulletPrivateTitle"),
+                        detail: L10n.text("simulator.guide.bulletPrivateDetail"))
+                    bullet(
+                        symbol: "trash",
+                        title: L10n.text("simulator.guide.bulletCleanTitle"),
+                        detail: L10n.text("simulator.guide.bulletCleanDetail"))
+                }
+                .padding(.top, 4)
+
+                HStack(spacing: 10) {
+                    if model.configuration.simulatorCLI {
+                        Label(L10n.text("simulator.guide.cliEnabled"), systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Button(L10n.text("simulator.guide.enableNow")) {
+                            model.setSimulatorCLI(true)
+                        }
+                        .cortaPrimaryGlassButton()
+                    }
+                }
+                .padding(.top, 8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+        case .aiRules:
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L10n.text("simulator.guide.aiRulesTitle"))
+                    .font(.system(size: 14, weight: .semibold))
+                Text(L10n.text("simulator.guide.aiRulesBody"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(AIAgentKind.allCases) { agent in
+                        let status = model.aiRuleStatuses[agent] ?? .notInstalled(directoryExists: false)
+                        let disabled = status == .malformed || {
+                            if case .unreadable = status { return true }
+                            return false
+                        }()
+                        Toggle(isOn: Binding(
+                            get: { selectedAgents.contains(agent) },
+                            set: { checked in
+                                if checked { selectedAgents.insert(agent) } else { selectedAgents.remove(agent) }
+                            })) {
+                            HStack(spacing: 8) {
+                                Text(verbatim: agent.displayName)
+                                    .font(.system(size: 13, weight: .medium))
+                                Text(verbatim: "~/" + agent.relativeFilePath)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                agentBadge(status)
+                            }
+                        }
+                        .disabled(disabled)
+                    }
+                }
+                .padding(10)
+                .background(
+                    CortaDesign.Colors.surfaceFill,
+                    in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
+                        .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5)
+                }
+
+                Text(L10n.text("simulator.guide.promptPreviewLabel"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+
+                ScrollView {
+                    Text(verbatim: AIRulesManager.managedBlock)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                }
+                .frame(height: 130)
+                .background(
+                    CortaDesign.Colors.surfaceFill,
+                    in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
+                        .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+        case .ready:
+            VStack(alignment: .leading, spacing: 14) {
+                Label(L10n.text("simulator.guide.readyTitle"), systemImage: "checkmark.seal.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.green)
+
+                Text(L10n.text("simulator.guide.readyBody"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+
+                commandRow("corta sim list --json")
+                commandRow("corta sim run --udid <id> --app <path> --json")
+                commandRow("corta sim status --udid <id> --json")
+                commandRow("corta sim screenshot --udid <id> --json")
+                commandRow("corta sim record start --udid <id>")
+                commandRow("corta sim record stop --udid <id>")
+
+                Text(L10n.text("simulator.guide.readyNote"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+extension SimulatorOnboardingSheet {
+    private func bullet(symbol: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 14))
+                .foregroundStyle(CortaDesign.Colors.accent)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func agentBadge(_ status: AIRuleStatus) -> some View {
+        switch status {
+        case .notInstalled(let directoryExists):
+            Text(directoryExists
+                ? L10n.text("simulator.aiRules.statusDetected")
+                : L10n.text("simulator.aiRules.statusNotFound"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+        case .installed:
+            Text(L10n.text("simulator.aiRules.statusInstalled"))
+                .font(.system(size: 10))
+                .foregroundStyle(.green)
+        case .outdated:
+            Text(L10n.text("simulator.aiRules.statusOutdated"))
+                .font(.system(size: 10))
+                .foregroundStyle(.orange)
+        case .malformed:
+            Text(L10n.text("simulator.aiRules.statusMalformed"))
+                .font(.system(size: 10))
+                .foregroundStyle(.red)
+        case .unreadable:
+            Text(L10n.text("simulator.aiRules.statusUnreadable"))
+                .font(.system(size: 10))
+                .foregroundStyle(.red)
+        }
+    }
+
+    private func commandRow(_ command: String) -> some View {
+        HStack {
+            Text(verbatim: command)
+                .font(.system(size: 11.5, design: .monospaced))
+                .textSelection(.enabled)
+            Spacer()
+            CortaContentIconButton(
+                symbol: "doc.on.doc",
+                help: L10n.text("simulator.guide.copyCommand"),
+                size: 24,
+                iconSize: 10.5
+            ) {
+                AppPasteboard.clipboard.clearContents()
+                AppPasteboard.clipboard.setString(command, forType: .string)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            CortaDesign.Colors.surfaceFill,
+            in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
+                .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5)
+        }
+    }
+
+    private var stepFooter: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                if step != .overview {
+                    Button(L10n.text("simulator.guide.back")) {
+                        step = Step(rawValue: step.rawValue - 1) ?? .overview
+                    }
+                    .cortaSecondaryGlassButton()
+                } else {
+                    Button(L10n.text("common.close")) {
+                        dismiss()
+                    }
+                    .cortaSecondaryGlassButton()
+                    .keyboardShortcut(.cancelAction)
+                }
+                Spacer()
+                switch step {
+                case .overview:
+                    Button(L10n.text("simulator.guide.next")) {
+                        if !model.configuration.simulatorCLI {
+                            model.setSimulatorCLI(true)
+                        }
+                        step = .aiRules
+                    }
+                    .cortaPrimaryGlassButton()
+                case .aiRules:
+                    Button(L10n.text("simulator.guide.skip")) {
+                        step = .ready
+                    }
+                    .cortaSecondaryGlassButton()
+                    Button(L10n.text("simulator.guide.applyAndContinue")) {
+                        didApplyRules = true
+                        if !selectedAgents.isEmpty {
+                            model.installOrUpdateAIRules(Array(selectedAgents), enableCLI: true)
+                        }
+                        step = .ready
+                    }
+                    .cortaPrimaryGlassButton()
+                    .disabled(selectedAgents.isEmpty || model.isCheckingAIRules)
+                case .ready:
+                    Button(L10n.text("simulator.guide.done")) {
+                        dismiss()
+                    }
+                    .cortaPrimaryGlassButton()
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+    }
+}

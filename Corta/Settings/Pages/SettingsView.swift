@@ -26,7 +26,7 @@ struct SettingsView: View {
 
     enum Category: String, CaseIterable, Identifiable {
         case general, appearance, themes, terminal, keyboardMouse, shortcuts
-        case connections, workspaces, privacy
+        case connections, workspaces, simulator, privacy
         var id: String { rawValue }
 
         var title: String { L10n.text(titleKey) }
@@ -41,6 +41,7 @@ struct SettingsView: View {
             case .shortcuts: "settings.tab.shortcuts"
             case .connections: "ui.category.connections"
             case .workspaces: "workspace.group"
+            case .simulator: "simulator.settings.tab"
             case .privacy: "settings.tab.privacy"
             }
         }
@@ -56,6 +57,7 @@ struct SettingsView: View {
             case .shortcuts: .orange
             case .connections: .green
             case .workspaces: .indigo
+            case .simulator: .teal
             case .privacy: .blue
             }
         }
@@ -71,6 +73,7 @@ struct SettingsView: View {
             case .shortcuts: "command"
             case .connections: "network"
             case .workspaces: "square.grid.2x2"
+            case .simulator: "iphone"
             case .privacy: "hand.raised.fill"
             }
         }
@@ -134,6 +137,7 @@ struct SettingsView: View {
         case .shortcuts: shortcutsPage
         case .connections: PresetSettingsView(model: model)
         case .workspaces: WorkspacesSettingsView(model: model)
+        case .simulator: SimulatorSettingsView(model: model)
         case .privacy: privacyPage
         }
     }

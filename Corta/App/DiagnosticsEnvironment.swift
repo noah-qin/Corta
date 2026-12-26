@@ -33,6 +33,7 @@ nonisolated enum DiagnosticsEnvironment {
         case frameDriver = "CORTA_FRAME_DRIVER"
         case frameLatency = "CORTA_FRAME_LATENCY"
         case maxDrawables = "CORTA_MAX_DRAWABLES"
+        case simulatorMetrics = "CORTA_SIMULATOR_METRICS"
         case renderMetrics = "CORTA_RENDER_METRICS"
         case renderMetricsFrames = "CORTA_RENDER_METRICS_FRAMES"
         case renderMetricsKeystrokes = "CORTA_RENDER_METRICS_KEYSTROKES"
@@ -51,6 +52,10 @@ nonisolated enum DiagnosticsEnvironment {
 
     private static func value(_ name: Switch, in environment: Environment) -> String? {
         environment[name.rawValue]
+    }
+
+    static func simulatorMetrics(in environment: Environment = ProcessInfo.processInfo.environment) -> Bool {
+        value(.simulatorMetrics, in: environment) == "1"
     }
 
     /// Routine accessibility queries are noisy even in Xcode's debugger.

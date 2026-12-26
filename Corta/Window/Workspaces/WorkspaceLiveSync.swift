@@ -81,21 +81,20 @@ enum WorkspaceLiveSync {
 
     static func resolveStart(
         pending: WorkspacePaneStart?,
-        localOverride: Bool,
-        imported: Bool,
+        origin: (localOverride: Bool, imported: Bool),
         isHandTypedRemote: Bool,
         proposal: WorkspaceCapture.Proposal,
         saved: WorkspacePane?
     ) -> WorkspacePaneStart {
         if let pending {
-            if imported, pending.kind.isManual {
+            if origin.imported, pending.kind.isManual {
                 return pending.kind == .remote
                     ? .manualRemote(fallbackDirectory: nil)
                     : .manualPreset(fallbackDirectory: nil)
             }
             return pending
         }
-        if localOverride, let saved { return saved.start }
+        if origin.localOverride, let saved { return saved.start }
         // A hand-typed `ssh` inside a local shell stays transient so it never
         // wipes the pane's saved local project directory.
         if isHandTypedRemote, let saved, saved.start.kind == .local {
@@ -117,8 +116,7 @@ enum WorkspaceLiveSync {
     ) -> WorkspacePaneStart {
         resolveStart(
             pending: pane.pending,
-            localOverride: pane.localOverride,
-            imported: pane.imported,
+            origin: (pane.localOverride, pane.imported),
             isHandTypedRemote: livePane.preset == nil && livePane.restorableRemote == .launcher,
             proposal: pane.proposal,
             saved: saved)

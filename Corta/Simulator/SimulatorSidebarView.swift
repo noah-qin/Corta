@@ -1,0 +1,333 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import CortaIPC
+import IOSurface
+import SwiftUI
+import Synchronization
+import UniformTypeIdentifiers
+
+// MARK: - Minimal Floating Card View
+
+struct SimulatorSidebarView: View {
+    @Bindable var model: SimulatorSidebarModel
+    let liveDisplayController: SimulatorLiveDisplayController
+    @Environment(\.accessibilityReduceTransparency) var reduceTransparency
+    @Environment(\.colorSchemeContrast) var contrast
+    @State var isDropTargeted = false
+    @State private var textInput = ""
+    @State private var narrow = false
+    @State var zoomPosition = ScrollPosition(edge: .top)
+
+    var canvasForeground: Color {
+        PaneSurfaceView.isLightCanvas ? .black : .white
+    }
+
+    private var cardBackground: Color {
+        Color(nsColor: model.canvasColor)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            connectionStatus
+            previewStage
+            if model.isActiveBooted {
+                floatingActionBar
+            }
+            footer
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 350 } action: { narrow = $0 }
+        .onChange(of: model.device?.udid) {
+            model.isShowingTextInput = false
+            model.zoom = 1
+            textInput = ""
+        }
+        .background(cardBackground, in: .rect(cornerRadius: PaneSurfaceView.radius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: PaneSurfaceView.radius, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: PaneSurfaceView.radius, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var connectionStatus: some View {
+        if model.isActiveBooted && (model.isPolling || model.isCapturingKeyboard || model.zoom > 1) {
+            HStack(spacing: 8) {
+                if model.isPolling {
+                    Button { model.onRetryStream?() } label: {
+                        Label(L10n.text("simulator.preview.snapshot"), systemImage: "arrow.clockwise")
+                    }
+                    .help(L10n.text("simulator.preview.retry"))
+                }
+                if model.isCapturingKeyboard {
+                    Button { model.onToggleKeyboardCapture?() } label: {
+                        Label("⌃ Esc", systemImage: "keyboard")
+                    }
+                    .help(L10n.text("simulator.sidebar.captureKeyboardActive"))
+                }
+                if model.zoom > 1 {
+                    Button { model.zoom = 1 } label: { Label("2×", systemImage: "arrow.down.right.and.arrow.up.left") }
+                        .help(L10n.text("simulator.preview.fit"))
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 3)
+        }
+    }
+
+    private var previewMenu: some View {
+        Menu {
+            if narrow {
+                Button(L10n.text("simulator.sidebar.apps"), systemImage: "square.grid.2x2") {
+                    model.isShowingApps = true
+                }.disabled(!model.isActiveBooted)
+                Button(L10n.text("simulator.sidebar.inspector"), systemImage: "slider.horizontal.3") {
+                    model.isShowingInspector = true
+                }.disabled(!model.isActiveBooted)
+            }
+            Picker(L10n.text("simulator.preview.style"), selection: $model.frameStyle) {
+                Text(L10n.text("simulator.preview.compact")).tag(SimulatorFrameStyle.compact)
+                Text(L10n.text("simulator.preview.screen")).tag(SimulatorFrameStyle.screen)
+                Text(L10n.text("simulator.preview.device")).tag(SimulatorFrameStyle.device)
+            }
+            Divider()
+            Button(model.zoom == 1 ? "2×" : L10n.text("simulator.preview.fit"), systemImage: "magnifyingglass") {
+                model.zoom = model.zoom == 1 ? 2 : 1
+            }
+            Button(L10n.text("simulator.preview.input"), systemImage: "text.cursor") {
+                model.isShowingTextInput = true
+            }.disabled(!model.isActiveBooted)
+            if model.isAndroid {
+                Button(L10n.text("simulator.sidebar.lock")) { model.onAndroidKey?(.power, .press) }
+                Button(L10n.text("simulator.sidebar.volumeUp")) { model.onAndroidKey?(.volumeUp, .press) }
+                Button(L10n.text("simulator.sidebar.volumeDown")) { model.onAndroidKey?(.volumeDown, .press) }
+            }
+            if model.isPolling {
+                Button(L10n.text("simulator.preview.retry")) { model.onRetryStream?() }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.system(size: 15))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(L10n.text("simulator.preview.style"))
+        .accessibilityLabel(L10n.text("simulator.preview.style"))
+        .popover(isPresented: $model.isShowingTextInput) {
+            VStack(alignment: .leading, spacing: 10) {
+                TextField(L10n.text("simulator.preview.input"), text: $textInput)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { sendText() }
+                Text(L10n.text("simulator.preview.clipboard")).font(.caption).foregroundStyle(.secondary)
+                Button(L10n.text("common.paste")) { sendText() }
+                    .disabled(textInput.isEmpty)
+            }
+            .frame(width: 230)
+            .padding()
+            .onDisappear { textInput = "" }
+        }
+    }
+
+    private func sendText() {
+        guard !textInput.isEmpty else { return }
+        model.onText?(textInput)
+        textInput = ""
+        model.isShowingTextInput = false
+    }
+}
+
+extension SimulatorSidebarView {
+    private var header: some View {
+        HStack(spacing: 6) {
+            devicePicker
+            Spacer(minLength: 4)
+            HStack(spacing: 5) {
+                CortaCircularGlassButton(
+                    foreground: canvasForeground,
+                    symbol: "keyboard",
+                    help: L10n.text(
+                        model.isCapturingKeyboard
+                            ? "simulator.sidebar.captureKeyboardActive"
+                            : "simulator.sidebar.captureKeyboard"),
+                    size: CortaDesign.Metrics.circularButtonSmall,
+                    iconSize: 11.5,
+                    isActive: model.isCapturingKeyboard,
+                    disabled: !model.isActiveBooted
+                ) {
+                    model.onToggleKeyboardCapture?()
+                }
+                CortaCircularGlassButton(
+                    foreground: canvasForeground,
+                    symbol: "square.grid.2x2",
+                    help: L10n.text("simulator.sidebar.apps"),
+                    size: CortaDesign.Metrics.circularButtonSmall,
+                    iconSize: 11.5,
+                    isActive: model.isShowingApps,
+                    disabled: !model.isActiveBooted
+                ) {
+                    model.isShowingDevicePicker = false
+                    model.isShowingInspector = false
+                    model.isShowingApps.toggle()
+                }
+                .opacity(narrow ? 0 : 1)
+                .frame(width: narrow ? 0 : nil)
+                .allowsHitTesting(!narrow)
+                .accessibilityHidden(narrow)
+                .popover(isPresented: $model.isShowingApps, arrowEdge: .bottom) {
+                    if let udid = model.device?.udid {
+                        SimulatorAppsPopover(
+                            udid: udid,
+                            isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
+                            onLaunchedBundle: { bundleID in
+                                model.bundleId = bundleID
+                            },
+                            onToast: { message in
+                                model.onShowToast?(message)
+                            },
+                            onAfterChange: {
+                                model.onRefreshDevices?()
+                            })
+                    }
+                }
+                CortaCircularGlassButton(
+                    foreground: canvasForeground,
+                    symbol: "slider.horizontal.3",
+                    help: L10n.text("simulator.sidebar.inspector"),
+                    size: CortaDesign.Metrics.circularButtonSmall,
+                    iconSize: 11.5,
+                    isActive: model.isShowingInspector,
+                    disabled: !model.isActiveBooted
+                ) {
+                    model.isShowingDevicePicker = false
+                    model.isShowingApps = false
+                    model.isShowingInspector.toggle()
+                }
+                .opacity(narrow ? 0 : 1)
+                .frame(width: narrow ? 0 : nil)
+                .allowsHitTesting(!narrow)
+                .accessibilityHidden(narrow)
+                .popover(isPresented: $model.isShowingInspector, arrowEdge: .bottom) {
+                    if let udid = model.device?.udid {
+                        SimulatorInspectorPopover(
+                            udid: udid,
+                            isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
+                            isSlowAnimationsEnabled: $model.isSlowAnimationsEnabled,
+                            activeLocationID: $model.activeLocationID,
+                            customLocationText: $model.customLocationText,
+                            onToggleSlowAnimations: { enabled in
+                                model.onToggleSlowAnimations?(enabled)
+                            },
+                            onAfterChange: {
+                                model.onRefreshDevices?()
+                            })
+                    }
+                }
+                previewMenu
+                CortaCircularGlassButton(
+                    foreground: canvasForeground,
+                    symbol: "xmark",
+                    help: L10n.text("simulator.preview.hide"),
+                    size: CortaDesign.Metrics.circularButtonSmall,
+                    iconSize: 10.5
+                ) {
+                    model.onClose?(false)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 6)
+    }
+
+    private var devicePicker: some View {
+        Button {
+            model.isShowingApps = false
+            model.isShowingInspector = false
+            model.isShowingDevicePicker.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                CortaStatusDot(state: statusDotState)
+                Text(model.selectedDevice?.name.replacingOccurrences(of: "_",
+                    with: " ") ?? L10n.text("simulator.sidebar.chooseDevice"))
+                    .truncationMode(.middle)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(canvasForeground)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.leading, 5)
+            .padding(.trailing, 10)
+            .frame(height: CortaDesign.Metrics.circularButtonSmall)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .cortaInteractiveGlass(
+            in: .capsule,
+            opaque: reduceTransparency,
+            increaseContrast: contrast == .increased)
+        .help(model.selectedDevice.map { "\($0.name) · \($0.runtime)\n\($0.udid)" }
+              ?? L10n.text("simulator.sidebar.chooseDevice"))
+        .popover(isPresented: $model.isShowingDevicePicker, arrowEdge: .bottom) {
+            SimulatorDevicePickerPopover(
+                devices: model.availableDevices,
+                selectedDevice: model.selectedDevice,
+                isActiveBooted: model.isActiveBooted,
+                isLoading: model.isLoadingDevices,
+                onSelect: { chosen in
+                    model.isShowingDevicePicker = false
+                    model.onSelectDevice?(chosen)
+                },
+                onCreate: {
+                    model.isShowingDevicePicker = false
+                    model.onCreateDevice?()
+                },
+                onRestart: {
+                    model.isShowingDevicePicker = false
+                    model.onRestartDevice?()
+                },
+                onShowInFinder: {
+                    model.isShowingDevicePicker = false
+                    model.onShowInFinder?()
+                },
+                onErase: {
+                    model.isShowingDevicePicker = false
+                    model.onEraseDevice?()
+                },
+                onDelete: {
+                    model.isShowingDevicePicker = false
+                    model.onDeleteSelectedDevice?()
+                },
+                onRefresh: {
+                    model.onRefreshDevices?()
+                })
+        }
+    }
+
+    private var statusDotState: CortaStatusDot.State {
+        if model.isBooting { return .booting }
+        if model.hasLiveStream || model.isPolling { return .running }
+        if model.isActiveBooted { return .booting }
+        return .idle
+    }
+}

@@ -149,7 +149,8 @@ extension RemoteEditStore {
             RemoteProjectCopy(
                 id: copy.id, path: copy.remotePath, content: scan.content, conflict: false,
                 awaitingApproval: false, inUse: scan.inUse, transferring: false,
-                file: scan.stamp.map { .init(root: rootURL, url: rootURL.appendingPathComponent(copy.localFile), stamp: $0) })
+                file: scan.stamp.map { .init(root: rootURL,
+                    url: rootURL.appendingPathComponent(copy.localFile), stamp: $0) })
         }
         return items.sorted {
             if $0.needsReview != $1.needsReview { return $0.needsReview }
@@ -186,11 +187,7 @@ extension RemoteEditStore {
             guard let reviewed = await Self.inspectProjectBatch(filtered, root: rootURL, limit: limit),
                 start == revision, !cleaning, !Task.isCancelled, manifest == CopyStamp(manifestURL)
             else { return nil }
-            let items = reviewed.map { projectCopy($0.0, scan: $0.1) }
-            return (Inventory(), items.sorted {
-                if $0.needsReview != $1.needsReview { return $0.needsReview }
-                return $0.path.localizedStandardCompare($1.path) == .orderedAscending
-            })
+            return (Inventory(), sortedItems(reviewed))
         }
         var result = Inventory()
         var reviewed: [(RemoteCopy, Inspection)] = []
@@ -213,11 +210,15 @@ extension RemoteEditStore {
         guard start == revision, !cleaning, !Task.isCancelled, manifest == CopyStamp(manifestURL)
         else { return nil }
         result.eligible.removeAll { !idle($0.copy) }
+        return (result, sortedItems(reviewed))
+    }
+
+    private func sortedItems(_ reviewed: [(RemoteCopy, Inspection)]) -> [RemoteProjectCopy] {
         let items = reviewed.map { projectCopy($0.0, scan: $0.1) }
-        return (result, items.sorted {
+        return items.sorted {
             if $0.needsReview != $1.needsReview { return $0.needsReview }
             return $0.path.localizedStandardCompare($1.path) == .orderedAscending
-        })
+        }
     }
 
     private func include(_ copy: RemoteCopy, scan: Inspection, in result: inout Inventory) {

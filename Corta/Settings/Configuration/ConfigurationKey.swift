@@ -246,6 +246,12 @@ nonisolated extension Configuration {
             .flag("update-auto-check", \.updateAutoCheck),
             .flag("suggest-applications-folder", \.suggestApplicationsFolder),
             .flag("secure-keyboard-entry", \.secureKeyboardEntry),
+            .choice("android-performance", \.androidPerformance),
+            .flag("simulator-cli", \.simulatorCLI),
+            .flag("simulator-cli-capture", \.simulatorCLICapture),
+            .flag("simulator-cli-input", \.simulatorCLIInput),
+            .flag("simulator-cli-install", \.simulatorCLIInstall),
+            .flag("simulator-cli-shutdown", \.simulatorCLIShutdown),
         ]),
 
         ("# Notifications", [

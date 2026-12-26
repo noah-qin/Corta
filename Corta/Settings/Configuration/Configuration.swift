@@ -245,6 +245,16 @@ nonisolated struct Configuration: Equatable, Sendable {
     /// Reopen last run's windows, splits and directories.
     var restoreWindows: Bool = true
     var restoreSSHDestinations = false
+    /// Whether Corta runs its opt-in local Unix socket IPC server and injects
+    /// the bundled `corta` CLI into newly spawned shells' `PATH`. Off by
+    /// default so users who do not need simulator control get zero sockets,
+    /// zero env vars, and zero temporary files.
+    var simulatorCLI: Bool = false
+    var androidPerformance: AndroidPerformance = .compact
+    var simulatorCLICapture = true
+    var simulatorCLIInput = true
+    var simulatorCLIInstall = true
+    var simulatorCLIShutdown = false
     /// Ask before closing a pane with a running child process.
     var confirmClose: Bool = true
     /// Share the room equally as panes open and close, keeping placed dividers.
@@ -310,9 +320,7 @@ nonisolated struct Configuration: Equatable, Sendable {
             notificationMigration.observe(key: key, line: rawLine)
             if Self.retiredKeys.contains(key) { continue }
             if key.hasPrefix("theme.") {
-                if applyThemeKey(key, value: value, drafts: &themeDrafts, order: &themeOrder) {
-                    continue
-                }
+                if applyThemeKey(key, value: value, drafts: &themeDrafts, order: &themeOrder) { continue }
                 unknown.append((key, value))
             } else if key.hasPrefix("preset.") {
                 if let name = applyPresetKey(key, value: value, drafts: &presetDrafts, order: &presetOrder) {

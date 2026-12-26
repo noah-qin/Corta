@@ -15,12 +15,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Cocoa
+import CortaIPC
 
 /// The window controller behind every terminal window: it builds the window
 /// with its final style mask, owns the window's tabs (D30) and the toolbar
 /// whose strip shows them, and is the window's delegate —
 /// `windowShouldClose` is where the "still running" confirmation lives.
 final class TerminalWindowController: NSWindowController, NSWindowDelegate {
+    var simulatorRequestID = UUID()
     /// The mask every terminal window has from creation. Content runs under
     /// the titlebar; the grid's top inset follows the chrome
     /// (`TerminalPaneViewController.windowChrome`).
@@ -368,7 +370,8 @@ extension TerminalWindowController {
         }
         if selectedTab !== keep { selectTab(keep) }
         isConfirmingWorkspaceClose = true
-        keep.split.confirmClose(of: running, scope: L10n.text("close.scope.otherTabs"), in: window) { [weak self] confirmed in
+        keep.split.confirmClose(of: running, scope: L10n.text("close.scope.otherTabs"),
+            in: window) { [weak self] confirmed in
             self?.isConfirmingWorkspaceClose = false
             if confirmed { closeAll() }
         }
@@ -506,6 +509,9 @@ extension TerminalWindowController {
     func windowDidBecomeKey(_ notification: Notification) {
         workspaceCoordinator?.activate(self)
         updateSecureInputIndicator()
+        if container.isSimulatorSidebarVisible {
+            container.simulatorSidebar?.refreshDevicesIfVisible()
+        }
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -536,48 +542,5 @@ extension TerminalWindowController {
             if confirmed { sender?.close() }
         }
         return false
-    }
-}
-
-extension TerminalWindowController: TabStripDelegate {
-    func tabStrip(_: TabStripView, select index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        selectTab(tabs[index])
-    }
-
-    func tabStrip(_: TabStripView, close index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        performCloseTab(tabs[index])
-    }
-
-    func tabStrip(_: TabStripView, closeOthersThan index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        closeOtherTabs(than: tabs[index])
-    }
-
-    func tabStrip(_: TabStripView, move from: Int, to: Int) {
-        moveTab(from: from, to: to)
-    }
-
-    func tabStrip(_: TabStripView, rename id: String, to title: String?) {
-        guard let tab = tabs.first(where: { $0.id == id }) else { return }
-        tab.customTitle = title
-        tab.split.applyWindowTitle()
-        refreshTabStrip()
-        refreshWorkspaceCards()
-    }
-
-    func tabStripNewTab(_: TabStripView) {
-        (NSApp.delegate as? AppDelegate)?.newTab(beside: window, sender: nil)
-    }
-
-    func tabStrip(_: TabStripView, drop index: Int, atScreenPoint point: NSPoint) {
-        guard tabs.indices.contains(index) else { return }
-        drop(tabs[index], atScreenPoint: point)
-    }
-
-    func tabStrip(_: TabStripView, moveToNewWindow index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        moveToNewWindow(tabs[index])
     }
 }

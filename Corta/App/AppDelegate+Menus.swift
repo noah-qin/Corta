@@ -343,11 +343,7 @@ extension AppDelegate {
         for item in menu.items.reversed() {
             guard !item.title.isEmpty else { continue }
             let identity = "\(item.title)\u{0}\(item.keyEquivalent)\u{0}\(item.keyEquivalentModifierMask.rawValue)"
-            if seen.contains(identity) {
-                menu.removeItem(item)
-            } else {
-                seen.insert(identity)
-            }
+            if !seen.insert(identity).inserted { menu.removeItem(item) }
         }
     }
 

@@ -44,11 +44,13 @@ final class WorkspaceRecovery {
         get {
             if let customStart { return customStart }
             let slot = pane?.pendingWorkspaceStart
+            let paneID = pane?.ipcPaneID.uuidString
             return { size, path, chosen, configuration in
                 await PaneSpawn.startRestored(
                     size: size, directory: path, directoryChecked: false, configuration: configuration,
                     preset: chosen, strictDirectory: chosen == nil, exactPreset: chosen != nil,
-                    requireResolvedDirectory: chosen == nil && slot?.isMapped == true && path == slot?.directory)
+                    requireResolvedDirectory: chosen == nil && slot?.isMapped == true && path == slot?.directory,
+                    paneID: paneID)
             }
         }
         set { customStart = newValue }
@@ -123,7 +125,9 @@ final class WorkspaceRecovery {
         } else {
             switch intent.kind {
             case .local:
-                if let path = intent.directory { directoryCard(card, path: path, intent: intent) } else { folderChoice(card) }
+                if let path = intent.directory {
+                    directoryCard(card, path: path, intent: intent) } else { folderChoice(card)
+                }
             case .remote: manualCard(card, remote: true, fallback: intent.directory)
             case .preset: manualCard(card, remote: false, fallback: intent.directory)
             case .chooseDirectory: folderChoice(card)

@@ -1,0 +1,370 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import CortaIPC
+import Darwin
+import Foundation
+import IOKit
+import ObjectiveC
+import os
+import Synchronization
+import XPC
+
+/// Host-side client for the simulator `dtuhidd` HID services. CoreSimulator
+/// 1155.4 and later drop legacy Indigo messages, so touch and hardware
+/// buttons travel as plain XPC dictionaries to the guest daemon.
+nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
+    static let shared = SimulatorDTUHIDClient()
+
+    private static let logger = Logger(subsystem: "dev.noahqin.Corta", category: "simulator-hid")
+    private static let digitizerService = "com.apple.coredevice.feature.remote.hid.digitizer"
+    private static let buttonService = "com.apple.coredevice.feature.remote.hid.button"
+
+    private struct Connections: @unchecked Sendable {
+        var digitizer: xpc_connection_t?
+        var button: xpc_connection_t?
+        var contactDown = false
+        var activeEdge: UInt64 = 0
+        var activeTarget: UInt64 = 0
+    }
+
+    private let state = Mutex<[String: Connections]>([:])
+
+    static var isRequired: Bool {
+        coreSimulatorVersion() >= 1155
+    }
+
+    /// Maps a normalized `[0, 1] x [0, 1]` contact point to
+    /// `CoreDevice.DigitizerEdge` raw values:
+    /// `0` = none, `1` = top, `2` = left, `3` = bottom, `4` = right.
+    static func detectEdge(for point: CGPoint, threshold: CGFloat = 0.06) -> UInt64 {
+        let clampedX = min(max(point.x, 0), 1)
+        let clampedY = min(max(point.y, 0), 1)
+        let candidates: [(edge: UInt64, distance: CGFloat)] = [
+            (1, clampedY),
+            (2, clampedX),
+            (3, 1 - clampedY),
+            (4, 1 - clampedX),
+        ]
+        guard let nearest = candidates.min(by: { $0.distance < $1.distance }),
+            nearest.distance <= threshold
+        else { return 0 }
+        return nearest.edge
+    }
+
+    func warmUp(udid: String) {
+        let key = udid.uppercased()
+        let group = DispatchGroup()
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        group.enter()
+        queue.async { [weak self] in
+            defer { group.leave() }
+            guard let self else { return }
+            do {
+                _ = try self.connection(for: key, service: Self.digitizerService, slot: .digitizer)
+                Self.logger.info("dtuhidd digitizer warmed up for \(key, privacy: .public)")
+            } catch {
+                let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                Self.logger.error("digitizer warm-up failed \(key, privacy: .public): \(message, privacy: .public)")
+            }
+        }
+        group.enter()
+        queue.async { [weak self] in
+            defer { group.leave() }
+            guard let self else { return }
+            do {
+                _ = try self.connection(for: key, service: Self.buttonService, slot: .button)
+                Self.logger.info("dtuhidd button warmed up for \(key, privacy: .public)")
+            } catch {
+                let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                Self.logger.error("button warm-up failed \(key, privacy: .public): \(message, privacy: .public)")
+            }
+        }
+        _ = group.wait(timeout: .now() + 2)
+    }
+
+    func invalidate(udid: String) {
+        let key = udid.uppercased()
+        let connections = state.withLock { $0.removeValue(forKey: key) }
+        for connection in [connections?.digitizer, connections?.button] {
+            if let connection { xpc_connection_cancel(connection) }
+        }
+    }
+
+    func sendTouch(udid: String, point: CGPoint, phase: SimulatorHIDBridge.TouchPhase) throws {
+        let key = udid.uppercased()
+        let connection = try connection(for: key, service: Self.digitizerService, slot: .digitizer)
+        // Pin a gesture to the panel where it began, even if the hinge
+        // crosses the threshold while a finger is still down.
+        let target = phase == .began ? SimulatorHIDBridge.shared.resolveTouchPanel(for: key)?.digitizerTarget : nil
+        let (eventType, edge, screen) = state.withLock { store in
+            var connections = store[key] ?? Connections()
+            let type: UInt64
+            let edge: UInt64
+            switch phase {
+            case .began:
+                if !connections.contactDown {
+                    connections.activeEdge = Self.detectEdge(for: point)
+                    connections.activeTarget = target ?? 0
+                    type = 0
+                } else {
+                    type = 1
+                }
+                connections.contactDown = true
+                edge = connections.activeEdge
+            case .moved:
+                type = 1
+                connections.contactDown = true
+                edge = connections.activeEdge
+            case .ended:
+                type = 2
+                edge = connections.activeEdge
+                connections.contactDown = false
+                connections.activeEdge = 0
+            }
+            store[key] = connections
+            return (type, edge, connections.activeTarget)
+        }
+        let payload = xpc_dictionary_create(nil, nil, 0)
+        let pointDict = xpc_dictionary_create(nil, nil, 0)
+        xpc_dictionary_set_double(pointDict, "x", Double(point.x))
+        xpc_dictionary_set_double(pointDict, "y", Double(point.y))
+        xpc_dictionary_set_value(payload, "pointOne", pointDict)
+        xpc_dictionary_set_uint64(payload, "eventType", eventType)
+        xpc_dictionary_set_uint64(payload, "edge", edge)
+        xpc_dictionary_set_uint64(payload, "target", screen)
+        send(
+            connection,
+            messageType: "IndigoDigitizerEvent",
+            feature: Self.digitizerService,
+            payload: payload)
+    }
+
+    func setButton(udid: String, usagePage: UInt32, usage: UInt32, down: Bool) throws {
+        let key = udid.uppercased()
+        let connection = try connection(for: key, service: Self.buttonService, slot: .button)
+        let payload = xpc_dictionary_create(nil, nil, 0)
+        xpc_dictionary_set_uint64(payload, "usagePage", UInt64(usagePage))
+        xpc_dictionary_set_uint64(payload, "usageCode", UInt64(usage))
+        xpc_dictionary_set_uint64(payload, "state", down ? 1 : 2)
+        send(
+            connection,
+            messageType: usagePage == 7 ? "IndigoKeyboardButtonEvent" : "IndigoButtonEvent",
+            feature: Self.buttonService,
+            payload: payload)
+    }
+
+    private enum Slot {
+        case digitizer
+        case button
+    }
+
+    private func invalidateSlot(_ slot: Slot, for udid: String) {
+        let removed = state.withLock { store -> xpc_connection_t? in
+            guard var connections = store[udid] else { return nil }
+            let existing: xpc_connection_t?
+            switch slot {
+            case .digitizer:
+                existing = connections.digitizer
+                connections.digitizer = nil
+                connections.contactDown = false
+                connections.activeEdge = 0
+            case .button:
+                existing = connections.button
+                connections.button = nil
+            }
+            store[udid] = connections
+            return existing
+        }
+        if let removed { xpc_connection_cancel(removed) }
+    }
+
+    private func connection(for udid: String, service: String, slot: Slot) throws -> xpc_connection_t {
+        if let existing = state.withLock({ store -> xpc_connection_t? in
+            switch slot {
+            case .digitizer: store[udid]?.digitizer
+            case .button: store[udid]?.button
+            }
+        }) {
+            return existing
+        }
+        let created = try connect(udid: udid, service: service, slot: slot)
+        do {
+            try confirmLiveness(created, feature: service)
+        } catch {
+            xpc_connection_cancel(created)
+            throw error
+        }
+        state.withLock { store in
+            var connections = store[udid] ?? Connections()
+            switch slot {
+            case .digitizer: connections.digitizer = created
+            case .button: connections.button = created
+            }
+            store[udid] = connections
+        }
+        return created
+    }
+}
+
+nonisolated extension SimulatorDTUHIDClient {
+    private func connect(udid: String, service: String, slot: Slot?) throws -> xpc_connection_t {
+        let device = try SimulatorHIDBridge.shared.resolvedDevice(for: udid)
+        let lookupSel = NSSelectorFromString("lookup:error:")
+        guard device.responds(to: lookupSel) else {
+            throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Simulator cannot look up \(service).")
+        }
+        typealias LookupIMP = @convention(c) (
+            AnyObject, Selector, NSString, UnsafeMutablePointer<NSError?>?
+        ) -> mach_port_t
+        let lookupIMP = unsafeBitCast(
+            class_getMethodImplementation(type(of: device), lookupSel),
+            to: LookupIMP.self)
+        var error: NSError?
+        let port = lookupIMP(device, lookupSel, service as NSString, &error)
+        guard port != MACH_PORT_NULL else {
+            throw CortaIPCError(
+                code: "HID_UNAVAILABLE",
+                message: error?.localizedDescription ?? "Simulator did not vend \(service).")
+        }
+
+        guard let handle = dlopen(nil, RTLD_NOW) else {
+            throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Could not resolve simulator XPC symbols.")
+        }
+        typealias EndpointFromPort = @convention(c) (mach_port_t, UInt64, UInt64) -> Unmanaged<AnyObject>?
+        typealias ConnectionFromEndpoint = @convention(c) (xpc_object_t) -> Unmanaged<AnyObject>?
+        typealias EnableSim2Host = @convention(c) (xpc_connection_t) -> Void
+        guard let endpointSym = dlsym(handle, "xpc_endpoint_create_mach_port_4sim"),
+            let connectionSym = dlsym(handle, "xpc_connection_create_from_endpoint"),
+            let enableSym = dlsym(handle, "xpc_connection_enable_sim2host_4sim")
+        else {
+            throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Simulator XPC symbols are missing.")
+        }
+        let endpointFromPort = unsafeBitCast(endpointSym, to: EndpointFromPort.self)
+        let connectionFromEndpoint = unsafeBitCast(connectionSym, to: ConnectionFromEndpoint.self)
+        let enableSim2Host = unsafeBitCast(enableSym, to: EnableSim2Host.self)
+        guard let endpoint = endpointFromPort(port, 0, 0)?.takeRetainedValue() as? xpc_object_t,
+            let typed = connectionFromEndpoint(endpoint)?.takeRetainedValue() as? xpc_connection_t
+        else {
+            throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Could not open \(service).")
+        }
+        enableSim2Host(typed)
+        xpc_connection_set_event_handler(typed) { [weak self] event in
+            if let slot, xpc_get_type(event) == XPC_TYPE_ERROR {
+                self?.invalidateSlot(slot, for: udid)
+            }
+        }
+        xpc_connection_resume(typed)
+        return typed
+    }
+
+    /// Device Hub's hinge slider uses the guest's vendor-defined HID
+    /// service. Keep this separate from the cached touch/button channels.
+    func setHinge(_ action: SimulatorHingeAction, udid: String) throws -> xpc_connection_t {
+        let service = "com.apple.coredevice.feature.remote.hid.vendordefined"
+        let control: NSDictionary = [
+            "provider": "com.apple.Virtualization.VirtualMachines",
+            "source": "hinge-slider-control", "type": "range", "value": action.rawValue,
+        ]
+        guard let data = IOCFSerialize(control, UInt(kIOCFSerializeToBinary)) as Data?, !data.isEmpty else {
+            throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Cannot encode hinge control.")
+        }
+        let payload = xpc_dictionary_create(nil, nil, 0)
+        xpc_dictionary_set_uint64(payload, "usagePage", 0xff61)
+        xpc_dictionary_set_uint64(payload, "usage", 0x5b)
+        xpc_dictionary_set_uint64(payload, "version", 0)
+        data.withUnsafeBytes { bytes in
+            xpc_dictionary_set_data(payload, "data", bytes.baseAddress, bytes.count)
+        }
+        let channel = try connect(udid: udid, service: service, slot: nil)
+        do {
+            try confirmLiveness(channel, feature: service, timeout: 4)
+            try Task.checkCancellation()
+            send(channel, messageType: "IndigoVendorDefinedEvent", feature: service, payload: payload)
+            return channel
+        } catch {
+            xpc_connection_cancel(channel)
+            throw error
+        }
+    }
+
+    private func confirmLiveness(_ connection: xpc_connection_t, feature: String, timeout: Double = 1.5) throws {
+        let payload = xpc_dictionary_create(nil, nil, 0)
+        xpc_dictionary_set_uint64(payload, "usageCode", 0)
+        xpc_dictionary_set_uint64(payload, "state", 2)
+        let message = envelope(
+            messageType: "IndigoKeyboardButtonEvent",
+            feature: feature,
+            payload: payload,
+            barrier: true)
+        let semaphore = DispatchSemaphore(value: 0)
+        let replied = Mutex(false)
+        xpc_connection_send_message_with_reply(connection, message, DispatchQueue.global()) { reply in
+            if xpc_get_type(reply) == XPC_TYPE_DICTIONARY {
+                replied.withLock { $0 = true }
+            }
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + timeout)
+        guard replied.withLock({ $0 }) else {
+            throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Simulator HID service \(feature) did not answer.")
+        }
+    }
+
+    private func send(
+        _ connection: xpc_connection_t,
+        messageType: String,
+        feature: String,
+        payload: xpc_object_t
+    ) {
+        xpc_connection_send_message(
+            connection,
+            envelope(messageType: messageType, feature: feature, payload: payload, barrier: false))
+    }
+
+    private func envelope(
+        messageType: String,
+        feature: String,
+        payload: xpc_object_t,
+        barrier: Bool
+    ) -> xpc_object_t {
+        let message = xpc_dictionary_create(nil, nil, 0)
+        xpc_dictionary_set_string(message, "messageType", messageType)
+        xpc_dictionary_set_bool(message, "isBarrier", barrier)
+        xpc_dictionary_set_string(message, "featureIdentifier", feature)
+        xpc_dictionary_set_value(message, "payload", payload)
+        return message
+    }
+
+    private static func coreSimulatorVersion() -> Double {
+        let paths = [
+            "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Resources/version.plist",
+            "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/version.plist",
+            "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Resources/Info.plist",
+        ]
+        for path in paths {
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+                let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                let version = plist["CFBundleShortVersionString"] as? String
+                    ?? plist["CFBundleVersion"] as? String,
+                let value = Double(version.split(separator: ".").prefix(2).joined(separator: "."))
+                    ?? Double(version)
+            else { continue }
+            return value
+        }
+        return 0
+    }
+}

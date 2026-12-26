@@ -35,7 +35,7 @@ extension AppDelegate {
             split.needsCloseConfirmation(for: running)
         else {
             beginTerminationSave()
-            return .terminateNow
+            return finishRecordingsBeforeQuit()
         }
         // Already asking: that sheet answers this quit too.
         guard !isAskingToTerminate else { return .terminateCancel }
@@ -60,7 +60,7 @@ extension AppDelegate {
             let alert = split.closeAlert(for: running, scope: L10n.text("close.scope.app"))
             if alert.runModal() == .alertFirstButtonReturn {
                 beginTerminationSave()
-                return .terminateNow
+                return finishRecordingsBeforeQuit()
             }
             return .terminateCancel
         }
@@ -74,7 +74,17 @@ extension AppDelegate {
                 terminal.isConfirmingWorkspaceClose = false
             }
             if confirmed { self?.beginTerminationSave() }
+            if confirmed, self?.finishRecordingsBeforeQuit() == .terminateLater { return }
             NSApp.reply(toApplicationShouldTerminate: confirmed)
+        }
+        return .terminateLater
+    }
+
+    private func finishRecordingsBeforeQuit() -> NSApplication.TerminateReply {
+        guard SimulatorRecordings.shared.hasPending else { return .terminateNow }
+        Task {
+            await SimulatorRecordings.shared.prepareToQuit()
+            NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }
@@ -90,12 +100,32 @@ extension AppDelegate {
         ZshBootstrap.removeGeneratedFiles()
         // The askpass socket and its directory.
         SSHAskpassBroker.shared.stop()
+        // The opt-in simulator CLI socket, its directory, and temp screenshots.
+        CortaSocketServer.shared.stop()
         // The secure-input count must reach zero before exit.
         SecureInput.shared.disengage()
         // Not every quit path reaches `windowWillClose`; tear down explicitly
         // rather than leave children to SIGHUP.
         for controller in windowControllers {
+            (controller as? TerminalWindowController)?.container.simulatorSidebar?.stop()
             for split in controller.window?.terminalSplits ?? [] { split.teardown() }
+        }
+        // Shut down simulators that Corta itself booted without interrupting
+        // externally managed Xcode/DeviceHub instances.
+        let ownedUDIDs = SimulatorLifecycleTracker.shared.drainOwnedUDIDs()
+        for udid in ownedUDIDs {
+            if !AndroidEmulatorManager.isAndroidUDID(udid) {
+                SimulatorHIDBridge.shared.invalidate(udid: udid)
+            }
+            writes.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                if AndroidEmulatorManager.isAndroidUDID(udid) {
+                    AndroidEmulatorManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
+                } else {
+                    SimctlManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
+                }
+                writes.leave()
+            }
         }
         // Not left to the panes' background removals: the process is ending.
         // The wait starts now, after the teardown, so the time it took does

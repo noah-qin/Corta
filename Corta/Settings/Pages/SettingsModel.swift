@@ -95,6 +95,11 @@ final class SettingsModel {
     var remoteResult: RemoteEditStore.Removed?
     var dropRoots = [FileDropStorage.root, FileDropStorage.dragRoot]
     var notificationPermissionNotice = RowStatus()
+    var aiRuleStatuses: [AIAgentKind: AIRuleStatus] = [:]
+    var isCheckingAIRules = false
+    var aiRulesNotice = RowStatus()
+    var simulatorSocketRunning = false
+    var simulatorCLIBundled = false
 
     private var clearTask: Task<Void, Never>?
     private var notificationObservers: [NSObjectProtocol] = []
@@ -197,6 +202,7 @@ final class SettingsModel {
         refreshDirectoryHistoryStatus()
         refreshRecentHostsStatus()
         refreshDroppedCopiesStatus()
+        refreshSimulatorState()
     }
 
     // MARK: - Derived display

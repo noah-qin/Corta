@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DE45AA0130465E2000E8DD20 /* corta-sim-ax in Frameworks */ = {isa = PBXBuildFile; productRef = DE45AA0030465E2000E8DD20 /* corta-sim-ax */; };
 		4F2E2B293047183A0037705B /* corta-exec in Frameworks */ = {isa = PBXBuildFile; productRef = C07A000730465E2000E8DD20 /* corta-exec */; };
 		4F9658043049C77E005C56CD /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 4F9658033049C77E005C56CD /* Sparkle */; };
 		A1C0A001030465E2000E8DD20 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A1C0A000030465E2000E8DD20 /* AppIcon.icon */; };
@@ -16,10 +17,15 @@
 		C07A001030465E2000E8DD20 /* CortaSFTP in Frameworks */ = {isa = PBXBuildFile; productRef = C07A000A30465E2000E8DD20 /* CortaSFTP */; };
 		C07A001A30465E2000E8DD20 /* CortaPOSIX in Frameworks */ = {isa = PBXBuildFile; productRef = C07A001C30465E2000E8DD20 /* CortaPOSIX */; };
 		C07A001B30465E2000E8DD20 /* CortaPOSIX in Frameworks */ = {isa = PBXBuildFile; productRef = C07A001D30465E2000E8DD20 /* CortaPOSIX */; };
+		DE45AA0230465E2000E8DD20 /* corta-sim-ax in Embed corta-exec */ = {isa = PBXBuildFile; productRef = DE45AA0030465E2000E8DD20 /* corta-sim-ax */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		C07A000830465E2000E8DD20 /* corta-exec in Embed corta-exec */ = {isa = PBXBuildFile; productRef = C07A000730465E2000E8DD20 /* corta-exec */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		C07A001130465E2000E8DD20 /* corta-image-decoder in Frameworks */ = {isa = PBXBuildFile; productRef = C07A001330465E2000E8DD20 /* corta-image-decoder */; };
 		5B0E0C1D30465E2000E8DD20 /* CortaTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = 5B0E0C1C30465E2000E8DD20 /* CortaTerminal */; };
 		C07A001E30465E2000E8DD20 /* CortaPOSIX in Frameworks */ = {isa = PBXBuildFile; productRef = C07A001F30465E2000E8DD20 /* CortaPOSIX */; };
+		C07A002030465E2000E8DD20 /* CortaIPC in Frameworks */ = {isa = PBXBuildFile; productRef = C07A002330465E2000E8DD20 /* CortaIPC */; };
+		C07A002130465E2000E8DD20 /* CortaIPC in Frameworks */ = {isa = PBXBuildFile; productRef = C07A002430465E2000E8DD20 /* CortaIPC */; };
+		C07A002230465E2000E8DD20 /* corta in Embed corta CLI */ = {isa = PBXBuildFile; productRef = C07A002530465E2000E8DD20 /* corta */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		C07A002730465E2000E8DD20 /* corta in Frameworks */ = {isa = PBXBuildFile; productRef = C07A002530465E2000E8DD20 /* corta */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -53,9 +59,21 @@
 			dstPath = "";
 			dstSubfolderSpec = 6;
 			files = (
+				DE45AA0230465E2000E8DD20 /* corta-sim-ax in Embed corta-exec */,
 				C07A000830465E2000E8DD20 /* corta-exec in Embed corta-exec */,
 			);
 			name = "Embed corta-exec";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C07A002630465E2000E8DD20 /* Embed corta CLI */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = bin;
+			dstSubfolderSpec = 7;
+			files = (
+				C07A002230465E2000E8DD20 /* corta in Embed corta CLI */,
+			);
+			name = "Embed corta CLI";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -99,11 +117,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				4F9658043049C77E005C56CD /* Sparkle in Frameworks */,
+				DE45AA0130465E2000E8DD20 /* corta-sim-ax in Frameworks */,
 				4F2E2B293047183A0037705B /* corta-exec in Frameworks */,
 				C07A001130465E2000E8DD20 /* corta-image-decoder in Frameworks */,
 				C07A000130465E2000E8DD20 /* CortaTerminal in Frameworks */,
 				C07A001030465E2000E8DD20 /* CortaSFTP in Frameworks */,
 				C07A001A30465E2000E8DD20 /* CortaPOSIX in Frameworks */,
+				C07A002030465E2000E8DD20 /* CortaIPC in Frameworks */,
+				C07A002730465E2000E8DD20 /* corta in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -113,6 +134,7 @@
 			files = (
 				C07A000230465E2000E8DD20 /* CortaTerminal in Frameworks */,
 				C07A001B30465E2000E8DD20 /* CortaPOSIX in Frameworks */,
+				C07A002130465E2000E8DD20 /* CortaIPC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -171,6 +193,7 @@
 				4F17769C30465E1F00E8DD20 /* Frameworks */,
 				4F17769D30465E1F00E8DD20 /* Resources */,
 				C07A000930465E2000E8DD20 /* Embed corta-exec */,
+				C07A002630465E2000E8DD20 /* Embed corta CLI */,
 				D6C0DE010000000000000001 /* Embed sandboxed image decoder */,
 			);
 			buildRules = (
@@ -185,7 +208,10 @@
 				C07A000530465E2000E8DD20 /* CortaTerminal */,
 				C07A000A30465E2000E8DD20 /* CortaSFTP */,
 				C07A001C30465E2000E8DD20 /* CortaPOSIX */,
+				DE45AA0030465E2000E8DD20 /* corta-sim-ax */,
 				C07A000730465E2000E8DD20 /* corta-exec */,
+				C07A002330465E2000E8DD20 /* CortaIPC */,
+				C07A002530465E2000E8DD20 /* corta */,
 				C07A001330465E2000E8DD20 /* corta-image-decoder */,
 				4F9658033049C77E005C56CD /* Sparkle */,
 			);
@@ -213,6 +239,7 @@
 			packageProductDependencies = (
 				C07A000630465E2000E8DD20 /* CortaTerminal */,
 				C07A001D30465E2000E8DD20 /* CortaPOSIX */,
+				C07A002430465E2000E8DD20 /* CortaIPC */,
 			);
 			productName = CortaTests;
 			productReference = 4F1776AF30465E2000E8DD20 /* CortaTests.xctest */;
@@ -664,6 +691,7 @@
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_INCLUDE_PATHS = "$(inherited) \"$(CONFIGURATION_TEMP_DIR)/Corta.build/Objects-normal/$(CURRENT_ARCH)\"";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/$(CORTA_PRODUCT_NAME).app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/$(CORTA_PRODUCT_NAME)";
@@ -902,6 +930,7 @@
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_INCLUDE_PATHS = "$(inherited) \"$(CONFIGURATION_TEMP_DIR)/Corta.build/Objects-normal/$(CURRENT_ARCH)\"";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/$(CORTA_PRODUCT_NAME).app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/$(CORTA_PRODUCT_NAME)";
@@ -1048,6 +1077,11 @@
 			package = C07A000430465E2000E8DD20 /* XCLocalSwiftPackageReference "CortaTerminal" */;
 			productName = CortaSFTP;
 		};
+		DE45AA0030465E2000E8DD20 /* corta-sim-ax */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C07A000430465E2000E8DD20 /* XCLocalSwiftPackageReference "CortaTerminal" */;
+			productName = "corta-sim-ax";
+		};
 		C07A000730465E2000E8DD20 /* corta-exec */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = C07A000430465E2000E8DD20 /* XCLocalSwiftPackageReference "CortaTerminal" */;
@@ -1077,6 +1111,21 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C07A000430465E2000E8DD20 /* XCLocalSwiftPackageReference "CortaTerminal" */;
 			productName = CortaPOSIX;
+		};
+		C07A002330465E2000E8DD20 /* CortaIPC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C07A000430465E2000E8DD20 /* XCLocalSwiftPackageReference "CortaTerminal" */;
+			productName = CortaIPC;
+		};
+		C07A002430465E2000E8DD20 /* CortaIPC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C07A000430465E2000E8DD20 /* XCLocalSwiftPackageReference "CortaTerminal" */;
+			productName = CortaIPC;
+		};
+		C07A002530465E2000E8DD20 /* corta */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C07A000430465E2000E8DD20 /* XCLocalSwiftPackageReference "CortaTerminal" */;
+			productName = corta;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

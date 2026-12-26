@@ -16,6 +16,7 @@
 
 import AppKit
 import CortaTerminal
+import QuartzCore
 
 /// One tab of a terminal window (D30): its split view and the panes in it,
 /// the identity restore keeps, and the title the user gave it. Its window
@@ -66,219 +67,323 @@ final class TabContainerViewController: NSViewController {
         view = WindowContentView(frame: NSRect(x: 0, y: 0, width: 480, height: 270))
     }
 
-    func add(_ split: SplitViewController, hidden: Bool) {
-        addChild(split)
-        let content = split.view
-        content.isHidden = hidden
-        content.frame = view.bounds
-        content.autoresizingMask = [.width, .height]
-        view.addSubview(content)
-    }
+    private static let minSidebarWidth: CGFloat = 260
+    private static let maxSidebarWidthCap: CGFloat = 680
+    private static let minTerminalWidth: CGFloat = 320
 
-    /// `split` leaves this window, or closes. A hold or a fade under way was
-    /// this window's: it must not reach the view once another window has it.
-    func remove(_ split: SplitViewController) {
-        if held === split { held = nil }
-        if shown === split { shown = nil }
-        cancelFade(split.view)
-        contentView?.inert.remove(split.view)
-        split.view.layer?.removeAllAnimations()
-        split.view.alphaValue = 1
-        split.view.removeFromSuperview()
-        split.removeFromParent()
-    }
+    private(set) var simulatorSidebar: SimulatorSidebarViewController?
+    private(set) var isSimulatorSidebarVisible = false
 
-    private var contentView: WindowContentView? { viewIfLoaded as? WindowContentView }
-
-    private func setHidden(_ hidden: Bool, _ split: SplitViewController) {
-        if hidden {
-            cancelFade(split.view)
-            contentView?.inert.remove(split.view)
-        }
-        guard split.view.isHidden != hidden else { return }
-        split.view.isHidden = hidden
-        // A tab going behind has no window event to say so; its reader's
-        // priority follows here. One coming forward gets it from its redraw.
-        if hidden { for pane in split.panes { pane.updateReaderPriority() } }
-    }
-
-    private weak var shown: SplitViewController?
-    private var revealsAfterClose = false
+    weak var shown: SplitViewController?
+    var revealsAfterClose = false
     /// Which way the canvas moves: 1 toward a tab further along the row,
     /// the new one coming in from the right; -1 back toward the start, the
     /// way a closing tab hands over, so a close reads as an open undone.
-    private var direction: CGFloat = 1
-    private var fadeGenerations: [ObjectIdentifier: UUID] = [:]
+    var direction: CGFloat = 1
+    var fadeGenerations: [ObjectIdentifier: UUID] = [:]
     /// The tab that stays drawn over a new one until the new one has drawn
     /// its shell's first output.
-    private weak var held: SplitViewController?
+    weak var held: SplitViewController?
 
-    /// Shows `split`. With `previous`, that tab stays on top until
-    /// `releaseHeld()` or a short timeout, so a new tab never flashes an
-    /// empty canvas before its prompt arrives. `split` draws beneath it
-    /// meanwhile and already has the keyboard.
-    func show(_ split: SplitViewController, holding previous: SplitViewController? = nil,
-              direction: CGFloat = 1) {
-        releaseHeld(animated: false)
-        if !revealsAfterClose { self.direction = direction }
-        shown = split
-        let holding = previous.flatMap { $0 !== split && $0.parent === self ? $0 : nil }
+    private var tabletSidebar = false
+    private var otherSidebarWidths: (CGFloat, CGFloat) = (520, 600)
+    private var sidebarTick: TimeInterval {
+        1 / Double(max(30, min(120, view.window?.screen?.maximumFramesPerSecond ?? 60)))
+    }
+
+    func setTabletSidebar(_ tablet: Bool) {
+        guard tablet != tabletSidebar else { return }
+        tabletSidebar = tablet
+        let widths = (portraitSidebarWidth, landscapeSidebarWidth)
+        (portraitSidebarWidth, landscapeSidebarWidth) = otherSidebarWidths
+        otherSidebarWidths = widths
+        setSimulatorSidebarLandscape(isLandscapeSidebar, animated: isSimulatorSidebarVisible)
+    }
+
+    private var portraitSidebarWidth: CGFloat = SimulatorSidebarViewController.defaultWidth
+    private var landscapeSidebarWidth: CGFloat = SimulatorSidebarViewController.defaultLandscapeWidth
+    private var currentSidebarWidth: CGFloat = SimulatorSidebarViewController.defaultWidth
+    private var isLandscapeSidebar = false
+    private var sidebarPresentation: CGFloat = 0
+    private var sidebarWidthTimer: Timer?
+    private var sidebarPresentationTimer: Timer?
+    private var onSidebarHidden: (() -> Void)?
+    private var sidebarDivider: SidebarResizeDividerView?
+
+    private var effectiveMinSidebarWidth: CGFloat {
+        let available = view.bounds.width
+        guard available > 0 else { return Self.minSidebarWidth }
+        return min(Self.minSidebarWidth, max(180, floor(available * 0.45)))
+    }
+
+    private var maxSidebarWidth: CGFloat {
+        let available = view.bounds.width
+        guard available > 0 else { return Self.maxSidebarWidthCap }
+        if available >= Self.minTerminalWidth + Self.minSidebarWidth {
+            return min(Self.maxSidebarWidthCap, available - Self.minTerminalWidth)
+        }
+        return max(effectiveMinSidebarWidth, floor(available * 0.48))
+    }
+
+    var preferredSimulatorSidebarWidth: CGFloat {
+        clampedSidebarWidth(currentSidebarWidth)
+    }
+
+    private func clampedSidebarWidth(_ raw: CGFloat) -> CGFloat {
+        min(max(raw, effectiveMinSidebarWidth), maxSidebarWidth)
+    }
+
+    private var isSidebarRendered: Bool {
+        isSimulatorSidebarVisible || sidebarPresentation > 0.001
+    }
+
+    private var sidebarWidth: CGFloat {
+        guard isSidebarRendered else { return 0 }
+        let active = clampedSidebarWidth(currentSidebarWidth)
+        return min(max(0, active * sidebarPresentation), maxSidebarWidth)
+    }
+
+    var tabBounds: NSRect {
+        NSRect(
+            x: 0, y: 0,
+            width: max(0, view.bounds.width - sidebarWidth),
+            height: view.bounds.height)
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        layoutContent()
+    }
+
+    private func syncSidebarTargetWidths() {
+        guard let sidebar = simulatorSidebar else { return }
+        sidebar.syncSidebarWidths(
+            portrait: clampedSidebarWidth(portraitSidebarWidth),
+            landscape: clampedSidebarWidth(landscapeSidebarWidth))
+    }
+
+    private func layoutContent() {
+        let bounds = tabBounds
         for case let child as SplitViewController in children {
-            setHidden(child !== split && child !== holding, child)
+            child.view.frame = bounds
         }
-        contentView?.inert.remove(split.view)
-        split.view.frame = view.bounds
-        split.view.layer?.removeAnimation(forKey: "corta.tab.content.enter")
-        cancelFade(split.view)
-        if revealsAfterClose {
-            revealsAfterClose = false
-            Self.reveal(split.view, from: self.direction)
-        }
-        guard let holding else { return }
-        held = holding
-        // Still drawn, but no longer the tab: a click belongs to the one
-        // that already has the keyboard.
-        contentView?.inert.add(holding.view)
-        view.addSubview(split.view, positioned: .below, relativeTo: holding.view)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdLimit) { [weak self, weak holding] in
-            guard let self, let holding, self.held === holding else { return }
-            self.releaseHeld()
-        }
-    }
-
-    /// Long enough for a usual shell start, short enough not to feel slow.
-    static let holdLimit: TimeInterval = 0.3
-
-    /// Releases the hold only if `split` is the tab held, so a new tab's
-    /// first output cannot lift a later hold over another new tab.
-    func releaseHeld(ifHolding split: SplitViewController?) {
-        guard let split, held === split else { return }
-        releaseHeld()
-    }
-
-    /// The held tab fades away, unless it has been shown again since: the
-    /// switch is seen, as a short cross-fade rather than an empty frame.
-    func releaseHeld(animated: Bool = true) {
-        guard let held else { return }
-        self.held = nil
-        guard held !== shown else {
-            contentView?.inert.remove(held.view)
-            return
-        }
-        guard animated, view.window?.isVisible == true else {
-            setHidden(true, held)
-            contentView?.inert.remove(held.view)
-            return
-        }
-        if let shown { Self.reveal(shown.view, from: direction) }
-        fadeOut(held.view) { [weak self, weak held] in
-            // Only while it is still this window's: a tab moved away during
-            // the fade is another window's to show or hide.
-            guard let self, let held, held.parent === self else { return }
-            self.contentView?.inert.remove(held.view)
-            self.setHidden(held !== self.shown, held)
-        }
-    }
-
-    /// A closing tab that was in front: it leaves the container now, but its
-    /// last frame stays on top until the tab behind it has drawn, then fades.
-    /// Hidden tabs do not draw, so showing one at once flashed an empty canvas.
-    func retire(_ split: SplitViewController) {
-        let content = split.view
-        split.removeFromParent()
-        guard view.window?.isVisible == true, content.superview === view else {
-            content.removeFromSuperview()
-            return
-        }
-        revealsAfterClose = true
-        direction = -1
-        content.isHidden = false
-        view.addSubview(content, positioned: .above, relativeTo: nil)
-        contentView?.inert.add(content)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.firstFrameDelay) {
-            self.fadeOut(content) { content.removeFromSuperview() }
-        }
-    }
-
-    /// About two frames: the newly shown tab's first one is presented.
-    static let firstFrameDelay: TimeInterval = 0.034
-    static let fadeDuration: TimeInterval = 0.24
-
-    /// Move the whole composited terminal surface, including its Metal text,
-    /// without resizing the grid or scaling glyphs. Run after the first-frame
-    /// hold, so shell startup cannot consume the visible transition.
-    private static func reveal(_ content: NSView, from direction: CGFloat) {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        content.wantsLayer = true
-        let slide = CABasicAnimation(keyPath: "transform.translation.x")
-        slide.fromValue = 18 * direction
-        slide.toValue = 0
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0.7
-        fade.toValue = 1
-        let group = CAAnimationGroup()
-        group.animations = [slide, fade]
-        group.duration = fadeDuration
-        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        content.layer?.add(group, forKey: "corta.tab.content.enter")
-    }
-
-    private func cancelFade(_ content: NSView) {
-        fadeGenerations.removeValue(forKey: ObjectIdentifier(content))
-        content.layer?.removeAnimation(forKey: "corta.tab.content.leave")
-    }
-
-    private func fadeOut(_ content: NSView, completion: @escaping @MainActor () -> Void) {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            completion()
-            return
-        }
-        content.wantsLayer = true
-        guard let layer = content.layer else { completion(); return }
-        let slide = CABasicAnimation(keyPath: "transform.translation.x")
-        slide.fromValue = 0
-        slide.toValue = -18 * direction
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 1
-        fade.toValue = 0
-        let group = CAAnimationGroup()
-        group.animations = [slide, fade]
-        group.duration = Self.fadeDuration
-        group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        group.fillMode = .forwards
-        group.isRemovedOnCompletion = false
-        let id = ObjectIdentifier(content)
-        let generation = UUID()
-        fadeGenerations[id] = generation
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.fadeGenerations[id] == generation else { return }
-                self.fadeGenerations.removeValue(forKey: id)
-                completion()
-                layer.removeAnimation(forKey: "corta.tab.content.leave")
+        let rendered = isSidebarRendered
+        let activeWidth = clampedSidebarWidth(currentSidebarWidth)
+        if let sidebar = simulatorSidebar {
+            sidebar.view.isHidden = !rendered
+            if rendered {
+                sidebar.view.frame = NSRect(
+                    x: view.bounds.width - activeWidth * sidebarPresentation,
+                    y: 0,
+                    width: activeWidth,
+                    height: view.bounds.height)
+                sidebar.view.alphaValue = min(1, max(0, sidebarPresentation * 2.2))
+            } else {
+                sidebar.view.alphaValue = 1
             }
         }
-        layer.add(group, forKey: "corta.tab.content.leave")
-        CATransaction.commit()
+        if let divider = sidebarDivider {
+            divider.isHidden = !(isSimulatorSidebarVisible && sidebarPresentation > 0.85)
+            let topChrome = max(0, view.safeAreaInsets.top + PaneSurfaceView.margin - TerminalLayout.titlebarOverlap)
+            divider.frame = NSRect(
+                x: bounds.width - PaneSurfaceView.margin,
+                y: PaneSurfaceView.margin,
+                width: PaneSurfaceView.gap,
+                height: max(0, view.bounds.height - PaneSurfaceView.margin - topChrome))
+        }
+        syncSidebarTargetWidths()
     }
 }
 
-extension NSWindow {
-    /// The split view a window shows: its selected tab's, or the content of
-    /// a window that is not a tabbed one (tests host splits that way).
-    var terminalSplit: SplitViewController? {
-        if let controller = windowController as? TerminalWindowController {
-            return controller.selectedTab?.split
+extension TabContainerViewController {
+    func setSimulatorSidebar(
+        _ sidebar: SimulatorSidebarViewController,
+        visible: Bool,
+        animated: Bool = true,
+        onHidden: (() -> Void)? = nil
+    ) {
+        if simulatorSidebar !== sidebar {
+            simulatorSidebar?.view.removeFromSuperview()
+            simulatorSidebar?.removeFromParent()
+            simulatorSidebar = sidebar
+            addChild(sidebar)
+            sidebar.view.autoresizingMask = [.minXMargin, .height]
+            view.addSubview(sidebar.view)
         }
-        return contentViewController as? SplitViewController
+        installSidebarDivider(for: sidebar)
+
+        cancelSidebarPresentationAnimation()
+        if visible {
+            onSidebarHidden = nil
+            isSimulatorSidebarVisible = true
+            syncSidebarTargetWidths()
+            if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                animateSidebarPresentation(to: 1, response: 0.38, dampingRatio: 0.78, duration: 0.52)
+            } else {
+                sidebarPresentation = 1
+                layoutContent()
+            }
+        } else {
+            cancelSidebarWidthAnimation()
+            isSimulatorSidebarVisible = false
+            onSidebarHidden = onHidden
+            if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, sidebarPresentation > 0.01 {
+                animateSidebarPresentation(to: 0, response: 0.24, dampingRatio: 0.94, duration: 0.28)
+            } else {
+                sidebarPresentation = 0
+                layoutContent()
+                let callback = onSidebarHidden
+                onSidebarHidden = nil
+                callback?()
+            }
+        }
     }
 
-    /// Every tab's split view in this window, in tab order.
-    var terminalSplits: [SplitViewController] {
-        if let controller = windowController as? TerminalWindowController {
-            return controller.tabs.map(\.split)
+    private func installSidebarDivider(for sidebar: SimulatorSidebarViewController) {
+        if sidebarDivider == nil {
+            let divider = SidebarResizeDividerView()
+            divider.currentWidth = { [weak self] in
+                self?.preferredSimulatorSidebarWidth ?? SimulatorSidebarViewController.defaultWidth
+            }
+            divider.onDrag = { [weak self] proposed in
+                guard let self else { return }
+                self.cancelSidebarWidthAnimation()
+                let clamped = self.clampedSidebarWidth(proposed)
+                self.currentSidebarWidth = clamped
+                if self.isLandscapeSidebar {
+                    self.landscapeSidebarWidth = clamped
+                } else {
+                    self.portraitSidebarWidth = clamped
+                }
+                self.syncSidebarTargetWidths()
+                self.layoutContent()
+            }
+            divider.onDoubleClick = { [weak self] in
+                guard let self else { return }
+                let target = self.isLandscapeSidebar
+                    ? (self.tabletSidebar ? 600 : SimulatorSidebarViewController.defaultLandscapeWidth)
+                    : (self.tabletSidebar ? 520 : SimulatorSidebarViewController.defaultWidth)
+                if self.isLandscapeSidebar {
+                    self.landscapeSidebarWidth = target
+                } else {
+                    self.portraitSidebarWidth = target
+                }
+                self.syncSidebarTargetWidths()
+                self.animateSidebarWidth(to: target, animated: true)
+            }
+            sidebarDivider = divider
+            view.addSubview(divider)
+        } else if let divider = sidebarDivider {
+            view.addSubview(divider, positioned: .above, relativeTo: sidebar.view)
         }
-        return (contentViewController as? SplitViewController).map { [$0] } ?? []
+    }
+
+    func setSimulatorSidebarLandscape(_ isLandscape: Bool, animated: Bool) {
+        isLandscapeSidebar = isLandscape
+        let target = isLandscape ? landscapeSidebarWidth : portraitSidebarWidth
+        syncSidebarTargetWidths()
+        animateSidebarWidth(to: target, animated: animated && isSimulatorSidebarVisible)
+    }
+
+    private func cancelSidebarWidthAnimation() {
+        sidebarWidthTimer?.invalidate()
+        sidebarWidthTimer = nil
+    }
+
+    private func cancelSidebarPresentationAnimation() {
+        sidebarPresentationTimer?.invalidate()
+        sidebarPresentationTimer = nil
+    }
+
+    /// Evaluates a damped harmonic spring from `0` to `1` at elapsed time `t`.
+    /// For `dampingRatio < 1`, produces a lively elastic overshoot.
+    private static func springProgress(elapsed: TimeInterval, response: TimeInterval, dampingRatio: Double) -> Double {
+        guard elapsed > 0 else { return 0 }
+        let omega = (2.0 * .pi) / max(0.05, response)
+        let zeta = min(max(dampingRatio, 0.2), 1.0)
+        let decay = exp(-zeta * omega * elapsed)
+        if zeta < 0.999 {
+            let root = sqrt(1.0 - zeta * zeta)
+            let omegaD = omega * root
+            return 1.0 - decay * (cos(omegaD * elapsed) + (zeta / root) * sin(omegaD * elapsed))
+        } else {
+            return 1.0 - decay * (1.0 + omega * elapsed)
+        }
+    }
+
+    private func animateSidebarPresentation(
+        to target: CGFloat,
+        response: TimeInterval,
+        dampingRatio: Double,
+        duration: TimeInterval
+    ) {
+        let start = sidebarPresentation
+        let startTime = CACurrentMediaTime()
+        layoutContent()
+        let timer = Timer(timeInterval: sidebarTick, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let elapsed = CACurrentMediaTime() - startTime
+                if elapsed >= duration {
+                    self.sidebarPresentation = target
+                    self.cancelSidebarPresentationAnimation()
+                    self.layoutContent()
+                    if target == 0 {
+                        let callback = self.onSidebarHidden
+                        self.onSidebarHidden = nil
+                        callback?()
+                    }
+                    return
+                }
+                let progress = Self.springProgress(
+                    elapsed: elapsed,
+                    response: response,
+                    dampingRatio: dampingRatio)
+                let next = start + (target - start) * CGFloat(progress)
+                let pixels = self.currentSidebarWidth * (self.view.window?.backingScaleFactor ?? 1)
+                guard (next * pixels).rounded() != (self.sidebarPresentation * pixels).rounded() else { return }
+                self.sidebarPresentation = next
+                self.layoutContent()
+            }
+        }
+        sidebarPresentationTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func animateSidebarWidth(to target: CGFloat, animated: Bool) {
+        cancelSidebarWidthAnimation()
+        let end = clampedSidebarWidth(target)
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              abs(end - currentSidebarWidth) > 0.5 else {
+            currentSidebarWidth = end
+            layoutContent()
+            return
+        }
+        let start = currentSidebarWidth
+        let duration: TimeInterval = 0.48
+        let startTime = CACurrentMediaTime()
+        let timer = Timer(timeInterval: sidebarTick, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let elapsed = CACurrentMediaTime() - startTime
+                if elapsed >= duration {
+                    self.currentSidebarWidth = end
+                    self.cancelSidebarWidthAnimation()
+                    self.layoutContent()
+                    return
+                }
+                let progress = Self.springProgress(
+                    elapsed: elapsed,
+                    response: 0.42,
+                    dampingRatio: 0.84)
+                let next = self.clampedSidebarWidth(start + (end - start) * CGFloat(progress))
+                let scale = self.view.window?.backingScaleFactor ?? 1
+                guard (next * scale).rounded() != (self.currentSidebarWidth * scale).rounded() else { return }
+                self.currentSidebarWidth = next
+                self.layoutContent()
+            }
+        }
+        sidebarWidthTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 }

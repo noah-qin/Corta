@@ -160,7 +160,9 @@ struct RemoteProjectModelTests {
         #expect(manager.store.load() == updated)
         #expect(launches == 0)
     }
+}
 
+extension RemoteProjectModelTests {
     @Test func returningFromTheFailedBrowserRestoresTheTriedFolderAsAnUnsavedDraft() async throws {
         defer { finish() }
         let model = try await fresh()

@@ -185,8 +185,7 @@ final class WorkspaceMappingReview {
         let transient = temporary
         let token = generation
         let library = self.library
-        let proposed = try await withCheckedThrowingContinuation {
-            (continuation: CheckedContinuation<Workspace, Error>) in
+        let proposed: Workspace = try await withCheckedThrowingContinuation { continuation in
             WorkspaceStore.writeQueue.async {
                 do {
                     guard store.load() == library else { throw WorkspaceStore.Failure.stale }
@@ -210,8 +209,7 @@ final class WorkspaceMappingReview {
         let stateBox = self.stateBox
         let mirror = coordinator.snapshotMirror
         let needsReverify = mapping.rows.contains { $0.choice != .pending }
-        let next = try await withCheckedThrowingContinuation {
-            (continuation: CheckedContinuation<WorkspaceStore.Snapshot, Error>) in
+        let next: WorkspaceStore.Snapshot = try await withCheckedThrowingContinuation { continuation in
             WorkspaceStore.writeQueue.async {
                 do {
                     let result = try store.replace(records, reviewing: library, shouldCommit: {
@@ -227,6 +225,13 @@ final class WorkspaceMappingReview {
                 }
             }
         }
+        install(next, replacing: library, proposed: proposed)
+        return proposed
+    }
+
+    private func install(
+        _ next: WorkspaceStore.Snapshot, replacing library: WorkspaceStore.Snapshot, proposed: Workspace
+    ) {
         if !coordinator.install(next, replacing: library) {
             Task { await coordinator.refreshFromDisk() }
         } else if relocating, let live = coordinator.owner(proposed.id) {
@@ -234,7 +239,6 @@ final class WorkspaceMappingReview {
             // the newly relocated start directories via auto-save.
             coordinator.detach(live)
         }
-        return proposed
     }
 
     func explain(_ error: Error) {

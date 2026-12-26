@@ -171,7 +171,9 @@ struct WorkspaceMappingTests {
         #expect(try view.result(temporary: false).startPaths == [target, target + "/docs"])
         #expect(!FileManager.default.fileExists(atPath: source))
     }
+}
 
+extension WorkspaceMappingTests {
     @Test(arguments: [false, true])
     func staleTargetOnlyDemotesTheAffectedSlotWhenTemporary(escape: Bool) throws {
         try prepare()

@@ -94,6 +94,13 @@ public nonisolated enum QuadPipelineCache {
         entries.withLock { $0.removeAll() }
     }
 
+    /// Disposable XCTest stages cannot reuse a previous launch's archive.
+    /// Avoid registering a new path in Metal's bounded usage index per run.
+    /// The two archive integration tests explicitly exercise serialization.
+    @TaskLocal static var exerciseArchive = false
+    static let isDisposableHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        && DiagnosticsEnvironment.stageDirectory(in: ProcessInfo.processInfo.environment) == nil
+
     /// Builds the pipelines through the previous launch's binary archive, then
     /// re-serialises it.
     private static func makeEntry(device: MTLDevice) throws -> Entry {
@@ -108,7 +115,7 @@ public nonisolated enum QuadPipelineCache {
             throw QuadPipelineError.functionUnavailable
         }
 
-        let archive = loadOrCreateBinaryArchive(device: device)
+        let archive = isDisposableHost && !exerciseArchive ? nil : loadOrCreateBinaryArchive(device: device)
 
         func makePipeline(fragment: MTLFunction, premultipliedSource: Bool = false) throws -> MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
@@ -213,9 +220,20 @@ public nonisolated enum QuadPipelineCache {
     /// A same-directory POSIX rename atomically installs the first archive
     /// or replaces an existing one, so readers never see a partial file.
     static func serialize(_ archive: any MTLBinaryArchive, to url: URL) {
-        let temporaryURL =
-            url.deletingLastPathComponent()
-            .appendingPathComponent("\(UUID().uuidString).tmp")
+        // Metal registers the serialization URL too. A UUID here still adds
+        // a permanent entry on every launch. Serialize publishers without
+        // blocking startup and keep the atomic replacement on one volume.
+        let parent = url.deletingLastPathComponent()
+        let directory = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else { return }
+        defer { close(directory) }
+        guard flock(directory, LOCK_EX | LOCK_NB) == 0 else { return }
+        let temporaryURL = parent.appendingPathComponent(".QuadPipelines-pending.tmp")
+        var info = stat()
+        if lstat(temporaryURL.path, &info) == 0 {
+            guard info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(), info.st_nlink == 1,
+                unlink(temporaryURL.path) == 0 else { return }
+        } else if errno != ENOENT { return }
         guard (try? archive.serialize(to: temporaryURL)) != nil else {
             try? FileManager.default.removeItem(at: temporaryURL)
             return

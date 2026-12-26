@@ -765,6 +765,16 @@ edits before saving. Input-source badges use OS metadata, not keystroke contents
 private IME modes are deliberately left unknown. Neither feature changes the
 execution or clipboard trust boundaries described above.
 
+### 4.10 Local simulator IPC (`simulator-cli`)
+
+The default is off. Enabling the setting adds `Contents/Resources/bin` to new terminal shells at runtime and exposes a Unix socket in a per-run `0700` directory. The socket mode is `0600`. The server checks the effective UID, a random 32-byte token scoped to the pane, and the live pane identity. The token is a bearer credential inherited by child processes. Enable this feature only in trusted environments. Closing a pane revokes its token. Disabling IPC cancels pending work. Already dispatched device operations cannot always be undone.
+
+- Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
+- Input is limited to 64 KiB per request. The server admits 16 clients including running commands. Device mutations are serialized by rejecting concurrent operations. Subprocess pipes, image dimensions and wait durations are bounded.
+- `text` can replace the guest clipboard, which may sync with the host. Arguments may appear in shell history. Inspections, captures and recordings can include sensitive information. Native inspection skips nodes marked as password or secure fields. The iOS helper runs in a separate process and receives input text on standard input. It uses the simulator accessibility bridge for the foreground guest app. OCR fallback and image captures have no semantic password detection. Inspection is opt-in.
+- Android PNG captures travel over stdout. iOS uses a unique private file, removed after each capture. Private screenshots are pruned on capture by age, count and bytes and removed on disable or quit. Android live frames use a private temporary mapping. A local emulator public key is removed when its registration is released.
+- PNG and MP4 exports use new, owner-only files in home or temporary directories. Android recording uses a unique device file. Successful exports are checked for a playable video track before device cleanup. Failed exports can leave recovery copies on the device or in a private staging directory. Explicit exports persist.
+
 ## 5. Data at Rest
 
 **Terminal contents are not automatically persisted.** Scrollback routinely

@@ -20,6 +20,7 @@ extension NSToolbarItem.Identifier {
     static let cortaWorkspace = Self("corta.workspace")
     static let cortaConnect = Self("corta.connect")
     static let cortaNewTab = Self("corta.new-tab")
+    static let cortaSimulator = Self("corta.simulator")
     static let cortaInputSource = Self("corta.input-source")
     static let cortaTabs = Self("corta.tabs")
 }
@@ -40,10 +41,11 @@ extension TerminalWindowController: NSToolbarDelegate {
         window.toolbar = toolbar
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.cortaTabs, .cortaWorkspace, .cortaConnect, .cortaNewTab]
+        [.cortaTabs, .cortaWorkspace, .cortaConnect, .cortaNewTab, .cortaSimulator]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.cortaTabs, .flexibleSpace, .space, .cortaWorkspace, .cortaConnect, .cortaNewTab, .cortaInputSource]
+        [.cortaTabs, .flexibleSpace, .space, .cortaWorkspace, .cortaConnect, .cortaNewTab,
+         .cortaSimulator, .cortaInputSource]
     }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -51,21 +53,7 @@ extension TerminalWindowController: NSToolbarDelegate {
         case .cortaWorkspace:
             return makeWorkspaceItem()
         case .cortaTabs:
-            let item = NSToolbarItem(itemIdentifier: identifier)
-            item.label = L10n.text("tabs.strip")
-            item.paletteLabel = item.label
-            item.view = tabStrip
-            item.isBordered = false
-            item.visibilityPriority = .high
-            // As wide as the row allows: the strip takes what the actions leave.
-            // A range, not a size: the toolbar resizes the item within it.
-            tabStrip.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                tabStrip.widthAnchor.constraint(greaterThanOrEqualToConstant: 160),
-                tabStrip.widthAnchor.constraint(lessThanOrEqualToConstant: 4_000),
-                tabStrip.heightAnchor.constraint(equalToConstant: TabStripView.height),
-            ])
-            return item
+            return tabsItem(identifier)
         case .cortaInputSource:
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.label = L10n.text("inputSource.settings.title")
@@ -96,9 +84,37 @@ extension TerminalWindowController: NSToolbarDelegate {
             item.view = button
             item.isBordered = false
             return item
+        case .cortaSimulator:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = L10n.text("simulator.toolbar.toggle")
+            item.paletteLabel = item.label
+            let button = TitlebarButton(symbol: "iphone", label: item.label, target: self,
+                                        action: #selector(toggleSimulatorSidebar(_:)))
+            button.toolTip = L10n.text("simulator.toolbar.toggleHelp")
+            item.view = button
+            item.isBordered = false
+            return item
         default:
             return nil
         }
+    }
+
+    private func tabsItem(_ identifier: NSToolbarItem.Identifier) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.label = L10n.text("tabs.strip")
+        item.paletteLabel = item.label
+        item.view = tabStrip
+        item.isBordered = false
+        item.visibilityPriority = .high
+        // As wide as the row allows: the strip takes what the actions leave.
+        // A range, not a size: the toolbar resizes the item within it.
+        tabStrip.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            tabStrip.widthAnchor.constraint(greaterThanOrEqualToConstant: 160),
+            tabStrip.widthAnchor.constraint(lessThanOrEqualToConstant: 4_000),
+            tabStrip.heightAnchor.constraint(equalToConstant: TabStripView.height),
+        ])
+        return item
     }
 
     @objc private func newTabInThisWindow(_ sender: Any?) {

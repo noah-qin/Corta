@@ -12,6 +12,44 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- The embedded simulator CLI can inspect and assert on iOS accessibility
+  identifiers and Android resource IDs, enter Unicode in supported iOS
+  fields, and export PNG screenshots and MP4 recordings. Enable
+  `simulator-cli` for new panes and set the permissions described in
+  [Configuration](docs/CONFIGURATION.md).
+- Android previews now use the matching local SDK skin and its camera
+  mask when available. Without a matching skin, Corta draws the device
+  frame offline. Choose **Slim frame** or **Screen only** in Display options
+  to hide the hardware details.
+- The iPhone Duo sidebar adds Unfold and Fold next to Rotate. Touches
+  follow the active display.
+- On dual-screen simulators the sidebar and captures now check which
+  built-in display is active. Recordings use the panel active at the
+  start of the recording.
+- Android emulators started by Corta default to 2 GiB of guest RAM with
+  the device's original CPU count, resolution and refresh rate. Choose
+  Standard in Simulator settings to use the AVD's defaults or Power saver
+  to request two cores and 30 Hz.
+- Android app launches resolve the package's launcher activity before
+  starting it, including activities without a default intent category.
+- The simulator sidebar limits queued Metal frames and can report actual
+  presentation times with `CORTA_SIMULATOR_METRICS=1`.
+- Disposable test runs skip unused Metal archives. Regular launches reuse
+  a stable temporary archive path to limit Metal usage index growth.
+- The iOS Simulator sidebar now draws each device with Apple's installed
+  DeviceKit chrome and places the live screen in that chrome's display
+  hole, including the hardware buttons listed in `chrome.json`.
+- The iOS Simulator sidebar keeps the last device list when `simctl`
+  times out, follows the live framebuffer orientation rather than the
+  device accelerometer, and falls back to screenshot preview if the
+  first live frame does not arrive.
+- The iOS Simulator device switcher popover uses an opaque window
+  background so the device list stays readable over the terminal in
+  light and dark appearance.
+- The iOS Simulator sidebar presents live frames from the simulator
+  `IOSurface` through Metal, skips redraws when the surface seed is
+  unchanged, and stops the stream while the window is hidden or the
+  panel is closed.
 - Corta and Corta Dev share a blue icon with two overlapping terminal panes.
   Corta Dev adds a **DEV** badge in the lower-right corner that stays visible
   in clear and tinted appearances.
@@ -24,6 +62,8 @@ Versioning for compatibility changes.
   remote/preset slots remain preserved.
 
 ### Added
+
+- Test iOS and Android apps with simulator status, input, rotation, screen assertions and native MP4 capture from the bundled CLI. The sidebar adds frame styles, 2× zoom and separate tablet widths.
 
 - Automatic cleanup at launch removes retired Corta-owned files
   (`space.json`, empty development `agent/` directories) and stale
@@ -106,6 +146,8 @@ Versioning for compatibility changes.
   ([#680](https://github.com/noah-qin/Corta/issues/680)).
 
 ### Fixed
+
+- Simulator previews stop when hidden. Android reuses Metal textures and backs off on connection failures. Simulator commands check the target pane and device, protect existing exports and verify recorded video before reporting success.
 
 - Mapping a saved layout now treats aliases of the same folder as the
   same tree, keeps a reviewed start guarded after the pane launches, and

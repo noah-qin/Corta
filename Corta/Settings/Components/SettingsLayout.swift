@@ -42,7 +42,7 @@ struct SettingsSectionAction {
     let symbol: String
     let identifier: String
     var disabled: Bool = false
-    var shortcut: KeyEquivalent? = nil
+    var shortcut: KeyEquivalent?
     let handler: () -> Void
 }
 

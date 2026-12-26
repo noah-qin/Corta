@@ -88,9 +88,8 @@ var sourceRef: String?
 while let argument = arguments.first {
     arguments.removeFirst()
     func value() -> String {
-        guard let value = arguments.first else { usageError("\(argument) needs a value") }
-        arguments.removeFirst()
-        return value
+        guard !arguments.isEmpty else { usageError("\(argument) needs a value") }
+        return arguments.removeFirst()
     }
     switch argument {
     case "--version" where command == "check": expectedVersion = value()
@@ -111,12 +110,6 @@ guard let top = run("/usr/bin/git", ["-C", start, "rev-parse", "--show-toplevel"
     usageError("\(start) is not inside the Corta repository; run from it or pass --root")
 }
 let root = trimmed(top.stdout)
-
-@MainActor func absolute(_ path: String) -> String {
-    URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: fileManager.currentDirectoryPath + "/"))
-        .standardizedFileURL.path
-}
-
 // MARK: - package
 
 if command == "package" {
@@ -149,15 +142,6 @@ var app = absolute(positional[0])
 var diskImageMount: ReleaseCheck.DiskImageMount?
 var failures = 0
 @MainActor func fail(_ message: String) { print("FAIL  \(message)"); failures += 1 }
-@MainActor func pass(_ message: String) { print("ok    \(message)") }
-@MainActor func finish() -> Never {
-    if let diskImageMount, !diskImageMount.close() {
-        fail("could not detach disk image at \(diskImageMount.root.path)")
-    }
-    exit(Int32(min(failures, 125)))
-}
-
-// The app actually inside the signed image is authoritative, not a different
 // build directory supplied by the caller. Release checks below are unchanged.
 if let archivePath {
     do {
@@ -179,22 +163,8 @@ guard let plist = NSDictionary(contentsOf: plistURL) as? [String: Any] else {
     fail("no application bundle at \(app)")
     finish()
 }
-@MainActor func plistValue(_ key: String) -> String { (plist[key] as? String) ?? "" }
-
-/// A file of what this app was built from, as text ("" if it cannot be read).
-@MainActor func sourceText(_ path: String) -> String {
-    String(decoding: ReleaseCheck.sourceFile(path, root: root, ref: sourceRef) ?? Data(), as: UTF8.self)
-}
-
 let pbxproj = sourceText("Corta.xcodeproj/project.pbxproj")
-@MainActor func projectSetting(_ name: String) -> String {
-    let values = ReleaseCheck.projectSetting(name, in: pbxproj)
-    if values.count != 1 {
-        fail("\(name) has \(values.count) values in project.pbxproj: \(values.joined(separator: " "))")
-    }
-    return values.first ?? ""
-}
-
+@MainActor func plistValue(_ key: String) -> String { (plist[key] as? String) ?? "" }
 let projectVersion = projectSetting("MARKETING_VERSION")
 let projectBuild = projectSetting("CURRENT_PROJECT_VERSION")
 let projectTarget = projectSetting("MACOSX_DEPLOYMENT_TARGET")

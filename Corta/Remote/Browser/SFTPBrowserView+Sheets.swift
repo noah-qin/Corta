@@ -105,3 +105,14 @@ extension SFTPBrowserView {
         }
     }
 }
+
+extension SFTPBrowserView {
+    /// Finder's dates: "Today at 20:00", "Yesterday at 09:12", then the date.
+    static let modified: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return formatter
+    }()
+}
