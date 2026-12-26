@@ -34,14 +34,15 @@ class SupplementalTargetsTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.products = Path(self.temp.name)
-        for name in ("CortaTerminal", "CortaSFTP"):
+        for name in ("CortaTerminal", "CortaSFTP", "CortaPOSIX"):
             (self.products / (name + ".swiftmodule")).mkdir()
         self.targets = [{"name": name, "type": "regular", "dependencies": []}
-                        for name in sorted(extract.XCODE_TARGETS)]
+                        for name in ("CortaTerminal", "CortaSFTP", "CortaPOSIX", "CortaIPC",
+                                     "CortaCommandLine", "corta-sim-ax", "corta-exec", "corta-image-decoder")]
 
     def manifest(self):
         extras = ("LicenseHeaders", "ReleaseCheck", "corta-license", "corta-release-check",
-                  "corta-dump", "corta-bench", "corta-fuzz")
+                  "corta-dump", "corta-bench", "corta-fuzz", "corta-record")
         return {"targets": self.targets + [{"name": name, "type": "regular"} for name in extras]}
 
     def test_existing_layout_reuses_fresh_xcode_modules(self):
