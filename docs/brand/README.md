@@ -1,22 +1,32 @@
 # Corta brand assets
 
-The name "Corta", the pangolin mascot and the application icon are **not**
-covered by the Apache licence over the source code. See `NOTICE` at the
-repository root.
+The Corta name and icons have separate terms in [NOTICE](../../NOTICE).
+
+| Corta | Corta Dev |
+| --- | --- |
+| <img src="app-icon.png" width="128" alt="Blue terminal panes"> | <img src="app-icon-dev.png" width="128" alt="Blue terminal panes with a DEV badge"> |
+| Release | Debug and Benchmark |
+
+Both builds share the same blue terminal panes and prompt. Only Corta Dev
+shows a **DEV** badge in the lower-right corner in every appearance.
+The Icon Composer bundles hold the source SVGs and appearance settings.
+In clear and tinted modes, the panes and their shadows have lower opacity
+so the prompt and badge stay legible. Use the blue export for the website and
+README in every language.
 
 ## Files
 
 | File                        | What it is                                                      |
 | --------------------------- | --------------------------------------------------------------- |
-| `../../AppIcon.icon`        | Production macOS Icon Composer bundle                            |
-| `corta-pangolin-mascot.png` | Transparent mascot master, 1254 × 1254                           |
-| `corta-pangolin-loop.gif`   | Looping mascot animation, 360 × 360                              |
+| `../../AppIcon.icon` | Production Icon Composer bundle |
+| `../../AppIconDev.icon` | Development Icon Composer bundle |
+| `app-icon.png`, `app-icon-dev.png` | Default macOS appearances, 512 × 512 |
 | `session-ended.png` | Ended session: the centered glass status panel over dimmed, retained output, from an isolated local-zsh UI fixture |
 | `remote-projects.png` | A saved host alias and a remote folder, captured in an isolated development build using synthetic test data |
 | `workspace-switcher.png` | Open and closed workspaces with saved folder suffixes, from a staged development build |
 | `recent-failures.png` | Two same-named tabs in different workspaces, from an isolated development build with synthetic command records |
 | `native-tab-icon.png` | The tab strip in the titlebar row, with single-pane and split-pane program icons, from an isolated development build |
-| `screenshot.png` | README hero screenshot — original 2484 × 1524 PNG, light theme |
+| `screenshot.png` | Three-pane still from the interaction demo, 1920 × 1176 PNG |
 | `interaction-demo@2x.gif` | Optional interaction loop, 1920 × 1176, 10 seconds; not embedded in READMEs |
 | `interaction-demo.mp4` | Website interaction loop, 1600 × 980, 60 fps, 12 seconds, no audio |
 | `interaction-demo-poster.png` | Website video poster, 1600 × 980 |
@@ -24,7 +34,7 @@ repository root.
 | `input-source-long-command.png` | Right-edge badge moved below a long command, without changing the grid |
 | `history-suggestions.png` | Local zsh history suffix, from the isolated history-suggestions UI fixture |
 | `directory-suggestions.png` | Local zsh candidate glass capsule and command-status marks from an isolated UI-test demo shell |
-| `about.png`                 | About with separated links (development build)                   |
+| `about.png`                 | About view rendered offscreen with the development icon                   |
 | `social-preview.png`        | GitHub social preview card, 1280 × 640                            |
 
 The scripts that make these images live in `scripts/brand/`:
@@ -32,23 +42,28 @@ The scripts that make these images live in `scripts/brand/`:
 corner, then adds the shadow and margin on a transparent canvas, and
 `social-preview.swift` renders the social preview card.
 
-## The mascot animation
+## Exporting the app icons
 
-<p align="center">
-  <img src="corta-pangolin-loop.gif" width="240" alt="Corta pangolin mascot breathing while its cursor-like tail tip blinks">
-</p>
+From the repository root, use Icon Composer in Xcode 27.3 to export the default
+macOS renditions. After changing the blue icon, regenerate the social preview
+too. Check both bundles in light, dark, clear and tinted appearances.
 
-The animated counterpart of `corta-pangolin-mascot.png`, for pages that can
-show motion; the project README keeps the still. The loop is intentionally subtle: the curled pangolin breathes and floats by a
-few pixels while the cyan cursor at the tip of its tail pulses. It is 360 x 360
-pixels and designed to remain legible when displayed at 180–240 pixels wide.
+```sh
+ictool="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
+for name in AppIcon AppIconDev; do
+  file=app-icon
+  if [ "$name" = AppIconDev ]; then file=app-icon-dev; fi
+  "$ictool" "$PWD/$name.icon" --export-image --platform macOS \
+    --rendition Default --width 512 --height 512 --scale 1 --design-generation 27 \
+    --output-file "$PWD/docs/brand/$file.png"
+done
+```
 
 ## The social preview card
 
 Rendered by a script rather than checked in from a design tool, so the wording
 can change without reopening an editor. Pure AppKit and Core Text — nothing to
-install. Run it from the repository root; the mascot is loaded by a relative
-path.
+install. Run it from the repository root so it can load `docs/brand/app-icon.png`.
 
 ```sh
 swift scripts/brand/social-preview.swift docs/brand/social-preview.png light
@@ -63,10 +78,8 @@ The card is uploaded by hand: repository **Settings** ▸ **General** ▸
 Never point the app at the machine's real shell or configuration for this —
 a prompt carries a username and a hostname, and `launchctl setenv SHELL`
 would change the shell for every application the user launches afterwards
-(`CLAUDE.md`). Everything goes in the environment of the one launch you
-control. The images here, and the social posters made from the same
-captures, were taken like this, with nothing outside one scratch directory
-touched:
+(`CLAUDE.md`). For a new live capture, keep the following settings local to the
+process you launch.
 
 - **The development build** (`CortaDev`, D22), so the installed Corta and
   its configuration are never involved.
@@ -77,8 +90,8 @@ touched:
   (`%1~ ❯`, green or red by exit status), sources the shell integration
   script, and feeds queued commands to the prompt from a `zle-line-init`
   widget, so every command on screen ran for real.
-- **Public content only** — a local clone of this repository for `git log`,
-  the mascot for `kitten icat`, a demo table for wide characters.
+- **Public content only** — a checkout of this repository for `git log`,
+  sample code in Vim and a Python session with example calculations.
 - **`screencapture -o -l <window id>`** for the window without its shadow,
   found by the process id. The capture is rectangular, so the desktop
   stays in the square corners. `compose-screenshot.swift plain` clips
@@ -96,9 +109,6 @@ touched:
 - **A short stage path.** Settings prints the config file's path in its
   footer; a symbolic link such as `/tmp/corta-demo` to the scratch stage
   keeps the scratch directory's name out of the picture. Remove it after.
-- **A mascot sized for the pane.** `kitten icat` scales a larger picture
-  to the pane's width; resizing it first keeps it the size the layout
-  wants.
 - **Keys by code.** Synthetic typing goes through the active input
   method — Pinyin turns `[` into `【` — so shortcuts are sent as key codes
   (`key code 33 using command down`), and text goes in by pasting.
@@ -112,10 +122,16 @@ swiftc -O scripts/brand/compose-screenshot.swift -o /tmp/compose
 
 ## README screenshot and website demo
 
-All nine READMEs use the original lossless `screenshot.png`, showing the light-theme tab strip and three split panes with multilingual text, the mascot and colour samples. Each screenshot links directly to that locale's homepage `#demo` section. Only the display width is specified, so GitHub can scale the image proportionally within its article column.
+All nine READMEs use the same PNG showing Git history, Swift code in Vim and a Python session in three panes. Each screenshot links directly to that locale's homepage `#demo` section. Only the display width is specified, so GitHub can scale the image proportionally within its article column.
+
+To extract the still from the current recording without opening a window, run this from the repository root.
+
+```sh
+ffmpeg -i docs/brand/interaction-demo@2x.gif -ss 2.35 -frames:v 1 docs/brand/screenshot.png
+```
 
 The homepage retains its dedicated 12-second silent MP4, edited from an isolated light-theme development-build recording. It shows pane splits, moving running sessions, tab interactions and detached windows. Pauses are shortened and the end returns to the beginning with a crossfade. It reflects the main development tree, including changes listed in Unreleased.
 
-`render-interaction-demo.swift` composes the video, poster and optional raw GIF frames from an app-only recording and a clean window-button capture. `website/scripts/encode-interaction-gif.mjs` encodes those frames using Sharp. The existing GIF is retained as an optional asset; it is not used as a README hero. A different recording requires adjusting the renderer's source rectangles and edit timeline.
+`render-interaction-demo.swift` composes the video, poster and optional raw GIF frames from an app-only recording and a clean window-button capture. `website/scripts/encode-interaction-gif.mjs` encodes those frames using Sharp. The READMEs embed a single frame from the GIF so they stay still. A different recording requires adjusting the renderer's source rectangles and edit timeline.
 
 The homepage initially renders a responsive poster and loads the muted video when visible. It includes a pause/play button and respects reduced motion by default.

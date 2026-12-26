@@ -256,7 +256,7 @@ export async function generate() {
               "docs/brand/screenshot.png",
               "docs/brand/interaction-demo-poster.png",
               "docs/brand/interaction-demo.mp4",
-              "docs/brand/corta-pangolin-mascot.png",
+              "docs/brand/app-icon.png",
             ].map(dateFor);
             return dates.every(Boolean) ? dates.sort().at(-1) : undefined;
           })(),
@@ -304,7 +304,7 @@ export async function generate() {
   }
   // Include brand assets used by the fixed homepage layout through the same pipeline.
   for (const file of [
-    "docs/brand/corta-pangolin-mascot.png",
+    "docs/brand/app-icon.png",
     "docs/brand/screenshot.png",
     "docs/brand/interaction-demo-poster.png",
     "docs/brand/interaction-demo.mp4",

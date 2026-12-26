@@ -16,13 +16,13 @@
 
 import { notFound } from "next/navigation";
 import { languages } from "@/lib/i18n";
-import { asset, contentSecurityPolicy } from "@/lib/site";
+import { appIcon, contentSecurityPolicy } from "@/lib/site";
 import "../globals.css";
 export function generateStaticParams() {
   return languages.map((l) => ({ lang: l.code }));
 }
 export const dynamicParams = false;
-export const metadata = { icons: { icon: asset("corta-pangolin-mascot.png") } };
+export const metadata = { icons: { icon: appIcon } };
 export default async function Layout({
   children,
   params,

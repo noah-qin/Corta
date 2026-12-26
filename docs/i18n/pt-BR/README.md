@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../brand/corta-pangolin-mascot.png" width="160" alt="O mascote pangolim do Corta, enrolado em forma de C, com um cursor ciano na cauda">
+<img src="../../brand/app-icon.png" width="160" alt="Ícone do Corta com duas janelas de terminal azuis sobrepostas">
 
 # Corta
 
@@ -28,7 +28,7 @@ Renderização com Metal 4 · Entrada CJK / IME nativa · SSH, SFTP e edição r
 🇺🇸 [English](../../../README.md) · 🇨🇳 [简体中文](../zh-CN/README.md) · 🇭🇰 [繁體中文](../zh-Hant/README.md) · 🇯🇵 [日本語](../ja/README.md) · 🇰🇷 [한국어](../ko/README.md) · 🇩🇪 [Deutsch](../de/README.md) · 🇫🇷 [Français](../fr/README.md) · 🇪🇸 [Español](../es/README.md) · 🇧🇷 [Português](README.md)
 
 <a href="https://corta.noahqin.dev/pt-BR/#demo">
-  <img src="../../brand/screenshot.png" width="960" alt="O Corta com três painéis: um git log e uma tabela de alinhamento com chinês, japonês, coreano e emoji; o mascote pangolim exibido como imagem no terminal; e degradês de cor de 24 bits">
+  <img src="../../brand/screenshot.png" width="960" alt="Três painéis do Corta com o histórico do Git, código Swift no Vim e uma sessão do Python">
 </a>
 
 </div>
@@ -211,6 +211,6 @@ Obrigado a todas as pessoas que contribuíram com o Corta.
 
 ## Licença e identidade
 
-O código-fonte é licenciado sob a [Apache 2.0](../../../LICENSE). O nome Corta, o mascote pangolim e o ícone do app têm termos
-separados no [NOTICE](../../../NOTICE). O corpo enrolado do pangolim forma um C; sua cauda ciano é um cursor de terminal. Os
-[recursos da marca](../../brand/README.md) incluem o mascote e a pré-visualização para redes sociais.
+O código-fonte é licenciado sob a [Apache 2.0](../../../LICENSE). Os termos de uso do nome Corta e dos ícones do app
+estão no [NOTICE](../../../NOTICE). Os [recursos da marca](../../brand/README.md) incluem os dois ícones e a
+prévia para redes sociais.

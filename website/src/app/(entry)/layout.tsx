@@ -14,9 +14,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { asset, contentSecurityPolicy } from "@/lib/site";
+import { appIcon, contentSecurityPolicy } from "@/lib/site";
 import "../globals.css";
-export const metadata = { icons: { icon: asset("corta-pangolin-mascot.png") } };
+export const metadata = { icons: { icon: appIcon } };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">

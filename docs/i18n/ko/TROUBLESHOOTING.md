@@ -62,10 +62,12 @@ Corta가 `~/Downloads`나 다른 폴더에서 실행되었습니다. 어디서�
 
 ### Dock에 Corta 아이콘이 두 개 있음
 
-하나는 개발용 빌드입니다. Finder에서는 **Corta Dev**, 메뉴 막대에서는 **CortaDev**라고 부르며, 아이콘 배경이 파랑이 아닌 주황이고,
-번들 식별자는 `dev.noahqin.Corta.dev`입니다. 설정과 상태를 `~/Library/Application Support/Corta Dev/`에 두며,
-`~/.config/corta/config`나 `~/Library/Application Support/Corta/`는 절대 쓰지 않고, 업데이트 확인… 메뉴 항목도 없습니다 —
-그러니 어떤 순서로 보이든 파란 아이콘이 설치된 Corta입니다. 어느 쪽을 종료하거나 지워도 다른 쪽에는 영향이 없습니다. 개발용 빌드는
+정식 버전과 개발 버전 모두 기본 아이콘은 파란색입니다. 투명 아이콘이나 색조를 적용한 아이콘에서도 개발 버전은 오른쪽 아래에 **DEV** 배지가 표시됩니다.
+개발 버전은 Finder에 **Corta Dev**, 메뉴 막대에 **CortaDev**로 표시됩니다. 번들 식별자는 `dev.noahqin.Corta.dev`입니다.
+설정과 상태는 `~/Library/Application Support/Corta Dev/`에 저장하며 `~/.config/corta/config`나
+`~/Library/Application Support/Corta/`는 사용하지 않습니다. 개발 버전에는 ‘업데이트 확인…’ 메뉴가 없습니다.
+어느 쪽을 종료하거나 지워도 다른 쪽에는 영향이 없습니다.
+개발용 빌드는
 소스에서 Corta를 빌드하는 사람에게만 있습니다(`CONTRIBUTING.md`, "Developing Corta in Corta").
 
 ### "이 버전의 Corta에는 macOS 26.0 이상이 필요합니다"("This version of Corta requires macOS 26.0 or later")

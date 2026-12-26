@@ -12,6 +12,10 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Corta and Corta Dev share a blue icon with two overlapping terminal panes.
+  Corta Dev adds a **DEV** badge in the lower-right corner that stays visible
+  in clear and tinted appearances.
+
 - Open workspaces now auto-save live changes (tabs, splits, window size,
   custom tab titles, selected tab, focused pane and kernel-confirmed
   local working directories) with debouncing and flush on window close

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="vertical" x1="0%" y1="0%" x2="0%" y2="100%">
+  <stop offset="0.0051" stop-color="#80EEFB"/>
+  <stop offset="0.0513" stop-color="#71E9FC"/>
+  <stop offset="0.1624" stop-color="#5EE7FB"/>
+  <stop offset="0.3744" stop-color="#44E1FC"/>
+  <stop offset="0.5590" stop-color="#35DBFC"/>
+  <stop offset="0.8239" stop-color="#37DBFC"/>
+  <stop offset="0.9504" stop-color="#3CDDFC"/>
+  <stop offset="0.9795" stop-color="#38DCFD"/>
+</linearGradient>
+<radialGradient id="sample0" cx="0.0545" cy="0.0957" r="0.4500">
+  <stop stop-color="#96FAFC" stop-opacity="0.92"/>
+  <stop offset="1" stop-color="#96FAFC" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="sample1" cx="0.9254" cy="0.6410" r="0.3000">
+  <stop stop-color="#27CCFC" stop-opacity="0.7"/>
+  <stop offset="1" stop-color="#27CCFC" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<rect x="201.88" y="201.02" width="725.05" height="502.55" rx="85.91" fill="url(#vertical)"/>
+<rect x="201.88" y="201.02" width="725.05" height="502.55" rx="85.91" fill="url(#sample0)"/>
+<rect x="201.88" y="201.02" width="725.05" height="502.55" rx="85.91" fill="url(#sample1)"/>
+</svg>

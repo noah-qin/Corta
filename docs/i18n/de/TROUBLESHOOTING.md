@@ -68,12 +68,13 @@ Corta, bietet es an, dieses zu öffnen, statt es durch die ältere Kopie zu erse
 
 ### Im Dock sind zwei Corta-Symbole
 
-Eines davon ist ein Entwicklungs-Build. Der Finder nennt es **Corta Dev**, die Menüleiste **CortaDev**, sein Symbol hat
-einen orangefarbenen statt eines blauen Hintergrunds, und seine Bundle-ID ist `dev.noahqin.Corta.dev`. Es speichert seine
-Konfiguration und seinen Zustand in `~/Library/Application Support/Corta Dev/`, nie in `~/.config/corta/config` oder
-`~/Library/Application Support/Corta/`, und es hat keinen Menüpunkt „Nach Updates suchen…“ – das mit dem blauen Symbol
-ist also das installierte Corta, in welcher Reihenfolge sie auch erscheinen. Beenden oder Löschen des einen lässt das
-andere unberührt. Nur wer Corta aus dem Quellcode baut, hat einen solchen Build (`CONTRIBUTING.md`, „Developing Corta in Corta“).
+Beide Versionen verwenden standardmäßig dasselbe blaue Symbol. Auch bei transparenten oder
+eingefärbten Symbolen trägt die Entwicklungsversion unten rechts die Kennzeichnung **DEV**.
+Die Entwicklungsversion heißt im Finder **Corta Dev** und in der Menüleiste
+**CortaDev**. Ihre Bundle-ID lautet `dev.noahqin.Corta.dev`. Sie speichert Konfiguration und Zustand in
+`~/Library/Application Support/Corta Dev/`, nie in `~/.config/corta/config` oder `~/Library/Application Support/Corta/`,
+und hat keinen Menüpunkt „Nach Updates suchen…“. Du kannst beide Versionen unabhängig voneinander beenden oder löschen.
+Nur wer Corta aus dem Quellcode baut, hat einen solchen Build (`CONTRIBUTING.md`, „Developing Corta in Corta“).
 
 ### „Diese Version von Corta erfordert macOS 26.0 oder neuer“ („This version of Corta requires macOS 26.0 or later“)
 

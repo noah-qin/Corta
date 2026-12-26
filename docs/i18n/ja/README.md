@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../brand/corta-pangolin-mascot.png" width="160" alt="C の字に丸まり、しっぽがシアンのカーソルになっている Corta のセンザンコウのマスコット">
+<img src="../../brand/app-icon.png" width="160" alt="青いターミナルウインドウが 2 枚重なった Corta のアプリアイコン">
 
 # Corta
 
@@ -28,7 +28,7 @@ Metal 4 レンダリング · ネイティブな CJK / IME · SSH、SFTP、リ�
 🇺🇸 [English](../../../README.md) · 🇨🇳 [简体中文](../zh-CN/README.md) · 🇭🇰 [繁體中文](../zh-Hant/README.md) · 🇯🇵 [日本語](README.md) · 🇰🇷 [한국어](../ko/README.md) · 🇩🇪 [Deutsch](../de/README.md) · 🇫🇷 [Français](../fr/README.md) · 🇪🇸 [Español](../es/README.md) · 🇧🇷 [Português](../pt-BR/README.md)
 
 <a href="https://corta.noahqin.dev/ja/#demo">
-  <img src="../../brand/screenshot.png" width="960" alt="3 つに分割された Corta のペイン：git log と中日韓・絵文字の揃い表、ターミナル内に表示されたセンザンコウの画像、24 ビットカラーのグラデーション">
+  <img src="../../brand/screenshot.png" width="960" alt="Corta の 3 つのペインに Git の履歴、Vim で開いた Swift コード、Python の対話セッションを表示">
 </a>
 
 </div>
@@ -209,6 +209,6 @@ Corta にコントリビュートしてくださったすべての方に感謝�
 
 ## ライセンスとアイデンティティ
 
-ソースコードは [Apache 2.0](../../../LICENSE) でライセンスされています。Corta の名前、センザンコウのマスコット、アプリアイコンには
-[NOTICE](../../../NOTICE) に別の条件があります。センザンコウの丸まった体が C の字を作り、シアンのしっぽはターミナルのカーソルです。
-[ブランド素材](../../brand/README.md)にはマスコットとソーシャルプレビューが含まれます。
+ソースコードには [Apache 2.0](../../../LICENSE) が適用されます。Corta の名称とアプリアイコンの使用条件は
+[NOTICE](../../../NOTICE) をご覧ください。[ブランド素材](../../brand/README.md)には通常版と開発版のアイコン、
+SNS 用のプレビュー画像が含まれます。

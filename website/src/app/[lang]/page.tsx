@@ -19,6 +19,7 @@ import { ProductDemo } from "@/components/product-demo";
 import { content } from "@/generated/registry";
 import { dictionary, interactionDemoCopy } from "@/lib/i18n";
 import {
+  appIcon,
   asset,
   download,
   href,
@@ -77,13 +78,13 @@ export default async function Home({
               <span>{d.release}</span>
             </p>
           </div>
-          <div className="mascot-stage">
+          <div className="hero-art">
             <img
-              className="mascot"
-              src={asset("corta-pangolin-mascot.png")}
+              className="hero-icon"
+              src={appIcon}
               width="480"
               height="480"
-              alt="Corta"
+              alt=""
             />
           </div>
         </section>

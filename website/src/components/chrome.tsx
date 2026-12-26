@@ -15,7 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { dictionary, languages } from "@/lib/i18n";
-import { asset, download, href, repository } from "@/lib/site";
+import { appIcon, download, href, repository } from "@/lib/site";
 export function Header({ lang, slug = "" }: { lang: string; slug?: string }) {
   const d = dictionary(lang);
   return (
@@ -26,12 +26,7 @@ export function Header({ lang, slug = "" }: { lang: string; slug?: string }) {
       <header className="site-header">
         <div className="header-inner">
           <a className="wordmark" href={href(lang)}>
-            <img
-              src={asset("corta-pangolin-mascot.png")}
-              alt=""
-              width="40"
-              height="40"
-            />
+            <img src={appIcon} alt="" width="40" height="40" />
             Corta
             <span className="cursor" />
           </a>
