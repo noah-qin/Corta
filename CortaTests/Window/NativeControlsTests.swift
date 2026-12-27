@@ -164,16 +164,23 @@ extension WorkspaceDirectoryTests {
         undo.groupsByEvent = false
         try await registry.apply(.rename(first.id, "Lab"), reviewing: registry.snapshot)
         undo.beginUndoGrouping()
-        WorkspaceManagement.registerRename(id: first.id, expected: "Lab", restore: first.name,
-                                           in: undo, using: registry)
+        var failures: [String] = []
+        WorkspaceManagement.registerRename(restoring: first, expected: "Lab",
+                                           in: undo, using: registry) { failures.append($0) }
         undo.endUndoGrouping()
         undo.undo()
         await waitUntil("name restored") { registry.snapshot[first.id]?.name == first.name }
+        #expect(undo.canRedo && !undo.canUndo && registry.autoSaveSuspensionCount == 0)
+        #expect(store.load() == registry.snapshot)
         undo.redo()
         await waitUntil("name reapplied") { registry.snapshot[first.id]?.name == "Lab" }
+        #expect(undo.canUndo && !undo.canRedo && failures.isEmpty)
+        #expect(store.load() == registry.snapshot && registry.autoSaveSuspensionCount == 0)
         try await registry.apply(.rename(first.id, "Later"), reviewing: registry.snapshot)
         undo.undo()
-        #expect(!undo.canRedo)
+        #expect(!undo.canRedo && !undo.canUndo)
+        #expect(failures == [L10n.text("workspace.renameConflict")])
+        #expect(registry.autoSaveSuspensionCount == 0)
         #expect(store.load()[first.id]?.name == "Later")
     }
 }

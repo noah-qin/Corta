@@ -59,7 +59,7 @@ extension WorkspaceCoordinator {
             }
         }
         if !install(next, replacing: previous) {
-            Task { await refreshFromDisk() }
+            await refreshFromDisk()
         }
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
@@ -159,26 +159,87 @@ enum WorkspaceManagement {
         }
     }
 
-    /// Rename one record only. External edits and stale revisions still
-    /// go through the same comparison as the original operation.
     static func registerRename(
-        id: UUID, expected: String, restore: String, in undo: UndoManager, using coordinator: WorkspaceCoordinator
+        restoring old: Workspace, expected: String, in undo: UndoManager, using coordinator: WorkspaceCoordinator,
+        onFailure: @escaping (String) -> Void
     ) {
-        undo.registerUndo(withTarget: coordinator) { [weak undo] owner in
-            guard let undo, owner.snapshot[id]?.name == expected else { return }
-            let before = owner.snapshot
-            registerRename(id: id, expected: restore, restore: expected, in: undo, using: owner)
-            owner.suspendAutoSave()
-            Task {
-                defer { owner.resumeAutoSave() }
-                do {
-                    try await owner.apply(.rename(id, restore), reviewing: before)
-                } catch {
-                    await owner.refreshFromDisk()
-                    NSSound.beep()
+        RenameAction(id: old.id, onFailure: onFailure)
+            .register(expected: expected, restore: old.name, in: undo, using: coordinator)
+    }
+
+    /// UndoManager needs its inverse synchronously, before the disk result is
+    /// known. Give each rename a distinct target so a failed write can withdraw
+    /// just its own inverse, even if another edit has since entered the stack.
+    private final class RenameAction {
+        let id: UUID
+        let onFailure: (String) -> Void
+        private var requested: String?
+
+        init(id: UUID, onFailure: @escaping (String) -> Void) {
+            self.id = id
+            self.onFailure = onFailure
+        }
+
+        func register(expected: String, restore: String, in undo: UndoManager, using owner: WorkspaceCoordinator) {
+            // UndoManager holds its target weakly. The handler owns this action.
+            undo.registerUndo(withTarget: self) { [self, weak undo, weak owner] _ in
+                guard let undo, let owner else { return }
+                let before = owner.snapshot
+                guard requested != nil || before[id]?.name == expected else {
+                    onFailure(L10n.text("workspace.renameConflict"))
+                    return
                 }
+                register(expected: restore, restore: expected, in: undo, using: owner)
+                // A rapid Redo can arrive before Undo finishes. Follow the last
+                // request only after the first write succeeds.
+                let pending = requested != nil
+                requested = restore
+                guard !pending else { return }
+                owner.suspendAutoSave()
+                Task { await apply(restore, reviewing: before, in: undo, using: owner) }
             }
         }
+
+        private func apply(
+            _ name: String, reviewing snapshot: WorkspaceStore.Snapshot,
+            in undo: UndoManager, using owner: WorkspaceCoordinator
+        ) async {
+            defer {
+                requested = nil
+                owner.resumeAutoSave()
+            }
+            do {
+                var next = name
+                var previous = snapshot
+                while true {
+                    try await owner.apply(.rename(id, next), reviewing: previous)
+                    previous = owner.snapshot
+                    guard previous[id]?.name == next else { throw WorkspaceStore.Failure.stale }
+                    guard let requested, requested != next else { return }
+                    next = requested
+                }
+            } catch {
+                undo.removeAllActions(withTarget: self)
+                await owner.refreshFromDisk()
+                onFailure(WorkspaceManagement.failureMessage(error, undoingRename: true))
+            }
+        }
+    }
+
+    private static func failureMessage(_ error: Error, undoingRename: Bool = false) -> String {
+        switch error {
+        case WorkspaceStore.Failure.duplicateName: L10n.text("workspace.duplicateName")
+        case WorkspaceStore.Failure.invalid: L10n.text("workspace.invalidName")
+        case WorkspaceStore.Failure.stale: L10n.text(undoingRename ? "workspace.renameConflict" : "workspace.changed")
+        default: L10n.text("workspace.writeFailed")
+        }
+    }
+
+    private static func showFailure(_ message: String, in parent: NSWindow?) {
+        guard let parent, parent.isVisible else { return }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.present(for: parent) { _ in }
     }
 
     private static func commit(
@@ -189,24 +250,17 @@ enum WorkspaceManagement {
             defer { coordinator.resumeAutoSave() }
             do {
                 try await coordinator.apply(edit, reviewing: previous)
-                if case .rename(let id, _) = edit, let old = previous[id],
-                    let next = coordinator.snapshot[id], let undo = parent?.undoManager {
-                    registerRename(id: id, expected: next.name, restore: old.name, in: undo, using: coordinator)
+                if case let .rename(id, name) = edit, let old = previous[id], let undo = parent?.undoManager {
+                    guard coordinator.snapshot[id]?.name == name else { throw WorkspaceStore.Failure.stale }
+                    registerRename(
+                        restoring: old, expected: name, in: undo, using: coordinator
+                    ) { [weak parent] message in
+                        showFailure(message, in: parent)
+                    }
                 }
             } catch {
-                let key: String
-                switch error {
-                case WorkspaceStore.Failure.duplicateName: key = "workspace.duplicateName"
-                case WorkspaceStore.Failure.invalid: key = "workspace.invalidName"
-                case WorkspaceStore.Failure.stale: key = "workspace.changed"
-                default: key = "workspace.writeFailed"
-                }
-                if let parent, parent.isVisible {
-                    let alert = NSAlert()
-                    alert.messageText = L10n.text(key)
-                    alert.present(for: parent) { _ in }
-                }
-                if key == "workspace.changed" { await coordinator.refreshFromDisk() }
+                if case WorkspaceStore.Failure.stale = error { await coordinator.refreshFromDisk() }
+                showFailure(failureMessage(error), in: parent)
             }
         }
     }

@@ -5725,6 +5725,65 @@
         }
       }
     },
+    "workspace.renameConflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved workspaces changed. The rename couldn’t be undone or redone. Check the current list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已保存的工作区有变动，无法撤销或重做改名。请核对最新列表。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已儲存的工作區有變動，無法還原或重做重新命名。請確認最新列表。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "保存済みのワークスペースが変更されたため、名前の変更を取り消したりやり直したりできません。最新の一覧を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "저장된 작업 공간이 변경되어 이름 변경을 실행 취소하거나 다시 실행할 수 없습니다. 최신 목록을 확인하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die gespeicherten Arbeitsbereiche haben sich geändert. Die Umbenennung lässt sich nicht rückgängig machen oder wiederholen. Prüfe die aktuelle Liste."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les espaces de travail enregistrés ont changé. Impossible d’annuler ou de rétablir le changement de nom. Vérifiez la liste actuelle."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Los espacios de trabajo guardados han cambiado. No se pudo deshacer ni rehacer el cambio de nombre. Revisa la lista actual."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Os espaços de trabalho salvos mudaram. Não foi possível desfazer ou refazer a alteração de nome. Confira a lista atual."
+          }
+        }
+      }
+    },
     "workspace.writeFailed": {
       "extractionState": "manual",
       "localizations": {
