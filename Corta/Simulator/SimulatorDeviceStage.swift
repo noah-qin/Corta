@@ -77,6 +77,19 @@ enum SimulatorShellImages {
 /// Never applies a post-layout `scaleEffect`, so the embedded `CAMetalLayer`
 /// always allocates drawables at the exact on-screen physical pixel size.
 nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
+    func pixelSize(scale: CGFloat) -> CGSize {
+        CGSize(width: (screenSize.width * scale).rounded(), height: (screenSize.height * scale).rounded())
+    }
+
+    /// Keep the emulator stream and Metal drawable in the same pixel space.
+    /// Beyond the panel's native long edge more pixels would only upscale.
+    func previewZoom(_ zoom: CGFloat, backingScale: CGFloat, panel: CGSize) -> CGFloat {
+        let base = max(screenSize.width, screenSize.height) * backingScale
+        let native = max(panel.width, panel.height)
+        guard base > 0, native > 0, zoom > 1 else { return 1 }
+        return max(1, min(zoom, 2, native / base))
+    }
+
     let screenSize: CGSize
     let bezel: CGFloat
     let outerSize: CGSize

@@ -92,7 +92,7 @@ extension SimulatorSidebarViewController {
                     self.model.onText?(text)
                     return nil
                 }
-                if !event.modifierFlags.isDisjoint(with: [.control, .command, .option]) {
+                if !event.modifierFlags.isDisjoint(with: [.command, .option]) {
                     return event
                 }
             }
@@ -108,7 +108,8 @@ extension SimulatorSidebarViewController {
                     udid: udid,
                     keyCode: event.keyCode,
                     characters: event.characters,
-                    modifiers: event.modifierFlags)
+                    modifiers: event.modifierFlags,
+                    unmodified: event.charactersIgnoringModifiers)
                 return nil
             }
             SimulatorHIDBridge.shared.sendKeyEvent(udid: udid, event: event) { [weak self] message in

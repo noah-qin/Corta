@@ -40,23 +40,28 @@ struct SimulatorDeviceStage: View {
                 androidCornerRadiiPixels: profile.androidCornerRadiiPixels,
                 androidPanelSize: profile.androidPanelSize, style: model.isDualScreenIOS ? .screen : model.frameStyle)
             let rotationDegrees = model.hasLiveStream && !model.isAndroid ? model.rotationDegrees : 0
-            let androidPixels = CGSize(
-                width: (layout.screenSize.width * displayScale).rounded(),
-                height: (layout.screenSize.height * displayScale).rounded())
+            let pixels = layout.pixelSize(scale: displayScale * previewZoom(layout))
 
-            deviceMockup(layout: layout, display: display)
+            deviceMockup(layout: layout, display: display, pixels: pixels)
                 .animation(nil, value: layout)
                 .animation(nil, value: rotationDegrees)
                 .rotationEffect(.degrees(rotationDegrees))
                 .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
-                .onChange(of: androidPixels, initial: true) {
+                .onChange(of: pixels, initial: true) {
                     if model.isAndroid {
-                        model.onAndroidDisplaySize?(androidPixels)
+                        model.onAndroidDisplaySize?(pixels)
                     }
                 }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    private func previewZoom(_ layout: SimulatorDeviceStageLayout) -> CGFloat {
+        let native = model.isAndroid
+            ? model.androidDisplay.folded?.size ?? model.chromeProfile.androidPanelSize
+            : model.liveSurfaceSize
+        return layout.previewZoom(model.zoom, backingScale: displayScale, panel: native)
     }
 
     private var activeSurfaceSize: CGSize {
@@ -95,7 +100,8 @@ struct SimulatorDeviceStage: View {
 
     private func deviceMockup(
         layout: SimulatorDeviceStageLayout,
-        display: SimulatorDisplaySpec
+        display: SimulatorDisplaySpec,
+        pixels: CGSize
     ) -> some View {
         let android = AndroidStageFrame(model: model, layout: layout)
         let asset = model.frameStyle == .device && !model.isAndroid && !model.isDualScreenIOS ? display.shell : nil
@@ -116,7 +122,7 @@ struct SimulatorDeviceStage: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            displaySurface(layout, hasShell: shell != nil || android != nil)
+            displaySurface(layout, pixels: pixels, hasShell: shell != nil || android != nil)
             if let android {
                 android.foreground.allowsHitTesting(false).accessibilityHidden(true)
             }
@@ -145,7 +151,9 @@ struct SimulatorDeviceStage: View {
         .frame(width: layout.outerSize.width, height: layout.outerSize.height)
     }
 
-    private func displaySurface(_ layout: SimulatorDeviceStageLayout, hasShell: Bool) -> some View {
+    private func displaySurface(
+        _ layout: SimulatorDeviceStageLayout, pixels: CGSize, hasShell: Bool
+    ) -> some View {
         let radii = layout.screenCornerRadii
         let screenShape = UnevenRoundedRectangle(
             topLeadingRadius: radii.topLeading,
@@ -162,7 +170,7 @@ struct SimulatorDeviceStage: View {
 
         return ZStack {
             if model.hasLiveStream {
-                SimulatorLiveDisplayView(controller: liveDisplayController)
+                SimulatorLiveDisplayView(controller: liveDisplayController, pixelSize: pixels)
                     .frame(width: layout.screenSize.width, height: layout.screenSize.height)
                     .allowsHitTesting(false)
             } else if let image = model.previewImage {

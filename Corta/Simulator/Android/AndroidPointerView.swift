@@ -28,8 +28,16 @@ nonisolated extension AndroidEmulatorMessages.Display {
         }
     }
 
-    func pixel(_ point: CGPoint, panel: CGSize) -> (x: Int, y: Int) {
-        let rect = folded ?? CGRect(origin: .zero, size: panel)
+    func pixel(_ point: CGPoint, udid: String) -> (x: Int, y: Int) {
+        let redirect = AndroidEmulatorManager.cachedGeometry(for: udid)?.displayID != nil
+        return pixel(point, panel: AndroidEmulatorManager.primaryPanelSize(for: udid), redirect: redirect)
+    }
+
+    /// Folded dual-panel devices redirect display 0 to the cover. The
+    /// controller normalizes by the full LCD before routing to that panel.
+    /// Only a crop on a single panel needs the region origin added here.
+    func pixel(_ point: CGPoint, panel: CGSize, redirect: Bool = false) -> (x: Int, y: Int) {
+        let rect = (redirect ? nil : folded) ?? CGRect(origin: .zero, size: panel)
         let pixel = AndroidEmulatorManager.panelPixel(natural(point), size: rect.size)
         return (pixel.x + Int(rect.minX), pixel.y + Int(rect.minY))
     }
@@ -51,16 +59,23 @@ struct AndroidPointerView: NSViewRepresentable {
     }
 
     final class Surface: NSView {
-        var udid = ""
-        var display = AndroidEmulatorMessages.Display()
+        var udid = "" {
+            willSet { if newValue != udid { releaseInput() } }
+        }
+        var display = AndroidEmulatorMessages.Display() {
+            willSet { if newValue != display { releaseInput() } }
+        }
         var zoomed = false
         var onTouch: ((CGPoint, SimulatorHIDBridge.TouchPhase) -> Void)?
         private var multi = false
         private var dragging = false
+        private var lastPoint = CGPoint.zero
+        private var secondary: (x: Int, y: Int)?
         override var isFlipped: Bool { true }
 
         override func mouseDown(with event: NSEvent) {
             guard !event.modifierFlags.contains(.command) else { super.mouseDown(with: event); return }
+            releaseInput()
             multi = event.modifierFlags.contains(.option)
             dragging = true
             touch(event, .began)
@@ -82,14 +97,36 @@ struct AndroidPointerView: NSViewRepresentable {
         }
 
         private func touch(_ event: NSEvent, _ phase: SimulatorHIDBridge.TouchPhase) {
-            let point = position(event)
+            lastPoint = position(event)
+            touch(lastPoint, phase)
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow !== window { releaseInput() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        private func releaseInput() {
+            if dragging {
+                dragging = false
+                touch(lastPoint, .ended)
+            }
+            if let point = secondary {
+                secondary = nil
+                send(.mouse(x: point.x, y: point.y, buttons: 0))
+            }
+        }
+
+        private func touch(_ point: CGPoint, _ phase: SimulatorHIDBridge.TouchPhase) {
             guard multi else { onTouch?(point, phase); return }
-            let panel = AndroidEmulatorManager.panelSize(for: udid)
-            let a = display.pixel(point, panel: panel)
-            let b = display.pixel(CGPoint(x: 1 - point.x, y: 1 - point.y), panel: panel)
+            let a = display.pixel(point, udid: udid)
+            let b = display.pixel(CGPoint(x: 1 - point.x, y: 1 - point.y), udid: udid)
             let pressed = phase != .ended
-            send(.contacts(AndroidEmulatorMessages.touch(x: a.x, y: a.y, pressed: pressed)
-                + AndroidEmulatorMessages.touch(x: b.x, y: b.y, pressed: pressed, id: 1)))
+            func contacts(_ down: Bool) -> [UInt8] {
+                AndroidEmulatorMessages.touch(x: a.x, y: a.y, pressed: down)
+                    + AndroidEmulatorMessages.touch(x: b.x, y: b.y, pressed: down, id: 1)
+            }
+            send(.contacts(contacts(pressed), release: pressed ? contacts(false) : nil))
         }
 
         override func rightMouseDown(with event: NSEvent) { mouse(event, buttons: 2) }
@@ -104,7 +141,8 @@ struct AndroidPointerView: NSViewRepresentable {
         }
 
         private func mouse(_ event: NSEvent, buttons: Int) {
-            let point = display.pixel(position(event), panel: AndroidEmulatorManager.panelSize(for: udid))
+            let point = display.pixel(position(event), udid: udid)
+            secondary = buttons == 0 ? nil : point
             send(.mouse(x: point.x, y: point.y, buttons: buttons))
         }
 

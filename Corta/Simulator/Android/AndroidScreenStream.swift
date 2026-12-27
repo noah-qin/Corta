@@ -302,18 +302,19 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         _ message: ArraySlice<UInt8>, generation: Int, requested: (width: Int, height: Int)
     ) {
         guard let frame = AndroidEmulatorMessages.frame(from: message) else { return }
-        var rotated = false
+        var resize = false
         let changed = lock.withLock {
             guard !stopped, self.generation == generation else { return false }
             statistics.record(frame, generation: generation)
             guard frame.display != lastDisplay else { return false }
-            rotated = (lastDisplay?.orientation?.isLandscape ?? false)
+            resize = (lastDisplay?.orientation?.isLandscape ?? false)
                 != (frame.display.orientation?.isLandscape ?? false)
+                || lastDisplay?.folded?.size != frame.display.folded?.size
             lastDisplay = frame.display
             return true
         }
         if changed { metadata(frame.display) }
-        if rotated {
+        if resize {
             queue.asyncAfter(deadline: .now() + .milliseconds(160)) { [weak self] in
                 guard let self, self.lock.withLock({
                     !self.stopped && self.generation == generation && self.lastDisplay == frame.display

@@ -70,7 +70,8 @@ nonisolated extension AndroidEmulatorManager {
 
     // MARK: - Touch, swipe, hardware keys, & keyboard
 
-    private static let gestureStart = Mutex<(point: CGPoint, time: ContinuousClock.Instant)?>(nil)
+    private typealias GestureStart = (point: CGPoint, time: ContinuousClock.Instant)
+    private static let gestureStart = Mutex<[String: GestureStart]>([:])
 
     /// A touch from the sidebar, in the panel's natural orientation.
     static func enqueueTouch(
@@ -80,12 +81,11 @@ nonisolated extension AndroidEmulatorManager {
         display: AndroidEmulatorMessages.Display = .init()
     ) {
         guard let serial = cachedSerial(for: udid) else { return }
-        let start = gestureStart.withLock { start -> (point: CGPoint, time: ContinuousClock.Instant)? in
-            if phase == .began { start = (normalizedPoint, .now) }
-            defer { if phase == .ended { start = nil } }
-            return start
+        let start = gestureStart.withLock { starts -> GestureStart? in
+            if phase == .began { starts[serial] = (normalizedPoint, .now) }
+            return phase == .ended ? starts.removeValue(forKey: serial) : nil
         }
-        let pixel = display.pixel(normalizedPoint, panel: panelSize(for: udid))
+        let pixel = display.pixel(normalizedPoint, udid: udid)
         var fallback: (@Sendable () -> Void)?
         if phase == .ended, let start {
             fallback = { sendAsShellGesture(udid: udid, from: start, to: normalizedPoint) }
@@ -98,6 +98,10 @@ nonisolated extension AndroidEmulatorManager {
 
     static func panelSize(for udid: String) -> CGSize {
         if let panel = cachedGeometry(for: udid)?.activePanel { return panel }
+        return primaryPanelSize(for: udid)
+    }
+
+    static func primaryPanelSize(for udid: String) -> CGSize {
         if let meta = metadata(for: udid), meta.lcdWidth > 0, meta.lcdHeight > 0 {
             return CGSize(width: meta.lcdWidth, height: meta.lcdHeight)
         }
@@ -238,7 +242,10 @@ nonisolated extension AndroidEmulatorManager {
         }
     }
 
-    static func sendMacKeyEvent(udid: String, keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags) {
+    static func sendMacKeyEvent(
+        udid: String, keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags,
+        unmodified: String? = nil
+    ) {
         let special: (key: String, keyCode: Int)? = switch keyCode {
         case 36, 76: ("Enter", 66)
         case 51: ("Backspace", 67)
@@ -252,6 +259,12 @@ nonisolated extension AndroidEmulatorManager {
         default: nil
         }
 
+        if let chord = keyChord(key: special?.key ?? unmodified, modifiers: modifiers, special: special != nil) {
+            if let serial = cachedSerial(for: udid) {
+                AndroidEmulatorInput.shared.send(serial: serial, chord)
+            }
+            return
+        }
         if let special {
             sendKey(udid: udid, key: special.key, action: .press, fallbackKeyCode: special.keyCode)
             return
@@ -269,6 +282,23 @@ nonisolated extension AndroidEmulatorManager {
                 .replacingOccurrences(of: " ", with: "%s")
             Task { try? await runADBInput(serial: serial, ["text", "'\(escaped)'"]) }
         }
+    }
+
+    /// Send a complete chord as one ordered batch. No host modifier is
+    /// left down if capture ends before the Mac sends a flagsChanged event.
+    static func keyChord(
+        key: String?, modifiers: NSEvent.ModifierFlags, special: Bool
+    ) -> [AndroidEmulatorInput.Event]? {
+        guard modifiers.isDisjoint(with: [.command, .option]), let key,
+              special || (key.utf8.count == 1 && !printableASCII(key).isEmpty),
+              modifiers.contains(.control) || (special && modifiers.contains(.shift)) else { return nil }
+        var held: [String] = []
+        if modifiers.contains(.control) { held.append("Control") }
+        if modifiers.contains(.shift) { held.append("Shift") }
+        var events: [AndroidEmulatorInput.Event] = held.map { .key($0, .down) }
+        events.append(.key(special ? key : key.lowercased(), .press))
+        events += held.reversed().map { .key($0, .up) }
+        return events
     }
 
     static func printableASCII(_ text: String) -> String {
@@ -305,9 +335,6 @@ nonisolated extension AndroidEmulatorManager {
                 }
             }
         }
-        if let meta = metadata(for: udid), meta.lcdWidth > 0, meta.lcdHeight > 0 {
-            return CGSize(width: meta.lcdWidth, height: meta.lcdHeight)
-        }
-        return CGSize(width: 1080, height: 2400)
+        return primaryPanelSize(for: udid)
     }
 }

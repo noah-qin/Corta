@@ -31,7 +31,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         case key(String, AndroidEmulatorMessages.KeyAction)
         case text(String)
         case clipboard(String)
-        case contacts([UInt8])
+        case contacts([UInt8], release: [UInt8]? = nil)
         case mouse(x: Int, y: Int, buttons: Int)
         case wheel(dx: Int, dy: Int)
 
@@ -40,7 +40,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
             switch self {
             case .touch(let x, let y, let pressed, _):
                 return Message.field(2, bytes: Message.touch(x: x, y: y, pressed: pressed))
-            case .contacts(let bytes): return Message.field(2, bytes: bytes)
+            case .contacts(let bytes, _): return Message.field(2, bytes: bytes)
             case .mouse(let x, let y, let buttons):
                 let position = Message.field(1, varint: UInt64(max(x, 0))) + Message.field(2, varint: UInt64(max(y, 0)))
                 return Message.field(3, bytes: position + Message.field(3, varint: UInt64(buttons & 7)))
@@ -66,6 +66,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     private let queue = DispatchQueue(label: "dev.noahqin.Corta.android-input", qos: .userInteractive)
     private var pending: [Pending] = []
     private var connections: [String: AndroidGRPCConnection] = [:]
+    private var held: [String: HeldInput] = [:]
     private var legacy: Set<String> = []
     private var inFlight: UInt64?
     private var requestCount: UInt64 = 0
@@ -74,6 +75,13 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     func send(serial: String, _ event: Event, onUnavailable: (@Sendable () -> Void)? = nil) {
         queue.async {
             self.enqueue(Pending(serial: serial, event: event, onUnavailable: onUnavailable))
+            self.sendNext()
+        }
+    }
+
+    func send(serial: String, _ events: [Event]) {
+        queue.async {
+            for event in events { self.enqueue(Pending(serial: serial, event: event, onUnavailable: nil)) }
             self.sendNext()
         }
     }
@@ -96,7 +104,8 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
             for item in self.pending where item.serial == serial { item.result?(false) }
             self.pending.removeAll { $0.serial == serial }
             self.legacy.remove(serial)
-            self.connections.removeValue(forKey: serial)?.close()
+            let releases = self.held.removeValue(forKey: serial)?.releases ?? []
+            self.connections.removeValue(forKey: serial)?.finishInput(releasing: releases)
         }
     }
 
@@ -125,10 +134,18 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
             let accepted = connection.input(bytes) { [weak self, weak connection] in
                 self?.queue.async { [weak self, weak connection] in
                     guard let self, let connection, self.connections[serial] === connection else { return }
-                    self.legacy.insert(serial)
+                    if connection.isOpen {
+                        self.legacy.insert(serial)
+                    } else {
+                        self.recover(serial, after: connection)
+                    }
                 }
             }
-            if !accepted { item.onUnavailable?() }
+            if accepted {
+                held[serial, default: HeldInput()].record(item.event)
+            } else {
+                item.onUnavailable?()
+            }
             requestCount &+= 1
             inFlight = requestCount
             complete(requestCount)
@@ -147,7 +164,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         case .key(let name, let action):
             method = "sendKey"
             message = AndroidEmulatorMessages.key(name, action: action)
-        case .contacts(let data):
+        case .contacts(let data, _):
             method = "sendTouch"
             message = data
         case .mouse, .wheel:
@@ -197,8 +214,10 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.setEventHandler { [weak self] in
                 guard let self, self.inFlight == nil, self.pending.isEmpty else { return }
-                self.connections.values.forEach { $0.close() }
-                self.connections.removeAll()
+                for serial in Array(self.connections.keys) where self.held[serial]?.isEmpty != false {
+                    self.connections.removeValue(forKey: serial)?.close()
+                    self.held[serial] = nil
+                }
             }
             timer.resume()
             idle = timer
@@ -206,9 +225,24 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         idle?.schedule(deadline: .now() + 10)
     }
 
-    private func connection(for serial: String) -> AndroidGRPCConnection? {
-        if let existing = connections[serial], existing.isOpen { return existing }
+    private func recover(_ serial: String, after previous: AndroidGRPCConnection) {
         connections[serial] = nil
+        guard let state = held.removeValue(forKey: serial), !state.isEmpty,
+              AndroidEmulatorDiscovery.endpoint(forSerial: serial) == previous.endpoint,
+              let replacement = AndroidGRPCConnection(endpoint: previous.endpoint) else { return }
+        // Never replay a click or typed text. Release only the slots this
+        // client held, and only on the same emulator instance.
+        connections[serial] = replacement
+        for payload in state.releases { _ = replacement.input(payload, onRejected: {}) }
+        idle?.schedule(deadline: .now() + 10)
+    }
+
+    private func connection(for serial: String) -> AndroidGRPCConnection? {
+        if let existing = connections[serial] {
+            if existing.isOpen { return existing }
+            recover(serial, after: existing)
+            if let replacement = connections[serial] { return replacement }
+        }
         guard let endpoint = AndroidEmulatorDiscovery.endpoint(forSerial: serial),
             let connection = AndroidGRPCConnection(endpoint: endpoint)
         else { return nil }

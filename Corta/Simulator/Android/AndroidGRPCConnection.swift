@@ -85,12 +85,13 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
         var buffer: [UInt8] = []
         var receivedMessage = false
         let onMessage: @Sendable (ArraySlice<UInt8>) -> Void
-        let onClose: @Sendable (Bool) -> Void
+        var onClose: @Sendable (Bool) -> Void
     }
 
     private static let maxMessageBytes = 32 * 1024 * 1024
     private static let receiveWindow: UInt32 = 16 * 1024 * 1024
 
+    let endpoint: AndroidEmulatorEndpoint
     private let transport: NWConnection
     private let networkQueue = DispatchQueue(label: "dev.noahqin.Corta.emulator.network", qos: .userInteractive)
     private var received = Data()
@@ -109,6 +110,7 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
             let auth = AndroidEmulatorAuth.shared(
                 jwksDirectory: endpoint.jwksDirectory, activeJWK: endpoint.activeJWK)
         else { return nil }
+        self.endpoint = endpoint
         self.auth = auth
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
@@ -220,10 +222,26 @@ nonisolated extension AndroidGRPCConnection {
         }
         inputBytes = body.count
         inputStream = call(method: "streamInputEvent", message: event, clientStreaming: true,
-                           onMessage: { _ in }, onClose: { [weak self] success in
-                               if !success, self?.isOpen == true { onRejected() }
+                           onMessage: { _ in }, onClose: { success in
+                               if !success { onRejected() }
                            })
         return inputStream != nil
+    }
+
+    func finishInput(releasing payloads: [[UInt8]]) {
+        guard isOpen, inputStream != nil else { close(); return }
+        for payload in payloads { _ = input(payload, onRejected: {}) }
+        guard let stream = inputStream else { close(); return }
+        // NWConnection.contentProcessed only acknowledges a local write.
+        // Wait for gRPC to consume every lift and acknowledge the stream.
+        let active = stateLock.withLock {
+            guard calls[stream] != nil else { return false }
+            calls[stream]?.onClose = { [self] _ in close() }
+            return true
+        }
+        guard active else { close(); return }
+        send(.data, flags: HTTP2Frame.endStream, stream: stream, payload: [])
+        networkQueue.asyncAfter(deadline: .now() + 2) { [weak self] in self?.close() }
     }
 
     func cancel(_ streamID: UInt32) {

@@ -104,6 +104,12 @@ extension SimulatorSidebarViewController {
 
     private func updateDisplay(_ display: AndroidEmulatorMessages.Display, udid: String, epoch: UUID) {
         guard streamEpoch == epoch, model.device?.udid == udid else { return }
+        var display = display
+        // PHONE is proto3's zero value and omitted from ImageFormat. A
+        // fixed AVD with no mode must still use its own hardware profile.
+        if display.mode == nil, AndroidEmulatorManager.metadata(for: udid)?.deviceName == "resizable" {
+            display.mode = .phone
+        }
         model.androidDisplay = display
         if let orientation = display.orientation, orientation != model.orientation {
             setOrientation(orientation, animated: false, animateSidebar: true)
@@ -144,7 +150,7 @@ extension SimulatorSidebarViewController {
         let stream = AndroidScreenStream(
             udid: udid,
             serial: serial,
-            displaySize: AndroidEmulatorManager.panelSize(for: udid),
+            displaySize: AndroidEmulatorManager.primaryPanelSize(for: udid),
             metadata: { [weak self] display in
                 Task { @MainActor [weak self] in self?.updateDisplay(display, udid: udid, epoch: epoch) }
             },

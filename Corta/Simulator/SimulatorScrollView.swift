@@ -36,6 +36,9 @@ struct SimulatorScrollView<Content: View>: NSViewRepresentable {
         click.delegate = context.coordinator
         scroll.addGestureRecognizer(click)
         NotificationCenter.default.addObserver(
+            context.coordinator, selector: #selector(Coordinator.willZoom),
+            name: NSScrollView.willStartLiveMagnifyNotification, object: scroll)
+        NotificationCenter.default.addObserver(
             context.coordinator, selector: #selector(Coordinator.didZoom),
             name: NSScrollView.didEndLiveMagnifyNotification, object: scroll)
         return scroll
@@ -47,13 +50,14 @@ struct SimulatorScrollView<Content: View>: NSViewRepresentable {
         guard let view = scroll.documentView as? NSHostingView<Content> else { return }
         view.rootView = content()
         view.setFrameSize(size)
-        if abs(scroll.magnification - zoom) > 0.001 && !scroll.inLiveResize {
+        if !context.coordinator.isMagnifying && !scroll.inLiveResize && abs(scroll.magnification - zoom) > 0.001 {
             scroll.setMagnification(zoom, centeredAt: CGPoint(x: view.bounds.midX, y: view.bounds.midY))
         }
     }
 
     final class Coordinator: NSObject, NSGestureRecognizerDelegate {
         let zoom: Binding<CGFloat>
+        private(set) var isMagnifying = false
         init(_ zoom: Binding<CGFloat>) { self.zoom = zoom }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
@@ -67,7 +71,12 @@ struct SimulatorScrollView<Content: View>: NSViewRepresentable {
             zoom.wrappedValue = scale
         }
 
+        @objc func willZoom(_ note: Notification) {
+            isMagnifying = true
+        }
+
         @objc func didZoom(_ note: Notification) {
+            isMagnifying = false
             if let scroll = note.object as? NSScrollView { zoom.wrappedValue = scroll.magnification }
         }
     }

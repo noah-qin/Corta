@@ -77,9 +77,15 @@ final class SimulatorMetalSurfaceView: NSView {
         layer as? CAMetalLayer
     }
 
+    /// SwiftUI supplies the fitted screen in physical pixels, including
+    /// magnification. Re-rounding the AppKit frame in points can add a row.
+    var requestedPixelSize: CGSize = .zero
+
     var currentDrawableSize: CGSize {
-        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
-        return CGSize(width: max(0, bounds.width * scale), height: max(0, bounds.height * scale))
+        if requestedPixelSize.width > 0, requestedPixelSize.height > 0 { return requestedPixelSize }
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        return CGSize(width: max(0, (bounds.width * scale).rounded()),
+                      height: max(0, (bounds.height * scale).rounded()))
     }
 
     override init(frame frameRect: NSRect) {
@@ -142,11 +148,8 @@ final class SimulatorMetalSurfaceView: NSView {
         metalLayer.isOpaque = true
         metalLayer.displaySyncEnabled = true
         metalLayer.maximumDrawableCount = Self.drawableCount
-        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
-        metalLayer.contentsScale = scale
-        let drawableSize = CGSize(
-            width: max(0, (bounds.width * scale).rounded()),
-            height: max(0, (bounds.height * scale).rounded()))
+        metalLayer.contentsScale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        let drawableSize = currentDrawableSize
         if metalLayer.drawableSize != drawableSize, drawableSize.width >= 1, drawableSize.height >= 1 {
             metalLayer.drawableSize = drawableSize
         }
@@ -157,18 +160,18 @@ final class SimulatorMetalSurfaceView: NSView {
 /// SwiftUI wrapper embedding `SimulatorMetalSurfaceView`.
 struct SimulatorLiveDisplayView: NSViewRepresentable {
     let controller: SimulatorLiveDisplayController
+    let pixelSize: CGSize
 
     func makeNSView(context: Context) -> SimulatorMetalSurfaceView {
         let view = SimulatorMetalSurfaceView(frame: .zero)
+        view.requestedPixelSize = pixelSize
         controller.attach(view)
         return view
     }
 
     func updateNSView(_ nsView: SimulatorMetalSurfaceView, context: Context) {
-        if nsView.renderer !== controller.renderer {
-            controller.attach(nsView)
-        } else {
-            nsView.refreshDrawableSize()
-        }
+        nsView.requestedPixelSize = pixelSize
+        if nsView.renderer !== controller.renderer { controller.attach(nsView) }
+        nsView.refreshDrawableSize()
     }
 }
