@@ -88,4 +88,99 @@ struct ServerEnvironmentTests {
         tab.environmentPrefix = rules.destination(.local).titlePrefix
         #expect(tab.title == "dev")
     }
+
+    private struct ParseCase {
+        let input: String
+        let error: ServerEnvironments.ParseError
+        let fragment: String
+    }
+
+    @Test func parseErrorsIdentifyTheOffendingFragmentAndReason() {
+        let cases: [ParseCase] = [
+            .init(input: "staging:preview, prod:api",
+                  error: .invalidTier(tier: "prod", fragment: "prod:api"), fragment: "prod:api"),
+            .init(input: "production:api, staging:",
+                  error: .emptyHost(fragment: "staging:"), fragment: "staging:"),
+            .init(input: "production:Api., staging:api",
+                  error: .duplicateHost(canonical: "api", fragment: "staging:api"), fragment: "staging:api"),
+            .init(input: "production:api,",
+                  error: .emptyRule(fragment: "production:api,"), fragment: "production:api,"),
+            .init(input: "production:*.example",
+                  error: .wildcardNotAllowed(host: "*.example", fragment: "production:*.example"), fragment: "*"),
+            .init(input: "production:user@api",
+                  error: .userNotAllowed(host: "user@api", fragment: "production:user@api"), fragment: "user@api"),
+            .init(input: "production:-o",
+                  error: .invalidHost(host: "-o", fragment: "production:-o"), fragment: "-o"),
+            .init(input: "production-api",
+                  error: .missingColon(fragment: "production-api"), fragment: "production-api"),
+        ]
+        for sample in cases {
+            let result = ServerEnvironments.parse(sample.input)
+            #expect(result == .failure(sample.error))
+            if case .failure(let error) = result {
+                #expect(error.message.contains(sample.fragment))
+            }
+        }
+    }
+
+    @Test func sessionSeparatesSyntaxFromWriteFailurePreservesInputAndEchoesNormalized() throws {
+        let initial = try #require(ServerEnvironments("staging:preview"))
+        let session = ServerEnvironmentsSession(current: initial)
+
+        // Syntax error: no save called, input and lastSaved preserved.
+        var saveCalls = 0
+        session.updateDraft("staging:preview, badtier:api")
+        #expect(!session.submit { _ in saveCalls += 1; return true })
+        #expect(saveCalls == 0)
+        #expect(session.input == "staging:preview, badtier:api")
+        #expect(session.lastSaved == initial)
+        guard case .syntaxError(let syntaxError) = session.status else {
+            Issue.record("expected syntaxError"); return
+        }
+        #expect(syntaxError.message.contains("badtier:api"))
+
+        // Write failure: valid draft, save attempted and failed, distinct error, input & lastSaved preserved.
+        session.updateDraft("production:Api.Example., staging:preview")
+        #expect(!session.submit { _ in saveCalls += 1; return false })
+        #expect(saveCalls == 1)
+        #expect(session.input == "production:Api.Example., staging:preview")
+        #expect(session.lastSaved == initial)
+        #expect(session.status == .writeFailed(L10n.text("environment.writeFailed")))
+        #expect(L10n.text("environment.writeFailed") != syntaxError.message)
+
+        // Cancel restores lastSaved without writing.
+        session.cancel()
+        #expect(session.input == initial.serialized && session.lastSaved == initial && session.status == .idle)
+
+        // Valid save echoes normalized serialized rules.
+        session.updateDraft("production:Api.Example., staging:preview")
+        #expect(session.submit { _ in saveCalls += 1; return true })
+        #expect(saveCalls == 2)
+        #expect(session.input == "production:api.example, staging:preview")
+        #expect(session.lastSaved.serialized == "production:api.example, staging:preview")
+    }
+
+    @Test func matchFeedbackNeverMarksUnmatchedOrUnverifiedAsTrusted() throws {
+        let rules = try #require(ServerEnvironments("production:api, staging:preview"))
+        #expect(rules.matchFeedback(forHost: "API.") == .matched(host: "api", tier: .production, protectsUnknown: true))
+        #expect(rules.matchFeedback(forHost: "preview") == .matched(
+            host: "preview", tier: .staging, protectsUnknown: true))
+
+        let unmatched = rules.matchFeedback(forHost: "sandbox.example")
+        #expect(unmatched == .unmatched(host: "sandbox.example", protectsUnknown: true))
+        #expect(unmatched.message == L10n.format("environment.match.unmatchedProtected", "sandbox.example"))
+
+        let unverified = rules.matchFeedback(forHost: "preview", verified: false)
+        #expect(unverified == .unverified(rawHost: "preview", protectsUnknown: true))
+        #expect(unverified.message == L10n.format("environment.match.unverifiedProtected", "preview"))
+
+        let nonSSHGrammar = rules.matchFeedback(forHost: "api:22")
+        #expect(nonSSHGrammar == .unverified(rawHost: "api:22", protectsUnknown: true))
+
+        let stagingOnly = try #require(ServerEnvironments("staging:preview"))
+        let unmatchedNoProd = stagingOnly.matchFeedback(forHost: "other")
+        #expect(unmatchedNoProd == .unmatched(host: "other", protectsUnknown: false))
+        #expect(unmatchedNoProd.message.lowercased().contains("not marked as trusted")
+            || unmatchedNoProd.message.contains("未被标记为可信"))
+    }
 }

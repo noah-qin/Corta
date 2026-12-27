@@ -158,15 +158,21 @@ extension AppDelegate {
         controller.window?.makeKeyAndOrderFront(self)
     }
 
-    /// SSH connections replace the focused pane in the window that opened the form.
-    /// A closed source or a menu with no terminal window opens a new window.
+    /// SSH connections replace the captured source pane (or the focused pane
+    /// when called without a capture) in the window that opened the form.
+    /// A closed/changed source or a menu with no terminal window opens a new window.
     @discardableResult
     func launchConnection(
-        _ preset: Preset, from source: NSWindow?, inNewWindow: Bool, isPrivate: Bool = false
+        _ preset: Preset, from source: NSWindow?,
+        targetPane: TerminalPaneViewController? = nil,
+        targetSessionID: UUID? = nil,
+        inNewWindow: Bool, isPrivate: Bool = false
     ) -> TerminalWindowController {
         if !inNewWindow, let source, source.isVisible,
             let owner = source.windowController as? TerminalWindowController,
-            let split = owner.selectedTab?.split, let pane = split.focusedPane
+            let pane = Self.resolveReplacementPane(
+                in: owner, capturedPane: targetPane, capturedSessionID: targetSessionID),
+            let split = pane.splitController
         {
             let session = pane.session
             split.confirmClose(
@@ -187,5 +193,21 @@ extension AppDelegate {
         controller.showWindow(self)
         controller.window?.makeKeyAndOrderFront(self)
         return controller
+    }
+
+    private static func resolveReplacementPane(
+        in owner: TerminalWindowController,
+        capturedPane: TerminalPaneViewController?,
+        capturedSessionID: UUID?
+    ) -> TerminalPaneViewController? {
+        if let capturedPane {
+            guard !capturedPane.didTeardown,
+                  capturedPane.view.window === owner.window,
+                  capturedPane.splitController != nil,
+                  capturedPane.session?.id == capturedSessionID
+            else { return nil }
+            return capturedPane
+        }
+        return owner.selectedTab?.split.focusedPane
     }
 }

@@ -29,6 +29,7 @@ struct RemoteConnectForm: View {
     @Binding var fields: SSHTargetFields
     var paneFiles: RemoteConnectPaneFiles?
     var inNewWindow: Binding<Bool>?
+    var target: RemoteConnectTarget = .newWindowOnly
     /// A line above the fields — where a prefilled name came from.
     var notice: String?
     var error: String?
@@ -61,16 +62,18 @@ struct RemoteConnectForm: View {
 
     private var isCompact: Bool { (sheetSize?.height ?? .infinity) < 520 || !hasRoomForPort }
 
-    private var contentSpacing: CGFloat {
-        isCompact ? 10 : (sheetSize?.height ?? .infinity) < 560 ? 12 : 16
-    }
+    private var contentSpacing: CGFloat { isCompact ? 10 : (sheetSize?.height ?? .infinity) < 560 ? 12 : 16 }
     private var horizontalInset: CGFloat { isCompact ? 18 : 24 }
     private var verticalInset: CGFloat { isCompact ? 14 : 24 }
 
-    private var canConnect: Bool {
-        if fields.isEmpty { return paneFiles != nil && mode == .sftp && !fields.hasInvalidPort }
-        return fields.inputProblem == nil
+    private var resolvedAction: RemoteConnectRouting.Resolution {
+        RemoteConnectRouting.resolve(.init(
+            mode: mode, fields: fields, hasPaneFiles: paneFiles != nil,
+            inNewWindow: inNewWindow?.wrappedValue ?? false,
+            target: target, isPaneChoice: inNewWindow == nil && modeSelection == nil))
     }
+
+    private var canConnect: Bool { resolvedAction.enabled }
 
     var body: some View {
         RemoteConnectLayout(availableHeight: sheetSize?.height) {
@@ -130,7 +133,7 @@ struct RemoteConnectForm: View {
             // Files has no window option. Keep its space so switching modes
             // never moves the host list or asks AppKit to resize the sheet.
             if let inNewWindow {
-                RemoteConnectDestination(mode: mode, inNewWindow: inNewWindow)
+                RemoteConnectDestination(mode: mode, inNewWindow: inNewWindow, target: target)
             }
             if let error {
                 validationMessage(error).padding(.horizontal, 6)
@@ -160,11 +163,13 @@ struct RemoteConnectForm: View {
                 .keyboardShortcut(.cancelAction)
             }
             Button(action: submit) {
-                Text(L10n.text("sftp.host.connect")).frame(minWidth: isCompact ? 54 : 72)
+                RemoteConnectSubmitLabel(title: resolvedAction.buttonTitle,
+                                         reserveModeTitles: modeSelection != nil, minWidth: isCompact ? 54 : 72)
             }
             .cortaPrimaryGlassButton()
             .keyboardShortcut(.defaultAction)
             .disabled(!canConnect)
+            .accessibilityIdentifier("connect-submit")
         }
         .controlSize(isCompact ? .regular : .large)
         .padding(.horizontal, horizontalInset)
@@ -179,8 +184,7 @@ struct RemoteConnectForm: View {
 
     private func validationMessage(_ message: String) -> some View {
         Label(message, systemImage: "exclamationmark.triangle.fill")
-            .font(.callout).foregroundStyle(.red)
-            .textSelection(.enabled)
+            .font(.callout).foregroundStyle(.red).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
     }
 

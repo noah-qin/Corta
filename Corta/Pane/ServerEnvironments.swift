@@ -68,26 +68,132 @@ nonisolated struct ServerEnvironments: Equatable, Sendable {
         }
     }
 
+    enum ParseError: Equatable, Sendable {
+        case tooLong
+        case tooManyRules(fragment: String)
+        case emptyRule(fragment: String)
+        case missingColon(fragment: String)
+        case invalidTier(tier: String, fragment: String)
+        case emptyHost(fragment: String)
+        case wildcardNotAllowed(host: String, fragment: String)
+        case userNotAllowed(host: String, fragment: String)
+        case invalidHost(host: String, fragment: String)
+        case duplicateHost(canonical: String, fragment: String)
+
+        var message: String {
+            switch self {
+            case .tooLong:
+                L10n.text("environment.error.tooLong")
+            case .tooManyRules(let fragment):
+                L10n.format("environment.error.tooManyRules", fragment)
+            case .emptyRule(let fragment):
+                L10n.format("environment.error.emptyRule", fragment)
+            case .missingColon(let fragment):
+                L10n.format("environment.error.missingColon", fragment)
+            case .invalidTier(let tier, let fragment):
+                L10n.format("environment.error.invalidTier", tier, fragment)
+            case .emptyHost(let fragment):
+                L10n.format("environment.error.emptyHost", fragment)
+            case .wildcardNotAllowed(let host, let fragment):
+                L10n.format("environment.error.wildcard", host, fragment)
+            case .userNotAllowed(let host, let fragment):
+                L10n.format("environment.error.userNotAllowed", host, fragment)
+            case .invalidHost(let host, let fragment):
+                L10n.format("environment.error.invalidHost", host, fragment)
+            case .duplicateHost(let canonical, let fragment):
+                L10n.format("environment.error.duplicate", canonical, fragment)
+            }
+        }
+    }
+
+    enum MatchFeedback: Equatable, Sendable {
+        case empty(ruleCount: Int, productionCount: Int, stagingCount: Int, protectsUnknown: Bool)
+        case matched(host: String, tier: Tier, protectsUnknown: Bool)
+        case unmatched(host: String, protectsUnknown: Bool)
+        case unverified(rawHost: String, protectsUnknown: Bool)
+
+        var message: String {
+            switch self {
+            case .empty(let count, let prod, let staging, let protectsUnknown):
+                if count == 0 { return L10n.text("environment.match.noneConfigured") }
+                return L10n.format(
+                    protectsUnknown ? "environment.match.summaryProtected" : "environment.match.summary",
+                    count, prod, staging)
+            case .matched(let host, .production, _):
+                return L10n.format("environment.match.production", host)
+            case .matched(let host, .staging, _):
+                return L10n.format("environment.match.staging", host)
+            case .unmatched(let host, let protectsUnknown):
+                return L10n.format(
+                    protectsUnknown ? "environment.match.unmatchedProtected" : "environment.match.unmatched",
+                    host)
+            case .unverified(let rawHost, let protectsUnknown):
+                return L10n.format(
+                    protectsUnknown ? "environment.match.unverifiedProtected" : "environment.match.unverified",
+                    rawHost)
+            }
+        }
+    }
+
     private(set) var rules: [String: Tier] = [:]
     private(set) var protectsUnknown = false
 
     init() {}
 
     init?(_ text: String) {
-        guard text.utf8.count <= 8_192 else { return nil }
+        guard case .success(let parsed) = Self.parse(text) else { return nil }
+        self = parsed
+    }
+
+    static func parse(_ text: String) -> Result<ServerEnvironments, ParseError> {
+        guard text.utf8.count <= 8_192 else { return .failure(.tooLong) }
         let source = text.trimmingCharacters(in: .whitespaces)
-        if source == "none" || source.isEmpty { return }
-        for item in source.split(separator: ",", omittingEmptySubsequences: false) {
-            let pair = item.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-            guard pair.count == 2, rules.count < 128,
-                let tier = Tier(rawValue: pair[0].trimmingCharacters(in: .whitespaces).lowercased()),
-                let target = SSHTarget.named(pair[1].trimmingCharacters(in: .whitespaces)),
-                target.user == nil, !target.host.contains("*") else { return nil }
-            let name = Self.canonical(target.host)
-            guard !name.isEmpty, rules[name] == nil else { return nil }
-            rules[name] = tier
-            if tier == .production { protectsUnknown = true }
+        var result = ServerEnvironments()
+        if source == "none" || source.isEmpty { return .success(result) }
+        for rawItem in source.split(separator: ",", omittingEmptySubsequences: false) {
+            let parsedRule: (String, Tier)
+            switch parseRule(rawItem, source: source, ruleCount: result.rules.count) {
+            case .success(let pair): parsedRule = pair
+            case .failure(let error): return .failure(error)
+            }
+            guard result.rules[parsedRule.0] == nil else {
+                return .failure(.duplicateHost(
+                    canonical: parsedRule.0, fragment: rawItem.trimmingCharacters(in: .whitespaces)))
+            }
+            result.rules[parsedRule.0] = parsedRule.1
+            if parsedRule.1 == .production { result.protectsUnknown = true }
         }
+        return .success(result)
+    }
+
+    private static func parseRule(
+        _ rawItem: Substring, source: String, ruleCount: Int
+    ) -> Result<(String, Tier), ParseError> {
+        let fragment = rawItem.trimmingCharacters(in: .whitespaces)
+        guard !fragment.isEmpty else { return .failure(.emptyRule(fragment: source)) }
+        let pair = rawItem.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard pair.count == 2 else { return .failure(.missingColon(fragment: fragment)) }
+        guard ruleCount < 128 else { return .failure(.tooManyRules(fragment: fragment)) }
+        let rawTier = pair[0].trimmingCharacters(in: .whitespaces)
+        guard let tier = Tier(rawValue: rawTier.lowercased()) else {
+            return .failure(.invalidTier(tier: rawTier, fragment: fragment))
+        }
+        let rawHost = pair[1].trimmingCharacters(in: .whitespaces)
+        guard !rawHost.isEmpty else { return .failure(.emptyHost(fragment: fragment)) }
+        guard !rawHost.contains("*") else {
+            return .failure(.wildcardNotAllowed(host: rawHost, fragment: fragment))
+        }
+        guard let target = SSHTarget.named(rawHost) else {
+            return .failure(.invalidHost(host: rawHost, fragment: fragment))
+        }
+        guard target.user == nil else {
+            return .failure(.userNotAllowed(host: rawHost, fragment: fragment))
+        }
+        guard !target.host.contains("*") else {
+            return .failure(.wildcardNotAllowed(host: rawHost, fragment: fragment))
+        }
+        let name = Self.canonical(target.host)
+        return name.isEmpty ? .failure(.emptyHost(fragment: fragment)) : .success((name, tier))
     }
 
     var serialized: String {
@@ -117,30 +223,197 @@ nonisolated struct ServerEnvironments: Equatable, Sendable {
         case .remoteUnknown, .unknown: return .uncertain(nil, protect: protectsUnknown)
         }
     }
+
+    /// Reuses `destination(_:reportedHost:)` so previewed match feedback
+    /// never claims an unmatched or unverified host is trusted.
+    func matchFeedback(forHost input: String, verified: Bool = true) -> MatchFeedback {
+        let trimmed = input.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty {
+            let prod = rules.values.filter { $0 == .production }.count
+            let staging = rules.values.filter { $0 == .staging }.count
+            return .empty(
+                ruleCount: rules.count, productionCount: prod,
+                stagingCount: staging, protectsUnknown: protectsUnknown)
+        }
+        guard verified, let target = SSHTarget.named(trimmed), !target.host.contains("*") else {
+            let uncertain = destination(.remote(host: trimmed, directory: nil, provenance: .osc7))
+            return .unverified(rawHost: trimmed, protectsUnknown: uncertain.needsConfirmation)
+        }
+        let dest = destination(.connected(target: target.key, directory: nil))
+        switch dest {
+        case .connected(_, .some(let tier)):
+            return .matched(host: Self.canonical(target.host), tier: tier, protectsUnknown: protectsUnknown)
+        case .connected(_, nil):
+            return .unmatched(host: Self.canonical(target.host), protectsUnknown: protectsUnknown)
+        case .uncertain(_, let protect):
+            return .unverified(rawHost: trimmed, protectsUnknown: protect)
+        case .local:
+            return .unverified(rawHost: trimmed, protectsUnknown: protectsUnknown)
+        }
+    }
+}
+
+/// Stateful, unit-testable editing session backing the Server Environments alert.
+@MainActor
+final class ServerEnvironmentsSession {
+    enum Status: Equatable {
+        case idle
+        case syntaxError(ServerEnvironments.ParseError)
+        case writeFailed(String)
+        case saved(ServerEnvironments)
+    }
+
+    var input: String
+    var testHost = ""
+    private(set) var lastSaved: ServerEnvironments
+    private(set) var status: Status = .idle
+
+    init(current: ServerEnvironments) {
+        lastSaved = current
+        input = current.serialized
+    }
+
+    var parsedDraft: Result<ServerEnvironments, ServerEnvironments.ParseError> {
+        ServerEnvironments.parse(input)
+    }
+
+    var matchFeedbackText: String {
+        switch parsedDraft {
+        case .success(let rules):
+            return rules.matchFeedback(forHost: testHost).message
+        case .failure:
+            return L10n.text("environment.match.fixSyntaxFirst")
+        }
+    }
+
+    @discardableResult
+    func submit(save: (ServerEnvironments) -> Bool) -> Bool {
+        switch ServerEnvironments.parse(input) {
+        case .failure(let error):
+            status = .syntaxError(error)
+            return false
+        case .success(let rules):
+            guard save(rules) else {
+                status = .writeFailed(L10n.text("environment.writeFailed"))
+                return false
+            }
+            lastSaved = rules
+            input = rules.serialized
+            status = .saved(rules)
+            return true
+        }
+    }
+
+    func cancel() {
+        input = lastSaved.serialized
+        status = .idle
+    }
+
+    func updateDraft(_ value: String) {
+        if input != value {
+            input = value
+            status = .idle
+        }
+    }
+}
+
+@MainActor
+private final class EnvironmentAccessoryController: NSObject, NSTextFieldDelegate {
+    let session: ServerEnvironmentsSession
+    let rulesField: NSTextField
+    let hostField: NSTextField
+    let statusLabel: NSTextField
+    let matchLabel: NSTextField
+    let view: NSStackView
+
+    init(session: ServerEnvironmentsSession) {
+        self.session = session
+        rulesField = NSTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 26))
+        hostField = NSTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 24))
+        statusLabel = NSTextField(wrappingLabelWithString: "")
+        matchLabel = NSTextField(wrappingLabelWithString: "")
+        view = NSStackView()
+        super.init()
+
+        rulesField.stringValue = session.input
+        rulesField.placeholderString = "production:api, staging:preview"
+        rulesField.setAccessibilityLabel(L10n.text("environment.manage"))
+        rulesField.delegate = self
+
+        hostField.placeholderString = L10n.text("environment.match.placeholder")
+        hostField.setAccessibilityLabel(L10n.text("environment.match.placeholder"))
+        hostField.delegate = self
+
+        statusLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        statusLabel.textColor = .systemRed
+        statusLabel.isHidden = true
+
+        matchLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        matchLabel.textColor = .secondaryLabelColor
+
+        view.orientation = .vertical
+        view.alignment = .leading
+        view.spacing = 6
+        view.frame = NSRect(x: 0, y: 0, width: 420, height: 108)
+        for item in [rulesField, statusLabel, hostField, matchLabel] {
+            item.translatesAutoresizingMaskIntoConstraints = false
+            view.addArrangedSubview(item)
+            item.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        }
+        refreshFeedback()
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        session.updateDraft(rulesField.stringValue)
+        session.testHost = hostField.stringValue
+        refreshFeedback()
+    }
+
+    func refreshFeedback() {
+        session.input = rulesField.stringValue
+        session.testHost = hostField.stringValue
+        switch session.status {
+        case .syntaxError(let error):
+            statusLabel.stringValue = error.message
+            statusLabel.isHidden = false
+        case .writeFailed(let message):
+            statusLabel.stringValue = message
+            statusLabel.isHidden = false
+        case .idle, .saved:
+            if case .failure(let error) = session.parsedDraft {
+                statusLabel.stringValue = error.message
+                statusLabel.isHidden = false
+            } else {
+                statusLabel.stringValue = ""
+                statusLabel.isHidden = true
+            }
+        }
+        matchLabel.stringValue = session.matchFeedbackText
+    }
 }
 
 extension AppDelegate {
     @objc func manageEnvironments(_ sender: Any?) {
         let store = ConfigurationStore.shared
+        let session = ServerEnvironmentsSession(current: store.configuration.serverEnvironments)
+        let accessory = EnvironmentAccessoryController(session: session)
         let alert = NSAlert()
         alert.messageText = L10n.text("environment.manage")
         alert.informativeText = L10n.text("environment.instructions")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 26))
-        field.stringValue = store.configuration.serverEnvironments.serialized
-        field.placeholderString = "production:api, staging:preview"
-        field.setAccessibilityLabel(alert.messageText)
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
+        alert.accessoryView = accessory.view
+        alert.window.initialFirstResponder = accessory.rulesField
         alert.addButton(withTitle: L10n.text("ui.common.save"))
         alert.addButton(withTitle: L10n.text("common.cancel"))
         while alert.runModal() == .alertFirstButtonReturn {
-            if let rules = ServerEnvironments(field.stringValue) {
-                if store.update({ $0.serverEnvironments = rules }) { return }
-                alert.informativeText = L10n.text("environment.writeFailed")
-            } else {
-                alert.informativeText = L10n.text("environment.invalid")
+            session.input = accessory.rulesField.stringValue
+            if session.submit(save: { rules in store.update { $0.serverEnvironments = rules } }) {
+                return
             }
+            // Keep the user's input intact and explain syntax vs write failure distinctly.
+            accessory.rulesField.stringValue = session.input
+            accessory.refreshFeedback()
         }
+        session.cancel()
     }
 }
 
