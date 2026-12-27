@@ -454,7 +454,10 @@ On dual-screen devices, start a recording after the display switch
 finishes. The recording stays on the panel selected at the start. Stop
 and restart it to capture the other panel. The sidebar and CLI share
 this restriction across panes. A recording that is starting, finishing
-or awaiting a retry also blocks screen changes.
+or awaiting a retry also blocks screen changes. Before starting a Duo
+recording or taking a screenshot, Corta asks CoreDevice which panel is
+active. It retries once if the first query fails. If neither query can
+confirm the display, wait for the switch to settle and try again.
 
 The Android performance setting applies the next time **Corta** boots a
 stopped device. Attaching to an existing emulator leaves its settings alone.

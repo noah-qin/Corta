@@ -188,7 +188,7 @@ nonisolated extension SimctlManager {
         // Some simctl versions treat "-" as a literal file name despite the help text.
         let url = try SimulatorTempStorage.shared.makeFrameURL()
         defer { try? FileManager.default.removeItem(at: url) }
-        let display = await SimulatorHIDBridge.shared.captureDisplayArguments(for: udid)
+        let display = try await SimulatorHIDBridge.shared.captureDisplayArguments(for: udid)
         let mask = [preview ? "--mask=black" : "--mask=alpha"]
         let arguments = ["io", udid, "screenshot", "--type=png"] + display + mask + [url.path]
         let output = try await runSimctl(arguments, timeoutSeconds: 20)

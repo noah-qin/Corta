@@ -54,17 +54,16 @@ nonisolated extension SimulatorHIDBridge {
         return panel
     }
 
-    /// Query CoreDevice first, including when there is no live screen adapter.
-    @concurrent func captureDisplayArguments(for udid: String) async -> [String] {
-        // Snapshot polling must not spawn a second tool for single-panel devices.
-        if let profile = SimulatorDeviceChrome.cachedProfile(udid: udid, deviceTypeIdentifier: nil),
-            profile.displays.count == 1 { return [] }
-        if let active = await SimulatorIntegratedPanel.current(udid: udid) {
-            setTouchPanel(active, for: udid)
-            return ["--display=\(active.id)"]
-        }
-        let screens = panels(for: udid.uppercased()).filter { $0.type == 0 }
-        guard screens.count > 1, let active = resolveTouchPanel(for: udid) else { return [] }
+    /// Both backlights and the cached digitizer can point to the previous
+    /// screen after a late handoff. Only capture a confirmed built-in panel.
+    @concurrent func captureDisplayArguments(for udid: String) async throws -> [String] {
+        let count = SimulatorDeviceChrome.cachedProfile(udid: udid, deviceTypeIdentifier: nil)?.displays.count
+        let active = try await SimulatorIntegratedPanel.capturePanel(
+            knownCount: count,
+            probe: { await SimulatorIntegratedPanel.current(udid: udid, timeout: 8) },
+            multiple: { self.panels(for: udid.uppercased()).filter { $0.type == 0 }.count > 1 })
+        guard let active else { return [] }
+        setTouchPanel(active, for: udid)
         return ["--display=\(active.id)"]
     }
 
@@ -82,7 +81,9 @@ nonisolated extension SimulatorHIDBridge {
             let value = SimulatorIntegratedPanel.pose(for: orientation, inner: inner)
             let channel = try SimulatorDTUHIDClient.shared.setPose(action, orientation: value, udid: key)
             defer { xpc_connection_cancel(channel) }
-            let deadline = ContinuousClock.now + .seconds(16)
+            // Two slow CoreDevice requests can consume 16 seconds on a busy
+            // host. Allow one more sample, and always verify a correction.
+            let deadline = ContinuousClock.now + .seconds(20)
             // DeviceKit reapplies the physical pose as the model settles.
             // An immediate display sample may still refer to the previous frame.
             if action != nil {
@@ -90,7 +91,9 @@ nonisolated extension SimulatorHIDBridge {
                 try SimulatorDTUHIDClient.shared.setOrientation(value, on: channel)
             }
             var corrections = 0
+            var verifyCorrection = false
             repeat {
+                verifyCorrection = false
                 try await Task.sleep(for: .milliseconds(corrections == 0 ? 300 : 650))
                 guard let panel = await SimulatorIntegratedPanel.current(udid: key, timeout: 8),
                     Int(panel.id) == target else { continue }
@@ -108,7 +111,8 @@ nonisolated extension SimulatorHIDBridge {
                 try await Task.sleep(for: .milliseconds(180))
                 try SimulatorDTUHIDClient.shared.setOrientation(value, on: channel)
                 corrections += 1
-            } while ContinuousClock.now < deadline
+                verifyCorrection = true
+            } while verifyCorrection || ContinuousClock.now < deadline
         } catch {
             return nil
         }

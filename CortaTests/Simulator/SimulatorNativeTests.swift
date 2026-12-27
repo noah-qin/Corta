@@ -46,6 +46,28 @@ struct SimulatorNativeTests {
         recordings.endDisplayChange("A")
     }
 
+    @Test func captureConfirmsTheNewDisplayAfterAProbeTimeout() async throws {
+        let inner = SimulatorIntegratedPanel(id: 3, type: 0, orientation: 1, lit: true)
+        var probes = 0
+        func probe() async -> SimulatorIntegratedPanel? {
+            probes += 1
+            return probes == 2 ? inner : nil
+        }
+        let single = try await SimulatorIntegratedPanel.capturePanel(knownCount: 1, probe: probe, multiple: { false })
+        #expect(single == nil)
+        #expect(probes == 0)
+        let current = try await SimulatorIntegratedPanel.capturePanel(knownCount: 2, probe: probe, multiple: { false })
+        #expect(current == inner)
+        #expect(probes == 2)
+        do {
+            _ = try await SimulatorIntegratedPanel.capturePanel(knownCount: nil, probe: probe, multiple: { true })
+            Issue.record("Should not record the previous display when both probes fail")
+        } catch let error as CortaIPCError {
+            #expect(error.code == "DISPLAY_UNAVAILABLE")
+        }
+        #expect(probes == 4)
+    }
+
     @Test func lockedDisplayKeepsItsPoseAfterFolding() throws {
         let json = """
             {"result":{"orientation":{"currentDeviceOrientationLocked":true},

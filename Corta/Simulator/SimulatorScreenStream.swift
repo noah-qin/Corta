@@ -295,7 +295,7 @@ nonisolated extension SimulatorScreenStream {
 
     // Probe at attach and coalesce changes to display properties. No
     // per-frame commands or idle timer, including on single-screen devices.
-    private func refreshPanel() {
+    func refreshPanel() {
         lock.withLock {
             guard !state.stopped else { return }
             state.panelProbe?.cancel()

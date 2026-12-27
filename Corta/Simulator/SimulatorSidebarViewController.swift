@@ -76,7 +76,13 @@ final class SimulatorSidebarModel {
     var isBooting = false
     var isLoadingDevices = false
     var isRecording = false
-    var isChangingHinge = false
+    var isChangingHinge = false {
+        didSet {
+            guard oldValue != isChangingHinge else { return }
+            pendingHingeAction = isChangingHinge ? hingeAction : nil
+        }
+    }
+    private(set) var pendingHingeAction: SimulatorHingeAction?
     var androidDisplay = AndroidEmulatorMessages.Display()
     var androidPosture: AndroidEmulatorMessages.Posture?
     var hasAndroidHinge: Bool {

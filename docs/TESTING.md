@@ -1141,7 +1141,18 @@ while the cover still reports `rot270`. Check the output PNG as well.
 Check the edge of the frame during motion as well as at rest. Capture
 both directions in a narrow and a wide viewport. At each stop compare
 the next action in the toolbar with the live surface and active screen.
-Run the full sequence again in the opposite appearance.
+Run the full sequence again in the opposite appearance. Also repeat
+with frame collection disabled, using the Chinese toolbar at widths of
+336 and 560 points. Send one mouse press and release per action through
+the test panel. Alternate Unfold and Fold six times without retrying a
+missed click. Check all seven resting states against the active display,
+screenshot dimensions and next toolbar action. A completed input task
+alone does not verify the new panel.
+
+Delay the first active-display query and check that capture uses the
+confirmed panel on retry. When both probes fail on a dual-screen device,
+expect `DISPLAY_UNAVAILABLE` before writing an image or starting a
+recorder. A cached touch target can still refer to the previous screen.
 
 The XCUITest runner could tap guest controls but rejected both
 `XCUIHinge` endpoints as unsupported. Test those separately on a new

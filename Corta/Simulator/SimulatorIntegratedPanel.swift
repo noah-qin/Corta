@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CoreGraphics
+import CortaIPC
 import Foundation
 import ObjectiveC
 
@@ -86,6 +87,21 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
         guard let output = try? await SimctlManager.runXcrun(arguments, timeoutSeconds: timeout),
             output.status == 0 else { return nil }
         return activeDisplay(in: output.stdout)
+    }
+
+    static func capturePanel(
+        knownCount: Int?, probe: () async -> Self?, multiple: () -> Bool
+    ) async throws -> Self? {
+        // Known single-screen snapshot polling never launches devicectl.
+        guard knownCount != 1 else { return nil }
+        if let current = await probe() { return current }
+        try Task.checkCancellation()
+        guard (knownCount ?? 0) > 1 || multiple() else { return nil }
+        guard let retry = await probe() else {
+            try Task.checkCancellation()
+            throw CortaIPCError(code: "DISPLAY_UNAVAILABLE", message: "Could not confirm the active display.")
+        }
+        return retry
     }
 
     static func activeDisplay(in data: Data) -> Self? {

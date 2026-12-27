@@ -226,8 +226,21 @@ extension SimctlManagerTests {
         #expect(model.frameStyle == .device)
         model.frameStyle = .screen
         #expect(model.frameStyle == .screen)
+        model.isChangingHinge = true
+        #expect(model.waitingForDisplay)
         model.liveSurfaceSize = CGSize(width: 2853, height: 2007)
         #expect(model.hingeAction == .fold)
+        #expect(!model.waitingForDisplay)
+        #expect(model.isChangingHinge)
+        model.isChangingHinge = false
+        #expect(!model.waitingForDisplay)
+        model.isChangingHinge = true
+        #expect(model.waitingForDisplay)
+        model.liveSurfaceSize = CGSize(width: 1398, height: 2034)
+        #expect(model.hingeAction == .unfold)
+        #expect(!model.waitingForDisplay)
+        model.isChangingHinge = false
+        model.liveSurfaceSize = CGSize(width: 2853, height: 2007)
         #expect(model.hingeAction?.rawValue == 0)
         model.hasLiveStream = false
         #expect(model.hingeAction == nil)

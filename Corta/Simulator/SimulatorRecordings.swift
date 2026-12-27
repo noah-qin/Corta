@@ -135,7 +135,7 @@ final class SimulatorRecordings {
 
     private func displayArguments(udid: String, androidSerial: String?) async throws -> [String] {
         guard let serial = androidSerial else {
-            return await SimulatorHIDBridge.shared.captureDisplayArguments(for: udid)
+            return try await SimulatorHIDBridge.shared.captureDisplayArguments(for: udid)
         }
         let id = try await AndroidEmulatorManager.captureDisplayID(udid: udid, serial: serial)
         return id.map { ["--display-id", String($0)] } ?? []

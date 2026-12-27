@@ -40,6 +40,13 @@ extension SimulatorSidebarModel {
         }
     }
 
+    /// The opposite action belongs to the new panel. It must never
+    /// inherit the outgoing button's disabled state when the surface
+    /// changes. The controller still serializes requests.
+    var waitingForDisplay: Bool {
+        isChangingHinge && (isAndroid || pendingHingeAction == hingeAction)
+    }
+
     var hingeAction: SimulatorHingeAction? {
         guard isActiveBooted, !isAndroid, chromeProfile.displays.count == 2 else { return nil }
         let size = hasLiveStream ? liveSurfaceSize : previewImage?.size ?? .zero
@@ -70,6 +77,8 @@ extension SimulatorSidebarViewController {
                 self.hingeTask = nil
             }
             guard let panel = changed else {
+                // The hardware can complete a switch after verification times out.
+                self.screenStream?.refreshPanel()
                 self.model.hidError = L10n.text("simulator.sidebar.hingeFailed")
                 return
             }
@@ -81,12 +90,21 @@ extension SimulatorSidebarViewController {
             if !self.model.hasLiveStream {
                 self.refreshPreviewSoon()
             } else if let action, self.model.hingeAction == action {
-                // Some runtimes report the new backlight before publishing
-                // the surface. Reattach only when a callback was missed.
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled, self.model.device?.udid == udid else { return }
-                if self.model.hingeAction == action { self.retryStream() }
+                self.checkSurface(after: action, udid: udid)
             }
+        }
+    }
+
+    /// A backlight can change before its surface arrives. Give the callback
+    /// time to run without blocking input or holding the recording lock.
+    private func checkSurface(after action: SimulatorHingeAction, udid: String) {
+        let epoch = streamEpoch
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, self.streamEpoch == epoch, self.model.device?.udid == udid,
+                self.model.hasLiveStream, !self.model.isChangingHinge, self.model.hingeAction == action
+            else { return }
+            self.retryStream()
         }
     }
 }

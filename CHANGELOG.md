@@ -48,6 +48,8 @@ Versioning for compatibility changes.
   CLI taps and swipes use the visible display axes after rotation.
   Native previews scale the frame and input region together. The Duo
   preview leaves space for the moving corners during a turn.
+  The next hinge action follows the new surface. If both checks of the
+  active Duo screen fail, screenshots and recordings stop with an error.
 - The sidebar and CLI prevent recording and switching screens at the
   same time, even when different panes target the same device.
 - Holding Return while saving a workspace no longer sends repeated

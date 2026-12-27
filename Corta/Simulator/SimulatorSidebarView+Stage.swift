@@ -194,7 +194,7 @@ extension SimulatorSidebarView {
                     ) {
                         model.onToggleRecording?()
                     }
-                    .disabled(model.isChangingHinge && !model.isRecording)
+                    .disabled(model.waitingForDisplay && !model.isRecording)
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
@@ -227,7 +227,7 @@ extension SimulatorSidebarView {
                     in: .circle,
                     opaque: reduceTransparency,
                     increaseContrast: contrast == .increased)
-                .disabled(model.isChangingHinge)
+                .disabled(model.waitingForDisplay)
                 .help(L10n.text("simulator.sidebar.rotate"))
             }
         }
@@ -245,7 +245,7 @@ extension SimulatorSidebarView {
             }
         } label: {
             HStack(spacing: 5) {
-                if model.isChangingHinge {
+                if model.waitingForDisplay {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: action == .unfold ? "book" : "book.closed")
@@ -260,7 +260,7 @@ extension SimulatorSidebarView {
         }
         .buttonStyle(.plain)
         .cortaInteractiveGlass(in: .capsule, opaque: reduceTransparency, increaseContrast: contrast == .increased)
-        .disabled(model.isChangingHinge || model.isRecording)
+        .disabled(model.waitingForDisplay || model.isRecording)
         .accessibilityLabel(title)
         .accessibilityIdentifier("simulator.toggleHinge")
         .help(title)
