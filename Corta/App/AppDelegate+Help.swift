@@ -17,12 +17,12 @@
 import AppKit
 
 extension AppDelegate {
-    /// "Corta Help" (⌘?) opens the README, which links on to `docs/`.
+    /// "Corta Help" (⌘?) opens the User Guide directly.
     @objc func showHelpDocumentation(_: Any?) {
         NSWorkspace.shared.open(Self.helpURL)
     }
 
-    static let helpURL = URL(string: "https://github.com/noah-qin/Corta#readme")!
+    static let helpURL = URL(string: "https://github.com/noah-qin/Corta/blob/main/docs/USER-GUIDE.md")!
 
     @objc func showShortcutsWindow(_ sender: Any?) {
         ShortcutsWindowController.shared.show(sender)

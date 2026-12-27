@@ -65,6 +65,44 @@ struct RemoteConnectPaneFiles {
     var open: () -> Void
 }
 
+/// Panel that lets active IME composition own Return/Enter/Esc/Arrows and
+/// swallows repeated Return/Keypad Enter presses so they never double-submit.
+final class RemoteConnectPanel: NSPanel {
+    @MainActor
+    static func allowAction(consumeReturn: Bool) -> Bool {
+        guard !WorkspaceKeys.isComposing(NSApp.keyWindow?.firstResponder) else { return false }
+        if let event = NSApp.currentEvent, event.type == .keyDown {
+            guard !event.isARepeat else { return false }
+            if consumeReturn, event.keyCode == 36 || event.keyCode == 76 {
+                WorkspaceKeys.consumeUntilRelease(event)
+            }
+        }
+        return true
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let composing = WorkspaceKeys.isComposing(firstResponder)
+        let plain = event.modifierFlags.isDisjoint(with: [.command, .control, .option])
+        if composing, plain, WorkspaceKeys.handles(event.keyCode) { return false }
+        if !composing, event.type == .keyDown, event.keyCode == 36 || event.keyCode == 76, event.isARepeat {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown,
+           !WorkspaceKeys.isComposing(firstResponder),
+           event.keyCode == 36 || event.keyCode == 76,
+           event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
+           event.isARepeat
+        {
+            return
+        }
+        super.sendEvent(event)
+    }
+}
+
 /// The Connect dialog, for a terminal and for files.
 ///
 /// A sheet on the window it was asked from — the toolbar's button, or
@@ -83,7 +121,7 @@ final class RemoteConnectController: NSWindowController {
     private var selectPreset: ((Preset) -> Void)?
 
     private init() {
-        let window = NSPanel(
+        let window = RemoteConnectPanel(
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 260),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

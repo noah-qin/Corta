@@ -156,11 +156,10 @@ struct RemoteConnectForm: View {
         HStack(spacing: isCompact ? 12 : 20) {
             Spacer(minLength: 0)
             if let onCancel {
-                Button(action: onCancel) {
+                Button { if RemoteConnectPanel.allowAction(consumeReturn: false) { onCancel() } } label: {
                     Text(L10n.text("common.cancel")).frame(minWidth: isCompact ? 54 : 72)
                 }
-                .cortaSecondaryGlassButton()
-                .keyboardShortcut(.cancelAction)
+                .cortaSecondaryGlassButton().keyboardShortcut(.cancelAction)
             }
             Button(action: submit) {
                 RemoteConnectSubmitLabel(title: resolvedAction.buttonTitle,
@@ -179,7 +178,7 @@ struct RemoteConnectForm: View {
     }
 
     private func submit() {
-        if canConnect { onConnect() }
+        if RemoteConnectPanel.allowAction(consumeReturn: true), canConnect { onConnect() }
     }
 
     private func validationMessage(_ message: String) -> some View {
@@ -231,19 +230,15 @@ struct RemoteConnectForm: View {
                 // address bar's do; Return then connects to the one picked.
                 .onKeyPress(.downArrow) { stepSuggestion(by: 1) }
                 .onKeyPress(.upArrow) { stepSuggestion(by: -1) }
-                .accessibilityLabel(L10n.text("ui.ssh.host"))
-                .accessibilityIdentifier("connect-host")
+                .accessibilityLabel(L10n.text("ui.ssh.host")).accessibilityIdentifier("connect-host")
         }
-        .padding(.horizontal, CortaDesign.Spacing.section)
-        .frame(height: isCompact ? 36 : 44)
+        .padding(.horizontal, CortaDesign.Spacing.section).frame(height: isCompact ? 36 : 44)
         .glassEffect(.regular.interactive(), in: .capsule)
         .overlay {
-            Capsule()
-                .strokeBorder(Color.accentColor.opacity(hostFocused ? 0.7 : 0), lineWidth: 2)
+            Capsule().strokeBorder(Color.accentColor.opacity(hostFocused ? 0.7 : 0), lineWidth: 2)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hostFocused)
         }
-        .contentShape(.capsule)
-        .onTapGesture { hostFocused = true }
+        .contentShape(.capsule).onTapGesture { hostFocused = true }
     }
 
     /// The focused pane's host, one Return away when the field is empty.
@@ -466,6 +461,7 @@ extension RemoteConnectForm {
 
     /// Moves the pick through the visible suggestions, recents first.
     private func stepSuggestion(by delta: Int) -> KeyPress.Result {
+        guard !WorkspaceKeys.isComposing(NSApp.keyWindow?.firstResponder) else { return .ignored }
         let shown = visibleSuggestions
         let suggestions = shown.recents + shown.aliases
         guard !suggestions.isEmpty else { return .ignored }

@@ -31,7 +31,8 @@ extension SettingsView {
                     text: Binding(get: { navigation.shortcutSearch }, set: { navigation.editFilter($0) }))
                     .textFieldStyle(.plain).accessibilityIdentifier("shortcuts-search")
                     .onKeyPress(.escape) {
-                        guard !shortcutSearch.isEmpty else { return .ignored }
+                        guard !WorkspaceKeys.isComposing(NSApp.keyWindow?.firstResponder),
+                              !shortcutSearch.isEmpty else { return .ignored }
                         navigation.editFilter("")
                         return .handled
                     }

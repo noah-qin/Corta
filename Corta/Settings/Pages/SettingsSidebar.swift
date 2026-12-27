@@ -285,7 +285,7 @@ final class SettingsSearchTextField: NSTextField {
 
 /// Intercept editing commands in the field editor so arrows, Return and Escape
 /// work without moving focus or interfering with marked text.
-private struct SettingsSearchField: NSViewRepresentable {
+struct SettingsSearchField: NSViewRepresentable {
     let field: NSTextField
     let text: String
     let edit: (String) -> Void
@@ -310,7 +310,9 @@ private struct SettingsSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
-        if field.stringValue != text { field.stringValue = text }
+        if !WorkspaceKeys.isComposing(field.currentEditor()), field.stringValue != text {
+            field.stringValue = text
+        }
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
@@ -322,12 +324,18 @@ private struct SettingsSearchField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            guard !textView.hasMarkedText() else { return false }
+            guard !WorkspaceKeys.isComposing(textView) else { return false }
+            let event = NSApp.currentEvent
             switch selector {
             case #selector(NSResponder.moveDown(_:)): parent.move(1)
             case #selector(NSResponder.moveUp(_:)): parent.move(-1)
-            case #selector(NSResponder.insertNewline(_:)): parent.submit()
-            case #selector(NSResponder.cancelOperation(_:)) where !parent.text.isEmpty: parent.edit("")
+            case #selector(NSResponder.insertNewline(_:)):
+                guard event?.isARepeat != true else { return true }
+                if let event, event.type == .keyDown { WorkspaceKeys.consumeUntilRelease(event) }
+                parent.submit()
+            case #selector(NSResponder.cancelOperation(_:)) where !parent.text.isEmpty:
+                guard event?.isARepeat != true else { return true }
+                parent.edit("")
             default: return false
             }
             return true

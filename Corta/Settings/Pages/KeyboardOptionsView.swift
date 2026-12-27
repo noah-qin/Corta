@@ -39,10 +39,31 @@ struct KeyboardOptionsView: View {
             }
         }
         .settingTarget(.recallHotKey)
-        if invalid || model.recallHotKey != TerminalRecall.shared.registered {
-            Text(L10n.text("keyboard.recall.unavailable")).font(.caption).foregroundStyle(.orange)
-        } else {
-            Text(L10n.text("keyboard.recall.help")).font(.caption).foregroundStyle(.secondary)
+        statusLine
+            .onAppear { TerminalRecall.shared.refreshAvailability() }
+    }
+
+    @ViewBuilder
+    private var statusLine: some View {
+        let status = feedback(for: invalid ? .invalidShortcut : TerminalRecall.shared.state.availability)
+        Text(status.text)
+            .font(.caption)
+            .foregroundStyle(status.color)
+            .accessibilityIdentifier("recall-status")
+    }
+
+    static func feedback(for availability: TerminalRecall.Availability) -> (text: String, color: Color) {
+        switch availability {
+        case .invalidShortcut:
+            (L10n.text("keyboard.recall.unavailable"), .orange)
+        case .registrationFailed:
+            (L10n.text("keyboard.recall.registrationFailed"), .orange)
+        case .noRecallableWindow:
+            (L10n.text("keyboard.recall.noWindow"), .secondary)
+        case .temporarilyUnavailable:
+            (L10n.text("keyboard.recall.temporarilyUnavailable"), .orange)
+        case .unconfigured, .ready:
+            (L10n.text("keyboard.recall.help"), .secondary)
         }
     }
 

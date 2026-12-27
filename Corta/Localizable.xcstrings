@@ -88672,6 +88672,301 @@
           }
         }
       }
+    },
+    "keyboard.recall.registrationFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system couldn’t register this shortcut (another app may hold it). Choose another combination."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "系统无法注册此快捷键（可能已被其他应用占用），请选择其他组合。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "系統無法註冊此快速鍵（可能已被其他應用程式占用），請選擇其他組合。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "システムはこのショートカットを登録できませんでした（他のアプリが使用中の可能性があります）。別の組み合わせを選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시스템에서 이 단축키를 등록할 수 없습니다(다른 앱이 사용 중일 수 있습니다). 다른 조합을 선택하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Das System konnte diesen Kurzbefehl nicht registrieren (möglicherweise von einer anderen App belegt). Wählen Sie eine andere Kombination."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le système n’a pas pu enregistrer ce raccourci (une autre app l’utilise peut-être). Choisissez une autre combinaison."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El sistema no pudo registrar este atajo (otra app puede estar usándolo). Elige otra combinación."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O sistema não conseguiu registrar este atalho (outro app pode estar usando). Escolha outra combinação."
+          }
+        }
+      }
+    },
+    "keyboard.recall.noWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut is active. Open an ordinary terminal window to recall it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "快捷键已启用。打开一个普通终端窗口即可唤回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "快速鍵已啟用。開啟一個一般終端機視窗即可喚回。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ショートカットは有効です。呼び戻すには通常のターミナルウィンドウを開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "단축키가 활성화되었습니다. 불러오려면 일반 터미널 창을 여세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kurzbefehl ist aktiv. Öffnen Sie ein reguläres Terminalfenster, um es aufzurufen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le raccourci est actif. Ouvrez une fenêtre de terminal ordinaire pour la rappeler."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El atajo está activo. Abre una ventana de terminal normal para traerla al frente."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O atalho está ativo. Abra uma janela de terminal comum para trazê-la de volta."
+          }
+        }
+      }
+    },
+    "keyboard.recall.temporarilyUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut is active, but recall is temporarily unavailable while a window is busy or a dialog is open."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "快捷键已启用，但窗口正忙或有对话框打开时暂时无法唤回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "快速鍵已啟用，但視窗忙碌或有對話框開啟時暫時無法喚回。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ショートカットは有効ですが、ウィンドウが処理中またはダイアログが開いているため一時的に利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "단축키가 활성화되어 있지만 창이 작업 중이거나 대화 상자가 열려 있어 일시적으로 불러올 수 없습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kurzbefehl ist aktiv, aber vorübergehend nicht verfügbar, solange ein Fenster beschäftigt oder ein Dialog geöffnet ist."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le raccourci est actif, mais le rappel est temporairement indisponible pendant qu’une fenêtre est occupée ou qu’une boîte de dialogue est ouverte."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El atajo está activo, pero no está disponible temporalmente mientras una ventana está ocupada o hay un diálogo abierto."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O atalho está ativo, mas a chamada está temporariamente indisponível enquanto uma janela está ocupada ou há um diálogo aberto."
+          }
+        }
+      }
+    },
+    "about.repository": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project Repository"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "项目仓库"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "專案儲存庫"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "プロジェクトリポジトリ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "프로젝트 저장소"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Projekt-Repository"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dépôt du projet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Repositorio del proyecto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Repositório do projeto"
+          }
+        }
+      }
+    },
+    "about.userGuide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User Guide"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "用户指南"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "使用指南"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ユーザーガイド"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "사용자 가이드"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Benutzerhandbuch"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Guide d’utilisation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Guía del usuario"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Guia do usuário"
+          }
+        }
+      }
     }
 
   }

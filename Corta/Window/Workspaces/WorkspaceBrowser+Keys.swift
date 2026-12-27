@@ -43,14 +43,30 @@ enum WorkspaceKeys {
         heldCodes.insert(event.keyCode)
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { next in
-            guard heldCodes.contains(next.keyCode) else { return next }
-            if next.type == .keyDown && next.isARepeat { return nil }
-            heldCodes.remove(next.keyCode)
-            if heldCodes.isEmpty, let token = monitor {
-                NSEvent.removeMonitor(token)
-                monitor = nil
-            }
-            return next.type == .keyUp ? nil : next
+            Self.filter(next)
+        }
+    }
+
+    /// Evaluates one event against currently held keys. Exposed for synthetic
+    /// event tests without installing global hooks or grabbing focus.
+    @MainActor
+    static func filter(_ next: NSEvent) -> NSEvent? {
+        guard heldCodes.contains(next.keyCode) else { return next }
+        if next.type == .keyDown && next.isARepeat { return nil }
+        heldCodes.remove(next.keyCode)
+        if heldCodes.isEmpty, let token = monitor {
+            NSEvent.removeMonitor(token)
+            monitor = nil
+        }
+        return next.type == .keyUp ? nil : next
+    }
+
+    @MainActor
+    static func resetHeldKeys() {
+        heldCodes.removeAll()
+        if let token = monitor {
+            NSEvent.removeMonitor(token)
+            monitor = nil
         }
     }
 }
