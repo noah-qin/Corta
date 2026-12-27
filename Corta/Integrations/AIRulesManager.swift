@@ -71,7 +71,7 @@ nonisolated enum AIRuleStatus: Equatable, Sendable {
 /// `~/.gemini/GEMINI.md`).
 ///
 /// Design invariants:
-/// - Writes go through `UserFile.write` so symlinks (dotfiles repos) and file
+/// - Writes use a pinned target and `PrivateFile.replace` so symlinks (dotfiles repos) and file
 ///   permissions are preserved atomically.
 /// - Deterministic marker parsing refuses to overwrite malformed blocks (for
 ///   example if the user manually deleted the closing marker).
@@ -108,8 +108,11 @@ nonisolated struct AIRulesManager: Sendable {
 
     let homeDirectory: URL
 
-    init(homeDirectory: URL = AppPaths.userHomeDirectory) {
+    let operation: AIRuleOperation
+
+    init(homeDirectory: URL = AppPaths.userHomeDirectory, operation: AIRuleOperation = AIRuleOperation()) {
         self.homeDirectory = homeDirectory
+        self.operation = operation
     }
 
     static var current: AIRulesManager { AIRulesManager() }
@@ -143,74 +146,37 @@ nonisolated struct AIRulesManager: Sendable {
     /// Returns `nil` on success, or an error message describing the failure.
     @discardableResult
     func installOrUpdate(for agent: AIAgentKind) -> String? {
-        let url = agent.fileURL(in: homeDirectory)
-        switch UserFile.readTextBounded(at: url) {
-        case .missing:
-            let content = "\(Self.createdHeader)\n\n\(Self.managedBlock)\n"
-            do {
-                try UserFile.write(content, to: url)
-                return nil
-            } catch {
-                return error.localizedDescription
-            }
-        case .unreadable(let error):
-            return error.localizedDescription
-        case .text(let contents):
-            switch Self.classify(contents) {
-            case .installed:
-                return nil
-            case .malformed:
-                return L10n.text("simulator.aiRules.malformedDetail")
-            case .outdated, .notInstalled:
-                let updated = Self.upserting(into: contents)
-                do {
-                    try UserFile.write(updated, to: url)
-                    return nil
-                } catch {
-                    return error.localizedDescription
-                }
-            case .unreadable:
-                return displayPath(for: agent)
-            }
-        }
+        edit(agent, installing: true)
     }
 
-    /// Removes Corta's managed rules block from `agent`'s instruction file.
-    /// Deletes the file if it was created by Corta and holds nothing else.
-    /// Returns `nil` on success, or an error message on failure.
     @discardableResult
     func remove(for agent: AIAgentKind) -> String? {
-        let url = agent.fileURL(in: homeDirectory)
-        switch UserFile.readTextBounded(at: url) {
-        case .missing:
-            return nil
-        case .unreadable(let error):
-            return error.localizedDescription
-        case .text(let contents):
-            switch Self.classify(contents) {
-            case .notInstalled:
+        edit(agent, installing: false)
+    }
+
+    private func edit(_ agent: AIAgentKind, installing: Bool) -> String? {
+        do {
+            let file = try AIRuleFile(agent.fileURL(in: homeDirectory))
+            guard let contents = file.contents else {
+                if installing {
+                    try file.commit("\(Self.createdHeader)\n\n\(Self.managedBlock)\n", operation: operation)
+                }
                 return nil
+            }
+            switch Self.classify(contents) {
             case .malformed:
                 return L10n.text("simulator.aiRules.malformedDetail")
-            case .installed, .outdated:
-                guard let remaining = Self.removingBlock(from: contents) else {
-                    do {
-                        let target = UserFile.resolvingLinks(url)
-                        try FileManager.default.removeItem(at: target)
-                        return nil
-                    } catch {
-                        return error.localizedDescription
-                    }
-                }
-                do {
-                    try UserFile.write(remaining, to: url)
-                    return nil
-                } catch {
-                    return error.localizedDescription
-                }
+            case .installed where installing, .notInstalled where !installing:
+                return nil
+            case .installed, .outdated, .notInstalled:
+                let updated = installing ? Self.upserting(into: contents) : Self.removingBlock(from: contents)
+                try file.commit(updated, operation: operation)
+                return nil
             case .unreadable:
                 return displayPath(for: agent)
             }
+        } catch {
+            return error.localizedDescription
         }
     }
 
@@ -257,39 +223,32 @@ nonisolated struct AIRulesManager: Sendable {
             updated.replaceSubrange(blockRange, with: managedBlock)
             return updated
         }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return "\(managedBlock)\n"
+        // Preserve the presence of a final newline. With an unterminated
+        // last line the separator goes before the block instead of after it.
+        // Never turn an existing header alone into a deletable envelope.
+        if text == createdHeader + "\n\n" { return text + managedBlock }
+        let newline = text.contains("\r\n") ? "\r\n" : "\n"
+        if text.isEmpty || text.last?.isNewline == true {
+            return text + managedBlock + newline
         }
-        let base = text.hasSuffix("\n") ? text : text + "\n"
-        let separator = base.hasSuffix("\n\n") ? "" : "\n"
-        return "\(base)\(separator)\(managedBlock)\n"
+        return text + newline + managedBlock
     }
 
-    /// Returns the cleaned text with the managed block removed, or `nil` when
-    /// the file was created by Corta and contains nothing else.
+    /// Only the exact envelope emitted on creation authorizes deletion.
     static func removingBlock(from text: String) -> String? {
-        guard let blockRange = findManagedBlockRange(in: text) else { return text }
-        var before = String(text[..<blockRange.lowerBound])
-        var after = String(text[blockRange.upperBound...])
-
-        while before.hasSuffix("\n") { before.removeLast() }
-        while after.hasPrefix("\n") { after.removeFirst() }
-
-        let joined: String
-        if before.isEmpty {
-            joined = after
-        } else if after.isEmpty {
-            joined = before
-        } else {
-            joined = before + "\n\n" + after
+        guard let range = findManagedBlockRange(in: text) else { return text }
+        var before = text[..<range.lowerBound]
+        var after = text[range.upperBound...]
+        if before == createdHeader + "\n\n" {
+            if after == "\n" { return nil }
+            if after.isEmpty { return String(before) }
         }
-
-        let trimmed = joined.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || trimmed == createdHeader {
-            return nil
+        if after.first?.isNewline == true {
+            after.removeFirst()
+        } else if after.isEmpty, before.last?.isNewline == true {
+            before.removeLast()
         }
-        return joined + "\n"
+        return String(before) + after
     }
 
     private static func findManagedBlockRange(in text: String) -> Range<String.Index>? {

@@ -282,8 +282,7 @@ extension SettingsModel {
         aiRulesNotice = RowStatus()
         let timeout = SettingsModel.shellIntegrationTimeout
         PathProbe.run { [weak self] in
-            let outcome = PathProbe.answer(timeout: timeout) { () -> SimulatorRuleResult in
-                let manager = AIRulesManager.current
+            let outcome = AIRuleOperation().answer(timeout: timeout) { manager in
                 var failures: [AIAgentKind: String] = [:]
                 for agent in agents {
                     if let error = manager.installOrUpdate(for: agent) {
@@ -313,8 +312,7 @@ extension SettingsModel {
         aiRulesNotice = RowStatus()
         let timeout = SettingsModel.shellIntegrationTimeout
         PathProbe.run { [weak self] in
-            let outcome = PathProbe.answer(timeout: timeout) { () -> (String?, [AIAgentKind: AIRuleStatus]) in
-                let manager = AIRulesManager.current
+            let outcome = AIRuleOperation().answer(timeout: timeout) { manager in
                 let failure = manager.remove(for: agent)
                 var statuses: [AIAgentKind: AIRuleStatus] = [:]
                 for item in AIAgentKind.allCases {
@@ -349,8 +347,7 @@ extension SettingsModel {
         aiRulesNotice = RowStatus()
         let timeout = SettingsModel.shellIntegrationTimeout
         PathProbe.run { [weak self] in
-            let outcome = PathProbe.answer(timeout: timeout) { () -> ([String], [AIAgentKind: AIRuleStatus]) in
-                let manager = AIRulesManager.current
+            let outcome = AIRuleOperation().answer(timeout: timeout) { manager in
                 let failures = manager.removeAll()
                 var statuses: [AIAgentKind: AIRuleStatus] = [:]
                 for item in AIAgentKind.allCases {
