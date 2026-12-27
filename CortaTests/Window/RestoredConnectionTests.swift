@@ -300,3 +300,51 @@ struct RestoredConnectionTests {
         #expect(pane.pendingSessionNotice == L10n.text("restore.remoteNotResumed"))
     }
 }
+
+/// Exercise the deferred input path with a byte sink only.
+@MainActor
+struct RestoredInputTests {
+    @Test("a dropped UTF-8 character cannot turn the following Return into a submission")
+    func overflowDiscardsTheWholeAttempt() {
+        let input = RestoredInput()
+        var writes: [[UInt8]] = []
+        input.append([UInt8](repeating: 0x61, count: 4_095))
+        input.append(Array("界".utf8))
+        input.append([0x0D])
+        input.replay { writes.append($0) }
+        #expect(writes.isEmpty)
+    }
+
+    @Test("chunks filling the buffer exactly replay once, byte for byte")
+    func fullBufferReplaysOnce() {
+        let input = RestoredInput()
+        var writes: [[UInt8]] = []
+        let prefix = [UInt8](repeating: 0x61, count: 4_092)
+        let suffix = Array("界\r".utf8)
+        input.append(prefix)
+        input.append(Array(suffix.prefix(1)))
+        input.append(Array(suffix.dropFirst()))
+        input.replay { writes.append($0) }
+        input.replay { writes.append($0) }
+        #expect(writes == [prefix + suffix])
+    }
+
+    @Test("overflow or cancellation cannot leak input into the next restore", arguments: [false, true])
+    func nextRestoreStartsClean(cancel: Bool) {
+        var writes: [[UInt8]] = []
+        let previous = RestoredInput()
+        previous.append([0x61])
+        if cancel {
+            previous.cancel()
+        } else {
+            previous.append([UInt8](repeating: 0x62, count: 4_096))
+        }
+        let next = RestoredInput()
+        next.append([0x63])
+        previous.append([0x0D])
+        previous.replay { writes.append($0) }
+        next.append([0x0D])
+        next.replay { writes.append($0) }
+        #expect(writes == [[0x63, 0x0D]])
+    }
+}

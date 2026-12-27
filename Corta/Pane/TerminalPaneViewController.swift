@@ -57,7 +57,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     private var lastWorkspaceDirectory: String?
     var defersInitialShellSpawn = false
     private var restoredShellSpawn: Task<Void, Never>?
-    private var restoredInput: [UInt8] = []
+    private var restoredInput: RestoredInput?
     lazy var agents = PaneAgents(host: self)
     private var readerDemotion: DispatchWorkItem?
     private var idleGlyphTrim: DispatchWorkItem?
@@ -302,7 +302,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         if pendingWorkspaceStart != nil { workspaceRecovery.dismiss() }
         restoredShellSpawn?.cancel()
         restoredShellSpawn = nil
-        restoredInput.removeAll()
+        restoredInput?.cancel()
         terminalView?.discardComposition()
         focus.stop()
         inputSourceIndicator.stop()
@@ -620,10 +620,6 @@ extension TerminalPaneViewController {
             defersInitialShellSpawn = false
             installPaneViews(sizingView: grid == nil)
             installKeyboardModes(on: terminalView)
-            terminalView.onKeyBytes = { [weak self] bytes in
-                guard let self, bytes.count <= 4_096 - self.restoredInput.count else { return }
-                self.restoredInput.append(contentsOf: bytes)
-            }
             startRestoredShell(configuration: configuration, restore: restore)
             return
         }
@@ -711,6 +707,9 @@ extension TerminalPaneViewController {
     }
 
     private func startRestoredShell(configuration: Configuration, restore: RestoredRemoteAction) {
+        let input = RestoredInput()
+        restoredInput = input
+        terminalView.onKeyBytes = input.append
         let directory = inheritedWorkingDirectory
         let checked = inheritedDirectoryChecked
         inheritedDirectoryChecked = false
@@ -735,14 +734,13 @@ extension TerminalPaneViewController {
                 self.startReader(configuration: configuration, restore: restore)
                 self.updateReaderPriority()
                 self.resizeSessionToFitView(coalesce: false)
-                if !self.restoredInput.isEmpty {
-                    self.sendKeyBytes(self.restoredInput, from: self.terminalView)
-                }
+                input.replay { self.sendKeyBytes($0, from: self.terminalView) }
             case .failure(let error):
+                input.cancel()
                 self.terminalView.onKeyBytes = nil
                 self.presentSpawnFailure(error, takesFocus: self.holdsWindowFocus)
             }
-            self.restoredInput.removeAll()
+            self.restoredInput = nil
         }
     }
 
@@ -1514,7 +1512,7 @@ extension TerminalPaneViewController {
         simulatorAuthorization.reset()
         restoredShellSpawn?.cancel()
         restoredShellSpawn = nil
-        restoredInput.removeAll()
+        restoredInput?.cancel()
         // The grid it is shown at, while a session still says so; a pane
         // that never built starts from the configured one.
         // A restored connection (#519) has no session but sits in a sized
