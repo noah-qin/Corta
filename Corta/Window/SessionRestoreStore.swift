@@ -37,6 +37,7 @@ nonisolated struct SessionRestore: Sendable {
     var fileURL: URL { directory.appendingPathComponent("state.json") }
     var failedRestoreURL: URL { directory.appendingPathComponent("state.failed-restore.json") }
     var unreadRestoreURL: URL { directory.appendingPathComponent("state.unread.json") }
+    var downgradeRecoveryURL: URL { directory.appendingPathComponent("state.pre-v2.json") }
 
     /// How long a launch waits for the saved directories to answer; one that
     /// has not is restored as the home directory.
@@ -172,18 +173,53 @@ nonisolated struct SessionRestore: Sendable {
         // Keep the last usable arrangement if the reader would skip any tabs.
         guard states.count <= RestoreArchive.maximumStates else { return }
         let url = fileURL
-        // Windows saved by a newer Corta are skipped on load; written over,
-        // they would be gone when the newer build runs again. Skip the full
-        // read/decode when the file on disk matches our own last write.
-        if !hasUnchangedOwnWrite, holdsNewerState() { return }
+        let outgoing = forPersistence(states)
+        if !hasUnchangedOwnWrite {
+            guard preserveLegacyStateIfNeeded(beforeWriting: outgoing) else { return }
+        }
         do {
-            let data = try JSONEncoder().encode(forPersistence(states))
+            let data = try JSONEncoder().encode(outgoing)
             guard data.count <= Self.maximumStateBytes else { return }
             // Owner-only, as `recent-hosts.json`: directories say where you work.
             try PrivateFile.write(data, to: url)
             recordOwnWrite()
         } catch {
             // Losing the arrangement is not worth interrupting a quit for.
+        }
+    }
+
+    /// Refuses to overwrite unreadable/newer files, and preserves a readable
+    /// v0–v2 layout to `state.pre-v2.json` (never clobbering an existing copy)
+    /// before V2 writes `version >= 3` over `state.json`.
+    private func preserveLegacyStateIfNeeded(beforeWriting outgoing: [WindowState]) -> Bool {
+        let existing: Data?
+        do {
+            existing = try PrivateFile.readBounded(fileURL, maximumBytes: Self.maximumStateBytes)
+        } catch {
+            return false
+        }
+        guard let existing else { return true }
+        guard let archive = try? JSONDecoder().decode(RestoreArchive.self, from: existing),
+            !archive.hasUnsupportedState
+        else { return false }
+        let isLegacy = !archive.states.isEmpty && archive.states.allSatisfy { $0.version <= 2 }
+        let writesV2 = outgoing.contains { $0.version >= 3 }
+        guard isLegacy, writesV2 else { return true }
+        do {
+            try Self.writeRecoveryCopyIfAbsentOrMatching(existing, to: downgradeRecoveryURL)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func writeRecoveryCopyIfAbsentOrMatching(_ data: Data, to url: URL) throws {
+        do {
+            try PrivateFile.writeIfAbsent(data, to: url)
+        } catch let error as POSIXError where error.code == .EEXIST {
+            guard let existing = try? PrivateFile.read(url, maximumBytes: Self.maximumStateBytes),
+                existing == data
+            else { throw error }
         }
     }
 
@@ -216,11 +252,12 @@ nonisolated struct SessionRestore: Sendable {
         endRestore()
     }
 
-    /// Keep the most recent failed arrangement for manual recovery. The
-    /// marker is cleared only after moving the layout out of the restore path.
+    /// Keep the most recent failed arrangement for manual recovery without
+    /// overwriting an existing recovery copy. The marker is cleared only after
+    /// moving the layout out of the restore path.
     func setAsideFailedRestore() throws {
         _ = Self.lastWrittenStamps.withLock { $0.removeValue(forKey: fileURL.path) }
-        if rename(fileURL.path, failedRestoreURL.path) != 0, errno != ENOENT {
+        if renamex_np(fileURL.path, failedRestoreURL.path, UInt32(RENAME_EXCL)) != 0, errno != ENOENT {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         endRestore()
@@ -256,7 +293,7 @@ nonisolated struct SessionRestore: Sendable {
         guard locked == 0 else { return }
         defer { flock(lockFD, LOCK_UN) }
         guard (try? PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)) == data else { return }
-        try PrivateFile.write(data, to: unreadRestoreURL)
+        try Self.writeRecoveryCopyIfAbsentOrMatching(data, to: unreadRestoreURL)
         try PrivateFile.replace(at: fileURL, with: encoded, shouldCommit: {
             (try? PrivateFile.read(fileURL, maximumBytes: Self.maximumStateBytes)) == data
         }, prepare: { makeOwnerOnly(descriptor: $0) })

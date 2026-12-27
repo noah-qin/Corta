@@ -29,9 +29,9 @@ nonisolated enum LegacyStorageCleanup {
     }
 
     /// Retired items under `AppPaths.applicationSupportDirectory`.
-    static let retiredApplicationSupportEntries: [Entry] = [
-        .file("space.json"),
-    ]
+    /// `space.json` is intentionally omitted: it never shipped in v0.1.0–v1.9.2
+    /// and has no migration or recovery source, so it must not be treated as cache.
+    static let retiredApplicationSupportEntries: [Entry] = []
 
     /// Retired items under `AppPaths.stageDirectory` (development builds only).
     static let retiredDevelopmentStageEntries: [Entry] = [
