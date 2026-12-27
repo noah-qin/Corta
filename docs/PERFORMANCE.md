@@ -2626,7 +2626,7 @@ Small panes retained full copies in all nine upload scenarios. Their
 through-GPU p50 moved in opposite directions in the two sets (0.282 →
 0.335 and 0.3155 → 0.3085 ms). History scrolling took 6 µs more at p50.
 These samples establish the gain for a stable row edit under load. They
-leave the small-pane differences and quiet-machine performance open.
+leave the small-pane differences open. A separate low-load run follows.
 Offscreen timings do not measure presentation rate or input to display.
 
 All 24 measured runs passed the seven performance checks. The renderer
@@ -2634,6 +2634,27 @@ tests compare the contents of each slot with the CPU cache and the pixels
 of queued edits and a selection with a forced full redraw. They also
 exercise a missed drawable, changed row lengths, scrolling, invalidation
 and small panes. See [the render test recipe](TESTING.md#measuring-the-render-loop).
+
+#### Rendering with low background load
+
+On 2026-12-27, the same two offscreen Release builds ran in six
+alternating pairs. The start and end checks required at most 25% CPU,
+at most six runnable processes and one-minute load below 10. Each cell
+summarises six runs of 60 frames. Times in ms end at CPU submission
+except for the small-pane baseline through GPU completion. Change
+compares column medians. The paired column is the median of the six
+within-pair percentage changes. Positive values mean higher time.
+
+| Metric | Earlier V2 | Updated V2 | Change | Paired | Lower pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One row p50 | 0.1779 | 0.0674 | -62.08% | -62.06% | 6/6 |
+| Full p50 | 0.8187 | 0.7372 | -9.95% | -7.98% | 5/6 |
+| Full p95 | 1.0020 | 0.7650 | -23.65% | -22.23% | 5/6 |
+| 120 × 40 full through GPU p50 | 0.1970 | 0.1950 | -1.02% | -1.02% | 4/6 |
+| History scroll by one p50 | 0.0080 | 0.0085 | +6.25% | +0.00% | 1/6 |
+
+These are separate from the multitasking runs above. With six pairs,
+a difference in medians alone cannot establish a persistent regression.
 
 #### PTY candidates under concurrent load
 
