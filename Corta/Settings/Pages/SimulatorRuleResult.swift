@@ -15,17 +15,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import Synchronization
 
-/// Read back the managed blocks after a write. A timeout has no fresh snapshot,
-/// so it cannot count an earlier installation as a successful write.
+/// Only readbacks from this attempt can count as completed.
 nonisolated struct SimulatorRuleResult: Sendable {
     let statuses: [AIAgentKind: AIRuleStatus]?
     let completed: [AIAgentKind]
     private let errors: [String]
+    private let timedOut: Bool
 
     static let timeout = SimulatorRuleResult(targets: [], failures: [:], statuses: nil)
 
-    init(targets: [AIAgentKind], failures: [AIAgentKind: String], statuses: [AIAgentKind: AIRuleStatus]?) {
+    init(
+        targets: [AIAgentKind], failures: [AIAgentKind: String], statuses: [AIAgentKind: AIRuleStatus]?,
+        timedOut: Bool = false
+    ) {
+        self.timedOut = timedOut || statuses == nil
         self.statuses = statuses
         completed = targets.filter { failures[$0] == nil && statuses?[$0] == .installed }
         errors = targets.compactMap { agent in
@@ -35,11 +40,128 @@ nonisolated struct SimulatorRuleResult: Sendable {
         }
     }
 
-    var succeeded: Bool { !completed.isEmpty && errors.isEmpty }
+    var succeeded: Bool { !timedOut && !completed.isEmpty && errors.isEmpty }
 
     @MainActor var notice: RowStatus {
-        if statuses == nil { return RowStatus(kind: .failed, message: L10n.text("simulator.aiRules.timedOut")) }
         if succeeded { return RowStatus(kind: .adjusted, message: L10n.text("simulator.aiRules.updated")) }
-        return RowStatus(kind: .failed, message: errors.joined(separator: "\n"))
+        var lines = completed.map { $0.displayName + " · " + L10n.text("simulator.aiRules.statusInstalled") }
+        if timedOut { lines.append(L10n.text("simulator.aiRules.timedOut")) }
+        return RowStatus(kind: .failed, message: (lines + errors).joined(separator: "\n"))
+    }
+}
+
+/// Publish each verified result before touching the next file. If that
+/// file stalls, the caller can still retry just the unconfirmed targets.
+nonisolated final class SimulatorRuleBatch: Sendable {
+    private struct Progress {
+        var failures: [AIAgentKind: String] = [:]
+        var statuses: [AIAgentKind: AIRuleStatus] = [:]
+    }
+
+    private let progress = Mutex(Progress())
+    private let targets: [AIAgentKind]
+
+    init(_ targets: [AIAgentKind]) { self.targets = targets }
+
+    func run(_ manager: AIRulesManager) -> SimulatorRuleResult {
+        for agent in targets {
+            guard !manager.operation.isCancelled else { break }
+            let failure = manager.installOrUpdate(for: agent)
+            let status = manager.status(for: agent)
+            progress.withLock {
+                guard !manager.operation.isCancelled else { return }
+                $0.failures[agent] = failure
+                $0.statuses[agent] = status
+            }
+        }
+        return result(timedOut: false)
+    }
+
+    func result(timedOut: Bool) -> SimulatorRuleResult {
+        progress.withLock {
+            SimulatorRuleResult(targets: targets, failures: $0.failures, statuses: $0.statuses, timedOut: timedOut)
+        }
+    }
+}
+
+/// Navigation never changes the CLI setting. An explicit enable action
+/// and the ordinary Next button both supply a fresh readiness check.
+@MainActor
+struct SimulatorRuleGuide {
+    enum Step: Int, CaseIterable {
+        case overview, aiRules, ready
+    }
+
+    private(set) var step: Step = .overview
+    var selected: Set<AIAgentKind> = []
+    var edited = false
+    private(set) var applied: [String] = []
+    private(set) var notice = RowStatus()
+    private(set) var pending: AIRuleOperation?
+    private(set) var skipped = false
+
+    var writing: Bool { pending != nil }
+
+    mutating func advance(ready: Bool) {
+        guard step == .overview, !writing else { return }
+        guard ready else {
+            unavailable()
+            return
+        }
+        notice = RowStatus()
+        step = .aiRules
+    }
+
+    mutating func back() {
+        guard !writing else { return }
+        step = step == .ready ? .aiRules : .overview
+    }
+
+    mutating func skip(ready: Bool) {
+        guard step == .aiRules, !writing else { return }
+        guard ready else {
+            unavailable()
+            return
+        }
+        skipped = true
+        step = .ready
+    }
+
+    mutating func begin(ready: Bool) -> AIRuleOperation? {
+        guard step == .aiRules, !writing, !selected.isEmpty else { return nil }
+        guard ready else {
+            unavailable()
+            return nil
+        }
+        edited = true
+        skipped = false
+        notice = RowStatus()
+        pending = AIRuleOperation()
+        return pending
+    }
+
+    mutating func cancel() {
+        pending?.cancel()
+        pending = nil
+    }
+
+    mutating func finish(_ result: SimulatorRuleResult, for operation: AIRuleOperation, ready: Bool) {
+        guard pending === operation else { return }
+        pending = nil
+        for agent in result.completed {
+            if !applied.contains(agent.displayName) { applied.append(agent.displayName) }
+            selected.remove(agent)
+        }
+        notice = result.notice
+        guard ready else {
+            unavailable()
+            if !result.succeeded { notice.message += "\n" + result.notice.message }
+            return
+        }
+        if result.succeeded && selected.isEmpty { step = .ready }
+    }
+
+    private mutating func unavailable() {
+        notice = RowStatus(kind: .failed, message: L10n.text("simulator.guide.unavailable"))
     }
 }

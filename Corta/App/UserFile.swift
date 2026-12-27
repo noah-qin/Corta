@@ -250,16 +250,15 @@ nonisolated enum PrivateFile {
     /// by `prepare` (0 or an `errno`) before a byte is written, renamed over
     /// `url`.
     static func replace(
-        at url: URL, with data: Data, shouldCommit: () -> Bool = { true }, prepare: (Int32) -> Int32
+        at url: URL, with data: Data, shouldCommit: () -> Bool = { true },
+        commit: (URL, URL) throws -> Void = renameTemporary, prepare: (Int32) -> Int32
     ) throws {
         let directory = url.deletingLastPathComponent()
         let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
         try writeExclusively(data, at: temporary, prepare: prepare)
         do {
             guard shouldCommit() else { throw POSIXError(.ECANCELED) }
-            guard rename(temporary.path, url.path) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
+            try commit(temporary, url)
         } catch {
             unlink(temporary.path)
             throw error
@@ -270,6 +269,12 @@ nonisolated enum PrivateFile {
         if parent >= 0 {
             _ = fsync(parent)
             close(parent)
+        }
+    }
+
+    static func renameTemporary(_ temporary: URL, to url: URL) throws {
+        guard rename(temporary.path, url.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
 
