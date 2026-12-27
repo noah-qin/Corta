@@ -20,8 +20,7 @@ import AppKit
 /// to a terminal. A fresh press is always a distinct user gesture.
 enum WorkspaceKeys {
     private static var monitor: Any?
-    private static var observers: [NSObjectProtocol] = []
-    private static var expiry: DispatchWorkItem?
+    private static var deactivation: NSObjectProtocol?
 
     // periphery:ignore - the workspace switcher reads this for IME-safe keys
     static func handles(_ code: UInt16) -> Bool {
@@ -37,15 +36,13 @@ enum WorkspaceKeys {
     }
 
     static func cancel() {
-        expiry?.cancel()
-        expiry = nil
         if let monitor {
             NSEvent.removeMonitor(monitor)
             self.monitor = nil
         }
-        if !observers.isEmpty {
-            for observer in observers { NotificationCenter.default.removeObserver(observer) }
-            observers.removeAll()
+        if let deactivation {
+            NotificationCenter.default.removeObserver(deactivation)
+            self.deactivation = nil
         }
     }
 
@@ -59,18 +56,14 @@ enum WorkspaceKeys {
             cancel()
             return next.type == .keyUp ? nil : next
         }
-        let center = NotificationCenter.default
-        observers = [
-            center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { cancel() }
-            },
-            center.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { cancel() }
-            },
-        ]
-        let item = DispatchWorkItem { cancel() }
-        expiry = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: item)
+        // Closing the sheet changes the key window. A slow save can also
+        // outlast an arbitrary deadline. Neither event releases the key.
+        // A fresh press above recovers if AppKit never delivered key-up.
+        deactivation = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: NSApp, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { cancel() }
+        }
     }
 }
 
