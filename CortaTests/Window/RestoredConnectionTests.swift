@@ -43,6 +43,50 @@ struct RestoredConnectionTests {
 
     // MARK: - A restored remote side (#519)
 
+    @Test("only a configured preset can supply a name for restoration")
+    func connectSheetNameIsNeverAPresetReference() throws {
+        let target = try SSHTargetFields(host: "build-box", user: "demo", port: "25022").target.get()
+        let pane = TerminalPaneViewController()
+        pane.preset = SSHDestination.preset(for: target)
+        let connection = pane.capturedLeaf(focused: true)
+        #expect(connection == .pane(directory: nil, isFocused: true, remote: .target(target.key)))
+
+        // The very same display name can also identify a user-defined command.
+        var configured = Preset(name: target.displayName)
+        configured.shell = "/usr/bin/ssh"
+        configured.arguments = ["--", "other-box"]
+        pane.preset = configured
+        let named = pane.capturedLeaf(focused: false)
+        #expect(named == .pane(directory: nil, presetName: configured.name))
+        let layout = PaneLayout.split(vertical: true, position: 0.4, first: connection, second: named)
+        let data = try JSONEncoder().encode(layout.omittingSSHDestinations())
+        let restored = try JSONDecoder().decode(PaneLayout.self, from: data)
+        #expect(restored == .split(
+            vertical: true, position: 0.4,
+            first: .pane(directory: nil, isFocused: true, remote: .launcher), second: named))
+    }
+
+    @Test("legacy remote labels never resolve a same-named command in either split")
+    func legacyRemoteNamesCannotSelectAPreset() throws {
+        let json = Data(
+            #"""
+            {"split":{"vertical":false,"position":0.6,
+              "first":{"pane":{"presetName":"build-box","remote":{"target":"build-box"}}},
+              "second":{"pane":{"presetName":"build-box","remote":{"launcher":true}}}}}
+            """#.utf8)
+        let layout = try JSONDecoder().decode(PaneLayout.self, from: json)
+        guard case .split(_, _, let first, let second) = layout else {
+            Issue.record("lost the split")
+            return
+        }
+        #expect(first == .pane(directory: nil, remote: .target("build-box")))
+        #expect(second == .pane(directory: nil, remote: .launcher))
+        #expect(layout.firstPresetName == nil)
+        #expect(second.firstPresetName == nil)
+        #expect(layout.omittingSSHDestinations().firstPresetName == nil)
+        #expect(RestoreAction.forRestore(second.firstRemote, strictRespawn: false) == .spawnWithRemoteNote)
+    }
+
     @Test("a connect-sheet target round-trips in the pane that had it")
     func remoteTargetRoundTrips() throws {
         let directory = FileManager.default.temporaryDirectory
@@ -95,7 +139,8 @@ struct RestoredConnectionTests {
 
     @Test("a saved target this build cannot read keeps the fact of a remote pane")
     func unreadableTargetDegradesToTheLauncher() throws {
-        let json = Data(#"{"pane": {"directory": "/tmp", "remote": {"target": "not a host!"}}}"#.utf8)
+        let json = Data(
+            #"{"pane":{"directory":"/tmp","presetName":"build-box","remote":{"target":"not a host!"}}}"#.utf8)
         let layout = try JSONDecoder().decode(PaneLayout.self, from: json)
         // The note is right; a destination ssh could not be given is not kept.
         #expect(layout == .pane(directory: "/tmp", remote: .launcher))
@@ -118,6 +163,8 @@ struct RestoredConnectionTests {
                 == .pane(directory: nil, presetName: "build", remote: .target("build-box")))
         #expect(layout.validated() == layout)
         #expect(layout.firstRemote == .target("build-box"))
+        #expect(layout.firstPresetName == nil)
+        #expect(layout.omittingSSHDestinations() == .pane(directory: "/no/such/directory", remote: .launcher))
     }
 
     @Test("a saved connect-sheet target shows the panel; a launcher gets a note")

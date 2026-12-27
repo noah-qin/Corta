@@ -60,8 +60,10 @@ nonisolated extension PaneLayout: Codable {
                 self = .pane(directory: nil, isFocused: pane.isFocused ?? false, workspace: pane.slot)
                 return
             }
+            // Older saves kept the destination as a preset name even when
+            // the target had already been reduced to a launcher.
             self = .pane(
-                directory: pane.directory, presetName: pane.presetName,
+                directory: pane.directory, presetName: pane.remote == nil ? pane.presetName : nil,
                 isFocused: pane.isFocused ?? false, remote: pane.remote, workspace: pane.slot)
         } else {
             let split = try container.decode(SplitPayload.self, forKey: .split)
@@ -78,7 +80,8 @@ nonisolated extension PaneLayout: Codable {
             let live = slot?.pending == nil
             try container.encode(
                 PanePayload(
-                    directory: live ? directory : nil, presetName: live ? presetName : nil, isFocused: isFocused,
+                    directory: live ? directory : nil, presetName: live && remote == nil ? presetName : nil,
+                    isFocused: isFocused,
                     remote: live ? remote : nil, workspacePaneID: slot?.id, pendingWorkspaceStart: slot?.pending,
                     workspaceImport: slot?.imported == true ? true : nil,
                     workspaceLocalOverride: live && slot?.localOverride == true ? true : nil),

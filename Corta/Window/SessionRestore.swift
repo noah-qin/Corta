@@ -263,9 +263,8 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
 
     func omittingSSHDestinations() -> PaneLayout {
         switch self {
-        case .pane(let directory, let preset, let focused, .target, let slot):
-            return .pane(directory: directory, presetName: preset, isFocused: focused, remote: .launcher,
-                         workspace: slot)
+        case .pane(let directory, _, let focused, .some, let slot):
+            return .pane(directory: directory, isFocused: focused, remote: .launcher, workspace: slot)
         case .pane:
             return self
         case .split(let vertical, let position, let first, let second):
@@ -284,10 +283,11 @@ nonisolated indirect enum PaneLayout: Equatable, Sendable {
         }
     }
 
-    /// As `firstDirectory`, for the preset.
+    /// A remote label must never select a configured command, even if a
+    /// layout built in memory carries both fields.
     var firstPresetName: String? {
         switch self {
-        case .pane(_, let presetName, _, _, _): return presetName
+        case .pane(_, let presetName, _, let remote, _): return remote == nil ? presetName : nil
         case .split(_, _, let first, _): return first.firstPresetName
         }
     }
