@@ -24,15 +24,17 @@ import Foundation
 /// No command is submitted. These are write-to-grid times, not display times.
 func benchmarkInteractiveEcho() {
     let passive = CommandLine.arguments.contains("--passive-neighbours")
+    let paced = CommandLine.arguments.contains("--paced")
     var failed = false
-    print("driver,panes,passive,samples,p50_us,p95_us,p99_us,max_us,errors,producer_rows_s,min_rows")
+    let fields = "driver,panes,passive,samples,p50_us,p95_us,p99_us,max_us,errors,producer_rows_s,min_rows"
+    print(fields + (paced ? ",min_interval_rows,stalled_intervals" : ""))
     for driver in ["zle", "raw"] {
         for panes in [1, 4, 8] {
             do {
-                try InteractiveEcho.run(driver: driver, panes: panes, passive: passive)
+                try InteractiveEcho.run(driver: driver, panes: panes, passive: passive, paced: paced)
             } catch {
                 failed = true
-                print("\(driver),\(panes),\(passive),0,,,,,1,,")
+                print("\(driver),\(panes),\(passive),0,,,,,1,," + (paced ? ",," : ""))
                 FileHandle.standardError.write(Data("\(driver), \(panes) panes: \(error)\n".utf8))
             }
         }
@@ -43,7 +45,7 @@ func benchmarkInteractiveEcho() {
 private enum InteractiveEcho {
     enum Failure: Error { case startup, rejected, incorrectEcho }
 
-    static func run(driver: String, panes: Int, passive: Bool) throws {
+    static func run(driver: String, panes: Int, passive: Bool, paced: Bool) throws {
         var sessions = [TerminalSession]()
         defer { for session in sessions { session.stop() } }
         let command = driver == "zle"
@@ -70,28 +72,41 @@ private enum InteractiveEcho {
         // Track useful work alongside latency. A starved producer should
         // not make a focus policy appear faster by doing no parsing.
         let before = sessions.dropFirst().map(\.scrollbackTotalPushed)
+        var previous = before
+        var intervals: [Int] = []
         let start = DispatchTime.now().uptimeNanoseconds
-        let times = try measure(typing, wake: wake)
+        let times = try measure(typing, wake: wake, paced: paced) {
+            let current = sessions.dropFirst().map(\.scrollbackTotalPushed)
+            intervals += zip(current, previous).map { $0 - $1 }
+            previous = current
+        }
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
-        let counts = zip(sessions.dropFirst(), before).map { $0.scrollbackTotalPushed - $1 }
+        let after = paced ? previous : sessions.dropFirst().map(\.scrollbackTotalPushed)
+        let counts = zip(after, before).map { $0 - $1 }
         let rate = Int(Double(counts.reduce(0, +)) / elapsed)
         let samples = times.sorted()
         let stats = [samples[499], samples[949], samples[989], samples[999]]
             .map { String(format: "%.3f", Double($0) / 1_000) }.joined(separator: ",")
-        print("\(driver),\(panes),\(passive),\(samples.count),\(stats),0,\(rate),\(counts.min() ?? 0)")
+        let progress = paced ? ",\(intervals.min() ?? 0),\(intervals.filter { $0 == 0 }.count)" : ""
+        print("\(driver),\(panes),\(passive),\(samples.count),\(stats),0,\(rate),\(counts.min() ?? 0)\(progress)")
     }
 
-    private static func measure(_ session: TerminalSession, wake: DispatchSemaphore) throws -> [UInt64] {
+    /// Keep the inter-key pause and progress checks outside the echo timer.
+    private static func measure(
+        _ session: TerminalSession, wake: DispatchSemaphore, paced: Bool, observe: () -> Void
+    ) throws -> [UInt64] {
         let input = (0..<1_000).map { (index: Int) -> UInt8 in
             let offset = (index * 17 + index / 26) % 26
             return UInt8(97 + offset)
         }
         var times = [UInt64]()
         for (index, byte) in input.enumerated() {
+            if paced { usleep(1_000) }
             let start = DispatchTime.now().uptimeNanoseconds
             guard session.write([byte]) == .accepted else { throw Failure.rejected }
             guard wait(session, wake: wake, column: 5 + index, byte: byte) else { throw Failure.incorrectEcho }
             times.append(DispatchTime.now().uptimeNanoseconds - start)
+            if paced, index % 250 == 249 { observe() }
         }
         let grid = session.snapshot()
         guard grid.cursor.row == 0, grid.cursor.column == 5 + input.count,
