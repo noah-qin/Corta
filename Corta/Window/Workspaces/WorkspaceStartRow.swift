@@ -103,7 +103,7 @@ struct WorkspaceStartRow: View {
         .padding(.vertical, 10)
         .padding(.horizontal, 10)
         .background(row.needsConfirmation ? Color.accentColor.opacity(0.09) : .clear,
-                    in: .rect(cornerRadius: 12))
+                    in: .rect(cornerRadius: CortaDesign.Radius.card))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityName)
         .accessibilityIdentifier("workspace.startRow")
@@ -171,6 +171,11 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
         var reveal: (() -> Void)?
         var lastMenuKey: MenuKey?
         private var actions: [() -> Void] = []
+
+        override var intrinsicContentSize: NSSize {
+            let size = super.intrinsicContentSize
+            return NSSize(width: size.width, height: max(size.height, 24))
+        }
 
         override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
 

@@ -94,6 +94,14 @@ Para saber qué chip tiene un Mac, elige menú Apple ▸ Acerca de este Mac: la 
 
 ---
 
+<a id="simulators"></a>
+
+## Simuladores
+
+### No se puede crear un dispositivo o falta una app
+
+Comprueba si Xcode tiene un entorno de ejecución de iOS compatible o si el SDK de Android tiene la imagen de sistema adecuada. Borra la búsqueda, incluye las apps del sistema si es necesario y elige **Actualizar la lista de apps**. La opción **Actualizar dispositivos** actualiza la lista de dispositivos.
+
 <a id="starting"></a>
 
 ## Arranque

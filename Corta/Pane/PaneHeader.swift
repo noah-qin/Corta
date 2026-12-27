@@ -79,7 +79,7 @@ final class PaneHeader: NSView {
 
     private func makeControls() -> NSStackView {
         let controls = NSStackView()
-        controls.spacing = 2
+        controls.spacing = CortaDesign.Spacing.tight
         controls.setContentHuggingPriority(.required, for: .horizontal)
         let actions: [Command] = [
             .init(symbol: "arrow.up.left.and.arrow.down.right", label: TerminalCommand.zoomPane.title,
@@ -107,7 +107,7 @@ final class PaneHeader: NSView {
             button.toolTip = label
             button.setAccessibilityLabel(label)
             button.widthAnchor.constraint(equalToConstant: 22).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 20).isActive = true
+            button.heightAnchor.constraint(equalToConstant: CortaDesign.Metrics.compactTarget).isActive = true
             controls.addArrangedSubview(button)
             buttons.append(button)
         }

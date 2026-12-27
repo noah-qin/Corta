@@ -19,6 +19,7 @@ import SwiftUI
 /// Shared spacing and neutral surfaces, with separate light and dark treatments
 /// and stronger boundaries when Increase Contrast is enabled.
 struct SettingsPage<Content: View>: View {
+    var horizontalInset: CGFloat = 22
     @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder var content: Content
 
@@ -26,14 +27,13 @@ struct SettingsPage<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) { content }
                 .frame(maxWidth: 820, alignment: .leading)
-                .padding(.horizontal, 22).padding(.vertical, 24)
+                .padding(.horizontal, horizontalInset).padding(.vertical, CortaDesign.Spacing.sheet)
                 .frame(maxWidth: .infinity, alignment: .top)
         }
         .background(colorScheme == .dark ? Color(nsColor: .windowBackgroundColor) : Color(white: 0.975))
         .labeledContentStyle(SettingsLabelStyle())
         .toggleStyle(.switch)
         .controlSize(.regular)
-        .buttonBorderShape(.capsule)
     }
 }
 
@@ -59,8 +59,6 @@ private struct OptionalKeyboardShortcut: ViewModifier {
 }
 
 struct SettingsSection<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
     var title: String = ""
     var summary: String = ""
     var action: SettingsSectionAction?
@@ -88,6 +86,7 @@ struct SettingsSection<Content: View>: View {
                             .buttonStyle(.borderless).foregroundStyle(Color.accentColor)
                             .disabled(action.disabled)
                             .modifier(OptionalKeyboardShortcut(key: action.shortcut))
+                            .accessibilityLabel(action.title + " · " + title)
                             .accessibilityIdentifier(action.identifier)
                     }
                 }.padding(.horizontal, 10)
@@ -95,27 +94,19 @@ struct SettingsSection<Content: View>: View {
             VStack(spacing: 0) {
                 Group(subviews: content) { rows in
                     ForEach(rows.indices, id: \.self) { index in
-                        if index != rows.startIndex { Divider().padding(.horizontal, 12) }
+                        if index != rows.startIndex { Divider().padding(.horizontal, CortaDesign.Spacing.row) }
                         rows[index]
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, CortaDesign.Spacing.row)
                             .padding(.vertical, 9)
                             .frame(minHeight: 42)
                     }
                 }
             }
-            .background(
-                colorScheme == .dark ? Color.white.opacity(0.035) : Color(white: 0.945),
-                in: .rect(cornerRadius: 12)
-            )
-            .overlay {
-                if contrast == .increased {
-                    RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.2), lineWidth: 1)
-                }
-            }
+            .cortaContentSurface()
             if !summary.isEmpty {
                 Text(summary).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, CortaDesign.Spacing.row)
             }
         }
         .accessibilityElement(children: .contain)
@@ -144,12 +135,16 @@ struct SettingsChoice<Content: View>: View {
             VStack(spacing: 7) {
                 content
                     .frame(width: 112, height: 76)
-                    .clipShape(.rect(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
-                    .padding(2.5)
-                    .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 16.5))
-                    .padding(2.5)
-                    .background(selected ? Color.accentColor : .clear, in: .rect(cornerRadius: 19))
+                    .clipShape(.rect(cornerRadius: CortaDesign.Radius.card))
+                    .overlay(RoundedRectangle(cornerRadius: CortaDesign.Radius.card)
+                        .strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
+                    .padding(CortaDesign.Radius.previewInset)
+                    .background(Color(nsColor: .controlBackgroundColor),
+                        in: .rect(cornerRadius: CortaDesign.Radius.previewMat))
+                    .padding(CortaDesign.Radius.previewInset)
+                    .background(selected ? Color.accentColor : .clear,
+                        in: .rect(cornerRadius: CortaDesign.Radius.previewRing))
+                    .cortaSelectionMark(selected)
                 Text(title).font(.callout.weight(selected ? .medium : .regular))
                     .foregroundStyle(selected ? .primary : .secondary)
                     .frame(width: 122)

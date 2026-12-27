@@ -19,6 +19,7 @@ import SwiftUI
 
 /// Captures events only while its own popover is key; no global monitor.
 struct ShortcutRecorder: View {
+    let commandTitle: String
     let value: Shortcut?
     let onChange: (Shortcut?) -> Void
     @State private var recording = false
@@ -34,6 +35,8 @@ struct ShortcutRecorder: View {
                 Text(value?.displayText ?? L10n.text("ui.shortcut.record"))
                     .frame(minWidth: 52)
             }
+            .accessibilityLabel(commandTitle + " · " + L10n.text("ui.shortcut.record"))
+            .accessibilityValue(value?.displayText ?? "")
             .help(L10n.text("ui.shortcut.recordHelp"))
             .popover(isPresented: $recording) {
                 VStack(spacing: 12) {
@@ -45,9 +48,9 @@ struct ShortcutRecorder: View {
                     }.frame(width: 220, height: 40)
                 }.padding(20)
             }
-            Button { onChange(nil) } label: { Image(systemName: "xmark.circle") }
+            Button { onChange(nil) } label: { Image(systemName: "xmark.circle").cortaIconTarget() }
                 .buttonStyle(.borderless).help(L10n.text("ui.shortcut.clear"))
-                .accessibilityLabel(L10n.text("ui.shortcut.clear"))
+                .accessibilityLabel(L10n.text("ui.shortcut.clear") + " · " + commandTitle)
                 .opacity(value == nil ? 0 : 1)
                 .disabled(value == nil)
                 .accessibilityHidden(value == nil)

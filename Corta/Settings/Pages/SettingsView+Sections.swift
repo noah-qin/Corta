@@ -39,7 +39,7 @@ extension SettingsView {
                     Button {
                         navigation.editFilter("")
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
+                        Image(systemName: "xmark.circle.fill").cortaIconTarget()
                     }
                     .buttonStyle(.plain).accessibilityLabel(L10n.text("settings.search.clear"))
                 }
@@ -54,6 +54,7 @@ extension SettingsView {
                             LabeledContent(command.title) {
                                 HStack(spacing: 6) {
                                     ShortcutRecorder(
+                                        commandTitle: command.title,
                                         value: model.keybindings[command],
                                         onChange: { model.setShortcut($0, for: command) })
                                     // Only where there is something to restore; the
@@ -62,11 +63,11 @@ extension SettingsView {
                                     Button {
                                         model.resetShortcut(command)
                                     } label: {
-                                        Image(systemName: "arrow.counterclockwise")
+                                        Image(systemName: "arrow.counterclockwise").cortaIconTarget()
                                     }
                                     .buttonStyle(.borderless)
                                     .help(L10n.text("ui.shortcut.reset"))
-                                    .accessibilityLabel(L10n.text("ui.shortcut.reset"))
+                                    .accessibilityLabel(L10n.text("ui.shortcut.reset") + " · " + command.title)
                                     .opacity(isDefault ? 0 : 1)
                                     .disabled(isDefault)
                                     .accessibilityHidden(isDefault)

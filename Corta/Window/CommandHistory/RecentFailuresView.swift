@@ -32,7 +32,7 @@ struct RecentFailuresView: View {
                     .font(.callout.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(10)
-                    .background(.orange.opacity(0.12), in: .rect(cornerRadius: 10))
+                    .background(.orange.opacity(0.12), in: .rect(cornerRadius: CortaDesign.Radius.control))
                     .padding(.horizontal, 16).padding(.bottom, 10)
                     .accessibilityIdentifier("failures.notice")
             }
@@ -40,7 +40,7 @@ struct RecentFailuresView: View {
                 .font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 18).padding(.bottom, 8)
+                .padding(.horizontal, CortaDesign.Spacing.section).padding(.vertical, CortaDesign.Spacing.item)
             Divider()
             if selection.summary.rows.isEmpty {
                 empty
@@ -52,12 +52,12 @@ struct RecentFailuresView: View {
                 Button(action: refresh) {
                     Label(L10n.text("failure.refresh"), systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
                 .keyboardShortcut("r").accessibilityIdentifier("failures.refresh")
                 Button {
                     showingCoverage.toggle()
                 } label: {
-                    Image(systemName: "info.circle")
+                    Image(systemName: "info.circle").cortaIconTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.text("panel.details"))
@@ -72,32 +72,38 @@ struct RecentFailuresView: View {
                     .frame(width: 300, alignment: .leading).padding(16)
                 }
                 Spacer()
-                if selection.current != nil {
+                if selection.summary.rows.isEmpty && (!hasHistory || selection.summary.unavailable > 0) {
+                    Button(L10n.text("settings.label.shellIntegration")) {
+                        let settings = SettingsWindowController.shared
+                        settings.navigation.open(.control(.shellIntegration))
+                        settings.show(nil)
+                    }
+                    .cortaSecondaryGlassButton()
+                } else if selection.current != nil {
                     Button(L10n.text("failure.jump")) {
                         if let target = selection.current?.id { jump(target) }
                     }
-                    .buttonStyle(.glassProminent)
+                    .cortaPrimaryGlassButton()
                     .accessibilityIdentifier("failures.jump")
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
+            .padding(.horizontal, CortaDesign.Spacing.section).padding(.vertical, CortaDesign.Spacing.item)
         }
-        .buttonBorderShape(.capsule)
         .background(.regularMaterial)
+        .onChange(of: selection.summary.counts) { _, counts in
+            AccessibilityNotification.Announcement(counts).post()
+        }
+    }
+
+    private var hasHistory: Bool {
+        selection.summary.panes > selection.summary.unavailable
     }
 
     private var empty: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "terminal")
-                .font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(verbatim: L10n.text("failure.empty"))
-                .font(.title3.weight(.semibold))
-            Text(verbatim: L10n.text("failure.explanation"))
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
-                .frame(maxWidth: 360).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
+        CortaEmptyState(
+            symbol: "terminal",
+            title: L10n.text(hasHistory ? "failure.empty" : "commandHistory.empty"),
+            message: L10n.text("failure.explanation"))
     }
 
     private var results: some View {
@@ -136,7 +142,7 @@ struct RecentFailuresView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(selected ? Color.accentColor.opacity(0.18) : .clear,
-                        in: RoundedRectangle(cornerRadius: 9))
+                        in: RoundedRectangle(cornerRadius: CortaDesign.Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

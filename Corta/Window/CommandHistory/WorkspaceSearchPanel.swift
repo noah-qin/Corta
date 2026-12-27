@@ -152,7 +152,9 @@ private struct WorkspaceSearchView: View {
             HStack(spacing: 10) {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     TextField(L10n.text("workspaceFind.placeholder"), text: $search.query)
+                        .accessibilityLabel(L10n.text("workspaceFind.placeholder"))
                         .textFieldStyle(.plain).focused($editing).focusEffectDisabled()
                         .autocorrectionDisabled().accessibilityIdentifier("workspaceFind.field")
                 }
@@ -168,27 +170,18 @@ private struct WorkspaceSearchView: View {
                     }
                 }
                 if search.running {
-                    Button(L10n.text("common.cancel")) { search.reset() }.buttonStyle(.glass)
+                    Button(L10n.text("common.cancel")) { search.reset() }.cortaSecondaryGlassButton()
                 } else {
                     Button(L10n.text("search.placeholder")) { search.start() }
-                        .buttonStyle(.glassProminent)
+                        .cortaPrimaryGlassButton()
                         .disabled(!search.canSearch).accessibilityIdentifier("workspaceFind.submit")
                 }
             }
             .padding(14)
             Divider()
             if search.rows.isEmpty {
-                VStack(spacing: 14) {
-                    if search.running {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "text.magnifyingglass")
-                            .font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    status.multilineTextAlignment(.center).frame(maxWidth: 344)
-                }
-                .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+                CortaEmptyState(symbol: "text.magnifyingglass", message: search.status, busy: search.running)
+                    .accessibilityIdentifier("workspaceFind.status")
             } else {
                 results
             }
@@ -199,13 +192,13 @@ private struct WorkspaceSearchView: View {
                     Spacer(minLength: 0)
                     if search.hasOlder {
                         Button(L10n.text("workspaceFind.older")) { search.nextPage() }
-                            .buttonStyle(.glass).layoutPriority(1).accessibilityIdentifier("workspaceFind.older")
+                            .cortaSecondaryGlassButton().layoutPriority(1)
+                                .accessibilityIdentifier("workspaceFind.older")
                     }
                 }
                 .padding(12)
             }
         }
-        .buttonBorderShape(.capsule)
         .onAppear { editing = true }
     }
 
@@ -257,7 +250,8 @@ private struct WorkspaceSearchView: View {
                 if selected { Image(systemName: "return").foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(selected ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 9))
+            .background(selected ? Color.accentColor.opacity(0.14) : .clear,
+                in: RoundedRectangle(cornerRadius: CortaDesign.Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

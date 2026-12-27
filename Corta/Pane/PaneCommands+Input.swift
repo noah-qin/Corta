@@ -383,12 +383,12 @@ extension PaneCommands {
         previewBox.boxType = .custom
         previewBox.titlePosition = .noTitle
         previewBox.contentViewMargins = .zero
-        previewBox.cornerRadius = 10
+        previewBox.cornerRadius = CortaDesign.Radius.control
         previewBox.borderWidth = 0.5
         previewBox.borderColor = .separatorColor
         previewBox.fillColor = .quaternaryLabelColor.withAlphaComponent(0.06)
         previewBox.wantsLayer = true
-        previewBox.layer?.cornerRadius = 10
+        previewBox.layer?.cornerRadius = CortaDesign.Radius.control
         previewBox.layer?.masksToBounds = true
         previewBox.contentView = scroll
         return previewBox

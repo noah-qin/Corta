@@ -255,8 +255,14 @@ extension SettingsModel {
         }
     }
 
-    func setSimulatorCLI(_ enabled: Bool) {
+    var simulatorReady: Bool {
+        configuration.simulatorCLI && simulatorSocketRunning && simulatorCLIBundled
+    }
+
+    @discardableResult
+    func setSimulatorCLI(_ enabled: Bool) -> Bool {
         set(\.simulatorCLI, enabled)
+        guard configuration.simulatorCLI == enabled else { return false }
         if enabled {
             _ = CortaSocketServer.shared.start()
         } else {
@@ -264,55 +270,45 @@ extension SettingsModel {
         }
         simulatorSocketRunning = CortaSocketServer.shared.isRunning
         simulatorCLIBundled = CortaSocketServer.bundledCLIBinDirectory() != nil
+        return enabled ? simulatorReady : !simulatorSocketRunning
     }
 
-    func installOrUpdateAIRules(_ agents: [AIAgentKind], enableCLI: Bool = false) {
-        guard !agents.isEmpty else { return }
-        if enableCLI, !configuration.simulatorCLI {
-            setSimulatorCLI(true)
-        }
+    func installOrUpdateAIRules(
+        _ agents: [AIAgentKind],
+        completion: (@MainActor @Sendable (SimulatorRuleResult) -> Void)? = nil
+    ) {
+        guard !agents.isEmpty, !isCheckingAIRules else { return }
         isCheckingAIRules = true
         aiRulesNotice = RowStatus()
         let timeout = SettingsModel.shellIntegrationTimeout
         PathProbe.run { [weak self] in
-            let outcome = PathProbe.answer(timeout: timeout) { () -> ([String], [AIAgentKind: AIRuleStatus]) in
+            let outcome = PathProbe.answer(timeout: timeout) { () -> SimulatorRuleResult in
                 let manager = AIRulesManager.current
-                var failures: [String] = []
+                var failures: [AIAgentKind: String] = [:]
                 for agent in agents {
                     if let error = manager.installOrUpdate(for: agent) {
-                        failures.append("\(agent.displayName): \(error)")
+                        failures[agent] = error
                     }
                 }
                 var statuses: [AIAgentKind: AIRuleStatus] = [:]
                 for agent in AIAgentKind.allCases {
                     statuses[agent] = manager.status(for: agent)
                 }
-                return (failures, statuses)
+                return SimulatorRuleResult(targets: agents, failures: failures, statuses: statuses)
             }
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.isCheckingAIRules = false
-                guard let (failures, statuses) = outcome else {
-                    self.aiRulesNotice = RowStatus(
-                        kind: .failed,
-                        message: L10n.text("simulator.aiRules.timedOut"))
-                    return
-                }
-                self.aiRuleStatuses = statuses
-                if failures.isEmpty {
-                    self.aiRulesNotice = RowStatus(
-                        kind: .adjusted,
-                        message: L10n.text("simulator.aiRules.updated"))
-                } else {
-                    self.aiRulesNotice = RowStatus(
-                        kind: .failed,
-                        message: failures.joined(separator: "\n"))
-                }
+                let result = outcome ?? .timeout
+                if let statuses = result.statuses { self.aiRuleStatuses = statuses }
+                self.aiRulesNotice = result.notice
+                completion?(result)
             }
         }
     }
 
     func removeAIRule(_ agent: AIAgentKind) {
+        guard !isCheckingAIRules else { return }
         isCheckingAIRules = true
         aiRulesNotice = RowStatus()
         let timeout = SettingsModel.shellIntegrationTimeout
@@ -348,6 +344,7 @@ extension SettingsModel {
     }
 
     func removeAllAIRules() {
+        guard !isCheckingAIRules else { return }
         isCheckingAIRules = true
         aiRulesNotice = RowStatus()
         let timeout = SettingsModel.shellIntegrationTimeout

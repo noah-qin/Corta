@@ -75,6 +75,7 @@ Instalar. Se uma integração instalada estiver desatualizada, escolha Atualizar
 
 | | |
 | :--- | :--- |
+| **Simuladores** | Use um simulador de iOS ou emulador de Android ao lado do terminal. Busque apps instalados por nome ou identificador. |
 | **Entrada nativa do Mac** | Entrada CJK e composição com IME, fontes de substituição do Core Text, VoiceOver, Entrada de teclado segura, Serviços e ações do Atalhos — por meio do AppKit, não contornando-o. |
 | **Rápido, com provas** | 2,3 vezes a vazão do núcleo da 1.1, um quadro a menos de latência de entrada em tela cheia e 11 MiB em vez de 185 MiB para 100.000 linhas de histórico. Cada número é publicado com seu método e suas lacunas (abaixo). |
 | **Trabalho remoto embutido** | O OpenSSH do sistema com o seu `~/.ssh/config`, um navegador SFTP no estilo do Finder com arrastar e soltar, e arquivos remotos abertos no seu editor local com verificação de conflito antes do envio. Use ⌘F para filtrar nomes em todo o diretório SFTP carregado. Após a transferência, confira os arquivos ignorados. |

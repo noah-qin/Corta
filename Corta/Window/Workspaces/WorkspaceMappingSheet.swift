@@ -38,7 +38,7 @@ struct WorkspaceMappingSheet: View {
     private func content(_ scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
                     header
                     if let mapping = review.mapping {
                         Button { editRoots.toggle() } label: {
@@ -67,14 +67,13 @@ struct WorkspaceMappingSheet: View {
                     if let mapping = review.mapping { preview(mapping) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
+                .padding(CortaDesign.Spacing.compactSheet)
                 .disabled(review.busy || review.stale)
             }
             Divider()
             footer(scroll)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .buttonBorderShape(.capsule)
         .onChange(of: review.mapping != nil) { editRoots = false }
     }
 
@@ -147,7 +146,7 @@ struct WorkspaceMappingSheet: View {
         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
             GridRow {
                 Text(verbatim: L10n.text("workspace.sourceFolder"))
-                HStack(spacing: 4) {
+                HStack(spacing: CortaDesign.Spacing.tight) {
                     pathField("workspace.sourceFolder", text: $review.source)
                     Menu {
                         ForEach(review.saved.startPaths, id: \.self) { path in
@@ -177,7 +176,7 @@ struct WorkspaceMappingSheet: View {
         Button { pick(picker) } label: {
             Image(systemName: "folder")
         }
-        .buttonStyle(.glass)
+        .cortaSecondaryGlassButton()
         .help(L10n.text("workspace.chooseFolder"))
         .accessibilityLabel(L10n.text(label) + " · " + L10n.text("workspace.chooseFolder"))
     }
@@ -186,7 +185,10 @@ struct WorkspaceMappingSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle(L10n.text("workspace.copyLayout"), isOn: $review.saveCopy)
                 .accessibilityIdentifier("workspace.copyLayout")
-            if review.saveCopy {
+            if !review.saveCopy {
+                Text(L10n.text("workspace.ordinaryNote")).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
                 TextField(L10n.text("workspace.name"), text: $review.name)
                     .textFieldStyle(.roundedBorder).controlSize(.large)
                     .accessibilityIdentifier("workspace.copyName")
@@ -211,20 +213,20 @@ struct WorkspaceMappingSheet: View {
 
     private func footer(_ scroll: ScrollViewProxy) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
+            HStack(spacing: CortaDesign.Spacing.row) {
                 footerStatus(scroll)
                 Spacer(minLength: 4)
                 footerButtons
             }
             VStack(alignment: .leading, spacing: 10) {
                 footerStatus(scroll)
-                HStack(spacing: 12) {
+                HStack(spacing: CortaDesign.Spacing.row) {
                     Spacer(minLength: 0)
                     footerButtons
                 }
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 14)
+        .padding(.horizontal, CortaDesign.Spacing.compactSheet).padding(.vertical, 14)
     }
 
     @ViewBuilder
@@ -237,7 +239,7 @@ struct WorkspaceMappingSheet: View {
         } else if let rows = review.mapping?.rows {
             let unresolved = rows.filter { !$0.isReady }
             if let first = unresolved.first {
-                HStack(spacing: 12) {
+                HStack(spacing: CortaDesign.Spacing.row) {
                     Button {
                         scroll.scrollTo(first.id, anchor: .center)
                     } label: {
@@ -247,7 +249,7 @@ struct WorkspaceMappingSheet: View {
                     .help(L10n.text("workspace.jump"))
                     .accessibilityIdentifier("workspace.nextMapping")
                     Button(L10n.text("workspace.deferRemaining")) { review.deferRemaining() }
-                        .buttonStyle(.glass).fixedSize()
+                        .cortaSecondaryGlassButton().fixedSize()
                         .accessibilityIdentifier("workspace.deferRemaining")
                 }
             } else {
@@ -260,10 +262,10 @@ struct WorkspaceMappingSheet: View {
     @ViewBuilder
     private var footerButtons: some View {
         Button(L10n.text("common.cancel"), action: close)
-            .buttonStyle(.glass).fixedSize()
+            .cortaSecondaryGlassButton().fixedSize()
             .keyboardShortcut(.cancelAction).disabled(review.submitting)
         Button(primary, action: accept)
-            .buttonStyle(.glassProminent).fixedSize()
+            .cortaPrimaryGlassButton().fixedSize()
             .keyboardShortcut(.defaultAction)
             .disabled(review.mapping == nil ? !review.canCheck : !review.canSubmit)
             .accessibilityIdentifier("workspace.applyMapping")
@@ -279,7 +281,7 @@ private struct WorkspaceMappingLine: View {
     let replace: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: CortaDesign.Spacing.row) {
             DisclosureGroup {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: L10n.format("workspace.affectedPanes", row.count))
@@ -299,7 +301,7 @@ private struct WorkspaceMappingLine: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: CortaDesign.Spacing.tight) {
                     HStack(spacing: 6) {
                         if !row.isReady {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -327,7 +329,7 @@ private struct WorkspaceMappingLine: View {
     }
 
     private func folder(_ path: String, symbol: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: CortaDesign.Spacing.item) {
             Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
             Text(verbatim: path).font(.system(.callout, design: .monospaced))
                 .foregroundStyle(symbol == "folder" ? Color.secondary : Color.primary)

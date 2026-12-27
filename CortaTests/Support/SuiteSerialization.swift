@@ -43,7 +43,7 @@ import Testing
 ///   mid-test (#590). Every suite that writes the shared store takes turns.
 ///
 /// Applied alongside `.serialized`, not instead of it: `@MainActor
-/// @Suite(.serialized, .metalSerialized)`. No suite takes both gates.
+/// @Suite(.serialized, .metalSerialized)`. Each case takes at most one gate.
 struct SuiteSerializationTrait: SuiteTrait, TestTrait, TestScoping {
 
     let gate: SuiteGate

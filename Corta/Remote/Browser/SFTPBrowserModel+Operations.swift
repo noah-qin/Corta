@@ -42,13 +42,18 @@ extension SFTPBrowserModel {
             initialText: entry.name)
     }
 
+    nonisolated static func validPromptName(_ text: String) -> Bool {
+        let name = text.trimmingCharacters(in: .whitespaces)
+        return !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\0")
+    }
+
     /// The text sheet's confirm. A name that is empty, `.`/`..`, or
     /// contains `/` is rejected before the server ever hears about it.
     func commitTextPrompt(_ text: String) {
         guard let prompt = textPrompt else { return }
         textPrompt = nil
         let name = text.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else {
+        guard Self.validPromptName(name) else {
             listingError = L10n.text("sftp.name.invalid")
             return
         }

@@ -42,7 +42,7 @@ struct WorkspaceAlertTests {
         alert.layout()
         let scroll = try #require(alert.accessoryView as? NSScrollView)
         let text = try #require(scroll.documentView as? NSTextView)
-        #expect(scroll.borderType == .noBorder && scroll.layer?.cornerRadius == 12)
+        #expect(scroll.borderType == .noBorder && scroll.layer?.cornerRadius == CortaDesign.Radius.control)
         #expect(scroll.layer?.masksToBounds == true && !text.drawsBackground)
         #expect(text.string.hasPrefix(L10n.format("workspace.tab", 1) + "   2000 × 660"))
         #expect(scroll.hasVerticalScroller && !scroll.hasHorizontalScroller)
@@ -56,7 +56,33 @@ struct WorkspaceAlertTests {
         #expect(alert.buttons.count == 2)
     }
 
-    @Test func removeShowsTheCompleteNameAndDefaultsToCancellation() throws {
+    @Test func clearKeepsCancelAsInitialFocusAfterLayout() throws {
+        let alert = WorkspaceManagement.clearConfirmation(names: ["Studio"])
+        alert.layout()
+        #expect(alert.messageText == L10n.text("workspace.clearSingleTitle"))
+        let list = try #require(alert.accessoryView as? NSScrollView)
+        #expect((list.documentView as? NSTextView)?.string == "Studio")
+        let cancel = try #require(alert.buttons.first)
+        let clear = try #require(alert.buttons.last)
+        #expect(alert.window.initialFirstResponder === cancel)
+        #expect(cancel.keyEquivalent == "\u{1B}")
+        #expect(!cancel.hasDestructiveAction)
+        #expect(alert.window.defaultButtonCell == nil)
+        #expect(clear.keyEquivalent.isEmpty)
+        #expect(clear.hasDestructiveAction)
+    }
+
+    @Test func clearShowsTheCountAndAllLayoutNamesInDisplayOrder() throws {
+        let alert = WorkspaceManagement.clearConfirmation(names: ["Studio 10", "Studio 2"])
+        alert.layout()
+        #expect(alert.messageText == L10n.format("workspace.clearTitle", 2))
+        let list = try #require(alert.accessoryView as? NSScrollView)
+        #expect((list.documentView as? NSTextView)?.string == "Studio 2\nStudio 10")
+        #expect(alert.window.defaultButtonCell == nil)
+        #expect(alert.window.initialFirstResponder === alert.buttons.first)
+    }
+
+    @Test func removeShowsTheCompleteNameAndRequiresAnExplicitChoice() throws {
         let name = String(repeating: "工作区", count: 55)
         let short = WorkspaceAlert.inlineName(name)
         #expect(short.contains("…") && short.count <= 44)
@@ -65,7 +91,9 @@ struct WorkspaceAlertTests {
         WorkspaceAlert.showFullNameIfNeeded(name, in: alert)
         let scroll = try #require(alert.accessoryView as? NSScrollView)
         #expect((scroll.documentView as? NSTextView)?.string == name)
-        #expect(alert.window.defaultButtonCell?.title == L10n.text("common.cancel"))
+        #expect(alert.window.defaultButtonCell == nil)
+        #expect(alert.buttons.first(where: { $0.keyEquivalent == "\u{1B}" })?.title == L10n.text("common.cancel"))
+        #expect(!alert.buttons.contains { $0.keyEquivalent == "\r" })
         #expect(WorkspaceAlert.inlineName("Dev") == "Dev")
     }
 }

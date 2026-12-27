@@ -76,6 +76,7 @@ Consultez le [guide de l’intégration du shell](USER-GUIDE.md#shell-integratio
 
 | | |
 | :--- | :--- |
+| **Simulateurs** | Utilisez un simulateur iOS ou un émulateur Android à côté du terminal. Recherchez les apps installées par nom ou identifiant. |
 | **Saisie native sur Mac** | Saisie CJK et composition IME, police de secours Core Text, VoiceOver, Saisie clavier sécurisée, Services, le Terminal rapide et des actions Raccourcis — en passant par AppKit, pas en le contournant. |
 | **Rapide, preuves à l’appui** | 2,3 × le débit du cœur de la 1.1, une image de moins de latence de saisie en plein écran, et 11 Mio au lieu de 185 Mio pour 100 000 lignes d’historique. Chaque chiffre est publié avec sa méthode et ses limites (ci-dessous). |
 | **Travail à distance intégré** | L’OpenSSH du système avec votre `~/.ssh/config`, un navigateur SFTP à la Finder avec glisser-déposer, et des fichiers distants ouverts dans votre éditeur local avec vérification des conflits avant l’envoi. ⌘F filtre les noms dans tout le dossier SFTP chargé. Après le transfert, consultez les fichiers ignorés. |

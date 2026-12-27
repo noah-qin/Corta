@@ -35,7 +35,7 @@ enum WorkspaceAlert {
         scroll.frame = NSRect(x: 0, y: 0, width: 310, height: height)
         scroll.borderType = .noBorder
         scroll.wantsLayer = true
-        scroll.layer?.cornerRadius = 12
+        scroll.layer?.cornerRadius = CortaDesign.Radius.control
         scroll.layer?.cornerCurve = .continuous
         scroll.layer?.masksToBounds = true
         scroll.drawsBackground = false
@@ -63,7 +63,8 @@ enum WorkspaceAlert {
     private final class AlertList: NSScrollView {
         override func draw(_ dirtyRect: NSRect) {
             NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill()
+            let radius = CortaDesign.Radius.control
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
             super.draw(dirtyRect)
         }
     }

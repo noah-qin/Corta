@@ -31,6 +31,7 @@ sauf Rechercher le suivant et Rechercher le précédent peuvent être modifiés 
 - [Suggestions de l’historique (zsh)](#history-suggestions-zsh)
 - [Travail à distance : SSH et SFTP](#remote-work-ssh-and-sftp)
 - [Images dans le terminal](#images-in-the-terminal)
+- [Simulateurs](#simulators)
 - [La palette de commandes](#the-command-palette)
 - [Intégration à macOS](#macos-integration)
 - [Vitesse et batterie](#speed-and-battery)
@@ -306,6 +307,7 @@ Pour agrandir, double-cliquez en maintenant Commande ou écartez deux doigts sur
   changement fond la fenêtre vers ses nouvelles couleurs. Vous pouvez définir votre propre thème via
   **Présentation ▸ Éditeur de thème…** ou dans le fichier de configuration, ou hériter d’un thème et changer quelques
   couleurs ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Boutons.** Les actions principales utilisent la couleur d’accentuation de macOS. Corta choisit un texte clair ou foncé selon le fond. Changer le thème du terminal ne modifie pas la couleur des boutons. Dans une fenêtre inactive, un bouton peut apparaître en gris même si l’action est disponible. Lorsque le verre perd sa teinte, les segments et les symboles sélectionnés s’adaptent à l’apparence claire ou sombre de la fenêtre.
 - **Unicode.** Le texte chinois, japonais et coréen occupe deux colonnes et s’aligne avec le reste ; emoji, signes
   combinants, drapeaux et séquences d’emoji forment chacun une grappe. Les caractères absents de la police viennent des
   polices de secours du système. Les séquences de présentation emoji standardisées (un caractère texte suivi de VS16,
@@ -790,6 +792,14 @@ protocole, comme `timg` ou `chafa`, peuvent aussi l’utiliser, tant qu’ils en
 principe de lire un chemin de fichier désigné par un programme, et l’animation n’est pas prise en charge. Une image plus
 grande que le volet est réduite pour y tenir.
 
+<a id="simulators"></a>
+
+## Simulateurs
+
+Dans le menu Présentation, choisissez **Afficher ou masquer les simulateurs**. Sélectionnez un appareil ou cliquez sur **Nouveau simulateur**. Pour Android, vérifiez le niveau d’API, l’architecture et la variante de l’image.
+
+Sur un appareil en marche, ouvrez **Apps** et saisissez une partie du nom ou de l’identifiant. Le champ reste actif après effacement. Après une installation, choisissez **Actualiser la liste des apps**.
+
 <a id="the-command-palette"></a>
 
 ## La palette de commandes
@@ -799,6 +809,8 @@ Tapez quelques lettres et appuyez sur Retour. Les lettres correspondent dans l�
 (`spr` trouve Split Pane Right) ; le nom d’un groupe (`panes`) ou le nom de configuration d’une commande (`new-tab`) la
 trouve aussi. Les commandes récemment exécutées apparaissent en premier. Cliquer sur une autre fenêtre ferme la palette et
 laisse cette fenêtre au premier plan. C’est le moyen le plus rapide d’atteindre les commandes sans raccourci par défaut.
+
+Les titres regroupent les résultats. Lorsque vous utilisez les flèches, VoiceOver lit le résultat sélectionné et son éventuel raccourci clavier. Le champ de recherche garde le focus.
 
 <a id="macos-integration"></a>
 

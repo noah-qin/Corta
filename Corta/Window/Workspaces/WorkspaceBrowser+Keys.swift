@@ -20,7 +20,7 @@ import AppKit
 /// to a terminal. A fresh press is always a distinct user gesture.
 enum WorkspaceKeys {
     private static var monitor: Any?
-    private static var deactivation: NSObjectProtocol?
+    private static var heldCodes = Set<UInt16>()
 
     // periphery:ignore - the workspace switcher reads this for IME-safe keys
     static func handles(_ code: UInt16) -> Bool {
@@ -35,34 +35,22 @@ enum WorkspaceKeys {
         return (responder as? NSView)?.inputContext?.client.hasMarkedText() == true
     }
 
-    static func cancel() {
-        if let monitor {
-            NSEvent.removeMonitor(monitor)
-            self.monitor = nil
-        }
-        if let deactivation {
-            NotificationCenter.default.removeObserver(deactivation)
-            self.deactivation = nil
-        }
-    }
-
     static func consumeUntilRelease(_ event: NSEvent) {
         guard event.type == .keyDown, event.keyCode == 36 || event.keyCode == 76 else { return }
-        let code = event.keyCode
-        cancel()
+        // Saving can outlast the repeat delay, even across application changes.
+        // Losing focus doesn't end a press. If the key-up went to another app,
+        // the next nonrepeating key-down still clears the guard and passes through.
+        heldCodes.insert(event.keyCode)
+        guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { next in
-            guard next.keyCode == code else { return next }
+            guard heldCodes.contains(next.keyCode) else { return next }
             if next.type == .keyDown && next.isARepeat { return nil }
-            cancel()
+            heldCodes.remove(next.keyCode)
+            if heldCodes.isEmpty, let token = monitor {
+                NSEvent.removeMonitor(token)
+                monitor = nil
+            }
             return next.type == .keyUp ? nil : next
-        }
-        // Closing the sheet changes the key window. A slow save can also
-        // outlast an arbitrary deadline. Neither event releases the key.
-        // A fresh press above recovers if AppKit never delivered key-up.
-        deactivation = NotificationCenter.default.addObserver(
-            forName: NSApplication.didResignActiveNotification, object: NSApp, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { cancel() }
         }
     }
 }

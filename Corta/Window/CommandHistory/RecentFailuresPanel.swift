@@ -73,11 +73,13 @@ final class FailureSelection {
 }
 
 final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
+    static let initialSize = NSSize(width: 490, height: 240)
+    static let minimumSize = NSSize(width: 410, height: 190)
     let selection = FailureSelection()
     var didClose: (() -> Void)?
 
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 490, height: 200),
+        super.init(contentRect: NSRect(origin: .zero, size: Self.initialSize),
                    styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         delegate = self
         isReleasedWhenClosed = false
@@ -92,15 +94,17 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
         let content = NSHostingController(rootView: view)
         content.sizingOptions = []
         contentViewController = content
-        contentMinSize = NSSize(width: 410, height: 190)
-        setContentSize(NSSize(width: 490, height: 200))
+        contentMinSize = Self.minimumSize
+        setContentSize(Self.initialSize)
     }
 
     func present() {
         refresh()
         if !isVisible {
             let shown = min(6, selection.summary.rows.count)
-            setContentSize(NSSize(width: 490, height: max(220, 104 + CGFloat(shown) * 58)))
+            var size = Self.initialSize
+            size.height = max(size.height, 104 + CGFloat(shown) * 58)
+            setContentSize(size)
             let host = NSApp.keyWindow ?? NSApp.mainWindow
             if let screen = host?.screen ?? NSScreen.main {
                 let anchor = host?.frame ?? screen.visibleFrame

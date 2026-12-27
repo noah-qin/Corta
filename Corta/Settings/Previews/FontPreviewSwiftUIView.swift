@@ -187,7 +187,8 @@ struct FontPreviewSwiftUIView: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
-        .background(SwiftUI.Color(nsColor: Self.color(palette.background)), in: RoundedRectangle(cornerRadius: 10))
+        .background(SwiftUI.Color(nsColor: Self.color(palette.background)),
+            in: RoundedRectangle(cornerRadius: CortaDesign.Radius.control))
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isImage)
     }

@@ -103,6 +103,7 @@ final class CommandHistoryModel {
     }
 
     private(set) var knownHosts: [String] = []
+    var hasRecords: Bool { !cachedRecords.isEmpty }
     private var cachedRecords: [CommandRecord] = []
     private var cachedRows: [Row] = []
     private var currentDirectory: String?
@@ -291,6 +292,14 @@ extension CommandHistoryModel {
             accessibilityLabel: L10n.format(
                 "commandHistory.a11yRow", statusDescription, timestamp, directoryText,
                 commandText ?? L10n.text("commandHistory.textGone")))
+    }
+
+    func resetFilters() {
+        directoryOnly = false
+        projectOnly = false
+        exitFilter = .any
+        hostScope = .any
+        query = ""
     }
 
     func clearHistory() {

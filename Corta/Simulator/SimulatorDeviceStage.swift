@@ -301,6 +301,7 @@ struct SimulatorTransitionStageView: View {
 
     let snapshot: SimulatorStageTransitionSnapshot
     let direction: Direction
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var animated = false
 
     var opacity: Double {
@@ -380,8 +381,8 @@ struct SimulatorTransitionStageView: View {
                             lineWidth: 1)
                 }
                 .rotationEffect(.degrees(snapshot.rotationDegrees))
-                .scaleEffect(scale)
-                .blur(radius: blurRadius)
+                .scaleEffect(reduceMotion ? 1 : scale)
+                .blur(radius: reduceMotion ? 0 : blurRadius)
                 .opacity(opacity)
                 .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
         }

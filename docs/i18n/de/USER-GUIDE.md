@@ -31,6 +31,7 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 - [Verlaufsvorschläge (zsh)](#history-suggestions-zsh)
 - [Arbeiten aus der Ferne: SSH und SFTP](#remote-work-ssh-and-sftp)
 - [Bilder im Terminal](#images-in-the-terminal)
+- [Simulatoren](#simulators)
 - [Die Befehlspalette](#the-command-palette)
 - [macOS-Integration](#macos-integration)
 - [Geschwindigkeit und Akku](#speed-and-battery)
@@ -309,6 +310,7 @@ Zum Vergrößern mit gedrückter Befehlstaste doppelklicken oder zwei Finger auf
   Ein Wechsel blendet das Fenster sanft in seine neuen Farben über. Über **Darstellung ▸ Themeneditor…** oder in der
   Konfigurationsdatei kannst du ein eigenes Thema definieren oder von einem erben und ein paar Farben ändern
   ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Schaltflächen.** Primäre Aktionen verwenden die Akzentfarbe von macOS. Corta wählt je nach Hintergrund eine helle oder dunkle Beschriftung. Ein Wechsel des Terminalthemas ändert die Akzentfarbe der Schaltflächen nicht. In einem inaktiven Fenster kann eine verfügbare Schaltfläche grau erscheinen. Wenn die Glastönung verschwindet, passen sich ausgewählte Segmente und Symbole dem hellen oder dunklen Fenster an.
 - **Unicode.** Chinesischer, japanischer und koreanischer Text belegt zwei Spalten und richtet sich mit allem anderen aus;
   Emoji, kombinierende Zeichen, Flaggen und Emoji-Sequenzen sind jeweils ein Cluster. Zeichen, die der Schrift fehlen,
   kommen aus den Ersatzschriften des Systems. Standardisierte Emoji-Darstellungssequenzen (ein Textzeichen gefolgt von
@@ -788,6 +790,14 @@ etwa `timg` oder `chafa`, funktionieren ebenfalls, solange sie das Bild selbst s
 von einem Programm genannten Dateipfad zu lesen, und Animation wird nicht unterstützt. Ein Bild, das größer als der
 Bereich ist, wird passend skaliert.
 
+<a id="simulators"></a>
+
+## Simulatoren
+
+Wähle im Menü „Darstellung“ den Eintrag **Simulator-Seitenleiste ein-/ausblenden**. Wähle ein Gerät oder **Neuer Simulator**. Prüfe bei Android die API-Stufe, die Architektur und die Variante des Systemabbilds.
+
+Öffne auf dem laufenden Gerät **Apps** und gib einen Teil des Namens oder der Kennung ein. Nach dem Leeren bleibt der Fokus im Suchfeld. Wähle nach einer Installation **App-Liste aktualisieren**.
+
 <a id="the-command-palette"></a>
 
 ## Die Befehlspalette
@@ -797,6 +807,8 @@ Tippe ein paar Buchstaben und drücke Return. Buchstaben passen in ihrer Reihenf
 (`spr` findet Split Pane Right); auch der Name einer Gruppe (`panes`) oder der Konfigurationsname eines Befehls
 (`new-tab`) findet ihn. Kürzlich ausgeführte Befehle stehen oben. Ein Klick auf ein anderes Fenster schließt die Palette
 und lässt dieses Fenster vorne. Sie ist der schnellste Weg zu den Befehlen ohne Standard-Kurzbefehl.
+
+Die Überschriften gliedern die Treffer. Beim Wechsel mit den Pfeiltasten liest VoiceOver den ausgewählten Eintrag und den zugewiesenen Kurzbefehl vor. Der Fokus bleibt im Suchfeld.
 
 <a id="macos-integration"></a>
 
