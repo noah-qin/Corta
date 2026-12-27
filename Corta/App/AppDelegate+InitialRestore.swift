@@ -30,22 +30,15 @@ extension AppDelegate {
     func openInitialWindows() {
         configureWorkspaceOpen()
         isWaitingForRestore = true
+        guard ConfigurationStore.shared.hasResolvedConfiguration else {
+            openWindowsWithoutResolvedConfiguration()
+            return
+        }
         guard Self.isRestoreEnabled else {
             isWaitingForRestore = false
             if !launchedForFolder { openWindow(workingDirectory: nil) }
             finishOpeningInitialWindows(finishingWorkspaceStartup: false)
-            let templates = workspaces.store
-            PathProbe.run { [weak self] in
-                let snapshot =
-                    PathProbe.answer(timeout: SessionRestore.directoryCheckTimeout) {
-                        templates.load()
-                    } ?? .failed(.timeout)
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.workspaces.install(snapshot)
-                    self.finishWorkspaceStartup()
-                }
-            }
+            loadWorkspacesInBackground()
             return
         }
         // Manual layouts are available even with automatic restore off.
@@ -76,6 +69,29 @@ extension AppDelegate {
             let (snapshot, decision) = results.withLock { $0 }
             self.workspaces.install(snapshot)
             self.finishInitialRestore(decision, store: store)
+        }
+    }
+
+    private func openWindowsWithoutResolvedConfiguration() {
+        layoutPersistenceSuspended = true
+        isWaitingForRestore = false
+        if !launchedForFolder { openWindow(workingDirectory: nil) }
+        finishOpeningInitialWindows(finishingWorkspaceStartup: false)
+        loadWorkspacesInBackground()
+    }
+
+    private func loadWorkspacesInBackground() {
+        let templates = workspaces.store
+        PathProbe.run { [weak self] in
+            let snapshot =
+                PathProbe.answer(timeout: SessionRestore.directoryCheckTimeout) {
+                    templates.load()
+                } ?? .failed(.timeout)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.workspaces.install(snapshot)
+                self.finishWorkspaceStartup()
+            }
         }
     }
 
@@ -174,6 +190,7 @@ extension AppDelegate {
     /// doesn't reopen the previous test's windows. A real launch never has it.
     static var isRestoreEnabled: Bool {
         guard !DiagnosticsEnvironment.isWindowRestoreSuppressed() else { return false }
+        guard ConfigurationStore.shared.hasResolvedConfiguration else { return false }
         return ConfigurationStore.shared.configuration.restoreWindows
     }
 
@@ -237,6 +254,7 @@ extension AppDelegate {
 
     func saveWindowStates(completion: DispatchGroup? = nil) {
         guard !layoutPersistenceSuspended, !isWaitingForRestore else { return }
+        guard ConfigurationStore.shared.hasResolvedConfiguration else { return }
         let store = SessionRestore.standard
         guard Self.isRestoreEnabled else {
             layoutWrites.async(group: completion) { store.clear() }
@@ -310,7 +328,7 @@ extension AppDelegate {
     /// says so here: the tick would simply stay where it was, and a toast
     /// claiming the change happened would be worse. Returns whether it saved.
     @discardableResult
-    func saveFromMenu(_ change: (inout Configuration) -> Void) -> Bool {
+    func saveFromMenu(_ change: @escaping (inout Configuration) -> Void) -> Bool {
         Self.save(change, to: .shared) {
             NSApp.keyWindow?.terminalSplit?.focusedPane?.terminalView?.showToast(
                 L10n.text("toast.settingNotSaved"), kind: .warning)
@@ -318,7 +336,7 @@ extension AppDelegate {
     }
 
     static func save(
-        _ change: (inout Configuration) -> Void, to store: ConfigurationStore, onFailure: () -> Void
+        _ change: @escaping (inout Configuration) -> Void, to store: ConfigurationStore, onFailure: () -> Void
     ) -> Bool {
         guard store.update(change) else {
             onFailure()

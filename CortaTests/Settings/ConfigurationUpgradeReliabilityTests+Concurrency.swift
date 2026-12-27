@@ -1,0 +1,169 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Synchronization
+import Testing
+
+@testable import Corta
+
+@MainActor
+extension ConfigurationUpgradeReliabilityTests {
+    // MARK: - B08: Slow file ops, ordering, symlinks, conflicts, cancel & retry
+
+    @Test("enqueueUpdate does not block MainActor and executes overlapping saves in FIFO order")
+    func enqueueUpdateIsNonBlockingAndOrdered() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-cfg-b08-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        try "font-size = 12\nrows = 24\n".write(to: file, atomically: true, encoding: .utf8)
+
+        let releaseFirst = Mutex(false)
+        let writeCount = Mutex(0)
+        let store = ConfigurationStore(
+            fileURL: file,
+            writeFile: { text, url, maxBytes, exclusive, shouldCommit in
+                let index = writeCount.withLock {
+                    $0 += 1
+                    return $0
+                }
+                if index == 1 {
+                    while !releaseFirst.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.005) }
+                }
+                try UserFile.write(
+                    text, to: url, maximumBytes: maxBytes,
+                    exclusiveCreate: exclusive, shouldCommit: shouldCommit)
+            },
+            fileAccessTimeout: .seconds(2),
+            retryDelay: 60)
+
+        let started = SuspendingClock.now
+        store.enqueueUpdate { $0.fontSize = 18 }
+        store.enqueueUpdate { $0.rows = 40 }
+        store.enqueueUpdate { $0.fontSize = 22 }
+        #expect(SuspendingClock.now - started < .milliseconds(200))
+
+        releaseFirst.withLock { $0 = true }
+        await store.waitForIdle()
+        #expect(store.configuration.fontSize == 22)
+        #expect(store.configuration.rows == 40)
+        let reloaded = ConfigurationStore(fileURL: file)
+        #expect(reloaded.configuration.fontSize == 22)
+        #expect(reloaded.configuration.rows == 40)
+    }
+
+    @Test("concurrent save preserves symlink, permissions, and non-conflicting external addition")
+    func concurrentSavePreservesSymlinkModeAndExternalAddition() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-cfg-b08-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let realTarget = dir.appendingPathComponent("real-config")
+        let link = dir.appendingPathComponent("config")
+        try "font-size = 12\nbell = visual\n".write(to: realTarget, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o640], ofItemAtPath: realTarget.path)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: realTarget)
+
+        let injectedExternal = Mutex(false)
+        let store = ConfigurationStore(
+            fileURL: link,
+            writeFile: { text, url, maxBytes, exclusive, shouldCommit in
+                if injectedExternal.withLock({
+                    let first = !$0
+                    $0 = true
+                    return first
+                }) {
+                    try "font-size = 12\nbell = muted\nfuture-ext = kept\n".write(
+                        to: realTarget, atomically: true, encoding: .utf8)
+                    try FileManager.default.setAttributes([.posixPermissions: 0o640], ofItemAtPath: realTarget.path)
+                }
+                try UserFile.write(
+                    text, to: url, maximumBytes: maxBytes,
+                    exclusiveCreate: exclusive, shouldCommit: shouldCommit)
+            },
+            fileAccessTimeout: .seconds(2),
+            retryDelay: 60)
+
+        store.enqueueUpdate { $0.fontSize = 18 }
+        await store.waitForIdle()
+
+        let attrs = try FileManager.default.attributesOfItem(atPath: link.path)
+        #expect(attrs[.type] as? FileAttributeType == .typeSymbolicLink)
+        let targetAttrs = try FileManager.default.attributesOfItem(atPath: realTarget.path)
+        #expect((targetAttrs[.posixPermissions] as? Int).map { $0 & 0o777 } == 0o640)
+        let disk = try String(contentsOf: realTarget, encoding: .utf8)
+        #expect(disk.contains("font-size = 18"))
+        #expect(disk.contains("bell = muted"))
+        #expect(disk.contains("future-ext = kept"))
+    }
+
+    @Test("conflicting external edit preserves pending edits and supports cancel and retry")
+    func externalConflictPreservesPendingEditsForCancelAndRetry() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("corta-cfg-b08-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        try "font-size = 12\n".write(to: file, atomically: true, encoding: .utf8)
+
+        let injectConflict = Mutex(true)
+        let store = ConfigurationStore(
+            fileURL: file,
+            writeFile: { text, url, maxBytes, exclusive, shouldCommit in
+                if injectConflict.withLock({
+                    let active = $0
+                    $0 = false
+                    return active
+                }) {
+                    try "font-size = 20\n".write(to: url, atomically: true, encoding: .utf8)
+                }
+                try UserFile.write(
+                    text, to: url, maximumBytes: maxBytes,
+                    exclusiveCreate: exclusive, shouldCommit: shouldCommit)
+            },
+            fileAccessTimeout: .seconds(2),
+            retryDelay: 60)
+
+        #expect(!store.update { $0.fontSize = 18 })
+        #expect(store.hasConflict)
+        #expect(store.hasPendingEdits)
+        #expect(store.lastWriteError is ConfigurationStore.ExternalConflictError)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "font-size = 20\n")
+
+        let model = SettingsModel(store: store)
+        #expect(model.saveStatus.kind == .failed)
+        #expect(model.saveStatus.secondaryActionTitle == L10n.text("common.cancel"))
+        model.retryWrite()
+        await store.waitForIdle()
+        #expect(!store.hasConflict)
+        #expect(!store.hasPendingEdits)
+        #expect(store.configuration.fontSize == 18)
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("font-size = 18"))
+
+        injectConflict.withLock { $0 = true }
+        #expect(!store.update { $0.fontSize = 15 })
+        #expect(store.hasConflict)
+        model.cancelPendingWrite()
+        await store.waitForIdle()
+        #expect(!store.hasConflict)
+        #expect(!store.hasPendingEdits)
+        #expect(store.lastWriteError == nil)
+        #expect(store.configuration.fontSize == 20)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "font-size = 20\n")
+    }
+}

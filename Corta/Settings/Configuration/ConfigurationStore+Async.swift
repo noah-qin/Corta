@@ -1,0 +1,281 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Synchronization
+
+extension ConfigurationStore {
+    struct PendingMutation {
+        let base: Configuration
+        let mutate: (inout Configuration) -> Void
+        let undoManager: UndoManager?
+    }
+
+    struct AsyncCommit {
+        let text: String
+        let expectedText: String?
+        let mergedConfig: Configuration
+        let previousConfig: Configuration
+        let pendingMutation: PendingMutation
+        let rebaseAttempts: Int
+    }
+
+    var hasPendingEdits: Bool { !pendingMutations.isEmpty }
+    var hasConflict: Bool { pendingConflict != nil }
+
+    /// Non-blocking reload off `@MainActor`. Late results from superseded
+    /// generations are discarded without mutating newer state.
+    func reloadAsync(completion: (@MainActor () -> Void)? = nil) {
+        let generation = stateGeneration &+ 1
+        stateGeneration = generation
+        activeAsyncReads += 1
+        let (url, read, timeout, budget) = (fileURL, readFile, fileAccessTimeout, accessBudget)
+        PathProbe.run { [weak self] in
+            let answer = PathProbe.answer(timeout: timeout, budget: budget) {
+                SendableRead(result: read(url))
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                defer {
+                    self.activeAsyncReads -= 1
+                    self.resumeIdleWaitersIfIdle()
+                    completion?()
+                }
+                guard self.stateGeneration == generation else { return }
+                self.apply(answer?.result ?? .unreadable(TimedOutError()))
+            }
+        }
+    }
+
+    /// Waits until no async reload or queued save drain is in flight.
+    func waitForIdle() async {
+        guard isDraining || activeAsyncReads > 0 else { return }
+        await withCheckedContinuation { continuation in
+            idleWaiters.append(continuation)
+        }
+    }
+
+    func resumeIdleWaitersIfIdle() {
+        guard !isDraining, activeAsyncReads == 0, !idleWaiters.isEmpty else { return }
+        let waiters = idleWaiters
+        idleWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+    }
+
+    /// Enqueues a non-blocking mutation to execute in FIFO order off `@MainActor`.
+    /// Overlapping saves never drop or reorder edits.
+    func enqueueUpdate(undoManager: UndoManager? = nil, _ mutate: @escaping (inout Configuration) -> Void) {
+        pendingMutations.append(PendingMutation(base: configuration, mutate: mutate, undoManager: undoManager))
+        if !isDraining { drainPendingQueue() }
+    }
+
+    /// Retries any preserved pending edits over the latest file on disk, or
+    /// performs a plain `write()` when nothing is queued.
+    @discardableResult
+    func retryPendingEdits() -> Bool {
+        guard hasPendingEdits else { return write() }
+        pendingConflict = nil
+        drainPendingQueue()
+        return true
+    }
+
+    /// Discards preserved pending edits and conflict state, adopting the latest
+    /// on-disk file without modifying it.
+    func cancelPendingEdits() {
+        pendingMutations.removeAll()
+        pendingConflict = nil
+        noteWriteResult(nil)
+        reloadAsync()
+    }
+
+    func handleSyncConflict(
+        base: Configuration, mutate: @escaping (inout Configuration) -> Void, undoManager: UndoManager?
+    ) {
+        let diskRead = readFileBounded()
+        stateGeneration &+= 1
+        apply(diskRead)
+        guard readError == nil else {
+            pendingMutations = [PendingMutation(base: base, mutate: mutate, undoManager: undoManager)]
+            return
+        }
+        var pending = base
+        mutate(&pending)
+        let conflicts = Configuration.conflictingKeys(base: base, disk: configuration, pending: pending)
+        pendingMutations = [PendingMutation(base: base, mutate: mutate, undoManager: undoManager)]
+        if conflicts.isEmpty {
+            drainPendingQueue()
+        } else {
+            recordConflict()
+        }
+    }
+
+    func drainPendingQueue() {
+        guard !isDraining, !pendingMutations.isEmpty else { return }
+        isDraining = true
+        processNextPendingMutation(rebaseAttempts: 0)
+    }
+
+    private func processNextPendingMutation(rebaseAttempts: Int) {
+        guard let next = pendingMutations.first else {
+            finishDraining()
+            return
+        }
+        let generation = stateGeneration &+ 1
+        stateGeneration = generation
+        let (url, read, timeout, budget) = (fileURL, readFile, fileAccessTimeout, accessBudget)
+        PathProbe.run { [weak self] in
+            let readAnswer = PathProbe.answer(timeout: timeout, budget: budget) {
+                SendableRead(result: read(url))
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.applyDiskAndCommit(
+                    readAnswer?.result ?? .unreadable(TimedOutError()),
+                    generation: generation,
+                    next: next,
+                    rebaseAttempts: rebaseAttempts)
+            }
+        }
+    }
+
+    private func applyDiskAndCommit(
+        _ diskRead: UserFile.ReadResult,
+        generation: UInt64,
+        next: PendingMutation,
+        rebaseAttempts: Int
+    ) {
+        if stateGeneration == generation { apply(diskRead) }
+        guard readError == nil else {
+            finishDraining()
+            return
+        }
+        let diskConfig = configuration
+        var pending = next.base
+        next.mutate(&pending)
+        let conflicts = Configuration.conflictingKeys(base: next.base, disk: diskConfig, pending: pending)
+        if !conflicts.isEmpty && pendingConflict == nil && rebaseAttempts > 0 {
+            recordConflict()
+            finishDraining()
+            return
+        }
+        var merged = diskConfig
+        next.mutate(&merged)
+        let serialized = merged.serialized(preserving: unknownKeys)
+        guard serialized.utf8.count <= Self.maximumFileBytes else {
+            pendingMutations.removeFirst()
+            noteWriteResult(WriteTooLargeError(path: fileURL.path, maximumBytes: Self.maximumFileBytes))
+            finishDraining()
+            return
+        }
+        commitAsync(AsyncCommit(
+            text: serialized, expectedText: syncedText, mergedConfig: merged,
+            previousConfig: diskConfig, pendingMutation: next, rebaseAttempts: rebaseAttempts))
+    }
+
+    private func commitAsync(_ commit: AsyncCommit) {
+        let (url, read, write, timeout, budget) = (fileURL, readFile, writeFile, fileAccessTimeout, accessBudget)
+        let staleFlag = Mutex(false)
+        let mayCommit = Mutex(true)
+        let exclusiveCreate = commit.expectedText == nil
+        stateGeneration &+= 1
+        let writeClosure: @Sendable () -> Result<Void, any Error> = {
+            Result {
+                try write(commit.text, url, Self.maximumFileBytes, exclusiveCreate) {
+                    if !Self.matches(read(url), expected: commit.expectedText) {
+                        staleFlag.withLock { $0 = true }
+                        return false
+                    }
+                    return mayCommit.withLock { $0 }
+                }
+            }
+        }
+        PathProbe.run { [weak self] in
+            let answer = PathProbe.answer(timeout: timeout, budget: budget) { writeClosure() }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.finishAsyncCommit(
+                    answer, stale: staleFlag.withLock { $0 },
+                    cancelCommit: { mayCommit.withLock { $0 = false } }, commit: commit)
+            }
+        }
+    }
+
+    private func finishAsyncCommit(
+        _ answer: Result<Void, any Error>?,
+        stale: Bool,
+        cancelCommit: () -> Void,
+        commit: AsyncCommit
+    ) {
+        let exclusiveCreate = commit.expectedText == nil
+        guard let answer else {
+            cancelCommit()
+            noteWriteResult(TimedOutError())
+            finishDraining()
+            return
+        }
+        if stale {
+            retryOrRecordConflict(rebaseAttempts: commit.rebaseAttempts)
+            return
+        }
+        switch answer {
+        case .failure(let error):
+            if let posix = error as? POSIXError, posix.code == .EEXIST, exclusiveCreate {
+                retryOrRecordConflict(rebaseAttempts: commit.rebaseAttempts)
+                return
+            }
+            noteWriteResult(error)
+            finishDraining()
+        case .success:
+            completeAsyncCommit(commit)
+        }
+    }
+
+    private func retryOrRecordConflict(rebaseAttempts: Int) {
+        if rebaseAttempts < 3 {
+            processNextPendingMutation(rebaseAttempts: rebaseAttempts + 1)
+        } else {
+            recordConflict()
+            finishDraining()
+        }
+    }
+
+    private func completeAsyncCommit(_ commit: AsyncCommit) {
+        pendingMutations.removeFirst()
+        pendingConflict = nil
+        configuration = commit.mergedConfig
+        loadState = .loaded
+        stateGeneration &+= 1
+        updateSyncedText(commit.text)
+        noteWriteResult(nil)
+        if let undo = commit.pendingMutation.undoManager {
+            registerUndo(in: undo, expected: commit.mergedConfig, restore: commit.previousConfig)
+        }
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
+        startWatching()
+        processNextPendingMutation(rebaseAttempts: 0)
+    }
+
+    private func recordConflict() {
+        let error = ExternalConflictError(path: fileURL.path)
+        pendingConflict = error
+        noteWriteResult(error)
+    }
+
+    private func finishDraining() {
+        isDraining = false
+        resumeIdleWaitersIfIdle()
+    }
+}

@@ -101,6 +101,7 @@ final class SettingsModel {
     var simulatorSocketRunning = false
     var simulatorCLIBundled = false
 
+    private let store: ConfigurationStore
     private var clearTask: Task<Void, Never>?
     private var notificationObservers: [NSObjectProtocol] = []
 
@@ -113,8 +114,10 @@ final class SettingsModel {
     /// it is redone only when the family or the installed fonts change.
     private var resolvedFontFamily: String?
 
-    init() {
+    init(store: ConfigurationStore = .shared) {
+        self.store = store
         refresh()
+        if store.lastWriteError != nil { reportWriteFailure() }
         followsSystemDark = AppearanceController.shared.isDark
         refreshExternalState()
         notificationObservers.append(NotificationCenter.default.addObserver(
@@ -157,7 +160,7 @@ final class SettingsModel {
     /// once per open, from `SettingsWindowController.show`. An existing file
     /// is not rewritten: opening the window is not a change.
     func windowWillShow() {
-        if !ConfigurationStore.shared.createIfMissing() { reportWriteFailure() }
+        if !store.createIfMissing() { reportWriteFailure() }
         TaskNotifier.refreshPermission()
         refresh()
         refreshExternalState()
@@ -167,7 +170,7 @@ final class SettingsModel {
         // `commit` refreshes directly, and the store's `didChange` for that
         // same write arrives here too: without this the page refreshed twice
         // per control change. An external edit differs and still refreshes.
-        guard ConfigurationStore.shared.configuration != configuration else { return }
+        guard store.configuration != configuration else { return }
         refresh()
     }
 
@@ -175,7 +178,7 @@ final class SettingsModel {
     /// them. Not the rows whose truth is elsewhere on disk — see
     /// `refreshExternalState`.
     func refresh() {
-        let configuration = ConfigurationStore.shared.configuration
+        let configuration = store.configuration
         self.configuration = configuration
         listedThemes = Theme.all(in: configuration)
         previewTheme = Theme.selected(in: configuration)
@@ -226,7 +229,7 @@ final class SettingsModel {
     private(set) var preview = FontPreview(font: TerminalFont.primary(ofSize: 12), options: TextOptions())
     var previewFont: CTFont { preview.font }
 
-    var pathLabel: String { ConfigurationStore.fileURL.path }
+    var pathLabel: String { store.fileURL.path }
 
     // MARK: - Setters
 
@@ -350,7 +353,7 @@ extension SettingsModel {
 
     /// A numeric field the file clamps: the nearest value in `range` is
     /// written, and the page says so.
-    private func set<Value: Comparable & CustomStringConvertible>(
+    func set<Value: Comparable & CustomStringConvertible>(
         _ path: WritableKeyPath<Configuration, Value>, _ value: Value,
         clampedTo range: ClosedRange<Value>, label: String
     ) {
@@ -365,9 +368,9 @@ extension SettingsModel {
     /// clamped or rejected value shows what the file actually says, then
     /// report what happened.
     @discardableResult
-    private func commit(_ mutate: (inout Configuration) -> String?) -> Bool {
+    func commit(_ mutate: @escaping (inout Configuration) -> String?) -> Bool {
         var message: String?
-        let saved = ConfigurationStore.shared.update { configuration in
+        let saved = store.update { configuration in
             message = mutate(&configuration)
         }
         refresh()
@@ -404,19 +407,30 @@ extension SettingsModel {
     private func reportWriteFailure() {
         clearTask?.cancel()
         let reason =
-            ConfigurationStore.shared.lastWriteError?.localizedDescription
+            store.lastWriteError?.localizedDescription
             ?? L10n.text("settings.status.writeFailedUnknown")
+        let canCancel = store.hasPendingEdits || store.hasConflict
         saveStatus = RowStatus(
-            kind: .failed, message: L10n.format("settings.status.writeFailed", reason),
-            actionTitle: L10n.text("settings.status.retry"))
+            kind: .failed,
+            message: store.hasConflict ? reason : L10n.format("settings.status.writeFailed", reason),
+            actionTitle: L10n.text("settings.status.retry"),
+            secondaryActionTitle: canCancel ? L10n.text("common.cancel") : nil)
     }
 
     func retryWrite() {
-        if ConfigurationStore.shared.write() {
+        if store.hasPendingEdits {
+            store.retryPendingEdits()
+        } else if store.write() {
             setSaveStatus(RowStatus(kind: .saved, message: L10n.text("settings.status.saved")))
         } else {
             reportWriteFailure()
         }
+    }
+
+    func cancelPendingWrite() {
+        store.cancelPendingEdits()
+        refresh()
+        saveStatus = RowStatus()
     }
 
     /// The store's write status changed from somewhere other than this page —
@@ -424,7 +438,7 @@ extension SettingsModel {
     /// succeeded. Reflect it rather than leaving a stale failure on screen.
     private func handleWriteStatusChanged() {
         clearTask?.cancel()
-        if ConfigurationStore.shared.lastWriteError != nil {
+        if store.lastWriteError != nil {
             reportWriteFailure()
         } else {
             saveStatus = RowStatus()
@@ -437,15 +451,15 @@ extension SettingsModel {
     func revealConfigFile() {
         // An unreadable file is shown as it is: opening it to fix it is the
         // remedy, and a write is refused until it reads again.
-        if ConfigurationStore.shared.readError != nil {
-            NSWorkspace.shared.activateFileViewerSelecting([ConfigurationStore.fileURL])
+        if store.readError != nil {
+            NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
             return
         }
-        guard ConfigurationStore.shared.write() else {
+        guard store.write() else {
             reportWriteFailure()
             return
         }
-        NSWorkspace.shared.activateFileViewerSelecting([ConfigurationStore.fileURL])
+        NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
     }
 
     // MARK: - Font
@@ -515,63 +529,5 @@ extension SettingsModel {
 
     func retryFontResolution() {
         Task { await fontsDidChange() }
-    }
-}
-
-// Editors share the existing config-file write and rollback path.
-extension SettingsModel {
-    func setCommandHistoryLimit(_ value: Int) {
-        set(
-            \.commandHistoryLimit, value, clampedTo: Configuration.commandHistoryLimitRange,
-            label: L10n.text("ui.history.commands"))
-    }
-
-    func setShortcut(_ value: Shortcut?, for command: TerminalCommand) {
-        commit { configuration in
-            if let value,
-                AppDelegate.hasFixedMenuShortcut(value) || configuration.recallHotKey == value
-                    || configuration.keybindings.sequences.values.contains(where: { $0.prefix == value })
-                    || TerminalCommand.allCases.contains(where: {
-                        $0 != command && configuration.keybindings[$0] == value
-                    })
-            {
-                return L10n.text("ui.shortcut.conflict")
-            }
-            configuration.keybindings[command] = value
-            return nil
-        }
-    }
-    func resetShortcut(_ command: TerminalCommand) {
-        commit { $0.keybindings.reset(command); return nil }
-    }
-    enum PresetSaveResult: Equatable {
-        case saved, invalid, writeFailed(String)
-    }
-
-    func savePreset(_ preset: Preset, replacing originalName: String?) -> PresetSaveResult {
-        guard Self.validPresetName(preset.name), preset.isUsable else { return .invalid }
-        var duplicate = false
-        let saved = commit { configuration in
-            guard !configuration.presets.contains(where: { $0.name == preset.name && $0.name != originalName })
-            else {
-                duplicate = true
-                return L10n.text("ui.presets.invalid")
-            }
-            if let index = configuration.presets.firstIndex(where: { $0.name == originalName }) {
-                configuration.presets[index] = preset
-            } else { configuration.presets.append(preset) }
-            return nil
-        }
-        if duplicate { return .invalid }
-        return saved ? .saved : .writeFailed(saveStatus.message)
-    }
-    nonisolated static func validPresetName(_ name: String) -> Bool {
-        !name.isEmpty
-            && !name.contains(where: {
-                $0.isWhitespace || $0 == "." || $0 == "=" || $0 == "#" || $0.isNewline || $0 == "\0"
-            })
-    }
-    func removePreset(_ name: String) {
-        commit { $0.presets.removeAll { $0.name == name }; return nil }
     }
 }

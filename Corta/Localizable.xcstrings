@@ -89153,6 +89153,183 @@
           }
         }
       }
+    },
+    "settings.status.configPermissionDenied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corta doesn’t have permission to read %@, so it won’t overwrite it. Fix the permissions to change settings here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 没有读取 %@ 的权限，因此不会覆盖它。请修复权限后再在这里更改设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 沒有讀取 %@ 的權限，因此不會覆寫它。請修正權限後再於此處更改設定。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta には %@ を読み取る権限がないため、上書きしません。ここで設定を変更するには、権限を修正してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta에 %@을(를) 읽을 권한이 없어 덮어쓰지 않습니다. 여기서 설정을 바꾸려면 권한을 수정하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta hat keine Leseberechtigung für %@ und überschreibt die Datei daher nicht. Korrigieren Sie die Berechtigungen, um hier Einstellungen zu ändern."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta n’a pas l’autorisation de lire %@ et ne l’écrasera donc pas. Corrigez les autorisations pour modifier les réglages ici."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta no tiene permiso para leer %@, así que no lo sobrescribirá. Corrige los permisos para cambiar los ajustes aquí."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Corta não tem permissão para ler %@, então não vai sobrescrevê-lo. Corrija as permissões para alterar os ajustes aqui."
+          }
+        }
+      }
+    },
+    "settings.status.configWriteTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The updated configuration for %1$@ exceeds %2$@, so it was not saved. The existing file is unchanged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%1$@ 的更新内容超过 %2$@，未保存。现有文件未修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%1$@ 的更新內容超過 %2$@，未儲存。現有檔案未修改。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%1$@ の更新後の設定が %2$@ を超えるため保存されませんでした。既存のファイルは変更されていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%1$@의 업데이트된 구성이 %2$@을(를) 초과하여 저장되지 않았습니다. 기존 파일은 변경되지 않았습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die aktualisierte Konfiguration für %1$@ überschreitet %2$@ und wurde nicht gesichert. Die vorhandene Datei bleibt unverändert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La configuration mise à jour pour %1$@ dépasse %2$@ et n’a pas été enregistrée. Le fichier existant est inchangé."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La configuración actualizada para %1$@ supera %2$@, por lo que no se guardó. El archivo existente no ha cambiado."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A configuração atualizada para %1$@ excede %2$@, então não foi salva. O arquivo existente não foi alterado."
+          }
+        }
+      }
+    },
+    "settings.status.configConflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configuration file changed externally while saving. Pending edits were kept — retry to apply them or cancel to discard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "保存期间配置文件被外部修改。待提交的编辑已保留——可重试以应用，或取消以放弃。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "儲存期間設定檔被外部修改。待提交的編輯已保留——可重試以套用，或取消以放棄。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "保存中に設定ファイルが外部で変更されました。保留中の編集は保持されています。再試行して適用するか、キャンセルして破棄してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "저장하는 동안 구성 파일이 외부에서 변경되었습니다. 대기 중인 편집이 유지되었습니다. 다시 시도하여 적용하거나 취소하여 버리세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die Konfigurationsdatei wurde während des Sicherns extern geändert. Ausstehende Änderungen wurden behalten – erneut versuchen zum Anwenden oder abbrechen zum Verwerfen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le fichier de configuration a été modifié à l’extérieur pendant l’enregistrement. Les modifications en attente ont été conservées — réessayez pour les appliquer ou annulez pour les ignorer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El archivo de configuración cambió externamente al guardar. Se conservaron las ediciones pendientes: reintenta para aplicarlas o cancela para descartarlas."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O arquivo de configuração foi alterado externamente ao salvar. As edições pendentes foram mantidas — tente novamente para aplicá-las ou cancele para descartá-las."
+          }
+        }
+      }
     }
 
   }

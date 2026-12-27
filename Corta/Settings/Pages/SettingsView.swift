@@ -145,7 +145,10 @@ struct SettingsView: View {
         if model.saveStatus.kind == .failed || model.saveStatus.kind == .adjusted {
             StatusRowView(
                 status: model.saveStatus,
-                action: Self.action(if: model.saveStatus.kind == .failed) { model.retryWrite() }
+                action: Self.action(if: model.saveStatus.kind == .failed) { model.retryWrite() },
+                secondaryAction: Self.action(if: model.saveStatus.secondaryActionTitle != nil) {
+                    model.cancelPendingWrite()
+                }
             )
             .padding(.horizontal, 24).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
