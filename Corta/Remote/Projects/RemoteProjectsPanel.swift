@@ -29,11 +29,7 @@ extension AppDelegate {
     ) {
         if let panel = projectPanels[scope] {
             if panel.attachedSheet == nil {
-                if let project {
-                    panel.model.select(project.id, editing: project)
-                } else if panel.model.activity == nil, let id, id != panel.model.selection {
-                    panel.model.select(id)
-                }
+                panel.model.reopen(id, editing: project)
             }
             (panel.attachedSheet ?? panel).makeKeyAndOrderFront(nil)
             return
@@ -152,8 +148,12 @@ final class RemoteProjectsPanel: NSPanel, NSWindowDelegate {
         cancel.keyEquivalent = "\r"
         alert.window.defaultButtonCell = cancel.cell as? NSButtonCell
         alert.beginSheetModal(for: self) { [weak self] answer in
-            guard let self, isVisible, answer == .alertSecondButtonReturn else { return }
-            model.approve(proposal)
+            guard let self else { return }
+            if isVisible, answer == .alertSecondButtonReturn {
+                model.approve(proposal)
+            } else {
+                model.cancel(proposal)
+            }
         }
     }
 

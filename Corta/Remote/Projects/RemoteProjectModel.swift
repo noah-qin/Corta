@@ -34,6 +34,11 @@ final class RemoteProjectModel {
             alias = project.usesAlias ? fields.host : nil
         }
 
+        // Canonically equivalent Unicode paths can name distinct remote folders.
+        func matches(_ other: Draft) -> Bool {
+            self == other && directory.utf8.elementsEqual(other.directory.utf8)
+        }
+
         var validationMessage: String? {
             if let problem = fields.inputProblem { return RemoteConnectForm.message(problem) }
             return RemoteProject.validPath(directory) ? nil : L10n.text("project.invalidDirectory")
@@ -61,7 +66,7 @@ final class RemoteProjectModel {
     struct Proposal {
         let operation: Operation
         let project: RemoteProject
-        let revision: UInt64
+        let id = UUID()
     }
 
     let coordinator: WorkspaceCoordinator
@@ -73,6 +78,9 @@ final class RemoteProjectModel {
     private(set) var layouts: WorkspaceStore.Snapshot
     private(set) var snapshot: RemoteProjectStore.Snapshot?
     private(set) var selection: UUID?
+    private(set) var pending: Proposal?
+    private var baseline = Draft()
+    private var isFirstLoad = true
     private(set) var aliases: [String] = []
     private(set) var activity: Activity?
     private(set) var message: String?
@@ -94,18 +102,29 @@ final class RemoteProjectModel {
         func matches(_ expected: UInt64) -> Bool { value.withLock { $0 == expected } }
     }
 
-    var draft = Draft() {
-        didSet {
-            if draft.fields.host != oldValue.fields.host || draft.alias != oldValue.alias {
+    private var contents = Draft()
+    var draft: Draft {
+        get { contents }
+        set {
+            // Losing focus can commit the same field value while a sheet
+            // opens or a save disables the form. Only edits invalidate it.
+            guard !newValue.matches(contents) else { return }
+            if newValue.fields.host != contents.fields.host || newValue.alias != contents.alias {
                 unavailableTypedAlias = nil
             }
-            invalidate()
-            copies = nil
-            showingCopies = false
-            message = nil
-            isError = false
-            copyCheckFailed = false
+            install(newValue)
         }
+    }
+
+    /// A selection change resets the review even when the two destinations match.
+    private func install(_ value: Draft) {
+        contents = value
+        invalidate()
+        copies = nil
+        showingCopies = false
+        message = nil
+        isError = false
+        copyCheckFailed = false
     }
 
     init(coordinator: WorkspaceCoordinator, store: RemoteProjectStore = .init()) {
@@ -117,10 +136,11 @@ final class RemoteProjectModel {
     var selected: Workspace? { selection.flatMap { layouts[$0] } }
     var saved: RemoteProject? { selection.flatMap { snapshot?[$0] } }
     var canEdit: Bool { selected != nil && layouts.isWritable && snapshot != nil }
+    var hasChanges: Bool { !draft.matches(baseline) }
     var missingAlias: Bool {
         if let alias = draft.alias, !aliases.contains(alias) { return true }
         if let typed = unavailableTypedAlias,
-            typed == draft.fields.host.trimmingCharacters(in: .whitespacesAndNewlines),
+            typed == SSHTarget.named(draft.fields.host)?.host,
             !aliases.contains(typed) {
             return true
         }
@@ -137,52 +157,96 @@ final class RemoteProjectModel {
     }
 
     func load(prefer id: UUID? = nil, editing project: RemoteProject? = nil) {
+        guard pending == nil, activity == nil || activity == .loading else { return }
+        let requested = id ?? project?.id
+        guard requested == nil || !hasChanges else { return }
         let request = begin(.loading)
-        let previous = id ?? selection
         task = Task { [store] in
             let result = await Task.detached(priority: .userInitiated) { try? store.load() }.value
             guard valid(request) else { return }
             let hosts = await loadAliases()
             guard valid(request) else { return }
-            snapshot = result
+            activity = nil
             layouts = coordinator.snapshot
+            if hasChanges {
+                // Keep the reviewed store revision too. A concurrent save in
+                // another panel must still trip the store's stale-write check.
+                refreshAliases(hosts)
+                if result != snapshot { report("project.stale") }
+                return
+            }
+            let initial = isFirstLoad
+            isFirstLoad = false
+            snapshot = result
             aliases = hosts
-            select(previous, editing: project)
+            if let requested {
+                restoreRequest(requested, editing: project)
+            } else {
+                restore(selection ?? (initial ? choices.first?.id : nil))
+            }
             if result == nil { report("project.unavailable") }
         }
     }
 
+    private func refreshAliases(_ hosts: [String]) {
+        if let host = SSHTarget.named(draft.fields.host)?.host, aliases.contains(host), !hosts.contains(host) {
+            unavailableTypedAlias = host
+        }
+        aliases = hosts
+        if missingAlias { report("project.aliasUnavailable") }
+    }
+
     func layoutsChanged() {
         guard layouts != coordinator.snapshot else { return }
-        let previousID = selection
-        let previousDraft = draft
-        let editing = editingTarget
         layouts = coordinator.snapshot
         guard activity != .loading else { return }
-        select(selection)
-        // A rename or another workspace save must not wipe a destination
-        // the user is still editing for the same record.
-        if let previousID, selection == previousID, layouts[previousID] != nil {
-            draft = previousDraft
-            editingTarget = editing
-            if let alias = draft.alias, !aliases.contains(alias) {
-                report("project.aliasUnavailable")
-            }
+        invalidate()
+        if selected == nil, saved == nil, !hasChanges {
+            restore(nil)
         }
     }
 
-    func select(_ id: UUID?, editing project: RemoteProject? = nil) {
-        let options = choices
-        selection = options.first { $0.id == id }?.id ?? options.first?.id
-        if let project, project.id == selected?.id, canEdit {
-            editingTarget = true
-            draft = Draft(project)
-        } else {
-            editingTarget = saved == nil
-            draft = Draft(saved)
+    /// External requests cannot pick a detached link. Only the panel's
+    /// explicit picker can select one for removal.
+    func reopen(_ id: UUID?, editing project: RemoteProject? = nil) {
+        guard let target = id ?? project?.id, activity == nil, pending == nil, !hasChanges else { return }
+        if selection == target, project == nil, let selected, selected == coordinator.snapshot[target] { return }
+        restoreRequest(target, editing: project)
+    }
+
+    private func restoreRequest(_ target: UUID, editing project: RemoteProject?) {
+        guard let layout = layouts[target], layout == coordinator.snapshot[target],
+              project == nil || project?.id == target else {
+            restore(nil)
+            return
         }
-        if aliases.contains(draft.fields.host) { draft.alias = draft.fields.host }
-        if let alias = draft.alias, !aliases.contains(alias) { report("project.aliasUnavailable") }
+        restore(target, editing: project)
+    }
+
+    func select(_ id: UUID?, editing project: RemoteProject? = nil) {
+        guard !hasChanges, pending == nil, activity != .saving else { return }
+        restore(id, editing: project)
+    }
+
+    func cancelEditing() {
+        guard pending == nil, activity != .saving else { return }
+        restore(selection)
+    }
+
+    private func restore(_ id: UUID?, editing project: RemoteProject? = nil) {
+        selection = id.flatMap { layouts[$0] != nil || snapshot?[$0] != nil ? $0 : nil }
+        let incoming = project?.id == selected?.id && canEdit ? project : nil
+        editingTarget = canEdit && (incoming != nil || saved == nil)
+        baseline = destination(saved)
+        install(incoming.map { destination($0) } ?? baseline)
+        unavailableTypedAlias = nil
+        if missingAlias { report("project.aliasUnavailable") }
+    }
+
+    private func destination(_ project: RemoteProject?) -> Draft {
+        var value = Draft(project)
+        if aliases.contains(value.fields.host) { value.alias = value.fields.host }
+        return value
     }
 
     func pick(_ alias: String) {
@@ -192,6 +256,7 @@ final class RemoteProjectModel {
     }
 
     func invalidate() {
+        pending = nil
         revision &+= 1
         task?.cancel()
         task = nil
@@ -246,7 +311,7 @@ final class RemoteProjectModel {
 
 extension RemoteProjectModel {
     func review() {
-        guard activity == nil, let project = current() else { return }
+        guard pending == nil, activity == nil, let project = current() else { return }
         let request = begin(.reviewing)
         copies = nil
         showingCopies = false
@@ -265,19 +330,29 @@ extension RemoteProjectModel {
     }
 
     func save() {
-        guard activity == nil, let project = current() else { return }
+        guard pending == nil, activity == nil, let project = current() else { return }
         update(project, removing: false)
     }
 
     func propose(_ operation: Operation) -> Proposal? {
-        guard activity == nil, let project = operation == .remove ? saved : current() else { return nil }
-        return Proposal(operation: operation, project: project, revision: revision)
+        guard pending == nil, activity == nil, let selection, selected == coordinator.snapshot[selection],
+              operation != .remove || !hasChanges,
+              let project = operation == .remove ? saved : current() else { return nil }
+        let proposal = Proposal(operation: operation, project: project)
+        pending = proposal
+        return proposal
+    }
+
+    func cancel(_ proposal: Proposal) {
+        if pending?.id == proposal.id { pending = nil }
     }
 
     /// Call only from the explicit approval button. A stale sheet, an
     /// edited draft or a disappeared alias cannot authorize another host.
     func approve(_ proposal: Proposal) {
-        guard activity == nil, proposal.revision == revision else { return }
+        guard activity == nil, pending?.id == proposal.id else { return }
+        pending = nil
+        guard selection == proposal.project.id, selected == coordinator.snapshot[proposal.project.id] else { return }
         let project = proposal.project
         if proposal.operation == .remove {
             guard saved == project else { return }
@@ -285,10 +360,19 @@ extension RemoteProjectModel {
             return
         }
         guard current() == project else { return }
+        connect(proposal)
+    }
+
+    private func connect(_ proposal: Proposal) {
         let request = begin(.connecting)
-        task = Task {
+        task = Task { [store] in
             do {
-                guard let ready = try await recheck(project, request: request) else { return }
+                guard let ready = try await recheck(proposal.project, request: request) else { return }
+                // Both privacy scopes share the link file. Writes already
+                // check its revision, but opening a connection is read-only.
+                let latest = try await Task.detached(priority: .userInitiated) { try store.load() }.value
+                guard valid(request) else { return }
+                guard latest == snapshot else { throw RemoteProject.Problem.stale }
                 open?(proposal.operation, ready)
             } catch {
                 if valid(request) { problem(error) }
@@ -300,21 +384,14 @@ extension RemoteProjectModel {
     private func recheck(_ project: RemoteProject, request: UInt64) async throws -> RemoteProject? {
         let hosts = await loadAliases()
         guard valid(request) else { return nil }
-        aliases = hosts
-        var checked = project
-        if hosts.contains(project.target.host) {
-            checked = RemoteProject(
-                workspaceID: project.workspaceID, target: project.target,
-                directory: project.directory, usesAlias: true)
-        }
-        if checked.usesAlias, !hosts.contains(checked.target.host) {
-            unavailableTypedAlias = checked.target.host
-            throw RemoteProject.Problem.aliasUnavailable
-        }
-        _ = try checked.verified(aliases: hosts)
+        refreshAliases(hosts)
+        // A name that became an alias since the sheet opened needs a
+        // fresh decision too. Do not substitute it for the reviewed host.
+        if !project.usesAlias, hosts.contains(project.target.host) { throw RemoteProject.Problem.stale }
+        _ = try project.verified(aliases: hosts)
         guard canEdit, let selected, selected.id == project.id, coordinator.snapshot[project.id] == selected
         else { throw RemoteProject.Problem.stale }
-        return checked
+        return project
     }
 
     private func update(_ project: RemoteProject, removing: Bool) {
@@ -347,7 +424,7 @@ extension RemoteProjectModel {
                 }
                 guard valid(request) else { return }
                 snapshot = next
-                select(selection)
+                restore(selection)
                 report(removing ? "project.removed" : "project.saved", error: false)
             } catch {
                 if valid(request) { problem(error) }
