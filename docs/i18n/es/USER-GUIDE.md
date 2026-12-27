@@ -10,6 +10,7 @@
 > Los nombres de la interfaz siguen la interfaz en español de Corta; las claves de configuración, los comandos y el código se mantienen en el original.
 > Los cambios de pegado, enlaces y trabajo remoto se han actualizado según este commit inglés: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > La sección [Espacios de trabajo](../../USER-GUIDE.md#workspaces) sigue la versión inglesa del commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
+> La sección [Simuladores móviles](../../USER-GUIDE.md#mobile-simulators) sigue la versión inglesa del commit `7bef5a2d222173ead842bcbe96bc84a4e9db1bb2`.
 
 Todo lo que hace Corta y cómo llegar a ello. Cada sección dice dónde está la función — un menú, un atajo, un ajuste — y
 enlaza con la referencia que tiene los detalles. Los atajos son los predeterminados, y todos salvo Buscar siguiente y
@@ -246,11 +247,17 @@ Los nombres y las rutas locales confirmadas se guardan sin cifrar en `workspaces
 <a id="mobile-simulators"></a>
 ## Simuladores móviles
 
-Pulsa el teléfono en la barra de herramientas y elige un dispositivo o «Nuevo simulador». iOS requiere un entorno de ejecución de Xcode compatible. Para Android instala el SDK, el emulador y una imagen del sistema. Cuando arranque el iPhone Duo, pulsa «Desplegar» o «Plegar» bajo la vista previa. Con un Xcode compatible, «Marco del dispositivo» muestra la vista nativa de Device Hub. Detén la grabación antes de cambiar de pantalla y empieza otra después.
+Pulsa el teléfono en la barra de herramientas y elige un dispositivo o «Nuevo simulador». iOS requiere un entorno de ejecución de Xcode compatible. Para Android instala el SDK, el emulador y una imagen del sistema. Con una versión compatible de Xcode, el marco del iPhone Duo incluye los controles de Apple para girar, plegar, abrir parcialmente y desplegar el dispositivo. Sin marco puedes pulsar «Plegar» o «Desplegar». Detén la grabación antes de cambiar de pantalla y empieza otra después.
+
+Los cuatro botones de Duo tienen el mismo ancho y sus iconos permanecen verticales. Pasa el puntero por el nombre del dispositivo para ver el estado. El naranja indica que está arrancando o esperando la primera imagen. A 1×, desliza brevemente hacia abajo con rapidez para cerrar el cajón de aplicaciones en los lanzadores Pixel y Launcher3 compatibles. Salvo en el modo de ahorro de energía, la vista previa usa más píxeles para mejorar el texto pequeño.
+
+En versiones compatibles, la vista previa amplía el teléfono plegado sin cambiar la resolución de las capturas. En iOS 27.3, la pantalla puede quedar negra al cambiar de panel o mostrar el contenido al revés al cerrar el teléfono en horizontal. Espera a que el texto se lea correctamente antes de tocar la pantalla o hacer una captura. Al cerrar el dispositivo tras dos giros, el contenido puede quedar de lado.
 
 Después de girar o plegar el dispositivo, vuelve a consultar la posición del control con `find`. Las coordenadas de los toques y deslizamientos de la CLI parten de la esquina superior izquierda de la pantalla visible.
 
 Android solicita 2 GiB de RAM para el sistema invitado de forma predeterminada y conserva la resolución y la frecuencia de actualización. Para usar scripts o agentes de IA, activa `simulator-cli`, desactivado por defecto, y abre un panel nuevo.
+
+Si `corta sim capabilities` incluye `pinch`, usa `corta sim pinch out` para ampliar el contenido de la app de iOS y `corta sim pinch in` para reducirlo. El gesto del trackpad ajusta la vista previa.
 
 En Android con sensor de bisagra, elige la posición o el ángulo en las opciones de visualización. Girar conserva el bloqueo de rotación. Arrastra con Opción para simular dos dedos. En SFTP, selecciona un archivo y pulsa Espacio para verlo o usa el menú contextual para compartirlo. Ambas acciones descargan una copia temporal. Si mueves una carpeta del espacio de trabajo, revisa la ruta sugerida antes de confirmar.
 
