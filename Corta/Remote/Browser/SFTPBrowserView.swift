@@ -28,7 +28,7 @@ import SwiftUI
 /// in a toolbar popover, as Safari's downloads do, so they take no room
 /// while nothing is moving; a status line at the foot. Conflicts are a
 /// sheet, the new-directory and rename prompts a small sheet with one
-/// field, delete an alert — each driven by a piece of model state, so
+/// field, delete a confirmation sheet — each driven by a piece of model state, so
 /// nothing here holds view-local truth the tests cannot reach.
 struct SFTPBrowserView: View {
     @Bindable var model: SFTPBrowserModel
@@ -69,17 +69,32 @@ struct SFTPBrowserView: View {
         .sheet(item: $model.textPrompt) { prompt in
             TextPromptSheet(prompt: prompt, model: model)
         }
-        .alert(
-            model.deleteConfirmation?.title ?? "",
-            isPresented: deleteConfirmationPresented,
-            presenting: model.deleteConfirmation
-        ) { _ in
-            Button(L10n.text("common.cancel"), role: .cancel) {}
-            Button(L10n.text("sftp.action.deleteConfirm"), role: .destructive) {
-                model.confirmDelete()
+        .sheet(item: deleteBinding) { prompt in
+            VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
+                Text(verbatim: prompt.title).font(.headline)
+                ScrollView {
+                    Text(verbatim: prompt.message)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 240)
+                HStack {
+                    Spacer()
+                    Button(L10n.text("common.cancel"), role: .cancel) {
+                        model.cancelDelete(prompt.id)
+                    }
+                    .cortaPrimaryGlassButton()
+                    .keyboardShortcut(.defaultAction)
+                    Button(L10n.text("sftp.action.deleteConfirm"), role: .destructive) {
+                        model.confirmDelete(prompt.id)
+                    }
+                    .cortaSecondaryGlassButton()
+                }
             }
-        } message: { confirmation in
-            Text(confirmation.message)
+            .onExitCommand { model.cancelDelete(prompt.id) }
+            .padding(CortaDesign.Spacing.compactSheet)
+            .frame(width: 460)
         }
     }
 
@@ -96,10 +111,11 @@ struct SFTPBrowserView: View {
             })
     }
 
-    private var deleteConfirmationPresented: Binding<Bool> {
-        Binding(
-            get: { model.deleteConfirmation != nil },
-            set: { if !$0 { model.deleteConfirmation = nil } })
+    private var deleteBinding: Binding<SFTPBrowserModel.DeleteConfirmation?> {
+        let presented = model.deleteConfirmation?.id
+        return Binding(
+            get: { model.deleteConfirmation },
+            set: { if $0 == nil, let presented { model.cancelDelete(presented) } })
     }
 
     // MARK: - Host entry, connecting, failure
@@ -236,6 +252,18 @@ extension SFTPBrowserView {
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if !model.deleteFailures.isEmpty {
+                Divider()
+                ScrollView {
+                    Text(verbatim: model.deleteFailures.joined(separator: "\n"))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 100)
+                .font(.callout)
+                .foregroundStyle(CortaDesign.Colors.statusError)
+                .padding(8)
+            }
             if let listingError = model.listingError {
                 Divider()
                 HStack(alignment: .firstTextBaseline) {
@@ -318,7 +346,7 @@ extension SFTPBrowserView {
             }.disabled(model.selectedEntries.count != 1)
             Button(L10n.text("sftp.action.edit")) { model.requestEdit() }.disabled(!model.canEditSelection)
             Button(L10n.text("sftp.action.delete"), role: .destructive) { model.requestDelete(model.selectedEntries) }
-                .disabled(model.selectedEntries.isEmpty)
+                .disabled(model.selectedEntries.isEmpty || model.isLoading || model.isDeleting)
             Divider()
             Button(L10n.text("sftp.action.up")) { model.navigateUp() }
                 .disabled(model.currentPath == "/")

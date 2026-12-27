@@ -35643,28 +35643,18 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete the folder “%1$@” on %2$@? It contains %#@entries@. A folder must be empty before it can be deleted, and deletion cannot be undone."
-          },
-          "substitutions": {
-            "entries": {
-              "argNum": 3,
-              "formatSpecifier": "ld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg entry"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg entries"
-                    }
-                  }
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$ld direct child"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$ld direct children"
                 }
               }
             }
@@ -35672,138 +35662,275 @@
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "要删除 %2$@ 上的文件夹“%1$@”吗？其中包含 %3$ld 个条目。文件夹必须为空才能删除，且删除无法撤销。"
+            "state": "needs_review",
+            "value": "%1$ld 个直接子项"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "要刪除 %2$@ 上的檔案夾「%1$@」嗎？其中包含 %3$ld 個項目。檔案夾必須為空才能刪除，且刪除無法復原。"
+            "value": "%1$ld 個直接子項目"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%2$@ のフォルダ「%1$@」を削除しますか? %3$ld 件の項目が含まれています。フォルダは空でないと削除できず、削除は取り消せません。"
+            "value": "直下の項目は %1$ld 件"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%2$@의 폴더 “%1$@”을(를) 삭제하시겠습니까? 항목 %3$ld개가 들어 있습니다. 폴더는 비어 있어야 삭제할 수 있으며 삭제는 되돌릴 수 없습니다."
+            "value": "바로 아래 항목 %1$ld개"
           }
         },
         "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Den Ordner „%1$@“ auf %2$@ löschen? Er enthält %#@entries@. Ein Ordner muss leer sein, um gelöscht werden zu können, und das Löschen kann nicht rückgängig gemacht werden."
-          },
-          "substitutions": {
-            "entries": {
-              "argNum": 3,
-              "formatSpecifier": "ld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "needs_review",
-                      "value": "%arg Eintrag"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "needs_review",
-                      "value": "%arg Einträge"
-                    }
-                  }
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "%1$ld direkt enthaltener Eintrag"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "%1$ld direkt enthaltene Einträge"
                 }
               }
             }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Supprimer le dossier « %1$@ » sur %2$@ ? Il contient %#@entries@. Un dossier doit être vide pour pouvoir être supprimé, et la suppression est irréversible."
-          },
-          "substitutions": {
-            "entries": {
-              "argNum": 3,
-              "formatSpecifier": "ld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "needs_review",
-                      "value": "%arg élément"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "needs_review",
-                      "value": "%arg éléments"
-                    }
-                  }
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "%1$ld élément directement dans ce dossier"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "%1$ld éléments directement dans ce dossier"
                 }
               }
             }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "¿Eliminar la carpeta «%1$@» en %2$@? Contiene %#@entries@. Una carpeta debe estar vacía para poder eliminarla, y la eliminación no se puede deshacer."
-          },
-          "substitutions": {
-            "entries": {
-              "argNum": 3,
-              "formatSpecifier": "ld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "needs_review",
-                      "value": "%arg elemento"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "needs_review",
-                      "value": "%arg elementos"
-                    }
-                  }
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "%1$ld elemento directamente en esta carpeta"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "%1$ld elementos directamente en esta carpeta"
                 }
               }
             }
           }
         },
         "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Apagar a pasta “%1$@” em %2$@? Ela contém %#@entries@. Uma pasta precisa estar vazia para ser apagada, e a exclusão não pode ser desfeita."
-          },
-          "substitutions": {
-            "entries": {
-              "argNum": 3,
-              "formatSpecifier": "ld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "needs_review",
-                      "value": "%arg item"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "needs_review",
-                      "value": "%arg itens"
-                    }
-                  }
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "%1$ld item diretamente nesta pasta"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "%1$ld itens diretamente nesta pasta"
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "sftp.delete.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct child count unknown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "直接子项数未知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "直接子項目數量未知"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "直下の項目数は不明です"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "바로 아래 항목 수를 알 수 없음"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Anzahl der direkt enthaltenen Einträge unbekannt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nombre d’éléments directement dans ce dossier inconnu"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se desconoce el número de elementos directamente en esta carpeta"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Quantidade desconhecida de itens diretamente nesta pasta"
+          }
+        }
+      }
+    },
+    "sftp.delete.emptyOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only empty folders can be deleted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "只能删除空文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "只能刪除空檔案夾。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "空のフォルダのみ削除できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "빈 폴더만 삭제할 수 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nur leere Ordner können gelöscht werden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Seuls les dossiers vides peuvent être supprimés."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Solo se pueden eliminar carpetas vacías."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Só é possível apagar pastas vazias."
+          }
+        }
+      }
+    },
+    "sftp.delete.changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” changed. Review it before trying to delete it again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%1$@”已更改。请核对后再尝试删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「%1$@」已變更。請確認後再嘗試刪除。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「%1$@」が変更されました。確認してからもう一度削除してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%1$@”이(가) 변경되었습니다. 확인한 후 다시 삭제해 주세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„%1$@“ hat sich geändert. Prüfe den Eintrag vor dem erneuten Löschen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "« %1$@ » a changé. Vérifiez cet élément avant de réessayer de le supprimer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "«%1$@» ha cambiado. Revísalo antes de volver a intentar eliminarlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%1$@” mudou. Confira o item antes de tentar apagá-lo novamente."
           }
         }
       }

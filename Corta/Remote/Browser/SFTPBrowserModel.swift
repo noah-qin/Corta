@@ -118,6 +118,7 @@ final class SFTPBrowserModel {
         /// The connection the message named: a host change before the
         /// confirm must not run it against another machine.
         let connection: Int
+        let generation: Int
         let title: String
         let message: String
     }
@@ -162,8 +163,12 @@ final class SFTPBrowserModel {
         get { fields.host }
         set { fields.host = newValue }
     }
-    var connectionGeneration = 0
-    var directoryGeneration = 0
+    var connectionGeneration = 0 {
+        didSet { resetDeleteState(disconnected: true) }
+    }
+    var directoryGeneration = 0 {
+        didSet { resetDeleteState(disconnected: false) }
+    }
 
     var connectionState: ConnectionState
     /// What a failed connection is shown as: a sentence for the kind of
@@ -193,7 +198,9 @@ final class SFTPBrowserModel {
     @ObservationIgnored var entryPreparation: Task<Void, Never>?
     @ObservationIgnored var entryGeneration = 0
     var hiddenEntries = 0
-    var selection: Set<String> = []
+    var selection: Set<String> = [] {
+        didSet { if selection != oldValue { invalidateDelete() } }
+    }
     /// The table's sort, applied on every listing and whenever it changes.
     var sortColumn: SortColumn = .name { didSet { applyVisibleEntries() } }
     var sortAscending = true { didSet { applyVisibleEntries() } }
@@ -230,6 +237,9 @@ final class SFTPBrowserModel {
     /// The prompt states the view renders as sheets/alerts.
     var textPrompt: TextPrompt?
     var deleteConfirmation: DeleteConfirmation?
+    @ObservationIgnored var deletePreparation: Task<Void, Never>?
+    var isDeleting = false
+    var deleteFailures: [String] = []
     var conflictPrompts: [ConflictPrompt] { transferQueue.conflictPrompts }
 
     // MARK: - Wiring (set by the controller; the model never sees AppKit)
