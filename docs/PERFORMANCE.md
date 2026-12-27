@@ -2197,10 +2197,11 @@ latest three-way comparison.
 
 ### 5.33 Terminal V2 measurements
 
-**2026-12-26, development builds.** Apple M5 with 32 GiB RAM, macOS
+**2026-12-26 to 2026-12-27, development builds.** Apple M5 with 32 GiB RAM, macOS
 27.3 (26C62), Xcode 27.3 (27C47), Swift 6.4.4, arm64, AC power.
 The reference is `8fd5514e`. Its terminal sources, renderer and
-performance tests match the UI base `2cdee66a`. The V2 core matches
+performance tests match both UI revisions `2cdee66a` and `c941ed65`.
+The V2 core matches
 `2d247263` unless an earlier measurement is labelled separately.
 Both core builds used
 `swift build --package-path CortaTerminal -c release --product corta-bench`.
@@ -2414,4 +2415,31 @@ frame CPU sample ends before display. Neither establishes visible FPS or
 keypress-to-glass latency. Interactive input and scrolling request the
 full display rate, subject to thermal limits. A quiet unfocused split
 requests a maximum of 30 Hz.
+
+#### Eight-hour session endurance
+
+Three builds ran concurrently from 23:56 on December 26 to 07:56 on
+December 27, 2026 (UTC+8). Each process completed 480 one-minute cycles
+in at least 28,800 seconds and exited with status 0. All 1,440 cycles
+passed. Every sample reported four open file descriptors. An earlier
+session ended after 223, 156 and 54 cycles on the respective builds.
+Those partial runs are excluded. Each new process started at cycle one.
+
+Each cycle opened a fresh PTY, resized it twice, verified echo and closed
+it. A separate terminal in the same process kept a 10,000-row history
+across cycles. It received styled English, Chinese and emoji, alternated
+between 72 and 120 columns, compressed history and checked that a unique
+marker was still searchable.
+
+| V2 build | Cycles | Errors | First hour MiB | Last hour MiB | Highest footprint MiB | Highest RSS MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial integration | 480 | 0 | 8.23 | 6.42 | 12.86 | 38.73 |
+| With wrap correction | 480 | 0 | 6.95 | 6.81 | 14.41 | 38.34 |
+| With direct ASCII append (`2d247263`) | 480 | 0 | 8.23 | 6.91 | 15.22 | 36.86 |
+
+The first and last hours show median process footprint over 60 samples
+each. Maxima cover the one-minute samples only. The latest build ended at
+6.89 MiB. These observations cover the headless workload and cannot rule
+out leaks in other workloads or in the graphical app. To reproduce the
+current run, use `corta-bench --stability --eight-hours` in Release.
 

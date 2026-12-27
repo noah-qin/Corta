@@ -740,6 +740,10 @@ Additional measurements:
   descriptors and footprint in the CSV. Each cycle resizes a PTY, checks
   echo and verifies a marker across resize, compression and search in a
   long-lived history. The process exits nonzero if any cycle fails.
+  Check for 480 consecutive samples and at least 28,800 elapsed seconds
+  in a single process. Keep interrupted attempts separate. The
+  [eight-hour measurements](PERFORMANCE.md#eight-hour-session-endurance)
+  include the first and last hours and the highest sampled footprint.
 - **GPU resource lifetimes.** `TEST_RUNNER_CORTA_STRESS_SECONDS=300` with
   the whole `CortaTests/ImageMemoryAndTextureTests` suite; check the printed
   cycle count, since a method-only filter can select no Swift Testing case.
