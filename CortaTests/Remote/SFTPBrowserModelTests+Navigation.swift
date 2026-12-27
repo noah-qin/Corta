@@ -245,16 +245,14 @@ extension SFTPBrowserModelTests {
         #expect(confirmation.message.contains("build-box"))
         #expect(confirmation.message.contains("1"))
 
-        model.confirmDelete()
-        await waitUntil("deleted") { !fake.removedDirectories.isEmpty }
+        fake.lstatResults["/srv/app/old"] = makeEntry("old", permissions: 0o040755).attributes
+        model.confirmDelete(confirmation.id)
+        await waitUntil("deleted") { !model.isDeleting }
         #expect(fake.removedDirectories == ["/srv/app/old"])
         #expect(fake.removed.isEmpty, "a directory goes to rmdir, never to remove")
     }
 
-    /// The confirmation names a path; the delete must act on that path even
-    /// when the listing moved on before the user confirmed — the same name
-    /// in the new directory is a different file.
-    @Test("delete removes what the confirmation named, wherever the listing is now")
+    @Test("navigation invalidates deletion even when the same name exists in both directories")
     func deleteUsesTheConfirmedDirectory() async throws {
         let fake = FakeSFTPClient()
         fake.listings["/srv/app"] = [makeEntry("a.txt")]
@@ -264,13 +262,17 @@ extension SFTPBrowserModelTests {
         model.selection = ["a.txt"]
         model.requestDelete(model.selectedEntries)
         await waitUntil("confirmation") { model.deleteConfirmation != nil }
-        #expect(model.deleteConfirmation?.message.contains("/srv/app/a.txt") == true)
-
+        let prompt = try #require(model.deleteConfirmation)
+        #expect(prompt.message.contains("/srv/app/a.txt"))
+        fake.lstatResults["/srv/app/a.txt"] = makeEntry("a.txt").attributes
+        fake.lstatResults["/srv/other/a.txt"] = makeEntry("a.txt").attributes
         model.navigate(to: "/srv/other")
         await waitUntil("navigated") { model.currentPath == "/srv/other" }
-        model.confirmDelete()
-        await waitUntil("deleted") { !fake.removed.isEmpty }
-        #expect(fake.removed == ["/srv/app/a.txt"])
+        #expect(model.deleteConfirmation == nil)
+        model.confirmDelete(prompt.id)
+        await waitUntil("idle") { !model.isDeleting }
+        #expect(fake.removed.isEmpty)
+        #expect(fake.removedDirectories.isEmpty)
     }
 
     // MARK: - Transfers
@@ -356,7 +358,9 @@ extension SFTPBrowserModelTests {
         await waitUntil("confirmation") { model.deleteConfirmation != nil }
         #expect(model.deleteConfirmation?.message
             == L10n.format("sftp.delete.message.file", "/srv/app/" + shown, "build-box"))
-        model.confirmDelete()
+        let prompt = try #require(model.deleteConfirmation)
+        fake.lstatResults["/srv/app/" + hostile] = makeEntry(hostile).attributes
+        model.confirmDelete(prompt.id)
         await waitUntil("removed") { fake.removed == ["/srv/app/" + hostile] }
     }
 
