@@ -31,8 +31,12 @@ struct RemoteProjectsView: View {
             } else if model.snapshot == nil {
                 empty(L10n.text("project.unavailable"), icon: "exclamationmark.triangle")
             } else if model.selection == nil {
-                empty(L10n.text(model.layouts.isWritable ? "project.empty" : "workspace.readOnly"),
-                      icon: "square.grid.2x2")
+                if model.choices.isEmpty {
+                    empty(L10n.text(model.layouts.isWritable ? "project.empty" : "workspace.readOnly"),
+                          icon: "square.grid.2x2")
+                } else {
+                    Text(L10n.text("project.stale")).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else if model.canEdit, model.showingCopies, let copies = model.copies {
                 RemoteProjectCopiesView(draft: model.draft, copies: copies)
             } else {
@@ -54,6 +58,8 @@ struct RemoteProjectsView: View {
                                 Text(L10n.text("workspace.readOnly"))
                             } else if let saved = model.saved {
                                 orphan(saved)
+                            } else {
+                                Text(L10n.text("project.stale"))
                             }
                             association
                             feedback
@@ -92,15 +98,18 @@ struct RemoteProjectsView: View {
 
     private var workspacePicker: some View {
         HStack(spacing: 12) {
-            if let selection = model.selection {
+            if !model.choices.isEmpty {
                 Picker(L10n.text("workspace.name"), selection: Binding(
-                    get: { model.selection ?? selection }, set: { model.select($0) }
+                    get: { model.selection }, set: { model.select($0) }
                 )) {
-                    ForEach(model.choices) { choice in Text(verbatim: choice.title).tag(choice.id) }
+                    if model.selected == nil && model.saved == nil {
+                        Text(L10n.text("workspace.savedLayouts")).tag(model.selection)
+                    }
+                    ForEach(model.choices) { choice in Text(verbatim: choice.title).tag(Optional(choice.id)) }
                 }
                 .lineLimit(1).truncationMode(.middle)
                 .accessibilityIdentifier("project.workspace")
-                .disabled(model.activity == .saving || model.activity == .loading)
+                .disabled(model.hasChanges || model.activity == .saving || model.activity == .loading)
             } else {
                 Text(L10n.text("workspace.savedLayouts")).font(.headline)
             }
@@ -313,7 +322,7 @@ private extension RemoteProjectsView {
 
     @ViewBuilder
     private var removeAssociationButton: some View {
-        if model.saved != nil {
+        if model.saved != nil && !model.hasChanges {
             Button(L10n.text("project.removeAction"), role: .destructive) { confirm(.remove) }
                 .fixedSize()
                 .accessibilityIdentifier("project.remove")
@@ -322,16 +331,15 @@ private extension RemoteProjectsView {
 
     @ViewBuilder
     private var editAssociationButtons: some View {
+        if model.hasChanges || (model.canEdit && model.saved != nil) {
+            Button(L10n.text("common.cancel")) { model.cancelEditing() }.fixedSize()
+        }
         if model.canEdit {
-            if model.saved != nil {
-                Button(L10n.text("common.cancel")) { model.select(model.selection) }.fixedSize()
-            }
             Button(L10n.text("project.save")) { model.save() }
                 .cortaPrimaryGlassButton()
                 .fixedSize()
                 .accessibilityIdentifier("project.save")
-                .disabled(model.missingAlias || model.draft.validationMessage != nil ||
-                          (model.saved != nil && model.draft == RemoteProjectModel.Draft(model.saved)))
+                .disabled(model.missingAlias || model.draft.validationMessage != nil || !model.hasChanges)
         }
     }
 
