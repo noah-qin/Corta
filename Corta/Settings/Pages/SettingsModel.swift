@@ -319,13 +319,13 @@ final class SettingsModel {
 
 extension SettingsModel {
     /// Written only if the file itself would accept it (`agent-processes`).
+    /// Names between 33 and 80 UTF-8 bytes are saved without truncation, with
+    /// an explicit warning about macOS's 32-byte `proc_name` limit.
     func setAgentProcesses(_ value: String) {
         commit { configuration in
-            guard let names = Configuration.normalizedAgentProcesses(value) else {
-                return L10n.text("settings.status.agentProcesses")
-            }
-            configuration.agentProcesses = names
-            return nil
+            let validation = Configuration.validateAgentProcesses(value)
+            if case .valid(let names, _) = validation { configuration.agentProcesses = names }
+            return validation.saveStatusMessage
         }
     }
 }

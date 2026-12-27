@@ -88436,6 +88436,242 @@
           }
         }
       }
+    },
+    "privacy.share.maskOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masking is off. Secrets and home paths will be included in this draft as shown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已关闭脱敏。敏感内容和主目录路径将按预览原样写入草稿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已關閉去識別化。敏感內容與家目錄路徑將依預覽原樣寫入草稿。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "マスクはオフです。機密情報とホームパスはプレビューの通り下書きに含まれます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "마스킹이 꺼져 있습니다. 민감한 정보와 홈 경로가 미리보기 그대로 초안에 포함됩니다。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maskierung ist aus. Geheimnisse und Home-Pfade werden wie angezeigt in den Entwurf übernommen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le masquage est désactivé. Les secrets et chemins personnels seront inclus tels quels dans le brouillon."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El enmascarado está desactivado. Los secretos y rutas personales se incluirán tal cual en el borrador."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A ocultação está desativada. Segredos e caminhos pessoais serão incluídos no rascunho como exibido."
+          }
+        }
+      }
+    },
+    "privacy.share.maskOffWithPath": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masking is off. Secrets, home paths, and the additional path above are no longer hidden."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已关闭脱敏。敏感内容、主目录路径以及上方额外指定的路径均不再遮盖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已關閉去識別化。敏感內容、家目錄路徑以及上方額外指定的路徑皆不再遮蓋。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "マスクはオフです。機密情報、ホームパス、および上で指定した追加パスは隠されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "마스킹이 꺼져 있습니다. 민감한 정보, 홈 경로 및 위에 추가 지정한 경로가 더 이상 가려지지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maskierung ist aus. Geheimnisse, Home-Pfade und der oben angegebene Zusatzpfad werden nicht mehr verborgen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le masquage est désactivé. Les secrets, chemins personnels et le chemin supplémentaire ci-dessus ne sont plus masqués."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El enmascarado está desactivado. Los secretos, rutas personales y la ruta adicional de arriba ya no se ocultan."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A ocultação está desativada. Segredos, caminhos pessoais e o caminho adicional acima não são mais ocultados."
+          }
+        }
+      }
+    },
+    "settings.status.agentProcessesLong": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved without truncation. macOS reports at most 32 UTF-8 bytes for direct process names, so these may not match completely: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已按原样保存（未截断）。macOS 直接上报的进程名最多 32 个 UTF-8 字节，以下名称可能无法完整识别：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已依原樣儲存（未截斷）。macOS 直接回報的行程名稱最多 32 個 UTF-8 位元組，以下名稱可能無法完整辨識：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "切り詰めずに保存しました。macOS が直接報告するプロセス名は最大 32 UTF-8 バイトのため、以下は完全に一致しない場合があります: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "잘림 없이 저장되었습니다. macOS가 직접 보고하는 프로세스 이름은 최대 32 UTF-8바이트이므로 다음 이름은 완전히 일치하지 않을 수 있습니다: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ungekürzt gespeichert. macOS meldet für direkte Prozessnamen höchstens 32 UTF-8-Bytes; diese werden ggf. nicht vollständig erkannt: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Enregistré sans troncature. macOS signale au plus 32 octets UTF-8 pour les noms de processus directs ; ceux-ci risquent de ne pas correspondre entièrement : %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Guardado sin truncar. macOS informa como máximo 32 bytes UTF-8 para nombres de proceso directos; es posible que estos no coincidan por completo: %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Salvo sem truncamento. O macOS informa no máximo 32 bytes UTF-8 para nomes de processo diretos; estes podem não corresponder totalmente: %@"
+          }
+        }
+      }
+    },
+    "settings.warning.agentProcessesMacOSLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can be saved (up to 80 bytes), not truncated, but macOS reports at most 32 UTF-8 bytes for direct process names: %@. Detection alone does not enable trusted waiting events."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "可按原样保存（上限 80 字节，不截断），但 macOS 直接上报的进程名最多 32 个 UTF-8 字节：%@。仅识别进程名不会启用可信的等待事件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "可依原樣儲存（上限 80 位元組，不截斷），但 macOS 直接回報的行程名稱最多 32 個 UTF-8 位元組：%@。僅辨識行程名稱不會啟用可信的等待事件。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "切り詰めずに保存できます（最大 80 バイト）が、macOS が直接報告するプロセス名は最大 32 UTF-8 バイトです: %@。プロセス検出だけでは信頼できる待機イベントにはなりません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "잘림 없이 저장할 수 있지만(최대 80바이트), macOS가 직접 보고하는 프로세스 이름은 최대 32 UTF-8바이트입니다: %@. 프로세스 감지만으로는 신뢰할 수 있는 대기 이벤트가 활성화되지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Speicherbar (bis 80 Bytes, ungekürzt), aber macOS meldet direkt höchstens 32 UTF-8-Bytes: %@. Erkennung allein erzeugt keine vertrauenswürdigen Warteereignisse."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Enregistrable (jusqu’à 80 octets, sans troncature), mais macOS signale au plus 32 octets UTF-8 : %@. La détection seule ne crée pas d’événements d’attente fiables."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se puede guardar (hasta 80 bytes, sin truncar), pero macOS informa como máximo 32 bytes UTF-8: %@. Detectar el proceso no habilita eventos de espera confiables."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pode ser salvo (até 80 bytes, sem truncamento), mas o macOS informa no máximo 32 bytes UTF-8: %@. Apenas detectar o processo não ativa eventos de espera confiáveis."
+          }
+        }
+      }
     }
 
   }

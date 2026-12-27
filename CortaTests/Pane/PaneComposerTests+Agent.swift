@@ -92,17 +92,91 @@ extension PaneComposerTests {
         let path = try #require(views.compactMap { $0 as? NSTextField }.first {
             $0.placeholderString == L10n.text("privacy.share.path")
         })
-        #expect(mask.state == .on && path.isEnabled && path.stringValue.isEmpty)
+        let notice = try #require(views.compactMap { $0 as? NSTextField }.first {
+            $0.accessibilityIdentifier() == "agent-transfer-redaction-notice"
+        })
+        #expect(mask.state == .on && path.isEnabled && path.stringValue.isEmpty && notice.isHidden)
         path.stringValue = "/original/path"
         pane.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: path))
-        #expect(!field.string.contains(path.stringValue))
+        #expect(!field.string.contains(path.stringValue) && notice.isHidden)
+        // Turning masking off discloses that the additional path is no longer hidden,
+        // while keeping the entered path so toggling masking back on restores it.
         mask.performClick(nil)
         #expect(!path.isEnabled && field.string.contains("token=example") && field.string.contains("/original/path"))
+        #expect(!notice.isHidden && notice.stringValue == L10n.text("privacy.share.maskOffWithPath"))
+        // Switching source/body preserves masking state and additional path.
+        source.performClick(nil)
+        #expect(mask.state == .off && path.stringValue == "/original/path" && !notice.isHidden)
+        if bodyOnly { body.performClick(nil) }
+        #expect(path.stringValue == "/original/path" && mask.state == .off)
         mask.performClick(nil)
-        #expect(!field.string.contains(path.stringValue) && !field.string.contains("token=example"))
+        #expect(!field.string.contains(path.stringValue) && !field.string.contains("token=example") && notice.isHidden)
         path.stringValue = ""
         pane.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: path))
         return field.string
+    }
+
+    @Test func unmaskedNoticeWithoutAdditionalPathStillWarns() throws {
+        let writer = PasteTestWriter()
+        let fixture = try makeFixture(seams: writer.seams)
+        defer { fixture.tearDown() }
+        let host = PreviewHost(contentRect: fixture.window.frame, styleMask: .titled, backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        defer { host.close() }
+        let payload = try #require(AgentPanePayload.make(
+            text: "token=synthetic", paneName: "Build", host: nil, directory: nil, command: nil, exitStatus: nil))
+        AgentPanePreview.present(payload, to: "Local Agent", in: host) { _, _ in }
+        let sheet = try #require(host.preview)
+        let view = try #require(sheet.contentView)
+        func descendants(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap { descendants($0) } }
+        let views = descendants(view)
+        let mask = try #require(views.compactMap { $0 as? NSButton }.first {
+            $0.title == L10n.text("privacy.share.mask")
+        })
+        let notice = try #require(views.compactMap { $0 as? NSTextField }.first {
+            $0.accessibilityIdentifier() == "agent-transfer-redaction-notice"
+        })
+        mask.performClick(nil)
+        #expect(!notice.isHidden && notice.stringValue == L10n.text("privacy.share.maskOff"))
+        #expect(writer.chunks.isEmpty)
+    }
+
+    @Test func cancellingOrLosingTargetNeverMutatesDraftOrSendsBytes() throws {
+        let writer = PasteTestWriter()
+        let fixture = try makeFixture(seams: writer.seams)
+        defer { fixture.tearDown() }
+        let host = PreviewHost(contentRect: fixture.window.frame, styleMask: .titled, backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        defer { host.close() }
+        let composer = fixture.composer
+        try #require(composer.offer("existing"))
+        let payload = try #require(AgentPanePayload.make(
+            text: "token=synthetic", paneName: "Build", host: nil, directory: nil, command: nil, exitStatus: nil))
+        var targetAvailable = true
+        var confirmed = false
+        AgentPanePreview.present(payload, to: "Local Agent", in: host) { text, _ in
+            confirmed = true
+            guard targetAvailable else { return }
+            _ = composer.offer(text)
+        }
+        let targetSessionID = fixture.session.id
+        targetAvailable = false
+        host.finish?(.alertFirstButtonReturn)
+        #expect(confirmed && composer.textView?.string == "existing")
+        #expect(fixture.session.id == targetSessionID && writer.chunks.isEmpty && !fixture.session.hasPendingPaste)
+
+        // Private source or pane can never be resolved as an agent transfer target.
+        let window = TerminalWindowController(setup: .init(isPrivate: true))
+        defer {
+            for tab in window.tabs { tab.split.teardown() }
+            window.window?.close()
+        }
+        let privatePane = try #require(window.selectedTab?.split.focusedPane)
+        let privateSessionID = try #require(privatePane.session?.id)
+        #expect(privatePane.isPrivate)
+        #expect(AgentPaneTargets.candidates(in: window, excluding: privatePane, configured: "claude").isEmpty)
+        #expect(AgentPaneTargets.resolve(
+            privatePane.taskNotifier.paneID, sessionID: privateSessionID, in: window, configured: "claude") == nil)
     }
 
     @Test func recoverEachCancelledDraftOnce() throws {

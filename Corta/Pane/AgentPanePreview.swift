@@ -26,6 +26,7 @@ final class AgentPanePreview: NSView, NSTextFieldDelegate {
                                     target: nil, action: nil)
     private let redact = NSButton(checkboxWithTitle: L10n.text("privacy.share.mask"), target: nil, action: nil)
     private let path = NSTextField()
+    private let redactionNotice = NSTextField(wrappingLabelWithString: "")
 
     static func present(
         _ payload: AgentPanePayload, to target: String, in window: NSWindow,
@@ -44,7 +45,7 @@ final class AgentPanePreview: NSView, NSTextFieldDelegate {
 
     private init(_ payload: AgentPanePayload) {
         self.payload = payload
-        super.init(frame: NSRect(x: 0, y: 0, width: 480, height: 296))
+        super.init(frame: NSRect(x: 0, y: 0, width: 480, height: 328))
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: bounds.width, height: 196))
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true
@@ -65,7 +66,7 @@ final class AgentPanePreview: NSView, NSTextFieldDelegate {
             button.target = self
             button.action = #selector(selectMode(_:))
             button.sizeToFit()
-            button.setFrameOrigin(NSPoint(x: left, y: 272))
+            button.setFrameOrigin(NSPoint(x: left, y: 304))
             left = button.frame.maxX + 20
             addSubview(button)
         }
@@ -78,16 +79,32 @@ final class AgentPanePreview: NSView, NSTextFieldDelegate {
     private func installRedactionControls() {
         redact.state = .on
         redact.target = self
-        redact.action = #selector(refreshPreview)
+        redact.action = #selector(toggleRedaction)
         redact.sizeToFit()
-        redact.setFrameOrigin(NSPoint(x: 0, y: 244))
+        redact.setFrameOrigin(NSPoint(x: 0, y: 276))
         addSubview(redact)
-        path.frame = NSRect(x: 0, y: 206, width: bounds.width, height: 24)
+        path.frame = NSRect(x: 0, y: 242, width: bounds.width, height: 24)
         path.placeholderString = L10n.text("privacy.share.path")
         path.setAccessibilityLabel(L10n.text("privacy.share.path"))
         path.isAutomaticTextCompletionEnabled = false
         path.delegate = self
         addSubview(path)
+        redactionNotice.frame = NSRect(x: 0, y: 204, width: bounds.width, height: 32)
+        redactionNotice.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        redactionNotice.textColor = .systemOrange
+        redactionNotice.setAccessibilityIdentifier("agent-transfer-redaction-notice")
+        redactionNotice.isHidden = true
+        addSubview(redactionNotice)
+    }
+
+    @objc private func toggleRedaction() {
+        refreshPreview()
+        if redact.state == .off {
+            NSAccessibility.post(
+                element: self, notification: .announcementRequested,
+                userInfo: [.announcement: redactionNotice.stringValue,
+                           .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
     }
 
     @objc private func selectMode(_ sender: NSButton) {
@@ -106,8 +123,18 @@ final class AgentPanePreview: NSView, NSTextFieldDelegate {
 
     @objc private func refreshPreview() {
         let source = withSource.state == .on ? payload.text : payload.fencedBody
-        path.isEnabled = redact.state == .on
-        preview.string = path.isEnabled ? ShareRedaction.mask(source, additionalPath: path.stringValue) : source
+        let isMasking = redact.state == .on
+        path.isEnabled = isMasking
+        if isMasking {
+            preview.string = ShareRedaction.mask(source, additionalPath: path.stringValue)
+            redactionNotice.stringValue = ""
+            redactionNotice.isHidden = true
+        } else {
+            preview.string = source
+            let key = path.stringValue.isEmpty ? "privacy.share.maskOff" : "privacy.share.maskOffWithPath"
+            redactionNotice.stringValue = L10n.text(key)
+            redactionNotice.isHidden = false
+        }
         preview.scrollToBeginningOfDocument(nil)
     }
 }
