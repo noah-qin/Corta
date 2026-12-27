@@ -29,16 +29,14 @@ extension AppDelegate {
         // by then: that wait never ended, and the app never quit. Dropping the
         // promise costs nothing if the quit is cancelled: its drag is over.
         AppPasteboard.drag.clearContents()
+        guard !isAskingToTerminate, !isTerminating else { return .terminateCancel }
         let running = windowControllers.flatMap { $0.window?.terminalSplits ?? [] }
             .flatMap(\.panes).filter(\.hasSessionRequiringCloseConfirmation)
         guard let split = windowControllers.first?.window?.terminalSplit,
             split.needsCloseConfirmation(for: running)
         else {
-            beginTerminationSave()
-            return finishRecordingsBeforeQuit()
+            return beginTerminationSave()
         }
-        // Already asking: that sheet answers this quit too.
-        guard !isAskingToTerminate else { return .terminateCancel }
         // A window is already asking whether to close what runs in it: a
         // second, app-wide question on top would ask the same thing twice.
         // Its sheet comes forward and answers first.
@@ -59,8 +57,7 @@ extension AppDelegate {
         else {
             let alert = split.closeAlert(for: running, scope: L10n.text("close.scope.app"))
             if alert.runModal() == .alertFirstButtonReturn {
-                beginTerminationSave()
-                return finishRecordingsBeforeQuit()
+                return beginTerminationSave()
             }
             return .terminateCancel
         }
@@ -73,8 +70,7 @@ extension AppDelegate {
             if let terminal = window.windowController as? TerminalWindowController {
                 terminal.isConfirmingWorkspaceClose = false
             }
-            if confirmed { self?.beginTerminationSave() }
-            if confirmed, self?.finishRecordingsBeforeQuit() == .terminateLater { return }
+            if confirmed, self?.beginTerminationSave() == .terminateLater { return }
             NSApp.reply(toApplicationShouldTerminate: confirmed)
         }
         return .terminateLater
@@ -135,15 +131,49 @@ extension AppDelegate {
         if writes.wait(timeout: waitDeadline) == .success { AppPaths.removeTestStage() }
     }
 
-    /// Marks quit and writes the live arrangement while workspace identity
-    /// is still on the windows. A later close must not save an empty file
-    /// or a window whose binding was already cleared.
-    private func beginTerminationSave() {
+    /// Resolve workspace writes while AppKit can still cancel quit and service
+    /// a review's main-thread check. Only then start irreversible cleanup.
+    func beginTerminationSave(
+        timeout: DispatchTimeInterval = AppDelegate.quitFlushDeadline,
+        confirmFailure: @escaping @MainActor (WorkspaceQuitSave.Outcome) -> Bool = AppDelegate.confirmUnsavedQuit,
+        reply: @escaping @MainActor (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }
+    ) -> NSApplication.TerminateReply {
+        let deadline = DispatchTime.now() + timeout
+        workspaces.suspendAutoSave()
+        let batch = workspaces.flushAllAutoSaves()
+        guard batch.requested > 0 else { return commitTermination() }
+        isAskingToTerminate = true
+        Task {
+            let outcome = await batch.result(until: deadline)
+            let confirmed = outcome == .saved || confirmFailure(outcome)
+            isAskingToTerminate = false
+            guard confirmed else {
+                workspaces.resumeAutoSave()
+                reply(false)
+                return
+            }
+            if commitTermination() == .terminateNow { reply(true) }
+        }
+        return .terminateLater
+    }
+
+    private static func confirmUnsavedQuit(_ outcome: WorkspaceQuitSave.Outcome) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = L10n.text("workspace.savedLayouts")
+        alert.informativeText = outcome == .timedOut
+            ? POSIXError(.ETIMEDOUT).localizedDescription : L10n.text("workspace.writeFailed")
+        alert.addButton(withTitle: L10n.text("common.cancel"))
+        alert.addButton(withTitle: L10n.text("menu.quitCorta"))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    /// Preserve the live arrangement before AppKit clears window bindings.
+    private func commitTermination() -> NSApplication.TerminateReply {
         pendingLayoutSave?.cancel()
         pendingLayoutSave = nil
         isTerminating = true
         didQueueTerminationSave = true
         saveWindowStates()
-        workspaces.flushAllAutoSaves()
+        return finishRecordingsBeforeQuit()
     }
 }
