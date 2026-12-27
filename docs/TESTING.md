@@ -623,6 +623,26 @@ rename, Escape cancellation, tab shortcuts, right-click New Tab and theme
 preview. Without the shared stage it reports a skip with the setup reason.
 Remove the printed stage after the development app has exited.
 
+### Measuring input alongside continuous output
+
+Build the Release tool and its PTY helper in the same directory.
+
+```sh
+swift build --package-path CortaTerminal -c release --product corta-exec
+swift build --package-path CortaTerminal -c release --product corta-bench
+bin=$(swift build --package-path CortaTerminal -c release --show-bin-path)
+"$bin/corta-bench" --interactive --passive-neighbours
+"$bin/corta-bench" --interactive --passive-neighbours --paced
+```
+
+The first command after the builds sends the next key on echo. The paced
+run pauses 1 ms before each write, outside the echo timer. Compare the
+per-key percentiles with combined output rows per second. For each
+neighbour the paced run also checks progress every 250 keys. Its last two
+columns give the smallest interval in rows and the number of intervals
+without progress. A single pane has no neighbours and reports zero for
+both. Run both orders on the same Mac and separate busy and quiet samples.
+
 ### Measuring the render loop
 
 A render-loop change records a new frame-CPU baseline (`DECISIONS.md`
@@ -650,6 +670,14 @@ optimisation a Release figure exists to see, and every file in
 `CortaTests` needs it. A suite added there can reach only what `Corta`
 declares `public`. `PERFORMANCE.md` §5.8 has the recorded numbers and what
 the figure does and does not include.
+
+For an offscreen comparison, include
+`'SWIFT_ACTIVE_COMPILATION_CONDITIONS=BENCHMARK CORTA_HEADLESS_TESTS'`
+in the build arguments. The large-grid attachment records the median
+instance bytes copied as well as CPU submission times. Check local
+edits, full rebuilds and small panes separately. The Debug suite
+`GlyphUploadTests` checks all three Metal slots and compares the pixels
+of queued edits with a full redraw.
 
 ### Measuring the app
 

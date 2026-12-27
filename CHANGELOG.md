@@ -22,6 +22,9 @@ Versioning for compatibility changes.
 - Short keys can reach an idle PTY directly. Searches over compressed
   history and processing of CJK text and repeated borders have faster paths.
   Appending a run of ASCII text now initializes each new cell once.
+- Large terminal panes reuse unchanged glyph data on small edits.
+  Scrolling and changes to the number of glyphs on a row still refresh
+  the entire buffer.
 - Agent drafts preview likely secrets and home paths locally with masking
   enabled. Review the text, hide an additional path or turn masking off
   for that transfer.

@@ -54,7 +54,9 @@ the [user guide](USER-GUIDE.md) says where each feature lives and how to use it.
   after two seconds; an occluded window, or a tab behind another, does not
   draw, even under steady output, and draws what it missed when shown.
 - Glyph atlases and GPU instance buffers sized to what is on screen: a
-  24-byte quad, atlases that grow on demand.
+  24-byte quad, atlases that grow on demand. Large panes can reuse
+  unchanged glyphs in the GPU buffer when a local edit keeps row
+  lengths stable.
 - iTerm2 `imgcat` inline PNG and animated GIF's first frame (OSC 1337),
   including multipart transmission, cell/pixel/percent/auto sizing and aspect
   preservation. The same sandboxed decoder, placement table, erase/scroll

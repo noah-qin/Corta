@@ -740,7 +740,10 @@ a wide character stays out of search and copy. See
 [the resize measurements](PERFORMANCE.md#533-terminal-v2-measurements).
 
 The renderer's instances are 24-byte quads with integer atlas rectangles
-and a rectangle table uploaded only when it changes. A scroll journal
+and a rectangle table uploaded only when it changes. For large glyph
+buffers, each Metal slot tracks its own pending range across frames.
+Stable one- or two-row edits update only that range. Moving rows or
+changing their glyph counts invalidates every slot. A scroll journal
 shifts the retained rows for region and history scrolling and for inserted
 or deleted lines; a missing or incompatible journal falls back to
 rebuilding rows. Renderer mutation, encoding and submission run on the main
