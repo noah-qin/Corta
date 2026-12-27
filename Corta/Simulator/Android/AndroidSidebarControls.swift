@@ -67,11 +67,13 @@ extension SimulatorSidebarModel {
 
     func applyAndroidControl(_ work: @escaping @Sendable (String) async throws -> Void) {
         let model = self
-        guard let id = model.device?.udid, model.isActiveBooted, !model.isChangingHinge,
-            let serial = AndroidEmulatorManager.cachedSerial(for: id) else { return }
-        model.isChangingHinge = true
+        guard let id = model.device?.udid, model.isActiveBooted,
+            let serial = AndroidEmulatorManager.cachedSerial(for: id), model.beginDisplayChange(id) else { return }
         Task {
-            defer { if model.device?.udid == id { model.isChangingHinge = false } }
+            defer {
+                SimulatorRecordings.shared.endDisplayChange(id)
+                if model.device?.udid == id { model.isChangingHinge = false }
+            }
             do {
                 try await work(serial)
             } catch {

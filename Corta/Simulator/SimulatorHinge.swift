@@ -27,6 +27,19 @@ nonisolated enum SimulatorHingeAction: Int, Sendable {
 }
 
 extension SimulatorSidebarModel {
+    func beginDisplayChange(_ id: String) -> Bool {
+        guard !isChangingHinge else { return false }
+        do {
+            try SimulatorRecordings.shared.beginDisplayChange(id)
+            isChangingHinge = true
+            hidError = nil
+            return true
+        } catch {
+            hidError = L10n.text("simulator.sidebar.displayBusy")
+            return false
+        }
+    }
+
     var hingeAction: SimulatorHingeAction? {
         guard isActiveBooted, !isAndroid, chromeProfile.displays.count == 2 else { return nil }
         let size = hasLiveStream ? liveSurfaceSize : previewImage?.size ?? .zero
@@ -44,12 +57,11 @@ extension SimulatorSidebarViewController {
     func changePose(
         _ action: SimulatorHingeAction?, orientation: SimctlManager.PhysicalOrientation, inner: Bool
     ) {
-        guard !model.isChangingHinge, model.isDualScreenIOS, model.isActiveBooted,
-            let udid = model.device?.udid else { return }
+        guard model.isDualScreenIOS, model.isActiveBooted,
+            let udid = model.device?.udid, model.beginDisplayChange(udid) else { return }
         let target = model.chromeProfile.displays[inner ? 1 : 0].screenID
-        model.isChangingHinge = true
-        model.hidError = nil
         hingeTask = Task { [weak self] in
+            defer { SimulatorRecordings.shared.endDisplayChange(udid) }
             let changed = await SimulatorHIDBridge.shared.changePose(
                 action, udid: udid, target: target, orientation: orientation, inner: inner)
             guard !Task.isCancelled, let self, self.model.device?.udid == udid else { return }

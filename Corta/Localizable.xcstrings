@@ -76921,6 +76921,65 @@
         }
       }
     },
+    "simulator.sidebar.displayBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Warte, bis die Aufnahme oder der Bildschirmwechsel abgeschlossen ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for recording or the display change to finish."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Espera a que termine la grabación o el cambio de pantalla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Attendez la fin de l’enregistrement ou du changement d’écran."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "録画または画面の切り替えが完了するまでお待ちください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "녹화 또는 화면 전환이 끝날 때까지 기다려 주세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aguarde o fim da gravação ou da troca de tela."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "请等录屏或屏幕切换结束后再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請等螢幕錄製或螢幕切換完成後再試。"
+          }
+        }
+      }
+    },
     "simulator.sidebar.empty": {
       "localizations": {
         "de": {

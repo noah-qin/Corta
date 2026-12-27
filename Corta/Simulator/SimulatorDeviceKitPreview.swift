@@ -27,6 +27,7 @@ struct SimulatorDeviceKitPreview: View {
     let udid: String
     @Bindable var model: SimulatorSidebarModel
     @State private var device: AnyView?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Xcode supplies an intrinsic device size that may exceed the
     /// viewport. Keep the whole native view, including its input layer,
@@ -38,15 +39,19 @@ struct SimulatorDeviceKitPreview: View {
         return min(width / native.width, height / native.height, 1)
     }
 
-    /// The foldable renderer uses a large, square RealityKit canvas.
-    /// Reserve the larger panel's footprint throughout the hinge movement.
-    /// Scaling the whole view keeps DeviceKit's hit testing with its model.
+    /// The native model swings past the flat screen's right edge mid-turn.
+    /// Reserve a square only while moving, then use the full available width.
+    /// DeviceKit's texture and hit testing stay together in the same view.
     nonisolated static func foldingScale(
-        displays: [SimulatorDisplaySpec], landscape: Bool, available: CGSize
+        displays: [SimulatorDisplaySpec], landscape: Bool, available: CGSize, moving: Bool = false
     ) -> CGFloat {
         let extent = displays.reduce(CGSize.zero) { size, display in
             CGSize(width: max(size.width, display.logicalSize.width),
                    height: max(size.height, display.logicalSize.height))
+        }
+        if moving {
+            let side = max(extent.width, extent.height)
+            return fit(CGSize(width: side, height: side), in: available)
         }
         let size = landscape ? CGSize(width: extent.height, height: extent.width) : extent
         return fit(size, in: available)
@@ -57,10 +62,12 @@ struct SimulatorDeviceKitPreview: View {
             if let device {
                 if model.isDualScreenIOS {
                     GeometryReader { space in
-                        let scale = Self.foldingScale(displays: model.chromeProfile.displays,
-                            landscape: model.orientation.isLandscape, available: space.size)
+                        let scale = Self.foldingScale(
+                            displays: model.chromeProfile.displays, landscape: model.orientation.isLandscape,
+                            available: space.size, moving: model.isChangingHinge)
                         device
                             .scaleEffect(scale)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.isChangingHinge)
                             .position(x: space.size.width / 2, y: space.size.height / 2)
                     }
                 } else {

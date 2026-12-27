@@ -16,6 +16,7 @@
 
 import AppKit
 import CoreGraphics
+import CortaIPC
 import Foundation
 import Testing
 
@@ -24,6 +25,26 @@ import Testing
 struct SimulatorNativeTests {
     typealias Message = AndroidEmulatorMessages
     typealias Event = AndroidEmulatorInput.Event
+
+    @MainActor
+    @Test func displayChangesExcludeCaptureOnTheSameDevice() async throws {
+        let recordings = SimulatorRecordings()
+        try recordings.beginDisplayChange("A")
+        #expect(throws: CortaIPCError.self) { try recordings.beginDisplayChange("A") }
+        try recordings.beginDisplayChange("B")
+        recordings.endDisplayChange("B")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        do {
+            try await recordings.start("A", owner: "test", out: file.path)
+            Issue.record("Recording started during a display change")
+        } catch let error as CortaIPCError {
+            #expect(error.code == "DEVICE_BUSY")
+        }
+        #expect(!recordings.isBusy("A"))
+        recordings.endDisplayChange("A")
+        try recordings.beginDisplayChange("A")
+        recordings.endDisplayChange("A")
+    }
 
     @Test func lockedDisplayKeepsItsPoseAfterFolding() throws {
         let json = """
@@ -86,6 +107,14 @@ struct SimulatorNativeTests {
             displays: panels.reversed(), landscape: true, available: available)
         #expect(abs(portrait * 951 - 704) < 0.001)
         #expect(abs(landscape * 951 - 544) < 0.001)
+        for width in [CGFloat(332), 560, 720] {
+            let viewport = CGSize(width: width, height: 720)
+            for rotated in [true, false] {
+                let moving = SimulatorDeviceKitPreview.foldingScale(
+                    displays: panels, landscape: rotated, available: viewport, moving: true)
+                #expect(abs(moving * 951 - (width - 16)) < 0.001)
+            }
+        }
     }
 
     @Test func sourceMetadataUsesPanelCoordinates() throws {

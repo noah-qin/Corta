@@ -53,6 +53,7 @@ final class SimulatorRecordings {
     private var sessions: [String: Session] = [:]
     private var saved: [String: (String, URL)] = [:]
     private var quitting = false
+    private var changingDisplays: Set<String> = []
 
     func isBusy(_ id: String) -> Bool { sessions[id] != nil }
 
@@ -73,6 +74,9 @@ final class SimulatorRecordings {
         let path = out ?? desktop.appendingPathComponent("Corta-\(UUID().uuidString.prefix(12)).mp4").path
         let destination = try SimulatorTempStorage.validateOutputPath(path, fileExtension: "mp4")
         try Task.checkCancellation()
+        guard !changingDisplays.contains(udid) else {
+            throw CortaIPCError(code: "DEVICE_BUSY", message: "Wait for the display change to finish.")
+        }
         guard !quitting, sessions[udid] == nil, sessions.count < 8 else {
             throw CortaIPCError(code: "RECORD_BUSY", message: "Recording busy or pending retry.")
         }
@@ -288,5 +292,22 @@ final class SimulatorRecordings {
             stopAll(includeSidebar: true)
             try? await Task.sleep(for: .milliseconds(100))
         }
+    }
+}
+
+extension SimulatorRecordings {
+    /// The UI and IPC can request a change on the same device concurrently.
+    /// Claim it before either path suspends to query the current display.
+    func beginDisplayChange(_ id: String) throws {
+        guard !isBusy(id) else {
+            throw CortaIPCError(code: "RECORD_BUSY", message: "Stop recording before switching panels.")
+        }
+        guard changingDisplays.insert(id).inserted else {
+            throw CortaIPCError(code: "DEVICE_BUSY", message: "Hinge is moving.")
+        }
+    }
+
+    func endDisplayChange(_ id: String) {
+        changingDisplays.remove(id)
     }
 }

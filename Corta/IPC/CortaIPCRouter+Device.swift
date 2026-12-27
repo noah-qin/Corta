@@ -76,9 +76,9 @@ extension CortaIPCRouter {
     ) async throws {
         let id = device.udid
         let unsupported = CortaIPCError(code: "UNSUPPORTED_DEVICE", message: "No supported hinge on this device.")
-        guard !SimulatorRecordings.shared.isBusy(id) else {
-            throw CortaIPCError(code: "RECORD_BUSY", message: "Stop recording before switching panels.")
-        }
+        let recordings = SimulatorRecordings.shared
+        try recordings.beginDisplayChange(id)
+        defer { recordings.endDisplayChange(id) }
         let attached = sidebar?.model.device?.udid == id ? sidebar : nil
         guard attached?.model.isChangingHinge != true else {
             throw CortaIPCError(code: "DEVICE_BUSY", message: "Hinge is moving.")

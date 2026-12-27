@@ -88,7 +88,8 @@ extension SimulatorSidebarViewController {
     }
 
     func toggleRecording() {
-        guard let udid = model.device?.udid, model.isActiveBooted, recordingTask == nil else { return }
+        guard let udid = model.device?.udid, model.isActiveBooted, recordingTask == nil,
+            !model.isChangingHinge || model.isRecording else { return }
         let owner = recordingOwner
         recordingTask = Task { [weak self] in
             let recordings = SimulatorRecordings.shared

@@ -194,6 +194,7 @@ extension SimulatorSidebarView {
                     ) {
                         model.onToggleRecording?()
                     }
+                    .disabled(model.isChangingHinge && !model.isRecording)
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
@@ -203,7 +204,7 @@ extension SimulatorSidebarView {
                     increaseContrast: contrast == .increased)
 
                 if let hinge = model.hingeAction {
-                    hingeButton(hinge)
+                    hingeButton(hinge).id(hinge.rawValue)
                 } else if model.hasAndroidHinge, let posture = model.androidPosture {
                     hingeButton(posture == .closed ? .unfold : .fold)
                 }
@@ -259,7 +260,7 @@ extension SimulatorSidebarView {
         }
         .buttonStyle(.plain)
         .cortaInteractiveGlass(in: .capsule, opaque: reduceTransparency, increaseContrast: contrast == .increased)
-        .disabled(model.isChangingHinge)
+        .disabled(model.isChangingHinge || model.isRecording)
         .accessibilityLabel(title)
         .accessibilityIdentifier("simulator.toggleHinge")
         .help(title)
