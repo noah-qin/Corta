@@ -336,10 +336,14 @@ jobs:
           # green with no `tests:` line — the one thing keeping "passed" and
           # "never ran" apart, gone, silently. That is the failure class
           # this whole gate exists to remove.
+          # xcodebuild can exit successfully with a recorded failure. Fail
+          # this step too so the next one retains the bundle for diagnosis.
           set -o pipefail
           xcrun xcresulttool get test-results summary \
             --path TestResults.xcresult --format json \
-            | jq -r '"tests: total=\(.totalTestCount) passed=\(.passedTests) failed=\(.failedTests) skipped=\(.skippedTests) expected-failures=\(.expectedFailures)"'
+            | jq -er '
+                "tests: total=\(.totalTestCount) passed=\(.passedTests) failed=\(.failedTests) skipped=\(.skippedTests) expected-failures=\(.expectedFailures)",
+                if .failedTests == 0 then empty else error("Expected zero failed tests in xcresult") end'
 
       # Without the bundle a failed run is a scrolled-off log line. With it
       # the failing test, its message and its attachments come back.
