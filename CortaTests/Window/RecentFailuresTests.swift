@@ -84,6 +84,17 @@ struct RecentFailuresTests {
         #expect(choice.current == nil && choice.selected == nil)
         #expect(view.rows.isEmpty && view.failed == 0 && view.succeeded == 0)
         #expect(view.unavailable == 1 && view.interrupted == 1 && view.unknown == 1)
+        #expect(view.emptyTitle == L10n.text("failure.empty"))
+        #expect(view.emptyMessage.contains(L10n.format("failure.withoutHistory", 1)))
+
+        let noPanes = RecentFailures()
+        #expect(noPanes.emptyTitle == L10n.text("failure.noPanes"))
+        #expect(noPanes.emptyMessage == L10n.text("failure.noPanesDetail"))
+
+        var noHistory = RecentFailures()
+        noHistory.include(Terminal().recentCommands, source: source(a), breadcrumb: "Build › 1")
+        #expect(noHistory.emptyTitle == L10n.text("commandHistory.empty"))
+        #expect(noHistory.emptyMessage == L10n.text("failure.explanation"))
     }
 
     @Test func newestHundredAcrossPanesAndUntruncatedCounts() {

@@ -36,6 +36,9 @@ final class QuickJumpPanel: NSPanel, NSWindowDelegate {
     private weak var owner: AppDelegate?
     private var activating = false
     var didClose: (() -> Void)?
+    var activateItem: ((String) -> Bool)?
+    var announce: ((String, NSAccessibilityPriorityLevel) -> Void)?
+    private(set) var didRequestClose = false
 
     init(model: QuickJump = QuickJump()) {
         self.model = model
@@ -80,35 +83,76 @@ final class QuickJumpPanel: NSPanel, NSWindowDelegate {
         didClose = nil
     }
 
-    private func choose(_ id: String) {
-        guard let owner, !activating, isVisible else { return }
+    private func postAnnouncement(_ message: String, priority: NSAccessibilityPriorityLevel) {
+        if let announce {
+            announce(message, priority)
+            return
+        }
+        NSAccessibility.post(
+            element: self, notification: .announcementRequested,
+            userInfo: [.announcement: message, .priority: priority.rawValue])
+    }
+
+    private func choose(_ id: String, requireVisible: Bool = true) {
+        guard !activating, !requireVisible || isVisible else { return }
         activating = true
         defer { activating = false }
-        if model.activate(id, delegate: owner) { close() } else { NSSound.beep() }
+        let succeeded: Bool
+        if let activateItem {
+            succeeded = activateItem(id)
+        } else if let owner {
+            succeeded = model.activate(id, delegate: owner)
+        } else {
+            return
+        }
+        if succeeded {
+            didRequestClose = true
+            close()
+        } else {
+            let message = model.notice ?? L10n.text("jump.unavailable")
+            postAnnouncement(message, priority: .high)
+            if isVisible { makeKeyAndOrderFront(nil) }
+        }
+    }
+
+    private var composing: Bool { WorkspaceKeys.isComposing(firstResponder) }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if composing, WorkspaceKeys.handles(event.keyCode) { return false }
+        return handle(event) || super.performKeyEquivalent(with: event)
     }
 
     override func sendEvent(_ event: NSEvent) {
-        guard event.type == .keyDown, (firstResponder as? NSTextView)?.hasMarkedText() != true,
-              event.modifierFlags.isDisjoint(with: [.option, .control, .command, .shift]) else {
-            super.sendEvent(event)
-            return
-        }
+        if event.type == .keyDown, handle(event) { return }
+        super.sendEvent(event)
+    }
+
+    func handle(_ event: NSEvent, requireVisible: Bool = true) -> Bool {
+        guard event.type == .keyDown, !requireVisible || isVisible, !composing,
+              event.modifierFlags.isDisjoint(with: [.option, .control, .command, .shift]) else { return false }
         switch event.keyCode {
         case 125, 126:
             model.move(event.keyCode == 125 ? 1 : -1)
             if let selected = model.rows.first(where: { $0.id == model.selection }) {
-                NSAccessibility.post(element: self, notification: .announcementRequested,
-                    userInfo: [.announcement: selected.title + ", " + selected.subtitle,
-                               .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+                postAnnouncement(selected.title + ", " + selected.subtitle, priority: .medium)
             }
         case 36, 76:
-            if let id = model.selection, !event.isARepeat {
+            guard !event.isARepeat else { return true }
+            if let id = model.selection {
                 WorkspaceKeys.consumeUntilRelease(event)
-                choose(id)
+                choose(id, requireVisible: requireVisible)
             }
-        case 53: close()
-        default: super.sendEvent(event)
+        case 53:
+            guard !event.isARepeat else { return true }
+            if !model.query.isEmpty {
+                model.query = ""
+            } else {
+                didRequestClose = true
+                close()
+            }
+        default: return false
         }
+        return true
     }
 }
 
@@ -135,6 +179,17 @@ private struct QuickJumpView: View {
                     .toggleStyle(.button).controlSize(.regular).fixedSize()
             }
             .padding(14)
+            if let notice = model.notice {
+                Label(notice, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.primary)
+                    .font(.callout.weight(.medium))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .background(.orange.opacity(0.12), in: .rect(cornerRadius: CortaDesign.Radius.control))
+                    .padding(.horizontal, 14).padding(.bottom, 10)
+                    .accessibilityIdentifier("jump.notice")
+            }
             Divider()
             if model.rows.isEmpty {
                 ContentUnavailableView(L10n.text("jump.empty"), systemImage: "magnifyingglass")
@@ -154,6 +209,9 @@ private struct QuickJumpView: View {
             }
         }
         .onAppear { editing = true }
+        .onChange(of: model.notice) { _, notice in
+            if notice != nil { editing = true }
+        }
     }
 
     private func label(_ action: QuickJump.Item.Action) -> String {

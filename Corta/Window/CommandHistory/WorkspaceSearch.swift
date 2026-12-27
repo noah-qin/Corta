@@ -72,11 +72,22 @@ final class WorkspaceSearch {
     private let now: @Sendable () -> SuspendingClock.Instant
     private var original: [Source]?
     private var pending: [Visit] = []
+    private(set) var totalSources = 0
+    private(set) var metadataExcluded = 0
     private var unavailable = 0
     private var skippedAlt = Set<UUID>()
     private var skippedLines = false
     private var searched = false
     private var expired = false
+    var unavailableCount: Int { unavailable }
+    var skippedAlternateCount: Int { skippedAlt.count }
+    var skippedLongLines: Bool { skippedLines }
+    var hasSearched: Bool { searched }
+    var isExpired: Bool { expired }
+
+    var canClearFilters: Bool {
+        output != .all || !metadata.isEmpty
+    }
     private(set) var rows: [Row] = []
     private(set) var selected: UUID?
     private(set) var running = false
@@ -127,10 +138,20 @@ final class WorkspaceSearch {
         scope.configure(allWindows: allWindows)
         guard let sources = scope.sources else { return invalidate() }
         original = sources
+        totalSources = sources.count
         let filtered = sources.filter { metadata.isEmpty || scope.matches($0, metadata: metadata) }
+        metadataExcluded = sources.count - filtered.count
         pending = filtered.filter { $0.session != nil }.map { Visit(source: $0) }
         unavailable = filtered.count - pending.count
         nextPage()
+    }
+
+    func clearFiltersAndSearch() {
+        let savedQuery = query
+        output = .all
+        metadata = ""
+        query = savedQuery
+        if canSearch { start() }
     }
 
     func nextPage() {
@@ -177,6 +198,8 @@ final class WorkspaceSearch {
         task = nil
         original = nil
         pending.removeAll()
+        totalSources = 0
+        metadataExcluded = 0
         rows.removeAll()
         selected = nil
         unavailable = 0
@@ -299,6 +322,30 @@ final class WorkspaceSearch {
 }
 
 extension WorkspaceSearch {
+    enum ZeroResultState: Equatable {
+        case none
+        case expired
+        case hasOlder
+        case filteredOut(metadataExcluded: Int, outputFilter: WorkspaceOutput.Filter)
+        case partialSources(unavailable: Int, alternate: Int, skippedLongLines: Bool)
+        case noMatches
+    }
+
+    var zeroResultState: ZeroResultState {
+        guard rows.isEmpty, !running else { return .none }
+        if isExpired { return .expired }
+        if hasOlder { return .hasOlder }
+        guard hasSearched else { return .none }
+        if metadataExcluded > 0 || output != .all {
+            return .filteredOut(metadataExcluded: metadataExcluded, outputFilter: output)
+        }
+        if unavailableCount > 0 || skippedAlternateCount > 0 || skippedLongLines {
+            return .partialSources(
+                unavailable: unavailableCount, alternate: skippedAlternateCount, skippedLongLines: skippedLongLines)
+        }
+        return .noMatches
+    }
+
     /// Find the full query or its longest matching prefix using binary search
     /// on pure `String` slices instead of linear countdown over `AttributedString`.
     static func matchRange(of query: String, in excerpt: String) -> Range<String.Index>? {

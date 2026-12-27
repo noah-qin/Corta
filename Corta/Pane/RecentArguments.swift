@@ -32,13 +32,27 @@ nonisolated enum RecentArguments {
         let content: SelectionContent
     }
 
+    struct ScanResult: Sendable {
+        let entries: [Entry]
+        let hasOlderOutput: Bool
+        let skippedLines: Bool
+        let reachedLimit: Bool
+    }
+
     static let limit = 80
 
     static func entries(in grid: Grid) -> [Entry] {
-        guard !grid.isAlternateScreenActive else { return [] }
+        scan(in: grid).entries
+    }
+
+    static func scan(in grid: Grid) -> ScanResult {
+        guard !grid.isAlternateScreenActive else {
+            return ScanResult(entries: [], hasOlderOutput: false, skippedLines: false, reachedLimit: false)
+        }
         var result: [Entry] = []
         var seen = Set<String>()
-        let lines = PaneOutputLines(grid: grid, rows: (-grid.scrollback.count)...grid.cursor.row).lines
+        let output = PaneOutputLines(grid: grid, rows: (-grid.scrollback.count)...grid.cursor.row)
+        let lines = output.lines
         let excluded = privateKeyRows(in: lines)
         for index in lines.indices.reversed() {
             guard !excluded.contains(index), let line = lines[index] else { continue }
@@ -47,10 +61,16 @@ nonisolated enum RecentArguments {
             let content = PaneOutputLines.content(of: line, in: grid)
             for argument in fresh {
                 result.append(Entry(argument: argument, content: content))
-                if result.count == limit { return result }
+                if result.count == limit {
+                    return ScanResult(
+                        entries: result, hasOlderOutput: output.hasOlderLines || index > lines.startIndex,
+                        skippedLines: output.skippedLines, reachedLimit: true)
+                }
             }
         }
-        return result
+        return ScanResult(
+            entries: result, hasOlderOutput: output.hasOlderLines,
+            skippedLines: output.skippedLines, reachedLimit: false)
     }
 
     /// Base64 in a key can look like a path. A bounded scan may see only

@@ -115,8 +115,8 @@ struct RecentFailuresView: View {
     private var empty: some View {
         CortaEmptyState(
             symbol: "terminal",
-            title: L10n.text(hasHistory ? "failure.empty" : "commandHistory.empty"),
-            message: L10n.text("failure.explanation"))
+            title: selection.summary.emptyTitle,
+            message: selection.summary.emptyMessage)
     }
 
     private var results: some View {

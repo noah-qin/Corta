@@ -58,12 +58,13 @@ final class QuickJump {
 
     private(set) var rows: [Item] = []
     private(set) var selection: String?
+    private(set) var notice: String?
     private var entries: [Item] = []
     private var paths: [String: String] = [:]
     private weak var source: TerminalWindowController?
     @ObservationIgnored private var indexing: Task<Void, Never>?
-    var query = "" { didSet { filter() } }
-    var onlyWorktrees = false { didSet { filter() } }
+    var query = "" { didSet { notice = nil; filter() } }
+    var onlyWorktrees = false { didSet { notice = nil; filter() } }
 
     init(entries: [Item] = []) {
         self.entries = entries
@@ -195,8 +196,9 @@ final class QuickJump {
 
     func move(_ step: Int) {
         guard !rows.isEmpty else { return }
-        let position = rows.firstIndex { $0.id == selection } ?? 0
+        let position = rows.firstIndex { $0.id == selection } ?? (step > 0 ? -1 : rows.count)
         selection = rows[min(rows.count - 1, max(0, position + step))].id
+        notice = nil
     }
 
     func stop() {
@@ -204,23 +206,55 @@ final class QuickJump {
         indexing = nil
     }
 
-    func activate(_ id: String, delegate: AppDelegate) -> Bool {
-        guard let row = rows.first(where: { $0.id == id }) else { return false }
-        switch row.action {
-        case .focus(let paneID, let sessionID):
-            guard let pane = AgentDirectory.pane(withID: paneID), !pane.didTeardown, pane.isOperable,
-                  !pane.isPrivate, pane.session?.id == sessionID, let tab = pane.splitController?.tab,
-                  let owner = tab.controller, !owner.busyForMerge, !owner.isPrivate else { return false }
-            AgentDirectory.focus(pane)
-        case .failure(let target):
-            return RecentFailures.jump(to: target, in: AgentDirectory.panes) == .focused
-        case .workspace(let item):
-            guard delegate.workspaces.accepts(item, from: source) else { return false }
-            return delegate.workspaces.choose(item, from: source)
-        case .directory(let path):
-            guard Self.canShow(path) else { return false }
-            delegate.openFolders([URL(fileURLWithPath: path, isDirectory: true)])
+    func activate(
+        _ id: String,
+        delegate: AppDelegate,
+        directoryExists: (String) -> Bool = { path in
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
         }
+    ) -> Bool {
+        activate(id) { row in
+            switch row.action {
+            case .focus(let paneID, let sessionID):
+                guard let pane = AgentDirectory.pane(withID: paneID), !pane.didTeardown, pane.isOperable,
+                      !pane.isPrivate, pane.session?.id == sessionID, let tab = pane.splitController?.tab,
+                      let owner = tab.controller, !owner.busyForMerge, !owner.isPrivate else { return false }
+                AgentDirectory.focus(pane)
+                return true
+            case .failure(let target):
+                return RecentFailures.jump(to: target, in: AgentDirectory.panes) == .focused
+            case .workspace(let item):
+                guard delegate.workspaces.accepts(item, from: source) else { return false }
+                return delegate.workspaces.choose(item, from: source)
+            case .directory(let path):
+                guard Self.canShow(path), directoryExists(path) else { return false }
+                delegate.openFolders([URL(fileURLWithPath: path, isDirectory: true)])
+                return true
+            }
+        }
+    }
+
+    /// Remove only the exact stale identity on failure, keeping the query
+    /// and never falling back to a different entry with the same name.
+    func activate(_ id: String, perform: (Item) -> Bool) -> Bool {
+        guard let row = rows.first(where: { $0.id == id }) else {
+            markUnavailable(id)
+            return false
+        }
+        guard perform(row) else {
+            markUnavailable(id)
+            return false
+        }
+        notice = nil
         return true
+    }
+
+    private func markUnavailable(_ id: String) {
+        entries.removeAll { $0.id == id }
+        paths.removeValue(forKey: id)
+        rows = entries.filter { (!onlyWorktrees || $0.matchesWorktree) && $0.matches(query) }
+        selection = nil
+        notice = L10n.text("jump.unavailable")
     }
 }

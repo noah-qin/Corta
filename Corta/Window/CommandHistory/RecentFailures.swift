@@ -70,6 +70,21 @@ struct RecentFailures {
         return notes.joined(separator: " ")
     }
 
+    var emptyTitle: String {
+        if panes == 0 { return L10n.text("failure.noPanes") }
+        return L10n.text(panes > unavailable ? "failure.empty" : "commandHistory.empty")
+    }
+
+    var emptyMessage: String {
+        if panes == 0 { return L10n.text("failure.noPanesDetail") }
+        if panes == unavailable { return L10n.text("failure.explanation") }
+        var notes: [String] = []
+        if unavailable > 0 { notes.append(L10n.format("failure.withoutHistory", unavailable)) }
+        if limited { notes.append(L10n.text("failure.limited")) }
+        if unknown > 0 { notes.append(L10n.text("failure.explanation")) }
+        return notes.isEmpty ? L10n.text("failure.emptyAllSearched") : notes.joined(separator: " ")
+    }
+
     init() {}
 
     init(panes live: [TerminalPaneViewController]) {
