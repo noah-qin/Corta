@@ -142,6 +142,77 @@ extension RemoteEditCoordinatorTests {
                 .allSatisfy { !$0.hasSuffix(".corta-part") } != false)
     }
 
+    @Test("an unreadable local version never grants permission to replace the copy")
+    func unknownRedownloadBaseline() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let conflict = try await stageConflict(fixture)
+        let local = fixture.localCopyURL
+        let kept = fixture.root.appendingPathComponent("kept")
+        try FileManager.default.moveItem(at: local, to: kept)
+        // A link fails both digest reads deterministically, even as root.
+        try FileManager.default.createSymbolicLink(at: local, withDestinationURL: kept)
+        let calls = fixture.fake.transferCalls.count
+        fixture.coordinator.resolveConflict(conflict.id, choice: .redownload)
+        await waitUntil("refused") { fixture.coordinator.uploadsInFlight.isEmpty }
+        #expect(fixture.fake.transferCalls.count == calls)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: local.path) == kept.path)
+        #expect(try String(contentsOf: local, encoding: .utf8) == "local edit")
+        #expect(fixture.coordinator.pendingConflicts == [conflict])
+        #expect(fixture.coordinator.approvedSnapshots[conflict.id] != nil)
+        #expect(fixture.store.copies[conflict.id]?.remoteDigest == conflict.copy.remoteDigest)
+    }
+
+    @Test("a save before the re-download task starts is outside the discard decision")
+    func savedAfterRedownloadChoice() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let conflict = try await stageConflict(fixture)
+        fixture.coordinator.resolveConflict(conflict.id, choice: .redownload)
+        try "later save".write(to: fixture.localCopyURL, atomically: true, encoding: .utf8)
+        await waitUntil("decision refreshed") {
+            fixture.coordinator.uploadsInFlight.isEmpty && fixture.recorder.uploads.count == 2
+        }
+        #expect(try String(contentsOf: fixture.localCopyURL, encoding: .utf8) == "later save")
+        #expect(fixture.coordinator.pendingUploads.first?.contentDigest
+            == RemoteEditStore.sha256Hex(ofFile: fixture.localCopyURL))
+    }
+
+    @Test("cancellation after delivery keeps the local edits and the conflict")
+    func cancelledRedownload() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let conflict = try await stageConflict(fixture)
+        fixture.fake.onTransfer = { call, _ in
+            try Data().write(to: URL(fileURLWithPath: call.localPath))
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
+        fixture.coordinator.resolveConflict(conflict.id, choice: .redownload)
+        await waitUntil("cancelled") { fixture.coordinator.uploadsInFlight.isEmpty }
+        #expect(try String(contentsOf: fixture.localCopyURL, encoding: .utf8) == "local edit")
+        #expect(fixture.coordinator.pendingConflicts == [conflict])
+        #expect(fixture.store.copies[conflict.id]?.remoteMTime == 1000)
+        let snapshot = try #require(fixture.coordinator.approvedSnapshots[conflict.id])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.store.approvalsURL.path)
+            == [snapshot.lastPathComponent])
+    }
+
+    @Test("a save between the last digest and coordinated replacement wins")
+    func saveImmediatelyBeforeReplacement() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = root.appendingPathComponent("local")
+        let incoming = root.appendingPathComponent("incoming")
+        try Data("edit".utf8).write(to: local)
+        try Data("remote".utf8).write(to: incoming)
+        let stamp = try #require(CopyStamp(local))
+        try Data("save".utf8).write(to: local, options: .atomic)
+        let replaced = try await RemoteEditCoordinator.replaceRedownload(
+            incoming, at: local, root: root, expected: stamp)
+        #expect(!replaced)
+        #expect(try Data(contentsOf: local) == Data("save".utf8))
+    }
+
     /// Once the file is in place the copy is the remote version, whatever goes
     /// wrong next. Called a failed re-download, the conflict would come back
     /// with nothing left to decide, and a stale baseline behind it.

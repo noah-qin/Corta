@@ -133,6 +133,83 @@ extension RemoteEditCoordinatorTests {
         #expect(conflict.remoteDescription == L10n.text("remoteEdit.conflict.deleted"))
     }
 
+    @Test("a commit conflict keeps the approved snapshot and asks about the new remote version")
+    func conflictDuringUpload() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let path = "/srv/app/main.rs"
+        _ = try await fixture.coordinator.open(host: "build-box", remotePath: path, line: 1, column: nil)
+        try "approved".write(to: fixture.localCopyURL, atomically: true, encoding: .utf8)
+        await fixture.coordinator.noteLocalWrite(copyID: fixture.copyID)
+        let pending = try #require(fixture.coordinator.pendingUploads.first)
+        let remote = Guarded(wrappedValue: "remote v1")
+        let local = fixture.localCopyURL
+        fixture.fake.onTransfer = { call, _ in
+            if call.isUpload {
+                try "later save".write(to: local, atomically: true, encoding: .utf8)
+                remote.wrappedValue = "remote v2"
+                throw SFTPError.destinationConflict(path: path)
+            }
+            try remote.wrappedValue.write(toFile: call.localPath, atomically: true, encoding: .utf8)
+        }
+        fixture.coordinator.upload(pending)
+        await waitUntil("commit conflict") { !fixture.coordinator.pendingConflicts.isEmpty }
+        let conflict = try #require(fixture.coordinator.pendingConflicts.first)
+        let snapshot = try #require(fixture.coordinator.approvedSnapshots[fixture.copyID])
+        #expect(try String(contentsOf: snapshot, encoding: .utf8) == "approved")
+        #expect(try String(contentsOf: local, encoding: .utf8) == "later save")
+        #expect(fixture.coordinator.pendingUploads == [pending])
+        #expect(fixture.store.copies[fixture.copyID]?.remoteDigest == pending.copy.remoteDigest)
+        #expect(fixture.coordinator.uploadsInFlight.isEmpty)
+        #expect(fixture.recorder.errors.isEmpty)
+
+        fixture.fake.onTransfer = { _, _ in }
+        fixture.coordinator.resolveConflict(conflict.id, choice: .uploadAnyway)
+        await waitUntil("next save offered") {
+            fixture.coordinator.pendingUploads.first?.contentDigest
+                == RemoteEditStore.sha256Hex(Data("later save".utf8))
+        }
+        guard case .existing(_, let matches) = fixture.fake.editCondition else {
+            Issue.record("Upload Anyway must check the version from the conflict")
+            return
+        }
+        let probe = fixture.root.appendingPathComponent("probe")
+        try "remote v2".write(to: probe, atomically: true, encoding: .utf8)
+        #expect(matches(probe))
+        #expect(!matches(local))
+        #expect(fixture.fake.transferCalls.last?.localPath == snapshot.path)
+        #expect(fixture.store.copies[fixture.copyID]?.remoteDigest == pending.contentDigest)
+    }
+
+    @Test("recreating a deleted target cannot replace a file that reappeared")
+    func recreatedDuringUploadAnyway() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let path = "/srv/app/main.rs"
+        _ = try await fixture.coordinator.open(host: "build-box", remotePath: path, line: 1, column: nil)
+        try "edit".write(to: fixture.localCopyURL, atomically: true, encoding: .utf8)
+        await fixture.coordinator.noteLocalWrite(copyID: fixture.copyID)
+        fixture.fake.lstatResults[path] = nil
+        fixture.coordinator.upload(try #require(fixture.coordinator.pendingUploads.first))
+        await waitUntil("deleted") { fixture.coordinator.pendingConflicts.first?.remoteDeleted == true }
+        let fake = fixture.fake
+        fake.onTransfer = { [weak fake] call, _ in
+            if call.isUpload {
+                fake?.lstatResults[path] = SFTPAttributes(size: 3, modificationTime: 2000)
+                throw SFTPError.destinationConflict(path: path)
+            }
+            try "new".write(toFile: call.localPath, atomically: true, encoding: .utf8)
+        }
+        fixture.coordinator.resolveConflict(fixture.copyID, choice: .uploadAnyway)
+        await waitUntil("reappeared") { fixture.coordinator.pendingConflicts.first?.remoteDeleted == false }
+        guard case .missing = fake.editCondition else {
+            Issue.record("the approved recreation requires an absent target")
+            return
+        }
+        #expect(fixture.coordinator.approvedSnapshots[fixture.copyID] != nil)
+        #expect(fixture.store.copies[fixture.copyID]?.remoteMTime == 1000)
+    }
+
     /// A lost connection may have cut the upload off anywhere, so the
     /// wording says the remote's state is not known rather than untouched.
     @Test("a failed upload keeps the decision open and says what is known of the remote")

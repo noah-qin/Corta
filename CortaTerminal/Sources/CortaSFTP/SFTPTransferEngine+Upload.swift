@@ -73,12 +73,12 @@ extension SFTPTransferEngine {
     private static let uploadResumeRecords = Mutex<[String: UploadResumeRecord]>([:])
 
     func uploadOnce(_ transfer: FileTransfer, session: SFTPSession) async throws(SFTPError) -> SFTPTransferReceipt {
-        let (sourcePath, remotePath, progress) = (transfer.localPath, transfer.remotePath, transfer.progress)
+        let (sourcePath, progress) = (transfer.localPath, transfer.progress)
         let opened = try Self.openUploadSource(sourcePath)
         let (descriptor, source, stamp) = (opened.descriptor, opened.identity, opened.stamp)
         defer { Darwin.close(descriptor) }
         let target = try await prepareUploadTarget(
-            remotePath: remotePath, source: source, stamp: stamp, policy: transfer.policy, session: session)
+            transfer, source: source, stamp: stamp, session: session)
 
         let abort = AbortFlag()
         let confirmedOffset = Mutex(target.offset)
@@ -103,7 +103,7 @@ extension SFTPTransferEngine {
             }
             try Self.verifySourceUnchanged(descriptor: descriptor, path: sourcePath, opened: source)
             handleOpen = false
-            try await finishUpload(target, at: remotePath, session: session)
+            try await finishUpload(target, transfer: transfer, session: session)
             return SFTPTransferReceipt(
                 bytesTransferred: moved, resumedFromOffset: target.offset, attempts: 0)
         } catch {
@@ -160,19 +160,16 @@ extension SFTPTransferEngine {
     /// it with the source's times and the mode the result must keep,
     /// recording it for a later resume.
     private func prepareUploadTarget(
-        remotePath: String,
-        source: LocalSourceIdentity,
-        stamp: LocalSourceStamp,
-        policy: ConflictPolicy,
-        session: SFTPSession
+        _ transfer: FileTransfer, source: LocalSourceIdentity, stamp: LocalSourceStamp, session: SFTPSession
     ) async throws(SFTPError) -> UploadTarget {
-        let partialPath = Self.partialPath(for: remotePath)
+        let remotePath = transfer.remotePath
+        let destination = try await uploadDestination(transfer, session: session)
+        let partialPath = destination.partialPath
+        let destinationAttributes = destination.attributes
+        let partialAttributes = destination.partial
         let recordKey = remoteClaim(partialPath)
-        let destinationAttributes = try? await session.lstat(path: remotePath)
-        let partialAttributes = try? await session.lstat(path: partialPath)
-
         let resolution = try resolve(
-            policy: policy,
+            policy: transfer.policy,
             conflict: SFTPConflict(
                 destinationExists: destinationAttributes != nil,
                 partialSize: partialAttributes?.size,
@@ -341,7 +338,7 @@ extension SFTPTransferEngine {
     /// A fully written partial: its final mode, CLOSE, the rename over the
     /// destination, and its resume record forgotten.
     private func finishUpload(
-        _ target: UploadTarget, at remotePath: String, session: SFTPSession
+        _ target: UploadTarget, transfer: FileTransfer, session: SFTPSession
     ) async throws(SFTPError) {
         // By handle, after the last acknowledged write (which clears a
         // set-id bit) and before CLOSE: a path could be swapped for a
@@ -351,9 +348,13 @@ extension SFTPTransferEngine {
             try? await session.fsetStat(handle: target.handle, attributes: SFTPAttributes(permissions: final))
         }
         try await session.close(target.handle)
-        try await commitUpload(
-            session: session, partialPath: target.partialPath, destinationPath: remotePath,
-            mayReplace: target.resolution != .fail)
+        if let condition = transfer.editCondition {
+            try await commitEdit(transfer, partial: target.partialPath, condition: condition, session: session)
+        } else {
+            try await commitUpload(
+                session: session, partialPath: target.partialPath, destinationPath: transfer.remotePath,
+                mayReplace: target.resolution != .fail)
+        }
         Self.uploadResumeRecords.withLock { $0[target.recordKey] = nil }
     }
 
@@ -506,6 +507,13 @@ extension SFTPTransferEngine {
         // destination, is the answer.
         guard mayReplace, case .server = refusal else { throw refusal }
 
+        try await replaceByRenaming(
+            session: session, partialPath: partialPath, destinationPath: destinationPath, refusal: refusal)
+    }
+
+    func replaceByRenaming(
+        session: SFTPSession, partialPath: String, destinationPath: String, refusal: SFTPError? = nil
+    ) async throws(SFTPError) {
         let aside = destinationPath + ".corta-old-" + String(UInt32.random(in: .min ... .max), radix: 16)
         do throws(SFTPError) {
             // Version 3 RENAME refuses an existing name, so this never
@@ -513,7 +521,7 @@ extension SFTPTransferEngine {
             // here, and the first refusal was about something else.
             try await session.rename(from: destinationPath, to: aside)
         } catch {
-            throw refusal
+            throw refusal ?? error
         }
         do throws(SFTPError) {
             try await session.rename(from: partialPath, to: destinationPath)

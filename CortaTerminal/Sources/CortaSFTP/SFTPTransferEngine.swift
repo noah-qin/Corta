@@ -250,6 +250,7 @@ public final class SFTPTransferEngine: @unchecked Sendable {
         var policy: ConflictPolicy
         var partialDisposition: PartialDisposition
         var progress: ProgressHandler?
+        var editCondition: EditCondition?
     }
 
     struct LocalPartialIdentity: Equatable, Sendable {
@@ -296,17 +297,19 @@ public final class SFTPTransferEngine: @unchecked Sendable {
         partialDisposition: PartialDisposition = .automatic,
         progress: ProgressHandler? = nil
     ) async throws(SFTPError) -> SFTPTransferReceipt {
-        let claim = remoteClaim(remotePath)
+        try await upload(FileTransfer(
+            localPath: localSource.path, remotePath: remotePath, policy: policy,
+            partialDisposition: partialDisposition, progress: progress))
+    }
+
+    func upload(_ transfer: FileTransfer) async throws(SFTPError) -> SFTPTransferReceipt {
+        let claim = remoteClaim(transfer.remotePath)
         try await SFTPDestinationLocks.shared.acquire(claim)
         defer { SFTPDestinationLocks.shared.release(claim) }
         try await acquireTransferSlot()
         defer { releaseTransferSlot() }
         return try await withAttempts { (session: SFTPSession) async throws(SFTPError) in
-            try await self.uploadOnce(
-                FileTransfer(
-                    localPath: localSource.path, remotePath: remotePath, policy: policy,
-                    partialDisposition: partialDisposition, progress: progress),
-                session: session)
+            try await self.uploadOnce(transfer, session: session)
         }
     }
 

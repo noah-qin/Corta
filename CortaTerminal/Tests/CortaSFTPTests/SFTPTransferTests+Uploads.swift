@@ -20,6 +20,163 @@ import Testing
 @testable import CortaSFTP
 
 extension SFTPTransferTests {
+    private func originalVersion(_ rig: Rig) async throws -> SFTPTransferEngine.EditCondition {
+        rig.fileSystem.createFile("/remote", data: [1, 2])
+        let attributes = try await rig.session.lstat(path: "/remote")
+        return .existing(attributes) { (try? Data(contentsOf: $0)) == Data([1, 2]) }
+    }
+
+    enum TargetChange: CaseIterable, Sendable {
+        case rewrite, create, remove
+    }
+
+    @Test("remote edits check the target after writing the partial",
+        arguments: TargetChange.allCases, [true, false])
+    func editConflictAfterWrite(change: TargetChange, posix: Bool) async throws {
+        let rig = try await makeRig(configureServer: { server in
+            if posix { server.advertisedExtensions = [SFTPCodec.posixRenameExtensionName] }
+        })
+        defer { teardown(rig) }
+        let source = try localFile(rig, "edit", contents: [3, 4])
+        let expected: SFTPTransferEngine.EditCondition = change == .create ? .missing : try await originalVersion(rig)
+        let paused = Mutex(false)
+        let resume = DispatchSemaphore(value: 0)
+        let limit = testTimeoutInterval(5)
+        rig.server.interceptor = { message in
+            if case .close = message.payload,
+                paused.withLock({ value in defer { value = true }; return !value })
+            {
+                _ = resume.wait(timeout: .now() + limit)
+            }
+            return .proceed
+        }
+        let upload = Task { try await rig.engine.uploadEdit(from: source, to: "/remote", expecting: expected) }
+        defer { resume.signal(); upload.cancel() }
+        try #require(await waitForFlag(paused))
+        let partial = try #require(rig.server.log.writePaths.first)
+        #expect(rig.fileSystem.file(partial)?.data == [3, 4])
+        if change == .remove {
+            rig.fileSystem.removeFile("/remote")
+        } else {
+            // Same length and modification time as the original.
+            rig.fileSystem.createFile("/remote", data: [5, 6])
+        }
+        resume.signal()
+        await #expect(throws: SFTPError.destinationConflict(path: "/remote")) { try await upload.value }
+        #expect(rig.fileSystem.file("/remote")?.data == (change == .remove ? nil : [5, 6]))
+        #expect(!rig.fileSystem.exists(partial))
+        #expect(localContents(source) == [3, 4])
+        #expect(!rig.server.log.operations.contains { $0.hasPrefix("rename ") || $0.hasPrefix("extended ") })
+    }
+
+    @Test("unchanged edit targets commit with one transfer slot", arguments: [true, false])
+    func guardedEditCommit(posix: Bool) async throws {
+        let rig = try await makeRig(configureEngine: { $0.maxConcurrentTransfers = 1 }, configureServer: { server in
+            if posix { server.advertisedExtensions = [SFTPCodec.posixRenameExtensionName] }
+        })
+        defer { teardown(rig) }
+        let source = try localFile(rig, "edit", contents: [3, 4])
+        let expected = try await originalVersion(rig)
+        try await rig.engine.uploadEdit(from: source, to: "/remote", expecting: expected)
+        try await rig.engine.uploadEdit(from: source, to: "/new", expecting: .missing)
+        #expect(rig.fileSystem.file("/remote")?.data == [3, 4])
+        #expect(rig.fileSystem.file("/new")?.data == [3, 4])
+        #expect(rig.fileSystem.children(of: "/") == ["new", "remote"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: rig.directory.path) == ["edit"])
+    }
+
+    @Test("a change while the content probe is checked prevents replacement")
+    func editChangesDuringProbe() async throws {
+        let rig = try await makeRig()
+        defer { teardown(rig) }
+        let source = try localFile(rig, "edit", contents: [3, 4])
+        let files = rig.fileSystem
+        files.createFile("/remote", data: [1, 2])
+        let attributes = try await rig.session.lstat(path: "/remote")
+        let condition = SFTPTransferEngine.EditCondition.existing(attributes) { probe in
+            files.createFile("/remote", data: [5, 6], modificationTime: 2000)
+            return (try? Data(contentsOf: probe)) == Data([1, 2])
+        }
+        await #expect(throws: SFTPError.destinationConflict(path: "/remote")) {
+            try await rig.engine.uploadEdit(from: source, to: "/remote", expecting: condition)
+        }
+        #expect(files.file("/remote")?.data == [5, 6])
+        #expect(files.children(of: "/") == ["remote"])
+    }
+
+    @Test("a recreation uses non-replacing rename even when POSIX rename is available")
+    func editAppearsAtRename() async throws {
+        let rig = try await makeRig(configureServer: { server in
+            server.advertisedExtensions = [SFTPCodec.posixRenameExtensionName]
+        })
+        defer { teardown(rig) }
+        let source = try localFile(rig, "edit", contents: [3, 4])
+        let files = rig.fileSystem
+        rig.server.interceptor = { message in
+            if case .rename = message.payload { files.createFile("/remote", data: [5, 6]) }
+            return .proceed
+        }
+        await #expect(throws: SFTPError.destinationConflict(path: "/remote")) {
+            try await rig.engine.uploadEdit(from: source, to: "/remote", expecting: .missing)
+        }
+        #expect(files.file("/remote")?.data == [5, 6])
+        #expect(files.children(of: "/") == ["remote"])
+    }
+
+    @Test("cancelling the final content check preserves the target")
+    func cancelEditVerification() async throws {
+        let rig = try await makeRig()
+        defer { teardown(rig) }
+        let source = try localFile(rig, "edit", contents: [3, 4])
+        let expected = try await originalVersion(rig)
+        let reading = Mutex(false)
+        rig.server.interceptor = { message in
+            if case .read = message.payload {
+                reading.withLock { $0 = true }
+                return .ignore
+            }
+            return .proceed
+        }
+        let upload = Task { try await rig.engine.uploadEdit(from: source, to: "/remote", expecting: expected) }
+        defer { upload.cancel() }
+        #expect(try await waitForFlag(reading))
+        upload.cancel()
+        await #expect(throws: SFTPError.cancelled) { try await upload.value }
+        #expect(rig.fileSystem.file("/remote")?.data == [1, 2])
+        #expect(rig.fileSystem.children(of: "/") == ["remote"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: rig.directory.path) == ["edit"])
+    }
+
+    @Test("an edit retry leaves both recovery files from a failed rollback intact")
+    func editRollbackFailure() async throws {
+        let rig = try await makeRig()
+        defer { teardown(rig) }
+        let source = try localFile(rig, "edit", contents: [3, 4])
+        let expected = try await originalVersion(rig)
+        rig.server.interceptor = { message in
+            if case .rename(_, let to) = message.payload, String(decoding: to, as: UTF8.self) == "/remote" {
+                return .reply(.status(SFTPStatus(code: .failure)))
+            }
+            return .proceed
+        }
+        var failure: SFTPError?
+        do {
+            try await rig.engine.uploadEdit(from: source, to: "/remote", expecting: expected)
+        } catch {
+            failure = error
+        }
+        guard case .replaceIncomplete(_, let previous, let new) = failure else {
+            Issue.record("the two recovery paths must be reported")
+            return
+        }
+        rig.server.interceptor = nil
+        let retry = try localFile(rig, "retry", contents: [5])
+        try await rig.engine.uploadEdit(from: retry, to: "/remote", expecting: .missing)
+        #expect(rig.fileSystem.file("/remote")?.data == [5])
+        #expect(rig.fileSystem.file(previous)?.data == [1, 2])
+        #expect(rig.fileSystem.file(new)?.data == [3, 4])
+    }
+
     @Test("an upload whose source shrinks or grows mid-transfer fails and keeps the destination",
         arguments: [100, 4096])
     func changedUploadSourceFails(newSize: Int) async throws {

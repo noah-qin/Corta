@@ -83,6 +83,13 @@ public protocol SFTPClient: AnyObject, Sendable {
         progress: SFTPTransferEngine.ProgressHandler?
     ) async throws(SFTPError) -> SFTPTransferEngine.SFTPTransferReceipt
 
+    /// Only a client able to verify the target at commit may upload a managed edit.
+    @discardableResult
+    func uploadEdit(
+        from snapshot: URL, to remotePath: String, expecting condition: SFTPTransferEngine.EditCondition,
+        progress: SFTPTransferEngine.ProgressHandler?
+    ) async throws(SFTPError) -> SFTPTransferEngine.SFTPTransferReceipt
+
     /// Whole trees, with bounded concurrent atomic file transfers — see
     /// `SFTPTransferEngine.downloadDirectory`/`uploadDirectory` for what
     /// merges, what is skipped and how the policy applies per file.
@@ -102,6 +109,16 @@ public protocol SFTPClient: AnyObject, Sendable {
 
     /// Ends the session and the channel behind it. Idempotent.
     func close()
+}
+
+extension SFTPClient {
+    @discardableResult
+    public func uploadEdit(
+        from snapshot: URL, to remotePath: String, expecting condition: SFTPTransferEngine.EditCondition,
+        progress: SFTPTransferEngine.ProgressHandler?
+    ) async throws(SFTPError) -> SFTPTransferEngine.SFTPTransferReceipt {
+        throw .server(SFTPStatus(code: .operationUnsupported))
+    }
 }
 
 /// The real `SFTPClient`: `ssh -s -- <host> sftp` behind a session behind a
@@ -323,6 +340,16 @@ public final class SFTPConnection: SFTPClient, @unchecked Sendable {
         try await classify {
             try await engine().downloadDirectory(
                 remotePath: remotePath, to: localDirectory, policy: policy, progress: progress)
+        }
+    }
+
+    @discardableResult
+    public func uploadEdit(
+        from snapshot: URL, to remotePath: String, expecting condition: SFTPTransferEngine.EditCondition,
+        progress: SFTPTransferEngine.ProgressHandler?
+    ) async throws(SFTPError) -> SFTPTransferEngine.SFTPTransferReceipt {
+        try await classify {
+            try await engine().uploadEdit(from: snapshot, to: remotePath, expecting: condition, progress: progress)
         }
     }
 
