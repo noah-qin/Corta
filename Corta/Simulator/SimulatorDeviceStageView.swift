@@ -59,7 +59,7 @@ struct SimulatorDeviceStage: View {
 
     private func previewZoom(_ layout: SimulatorDeviceStageLayout) -> CGFloat {
         let native = model.isAndroid
-            ? model.androidDisplay.folded?.size ?? model.chromeProfile.androidPanelSize
+            ? model.androidDisplay.folded?.size ?? model.androidDisplay.modeSize ?? model.chromeProfile.androidPanelSize
             : model.liveSurfaceSize
         return layout.previewZoom(model.zoom, backingScale: displayScale, panel: native)
     }

@@ -32,6 +32,15 @@ nonisolated enum AndroidEmulatorMessages {
         var rotation: Int?
         var folded: CGRect?
         var mode: Mode?
+        var modeSize: CGSize?
+
+        mutating func resolveMode(using sizes: [Mode: CGSize]) {
+            guard !sizes.isEmpty else { return }
+            // Proto3 omits the zero-valued PHONE enum.
+            if mode == nil && sizes[.phone] != nil { mode = .phone }
+            modeSize = mode.flatMap { sizes[$0] }
+        }
+
         var orientation: SimctlManager.PhysicalOrientation? {
             switch rotation {
             case 0: .portrait

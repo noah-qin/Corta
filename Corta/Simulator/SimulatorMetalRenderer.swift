@@ -47,6 +47,7 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
     struct RenderUniforms {
         float2 texelSize;
         float2 pixelScale;
+        float footprintScale;
     };
 
     vertex VertexOut simVertex(uint vid [[vertex_id]]) {
@@ -79,7 +80,7 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
 
         int tapsX = u.pixelScale.x <= 1.15 ? 1 : clamp(int(ceil(u.pixelScale.x * 0.6)), 2, 4);
         int tapsY = u.pixelScale.y <= 1.15 ? 1 : clamp(int(ceil(u.pixelScale.y * 0.6)), 2, 4);
-        float2 footprint = u.pixelScale * u.texelSize;
+        float2 footprint = u.pixelScale * u.texelSize * u.footprintScale;
         float2 stepUV = float2(
             tapsX > 1 ? footprint.x / float(tapsX) : 0.0,
             tapsY > 1 ? footprint.y / float(tapsY) : 0.0
@@ -102,6 +103,7 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
     private struct RenderUniforms {
         var texelSize: SIMD2<Float>
         var pixelScale: SIMD2<Float>
+        var footprintScale: Float
     }
 
     private struct RenderState {
@@ -330,13 +332,19 @@ nonisolated extension SimulatorMetalRenderer {
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: passDescriptor) else {
             return
         }
+        // The Android stream is already filtered once by the emulator.
+        // Narrow the box for modest reductions. Restore the full footprint
+        // at 2x and above to avoid aliasing, and for every iOS frame.
+        let scale = max(Float(texture.width) / Float(max(1, drawable.texture.width)),
+                        Float(texture.height) / Float(max(1, drawable.texture.height)))
         var uniforms = RenderUniforms(
             texelSize: SIMD2<Float>(
                 1.0 / Float(max(1, texture.width)),
                 1.0 / Float(max(1, texture.height))),
             pixelScale: SIMD2<Float>(
                 Float(texture.width) / Float(max(1, drawable.texture.width)),
-                Float(texture.height) / Float(max(1, drawable.texture.height))))
+                Float(texture.height) / Float(max(1, drawable.texture.height))),
+            footprintScale: lease == nil ? 1 : min(1, max(0.78, scale - 1)))
         encoder.setRenderPipelineState(pipelineState)
         encoder.setFragmentTexture(texture, index: 0)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<RenderUniforms>.stride, index: 0)

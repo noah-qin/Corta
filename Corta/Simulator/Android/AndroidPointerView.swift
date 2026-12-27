@@ -30,7 +30,7 @@ nonisolated extension AndroidEmulatorMessages.Display {
 
     func pixel(_ point: CGPoint, udid: String) -> (x: Int, y: Int) {
         let redirect = AndroidEmulatorManager.cachedGeometry(for: udid)?.displayID != nil
-        return pixel(point, panel: AndroidEmulatorManager.primaryPanelSize(for: udid), redirect: redirect)
+        return pixel(point, panel: modeSize ?? AndroidEmulatorManager.primaryPanelSize(for: udid), redirect: redirect)
     }
 
     /// Folded dual-panel devices redirect display 0 to the cover. The
@@ -65,9 +65,15 @@ struct AndroidPointerView: NSViewRepresentable {
         var display = AndroidEmulatorMessages.Display() {
             willSet { if newValue != display { releaseInput() } }
         }
-        var zoomed = false
+        var zoomed = false {
+            willSet { if newValue != zoomed { releaseInput() } }
+        }
         var onTouch: ((CGPoint, SimulatorHIDBridge.TouchPhase) -> Void)?
         private var multi = false
+        private var swipe: AndroidDrawerSwipe?
+        private var probe: Task<Void, Never>?
+        private var inDrawer = false
+        private var glide: Task<Void, Never>?
         private var dragging = false
         private var lastPoint = CGPoint.zero
         private var secondary: (x: Int, y: Int)?
@@ -79,15 +85,46 @@ struct AndroidPointerView: NSViewRepresentable {
             multi = event.modifierFlags.contains(.option)
             dragging = true
             touch(event, .began)
+            if !multi, !zoomed { swipe = AndroidDrawerSwipe(lastPoint, at: event.timestamp) }
         }
 
         override func mouseDragged(with event: NSEvent) {
-            if dragging { touch(event, .moved) }
+            guard dragging, glide == nil else { return }
+            touch(event, .moved)
+            swipe?.move(lastPoint, at: event.timestamp)
+            guard probe == nil, swipe?.canProbe == true,
+                let serial = AndroidEmulatorManager.cachedSerial(for: udid) else { return }
+            probe = Task { [weak self] in
+                let open = await AndroidDrawerSwipe.isOpen(serial: serial)
+                guard !Task.isCancelled else { return }
+                self?.inDrawer = open
+            }
         }
 
         override func mouseUp(with event: NSEvent) {
-            if dragging { touch(event, .ended) }
-            dragging = false
+            guard dragging, glide == nil else { return }
+            let end = position(event)
+            let landing = swipe?.landing(at: end, lifted: event.timestamp, inDrawer: inDrawer)
+            cancelProbe()
+            if end != lastPoint {
+                lastPoint = end
+                touch(end, .moved)
+            }
+            guard let landing else {
+                dragging = false
+                touch(end, .ended)
+                return
+            }
+            glide = Task { [weak self] in
+                for step in 1...4 {
+                    do { try await Task.sleep(for: .milliseconds(8)) } catch { return }
+                    guard let self, self.dragging, !Task.isCancelled else { return }
+                    let y = end.y + (landing.y - end.y) * CGFloat(step) / 4
+                    self.lastPoint = CGPoint(x: end.x, y: y)
+                    self.touch(self.lastPoint, .moved)
+                }
+                self?.releaseInput()
+            }
         }
 
         private func position(_ event: NSEvent) -> CGPoint {
@@ -106,7 +143,17 @@ struct AndroidPointerView: NSViewRepresentable {
             super.viewWillMove(toWindow: newWindow)
         }
 
+        private func cancelProbe() {
+            probe?.cancel()
+            probe = nil
+            swipe = nil
+            inDrawer = false
+        }
+
         private func releaseInput() {
+            cancelProbe()
+            glide?.cancel()
+            glide = nil
             if dragging {
                 dragging = false
                 touch(lastPoint, .ended)

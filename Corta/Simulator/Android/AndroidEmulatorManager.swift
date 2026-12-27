@@ -39,6 +39,21 @@ nonisolated struct AndroidAVDMetadata: Sendable, Equatable {
     var abi: String?
     var hasCoverDisplay = false
     var hasHinge = false
+    var modeSizes: [AndroidEmulatorMessages.Mode: CGSize] = [:]
+
+    /// Read declared panel sizes only. ImageFormat selects the current mode.
+    static func resizableSizes(_ value: String?) -> [AndroidEmulatorMessages.Mode: CGSize] {
+        var sizes: [AndroidEmulatorMessages.Mode: CGSize] = [:]
+        for item in value?.split(separator: ",") ?? [] {
+            let parts = item.split(separator: "-", omittingEmptySubsequences: false)
+            guard parts.count == 5, !parts[0].isEmpty, let id = UInt64(parts[1]),
+                let mode = AndroidEmulatorMessages.Mode(rawValue: id),
+                let width = Int(parts[2]), (1...8192).contains(width),
+                let height = Int(parts[3]), (1...8192).contains(height) else { continue }
+            sizes[mode] = CGSize(width: width, height: height)
+        }
+        return sizes
+    }
 
     var isTablet: Bool {
         let smallestWidthDp = (min(lcdWidth, lcdHeight) * 160) / max(1, lcdDensity)

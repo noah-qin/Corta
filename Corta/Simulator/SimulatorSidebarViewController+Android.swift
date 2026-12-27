@@ -151,6 +151,8 @@ extension SimulatorSidebarViewController {
             udid: udid,
             serial: serial,
             displaySize: AndroidEmulatorManager.primaryPanelSize(for: udid),
+            powerSaver: ConfigurationStore.shared.configuration.androidPerformance == .powerSaver,
+            modeSizes: AndroidEmulatorManager.metadata(for: udid)?.modeSizes ?? [:],
             metadata: { [weak self] display in
                 Task { @MainActor [weak self] in self?.updateDisplay(display, udid: udid, epoch: epoch) }
             },

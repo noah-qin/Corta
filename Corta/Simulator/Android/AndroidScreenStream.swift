@@ -78,6 +78,8 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
     let udid: String
     private let serial: String
     private let displaySize: CGSize
+    private let powerSaver: Bool
+    private let modeSizes: [AndroidEmulatorMessages.Mode: CGSize]
     private let metadata: @Sendable (AndroidEmulatorMessages.Display) -> Void
     private let posture: @Sendable (AndroidEmulatorMessages.Posture) -> Void
     private var lastPosture: AndroidEmulatorMessages.Posture?
@@ -112,6 +114,8 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         serial: String,
         displaySize: CGSize,
         longEdge: Int = 1600,
+        powerSaver: Bool = false,
+        modeSizes: [AndroidEmulatorMessages.Mode: CGSize] = [:],
         endpointProvider: @escaping @Sendable (String) -> AndroidEmulatorEndpoint? = {
             AndroidEmulatorDiscovery.endpoint(forSerial: $0)
         },
@@ -123,6 +127,8 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         self.udid = udid
         self.serial = serial
         self.displaySize = displaySize
+        self.powerSaver = powerSaver
+        self.modeSizes = modeSizes
         self.longEdge = Self.quantizedLongEdge(longEdge, displaySize: displaySize)
         self.endpointProvider = endpointProvider
         self.metadata = metadata
@@ -162,12 +168,19 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         }
     }
 
-    /// Asks for frames as large as they are shown, so the emulator does not
-    /// scale, copy and upload pixels nobody sees.
+    /// The emulator resamples before writing to shared memory. Preserve
+    /// thin strokes through that pass and the final drawable resampling.
+    /// Cap only the extra samples, never the visible Retina pixels.
+    static func previewLongEdge(_ edge: CGFloat, displaySize: CGSize, powerSaver: Bool) -> Int {
+        let visible = min(8192, max(0, edge.isFinite ? edge : 0))
+        let budget = powerSaver ? visible : max(visible, min(2048, visible * 1.6))
+        return quantizedLongEdge(Int(budget.rounded(.up)), displaySize: displaySize)
+    }
+
     func setDisplayPixelSize(_ size: CGSize) {
         let edge = max(size.width, size.height)
         guard edge.isFinite, edge > 0 else { return }
-        let wanted = Self.quantizedLongEdge(Int(min(8192, edge.rounded(.up))), displaySize: displaySize)
+        let wanted = Self.previewLongEdge(edge, displaySize: displaySize, powerSaver: powerSaver)
         queue.async { [weak self] in
             guard let self else { return }
             self.resizeGeneration &+= 1
@@ -251,7 +264,7 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
         guard let connection else { return }
 
         let panel = lock.withLock { () -> CGSize in
-            let size = lastDisplay?.folded?.size ?? displaySize
+            let size = lastDisplay?.folded?.size ?? lastDisplay?.modeSize ?? displaySize
             if lastDisplay?.orientation?.isLandscape == true { return CGSize(width: size.height, height: size.width) }
             return size
         }
@@ -301,7 +314,9 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
     private func receive(
         _ message: ArraySlice<UInt8>, generation: Int, requested: (width: Int, height: Int)
     ) {
-        guard let frame = AndroidEmulatorMessages.frame(from: message) else { return }
+        guard var incoming = AndroidEmulatorMessages.frame(from: message) else { return }
+        incoming.display.resolveMode(using: modeSizes)
+        let frame = incoming
         var resize = false
         let changed = lock.withLock {
             guard !stopped, self.generation == generation else { return false }
@@ -310,6 +325,7 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
             resize = (lastDisplay?.orientation?.isLandscape ?? false)
                 != (frame.display.orientation?.isLandscape ?? false)
                 || lastDisplay?.folded?.size != frame.display.folded?.size
+                || (lastDisplay?.modeSize ?? displaySize) != (frame.display.modeSize ?? displaySize)
             lastDisplay = frame.display
             return true
         }
