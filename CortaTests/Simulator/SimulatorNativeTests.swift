@@ -25,6 +25,18 @@ struct SimulatorNativeTests {
     typealias Message = AndroidEmulatorMessages
     typealias Event = AndroidEmulatorInput.Event
 
+    @Test func lockedDisplayKeepsItsPoseAfterFolding() throws {
+        let json = """
+            {"result":{"orientation":{"currentDeviceOrientationLocked":true},
+            "displays":[{"active":true,"displayId":1,"type":{"integrated":{}},"currentOrientation":"rot270"}]}}
+            """
+        var panel = try #require(SimulatorIntegratedPanel.activeDisplay(in: Data(json.utf8)))
+        #expect(!panel.needsCorrection(to: .portrait))
+        panel.rotationLocked = false
+        #expect(panel.needsCorrection(to: .portrait))
+        #expect(!panel.needsCorrection(to: .landscapeLeft))
+    }
+
     @Test func screenshotCoordinatesFollowTheActiveDigitizer() throws {
         let input = CGPoint(x: 0.25, y: 0.75)
         let cases: [(String, CGPoint)] = [

@@ -89,21 +89,25 @@ nonisolated extension SimulatorHIDBridge {
                 try await Task.sleep(for: .milliseconds(1250))
                 try SimulatorDTUHIDClient.shared.setOrientation(value, on: channel)
             }
-            var retried = false
+            var corrections = 0
             repeat {
-                try await Task.sleep(for: .milliseconds(retried ? 600 : 300))
+                try await Task.sleep(for: .milliseconds(corrections == 0 ? 300 : 650))
                 guard let panel = await SimulatorIntegratedPanel.current(udid: key, timeout: 8),
                     Int(panel.id) == target else { continue }
                 try Task.checkCancellation()
-                // The guest can reset the pose when it enables the other panel.
-                // Reapply once after activation, then respect rotation locks.
-                if panel.orientation != orientation.rawValue, !retried {
-                    try SimulatorDTUHIDClient.shared.setOrientation(value, on: channel)
-                    retried = true
-                    continue
-                }
                 setTouchPanel(panel, for: key)
-                return panel
+                guard panel.needsCorrection(to: orientation) else { return panel }
+
+                // The picker can already hold our requested pose while the
+                // newly active display is still using the old panel's axes.
+                // Anchor it at the observed pose before reissuing the request.
+                guard corrections < 2,
+                    let actual = SimctlManager.PhysicalOrientation(rawValue: panel.orientation) else { return nil }
+                let observed = SimulatorIntegratedPanel.pose(for: actual, inner: inner)
+                try SimulatorDTUHIDClient.shared.setOrientation(observed, on: channel)
+                try await Task.sleep(for: .milliseconds(180))
+                try SimulatorDTUHIDClient.shared.setOrientation(value, on: channel)
+                corrections += 1
             } while ContinuousClock.now < deadline
         } catch {
             return nil

@@ -26,6 +26,11 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
     let orientation: UInt32
     let lit: Bool
     var nativeSize: CGSize?
+    var rotationLocked = false
+
+    func needsCorrection(to requested: SimctlManager.PhysicalOrientation) -> Bool {
+        !rotationLocked && orientation != requested.rawValue
+    }
 
     var visibleSize: CGSize? {
         guard let nativeSize, let rotation = SimctlManager.PhysicalOrientation(rawValue: orientation) else {
@@ -96,6 +101,8 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
         let orientations: [String: UInt32] = ["rot0": 1, "rot90": 3, "rot180": 2, "rot270": 4]
         guard let orientation = orientations[angle] else { return nil }
         var panel = Self(id: id, type: 0, orientation: orientation, lit: true)
+        let pose = result["orientation"] as? [String: Any]
+        panel.rotationLocked = pose?["currentDeviceOrientationLocked"] as? Bool == true
         if let size = display["nativeSize"] as? [Int], size.count == 2,
             size.allSatisfy({ (1...16_384).contains($0) }) {
             panel.nativeSize = CGSize(width: size[0], height: size[1])
