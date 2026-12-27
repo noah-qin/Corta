@@ -261,7 +261,7 @@ final class RemoteConnectController: NSWindowController {
             mode: mode, fields: fields, hasPaneFiles: paneFiles != nil,
             inNewWindow: draft.inNewWindow, target: draft.target, isPaneChoice: draft.isPaneChoice)
         return RemoteConnectRouting.execute(
-            context,
+            context, capturedPaneExists: capturedPane != nil,
             callbacks: .init(
                 openPaneFiles: { [weak self] in
                     self?.close()

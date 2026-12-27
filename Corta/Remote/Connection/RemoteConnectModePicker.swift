@@ -113,7 +113,9 @@ nonisolated enum RemoteConnectRouting {
         }
     }
 
-    static func execute(_ context: Context, callbacks: ExecutionCallbacks) -> SSHTarget.Problem? {
+    static func execute(
+        _ context: Context, capturedPaneExists: Bool = false, callbacks: ExecutionCallbacks
+    ) -> SSHTarget.Problem? {
         let resolution = resolve(context)
         guard resolution.enabled else {
             return context.fields.isEmpty ? .host : context.fields.inputProblem
@@ -135,7 +137,10 @@ nonisolated enum RemoteConnectRouting {
         case .connectInPaneChoice:
             callbacks.selectPanePreset(SSHDestination.preset(for: parsed))
         case .connectReplacingPane:
-            callbacks.replacePane(SSHDestination.preset(for: parsed))
+            // The dialog holds the original pane weakly. Passing a missing
+            // pane to the replacement path would target the current focus.
+            let open = capturedPaneExists ? callbacks.replacePane : callbacks.openNewWindow
+            open(SSHDestination.preset(for: parsed))
         case .connectInNewWindow:
             callbacks.openNewWindow(SSHDestination.preset(for: parsed))
         }

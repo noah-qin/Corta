@@ -86,8 +86,21 @@ struct RemoteConnectRoutingTests {
         let sshHost = RemoteConnectRouting.resolve(sshHostCtx)
         #expect(sshHost.enabled && sshHost.action == .connectReplacingPane)
         #expect(sshHost.buttonTitle == L10n.text("sftp.host.connect"))
-        #expect(RemoteConnectRouting.execute(sshHostCtx, callbacks: counters.callbacks) == nil)
+        let problem = RemoteConnectRouting.execute(sshHostCtx, capturedPaneExists: true, callbacks: counters.callbacks)
+        #expect(problem == nil)
         #expect(counters.replacePane == 1 && counters.newWindow == 0)
+    }
+
+    @Test("a released source pane never transfers a connection to the new focus")
+    func missingCaptureOpensNewWindow() {
+        let target = RemoteConnectTarget(kind: .replacePane(
+            label: "Build", hasOutput: true, requiresConfirmation: false, isConnected: false))
+        let context = resolve(mode: .ssh, fields: SSHTargetFields(host: "box.example"), target: target)
+        #expect(RemoteConnectRouting.resolve(context).action == .connectReplacingPane)
+        let counters = Counters()
+        let problem = RemoteConnectRouting.execute(context, capturedPaneExists: false, callbacks: counters.callbacks)
+        #expect(problem == nil)
+        #expect(counters.newWindow == 1 && counters.replacePane == 0 && counters.total == 1)
     }
 
     @Test("target summary names replacement target and output impact for idle, output, busy, and none")
