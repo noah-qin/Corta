@@ -28,6 +28,8 @@ nonisolated final class AIRuleOperation: Sendable {
         self.beforeCommit = beforeCommit
     }
 
+    var isCancelled: Bool { cancelled.withLock { $0 } }
+
     func cancel() { cancelled.withLock { $0 = true } }
 
     func answer<Value: Sendable>(
@@ -42,12 +44,12 @@ nonisolated final class AIRuleOperation: Sendable {
 
     func commit(_ file: AIRuleFile, change: () throws -> Void) throws {
         try beforeCommit()
-        guard !cancelled.withLock({ $0 }) else { throw POSIXError(.ECANCELED) }
+        guard !isCancelled else { throw POSIXError(.ECANCELED) }
         let path = file.target.path
         guard Self.committing.withLock({ $0.insert(path).inserted }) else { throw POSIXError(.EBUSY) }
         defer { Self.committing.withLock { _ = $0.remove(path) } }
         guard try file.isCurrent() else { throw POSIXError(.ESTALE) }
-        guard !cancelled.withLock({ $0 }) else { throw POSIXError(.ECANCELED) }
+        guard !isCancelled else { throw POSIXError(.ECANCELED) }
         try change()
     }
 }

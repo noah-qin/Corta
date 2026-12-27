@@ -230,9 +230,15 @@ extension SettingsModel {
         }
     }
 
-    func refreshSimulatorState() {
+    @discardableResult
+    func refreshSimulatorAvailability() -> Bool {
         simulatorSocketRunning = CortaSocketServer.shared.isRunning
         simulatorCLIBundled = CortaSocketServer.bundledCLIBinDirectory() != nil
+        return simulatorReady
+    }
+
+    func refreshSimulatorState() {
+        refreshSimulatorAvailability()
         guard !isCheckingAIRules else { return }
         isCheckingAIRules = true
         let timeout = SettingsModel.shellIntegrationTimeout
@@ -268,13 +274,12 @@ extension SettingsModel {
         } else {
             CortaSocketServer.shared.stop()
         }
-        simulatorSocketRunning = CortaSocketServer.shared.isRunning
-        simulatorCLIBundled = CortaSocketServer.bundledCLIBinDirectory() != nil
+        refreshSimulatorAvailability()
         return enabled ? simulatorReady : !simulatorSocketRunning
     }
 
     func installOrUpdateAIRules(
-        _ agents: [AIAgentKind],
+        _ agents: [AIAgentKind], operation: AIRuleOperation = AIRuleOperation(),
         completion: (@MainActor @Sendable (SimulatorRuleResult) -> Void)? = nil
     ) {
         guard !agents.isEmpty, !isCheckingAIRules else { return }
@@ -282,25 +287,16 @@ extension SettingsModel {
         aiRulesNotice = RowStatus()
         let timeout = SettingsModel.shellIntegrationTimeout
         PathProbe.run { [weak self] in
-            let outcome = AIRuleOperation().answer(timeout: timeout) { manager in
-                var failures: [AIAgentKind: String] = [:]
-                for agent in agents {
-                    if let error = manager.installOrUpdate(for: agent) {
-                        failures[agent] = error
-                    }
-                }
-                var statuses: [AIAgentKind: AIRuleStatus] = [:]
-                for agent in AIAgentKind.allCases {
-                    statuses[agent] = manager.status(for: agent)
-                }
-                return SimulatorRuleResult(targets: agents, failures: failures, statuses: statuses)
-            }
+            let batch = SimulatorRuleBatch(agents)
+            let result = operation.answer(timeout: timeout) { batch.run($0) } ?? batch.result(timedOut: true)
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.isCheckingAIRules = false
-                let result = outcome ?? .timeout
-                if let statuses = result.statuses { self.aiRuleStatuses = statuses }
-                self.aiRulesNotice = result.notice
+                if let statuses = result.statuses { self.aiRuleStatuses.merge(statuses) { _, fresh in fresh } }
+                let ready = self.refreshSimulatorAvailability()
+                self.aiRulesNotice = completion != nil && !ready && result.succeeded
+                    ? RowStatus(kind: .failed, message: L10n.text("simulator.guide.unavailable"))
+                    : result.notice
                 completion?(result)
             }
         }
