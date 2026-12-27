@@ -101,7 +101,7 @@ final class AppearanceController: NSObject {
             // Before the appearance flips, so the fade starts from the old chrome.
             crossfadeWindows()
             if sessionIsDark == nil { sessionIsDark = previous.isDarkBackground }
-            beginBlend(to: variant)
+            beginBlend(to: variant, in: (NSApp.keyWindow ?? NSApp.mainWindow)?.contentView)
         } else if previous != variant || blend == nil {
             endBlend()
             TerminalColorPalette.apply(variant)
@@ -129,10 +129,11 @@ final class AppearanceController: NSObject {
 
     /// Steps the palette from what is on screen to `target`: a jump would
     /// land the canvas a frame apart from the chrome.
-    private func beginBlend(to target: Theme.Variant) {
+    func beginBlend(to target: Theme.Variant, in view: NSView?) {
         blend = Blend(from: TerminalColorPalette.activeVariant, to: target, start: CACurrentMediaTime())
-        guard blendTimer == nil else { return }
-        guard let view = (NSApp.keyWindow ?? NSApp.mainWindow)?.contentView else {
+        // A new target also needs a new completion deadline on an occluded display.
+        blendTimer?.invalidate()
+        guard let view else {
             endBlend()
             TerminalColorPalette.apply(target)
             sessionIsDark = isDark

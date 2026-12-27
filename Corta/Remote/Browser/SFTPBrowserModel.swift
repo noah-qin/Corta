@@ -342,6 +342,7 @@ final class SFTPBrowserModel {
     /// Staging folders made for drags to Finder. Each goes when its file has
     /// been handed over or its transfer has failed; the controller removes the
     /// rest when the window closes.
+    @ObservationIgnored weak var preview: SFTPQuickLook?
     private(set) var dragStagingDirectories: [URL] = []
 
     /// `entry` as a drag, with the folder and connection it was picked up in:

@@ -157,7 +157,7 @@ enum WorkspaceManagement {
 
     /// Rename one record only. External edits and stale revisions still
     /// go through the same comparison as the original operation.
-    private static func registerRename(
+    static func registerRename(
         id: UUID, expected: String, restore: String, in undo: UndoManager, using coordinator: WorkspaceCoordinator
     ) {
         undo.registerUndo(withTarget: coordinator) { [weak undo] owner in

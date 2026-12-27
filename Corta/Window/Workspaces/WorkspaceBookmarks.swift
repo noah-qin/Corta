@@ -95,9 +95,13 @@ struct WorkspacePathControl: NSViewRepresentable {
 
     func updateNSView(_ view: NSPathControl, context: Context) {
         context.coordinator.select = select
+        updateItems(in: view, coordinator: context.coordinator)
+    }
+
+    func updateItems(in view: NSPathControl, coordinator: Coordinator) {
         // Avoid having AppKit query filesystems while the user edits a path.
-        guard context.coordinator.path != path else { return }
-        context.coordinator.path = path
+        guard coordinator.path != path else { return }
+        coordinator.path = path
         view.pathItems = (path as NSString).pathComponents.map { component in
             let item = NSPathControlItem()
             item.title = component

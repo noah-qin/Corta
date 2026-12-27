@@ -56,7 +56,7 @@ extension RemoteEditCoordinator {
         }
     }
 
-    @concurrent nonisolated private static func makeSnapshot(
+    @concurrent nonisolated static func makeSnapshot(
         from source: URL, at snapshot: URL, rootURL: URL
     ) async throws {
         try RemoteEditStore.secureCopy(at: snapshot, rootURL: rootURL)

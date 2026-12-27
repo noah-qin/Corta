@@ -305,6 +305,7 @@ extension SFTPBrowserModel {
     /// Closes the session and abandons every transfer. Called by the
     /// controller when the window closes.
     func disconnect() {
+        preview?.disconnect()
         connectionGeneration += 1
         connectDeadline?.cancel()
         connectDeadline = nil

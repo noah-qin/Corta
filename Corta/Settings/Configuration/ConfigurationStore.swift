@@ -199,6 +199,12 @@ final class ConfigurationStore {
     /// at the same instant are not serialised: the file has no lock.
     @discardableResult
     func update(_ mutate: (inout Configuration) -> Void) -> Bool {
+        let window = NSApp?.keyWindow
+        return update(undoManager: window?.identifier?.rawValue == "Corta.Settings" ? window?.undoManager : nil, mutate)
+    }
+
+    @discardableResult
+    func update(undoManager: UndoManager?, _ mutate: (inout Configuration) -> Void) -> Bool {
         guard !writePending else { return false }
         syncWithFile()
         var updated = configuration
@@ -210,8 +216,7 @@ final class ConfigurationStore {
             configuration = previous
             return false
         }
-        if let window = NSApp?.keyWindow, window.identifier?.rawValue == "Corta.Settings",
-            let undo = window.undoManager {
+        if let undo = undoManager {
             registerUndo(in: undo, expected: configuration, restore: previous)
         }
         NotificationCenter.default.post(name: Self.didChange, object: nil)
@@ -220,8 +225,8 @@ final class ConfigurationStore {
 
     /// Never overwrite a different revision, including a manual config edit.
     private func registerUndo(in manager: UndoManager, expected: Configuration, restore: Configuration) {
-        manager.registerUndo(withTarget: self) { store in
-            _ = store.update { current in
+        manager.registerUndo(withTarget: self) { [weak manager] store in
+            _ = store.update(undoManager: manager) { current in
                 if current == expected { current = restore }
             }
         }

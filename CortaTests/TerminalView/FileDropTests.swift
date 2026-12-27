@@ -408,7 +408,7 @@ nonisolated private final class LazyDropProvider: NSObject, NSPasteboardItemData
 }
 
 @MainActor
-private final class DropDraggingInfo: NSObject, NSDraggingInfo {
+final class DropDraggingInfo: NSObject, NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     var source: AnyObject?
     var draggingSource: Any? { source }

@@ -21,11 +21,12 @@ import UniformTypeIdentifiers
 /// Export only on an explicit request. Use the same private staging,
 /// transfer queue and connection-generation checks as a Finder download.
 @MainActor
-final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate, NSSharingServicePickerDelegate {
     private var url: URL?
     private var cleanup: (@Sendable (URL) async -> Void)?
     private var pending: Task<Void, Never>?
     private var picker: NSSharingServicePicker?
+    private var pendingShare: (file: URL, item: SFTPDragItem)?
 
     func present(_ entry: SFTPBrowserModel.Entry, model: SFTPBrowserModel, table: NSTableView, share: Bool) {
         if !share, QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
@@ -35,6 +36,7 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
         }
         guard entry.kind == .file, SFTPBrowserModel.isPlainEntryName(entry.name) else { return }
         pending?.cancel()
+        model.preview = self
         let item = model.dragItem(for: entry)
         let generation = model.connectionGeneration
         pending = Task { [weak self, weak table, weak model] in
@@ -50,8 +52,7 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
                 if share {
                     // Services can read after the picker closes. The browser
                     // owns the staging directory until window teardown.
-                    let picker = NSSharingServicePicker(items: [file])
-                    self.picker = picker
+                    let picker = self.prepareShare(file, item: item)
                     picker.show(relativeTo: table.visibleRect, of: table, preferredEdge: .maxY)
                 } else {
                     self.show(file, item: item)
@@ -62,10 +63,47 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
         }
     }
 
-    private func show(_ file: URL, item: SFTPDragItem) {
+    func prepareShare(_ file: URL, item: SFTPDragItem) -> NSSharingServicePicker {
+        discardShare()
+        let picker = NSSharingServicePicker(items: [file])
+        pendingShare = (file, item)
+        self.picker = picker
+        picker.delegate = self
+        return picker
+    }
+
+    func sharingServicePicker(_ sender: NSSharingServicePicker, didChoose service: NSSharingService?) {
+        guard sender === picker else { return }
+        if service == nil { discardShare() }
+        // A chosen service may read later. Keep the exported copy under
+        // the browser's ownership until teardown.
+        pendingShare = nil
+        picker = nil
+    }
+
+    private func discardShare() {
+        if let (file, item) = pendingShare { Task { await item.delivered(file) } }
+        pendingShare = nil
+        picker = nil
+    }
+
+    func disconnect() {
+        pending?.cancel()
+        discardShare()
+        if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.dataSource === self {
+            panel.close()
+        }
+        clear()
+    }
+
+    func preparePreview(_ file: URL, item: SFTPDragItem) {
         clear()
         url = file
         cleanup = item.delivered
+    }
+
+    private func show(_ file: URL, item: SFTPDragItem) {
+        preparePreview(file, item: item)
         guard let panel = QLPreviewPanel.shared() else { clear(); return }
         panel.delegate = self
         panel.dataSource = self
@@ -87,7 +125,7 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
         cleanup = nil
     }
 
-    isolated deinit { pending?.cancel(); clear() }
+    isolated deinit { pending?.cancel(); discardShare(); clear() }
 }
 
 /// The provider advertises a promise without exposing a local URL at hover.
