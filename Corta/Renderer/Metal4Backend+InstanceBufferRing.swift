@@ -23,6 +23,7 @@ nonisolated extension Metal4Backend {
         let ring: InstanceBufferRing
         let pipeline: MTLRenderPipelineState
         let label: String
+        var usesRowCache = false
     }
 
     /// Instance storage for one pipeline kind, one buffer per slot. Draws
@@ -35,6 +36,55 @@ nonisolated extension Metal4Backend {
         private let residencySet: any MTLResidencySet
         private var buffers: [MTLBuffer?] = Array(repeating: nil, count: Metal4Backend.frameSlotCount)
         private var used = 0
+
+        /// Each slot last saw a different frame. A zero length means that no
+        /// prefix can be reused. Keep a single covering span, even across
+        /// dropped frames, so tracking damage never allocates per frame.
+        private struct CachedCopy {
+            var length = 0
+            var start = Int.max
+            var end = 0
+        }
+        private var copies = Array(repeating: CachedCopy(), count: Metal4Backend.frameSlotCount)
+
+        func invalidateCopies() {
+            for slot in copies.indices { copies[slot] = CachedCopy() }
+        }
+
+        /// Records CPU-side changes only. The GPU can still own any slot.
+        func markChanged(_ indices: Range<Int>) {
+            guard !indices.isEmpty else { return }
+            let stride = MemoryLayout<QuadInstance>.stride
+            let start = indices.lowerBound * stride
+            let end = indices.upperBound * stride
+            for slot in copies.indices where copies[slot].length > 0 {
+                copies[slot].start = min(copies[slot].start, start)
+                copies[slot].end = max(copies[slot].end, end)
+            }
+        }
+
+        /// Called only after acquiring the slot and allocating its storage.
+        /// A small draw or a second draw in one pass always copies in full.
+        private func copyRange(slot: Int, length: Int, cached: Bool) -> Range<Int> {
+            guard cached, used == 0, length >= 256 * 1024 else {
+                copies[slot] = CachedCopy()
+                return 0..<length
+            }
+            let previous = copies[slot]
+            copies[slot] = CachedCopy(length: length)
+            guard previous.length == length, previous.end <= length else { return 0..<length }
+            return previous.end == 0 ? 0..<0 : previous.start..<previous.end
+        }
+
+        #if DEBUG
+        func matches(_ instances: ContiguousArray<QuadInstance>, slot: Int) -> Bool {
+            instances.withUnsafeBytes { bytes in
+                guard let buffer = buffers[slot], bytes.count <= buffer.length, let source = bytes.baseAddress
+                else { return bytes.isEmpty }
+                return memcmp(buffer.contents(), source, bytes.count) == 0
+            }
+        }
+        #endif
 
         init(device: MTLDevice, residencySet: any MTLResidencySet) {
             self.device = device
@@ -50,7 +100,7 @@ nonisolated extension Metal4Backend {
         /// draw of this frame still reads.
         func append(
             instances: UnsafeRawBufferPointer, uniforms: QuadUniforms, atlasRects: [SIMD4<UInt16>], slot: Int,
-            retire: (MTLBuffer) -> Void
+            cached: Bool = false, retire: (MTLBuffer) -> Void
         ) -> UploadAddresses? {
             guard let instanceBase = instances.baseAddress else { return nil }
             let instanceByteCount = instances.count
@@ -68,14 +118,18 @@ nonisolated extension Metal4Backend {
                     // recorded its addresses.
                     retire(old)
                 }
+                copies[slot] = CachedCopy()
                 buffers[slot] = fresh
                 residencySet.addAllocation(fresh)
                 residencySet.commit()
             }
             guard let buffer = buffers[slot] else { return nil }
             var uniforms = uniforms
-            buffer.contents().advanced(by: instanceOffset)
-                .copyMemory(from: instanceBase, byteCount: instanceByteCount)
+            let range = copyRange(slot: slot, length: instanceByteCount, cached: cached)
+            if !range.isEmpty {
+                buffer.contents().advanced(by: instanceOffset + range.lowerBound)
+                    .copyMemory(from: instanceBase.advanced(by: range.lowerBound), byteCount: range.count)
+            }
             withUnsafeBytes(of: &uniforms) { raw in
                 guard let base = raw.baseAddress else { return }
                 buffer.contents().advanced(by: uniformOffset)
@@ -88,13 +142,14 @@ nonisolated extension Metal4Backend {
             }
             used = needed
             return UploadAddresses(
-                instances: buffer.gpuAddress + UInt64(instanceOffset),
+                copiedBytes: range.count, instances: buffer.gpuAddress + UInt64(instanceOffset),
                 uniforms: buffer.gpuAddress + UInt64(uniformOffset),
                 rects: buffer.gpuAddress + UInt64(atlasRects.isEmpty ? uniformOffset : rectOffset))
         }
 
         /// Where one draw's instances, uniforms and rectangle table landed.
         struct UploadAddresses {
+            var copiedBytes: Int
             var instances: MTLGPUAddress
             var uniforms: MTLGPUAddress
             var rects: MTLGPUAddress
@@ -106,3 +161,11 @@ nonisolated extension Metal4Backend {
         }
     }
 }
+
+#if DEBUG
+nonisolated extension Metal4Backend {
+    func glyphBufferMatches(_ instances: ContiguousArray<QuadInstance>) -> Bool {
+        glyphRing.matches(instances, slot: currentSlot)
+    }
+}
+#endif

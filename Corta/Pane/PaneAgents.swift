@@ -77,10 +77,13 @@ final class PaneAgents {
         guard !sessionHasExited, let host, !host.didTeardown, let session = host.session else { return }
         let configuration = ConfigurationStore.shared.configuration
         guard let signals = session.takeProgramSignalsIfReady() else { return }
+        // Drain the child signals, but keep this pane out of the Dock,
+        // the global waiting queue and the notification centre.
+        host.pointer.refreshProgramPointer(shape: signals.pointerShape)
+        guard !host.isPrivate else { return }
         let reported = signals.statuses
         sawSignals = sawSignals || !reported.isEmpty
         if let attention = signals.attention { requestAttention(attention) }
-        host.pointer.refreshProgramPointer(shape: signals.pointerShape)
         // Any bytes the pane prints can carry a wait: `cat` of a file, a
         // remote host, the body of a `curl`. Only an agent's raises attention.
         // Each wait is judged by who began it, not by a later one's sender.

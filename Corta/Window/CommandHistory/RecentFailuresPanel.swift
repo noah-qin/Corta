@@ -90,7 +90,8 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
         collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace, .transient]
         let view = RecentFailuresView(
             selection: selection, refresh: { [weak self] in self?.refresh() },
-            jump: { [weak self] target in self?.jump(target) })
+            jump: { [weak self] target in self?.jump(target) },
+            inspect: { [weak self] target in self?.jump(target, inspect: true) })
         let content = NSHostingController(rootView: view)
         content.sizingOptions = []
         contentViewController = content
@@ -120,12 +121,16 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
         announce(selection.notice ?? selection.summary.counts)
     }
 
-    func jump(_ target: RecentFailures.Target) {
+    func jump(_ target: RecentFailures.Target, inspect: Bool = false) {
         guard selection.summary.rows.contains(where: { $0.id == target }) else { return }
         let outcome = RecentFailures.jump(to: target, in: AgentDirectory.panes)
         selection.report(outcome)
         if outcome == .focused {
             close()
+            if inspect {
+                AgentDirectory.panes.first { RecentFailures.source($0) == target.source }?
+                    .inspectDiagnostics(for: target)
+            }
         } else {
             makeKeyAndOrderFront(nil)
             announce(selection.notice)
@@ -153,6 +158,13 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
         let modifiers = event.modifierFlags.intersection([.option, .control, .command, .shift])
         if modifiers == .command, event.charactersIgnoringModifiers == "r" {
             if !event.isARepeat { refresh() }
+            return true
+        }
+        if modifiers == .command, event.charactersIgnoringModifiers == "i" {
+            if !event.isARepeat, let target = selection.current?.id {
+                WorkspaceKeys.consumeUntilRelease(event, localMode: true)
+                jump(target, inspect: true)
+            }
             return true
         }
         guard modifiers.isEmpty else { return false }

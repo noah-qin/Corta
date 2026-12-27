@@ -311,6 +311,16 @@ public final class PTY: @unchecked Sendable {
         return result
     }
 
+    /// One attempt on the O_NONBLOCK primary. Never poll or retry here.
+    /// Return only the committed prefix. The serial writer owns the rest
+    /// and normal error handling, including EIO during a child exit.
+    func tryWritingKey(_ bytes: [UInt8]) -> Int {
+        bytes.withUnsafeBytes { buffer in
+            guard let base = buffer.baseAddress else { return 0 }
+            return descriptor.withNumber { max(0, Darwin.write($0, base, buffer.count)) } ?? 0
+        }
+    }
+
     public func write(_ bytes: UnsafeRawBufferPointer) throws(PTYError) -> Int {
         guard let base = bytes.baseAddress, !bytes.isEmpty else {
             guard !descriptor.isClosed else { throw .closed }
@@ -333,15 +343,6 @@ public final class PTY: @unchecked Sendable {
         }
         guard let result else { throw .closed }
         return result
-    }
-
-    @discardableResult
-    public func writeAll(_ bytes: UnsafeRawBufferPointer) throws(PTYError) -> Int {
-        var written = 0
-        while written < bytes.count {
-            written += try write(UnsafeRawBufferPointer(rebasing: bytes[written...]))
-        }
-        return written
     }
 
     // MARK: - Window size

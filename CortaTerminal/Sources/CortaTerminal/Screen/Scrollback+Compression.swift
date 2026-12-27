@@ -17,6 +17,27 @@
 import Compression
 import Foundation
 
+// MARK: - Packing
+
+extension Scrollback.Batch {
+    @inline(__always)
+    mutating func append(cells: ArraySlice<Cell>, ending: Line.Ending, mark: LineMark) {
+        let wrapped = ending != .hard
+        // A PTY column count fits UInt16. A wider synthetic row simply
+        // keeps the excess blanks in the arena.
+        let floor = wrapped ? max(cells.startIndex, cells.endIndex - Int(UInt16.max)) : cells.startIndex
+        var end = cells.endIndex
+        while end > floor && cells[end - 1].isBlank { end -= 1 }
+        let blanks = wrapped ? UInt16(cells.endIndex - end) : 0
+        let start = Int32(arena.count)
+        arena.append(contentsOf: cells[..<end])
+        rows.append(
+            Scrollback.RowSpan(
+                start: start, length: Int32(end - cells.startIndex), ending: ending,
+                mark: mark, continuationBlanks: blanks))
+    }
+}
+
 // MARK: - Compression
 
 extension Scrollback {

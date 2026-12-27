@@ -20,6 +20,22 @@ import Testing
 @testable import Corta
 
 extension SFTPBrowserModelTests {
+    @Test("Private browsing permits deliberate downloads but never requests a managed editor copy")
+    func privateFileSelection() async {
+        let fake = FakeSFTPClient()
+        fake.listings["/srv/app"] = [makeEntry("selected.txt")]
+        let model = await connectedModel(fake: fake)
+        defer { model.disconnect() }
+        await model.entryPreparation?.value
+        model.selection = ["selected.txt"]
+        #expect(model.canEditSelection)
+        model.isPrivate = true
+        model.onEditFile = { _ in Issue.record("A private browser requested a persistent copy.") }
+        #expect(!model.canEditSelection)
+        #expect(model.canDownloadSelection)
+        model.requestEdit()
+    }
+
     @Test("filename filtering spans pages and restores the previous page without listing again")
     func filterAcrossPages() async throws {
         let fake = FakeSFTPClient()

@@ -77,9 +77,13 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
         state.withLock { $0.socketPath }
     }
 
-    func revoke(paneID: String) {
+    func hasToken(paneID: String) -> Bool {
+        state.withLock { $0.tokens[paneID] != nil }
+    }
+
+    func revoke(paneID: String, keepingToken: Bool = false) {
         let tasks = state.withLock { state in
-            state.tokens.removeValue(forKey: paneID)
+            if !keepingToken { state.tokens.removeValue(forKey: paneID) }
             return state.jobs.values.filter { $0.pane == paneID }.map(\.task)
         }
         for task in tasks { task.cancel() }
@@ -288,7 +292,9 @@ nonisolated extension CortaSocketServer {
                     group.cancelAll()
                     return first ?? .failure(code: "CANCELLED", message: "IPC stopped.")
                 }
-                Self.sendAndClose(response, to: descriptor)
+                let reply = Task.isCancelled
+                    ? CortaIPCResponse.failure(code: "CANCELLED", message: "IPC permission changed.") : response
+                Self.sendAndClose(reply, to: descriptor)
             }
             state.jobs[id] = (pane, task)
             return true

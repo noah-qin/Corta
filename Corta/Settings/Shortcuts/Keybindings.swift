@@ -163,6 +163,15 @@ nonisolated struct Shortcut: Equatable, Sendable {
 /// menus, in the palette and in the config file at once.
 nonisolated enum TerminalCommand: String, CaseIterable, Sendable {
     case newWindow = "new-window"
+    case newPrivateWindow = "new-private-window"
+    case quickJump = "quick-jump"
+    case importTerminalSettings = "import-terminal-settings"
+    case undoTerminalImport = "undo-terminal-import"
+    case showFontDiagnostics = "font-diagnostics"
+    case toggleKeyboardCopy = "keyboard-copy-mode"
+    case reuseArgument = "reuse-argument"
+    case manageSimulatorPermissions = "simulator-permissions"
+    case manageEnvironments = "server-environments"
     case newTab = "new-tab"
     case switchWorkspace = "switch-workspace"
     case previousWorkspace = "previous-workspace"
@@ -288,6 +297,15 @@ nonisolated extension TerminalCommand {
     var action: Selector {
         switch self {
         case .newWindow: return #selector(AppDelegate.newDocument(_:))
+        case .newPrivateWindow: return #selector(AppDelegate.newPrivateWindow(_:))
+        case .quickJump: return #selector(AppDelegate.quickJump(_:))
+        case .importTerminalSettings: return #selector(AppDelegate.importTerminalSettings(_:))
+        case .undoTerminalImport: return #selector(AppDelegate.undoTerminalImport(_:))
+        case .showFontDiagnostics: return #selector(AppDelegate.showFontDiagnostics(_:))
+        case .toggleKeyboardCopy: return #selector(TerminalPaneViewController.toggleKeyboardCopy(_:))
+        case .reuseArgument: return #selector(TerminalPaneViewController.reuseArgument(_:))
+        case .manageSimulatorPermissions: return #selector(AppDelegate.manageSimulatorPermissions(_:))
+        case .manageEnvironments: return #selector(AppDelegate.manageEnvironments(_:))
         case .newTab: return #selector(AppDelegate.newTab(_:))
         case .switchWorkspace: return #selector(AppDelegate.switchWorkspace(_:))
         case .previousWorkspace: return #selector(AppDelegate.previousWorkspace(_:))
@@ -394,6 +412,7 @@ nonisolated extension TerminalCommand {
 /// the default — a user who unbinds ⌘W because a TUI wants it must not have
 /// it handed back.
 nonisolated struct Keybindings: Equatable, Sendable {
+    var sequences: [TerminalCommand: ShortcutSequence] = [:]
     /// Only the commands the config file mentions. Everything else answers
     /// from `defaultShortcut`, so the file stays short and a changed default
     /// reaches users who never overrode it.
@@ -429,6 +448,17 @@ nonisolated enum CommandCategory: String, CaseIterable, Sendable {
 }
 
 nonisolated extension Shortcut {
+    /// Key events use DEL and Backtab where menu equivalents use
+    /// Backspace and Shift-Tab. Keep the original event for terminal input.
+    static func eventKey(_ event: NSEvent) -> String? {
+        guard let key = event.charactersIgnoringModifiers else { return nil }
+        switch key {
+        case "\u{7F}": return "\u{8}"
+        case "\u{19}": return "\t"
+        default: return key.lowercased()
+        }
+    }
+
     /// Whether a key event is this shortcut.
     ///
     /// AppKit matches key equivalents for *menu items* only. The few places
@@ -447,9 +477,9 @@ nonisolated extension Shortcut {
     func matches(_ event: NSEvent) -> Bool {
         let relevant: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
         guard event.modifierFlags.intersection(relevant) == modifiers.intersection(relevant),
-            let characters = event.charactersIgnoringModifiers
+            let characters = Self.eventKey(event)
         else { return false }
-        return characters.lowercased() == key.lowercased()
+        return characters == key.lowercased()
     }
 }
 

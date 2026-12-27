@@ -95,6 +95,22 @@ struct CJKRunTests {
         }
     }
 
+    @Test("Spacing kana, combining dakuten and box drawing match the scalar path at every split")
+    func spacingAndBoxDrawing() {
+        for range in [0x3041...0x3096, 0x30A1...0x30FA] {
+            for value in range { #expect(displayWidth(of: Unicode.Scalar(value)!) == 2) }
+        }
+        for value in 0x2500...0x257F { #expect(displayWidth(of: Unicode.Scalar(value)!) == 1) }
+        for value in 0x1F000...0x1FBFF {
+            let scalar = Unicode.Scalar(value)!
+            #expect(supplementaryWidth(of: scalar) == displayWidth(of: scalar))
+        }
+        for text in ["中文ひらがなカタカナは\u{3099}な", "┌───┬━━━━┐", "👩\u{200D}───🧑🏽‍💻",
+                     "\u{1B}[4h───あア", "\u{1B}[?7l漢字────"] {
+            for width in [1, 2, 5, 16] { expectEquivalent(Array(text.utf8), columns: width) }
+        }
+    }
+
     @Test("insert mode, autowrap off, colours, ZWJ before a run and escapes inside one")
     func modesAndInterruptions() {
         let run = Array("中文测试汉字".utf8)

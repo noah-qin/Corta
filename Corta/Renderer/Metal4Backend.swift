@@ -120,6 +120,7 @@ public nonisolated final class Metal4Backend {
 
     private let solidPass: DrawPass
     private let glyphPass: DrawPass
+    var glyphRing: InstanceBufferRing { glyphPass.ring }
     /// Premultiplied-source blending, for colour glyphs and images.
     private let colorGlyphPass: DrawPass
     let sampler: MTLSamplerState
@@ -472,10 +473,12 @@ nonisolated extension Metal4Backend {
     /// changes. Without it the table is copied with the draw.
     func drawGlyphQuads(
         _ instances: ContiguousArray<QuadInstance>, atlas: MTLTexture, atlasRects: [SIMD4<UInt16>] = [],
-        atlasRectsVersion: UInt64? = nil, rect: CGRect, drawableSize: CGSize
+        atlasRectsVersion: UInt64? = nil, rect: CGRect, drawableSize: CGSize, cached: Bool = false
     ) {
+        var pass = glyphPass
+        pass.usesRowCache = cached
         draw(
-            instances, as: glyphPass, atlas: atlas, atlasRects: atlasRects, atlasRectsVersion: atlasRectsVersion,
+            instances, as: pass, atlas: atlas, atlasRects: atlasRects, atlasRectsVersion: atlasRectsVersion,
             rect: rect, drawableSize: drawableSize)
     }
 

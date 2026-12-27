@@ -200,20 +200,21 @@ entirely inside a scroll region move and permanently clip their source pixels
 at its margins; placements straddling a margin stay fixed, following the
 [Kitty page-area rule](https://sw.kovidgoyal.net/kitty/graphics-protocol/#interaction-with-other-terminal-actions).
 
-**Considered and not done:** shifting the CPU-side cache is the win here,
-not shrinking what gets copied into the GPU instance buffer afterward.
-`Metal4Backend`'s ring buffers already copy the whole array in one
-`memcpy` per draw (steady-state zero allocation, `PERFORMANCE.md` §3),
-and true byte-range partial updates into a *triple-buffered* ring would
-need each of the three slots to independently track which generation of
-the array it holds and replay every dirty range accumulated since — and
-because a row's rebuilt instance count can change (an edit that adds or
-removes a glyph), a row's byte offset in the array is not stable across
-rebuilds the way a fixed-size slot's would be, so a naive partial copy
-risks splicing the wrong bytes into a shifted position. Solving that
-properly means fixed-size per-row instance slots, a larger rewrite not
-justified here: a full array copy is a sub-millisecond `memcpy`
-(hundreds of KB at a typical window size), not the measured cost.
+**Copying changed glyphs.** For a monochrome glyph stream of at least
+256 KiB, an edit to one or two rows can reuse the rest of the instance
+buffer. Each of the three slots accumulates the span of changes since
+its own last upload. Updating rows records damage even if the drawable
+never arrives. Only a successful upload to an acquired slot clears that
+slot's pending span. No in-flight buffer is modified.
+
+A scroll, a full rebuild, more than two rebuilt rows or any change to a
+row's glyph count invalidates all three copies. The count check happens
+before updating the cache, even if two changes cancel out in the total.
+A new allocation starts with a complete copy. Smaller streams, additional
+draws, cursor capture, backgrounds and colour instances use the ordinary
+copy. Uniforms and the versioned atlas rectangle table keep their own
+update rules. The upload counter reports instance bytes actually copied.
+See [the follow-up measurements](#534-large-pane-updates-and-pty-throughput).
 
 ---
 
@@ -1017,6 +1018,13 @@ Not measured: a 120 Hz panel, battery or Low Power Mode, and a person
 typing with the in-app counter.
 
 ### 5.8 The frame-CPU baseline, under Release (D17)
+
+The [terminal V2 comparison](#533-terminal-v2-measurements) on 2026-12-26
+measured a 120 × 40 frame at 0.425 ms mean, 0.305 ms p50, 0.995 ms p95
+and 4.556 ms p99 under Benchmark. These are medians of twelve runs of
+60 frames. See §5.33 for the concurrent reference, range and limits.
+[§5.34](#534-large-pane-updates-and-pty-throughput) covers the later
+large-pane upload change and includes a separate small-pane check.
 
 The November 7, 2026 stability pass measured a 120 × 40 full rebuild over
 60 iterations in the Release-equivalent Benchmark configuration. Frame CPU
@@ -2315,3 +2323,369 @@ the Android renderer. In a later functional retest, a test-only
 window reported itself visible to the offscreen view tree. This let
 DeviceKit animate and accept input on both panels. That retest did
 not measure presentation on a physical display.
+
+### 5.33 Terminal V2 measurements
+
+**2026-12-26 to 2026-12-27, development builds.** Apple M5 with 32 GiB RAM, macOS
+27.3 (26C62), Xcode 27.3 (27C47), Swift 6.4.4, arm64, AC power.
+The reference is `8fd5514e`. Its terminal sources, renderer and
+performance tests match both UI revisions `2cdee66a` and `c941ed65`.
+This section records the comparison before the partial glyph uploads in
+[§5.34](#534-large-pane-updates-and-pty-throughput). The V2 core matches
+`2d247263` unless an earlier measurement is labelled separately.
+Both core builds used
+`swift build --package-path CortaTerminal -c release --product corta-bench`.
+The same optimized driver linked against each production module. Neither
+module used `-enable-testing`. Trials alternated versions. Other jobs
+on the machine varied substantially, so the tables distinguish process
+CPU time, wall time and memory. Figures are medians.
+
+#### History resize
+
+One process per trial, four trials per build and workload. Start at
+120 × 50 with compressed logs, hold a grid snapshot while resizing and
+record footprint five seconds after cold compression finishes. The peak
+column is resident memory over the process lifetime up to the resize.
+Both memory columns cover the whole benchmark process. Core time ends
+at resize completion, before the final compression pass and wait.
+Each pair retained the same line counts, push counters and cursor position.
+
+| Input and final width | CPU ms, before → V2 | Wall ms, before → V2 | Peak RSS MiB, before → V2 | Footprint MiB, before → V2 |
+| --- | ---: | ---: | ---: | ---: |
+| 100,000 rows, 140 | 112.90 → 0.39 | 113.49 → 0.39 | 391.8 → 13.7 | 277.0 → 10.7 |
+| 100,000 rows, 80 | 97.35 → 46.59 | 97.85 → 46.72 | 224.1 → 19.9 | 169.6 → 14.8 |
+| 100,000 rows, mixed scripts and emoji, 80 | 144.70 → 132.28 | 145.27 → 140.02 | 220.0 → 32.7 | 99.8 → 27.5 |
+| 10,000 rows, 80 | 13.21 → 5.57 | 13.27 → 5.59 | 41.8 → 11.2 | 21.4 → 8.0 |
+| Four panes of 10,000 rows each, 80 | 52.34 → 18.65 | 53.95 → 18.72 | 75.3 → 24.1 | 53.6 → 20.9 |
+| 10,000 rows, five successive resizes | 37.55 → 28.73 | 41.17 → 33.04 | 71.8 → 13.4 | 22.2 → 10.3 |
+| 200 rows, 80 | 0.41 → 0.24 | 0.41 → 0.24 | 6.7 → 6.3 | 3.7 → 3.3 |
+
+The widening case can share the original rows. Narrowing packs completed
+rows as it goes. Repeated widths were 80, 140, 60, 120 and 80. Run
+`corta-bench --reflow-sample` with one of `--grow`, `--mixed`,
+`--default-history`, `--panes`, `--repeat` or `--short`, or no modifier
+for the 100,000-row shrink. For the same widening case the initial build used
+277.1 → 13.4 MiB. The small 200-row case is sensitive to scheduling.
+CPU time excludes time waiting to run.
+
+The previous implementation could join words at a soft wrap. After
+narrowing and widening, 1,287 of 3,780 text comparisons and 390 cursor
+comparisons differed from the expected result on the reference build.
+V2 had zero differences in both sets. A separate full-reflow reference
+with the same space correction matched V2 byte-for-byte across 60
+checkpoints, including wide glyphs, style, cursor and command marks.
+
+#### Search and text processing
+
+Literal search in 100,000 lines of compressed history, six process pairs
+with four timed calls after warm-up in each. The frequent match stops at
+5,000 results. The sparse match occurs once per 1,000 lines. Both builds
+returned the same counts for each query and first page.
+
+| Query | Matches | CPU ms, before → V2 | Wall ms, before → V2 |
+| --- | ---: | ---: | ---: |
+| ASCII in English, frequent | 5,000 | 1.75 → 0.64 | 1.75 → 0.63 |
+| ASCII in English, absent | 0 | 37.91 → 10.35 | 38.05 → 10.35 |
+| Chinese in English, absent | 0 | 26.13 → 2.10 | 26.34 → 2.10 |
+| Chinese in Chinese, absent | 0 | 17.54 → 6.18 | 17.82 → 6.18 |
+| Chinese in Chinese, sparse | 100 | 29.81 → 18.63 | 29.99 → 18.64 |
+
+The feed test uses a 200 × 50 terminal and a 10,000-row limit. It passes
+about 8 MiB of repeated UTF-8 lines directly to `Terminal.feed` per trial.
+Six process pairs each ran one warm-up and three measured trials. The
+byte counts and grid checks agreed. This fixture has different line
+lengths and colour sequences from the older `--unicode` table in §5.32.
+All six pairs below were repeated after the ASCII append change.
+
+| Text | MiB per CPU second, before → V2 | MiB per elapsed second, before → V2 |
+| --- | ---: | ---: |
+| ANSI ASCII log | 142.07 → 155.61 | 141.46 → 154.71 |
+| Chinese and Japanese | 115.06 → 152.14 | 114.22 → 150.81 |
+| Box drawing | 78.23 → 284.64 | 77.90 → 281.37 |
+| Accented Latin | 66.54 → 73.40 | 66.22 → 73.07 |
+| Emoji and borders | 52.62 → 61.26 | 52.42 → 60.06 |
+| Mixed CLI output | 100.38 → 113.51 | 99.93 → 112.77 |
+
+Box drawing and kana benefit from batched processing. In the initial
+comparison, ASCII and accented Latin lost about 1% per CPU second.
+The revised writer initializes an appended ASCII run directly. It still
+repairs wide pairs and fills gaps when overwriting a row. These tests
+exclude the PTY and rendering.
+
+#### Large ANSI log through the PTY
+
+The initial comparison used the reference and `b05374b1` with the same
+Release driver running `/bin/cat` in a 120 × 30 PTY
+with output newline conversion enabled and 10,000 history rows.
+Each session timed three reads of the 100 MiB colour listing from the
+cross-terminal workload in §5.5. All 44 sessions exited cleanly. Each
+delivered 5,998,230 lines and the expected last filename. The driver
+checked that count and marker, without creating a window.
+
+| Alternating batch | Reads per build | Reference MiB/s | Initial V2 MiB/s |
+| --- | ---: | ---: | ---: |
+| 1 | 12 | 72.07 | 62.24 |
+| 2 | 18 | 75.14 | 60.78 |
+| 3 | 18 | 58.99 | 68.00 |
+| 4, V2 first | 18 | 58.05 | 59.43 |
+| Median of all reads | 66 | 62.79 | 60.69 |
+
+The pooled median fell 3.3%. V2 was faster in eight of 22 paired
+sessions. The median paired change over the entire three-read session
+was −4.0%. Throughput per CPU second in the parent process was
+47.12 → 46.71 MiB/s. Individual reads spanned 25.10–109.65 MiB/s on
+the reference and 31.93–108.07 MiB/s on V2. The direction changed
+between batches.
+
+Replaying that log directly through the parser in 4 KiB chunks with
+10,000 history rows took 82.31 → 83.38 instructions per source byte
+before the follow-up. Initializing new cells once reduced that to 73.57.
+The 16 KiB results were 82.23 → 83.27 → 73.47. These process counters
+exclude the PTY, the writer and display.
+
+To retest the real PTY, two further sets each exercised all six orders
+of the three binaries twice. Each set ran 12 sessions per binary with
+three reads per session. All 72 sessions passed the exit, count and
+last-filename checks.
+
+| Median read rate in MiB/s | Reference | Initial V2 | V2 with direct append |
+| --- | ---: | ---: | ---: |
+| Set 1 | 105.75 | 107.77 | 114.14 |
+| Set 2 | 65.32 | 68.06 | 71.81 |
+| All 72 reads per build | 86.28 | 86.59 | 86.50 |
+
+Pooled single-read medians were within 0.4%. The two sets ran at
+different speeds. Comparing adjacent sessions within each rotation,
+the revised code beat the reference in 18 of 24, with a median paired
+change of +5.5%. Against the initial V2 build it won 17 of 24 (+3.6%).
+Each pair uses total bytes divided by the summed duration of the three
+reads. The process CPU throughput improved in 21 of 24 pairs compared
+with the reference (+5.1% median). A single session can still be slower.
+
+#### PTY scheduling and reader wakeups
+
+The interactive probe used zsh's line editor and raw `cat` with zero,
+three or seven neighbouring producers. It timed each accepted key to its
+expected cell, checked the final row and cursor, and measured concurrent
+output. Twelve rounds rotated the reference, V2 with equal priority and
+V2 with unfocused neighbours. All 216,000 echoes matched, and every
+neighbour advanced in each burst. In an earlier run at higher system
+load, one eight-pane raw burst on each build had an idle producer.
+That earlier four-pane zsh p99 was 476.6 → 173.5 µs. The latest
+comparison below used a quieter machine. Compare values within each run.
+
+The table shows medians of per-run percentiles in microseconds. Each
+cell compares the reference to V2 using unfocused neighbours.
+
+| Echo and pane count | p50 µs | p95 µs | p99 µs |
+| --- | ---: | ---: | ---: |
+| zsh, 1 | 32.2 → 27.8 | 46.5 → 38.6 | 61.7 → 53.2 |
+| zsh, 4 | 63.3 → 53.5 | 89.4 → 77.2 | 103.4 → 90.1 |
+| zsh, 8 | 82.5 → 72.1 | 121.7 → 103.5 | 143.0 → 128.5 |
+| Raw, 1 | 23.4 → 17.1 | 32.7 → 23.9 | 42.8 → 32.1 |
+| Raw, 4 | 48.5 → 36.6 | 68.6 → 54.1 | 82.8 → 66.7 |
+| Raw, 8 | 70.4 → 52.4 | 106.0 → 73.4 | 140.8 → 105.7 |
+
+To check sustained progress, a second probe paused 1 ms between keys
+and checked every producer every 250 keys. Six pairs at four and eight
+panes with both drivers completed 48,000 additional keys. All 960
+producer intervals advanced. The slowest V2 interval advanced 51,580
+rows. The eight-pane zsh p50 was 92.3 → 78.9 µs, with a p99
+of 161.5 → 155.4 µs. The earlier high-load comparison saw a p99
+of 198.3 → 212.1 µs. In the latest four-pane zsh run the other panes
+processed 4.00 → 3.32 million rows/s together. The corresponding raw
+run processed 3.71 → 3.27 million rows/s.
+
+With four real readers held behind resize for one second, a separate
+instrumented Debug probe recorded a median of 6,216 → 1 interrupt wakeups
+and 26.274 → 0.014 ms of process CPU over three trials. Unblocked idle
+readers recorded one wake in both builds. All four resumed after release.
+The change replaces a timed poll with a condition wait. This is a
+controlled stall measurement and cannot predict battery life.
+
+#### Frame CPU and display scope
+
+The D17 command in [§5.8](#58-the-frame-cpu-baseline-under-release-d17)
+used the Release plan and Benchmark configuration on a real Metal device.
+The host stayed offscreen. Two sets of six alternating pairs reversed
+the starting order. Each entry below is the median of the corresponding
+per-run statistic across all twelve runs per build. The four-pane test
+uses cached, plain ASCII glyphs, with five warm-up frames and 60 samples
+per condition. Other scripts and styled cells can use the general path.
+The 120 × 40 full baseline includes waiting for GPU completion. The other
+rows time CPU submission.
+
+| Time in ms | Reference | V2 |
+| --- | ---: | ---: |
+| 120 × 40 full, mean | 0.599 | 0.425 |
+| 120 × 40 full, p50 | 0.482 | 0.305 |
+| 120 × 40 full, p95 | 1.199 | 0.995 |
+| 120 × 40 full, p99 | 4.512 | 4.556 |
+| Four 400 × 120 panes, complete rebuild p50 | 9.129 | 2.310 |
+| Four panes, complete rebuild p95 | 10.898 | 2.724 |
+| Four panes, complete rebuild p99 | 11.310 | 3.164 |
+| Four panes, one dirty row p50 | 0.604 | 0.641 |
+| Four panes, one dirty row p95 | 0.914 | 0.933 |
+| Typing upload benchmark, p50 | 0.053 | 0.044 |
+| History scroll by one row, p50 | 0.054 | 0.052 |
+
+All twelve V2 large-grid full rebuild medians were below the 4 ms
+target (0.828–2.804 ms). A single dirty row cost 0.037 ms more at
+p50. The 120 × 40 p95 fell in both sets (1.028 → 0.880 ms and
+1.248 → 1.019 ms). Its p99 rose by 0.044 ms. With only 60 samples,
+p99 is also the slowest frame. Median upload bytes per frame matched
+in all nine scenarios.
+
+An earlier comparison at higher load measured 10.345 → 2.517 ms
+for the four-pane rebuild, 0.643 → 0.724 ms for one dirty row and
+1.379 → 0.994 ms for the 120 × 40 p95. The last metric changed in
+opposite directions in the two earlier sets.
+
+The on-screen comparison with iTerm2 and Ghostty remains dated to
+[§5.5](#55-cross-terminal-comparison). A PTY echo ends at the grid and a
+frame CPU sample ends before display. Neither establishes visible FPS or
+keypress-to-glass latency. Interactive input and scrolling request the
+full display rate, subject to thermal limits. A quiet unfocused split
+requests a maximum of 30 Hz.
+
+#### Eight-hour session endurance
+
+Three builds ran concurrently from 23:56 on December 26 to 07:56 on
+December 27, 2026 (UTC+8). Each process completed 480 one-minute cycles
+in at least 28,800 seconds and exited with status 0. All 1,440 cycles
+passed. Every sample reported four open file descriptors. An earlier
+session ended after 223, 156 and 54 cycles on the respective builds.
+Those partial runs are excluded. Each new process started at cycle one.
+
+Each cycle opened a fresh PTY, resized it twice, verified echo and closed
+it. A separate terminal in the same process kept a 10,000-row history
+across cycles. It received styled English, Chinese and emoji, alternated
+between 72 and 120 columns, compressed history and checked that a unique
+marker was still searchable.
+
+| V2 build | Cycles | Errors | First hour MiB | Last hour MiB | Highest footprint MiB | Highest RSS MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial integration | 480 | 0 | 8.23 | 6.42 | 12.86 | 38.73 |
+| With wrap correction | 480 | 0 | 6.95 | 6.81 | 14.41 | 38.34 |
+| With direct ASCII append (`2d247263`) | 480 | 0 | 8.23 | 6.91 | 15.22 | 36.86 |
+
+The first and last hours show median process footprint over 60 samples
+each. Maxima cover the one-minute samples only. The latest build ended at
+6.89 MiB. These observations cover the headless workload and cannot rule
+out leaks in other workloads or in the graphical app. To reproduce the
+current run, use `corta-bench --stability --eight-hours` in Release.
+
+### 5.34 Large pane updates and PTY throughput
+
+#### Rendering under concurrent load
+
+On December 27, 2026, the same 10-core M5 with 32 GiB ran macOS 27.3,
+Xcode 27.3 and Swift 6.4.4. The V2 renderer at `d1eea712` was
+compared with `28399445`. Both builds used the same terminal core,
+Release benchmark driver and offscreen Metal targets. Two sets of six alternating pairs
+reversed the starting order. All 12 pairs count, including the busiest
+runs. Sampled one-minute load ranged from 24.12 to 263.44 while other
+work ran on the machine. These results are separate from the earlier
+reference comparison in §5.33.
+
+The table compares medians of the 12 per-run statistics. The last column
+counts paired runs with a lower value after the change. Times are in ms.
+Each of the four 400 × 120 panes changes one ASCII row. The full case
+also invalidates all rows. Each condition has five warm-up frames and 60
+measured frames, so p99 is the maximum. Timing ends at submission except
+for the 120 × 40 baseline marked **through GPU**, which waits for GPU
+completion. The small-pane upload tests time CPU submission separately.
+
+| Metric | Previous V2 | Updated V2 | Lower pairs |
+| --- | ---: | ---: | ---: |
+| Four panes, one row p50 | 0.7671 | 0.3619 | 12/12 |
+| One row p95 | 1.3168 | 0.5796 | 12/12 |
+| One row p99 | 1.5500 | 0.7320 | 10/12 |
+| One row, median instance bytes copied | 4,558,272 | 38,400 | 12/12 |
+| Four panes, full p50 | 2.6333 | 2.5985 | 8/12 |
+| Full p95 | 3.3012 | 3.3831 | 8/12 |
+| Full p99 | 4.5590 | 3.6655 | 10/12 |
+| Full, median instance bytes copied | 4,558,272 | 4,558,272 | 0/12 |
+| 120 × 40 full, through GPU mean | 0.4380 | 0.4645 | 5/12 |
+| Through GPU p50 | 0.2975 | 0.3150 | 4/12 |
+| Through GPU p95 | 0.9430 | 1.0100 | 5/12 |
+| Through GPU p99 | 5.8925 | 5.6850 | 7/12 |
+| 120 × 40 full, CPU submission p50 | 0.0915 | 0.0890 | 4/12 |
+| Typing, submission p50 | 0.0465 | 0.0475 | 7/12 |
+| History scroll by one, submission p50 | 0.0595 | 0.0655 | 3/12 |
+| Live scroll by one, submission p50 | 0.0430 | 0.0420 | 7/12 |
+
+For local updates the two sets gave 0.680 → 0.307 and 0.838 → 0.373 ms
+at p50. Instance copying fell by 99.16%. Full rebuilds took 2.369 → 2.392
+and 2.858 → 2.620 ms at p50. One updated run exceeded the 4 ms target
+(4.268 ms, paired control 3.377 ms). None of the controls exceeded it.
+The overall full p95 rose by 2.5% even though eight pairs improved.
+Medians of two columns can come from different pairs.
+
+Small panes retained full copies in all nine upload scenarios. Their
+through-GPU p50 moved in opposite directions in the two sets (0.282 →
+0.335 and 0.3155 → 0.3085 ms). History scrolling took 6 µs more at p50.
+These samples establish the gain for a stable row edit under load. They
+leave the small-pane differences and quiet-machine performance open.
+Offscreen timings do not measure presentation rate or input to display.
+
+All 24 measured runs passed the seven performance checks. The renderer
+tests compare the contents of each slot with the CPU cache and the pixels
+of queued edits and a selection with a forced full redraw. They also
+exercise a missed drawable, changed row lengths, scrolling, invalidation
+and small panes. See [the render test recipe](TESTING.md#measuring-the-render-loop).
+
+#### PTY candidates under concurrent load
+
+**The shipping reader is unchanged.** The original 4.00 → 3.32 million
+rows/s comparison in §5.33 remains relevant. Earlier measurements showed
+the V2 feed path using less time per line, while time waiting for PTY
+output varied. Changing how the reader waits or checks for contention did
+not consistently recover throughput without worsening input latency.
+
+The first experiment changed the readiness wait only after a nonblocking
+read found no data in a visible, unfocused split. In six rotations, a
+persistent event queue lost four throughput comparisons and five p99
+comparisons against the current polling path. In eight more four-period
+rotations on the same live PTYs, alternating select and poll waits in ABBA
+or BAAB order gave select a median paired throughput gain of 8.3% but
+a 32.2% increase in echo p99. Neither change is included.
+
+The second experiment replaced the separate waiter-count lock with an
+atomic counter and published the feed limit only on changes. In eight
+alternating pairs with 1 ms pauses, aggregate output increased from
+1.206 to 1.296 million rows/s by column medians, but only four pairs
+improved. The median paired change in p99 was +41.0%.
+
+A separate producer emitted 48 printable bytes with a sequence number
+and explicit CRLF. It disabled output translation in its own test PTY,
+drained before exit and compared the total written to the final cursor
+and history counters. This replaced a preliminary check that ended
+three rows short on unmodified V2 with newline translation enabled.
+The preliminary discrepancy is unresolved and excluded from the timed
+comparison. Four pairs each at 250,000 rows/s per producer and without a
+rate cap matched all final counts (30,177,088 rows total) and the contents
+of 49,872 retained rows. At saturation, only two pairs improved throughput.
+Changes ranged from −30.8% to +37.8%, with a paired median of −6.3%.
+
+A final three-way rotation used the same Release driver with the reference,
+V2 and the experimental counter. The reference used its default
+reader priority. Both V2 builds marked the neighbouring panes unfocused.
+The table gives medians of three runs per configuration, independent
+of §5.33.
+
+| Four panes | Reference | Retained V2 | Experimental counter |
+| --- | ---: | ---: | ---: |
+| Paced zsh, combined million rows/s | 1.334 | 1.044 | 1.437 |
+| Paced zsh, echo p50 µs | 97.1 | 81.5 | 76.8 |
+| Paced zsh, echo p99 µs | 383.9 | 1,603.5 | 473.3 |
+| Burst zsh, echo p99 µs | 100.0 | 82.1 | 103.2 |
+| Paced raw echo p99 µs | 495.0 | 270.5 | 783.0 |
+
+All 108,000 keys across one, four and eight panes reached the expected cell.
+All 720 paced producer intervals advanced. In one short eight-pane raw
+burst on retained V2, at least one neighbour made no progress. The
+workload varied substantially across the rotation. These numbers do not
+establish a stable throughput gain. The benchmark now supports
+`--interactive --passive-neighbours --paced` to expose both echo latency
+and per-neighbour progress. See [the test recipe](TESTING.md#measuring-input-alongside-continuous-output).

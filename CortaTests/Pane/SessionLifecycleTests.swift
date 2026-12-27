@@ -33,8 +33,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
 struct SessionLifecycleTests {
-    private func makePane(preset: Preset? = nil) -> TerminalPaneViewController {
-        let pane = TerminalPaneViewController()
+    private func makePane(preset: Preset? = nil, isPrivate: Bool = false) -> TerminalPaneViewController {
+        let pane = TerminalPaneViewController(isPrivate: isPrivate)
         pane.preset = preset
         _ = pane.view
         return pane
@@ -244,10 +244,11 @@ struct SessionLifecycleTests {
     /// the server, which it shows by putting this one in raw mode; a
     /// password prompt turns echo off and is not that.
     @Test(arguments: [
-        ("stty raw -echo; exec /bin/cat", true),
-        ("stty -echo; exec /bin/cat", false),
+        ("stty raw -echo; exec /bin/cat", false, true),
+        ("stty -echo; exec /bin/cat", false, false),
+        ("stty raw -echo; exec /bin/cat", true, false),
     ])
-    func aConnectionIsRecordedOnceEstablished(script: String, records: Bool) async throws {
+    func aConnectionIsRecordedOnceEstablished(script: String, isPrivate: Bool, records: Bool) async throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("corta-established-\(UUID().uuidString)")
             .appendingPathComponent("recent-hosts.json")
@@ -257,7 +258,7 @@ struct SessionLifecycleTests {
         preset.shell = "/bin/sh"
         preset.arguments = ["-c", script]
         preset.connectTarget = try SSHTarget.parse(host: "box", user: "deploy", port: "").get()
-        let pane = makePane(preset: preset)
+        let pane = makePane(preset: preset, isPrivate: isPrivate)
         defer { pane.teardown() }
         pane.remote.recentHosts = store
         if records {
@@ -330,5 +331,25 @@ struct SessionLifecycleTests {
             }
         }
         return nil
+    }
+}
+
+extension SessionLifecycleTests {
+    @Test func childExitRevokesThePaneGrantBeforeReconnect() async throws {
+        var preset = Preset(name: "read-until-exit")
+        preset.shell = "/bin/sh"
+        preset.arguments = ["-c", "read line"]
+        let pane = makePane(preset: preset)
+        defer { pane.teardown() }
+        let session = try #require(pane.session)
+        let initial = pane.ipcPaneID
+        var configuration = Configuration()
+        configuration.simulatorCLI = true
+        pane.simulatorAuthorization.grant([.capture], configuration: configuration)
+        #expect(!pane.simulatorAuthorization.active().isEmpty)
+        session.write(Array("end\n".utf8))
+        #expect(await waitUntilTrue(timeout: .seconds(10)) { pane.sessionEndedPanel != nil })
+        #expect(pane.simulatorAuthorization.active().isEmpty)
+        #expect(pane.ipcPaneID != initial)
     }
 }

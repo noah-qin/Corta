@@ -97,9 +97,9 @@ struct SettingsPageTests {
         model.set(\.agentStatus, false)
         model.set(\.notifyFromPrograms, false)
         model.set(\.pasteWarning, .always)
-        model.set(\.copyOnSelectLocalOnly, true)
+        model.set(\.copyOnSelectLocalOnly, false)
         #expect(model.warnsOnPaste)
-        #expect(model.copyOnSelectLocalOnly)
+        #expect(!model.copyOnSelectLocalOnly)
         let store = ConfigurationStore.shared.configuration
         #expect(!store.agentStatus)
         #expect(!store.notifyFromPrograms)
@@ -107,7 +107,7 @@ struct SettingsPageTests {
         model.setAgentProcesses("agent-one")
         let file = (try? String(contentsOf: AppPaths.configFileURL, encoding: .utf8)) ?? ""
         for line in ["agent-status = false", "notify-from-programs = false", "paste-warning = always",
-            "copy-on-select-local-only = true", "agent-processes = agent-one"]
+            "copy-on-select-local-only = false", "agent-processes = agent-one"]
         {
             #expect(file.contains(line), "\(line) reaches the config file")
         }

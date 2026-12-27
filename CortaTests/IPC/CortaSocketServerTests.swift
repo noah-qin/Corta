@@ -17,6 +17,7 @@
 import CortaIPC
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -87,6 +88,53 @@ struct CortaSocketServerTests {
         let badResponse = try await send(token: "wrong-token", pane: nil, to: socketPath)
         #expect(!badResponse.ok)
         #expect(badResponse.error?.code == "UNAUTHORIZED")
+    }
+
+    @Test("Changing a grant cancels in-flight work and keeps the pane credential for device discovery")
+    func cancelOnGrantChange() async throws {
+        let started = AsyncStream<Void>.makeStream()
+        let pending = AsyncStream<Void>.makeStream()
+        let sawCancellation = Mutex(false)
+        let server = CortaSocketServer { request in
+            if request.paneId == "active", !sawCancellation.withLock({ $0 }) {
+                started.continuation.yield(())
+                var work = pending.stream.makeAsyncIterator()
+                _ = await work.next()
+                sawCancellation.withLock { $0 = Task.isCancelled }
+                return .success(message: "stale operation")
+            }
+            return .success(message: "discovery")
+        }
+        #expect(server.start())
+        defer { server.stop() }
+        let path = try #require(server.activeSocketPath)
+        let variables = server.childEnvironment(paneID: "active").variables
+        let token = try #require(variables[CortaIPCProtocol.tokenVariable])
+        let peer = server.childEnvironment(paneID: "peer").variables
+        let peerToken = try #require(peer[CortaIPCProtocol.tokenVariable])
+        #expect(server.childEnvironment(paneID: "").variables.isEmpty)
+        // Revoking before the handler starts would allow a subsequent
+        // discovery request with the retained token. Keep this request
+        // in flight until revocation, bounded by the socket client's timeout.
+        let revoker = Task.detached(priority: .userInitiated) {
+            for await _ in started.stream {
+                server.revoke(paneID: "active", keepingToken: true)
+                return
+            }
+        }
+        defer {
+            started.continuation.finish()
+            pending.continuation.finish()
+            revoker.cancel()
+        }
+        let cancelled = try await send(token: token, pane: "active", to: path)
+        try #require(sawCancellation.withLock { $0 })
+        #expect(cancelled.error?.code == "CANCELLED")
+        #expect(server.childEnvironment(paneID: "active").variables == variables)
+        for (credential, pane) in [(token, "active"), (peerToken, "peer")] {
+            let discovery = try await send(token: credential, pane: pane, to: path)
+            #expect(discovery.ok && discovery.message == "discovery")
+        }
     }
 
     // The server handles requests on the cooperative pool. Run the blocking

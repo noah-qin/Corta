@@ -143,6 +143,7 @@ public final class TerminalSession: @unchecked Sendable {
 
     /// The newest requested size; older queued resizes are skipped.
     let requestedResize = Mutex<(serial: UInt64, size: TerminalSize)?>(nil)
+    let resizeCompletion = NSCondition()
 
     let resizeWorkGate: (@Sendable () -> Void)?
     let resizeCommitGate: (@Sendable () -> Void)?
@@ -437,8 +438,7 @@ extension TerminalSession {
                         current.terminal.installCompression(result)
                         return true
                     }
-                    if installed { break }
-                    Thread.sleep(forTimeInterval: 0.0005)
+                    if installed || !self.waitOutResize() { break }
                 }
                 self.yieldToStateWaiters()
             }
@@ -485,6 +485,8 @@ extension TerminalSession {
     public enum ReaderPriority: Int, Sendable {
         case interactive = 0
         case background = 1
+        /// Keep visible builds moving while another split owns the keyboard.
+        case unfocused = 2
     }
 
     /// Only the reader changes its pthread QoS. Requests do not wake an idle PTY.
@@ -497,9 +499,12 @@ extension TerminalSession {
     func applyReaderPriority() {
         let requested = requestedReaderPriority.load(ordering: .acquiring)
         guard requested != appliedReaderPriority.load(ordering: .relaxed) else { return }
-        let qos =
-            requested == ReaderPriority.background.rawValue
-            ? QOS_CLASS_UTILITY : QOS_CLASS_USER_INITIATED
+        let qos: qos_class_t
+        switch ReaderPriority(rawValue: requested) ?? .interactive {
+        case .background: qos = QOS_CLASS_UTILITY
+        case .unfocused: qos = QOS_CLASS_DEFAULT
+        case .interactive: qos = QOS_CLASS_USER_INITIATED
+        }
         if pthread_set_qos_class_self_np(qos, 0) == 0 {
             appliedReaderPriority.store(requested, ordering: .releasing)
         }
@@ -583,6 +588,7 @@ extension TerminalSession {
             return was
         }
         guard !wasStopped else { return }
+        wakeResizeWaiters()
         pendingWrites.withLock { $0.removeAll() }
         // The grid stays readable, but its images no longer count against
         // panes that are still live. Under `state`, so a slice the reader is
@@ -597,20 +603,6 @@ extension TerminalSession {
         pty.terminate()
         pty.close()
     }
-}
-
-/// What the reader loop drains: a blocking read plus a readiness check.
-/// Tests inject a scripted source so exact chunk boundaries are
-/// deterministic; production reads the PTY and asks a zero-timeout `poll`
-/// whether more bytes are immediately available.
-struct ReaderSource {
-    /// Blocking read of up to `buffer.count` bytes; 0 at end of file.
-    var read: (UnsafeMutableRawBufferPointer) throws -> Int
-    /// Whether a read issued right now would return without blocking.
-    var isReadable: () -> Bool
-    /// Optional non-blocking read returning nil on `EAGAIN`, avoiding a
-    /// separate `poll(2)` between consecutive reads in a batch.
-    var readNonBlocking: ((UnsafeMutableRawBufferPointer) throws -> Int?)?
 }
 
 /// Starts the reader thread.

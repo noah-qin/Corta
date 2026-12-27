@@ -43,14 +43,11 @@ enum CortaIPCRouter {
         let params = request.params ?? CortaIPCParams()
         do {
             try Task.checkCancellation()
-            guard let pane = request.paneId, let window = targetWindowController(paneID: pane) else {
+            guard let pane = request.paneId, let source = targetPane(paneID: pane),
+                let window = source.splitController?.tab?.controller else {
                 throw CortaIPCError(code: "PANE_NOT_FOUND", message: "The originating terminal pane is closed.")
             }
-            let permissions = ConfigurationStore.shared.configuration
-            guard permissions.simulatorCLI, allows(action, params, configuration: permissions) else {
-                throw CortaIPCError(code: "PERMISSION_DENIED",
-                    message: "This action is disabled in Simulator settings.")
-            }
+            let permissions = try authorized(action, params, source: source)
             return try await dispatch(action, params, window: window, pane: pane, permissions: permissions)
         } catch let error as CortaIPCError {
             return .failure(code: error.code, message: error.message)
@@ -79,8 +76,10 @@ enum CortaIPCRouter {
         let epoch = window.simulatorRequestID
         func verifyPane() throws {
             try Task.checkCancellation()
-            guard targetWindowController(paneID: pane) === window,
+            guard let source = targetPane(paneID: pane), source.splitController?.tab?.controller === window,
                 window.simulatorRequestID == epoch else { throw changed }
+            let current = try authorized(action, params, source: source)
+            if permissions.simulatorCLICapture && !current.simulatorCLICapture { throw CancellationError() }
         }
         let platform = try resolvePlatform(action, params: params, requested: requested)
         let devices = try await list(platform)
@@ -102,7 +101,8 @@ enum CortaIPCRouter {
             return try await open(device, params: params, window: window, verifyPane: verifyPane)
         }
         var response = try await execute(action, params,
-            device: device, pane: pane, sidebar: window.container.simulatorSidebar)
+            device: device, pane: pane, sidebar: window.container.simulatorSidebar,
+            canCapture: permissions.simulatorCLICapture)
         try verifyPane()
         filterCapabilities(&response, permissions: permissions, udid: device.udid)
         return response
@@ -198,7 +198,7 @@ extension CortaIPCRouter {
     ) {
         if let actions = response.data?.capabilities {
             response.data?.capabilities = actions.filter { name in
-                if name == "id" { return permissions.simulatorCLICapture }
+                if name == "id" || name == "foreground" { return permissions.simulatorCLICapture }
                 guard let value = CortaIPCAction(rawValue: "sim." + name) else { return true }
                 return allows(value, CortaIPCParams(), configuration: permissions)
             }
@@ -275,7 +275,7 @@ extension CortaIPCRouter {
 extension CortaIPCRouter {
     static func execute(
         _ action: CortaIPCAction, _ params: CortaIPCParams, device: CortaIPCDevice,
-        pane: String, sidebar: SimulatorSidebarViewController? = nil
+        pane: String, sidebar: SimulatorSidebarViewController? = nil, canCapture: Bool = false
     ) async throws -> CortaIPCResponse {
         let id = device.udid
         let android = device.platform == "android"
@@ -288,7 +288,7 @@ extension CortaIPCRouter {
         }
         switch action {
         case .simStatus, .simCapabilities:
-            data = try await status(data, device: device, pane: pane, sidebar: sidebar)
+            data = try await status(data, device: device, pane: pane, sidebar: sidebar, canCapture: canCapture)
         case .simLaunch:
             try validateLaunch(params, android: android)
             guard params.app == nil, params.bundleId != nil else { throw invalid }
@@ -318,7 +318,7 @@ extension CortaIPCRouter {
         case .simRotate:
             try await rotate(params, device: device, sidebar: sidebar, data: &data)
         case .simTap, .simSwipe:
-            try await gesture(action, params, device: device, sidebar: sidebar)
+            try await gesture(action, params, device: device, sidebar: sidebar, canCapture: canCapture)
         case .simWait, .simInspect, .simFind, .simAssert:
             data = try await query(action, params, device: device, data: data, sidebar: sidebar)
             message = "Matched \(data.elements?.count ?? 0) item(s) on \(id)."
@@ -375,7 +375,7 @@ extension CortaIPCRouter {
 
     private static func gesture(
         _ action: CortaIPCAction, _ params: CortaIPCParams, device: CortaIPCDevice,
-        sidebar: SimulatorSidebarViewController?
+        sidebar: SimulatorSidebarViewController?, canCapture: Bool
     ) async throws {
         let id = device.udid
         let android = device.platform == "android"
@@ -390,7 +390,7 @@ extension CortaIPCRouter {
         let panel = android ? nil : try await SimulatorHIDBridge.shared.inputPanel(for: id)
         var size = panel?.visibleSize
         if size == nil, android || pixels {
-            size = try await screenSize(id, sidebar: sidebar)
+            size = try await screenSize(id, sidebar: sidebar, canCapture: canCapture)
         }
         try Task.checkCancellation()
         let from = try point(values[0], values[1], pixels: pixels, size: size)
@@ -408,14 +408,6 @@ extension CortaIPCRouter {
             } else {
                 try await AndroidEmulatorManager.swipe(udid: id, from: from, to: to,
                     duration: duration, screenSize: size)
-            }
-        }
-    }
-
-    private static func targetWindowController(paneID: String) -> TerminalWindowController? {
-        (NSApp.delegate as? AppDelegate)?.terminalWindowControllers.first { controller in
-            controller.tabs.contains { tab in
-                tab.split.panes.contains { $0.ipcPaneID.uuidString == paneID }
             }
         }
     }

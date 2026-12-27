@@ -95,8 +95,8 @@ struct RecentFailures {
         if rows.count > Self.limit { rows.removeLast(rows.count - Self.limit) }
     }
 
-    private static func source(_ pane: TerminalPaneViewController) -> Source? {
-        guard !pane.didTeardown, pane.isOperable, pane.sessionEndedPanel == nil,
+    static func source(_ pane: TerminalPaneViewController) -> Source? {
+        guard !pane.isPrivate, !pane.didTeardown, pane.isOperable, pane.sessionEndedPanel == nil,
               let session = pane.session else { return nil }
         return Source(pane: pane.taskNotifier.paneID,
                       generation: pane.taskNotifier.sessionGeneration, session: ObjectIdentifier(session))

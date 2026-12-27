@@ -20,6 +20,7 @@ import Foundation
 /// The damage-tracked row cache: which rows to rebuild, and moving retained rows instead of rebuilding them.
 nonisolated extension TerminalRenderer {
     func rebuildAllRows(grid: Grid, offset: Int) {
+        backend.glyphRing.invalidateCopies()
         cachedBackground.removeAll(keepingCapacity: true)
         cachedGlyphs.removeAll(keepingCapacity: true)
         cachedColorGlyphs.removeAll(keepingCapacity: true)
@@ -108,6 +109,7 @@ nonisolated extension TerminalRenderer {
             colorGlyphStart += colorGlyphCounts[row]
         }
         lastRebuiltRowCount = rebuiltRows.count
+        recordGlyphDamage(shifted: moved.shifted)
         guard !rebuiltRows.isEmpty else { return moved.shifted }
         place(
             into: &cachedBackground, counts: &backgroundCounts, from: rowBackground,
@@ -119,6 +121,24 @@ nonisolated extension TerminalRenderer {
             into: &cachedColorGlyphs, counts: &colorGlyphCounts, from: rowColorGlyphs,
             ranges: \.colorGlyphs, starts: \.cachedColorGlyphStart)
         return true
+    }
+
+    /// Check the old counts before place updates them. Even a pair of
+    /// equal and opposite size changes relocates the intervening glyphs.
+    private func recordGlyphDamage(shifted: Bool) {
+        let ring = backend.glyphRing
+        guard !shifted, rebuiltRows.count <= 2 else {
+            ring.invalidateCopies()
+            return
+        }
+        for rebuilt in rebuiltRows {
+            guard rebuilt.glyphs.count == glyphCounts[rebuilt.row] else {
+                ring.invalidateCopies()
+                return
+            }
+            let start = rebuilt.cachedGlyphStart
+            ring.markChanged(start..<(start + rebuilt.glyphs.count))
+        }
     }
 
     /// Moves the cached rows the way the screen moved since the last frame:

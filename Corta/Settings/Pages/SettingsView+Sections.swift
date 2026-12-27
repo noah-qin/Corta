@@ -53,6 +53,9 @@ extension SettingsView {
                         ForEach(commands, id: \.self) { command in
                             LabeledContent(command.title) {
                                 HStack(spacing: 6) {
+                                    if let sequence = model.keybindings.sequences[command] {
+                                        Text(sequence.displayText).font(.caption).foregroundStyle(.secondary)
+                                    }
                                     ShortcutRecorder(
                                         commandTitle: command.title,
                                         value: model.keybindings[command],

@@ -353,6 +353,7 @@ extension PaneFocus {
 
     @objc private func windowFocusChanged(_ note: Notification) {
         guard let window = note.object as? NSWindow, window === host?.view.window else { return }
+        if !window.isKeyWindow { (host as? TerminalPaneViewController)?.terminalView?.pendingSequence = .init() }
         (host as? TerminalPaneViewController)?.updateReaderPriority()
         (host as? TerminalPaneViewController)?.windowTitle.windowVisibilityChanged()
         reportIfNeeded()

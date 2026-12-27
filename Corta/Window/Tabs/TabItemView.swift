@@ -116,7 +116,7 @@ final class TabItemView: NSView, NSTextFieldDelegate {
                 .foregroundColor: NSColor.secondaryLabelColor,
             ]))
         }
-        text.append(NSAttributedString(string: item.name, attributes: [
+        text.append(NSAttributedString(string: item.displayedName, attributes: [
             .font: NSFont.systemFont(ofSize: 13),
             .foregroundColor: selected ? NSColor.labelColor : NSColor.secondaryLabelColor,
         ]))

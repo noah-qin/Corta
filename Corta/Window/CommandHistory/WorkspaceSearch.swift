@@ -23,6 +23,10 @@ import Observation
 @MainActor
 protocol WorkspaceSearchScope: AnyObject {
     var sources: [WorkspaceSearch.Source]? { get }
+    func configure(allWindows: Bool)
+    func matches(_ source: WorkspaceSearch.Source, metadata: String) -> Bool
+    func capture(_ source: WorkspaceSearch.Source) -> WorkspaceOutput?
+    func copy(_ row: WorkspaceSearch.Row, query: String) async -> Bool
     func isAlternateScreenActive(_ source: WorkspaceSearch.Source) -> Bool?
     func snapshot(_ source: WorkspaceSearch.Source) -> Grid?
     func breadcrumb(_ source: WorkspaceSearch.Source) -> String
@@ -30,6 +34,12 @@ protocol WorkspaceSearchScope: AnyObject {
 }
 
 extension WorkspaceSearchScope {
+    func configure(allWindows: Bool) {}
+    func matches(_ source: WorkspaceSearch.Source, metadata: String) -> Bool { metadata.isEmpty }
+    func capture(_ source: WorkspaceSearch.Source) -> WorkspaceOutput? {
+        snapshot(source).map { WorkspaceOutput($0) }
+    }
+    func copy(_ row: WorkspaceSearch.Row, query: String) async -> Bool { false }
     func isAlternateScreenActive(_ source: WorkspaceSearch.Source) -> Bool? { nil }
 }
 
@@ -40,6 +50,8 @@ final class WorkspaceSearch {
         let pane: UUID
         let session: UUID?
         let generation: Int
+        var window: ObjectIdentifier?
+        var workspace: UUID?
     }
 
     struct Row: Identifiable {
@@ -48,6 +60,7 @@ final class WorkspaceSearch {
         let hit: Search.LineHit
         let breadcrumb: String
         let matchRange: Range<String.Index>?
+        var command: WorkspaceOutput.Command?
     }
 
     private struct Visit {
@@ -67,6 +80,12 @@ final class WorkspaceSearch {
     private(set) var rows: [Row] = []
     private(set) var selected: UUID?
     private(set) var running = false
+    var allWindows = false { didSet { if allWindows != oldValue { reset() } } }
+    var output = WorkspaceOutput.Filter.all { didSet { if output != oldValue { reset() } } }
+    var metadata = "" { didSet { if metadata != oldValue { reset() } } }
+    private(set) var copying = false
+    private(set) var copyStatus: String?
+    @ObservationIgnored private var copyTask: Task<Void, Never>?
     var query = "" {
         didSet { if query != oldValue { reset() } }
     }
@@ -90,6 +109,7 @@ final class WorkspaceSearch {
 
     var status: String {
         if query.utf8.count > Search.pageQueryByteLimit { return L10n.text("workspaceFind.tooLong") }
+        if let copyStatus { return copyStatus }
         if running { return L10n.text("workspaceFind.running") }
         if expired { return L10n.text("workspaceFind.expired") }
         guard searched else { return L10n.text("workspaceFind.hint") }
@@ -104,16 +124,19 @@ final class WorkspaceSearch {
     func start() {
         reset()
         guard canSearch else { return }
+        scope.configure(allWindows: allWindows)
         guard let sources = scope.sources else { return invalidate() }
         original = sources
-        pending = sources.filter { $0.session != nil }.map { Visit(source: $0) }
-        unavailable = sources.count - pending.count
+        let filtered = sources.filter { metadata.isEmpty || scope.matches($0, metadata: metadata) }
+        pending = filtered.filter { $0.session != nil }.map { Visit(source: $0) }
+        unavailable = filtered.count - pending.count
         nextPage()
     }
 
     func nextPage() {
         guard canSearch, let original, !searched || !pending.isEmpty else { return }
         guard original == scope.sources else { return invalidate() }
+        cancelCopy()
         running = true
         rows.removeAll()
         selected = nil
@@ -127,7 +150,29 @@ final class WorkspaceSearch {
         Self.previous = task
     }
 
+    func copy(_ id: UUID) {
+        guard !copying, let row = rows.first(where: { $0.id == id }), row.command != nil,
+              let original, original == scope.sources else { return }
+        copying = true
+        copyStatus = nil
+        copyTask = Task { [weak self, scope, query] in
+            let copied = await scope.copy(row, query: query)
+            guard let self, !Task.isCancelled else { return }
+            self.copyStatus = L10n.text(copied ? "toast.copiedCommandOutput" : "workspaceFind.copyUnavailable")
+            self.copying = false
+            self.copyTask = nil
+        }
+    }
+
+    private func cancelCopy() {
+        copyTask?.cancel()
+        copyTask = nil
+        copying = false
+        copyStatus = nil
+    }
+
     func reset() {
+        cancelCopy()
         task?.cancel()
         task = nil
         original = nil
@@ -158,7 +203,7 @@ final class WorkspaceSearch {
     }
 
     func reveal(_ id: UUID) -> Bool {
-        guard !running, let row = rows.first(where: { $0.id == id }) else { return false }
+        guard let row = rows.first(where: { $0.id == id }) else { return false }
         guard let original, original == scope.sources, scope.reveal(row, query: query) else {
             invalidate()
             return false
@@ -177,7 +222,7 @@ final class WorkspaceSearch {
             guard let original, original == scope.sources else { return invalidate() }
             if found.isEmpty, scannedPrimary, !pending.isEmpty, index < 3 { continue }
             rows = found
-            selected = found.first?.id
+            if selected == nil { selected = found.first?.id }
             searched = true
             running = false
             task = nil
@@ -201,12 +246,13 @@ final class WorkspaceSearch {
             let room = max(1, (Search.pageMatchLimit - found.count) / remaining)
             let now = self.now()
             let slice = min(deadline, now + max(.milliseconds(5), now.duration(to: deadline) / remaining))
-            let page = await read(visit, limit: room, deadline: slice)
+            let output = await read(visit, limit: room, deadline: slice)
             guard !Task.isCancelled else { return nil }
-            guard original == scope.sources, let page, !page.expired else {
+            guard original == scope.sources, let output, !output.lines.expired else {
                 invalidate()
                 return nil
             }
+            let page = output.lines
             if page.skippedAlternate {
                 skippedAlt.insert(visit.source.pane)
                 pending.append(visit)
@@ -217,7 +263,11 @@ final class WorkspaceSearch {
             let location = scope.breadcrumb(visit.source)
             found += page.hits.map { hit in
                 Row(source: visit.source, hit: hit, breadcrumb: location,
-                    matchRange: Self.matchRange(of: query, in: hit.excerpt))
+                    matchRange: Self.matchRange(of: query, in: hit.excerpt), command: output.commands[hit.rowNumber])
+            }
+            if !page.hits.isEmpty {
+                rows = found
+                if selected == nil { selected = found.first?.id }
             }
             skippedLines = skippedLines || page.skippedLongLines
             if let cursor = page.older {
@@ -228,24 +278,27 @@ final class WorkspaceSearch {
         return (found, scannedPrimary)
     }
 
-    private func read(_ visit: Visit, limit: Int, deadline: SuspendingClock.Instant) async -> Search.LinePage? {
+    private func read(_ visit: Visit, limit: Int, deadline: SuspendingClock.Instant) async -> WorkspaceOutput.Page? {
         if scope.isAlternateScreenActive(visit.source) == true {
             var skipped = Search.LinePage()
             skipped.skippedAlternate = true
-            return skipped
+            return .init(lines: skipped)
         }
-        guard let grid = scope.snapshot(visit.source) else { return nil }
+        guard let document = scope.capture(visit.source) else { return nil }
         // An alternate screen is skipped for this visit. The pane can be
         // searched again after the shell returns to the primary screen.
-        guard !grid.isAlternateScreenActive else {
+        guard !document.grid.isAlternateScreenActive else {
             var skipped = Search.LinePage()
             skipped.skippedAlternate = true
-            return skipped
+            return .init(lines: skipped)
         }
-        return await Self.scan(query, in: grid, from: visit.cursor,
+        return await Self.scan((query, output), in: document, from: visit.cursor,
                                budget: (limit, deadline), timing: (now, scanGate))
     }
 
+}
+
+extension WorkspaceSearch {
     /// Find the full query or its longest matching prefix using binary search
     /// on pure `String` slices instead of linear countdown over `AttributedString`.
     static func matchRange(of query: String, in excerpt: String) -> Range<String.Index>? {
@@ -273,12 +326,13 @@ final class WorkspaceSearch {
 
     @concurrent
     private static func scan(
-        _ query: String, in grid: Grid, from cursor: Search.LineCursor?,
+        _ request: (query: String, filter: WorkspaceOutput.Filter), in document: WorkspaceOutput,
+        from cursor: Search.LineCursor?,
         budget: (limit: Int, deadline: SuspendingClock.Instant),
         timing: (now: @Sendable () -> SuspendingClock.Instant, gate: (@Sendable () -> Void)?)
-    ) async -> Search.LinePage {
+    ) async -> WorkspaceOutput.Page {
         timing.gate?()
-        return Search.linePage(query, in: grid, from: cursor, limit: budget.limit) {
+        return document.scan(request.query, filter: request.filter, cursor: cursor, limit: budget.limit) {
             Task.isCancelled || timing.now() >= budget.deadline
         }
     }

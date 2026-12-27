@@ -42,7 +42,7 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
     }
 
     static var panes: [TerminalPaneViewController] {
-        NSApp.windows.flatMap(\.terminalSplits).flatMap(\.panes)
+        NSApp.windows.flatMap(\.terminalSplits).flatMap(\.panes).filter { !$0.isPrivate }
     }
     static var entries: [Entry] { entries(of: panes) }
 
@@ -51,7 +51,7 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
         guard ConfigurationStore.shared.configuration.agentStatus else { return [] }
         let waiting = shared.waiting
         let listed = panes.compactMap { pane -> (entry: Entry, urgency: Int)? in
-            guard let status = pane.agents.status else { return nil }
+            guard !pane.isPrivate, let status = pane.agents.status else { return nil }
             let id = pane.taskNotifier.paneID
             return (entry(id: id, paneName: breadcrumb(for: pane),
                 status: status, unverified: pane.agents.statusIsUnverified,
@@ -158,7 +158,7 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
     }
 
     static func focus(_ pane: TerminalPaneViewController) {
-        guard let split = pane.splitController,
+        guard !pane.isPrivate, let split = pane.splitController,
               let window = split.tab?.window ?? split.view.window else { return }
         if let tab = split.tab { tab.controller?.selectTab(tab) }
         if split.isPaneZoomed, split.zoomedPane !== pane { split.unzoomPane() }
@@ -210,7 +210,8 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
     /// strip (D30).
     private static func refreshTabs(enabled: Bool) {
         for window in NSApp.windows {
-            guard let controller = window.windowController as? TerminalWindowController else { continue }
+            guard let controller = window.windowController as? TerminalWindowController, !controller.isPrivate
+            else { continue }
             var changed = false
             for tab in controller.tabs {
                 let panes = tab.split.panes

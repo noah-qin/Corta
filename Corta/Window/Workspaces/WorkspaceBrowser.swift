@@ -218,8 +218,9 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
             coordinator.choose(row, from: source)
         case .project(let row):
             guard coordinator.snapshot[row.id] == row.record else { refresh(); return }
+            let scope = RemoteProjectsPanel.Scope(window: host)
             dismiss()
-            (NSApp.delegate as? AppDelegate)?.showRemoteProjects(for: row.id)
+            (NSApp.delegate as? AppDelegate)?.showRemoteProjects(for: row.id, scope: scope)
         case .inspect(let row):
             guard coordinator.snapshot[row.id] == row.record else { refresh(); return }
             defer { fitDetails() }

@@ -158,7 +158,9 @@ nonisolated struct Configuration: Equatable, Sendable {
     /// default because it is not silent: the pane shows a toast
     /// (`TerminalView.showToast`).
     var copyOnSelect: Bool = true
-    var copyOnSelectLocalOnly = false
+    /// Automatic copies stay on this Mac unless the user explicitly opts out.
+    var copyOnSelectLocalOnly = true
+    var serverEnvironments = ServerEnvironments()
     /// Content warnings also apply when the child enabled bracketed paste.
     var pasteWarning: PasteWarning = .dangerous
 
@@ -196,6 +198,9 @@ nonisolated struct Configuration: Equatable, Sendable {
     /// ⌥ sends ESC plus the base character, as readline expects. Off by
     /// default: on a Mac, Option types é, ø and dead keys.
     var optionAsMeta: Bool = false
+    var leftOption: OptionBehavior = .inherit
+    var rightOption: OptionBehavior = .inherit
+    var recallHotKey: Shortcut?
 
     /// Case-sensitive search. The search bar's toggle writes it, so the choice
     /// survives a restart.
@@ -328,14 +333,8 @@ nonisolated struct Configuration: Equatable, Sendable {
                     continue
                 }
                 unknown.append((key, value))
-            } else if key.hasPrefix("bind.") {
-                if let command = TerminalCommand(rawValue: String(key.dropFirst("bind.".count))) {
-                    // Empty unbinds; malformed keeps the default rather than guess.
-                    configuration.keybindings[command] =
-                        value.isEmpty ? nil : (Shortcut.parse(value) ?? command.defaultShortcut)
-                    continue
-                }
-                unknown.append((key, value))
+            } else if configuration.keybindings.read(key, value: value) {
+                continue
             } else if Self.scalarKeys[key]?.read(&configuration, value) != true {
                 // Not ours, or a value that does not parse: the line survives
                 // verbatim for the user to fix. A parseable out-of-range value
@@ -570,6 +569,7 @@ nonisolated extension Configuration {
                 lines.append("\(command.configurationKey) = \(shortcut?.text ?? "")")
             }
         }
+        lines.append(contentsOf: keybindings.sequenceLines)
         if !unknown.isEmpty {
             lines.append("")
             lines.append("# Written by a different version of Corta and kept verbatim.")

@@ -36,6 +36,9 @@ final class TerminalView: NSView, CALayerDelegate {
     /// Mouse-moved tracking for ⌘-hover link feedback; `.inVisibleRect`
     /// keeps it glued to the visible area across resizes.
     private var mouseTrackingArea: NSTrackingArea?
+    weak var activeCopyMode: PaneKeyboardCopy? {
+        didSet { pendingSequence = .init() }
+    }
     /// The toast (`showToast`) and its dismissal; stored so a second toast
     /// replaces the first rather than stacking.
     var toastLayer: CALayer?
@@ -139,6 +142,8 @@ final class TerminalView: NSView, CALayerDelegate {
 
     /// ⌥ as Meta (ESC prefix) rather than composing.
     var optionAsMeta: (() -> Bool)?
+    var optionBehavior: ((NSEvent.ModifierFlags) -> Bool)?
+    var pendingSequence = ShortcutSequence.State()
 
     /// The shortcut table in force. Keys `keyDown` handles itself (paste,
     /// scrollback jumps) match against it, never a literal.

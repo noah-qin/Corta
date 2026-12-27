@@ -32,9 +32,9 @@ extension PaneCommands {
     /// is O(selection) — the whole document for ⌘A — so it runs off the main
     /// actor on `largeTextTask`, like `exportText(_:)`.
     func copySelection(source: CopySource, configuration: Configuration = ConfigurationStore.shared.configuration) {
-        guard source == .manual || configuration.copyOnSelect else { return }
-        let localOnly = source == .automatic && configuration.copyOnSelectLocalOnly
         guard let host, host.selection != nil, let session = host.session else { return }
+        guard source == .manual || (configuration.copyOnSelect && !host.isPrivate) else { return }
+        let localOnly = host.isPrivate || (source == .automatic && configuration.copyOnSelectLocalOnly)
         let grid = session.snapshot()
         // Text the program has since rewritten is not what was selected.
         host.pointer.dropSelectionIfRewritten(in: grid)
@@ -90,8 +90,8 @@ extension PaneCommands {
         for row in firstVisible..<(max(firstVisible, lastVisible + 1)) {
             let screenRow = row + host.scrollOffset
             guard screenRow >= 0, screenRow < grid.rows else { continue }
-            let first = row == range.start.row ? range.start.column : 0
-            let last = row == range.end.row ? range.end.column : grid.columns - 1
+            let first = range.firstColumn(on: row)
+            let last = range.lastColumn(on: row, width: grid.columns)
             guard last >= first,
                 let start = host.pointer.cellFrame(row: screenRow, column: first, rows: grid.rows),
                 let end = host.pointer.cellFrame(row: screenRow, column: min(last, grid.columns - 1), rows: grid.rows)

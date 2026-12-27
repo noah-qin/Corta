@@ -28,6 +28,9 @@ struct TabStripItem: Equatable {
     var toolTip: String
     var status: ProgramStatus?
     var progress: ProgramProgress?
+    /// Separate from the editable name so a rename never saves a stale badge.
+    var environmentPrefix = ""
+    var displayedName: String { environmentPrefix + name }
     /// The tab's position, from 1, shown before its title while another tab
     /// shows the same title (#528); nil for a title no other tab shares.
     var number: Int?
@@ -41,7 +44,7 @@ struct TabStripItem: Equatable {
     }
 
     /// The title as the tab shows it: the name, then the context.
-    var title: String { context.isEmpty ? name : name + " " + context }
+    var title: String { context.isEmpty ? displayedName : displayedName + " " + context }
 
     /// `items` in strip order, each whose title another also shows numbered
     /// by its position, the rest not (#528). Numbers are positions, not

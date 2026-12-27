@@ -48,7 +48,7 @@ struct ShortcutsView: View {
                             Divider()
                             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 12) {
                                 ForEach(commands, id: \.self) { command in
-                                    ShortcutRowView(title: command.title, shortcut: bindings[command]?.displayText)
+                                    ShortcutRowView(title: command.title, shortcut: bindings.displayText(for: command))
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

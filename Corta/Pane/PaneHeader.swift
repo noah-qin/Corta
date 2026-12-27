@@ -143,7 +143,8 @@ final class PaneHeader: NSView {
         // when its value changed.
         if title.stringValue != text { title.stringValue = text }
         if title.toolTip != fullTitle { title.toolTip = fullTitle }
-        let textColor: NSColor = pane.isFocusedPane ? .labelColor : .secondaryLabelColor
+        let textColor: NSColor = pane.windowTitle.environment.tint
+            ?? (pane.isFocusedPane ? .labelColor : .secondaryLabelColor)
         if title.textColor != textColor { title.textColor = textColor }
         refreshSymbolTint()
         if zoomButton.isEnabled != split.hasMultiplePanes { zoomButton.isEnabled = split.hasMultiplePanes }

@@ -49,6 +49,8 @@ extension PerformanceSuites {
     /// bookkeeping. The numbers are in the commit that introduced this file;
     /// the harness stays for any future upload-path change, matching the
     /// prewarm precedent in `docs/PERFORMANCE.md`.
+    /// The bounded large-glyph path is measured separately in FrameCPUBaselineTests.
+    /// These small panes deliberately retain the full copy.
     @Suite struct InstanceUploadBenchmarkTests {
         @Test func measureUploadScenarios() throws {
             guard let device = MTLCreateSystemDefaultDevice() else {

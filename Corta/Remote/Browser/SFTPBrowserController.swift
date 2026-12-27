@@ -45,7 +45,11 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
     /// item — and anything else is refused here as well, because a window
     /// over a local pane would be a silent local file manager wearing a
     /// remote UI.
-    static func show(for state: PaneRemoteState) {
+    static func show(for state: PaneRemoteState, isPrivate: Bool = false) {
+        if isPrivate {
+            showPrivate(state)
+            return
+        }
         switch state {
         case .remote(let reported, let directory, _):
             // Child output: a bare host or `user@host`, never a port or a
@@ -92,7 +96,11 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
     /// picked, which is consent to connect to it. An open window for the
     /// same target — user, port and key alike — is brought forward rather
     /// than a second session started; another key is another window.
-    static func open(_ target: SSHTarget, startDirectory: String? = nil) {
+    static func open(_ target: SSHTarget, startDirectory: String? = nil, isPrivate: Bool = false) {
+        if isPrivate {
+            showPrivate(.connected(target: target.key, directory: startDirectory))
+            return
+        }
         let host = target.key
         if let open = byHost[host] {
             open.present()
@@ -101,22 +109,6 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         RemoteHostConsent.confirm(host)
         let controller = SFTPBrowserController(host: host, startDirectory: startDirectory)
         byHost[host] = controller
-        controller.present()
-    }
-
-    /// A second project on the same connection must still navigate to
-    /// its folder. Only the user's Open SFTP action calls this.
-    static func openProject(_ project: RemoteProject) {
-        guard (try? project.checked()) != nil else { return }
-        let key = project.target.key
-        let existing = byHost[key]
-        let controller = existing ?? SFTPBrowserController(host: key, startDirectory: nil)
-        guard controller.model.selectProject(project) else {
-            if existing == nil { controller.close() }
-            return
-        }
-        RemoteHostConsent.confirm(key)
-        byHost[key] = controller
         controller.present()
     }
 
@@ -136,10 +128,12 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
     #endif
 
     private init(
-        host: String?, startDirectory: String?, suggestedHost: String? = nil, previewModel: SFTPBrowserModel? = nil
+        host: String?, startDirectory: String?, suggestedHost: String? = nil,
+        previewModel: SFTPBrowserModel? = nil, isPrivate: Bool = false
     ) {
         model = previewModel ?? SFTPBrowserModel(
             host: host, startDirectory: startDirectory, suggestedHost: suggestedHost)
+        model.isPrivate = isPrivate
         let window = Self.makeWindow()
         super.init(window: window)
         window.delegate = self
@@ -149,7 +143,8 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         // The host is the title — it is what the window is about — and the
         // path is the breadcrumb's, not repeated here.
         model.onTitleChange = { [weak window] title in
-            window?.title = isPreview ? L10n.text("ui.demo.windowTitle") : title
+            let standard = isPreview ? L10n.text("ui.demo.windowTitle") : title
+            window?.title = isPrivate ? L10n.text("privacy.window") : standard
             window?.subtitle = isPreview ? "demo.invalid" : "SFTP"
         }
         model.publishTitle()
@@ -191,9 +186,11 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
                 if let host { self?.model.passwordRefused(host: host) }
             }
         }
+        let scope: RemoteProjectsPanel.Scope = model.isPrivate ? .privateWindow : .regular
         model.onEditProject = { project in
-            (NSApp.delegate as? AppDelegate)?.showRemoteProjects(for: project.id, editing: project)
+            (NSApp.delegate as? AppDelegate)?.showRemoteProjects(for: project.id, editing: project, scope: scope)
         }
+        guard !model.isPrivate else { return }
         model.shouldStartConnection = { [weak self] host in
             guard let self else { return false }
             if let existing = Self.byHost[host], existing !== self {
@@ -230,6 +227,7 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         // Remote editing — the Edit row action, run through the shared
         // coordinator so browser- and pane-initiated edits of the same
         // remote file land on the same managed copy.
+        guard !model.isPrivate else { return }
         model.onEditFile = { [weak model] entry in
             guard let model, let host = model.host else { return }
             let remotePath = SFTPBrowserModel.joinPath(model.currentPath, entry.name)
@@ -342,5 +340,56 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         let response = await panel.beginSheetModal(for: window)
         guard response == .OK, let url = panel.url else { return nil }
         return .directory(url)
+    }
+}
+
+extension SFTPBrowserController {
+    /// A second project on the same connection must still navigate to
+    /// its folder. Only the user's Open SFTP action calls this.
+    static func openProject(_ project: RemoteProject, isPrivate: Bool = false) {
+        guard let controller = projectBrowser(project, isPrivate: isPrivate) else { return }
+        if isPrivate {
+            unconnected[ObjectIdentifier(controller)] = controller
+        } else {
+            let key = project.target.key
+            RemoteHostConsent.confirm(key)
+            byHost[key] = controller
+        }
+        controller.present()
+    }
+
+    /// Keep project validation and directory selection for private sessions,
+    /// but never attach them to a regular browser or its outstanding transfers.
+    static func projectBrowser(_ project: RemoteProject, isPrivate: Bool) -> SFTPBrowserController? {
+        guard (try? project.checked()) != nil else { return nil }
+        let key = project.target.key
+        let existing = isPrivate ? nil : byHost[key]
+        let controller = existing ?? SFTPBrowserController(host: key, startDirectory: nil, isPrivate: isPrivate)
+        guard controller.model.selectProject(project) else {
+            if existing == nil { controller.close() }
+            return nil
+        }
+        return controller
+    }
+
+    /// An isolated browser never reuses a non-private connection, publishes
+    /// its host to the recent list or grants trust to a reported host.
+    private static func showPrivate(_ state: PaneRemoteState) {
+        let controller: SFTPBrowserController
+        switch state {
+        case .remote(let name, let path, _):
+            guard let suggestion = SSHTarget.named(name)?.key else { return }
+            controller = SFTPBrowserController(host: nil, startDirectory: path,
+                suggestedHost: suggestion, isPrivate: true)
+        case .connected(let key, let path):
+            guard SSHTarget(key: key) != nil else { return }
+            controller = SFTPBrowserController(host: key, startDirectory: path, isPrivate: true)
+        case .remoteUnknown:
+            controller = SFTPBrowserController(host: nil, startDirectory: nil, isPrivate: true)
+        case .local, .unknown:
+            return
+        }
+        unconnected[ObjectIdentifier(controller)] = controller
+        controller.present()
     }
 }

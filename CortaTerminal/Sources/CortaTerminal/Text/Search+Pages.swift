@@ -80,9 +80,12 @@ extension Search {
     /// One result per matching line, newest first. Time and cancellation are
     /// polled even on empty rows and inside overlong chains of wrapped rows.
     /// The caller can discard a cancelled page and keep a timed-out cursor.
+    /// Optional output ranges use document rows relative to this snapshot.
+    /// A soft-wrapped line must fit wholly inside a single range.
     public static func linePage(
         _ query: String, in grid: Grid, from cursor: LineCursor? = nil,
-        limit: Int = pageMatchLimit, shouldStop: () -> Bool = { false }
+        limit: Int = pageMatchLimit, within output: [ClosedRange<Int>]? = nil,
+        shouldStop: () -> Bool = { false }
     ) -> LinePage {
         var page = LinePage()
         guard !query.isEmpty, query.utf8.count <= pageQueryByteLimit, limit > 0 else { return page }
@@ -94,8 +97,10 @@ extension Search {
             }
             row = start
         }
-        let floor = max(grid.documentRowRange.lowerBound, row - pageRowLimit + 1)
-        while row >= floor, page.hits.count < min(limit, pageMatchLimit), !shouldStop() {
+        var spans = OutputSpans(output)
+        let minimum = max(grid.documentRowRange.lowerBound, row - pageRowLimit + 1)
+        while row >= minimum, page.hits.count < min(limit, pageMatchLimit), !shouldStop() {
+            guard let floor = spans.advance(row: &row, minimum: minimum) else { break }
             // Once an oversized chain is encountered, skip its continuations
             // without ever joining a partial line or searching a false suffix.
             guard let span = boundedSpan(endingAt: row, in: grid) else {
@@ -103,19 +108,14 @@ extension Search {
                 row -= 1
                 continue
             }
+            if !spans.contains(start: span.lowerBound) {
+                row = span.lowerBound - 1
+                continue
+            }
             let room = min(limit, pageMatchLimit) - page.hits.count
             if span.lowerBound == row {
                 let first = batchStart(in: grid, endingAt: row, floor: floor)
-                let matches = find(query, in: grid, maxMatches: room, from: row, downToRow: first)
-                var previous: Int?
-                for match in matches.reversed() where previous != match.start.row {
-                    previous = match.start.row
-                    let line = grid.logicalLine(firstRow: match.start.row, lastRow: match.start.row)
-                    page.hits.append(hit(match, on: line, in: grid))
-                }
-                // A dense line can fill the raw match limit by itself. Resume
-                // immediately before the oldest row actually seen in that case.
-                row = (matches.count == room ? previous ?? first : first) - 1
+                row = scanBatch(query, in: grid, rows: first...row, room: room, into: &page)
             } else {
                 if let match = lastMatch(query, endingAt: row, in: grid) {
                     let line = grid.logicalLine(firstRow: span.lowerBound, lastRow: row)
@@ -124,8 +124,46 @@ extension Search {
                 row = span.lowerBound - 1
             }
         }
-        if grid.documentRowRange.contains(row) { page.older = LineCursor(grid, row: row) }
+        if spans.advance(row: &row, minimum: grid.documentRowRange.lowerBound) != nil,
+           grid.documentRowRange.contains(row) {
+            page.older = LineCursor(grid, row: row)
+        }
         return page
+    }
+
+    private static func scanBatch(
+        _ query: String, in grid: Grid, rows: ClosedRange<Int>, room: Int, into page: inout LinePage
+    ) -> Int {
+        let matches = find(query, in: grid, maxMatches: room, from: rows.upperBound, downToRow: rows.lowerBound)
+        var previous: Int?
+        for match in matches.reversed() where previous != match.start.row {
+            previous = match.start.row
+            let line = grid.logicalLine(firstRow: match.start.row, lastRow: match.start.row)
+            page.hits.append(hit(match, on: line, in: grid))
+        }
+        // A dense line can fill the raw match limit by itself. Resume
+        // immediately before the oldest row actually seen in that case.
+        return (matches.count == room ? previous ?? rows.lowerBound : rows.lowerBound) - 1
+    }
+
+    private struct OutputSpans {
+        private var pending: [ClosedRange<Int>]?
+
+        init(_ ranges: [ClosedRange<Int>]?) {
+            pending = ranges?.sorted { $0.lowerBound < $1.lowerBound }
+        }
+
+        mutating func advance(row: inout Int, minimum: Int) -> Int? {
+            if pending == nil { return minimum }
+            while let next = pending?.last, next.lowerBound > row { pending?.removeLast() }
+            guard let next = pending?.last else { return nil }
+            row = min(row, next.upperBound)
+            return row < minimum ? nil : max(next.lowerBound, minimum)
+        }
+
+        func contains(start: Int) -> Bool {
+            start >= (pending?.last?.lowerBound ?? .min)
+        }
     }
 
     private static func hit(_ match: SelectionRange, on line: LogicalLine, in grid: Grid) -> LineHit {

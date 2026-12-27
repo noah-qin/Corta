@@ -216,10 +216,21 @@ nonisolated extension Configuration {
             .choice("bell", \.bell),
             .flag("copy-on-select", \.copyOnSelect),
             .flag("copy-on-select-local-only", \.copyOnSelectLocalOnly),
+            ConfigurationKey(
+                name: "server-environments",
+                read: { config, value in
+                    guard let rules = ServerEnvironments(value) else { return false }
+                    config.serverEnvironments = rules
+                    return true
+                },
+                write: { $0.serverEnvironments.serialized }),
             .choice("paste-warning", \.pasteWarning),
             .choice("link-activation", \.linkActivation),
             .choice("mouse-override-modifier", \.mouseOverrideModifier),
             .flag("option-as-meta", \.optionAsMeta),
+            .choice("left-option", \.leftOption),
+            .choice("right-option", \.rightOption),
+            .recallHotKey,
             .flag("search-case-sensitive", \.searchCaseSensitive),
             .flag("search-regex", \.searchRegex),
             ConfigurationKey(

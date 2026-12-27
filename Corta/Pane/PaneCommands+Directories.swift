@@ -42,7 +42,7 @@ extension PaneCommands {
             host?.terminalView?.showToast(L10n.text("toast.noWorkingDirectory"), kind: .warning)
             return
         }
-        pasteboard.clearContents()
+        pasteboard.prepareForNewContents(with: host?.isPrivate == true ? .currentHostOnly : [])
         pasteboard.setString(directory, forType: .string)
         host?.terminalView?.showToast(L10n.text("toast.copiedWorkingDirectory"))
     }

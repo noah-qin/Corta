@@ -20,7 +20,7 @@ import CortaTerminal
 
 /// What a pane's remote side needs from the pane: the session and what
 /// spawned it, and a way to start over.
-protocol PaneRemoteHost: AnyObject {
+protocol PaneRemoteHost: PanePrivacy {
     var session: TerminalSession! { get }
     /// What actually spawned — after a fallback, not what was asked for.
     var launchedCommand: (executable: String, arguments: [String])? { get }
@@ -215,7 +215,8 @@ final class PaneRemote: NSObject, NSMenuItemValidation {
     func watchForEstablishedConnection() {
         establishedWatch?.invalidate()
         establishedWatch = nil
-        guard let target = host?.preset?.connectTarget, let session = host?.session else { return }
+        guard host?.isPrivate != true, let target = host?.preset?.connectTarget,
+            let session = host?.session else { return }
         establishedWatch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self, weak session] timer in
             // A pane freed without a teardown leaves no one to stop it.
             guard self != nil else {
@@ -306,7 +307,7 @@ final class PaneRemote: NSObject, NSMenuItemValidation {
 
     /// A detected reference resolved against this pane's state now.
     func resolve(_ reference: FileReferenceDetection.Reference?) -> ResolvedReference? {
-        guard let reference else { return nil }
+        guard host?.isPrivate != true, let reference else { return nil }
         return Self.resolve(reference, state: state)
     }
 
@@ -317,6 +318,7 @@ final class PaneRemote: NSObject, NSMenuItemValidation {
     /// managed copy.
     @discardableResult
     func open(_ reference: ResolvedReference) -> Bool {
+        guard host?.isPrivate != true else { return false }
         let id = UUID()
         openTasks[id] = Task { [weak self] in
             defer { self?.openTasks[id] = nil }
@@ -385,7 +387,7 @@ final class PaneRemote: NSObject, NSMenuItemValidation {
         guard host?.isOperable == true else { return }
         let state = state
         guard Self.canBrowseFiles(state: state) else { return }
-        SFTPBrowserController.show(for: state)
+        SFTPBrowserController.show(for: state, isPrivate: host?.isPrivate == true)
     }
 
     // MARK: - Menu validation

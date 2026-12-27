@@ -30,6 +30,15 @@ nonisolated extension TerminalCommand {
     private var titleKey: String {
         switch self {
         case .newWindow: return "command.newWindow"
+        case .newPrivateWindow: return "privacy.newWindow"
+        case .quickJump: return "jump.action"
+        case .importTerminalSettings: return "migration.open"
+        case .undoTerminalImport: return "migration.undo"
+        case .showFontDiagnostics: return "font.check"
+        case .toggleKeyboardCopy: return "keyboardCopy.action"
+        case .reuseArgument: return "arguments.action"
+        case .manageSimulatorPermissions: return "privacy.simulator"
+        case .manageEnvironments: return "environment.manage"
         case .newTab: return "command.newTab"
         case .switchWorkspace: return "workspace.switchAction"
         case .previousWorkspace: return "workspace.previousAction"

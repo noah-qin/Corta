@@ -34,6 +34,8 @@ struct AIRulesManagerTests {
         #expect(block.contains("CORTA_SOCKET"))
         #expect(block.contains("corta sim run"))
         #expect(block.contains("corta sim screenshot"))
+        #expect(block.contains("PERMISSION_DENIED"))
+        #expect(block.contains("15 minutes"))
         #expect(block.contains(AIRulesManager.startMarker))
         #expect(block.contains(AIRulesManager.endMarker))
         let hasCJK = block.unicodeScalars.contains { scalar in

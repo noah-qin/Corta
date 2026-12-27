@@ -102,6 +102,26 @@ struct RenderPolicyTests {
         } else { #expect(range == .default) }
     }
 
+    @Test("Inactive splits yield to the focused editor, including on a ProMotion panel")
+    func passiveSplits() {
+        for fps in [60, 120] {
+            var pane = RenderPolicy.Inputs(isScrolling: false, isTyping: false, thermalState: .nominal,
+                isLowPowerModeEnabled: false, isWindowActive: true, maximumFramesPerSecond: fps, isFocusedPane: false)
+            #expect(RenderPolicy.range(for: pane).maximum == 30)
+            pane.isScrolling = true
+            Self.expectDecision(for: pane)
+            pane.isScrolling = false
+            pane.isTyping = true
+            Self.expectDecision(for: pane)
+            pane.thermalState = .critical
+            Self.expectDecision(for: pane)
+            pane.thermalState = .nominal
+            pane.isTyping = false
+            pane.isFocusedPane = true
+            Self.expectDecision(for: pane)
+        }
+    }
+
     @Test func decisionTable() {
         for fps in [60, 120] {
             for thermal in [ProcessInfo.ThermalState.nominal, .fair, .serious, .critical] {

@@ -246,17 +246,6 @@ extension TerminalSession {
         }
     }
 
-    /// Parks the reader until a resize has committed; false if the session
-    /// stopped first. Polled: it is short, this runs only while one is under
-    /// way, and a wait nothing can wake is the one thing `stop()` must not meet.
-    private func waitOutResize() -> Bool {
-        while state.withLock({ $0.isResizing }) {
-            if stopped.withLock({ $0 }) { return false }
-            Thread.sleep(forTimeInterval: 0.0005)
-        }
-        return true
-    }
-
     /// After the last read: ends a `?2026` episode the dead child never
     /// will, then reports how the child ended — or why it cannot be known.
     private func finishReading() {
@@ -348,4 +337,18 @@ extension TerminalSession {
         reportedImageBytes.withLock { $0 = bytes }
         imageBudget.report(bytes, for: ObjectIdentifier(self))
     }
+}
+
+/// What the reader loop drains: a blocking read plus a readiness check.
+/// Tests inject a scripted source so exact chunk boundaries are
+/// deterministic; production reads the PTY and asks a zero-timeout `poll`
+/// whether more bytes are immediately available.
+struct ReaderSource {
+    /// Blocking read of up to `buffer.count` bytes; 0 at end of file.
+    var read: (UnsafeMutableRawBufferPointer) throws -> Int
+    /// Whether a read issued right now would return without blocking.
+    var isReadable: () -> Bool
+    /// Optional non-blocking read returning nil on `EAGAIN`, avoiding a
+    /// separate `poll(2)` between consecutive reads in a batch.
+    var readNonBlocking: ((UnsafeMutableRawBufferPointer) throws -> Int?)?
 }

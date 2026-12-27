@@ -31,12 +31,17 @@ enum TabIcon {
 
     static func item(for tab: TerminalTab) -> TabStripItem {
         let split = tab.split
+        if split.setup.isPrivate {
+            return TabStripItem(id: tab.id, programs: [.terminal], name: L10n.text("privacy.tab"),
+                context: tab.customTitle ?? "", toolTip: L10n.text("privacy.scope"), status: nil, progress: nil)
+        }
         let focused = split.focusedPane
         let label = focused?.windowTitle.tabLabel
             ?? ProgramTabLabel(icon: .terminal, name: "Corta", context: "")
         let custom = tab.customTitle
         let name = custom ?? label.name
         let context = custom == nil ? label.context : ""
+        let prefix = custom == nil ? "" : focused?.windowTitle.environment.titlePrefix ?? ""
         // The focused program leads the stack; another branded program is
         // visible behind it even when a shell pane currently has the keyboard.
         let others = split.panes.filter { $0 !== focused }
@@ -46,7 +51,7 @@ enum TabIcon {
         let full = focused?.windowTitle.displayedTitle ?? name
         return TabStripItem(
             id: tab.id, programs: programs, name: name, context: context,
-            toolTip: full, status: tab.agentStatus, progress: tab.agentProgress)
+            toolTip: full, status: tab.agentStatus, progress: tab.agentProgress, environmentPrefix: prefix)
     }
 
     static func image(for programs: [ProgramIcon]) -> NSImage? {

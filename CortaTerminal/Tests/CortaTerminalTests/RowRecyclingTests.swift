@@ -56,11 +56,12 @@ struct RowRecyclingTests {
         #expect((0..<4).map { snapshot.line($0) } == expected)
     }
 
-    @Test func scrollbackMatchesTrimThenCopy() {
+    @Test(arguments: [false, true])
+    func scrollbackTrimsOnlyAtLogicalLineEnd(wrapped: Bool) {
         var history = Scrollback(limit: 10)
         for blanks in [false, true] {
             for mark in [LineMark.none, .promptFailed, .outputStart] {
-                var line = Line(wrapped: true)
+                var line = Line(wrapped: wrapped)
                 line.mark = mark
                 line[0] = Cell.blank
                 line[1] = Cell.blank
@@ -69,11 +70,47 @@ struct RowRecyclingTests {
                 line[2].attributes.insert(.wideSpacer)
                 if blanks { line.fill(.blank, in: 3..<12) }
                 var expected = line
-                expected.trimTrailingBlanks()
+                if !wrapped { expected.trimTrailingBlanks() }
                 history.push(line)
                 #expect(history[history.count - 1] == expected)
+                #expect(history[history.count - 1].count == (wrapped && blanks ? 12 : 3))
             }
         }
+    }
+
+    @Test func appendingASCIIPreservesStylesAndSharedRows() {
+        let bytes = Array(0x1F...UInt8(0x7F))
+        let visible = bytes.dropFirst().dropLast()
+        var pen = Pen(
+            foreground: .indexed(5), background: .indexed(6),
+            attributes: [.bold, .underline], hyperlink: HyperlinkID(rawValue: 31))
+        pen.underlineColorID = 17
+
+        var row = Line(wrapped: true)
+        row.mark = .outputStart
+        row[0] = Cell(scalar: 0x78)
+        let snapshot = row
+        var scalar = row
+        for (offset, byte) in visible.enumerated() {
+            scalar[offset + 1] = pen.cell(UInt32(byte))
+        }
+        row.overwriteASCII(visible, at: 1, pen: pen)
+        #expect(row == scalar)
+        #expect(snapshot.cells == [Cell(scalar: 0x78)])
+        #expect(snapshot.wrapped && snapshot.mark == .outputStart)
+    }
+
+    @Test func appendingASCIIKeepsGapsAndReplacesPaintedMargins() {
+        var row = Line(wrapped: true)
+        let bytes = Array("ok".utf8)
+        row.overwriteASCII(bytes[...], at: 2, pen: Pen())
+        #expect(row.cells == [.blank, .blank, Cell(scalar: 0x6F), Cell(scalar: 0x6B)])
+        row.endBeforeWideWrap(at: 4, with: Cell(background: .indexed(4)))
+        #expect(row.textCount == 4)
+        row.overwriteASCII(bytes[...], at: 4, pen: Pen())
+        #expect(row.textCount == 6)
+        #expect(row[4].background == .default)
+        #expect(row.wrapped)
     }
 
     @Test func recycleClearsMarkAndWrap() {

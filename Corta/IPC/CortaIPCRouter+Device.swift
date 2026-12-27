@@ -19,22 +19,25 @@ import Foundation
 
 extension CortaIPCRouter {
     static func status(
-        _ initial: CortaIPCData, device: CortaIPCDevice, pane: String, sidebar: SimulatorSidebarViewController?
+        _ initial: CortaIPCData, device: CortaIPCDevice, pane: String, sidebar: SimulatorSidebarViewController?,
+        canCapture: Bool
     ) async throws -> CortaIPCData {
         var data = initial
         let id = device.udid
         let android = device.platform == "android"
-        let recordings = SimulatorRecordings.shared
-        data.recordingState = recordings.state(id, owner: pane)
-        data.recording = recordings.output(id, owner: pane)
+        if canCapture {
+            let recordings = SimulatorRecordings.shared
+            data.recordingState = recordings.state(id, owner: pane)
+            data.recording = recordings.output(id, owner: pane)
+        }
         data.capabilities = ["run", "launch", "screenshot", "tap", "swipe", "home", "text", "key",
                              "rotate", "record", "wait", "inspect", "find", "assert"]
             + (android ? ["back", "foreground", "id"] : (SimulatorAutomation.accessibilityHelper == nil ? [] : ["id"]))
         if await supportsHinge(device, sidebar: sidebar) { data.capabilities? += ["fold", "unfold"] }
         data.source = android ? "uiautomator" : (SimulatorAutomation.accessibilityHelper
             == nil ? "ocr" : "accessibility")
-        if device.state == "Booted" {
-            let size = try await screenSize(id, sidebar: sidebar)
+        if canCapture, device.state == "Booted" {
+            let size = try await screenSize(id, sidebar: sidebar, canCapture: canCapture)
             data.width = Int(size.width)
             data.height = Int(size.height)
             let orientation = android ? await AndroidEmulatorManager.currentOrientation(udid: id)

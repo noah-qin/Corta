@@ -65,7 +65,8 @@ extension TerminalWindowController {
     /// A tab dragged here from another window's strip, at `index`. A window
     /// giving up its last tab goes with it.
     func take(_ tab: TerminalTab, from source: TerminalWindowController, at index: Int) {
-        guard source !== self, source.tabs.contains(where: { $0 === tab }) else { return }
+        guard source !== self, isPrivate == source.isPrivate,
+            source.tabs.contains(where: { $0 === tab }) else { return }
         guard !busyForMerge, !source.busyForMerge else {
             NSSound.beep()
             return
@@ -120,7 +121,8 @@ extension TerminalWindowController: NSMenuItemValidation {
         case #selector(moveTabToNewWindow(_:)):
             return tabs.count > 1
         case #selector(mergeAllWindows(_:)):
-            return !busyForMerge && ((NSApp.delegate as? AppDelegate)?.terminalWindowControllers.count ?? 0) > 1
+            let all = (NSApp.delegate as? AppDelegate)?.terminalWindowControllers ?? []
+            return !busyForMerge && all.contains { $0 !== self && $0.isPrivate == isPrivate }
         default:
             return true
         }
