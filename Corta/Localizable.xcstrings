@@ -69860,56 +69860,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Unvollständige oder doppelte corta-sim-Markierungen gefunden. Bearbeite die Datei manuell, bevor du es erneut versuchst."
+            "state": "needs_review",
+            "value": "Corta konnte keinen eindeutigen, unveränderten Block mit Simulatorregeln erkennen. Prüfe die Datei vor einem erneuten Versuch."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Found incomplete or duplicate corta-sim markers. Edit the file manually before retrying."
+            "value": "Corta could not recognize a single unmodified simulator rules block. Review the file before retrying."
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Se encontraron marcadores corta-sim incompletos o duplicados. Edita el archivo manualmente antes de reintentar."
+            "state": "needs_review",
+            "value": "Corta no pudo identificar un único bloque sin modificar de reglas del simulador. Revisa el archivo antes de volver a intentarlo."
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Des marqueurs corta-sim incomplets ou dupliqués ont été trouvés. Modifiez le fichier manuellement avant de réessayer."
+            "state": "needs_review",
+            "value": "Corta n’a pas pu identifier un bloc unique et intact de règles du simulateur. Vérifiez le fichier avant de réessayer."
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "不完全または重複した corta-sim マーカーが見つかりました。再試行する前にファイルを手動で修正してください。"
+            "state": "needs_review",
+            "value": "変更されていないシミュレータルールのブロックを 1 つだけ特定できませんでした。ファイルを確認してから再試行してください。"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "불완전하거나 중복된 corta-sim 마커가 발견되었습니다. 다시 시도하기 전에 파일을 수동으로 수정하세요."
+            "state": "needs_review",
+            "value": "Corta가 수정되지 않은 시뮬레이터 규칙 블록을 하나만 식별할 수 없습니다. 파일을 확인한 후 다시 시도하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Marcadores corta-sim incompletos ou duplicados foram encontrados. Edite o arquivo manualmente antes de tentar novamente."
+            "state": "needs_review",
+            "value": "O Corta não conseguiu identificar um único bloco intacto de regras do simulador. Revise o arquivo antes de tentar novamente."
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "检测到不完整或重复的 corta-sim 标记，请先手动修复文件后再重试。"
+            "state": "needs_review",
+            "value": "Corta 无法确认文件中有且仅有一个未经修改的模拟器规则块。请检查文件后重试。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "偵測到不完整或重複的 corta-sim 標記，請先手動修復檔案後再重試。"
+            "state": "needs_review",
+            "value": "Corta 無法確認檔案中有且僅有一個未經修改的模擬器規則區塊。請檢查檔案後再試。"
           }
         }
       }

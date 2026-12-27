@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import CryptoKit
 import Foundation
 
 /// AI coding agents whose global instruction files Corta can manage.
@@ -78,7 +79,7 @@ nonisolated enum AIRuleStatus: Equatable, Sendable {
 /// - When Corta creates a brand-new file, it prepends `createdHeader` so
 ///   removing the rule deletes the file cleanly, leaving zero residue.
 nonisolated struct AIRulesManager: Sendable {
-    static let templateVersion = 4
+    static let templateVersion = 5
     static let startMarkerPrefix = "<!-- corta-sim-start"
     static let startMarker = "<!-- corta-sim-start v\(templateVersion) -->"
     static let endMarker = "<!-- corta-sim-end -->"
@@ -184,15 +185,9 @@ nonisolated struct AIRulesManager: Sendable {
     /// Returns the display paths of any files that failed to update.
     @discardableResult
     func removeAll() -> [String] {
-        var failures: [String] = []
-        for agent in AIAgentKind.allCases {
-            let currentStatus = status(for: agent)
-            guard currentStatus == .installed || currentStatus == .outdated else { continue }
-            if remove(for: agent) != nil {
-                failures.append(displayPath(for: agent))
-            }
+        AIAgentKind.allCases.compactMap { agent in
+            remove(for: agent) == nil ? nil : displayPath(for: agent)
         }
-        return failures
     }
 
     func hasAnyInstalledRule() -> Bool {
@@ -204,23 +199,40 @@ nonisolated struct AIRulesManager: Sendable {
 
     // MARK: - Deterministic marker parsing
 
-    static func classify(_ text: String) -> AIRuleStatus {
-        guard let blockRange = findManagedBlockRange(in: text) else {
-            let startCount = countStartMarkers(in: text)
-            let endCount = countOccurrences(of: endMarker, in: text)
-            if startCount > 0 || endCount > 0 {
-                return .malformed
-            }
-            return .notInstalled(directoryExists: false)
-        }
-        let existing = String(text[blockRange])
-        return existing == managedBlock ? .installed : .outdated
+    // SHA-256 of each historical block (markers included, LF endings).
+    // Several unrelated edits shipped under v4. A version alone does not
+    // establish that the user has left the contents intact.
+    private static let legacyBlocks: Set<String> = [
+        "a7c4955844fa4ea3368ed17b36c3b08ccbb3f3851fd560fcd20d0a6e5b9bf276", // v1 ebd555e4
+        "c520488667f89708dde021fb5478048f077684f0cd8f232341cdcdd7cbe28981", // v2 26765ce8
+        "b79b177d22b947793f07bbd70a29b5824b28afb136aa46e0a56f39f37b5bdf2e", // v3 335fd033
+        "99239c5aa5a017b394da1a590c410554ab12aa158601b0f9cb0daaa0d20ebe29", // v4 4cd3699a
+        "e476e730dfff78e291325a3a8b0cb36a72e0be023099318cb4161ac3697ef74d", // v4 a3a140e7
+        "c3b010d3ba9c07ca113a5e76b83dc23ebda24b4b1863c4a3bb6e87f2ec82f7e9", // v4 ca619151
+        "ab296014210e0dfbbb2631a5347212395d8246db13277826d764d971f22ff829", // v4 c38c0824
+    ]
+
+    private static func hasMarker(_ text: some StringProtocol) -> Bool {
+        text.contains("<!-- corta-sim-") || text.contains("corta-sim-start") || text.contains("corta-sim-end")
     }
 
-    static func upserting(into text: String) -> String {
+    static func classify(_ text: String) -> AIRuleStatus {
+        guard hasMarker(text) else { return .notInstalled(directoryExists: false) }
+        guard let range = findManagedBlockRange(in: text) else { return .malformed }
+        let block = text[range].replacingOccurrences(of: "\r\n", with: "\n")
+        if block.utf8.elementsEqual(managedBlock.utf8) { return .installed }
+        let digest = SHA256.hash(data: Data(block.utf8)).map { String(format: "%02x", $0) }.joined()
+        return legacyBlocks.contains(digest) ? .outdated : .malformed
+    }
+
+    private static func block(matching text: some StringProtocol) -> String {
+        text.contains("\r\n") ? managedBlock.replacingOccurrences(of: "\n", with: "\r\n") : managedBlock
+    }
+
+    private static func upserting(into text: String) -> String {
         if let blockRange = findManagedBlockRange(in: text) {
             var updated = text
-            updated.replaceSubrange(blockRange, with: managedBlock)
+            updated.replaceSubrange(blockRange, with: block(matching: text[blockRange]))
             return updated
         }
         // Preserve the presence of a final newline. With an unterminated
@@ -229,13 +241,13 @@ nonisolated struct AIRulesManager: Sendable {
         if text == createdHeader + "\n\n" { return text + managedBlock }
         let newline = text.contains("\r\n") ? "\r\n" : "\n"
         if text.isEmpty || text.last?.isNewline == true {
-            return text + managedBlock + newline
+            return text + block(matching: text) + newline
         }
-        return text + newline + managedBlock
+        return text + newline + block(matching: text)
     }
 
     /// Only the exact envelope emitted on creation authorizes deletion.
-    static func removingBlock(from text: String) -> String? {
+    private static func removingBlock(from text: String) -> String? {
         guard let range = findManagedBlockRange(in: text) else { return text }
         var before = text[..<range.lowerBound]
         var after = text[range.upperBound...]
@@ -252,33 +264,13 @@ nonisolated struct AIRulesManager: Sendable {
     }
 
     private static func findManagedBlockRange(in text: String) -> Range<String.Index>? {
-        let startCount = countStartMarkers(in: text)
-        let endCount = countOccurrences(of: endMarker, in: text)
-        guard startCount == 1, endCount == 1,
-            let startBegin = text.range(of: startMarkerPrefix),
-            let startLineEnd = text.range(of: "-->", range: startBegin.lowerBound..<text.endIndex),
-            let endRange = text.range(of: endMarker),
-            startLineEnd.upperBound <= endRange.lowerBound
-        else {
-            return nil
-        }
-        // Reject partial markers that aren't standalone lines with a closing `-->`.
-        let markerHeader = text[startBegin.lowerBound..<startLineEnd.upperBound]
-        guard !markerHeader.contains("\n") else { return nil }
-        return startBegin.lowerBound..<endRange.upperBound
-    }
-
-    private static func countStartMarkers(in text: String) -> Int {
-        countOccurrences(of: startMarkerPrefix, in: text)
-    }
-
-    private static func countOccurrences(of needle: String, in haystack: String) -> Int {
-        var count = 0
-        var searchStart = haystack.startIndex
-        while let found = haystack.range(of: needle, range: searchStart..<haystack.endIndex) {
-            count += 1
-            searchStart = found.upperBound
-        }
-        return count
+        guard let start = text.range(of: startMarkerPrefix), let end = text.range(of: endMarker),
+            start.upperBound < end.lowerBound,
+            start.lowerBound == text.startIndex || text[..<start.lowerBound].last?.isNewline == true,
+            end.upperBound == text.endIndex || text[end.upperBound...].first?.isNewline == true,
+            !hasMarker(text[..<start.lowerBound]),
+            !hasMarker(text[end.upperBound...])
+        else { return nil }
+        return start.lowerBound..<end.upperBound
     }
 }
