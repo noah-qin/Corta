@@ -181,7 +181,14 @@ extension WorkspaceCoordinator {
         deferredAutoSaves.remove(id)
         guard snapshot.isWritable, let previous = snapshot[id], !controller.tabs.isEmpty,
             let draft = WorkspaceLiveSync.capture(controller, previous: previous)
-        else { return nil }
+        else {
+            if reason != .quit {
+                let key = !snapshot.isWritable ? "workspace.readOnly" : "workspace.cannotSave"
+                controller.window?.terminalSplit?.focusedPane?.terminalView?.showToast(
+                    L10n.text(key), kind: .warning)
+            }
+            return nil
+        }
 
         // An earlier save may already have passed its last pre-rename check.
         // Even a return to the installed layout must follow it on the queue.
@@ -199,7 +206,11 @@ extension WorkspaceCoordinator {
         let closing = writingAutoSaves.filter { owner($0.key) == nil }.map(\.value)
         let owners = openOwners
         let writes = owners.compactMap { flushAutoSave(for: $0, reason: .quit) }
-        return WorkspaceQuitSave(requested: closing.count + owners.count, writes: closing + writes)
+        return WorkspaceQuitSave(
+            requested: closing.count + owners.count,
+            writes: closing + writes,
+            ownerIDs: owners.compactMap(\.workspaceID),
+            defaultFailureReason: !snapshot.isWritable ? .readOnly : .capacity)
     }
 
     private func stampIfNeeded(
@@ -226,13 +237,28 @@ extension WorkspaceCoordinator {
             guard save.isCurrent else { return }
             // An unchanged window must not overwrite an external edit. Check
             // the actual disk record under the same lock, accepting renames.
-            let updated = try? store.updateRecord(id, apply: { _ in verifyOnly ? nil : record },
-                                                 shouldCommit: { save.isCurrent })
+            let writeResult: Result<WorkspaceStore.Snapshot?, any Error>
+            do {
+                let saved = try store.updateRecord(
+                    id, apply: { _ in verifyOnly ? nil : record },
+                    shouldCommit: { save.isCurrent })
+                writeResult = .success(saved)
+            } catch {
+                writeResult = .failure(error)
+            }
+            let updated = (try? writeResult.get()) ?? nil
             var expected = record
             expected.name = updated?[id]?.name ?? record.name
-            save.complete(saved: updated?[id] == expected)
+            let didSave = updated?[id] == expected
+            let failureReason = didSave ? nil : Self.classifyAutoSaveFailure(writeResult)
+            save.complete(saved: didSave, reason: failureReason)
             DispatchQueue.main.async { [weak self, weak controller] in
                 guard let self, self.writingAutoSaves[id] === save else { return }
+                if !didSave, save.isCurrent, let controller, self.owner(id) === controller {
+                    let messageKey = failureReason == .capacity ? "workspace.cannotSave" : "workspace.writeFailed"
+                    controller.window?.terminalSplit?.focusedPane?.terminalView?.showToast(
+                        L10n.text(messageKey), kind: .warning)
+                }
                 if let updated, updated == self.snapshot || self.install(updated, replacing: baseSnapshot) {
                     if self.writingAutoSaves[id] === save { self.writingAutoSaves.removeValue(forKey: id) }
                 } else {
@@ -253,6 +279,18 @@ extension WorkspaceCoordinator {
         }
         return save
     }
+    private nonisolated static func classifyAutoSaveFailure(
+        _ result: Result<WorkspaceStore.Snapshot?, any Error>
+    ) -> AutoSave.FailureReason {
+        guard case .failure(let error) = result, let storeError = error as? WorkspaceStore.Failure else {
+            return .writeFailed
+        }
+        switch storeError {
+        case .tooLarge, .invalid: return .capacity
+        case .unreadable: return .readOnly
+        default: return .writeFailed
+        }
+    }
 }
 
 /// One deadline for all final snapshots. A review ahead of these writes can
@@ -262,6 +300,12 @@ nonisolated struct WorkspaceQuitSave: Sendable {
 
     let requested: Int
     let writes: [WorkspaceCoordinator.AutoSave]
+    var ownerIDs: [UUID] = []
+    var defaultFailureReason: WorkspaceCoordinator.AutoSave.FailureReason = .writeFailed
+
+    var failureReason: WorkspaceCoordinator.AutoSave.FailureReason {
+        writes.compactMap(\.failureReason).first ?? defaultFailureReason
+    }
 
     func result(until deadline: DispatchTime) async -> Outcome {
         await withCheckedContinuation { continuation in

@@ -172,7 +172,7 @@ struct LocalDataSection: View {
             }
             .accessibilityIdentifier("workspace.manage")
             Button(L10n.text("workspace.clearAction"), role: .destructive) {
-                guard let app, let window = NSApp.keyWindow else { return }
+                guard let app, let window = SettingsWindowController.shared.window ?? NSApp.keyWindow else { return }
                 WorkspaceManagement.clear(using: app.workspaces, in: window)
             }
             .disabled(!savedLayouts.isWritable || savedLayouts.records.isEmpty)
