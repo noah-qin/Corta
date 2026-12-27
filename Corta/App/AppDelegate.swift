@@ -39,7 +39,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Nothing else retains a window controller, and dropping one takes its
     /// window and session down.
     var windowControllers: [NSWindowController] = []
-    let workspaces = WorkspaceCoordinator()
+    let workspaces: WorkspaceCoordinator
+
+    init(workspaces: WorkspaceCoordinator = WorkspaceCoordinator()) {
+        self.workspaces = workspaces
+        super.init()
+    }
+
     var workspaceBrowser: WorkspaceBrowser?
     var workspaceCreationPanel: WorkspaceCreationPanel?
     var projectsPanel: RemoteProjectsPanel?
@@ -178,7 +184,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Quit saves after this close on some paths. Clearing identity
             // here would write the restored window back as unbound.
             if !isTerminating, let controller = window.windowController as? TerminalWindowController {
-                workspaces.flushAutoSave(for: controller)
+                workspaces.flushAutoSave(for: controller, closing: true)
                 workspaces.detach(controller)
             }
             if let controller = window.windowController as? TerminalWindowController {

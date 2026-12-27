@@ -38,6 +38,13 @@ final class WorkspaceCoordinator {
         func matches(_ expected: WorkspaceStore.Snapshot) -> Bool { value.withLock { $0 == expected } }
     }
 
+    /// Remains current through the main-queue callback, even after detach.
+    nonisolated final class AutoSave: Sendable {
+        private let cancelled = Atomic(false)
+        var isCurrent: Bool { !cancelled.load(ordering: .acquiring) }
+        func supersede() { cancelled.store(true, ordering: .releasing) }
+    }
+
     let store: WorkspaceStore
     private(set) var snapshot = WorkspaceStore.Snapshot()
     nonisolated let snapshotMirror = SnapshotMirror()
@@ -48,6 +55,7 @@ final class WorkspaceCoordinator {
     private var owners: [UUID: Owner] = [:]
     var openOwners: [TerminalWindowController] { owners.values.compactMap(\.controller) }
     var pendingAutoSaves: [UUID: DispatchWorkItem] = [:]
+    var writingAutoSaves: [UUID: AutoSave] = [:]
     var autoSaveSuspensionCount = 0
     var deferredAutoSaves: Set<UUID> = []
     private(set) var recent: [UUID] = []

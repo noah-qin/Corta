@@ -166,12 +166,14 @@ extension WorkspaceCoordinator {
         DispatchQueue.main.asyncAfter(deadline: .now() + autoSaveDelay, execute: item)
     }
 
-    func flushAutoSave(for controller: TerminalWindowController, completion: DispatchGroup? = nil) {
+    func flushAutoSave(
+        for controller: TerminalWindowController, closing: Bool = false, completion: DispatchGroup? = nil
+    ) {
         guard let id = controller.workspaceID else {
             attachBarrier(completion)
             return
         }
-        if completion == nil, autoSaveSuspensionCount > 0 || controller.window?.attachedSheet != nil {
+        if !closing, completion == nil, autoSaveSuspensionCount > 0 || controller.window?.attachedSheet != nil {
             deferredAutoSaves.insert(id)
             pendingAutoSaves.removeValue(forKey: id)?.cancel()
             return
@@ -185,7 +187,9 @@ extension WorkspaceCoordinator {
             attachBarrier(completion)
             return
         }
-        guard draft.record != previous else {
+        // An earlier save may already have passed its last pre-rename check.
+        // Even a return to the installed layout must follow it on the queue.
+        guard draft.record != previous || writingAutoSaves[id] != nil else {
             stampIfNeeded(draft.capture, in: controller, record: previous)
             attachBarrier(completion)
             return
@@ -219,26 +223,21 @@ extension WorkspaceCoordinator {
         let baseSnapshot = snapshot
         let record = draft.record
         let capture = draft.capture
+        let save = AutoSave()
+        writingAutoSaves.updateValue(save, forKey: id)?.supersede()
         WorkspaceStore.writeQueue.async(group: completion) { [weak self, weak controller] in
-            let updated: WorkspaceStore.Snapshot?
-            do {
-                updated = try store.updateRecord(id, apply: { current in
-                    var next = record
-                    next.name = current.name
-                    return next
-                })
-            } catch {
-                // Silent auto-save skips transient failures; a later change or
-                // close flush will retry without interrupting the user.
-                return
-            }
+            guard save.isCurrent else { return }
+            // updateRecord preserves the current name and skips identical bytes.
+            let updated = try? store.updateRecord(id, apply: { _ in record }, shouldCommit: { save.isCurrent })
             DispatchQueue.main.async { [weak self, weak controller] in
-                guard let self else { return }
+                guard let self, self.writingAutoSaves[id] === save else { return }
+                self.writingAutoSaves.removeValue(forKey: id)
                 guard let updated else {
+                    // A superseded write may have committed before this one failed.
                     Task { await self.refreshFromDisk() }
                     return
                 }
-                if updated != baseSnapshot, !self.install(updated, replacing: baseSnapshot) {
+                if updated != self.snapshot, !self.install(updated, replacing: baseSnapshot) {
                     Task { await self.refreshFromDisk() }
                 }
                 guard let controller, self.owner(id) === controller,
