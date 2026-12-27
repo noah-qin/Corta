@@ -62,6 +62,49 @@ struct DesignSystemTests {
         #expect(CortaActionInk(fill: .black).resolve(in: environment) == .white)
     }
 
+    @Test func foregroundTracksCalibratedBlueAndSystemAccents() {
+        let environment = EnvironmentValues()
+        // Measured P3 inputs from the active light and dark control windows.
+        let samples: [(Int, Color)] = [
+            (0x006EED, .black), (0x3F8FF7, .black), (0x3478F6, .black),
+            (0x8A4292, .white), (0x9A55A3, .white), (0xE45C9C, .black),
+            (0xCE4745, .black), (0xEC5F5D, .black), (0xE8883A, .black),
+            (0xF6C94E, .black), (0xF6C844, .black), (0x78B856, .black),
+            (0x989898, .black), (0x8C8C8C, .black),
+        ]
+        for (value, expected) in samples {
+            let fill = Color(.displayP3, red: Double(value >> 16) / 255,
+                             green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
+            #expect(CortaActionInk(fill: fill).resolve(in: environment) == expected)
+        }
+        #expect(CortaActionInk(fill: nil, fallback: .secondary).resolve(in: environment) == .secondary)
+    }
+
+    @Test func appKitTitleFollowsTheAccentAndResetsWhenDemoted() throws {
+        let button = NSButton(title: "Find", target: nil, action: nil)
+        button.applyCortaGlass(primary: true)
+        let title = button.attributedTitle
+        let foreground = try #require(title.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let appearance = try #require(NSAppearance(named: name))
+            appearance.performAsCurrentDrawingAppearance {
+                guard let accent = NSColor.controlAccentColor.usingColorSpace(.sRGB) else {
+                    Issue.record("Unable to resolve the system accent")
+                    return
+                }
+                let fill = Color(.sRGB, red: accent.redComponent, green: accent.greenComponent,
+                                 blue: accent.blueComponent)
+                let ink = CortaActionInk(fill: fill).resolve(in: EnvironmentValues())
+                let expected: NSColor = ink == .black ? .black : .white
+                #expect(foreground.usingColorSpace(.sRGB) == expected.usingColorSpace(.sRGB))
+            }
+        }
+        button.applyCortaGlass(primary: false)
+        #expect(button.title == "Find")
+        #expect(button.bezelColor == nil)
+        #expect(button.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) == nil)
+    }
+
     @Test func inputValidationLeavesKeyExistenceToSubmission() {
         let fields = SSHTargetFields(host: "example.test", identityFile: "/tmp/\(UUID())/missing")
         #expect(fields.inputProblem == nil)

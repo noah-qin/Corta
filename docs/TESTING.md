@@ -1051,6 +1051,13 @@ devices, credentials or saved workspaces to capture a confirmation.
 
 Inspect the accessibility tree after entering text. Check the editable find
 cell as well as its parent, palette headings, selection and disabled rows.
+With VoiceOver on in a foreground session, use Up and Down in the palette.
+The selected result should be spoken once while the search field keeps focus.
+Check the first and last rows for repeated announcements and verify that
+disabled commands are skipped. For ⌘N listen for both the Command modifier
+and the letter N. Changing the query alone should not trigger
+the arrow-key announcement.
+
 Clear the simulator app filter and check that focus returns. Exercise Return,
 keypad Enter and Escape on a disposable host-key sheet with a stubbed reply.
 Check that workspace clearing has no destructive default.
@@ -1067,6 +1074,23 @@ Never change global hotkeys, secure-input state, shell startup files or
 `launchctl` environment variables just to test (D13). Prefer injected
 dependencies and per-process environments. Use temporary directories for
 fixtures and clean up the resources you create.
+
+### Primary button contrast
+
+Compare active windows in light and dark appearance on the same background.
+Use an isolated process per accent. Test the app default and the blue,
+purple, pink, red, orange, yellow, green and graphite system overrides.
+Include a SwiftUI primary button, an AppKit primary button, a selected
+segment and an active circular icon. Keep a secondary action and a disabled
+primary action nearby. Check the disabled state on both sides of the style
+modifier and verify the default and cancel shortcuts.
+
+Record the screenshot profile, scale and modal fill in a rectangle inside
+each control. Compare the label and fill in the same color space. Keep
+the unrounded ratios when screening ordinary text at 4.5 to 1 and
+essential icons at 3 to 1. A screenshot samples one backdrop. Repeat the
+check in a real sheet and on an inactive window. Check disabled controls
+for a distinct state separately.
 
 ### Simulator presentation and CLI verification
 

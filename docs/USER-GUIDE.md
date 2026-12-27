@@ -436,6 +436,7 @@ intact. Choose names and paths with care, since both are stored locally in
   own theme through **View ▸ Theme editor…** or in the config file, or inherit
   from one and change a few
   colours ([Themes](CONFIGURATION.md#4-themes)).
+- **Button labels.** Primary actions follow the macOS accent color. Corta chooses dark or light text to keep each label legible. Changing the terminal theme leaves the button accent alone.
 - **Unicode.** Chinese, Japanese and Korean text takes two columns and
   lines up with everything else; emoji, combining marks, flags and emoji
   sequences are one cluster each. Characters the font lacks come from the
@@ -1284,7 +1285,7 @@ a project to return to its live window or reopen its saved layout.
 Clicking another window closes the palette and leaves that window in front.
 It is the quickest way to reach the commands that have no default shortcut.
 
-Group headings label the results. Use the arrow keys to move between available commands. The selected command has its own accessibility state.
+Group headings label the results. While you use the arrow keys, VoiceOver reads the selected result and its shortcut, if assigned. Keyboard focus stays in the search field.
 
 ## macOS integration
 

@@ -30,8 +30,13 @@ Versioning for compatibility changes.
 - The optional simulator CLI starts with device discovery. Grant control,
   screen access, installation or shutdown to one pane for 15 minutes and
   revoke them from the Shell menu. Installation also requires control.
+- Primary glass buttons use dark or light labels to suit the accent color,
+  including graphite and the default blue. Selected segments and active icons
+  use the same contrast rule.
 - Clearing one saved workspace layout now uses a singular prompt. The
   confirmation lists the affected names and keeps Cancel focused.
+- VoiceOver announces the new command and its shortcut when you move with
+  the arrow keys in the palette. You can keep typing in the search field.
 - Command palette headings, selected commands and unavailable actions now
   expose distinct accessibility states. Find and search fields keep their
   names while typing, including the editable pane search cell.

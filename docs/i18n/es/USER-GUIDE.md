@@ -309,6 +309,7 @@ Los nombres y las rutas locales confirmadas se guardan sin cifrar en `workspaces
   la ventana hacia sus nuevos colores. Puedes definir tu propio tema con
   **Visualización ▸ Editor de temas…** o en el archivo de configuración, o heredar de uno y cambiar unos pocos colores
   ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Botones.** Las acciones principales usan el color de acento de macOS. Corta elige texto claro u oscuro según el fondo. Cambiar el tema del terminal no altera el color de los botones.
 - **Unicode.** El texto chino, japonés y coreano ocupa dos columnas y se alinea con todo lo demás; los emoji, las marcas
   combinantes, las banderas y las secuencias de emoji son un grupo cada uno. Los caracteres que le faltan a la fuente
   salen de las fuentes de respaldo del sistema. Las secuencias estandarizadas de presentación emoji (un carácter de texto
@@ -852,7 +853,7 @@ nombre de un grupo (`panes`) o el nombre de configuración de un comando (`new-t
 que ejecutaste hace poco aparecen primero. Hacer clic en otra ventana cierra la paleta y deja esa ventana delante. Es la
 forma más rápida de llegar a los comandos que no tienen atajo predeterminado.
 
-Los encabezados agrupan los resultados. Usa las flechas para pasar de un comando disponible a otro. Las funciones de accesibilidad identifican el comando seleccionado por separado.
+Los encabezados agrupan los resultados. Al moverte con las flechas, VoiceOver lee el resultado seleccionado y su atajo de teclado, si lo tiene. El foco permanece en el campo de búsqueda.
 
 <a id="macos-integration"></a>
 
