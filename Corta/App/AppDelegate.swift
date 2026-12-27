@@ -70,7 +70,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Set while opening or clamping a workspace window to the current display
     /// so passive screen adjustments do not overwrite its saved size.
     var isClampingWorkspaceFrame = false
-    /// A quit confirmation sheet is up; see `applicationShouldTerminate`.
+    /// Waiting for a quit confirmation or the final workspace writes.
     var isAskingToTerminate = false
     /// A folder was named from outside before the first windows opened
     /// (`AppDelegate+Folders.swift`): that folder's window stands in for the
@@ -184,7 +184,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Quit saves after this close on some paths. Clearing identity
             // here would write the restored window back as unbound.
             if !isTerminating, let controller = window.windowController as? TerminalWindowController {
-                workspaces.flushAutoSave(for: controller, closing: true)
+                workspaces.flushAutoSave(for: controller, reason: .close)
                 workspaces.detach(controller)
             }
             if let controller = window.windowController as? TerminalWindowController {

@@ -40,9 +40,20 @@ final class WorkspaceCoordinator {
 
     /// Remains current through the main-queue callback, even after detach.
     nonisolated final class AutoSave: Sendable {
-        private let cancelled = Atomic(false)
-        var isCurrent: Bool { !cancelled.load(ordering: .acquiring) }
-        func supersede() { cancelled.store(true, ordering: .releasing) }
+        enum State { case queued, saved, failed, superseded }
+
+        let finished = DispatchGroup()
+        private let status = Mutex(State.queued)
+        var state: State { status.withLock { $0 } }
+        var isCurrent: Bool { state != .superseded }
+
+        func supersede() { status.withLock { $0 = .superseded } }
+
+        func complete(saved: Bool) {
+            status.withLock {
+                if $0 == .queued { $0 = saved ? .saved : .failed }
+            }
+        }
     }
 
     let store: WorkspaceStore
