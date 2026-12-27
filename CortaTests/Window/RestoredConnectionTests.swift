@@ -43,6 +43,50 @@ struct RestoredConnectionTests {
 
     // MARK: - A restored remote side (#519)
 
+    @Test("only a configured preset can supply a name for restoration")
+    func connectSheetNameIsNeverAPresetReference() throws {
+        let target = try SSHTargetFields(host: "build-box", user: "demo", port: "25022").target.get()
+        let pane = TerminalPaneViewController()
+        pane.preset = SSHDestination.preset(for: target)
+        let connection = pane.capturedLeaf(focused: true)
+        #expect(connection == .pane(directory: nil, isFocused: true, remote: .target(target.key)))
+
+        // The very same display name can also identify a user-defined command.
+        var configured = Preset(name: target.displayName)
+        configured.shell = "/usr/bin/ssh"
+        configured.arguments = ["--", "other-box"]
+        pane.preset = configured
+        let named = pane.capturedLeaf(focused: false)
+        #expect(named == .pane(directory: nil, presetName: configured.name))
+        let layout = PaneLayout.split(vertical: true, position: 0.4, first: connection, second: named)
+        let data = try JSONEncoder().encode(layout.omittingSSHDestinations())
+        let restored = try JSONDecoder().decode(PaneLayout.self, from: data)
+        #expect(restored == .split(
+            vertical: true, position: 0.4,
+            first: .pane(directory: nil, isFocused: true, remote: .launcher), second: named))
+    }
+
+    @Test("legacy remote labels never resolve a same-named command in either split")
+    func legacyRemoteNamesCannotSelectAPreset() throws {
+        let json = Data(
+            #"""
+            {"split":{"vertical":false,"position":0.6,
+              "first":{"pane":{"presetName":"build-box","remote":{"target":"build-box"}}},
+              "second":{"pane":{"presetName":"build-box","remote":{"launcher":true}}}}}
+            """#.utf8)
+        let layout = try JSONDecoder().decode(PaneLayout.self, from: json)
+        guard case .split(_, _, let first, let second) = layout else {
+            Issue.record("lost the split")
+            return
+        }
+        #expect(first == .pane(directory: nil, remote: .target("build-box")))
+        #expect(second == .pane(directory: nil, remote: .launcher))
+        #expect(layout.firstPresetName == nil)
+        #expect(second.firstPresetName == nil)
+        #expect(layout.omittingSSHDestinations().firstPresetName == nil)
+        #expect(RestoreAction.forRestore(second.firstRemote, strictRespawn: false) == .spawnWithRemoteNote)
+    }
+
     @Test("a connect-sheet target round-trips in the pane that had it")
     func remoteTargetRoundTrips() throws {
         let directory = FileManager.default.temporaryDirectory
@@ -95,7 +139,8 @@ struct RestoredConnectionTests {
 
     @Test("a saved target this build cannot read keeps the fact of a remote pane")
     func unreadableTargetDegradesToTheLauncher() throws {
-        let json = Data(#"{"pane": {"directory": "/tmp", "remote": {"target": "not a host!"}}}"#.utf8)
+        let json = Data(
+            #"{"pane":{"directory":"/tmp","presetName":"build-box","remote":{"target":"not a host!"}}}"#.utf8)
         let layout = try JSONDecoder().decode(PaneLayout.self, from: json)
         // The note is right; a destination ssh could not be given is not kept.
         #expect(layout == .pane(directory: "/tmp", remote: .launcher))
@@ -118,6 +163,8 @@ struct RestoredConnectionTests {
                 == .pane(directory: nil, presetName: "build", remote: .target("build-box")))
         #expect(layout.validated() == layout)
         #expect(layout.firstRemote == .target("build-box"))
+        #expect(layout.firstPresetName == nil)
+        #expect(layout.omittingSSHDestinations() == .pane(directory: "/no/such/directory", remote: .launcher))
     }
 
     @Test("a saved connect-sheet target shows the panel; a launcher gets a note")
@@ -251,5 +298,53 @@ struct RestoredConnectionTests {
         #expect(pane.session != nil, "a local shell is restored")
         #expect(pane.preset == nil)
         #expect(pane.pendingSessionNotice == L10n.text("restore.remoteNotResumed"))
+    }
+}
+
+/// Exercise the deferred input path with a byte sink only.
+@MainActor
+struct RestoredInputTests {
+    @Test("a dropped UTF-8 character cannot turn the following Return into a submission")
+    func overflowDiscardsTheWholeAttempt() {
+        let input = RestoredInput()
+        var writes: [[UInt8]] = []
+        input.append([UInt8](repeating: 0x61, count: 4_095))
+        input.append(Array("界".utf8))
+        input.append([0x0D])
+        input.replay { writes.append($0) }
+        #expect(writes.isEmpty)
+    }
+
+    @Test("chunks filling the buffer exactly replay once, byte for byte")
+    func fullBufferReplaysOnce() {
+        let input = RestoredInput()
+        var writes: [[UInt8]] = []
+        let prefix = [UInt8](repeating: 0x61, count: 4_092)
+        let suffix = Array("界\r".utf8)
+        input.append(prefix)
+        input.append(Array(suffix.prefix(1)))
+        input.append(Array(suffix.dropFirst()))
+        input.replay { writes.append($0) }
+        input.replay { writes.append($0) }
+        #expect(writes == [prefix + suffix])
+    }
+
+    @Test("overflow or cancellation cannot leak input into the next restore", arguments: [false, true])
+    func nextRestoreStartsClean(cancel: Bool) {
+        var writes: [[UInt8]] = []
+        let previous = RestoredInput()
+        previous.append([0x61])
+        if cancel {
+            previous.cancel()
+        } else {
+            previous.append([UInt8](repeating: 0x62, count: 4_096))
+        }
+        let next = RestoredInput()
+        next.append([0x63])
+        previous.append([0x0D])
+        previous.replay { writes.append($0) }
+        next.append([0x0D])
+        next.replay { writes.append($0) }
+        #expect(writes == [[0x63, 0x0D]])
     }
 }

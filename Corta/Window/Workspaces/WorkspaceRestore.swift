@@ -113,9 +113,12 @@ extension TerminalPaneViewController {
             id: workspacePaneID, pending: pending, imported: isWorkspaceImport,
             localOverride: workspaceLocalOverride && pending == nil) : nil
         if pending != nil { return .pane(directory: nil, isFocused: focused, workspace: slot) }
+        // The connect sheet names its temporary preset after the destination.
+        // Only a configured preset has a name we can look up on relaunch.
+        let remote = restorableRemote
         return .pane(
             directory: session?.workingDirectory ?? inheritedWorkingDirectory,
-            presetName: preset?.name, isFocused: focused, remote: restorableRemote, workspace: slot)
+            presetName: remote == nil ? preset?.name : nil, isFocused: focused, remote: remote, workspace: slot)
     }
 }
 
