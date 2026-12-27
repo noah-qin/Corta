@@ -172,11 +172,24 @@ extension PaneComposerTests {
             window.window?.close()
         }
         let privatePane = try #require(window.selectedTab?.split.focusedPane)
+        // Without Metal 4 the pane intentionally starts no shell. Borrow the
+        // fixture's session so a matching ID still exercises the privacy guard.
+        let originalSession = privatePane.session
+        if !MetalRenderTarget.supportsMetal4 {
+            #expect(originalSession == nil)
+            privatePane.session = fixture.session
+        }
+        defer { privatePane.session = originalSession }
         let privateSessionID = try #require(privatePane.session?.id)
         #expect(privatePane.isPrivate)
         #expect(AgentPaneTargets.candidates(in: window, excluding: privatePane, configured: "claude").isEmpty)
-        #expect(AgentPaneTargets.resolve(
-            privatePane.taskNotifier.paneID, sessionID: privateSessionID, in: window, configured: "claude") == nil)
+        let resolved = AgentPaneTargets.resolve(
+            privatePane.taskNotifier.paneID, sessionID: privateSessionID, in: window, configured: "claude"
+        ) { _ in
+            Issue.record("Private panes must be excluded before inspecting their foreground program")
+            return nil
+        }
+        #expect(resolved == nil)
     }
 
     @Test func recoverEachCancelledDraftOnce() throws {
