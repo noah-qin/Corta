@@ -181,7 +181,7 @@ private struct WorkspaceSearchView: View {
             filters
             Divider()
             if search.rows.isEmpty {
-                CortaEmptyState(symbol: "text.magnifyingglass", message: search.status, busy: search.running)
+                emptyState
                     .accessibilityIdentifier("workspaceFind.status")
             } else {
                 results
@@ -201,6 +201,44 @@ private struct WorkspaceSearchView: View {
             }
         }
         .onAppear { editing = true }
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        switch search.zeroResultState {
+        case .expired:
+            CortaEmptyState(symbol: "arrow.trianglehead.2.clockwise", message: search.status) {
+                Button(L10n.text("workspaceFind.searchAgain")) { search.start() }
+                    .cortaSecondaryGlassButton()
+                    .disabled(!search.canSearch)
+            }
+        case .hasOlder:
+            CortaEmptyState(
+                symbol: "text.magnifyingglass",
+                title: L10n.text("search.noResults"),
+                message: search.status)
+        case .filteredOut:
+            CortaEmptyState(
+                symbol: "line.3.horizontal.decrease.circle",
+                title: L10n.text("search.noResults"),
+                message: L10n.text("workspaceFind.filteredOut")
+            ) {
+                Button(L10n.text("commandHistory.resetFilters")) { search.clearFiltersAndSearch() }
+                    .cortaSecondaryGlassButton()
+            }
+        case .partialSources:
+            CortaEmptyState(
+                symbol: "exclamationmark.triangle",
+                title: L10n.text("workspaceFind.partialZero"),
+                message: search.status)
+        case .noMatches:
+            CortaEmptyState(
+                symbol: "text.magnifyingglass",
+                title: L10n.text("search.noResults"),
+                message: search.status)
+        case .none:
+            CortaEmptyState(symbol: "text.magnifyingglass", message: search.status, busy: search.running)
+        }
     }
 
     private var filters: some View {

@@ -99,6 +99,75 @@ struct KeyboardWorkflowTests {
         #expect(!TerminalRecall.canReturn(active: true, key: nil, recalled: nil, candidates: [1]))
     }
 
+    @Test func recallAvailabilityDistinguishesStatesWithoutLeakingPrivateWindows() {
+        let key = Shortcut("k", [.control, .command])
+        let privateOnly: [TerminalRecall.WindowSnapshot] = [
+            .init(id: 99, isPrivate: true, busyForMerge: false),
+        ]
+        let mergingOrdinary: [TerminalRecall.WindowSnapshot] = [
+            .init(id: 1, isPrivate: false, busyForMerge: true),
+            .init(id: 99, isPrivate: true, busyForMerge: false),
+        ]
+        let readyWithPrivate: [TerminalRecall.WindowSnapshot] = [
+            .init(id: 1, isPrivate: false, busyForMerge: false),
+            .init(id: 99, isPrivate: true, busyForMerge: false),
+        ]
+
+        #expect(TerminalRecall.evaluateAvailability(.init(
+            configured: nil, registered: nil, conflicts: false, registrable: true,
+            windows: [], isTerminating: false, isAskingToTerminate: false, hasModalWindow: false)) == .unconfigured)
+        #expect(TerminalRecall.evaluateAvailability(.init(
+            configured: key, registered: nil, conflicts: true, registrable: true,
+            windows: readyWithPrivate, isTerminating: false, isAskingToTerminate: false, hasModalWindow: false))
+            == .invalidShortcut)
+        #expect(TerminalRecall.evaluateAvailability(.init(
+            configured: key, registered: nil, conflicts: false, registrable: true,
+            windows: readyWithPrivate, isTerminating: false, isAskingToTerminate: false, hasModalWindow: false))
+            == .registrationFailed)
+
+        let noneState = TerminalRecall.evaluateAvailability(.init(
+            configured: key, registered: key, conflicts: false, registrable: true,
+            windows: [], isTerminating: false, isAskingToTerminate: false, hasModalWindow: false))
+        let privateState = TerminalRecall.evaluateAvailability(.init(
+            configured: key, registered: key, conflicts: false, registrable: true,
+            windows: privateOnly, isTerminating: false, isAskingToTerminate: false, hasModalWindow: false))
+        #expect(noneState == .noRecallableWindow && privateState == .noRecallableWindow)
+        #expect(KeyboardOptionsView.feedback(for: noneState).text
+            == KeyboardOptionsView.feedback(for: privateState).text)
+        #expect(!KeyboardOptionsView.feedback(for: privateState).text.lowercased().contains("private"))
+
+        let mergingState = TerminalRecall.evaluateAvailability(.init(
+            configured: key, registered: key, conflicts: false, registrable: true,
+            windows: mergingOrdinary, isTerminating: false, isAskingToTerminate: false, hasModalWindow: false))
+        let modalState = TerminalRecall.evaluateAvailability(.init(
+            configured: key, registered: key, conflicts: false, registrable: true,
+            windows: readyWithPrivate, isTerminating: false, isAskingToTerminate: false, hasModalWindow: true))
+        let readyState = TerminalRecall.evaluateAvailability(.init(
+            configured: key, registered: key, conflicts: false, registrable: true,
+            windows: readyWithPrivate, isTerminating: false, isAskingToTerminate: false, hasModalWindow: false))
+        #expect(mergingState == .temporarilyUnavailable && modalState == .temporarilyUnavailable)
+        #expect(readyState == .ready)
+    }
+
+    @Test func recallDecisionNeverSelectsPrivateWindow() {
+        let secretDecision = TerminalRecall.decide(.init(
+            active: false, key: nil, recalled: nil, hasPrevious: false, recent: "PRIVATE-SECRET-TITLE",
+            frontToBack: ["PRIVATE-SECRET-TITLE"],
+            windows: [.init(id: "PRIVATE-SECRET-TITLE", isPrivate: true, busyForMerge: false)],
+            isTerminating: false, isAskingToTerminate: false, hasModalWindow: false))
+        #expect(secretDecision == .unavailable(.noRecallableWindow))
+
+        let ordinaryDecision = TerminalRecall.decide(.init(
+            active: false, key: nil, recalled: nil, hasPrevious: false, recent: "PRIVATE-SECRET-TITLE",
+            frontToBack: ["PRIVATE-SECRET-TITLE", "ORDINARY-1"],
+            windows: [
+                .init(id: "PRIVATE-SECRET-TITLE", isPrivate: true, busyForMerge: false),
+                .init(id: "ORDINARY-1", isPrivate: false, busyForMerge: false),
+            ],
+            isTerminating: false, isAskingToTerminate: false, hasModalWindow: false))
+        #expect(ordinaryDecision == .recall("ORDINARY-1"))
+    }
+
     @Test func independentOptionsPreserveLegacyAndComposedText() {
         let left: NSEvent.ModifierFlags = [.option, .init(rawValue: 0x20)]
         let right: NSEvent.ModifierFlags = [.option, .init(rawValue: 0x40)]

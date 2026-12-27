@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+@testable import CortaTerminal
 import Testing
 
 @testable import Corta
@@ -91,8 +92,17 @@ struct CommandHistoryModelTests {
         #expect(!CommandHistoryModel.runsAsShown("make test\r\nrm -rf ~/x", shownWidth: wide))
         #expect(!CommandHistoryModel.runsAsShown("make test\rid", shownWidth: wide))
         #expect(!CommandHistoryModel.runsAsShown("make\ttest", shownWidth: wide))
+        // Invisible controls, ANSI escapes, line separators and concealing scalars.
+        #expect(!CommandHistoryModel.runsAsShown("make test\u{200B}", shownWidth: wide))
+        #expect(!CommandHistoryModel.runsAsShown("make\u{202E}test", shownWidth: wide))
+        #expect(!CommandHistoryModel.runsAsShown("make\u{001B}[31mtest", shownWidth: wide))
+        #expect(!CommandHistoryModel.runsAsShown("make\u{007F}test", shownWidth: wide))
+        #expect(!CommandHistoryModel.runsAsShown("make\u{2028}test", shownWidth: wide))
+        #expect(!CommandHistoryModel.runsAsShown("make\u{2029}test", shownWidth: wide))
+        #expect(!CommandHistoryModel.runsAsShown("", shownWidth: wide))
         // A row that never reported its layout showed nothing for certain.
         #expect(!CommandHistoryModel.runsAsShown("make test", shownWidth: nil))
+        #expect(!CommandHistoryModel.runsAsShown("make test", shownWidth: 0))
     }
 
     @Test("Run fills a command wider than its row drew, wide characters counted as drawn")
@@ -122,7 +132,96 @@ struct CommandHistoryModelTests {
         let model = CommandHistoryModel()
         model.find(id: 999)  // no pane at all — must not crash
         model.fill(id: 999)
-        model.run(id: 999, shown: nil)
+        let outcome = model.run(id: 999, shown: nil)
+        #expect(outcome == .unavailable)
+    }
+
+    @MainActor
+    private final class RunRecorder {
+        var writtenBytes: [[UInt8]] = []
+        var fillCalls = 0
+        var runCalls = 0
+        var toasts: [String] = []
+        var dismissals = 0
+        var shouldWrite = true
+
+        func actions(liveText: String) -> CommandHistoryModel.RunActions {
+            CommandHistoryModel.RunActions(
+                readCommand: { _ in liveText },
+                fill: { text in
+                    self.fillCalls += 1
+                    if self.shouldWrite { self.writtenBytes.append(Array(text.utf8)) }
+                    return self.shouldWrite
+                },
+                fillAndRun: { text in
+                    self.runCalls += 1
+                    if self.shouldWrite { self.writtenBytes.append(Array(text.utf8) + [0x0D]) }
+                    return self.shouldWrite
+                },
+                showToast: { self.toasts.append($0) })
+        }
+    }
+
+    @Test("performRun writes Return bytes once only when safe and notifies on fill fallback")
+    func performRunByteAndCountVerification() {
+        let model = CommandHistoryModel()
+        let safe = RunRecorder()
+        model.onDismiss = { safe.dismissals += 1 }
+        model.noteShownCommandWidth(10_000, id: 1)
+        #expect(model.performRun(id: 1, shown: "ls -la", actions: safe.actions(liveText: "ls -la")) == .ran)
+        #expect(safe.runCalls == 1 && safe.fillCalls == 0 && safe.dismissals == 1)
+        #expect(safe.writtenBytes == [Array("ls -la".utf8) + [0x0D]])
+        #expect(safe.toasts.isEmpty && model.lastNotice == nil)
+
+        let truncated = RunRecorder()
+        model.onDismiss = { truncated.dismissals += 1 }
+        model.noteShownCommandWidth(CommandHistoryModel.commandWidth("make test"), id: 2)
+        let truncOutcome = model.performRun(
+            id: 2, shown: "make test; id", actions: truncated.actions(liveText: "make test; id"))
+        #expect(truncOutcome == .filledForReview && truncated.runCalls == 0 && truncated.fillCalls == 1)
+        #expect(truncated.writtenBytes == [Array("make test; id".utf8)])
+        #expect(truncated.toasts == [L10n.text("toast.historyFilledNotRun")])
+
+        let invisible = RunRecorder()
+        model.noteShownCommandWidth(10_000, id: 3)
+        let invOutcome = model.performRun(
+            id: 3, shown: "echo hi\u{200B}", actions: invisible.actions(liveText: "echo hi\u{200B}"))
+        #expect(invOutcome == .filledForReview && invisible.runCalls == 0 && invisible.fillCalls == 1)
+        #expect(invisible.writtenBytes.allSatisfy { !$0.contains(0x0D) })
+
+        let changed = RunRecorder()
+        model.noteShownCommandWidth(10_000, id: 4)
+        let changedOutcome = model.performRun(
+            id: 4, shown: "echo ok", actions: changed.actions(liveText: "echo changed"))
+        #expect(changedOutcome == .filledForReview && changed.runCalls == 0 && changed.fillCalls == 1)
+        #expect(changed.writtenBytes == [Array("echo changed".utf8)])
+
+        let refused = RunRecorder()
+        refused.shouldWrite = false
+        model.onDismiss = { refused.dismissals += 1 }
+        #expect(model.performRun(id: 1, shown: "ls -la", actions: refused.actions(liveText: "ls -la")) == .failed)
+        #expect(refused.runCalls == 1 && refused.dismissals == 0 && refused.writtenBytes.isEmpty)
+        #expect(refused.toasts == [L10n.text("toast.cannotFillPrompt")])
+    }
+
+    @Test("zero-result filter states distinguish scope exclusion from unsearchable scrollback")
+    func zeroResultFilterDiagnostics() {
+        let model = CommandHistoryModel()
+        let grid = Grid(rows: 4, columns: 40, scrollbackLimit: 10)
+        var failing = CommandRecord(id: 1, promptRow: 0, startedAt: Date(), promptEndColumn: 0)
+        failing.workingDirectory = "/tmp/current"
+        failing.exitStatus = 1
+        var completed = CommandRecord(id: 2, promptRow: 2, startedAt: Date(), promptEndColumn: 0)
+        completed.workingDirectory = "/tmp/other"
+        completed.exitStatus = 0
+        model.refresh(records: [failing, completed], grid: grid, directory: "/tmp/current")
+        model.query = "missing"
+        #expect(model.unsearchableRecordCount == 2)
+        #expect(!model.hasMatchesOutsideScopeFilters)
+        model.directoryOnly = true
+        #expect(model.unsearchableRecordCount == 1)
+        model.clearScopeFilters()
+        #expect(!model.hasActiveScopeFilters && model.query == "missing")
     }
 }
 

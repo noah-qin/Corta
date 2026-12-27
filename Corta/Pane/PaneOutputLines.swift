@@ -20,11 +20,16 @@ import CortaTerminal
 /// exactly one command or is omitted, including at the scan budget boundary.
 nonisolated struct PaneOutputLines {
     let lines: [LogicalLine?]
+    let hasOlderLines: Bool
+    let skippedLines: Bool
 
     init(grid: Grid, rows: ClosedRange<Int>) {
         let last = min(rows.upperBound, grid.rows - 1)
         let limit = min(2_048, 384_000 / grid.columns)
-        let first = max(rows.lowerBound, -grid.scrollback.count, last - limit + 1)
+        let earliest = max(rows.lowerBound, -grid.scrollback.count)
+        let first = max(earliest, last - limit + 1)
+        hasOlderLines = first > earliest
+        var skipped = false
         var result: [LogicalLine?] = []
         var row = last
         while row >= first, !Task.isCancelled {
@@ -34,12 +39,14 @@ nonisolated struct PaneOutputLines {
                   let line = scan.text, line.text.utf8.count <= 4_096,
                   line.text == ProgramText.clean(line.text, limit: 4_096)
             else {
+                skipped = true
                 result.append(nil)
                 continue
             }
             result.append(line)
         }
         lines = result.reversed()
+        skippedLines = skipped
     }
 
     /// Like workspace output search, require a retained prompt and explicit

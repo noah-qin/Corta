@@ -90,6 +90,20 @@ struct RecentArgumentsTests {
         #expect(entries.count == RecentArguments.limit)
         #expect(entries.first?.argument.value == "120")
         #expect(entries.last?.argument.value == "41")
+        let scan = RecentArguments.scan(in: terminal.grid)
+        #expect(scan.reachedLimit && scan.hasOlderOutput)
+    }
+
+    @Test func scanReportsSkippedOverlongLinesSeparatelyFromTrueEmpty() {
+        var clean = Terminal(rows: 4, columns: 40)
+        clean.feed(Array("hello world".utf8))
+        let cleanResult = RecentArguments.scan(in: clean.grid)
+        #expect(cleanResult.entries.isEmpty && !cleanResult.skippedLines && !cleanResult.hasOlderOutput)
+
+        var overlong = Terminal(rows: 20, columns: 300)
+        overlong.feed(Array(String(repeating: "x", count: 4_200).utf8))
+        let overlongResult = RecentArguments.scan(in: overlong.grid)
+        #expect(overlongResult.entries.isEmpty && overlongResult.skippedLines)
     }
 }
 

@@ -311,14 +311,45 @@ nonisolated extension Configuration {
         }
     }
 
+    static let agentProcessCountLimit = 32
+    static let agentProcessNameByteLimit = 80
+    /// macOS `proc_name` copies at most `2 * MAXCOMLEN` (32) UTF-8 bytes.
+    static let macOSProcessNameByteLimit = 32
+
+    enum AgentProcessesValidation: Equatable, Sendable {
+        case valid(normalized: String, namesExceedingMacOSLimit: [String])
+        case invalid
+
+        var saveStatusMessage: String? {
+            switch self {
+            case .invalid:
+                L10n.text("settings.status.agentProcesses")
+            case .valid(_, let longNames) where !longNames.isEmpty:
+                L10n.format("settings.status.agentProcessesLong", longNames.joined(separator: ", "))
+            case .valid:
+                nil
+            }
+        }
+    }
+
     /// `agent-processes` in its stored spelling, or nil if it breaks the rule:
     /// at most 32 names of 80 bytes, none empty, no path, no control characters.
     static func normalizedAgentProcesses(_ value: String) -> String? {
         let names = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        guard names.count <= 32, names.allSatisfy({ name in
-            !name.isEmpty && name.utf8.count <= 80 && !name.contains("/")
+        guard names.count <= agentProcessCountLimit, names.allSatisfy({ name in
+            !name.isEmpty && name.utf8.count <= agentProcessNameByteLimit && !name.contains("/")
                 && !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
         }) else { return nil }
         return names.joined(separator: ",")
+    }
+
+    /// Validates without truncating and flags entries whose UTF-8 length
+    /// exceeds macOS's 32-byte `proc_name` reporting limit.
+    static func validateAgentProcesses(_ value: String) -> AgentProcessesValidation {
+        guard let normalized = normalizedAgentProcesses(value) else { return .invalid }
+        let longNames = normalized.split(separator: ",").map(String.init).filter {
+            $0.utf8.count > macOSProcessNameByteLimit
+        }
+        return .valid(normalized: normalized, namesExceedingMacOSLimit: longNames)
     }
 }

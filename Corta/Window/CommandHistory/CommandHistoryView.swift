@@ -124,9 +124,29 @@ struct CommandHistoryView: View {
                     .cortaSecondaryGlassButton()
                 }
             } else if rows.isEmpty && model.hasRecords {
-                CortaEmptyState(symbol: "magnifyingglass", title: L10n.text("search.noResults")) {
-                    Button(L10n.text("commandHistory.resetFilters")) { model.resetFilters() }
-                        .cortaSecondaryGlassButton()
+                if model.hasMatchesOutsideScopeFilters {
+                    CortaEmptyState(
+                        symbol: "magnifyingglass",
+                        title: L10n.text("search.noResults"),
+                        message: L10n.text("commandHistory.filteredOut")
+                    ) {
+                        Button(L10n.text("commandHistory.clearScopeFilters")) { model.clearScopeFilters() }
+                            .cortaSecondaryGlassButton()
+                    }
+                } else if model.unsearchableRecordCount > 0 {
+                    CortaEmptyState(
+                        symbol: "magnifyingglass",
+                        title: L10n.text("search.noResults"),
+                        message: L10n.format("commandHistory.unsearchableRecords", model.unsearchableRecordCount)
+                    ) {
+                        Button(L10n.text("commandHistory.resetFilters")) { model.resetFilters() }
+                            .cortaSecondaryGlassButton()
+                    }
+                } else {
+                    CortaEmptyState(symbol: "magnifyingglass", title: L10n.text("search.noResults")) {
+                        Button(L10n.text("commandHistory.resetFilters")) { model.resetFilters() }
+                            .cortaSecondaryGlassButton()
+                    }
                 }
             } else if rows.isEmpty {
                 CortaEmptyState(symbol: "clock.arrow.circlepath", title: L10n.text("commandHistory.empty"))

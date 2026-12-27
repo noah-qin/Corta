@@ -86262,6 +86262,2897 @@
           }
         }
       }
+    },
+    "toast.historyFilledNotRun": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command filled at the prompt without running — press Return to run it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "命令已填入提示符但尚未执行，请按 Return 运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "命令已填入提示字元但尚未執行，請按 Return 執行。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "コマンドはプロンプトに入力されましたが未実行です。Return で実行してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "명령어가 프롬프트에 입력되었지만 실행되지 않았습니다. Return을 눌러 실행하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Befehl in die Eingabezeile eingefügt, aber nicht ausgeführt — zum Ausführen Return drücken."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Commande insérée dans l’invite sans être exécutée — appuyez sur Retour pour l’exécuter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Comando insertado en el prompt sin ejecutarse — pulsa Retorno para ejecutarlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Comando preenchido no prompt sem executar — pressione Return para executá-lo."
+          }
+        }
+      }
+    },
+    "jump.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That destination is no longer available. Choose another item."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "该目标已不可用，请选择其他项目。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "該目標已不可用，請選擇其他項目。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "その移動先は利用できなくなりました。別の項目を選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "해당 대상을 더 이상 사용할 수 없습니다. 다른 항목을 선택하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dieses Ziel ist nicht mehr verfügbar. Wählen Sie einen anderen Eintrag."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cette destination n’est plus disponible. Choisissez un autre élément."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ese destino ya no está disponible. Elige otro elemento."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Esse destino não está mais disponível. Escolha outro item."
+          }
+        }
+      }
+    },
+    "commandHistory.filteredOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching commands exist outside the current filters."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "当前筛选条件之外存在匹配的命令。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "目前篩選條件之外存在符合的命令。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "現在のフィルタ条件の外に一致するコマンドがあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "현재 필터 범위 밖에 일치하는 명령어가 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Außerhalb der aktuellen Filter gibt es passende Befehle."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Des commandes correspondantes existent en dehors des filtres actuels."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Existen comandos coincidentes fuera de los filtros actuales."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Existem comandos correspondentes fora dos filtros atuais."
+          }
+        }
+      }
+    },
+    "commandHistory.clearScopeFilters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Filters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "清除筛选"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "清除篩選"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "フィルタをクリア"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "필터 지우기"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Filter zurücksetzen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Effacer les filtres"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Limpiar filtros"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Limpar filtros"
+          }
+        }
+      }
+    },
+    "commandHistory.unsearchableRecords": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older records whose text left scrollback could not be searched: %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有 %lld 条较早记录的命令文本已离开回滚缓冲区，无法按文本搜索。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有 %lld 筆較早記錄的命令文字已離開回捲緩衝區，無法依文字搜尋。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "スクロールバックから消えたためテキスト検索できなかった古い記録: %lld 件。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "스크롤백에서 텍스트가 사라져 검색할 수 없는 이전 기록: %lld개."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ältere Einträge ohne Text im Scrollback konnten nicht durchsucht werden: %lld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Anciennes entrées sorties du tampon de défilement et non recherchées : %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Registros antiguos cuyo texto salió del historial y no se pudieron buscar: %lld."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Registros antigos cujo texto saiu do histórico e não puderam ser buscados: %lld."
+          }
+        }
+      }
+    },
+    "workspaceFind.searchAgain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重新搜索"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重新搜尋"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "再検索"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "다시 검색"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erneut suchen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Rechercher à nouveau"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Buscar de nuevo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Buscar novamente"
+          }
+        }
+      }
+    },
+    "workspaceFind.filteredOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches within the active metadata or output filters."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在当前的元数据或输出筛选范围内没有匹配项。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在目前的中繼資料或輸出篩選範圍內沒有符合項目。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "現在のメタデータまたは出力フィルタの範囲内に一致はありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "현재 메타데이터 또는 출력 필터 범위 내에 일치하는 항목이 없습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Keine Treffer innerhalb der aktiven Metadaten- oder Ausgabefilter."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucun résultat dans les filtres de métadonnées ou de sortie actifs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No hay coincidencias dentro de los filtros activos de metadatos o salida."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhuma correspondência nos filtros ativos de metadados ou saída."
+          }
+        }
+      }
+    },
+    "workspaceFind.partialZero": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches in searched content"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已搜索的内容中无匹配项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已搜尋的內容中無符合項目"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "検索された範囲に一致はありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "검색된 내용에 일치하는 항목이 없습니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Keine Treffer im durchsuchten Inhalt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucun résultat dans le contenu recherché"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sin coincidencias en el contenido buscado"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sem correspondências no conteúdo pesquisado"
+          }
+        }
+      }
+    },
+    "failure.noPanes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No open panes to inspect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "没有可检查的打开窗格"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "沒有可檢查的開啟窗格"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "確認できる開いているペインがありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "확인할 수 있는 열린 창이 없습니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Keine offenen Bereiche zum Prüfen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucun volet ouvert à inspecter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No hay paneles abiertos para inspeccionar"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhum painel aberto para inspecionar"
+          }
+        }
+      }
+    },
+    "failure.noPanesDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent failures are collected from open ordinary terminal panes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "最近失败仅从打开的普通终端窗格中收集。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "最近失敗僅從開啟的一般終端機窗格中收集。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "最近の失敗は開いている通常のターミナルペインから収集されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "최근 실패는 열려 있는 일반 터미널 창에서만 수집됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Letzte Fehler werden aus offenen regulären Terminalbereichen gesammelt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les échecs récents sont recueillis dans les volets de terminal ordinaires ouverts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Los fallos recientes se recopilan de los paneles de terminal ordinarios abiertos."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Falhas recentes são coletadas de painéis de terminal comuns abertos."
+          }
+        }
+      }
+    },
+    "failure.emptyAllSearched": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No failures were reported in the open panes’ recent records."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已检查的打开窗格近期记录中未报告失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已檢查的開啟窗格近期記錄中未回報失敗。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "確認した開いているペインの最近の記録に失敗は報告されていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "확인한 열린 창의 최근 기록에 실패가 보고되지 않았습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "In den letzten Einträgen der offenen Bereiche wurden keine Fehler gemeldet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucun échec signalé dans les entrées récentes des volets ouverts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se registraron fallos en los registros recientes de los paneles abiertos."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhuma falha foi registrada nos registros recentes dos painéis abertos."
+          }
+        }
+      }
+    },
+    "arguments.emptyPartial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reusable arguments found in the scanned recent output; older or very long lines were not scanned."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已扫描的近期输出中未找到可复用参数；更早或过长的行未扫描。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已掃描的近期輸出中未找到可重複使用參數；較早或過長的行未掃描。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "スキャンした最近の出力に再利用可能な引数はありません。古い行や非常に長い行はスキャンされていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "스캔한 최근 출력에서 재사용할 수 있는 인수를 찾지 못했습니다. 이전 줄이나 매우 긴 줄은 스캔되지 않았습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Keine wiederverwendbaren Argumente in der gescannten Ausgabe; ältere oder sehr lange Zeilen wurden nicht gescannt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucun argument réutilisable dans la sortie récente analysée ; les lignes plus anciennes ou très longues ont été ignorées."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se encontraron argumentos reutilizables en la salida reciente analizada; las líneas antiguas o muy largas no se analizaron."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhum argumento reutilizável encontrado na saída recente analisada; linhas antigas ou muito longas não foram analisadas."
+          }
+        }
+      }
+    },
+    "arguments.partialScope": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only a bounded slice of recent output was scanned; older, very long, or extra items may not be listed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "仅扫描了有限范围的近期输出；更早、过长或超出上限的项目可能未列出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "僅掃描了有限範圍的近期輸出；較早、過長或超出上限的項目可能未列出。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "最近の出力の一部のみをスキャンしました。古い項目、非常に長い行、上限を超えた項目は表示されない場合があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "최근 출력의 일부만 스캔했습니다. 이전 항목, 매우 긴 줄 또는 한도를 초과한 항목은 표시되지 않을 수 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nur ein begrenzter Teil der letzten Ausgabe wurde gescannt; ältere, sehr lange oder weitere Einträge fehlen möglicherweise."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Seule une partie limitée de la sortie récente a été analysée ; des éléments plus anciens, très longs ou supplémentaires peuvent manquer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Solo se analizó una parte limitada de la salida reciente; los elementos antiguos, muy largos o adicionales pueden no aparecer."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Apenas uma parte limitada da saída recente foi analisada; itens antigos, muito longos ou extras podem não aparecer."
+          }
+        }
+      }
+    },
+    "ui.connect.dest.newWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens SSH in a new window."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将在新窗口中打开 SSH。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將在新視窗中開啟 SSH。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新しいウィンドウで SSH を開きます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "새 창에서 SSH를 엽니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Öffnet SSH in einem neuen Fenster."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ouvre SSH dans une nouvelle fenêtre."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abre SSH en una nueva ventana."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abre o SSH em uma nova janela."
+          }
+        }
+      }
+    },
+    "ui.connect.dest.replaceIdle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the shell in “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将替换“%@”中的当前 Shell。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將替換「%@」中的目前 Shell。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” のシェルを置き換えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”의 셸을 대체합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ersetzt die Shell in „%@“."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Remplace le shell dans « %@ »."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reemplaza el shell en “%@”."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Substitui o shell em “%@”."
+          }
+        }
+      }
+    },
+    "ui.connect.dest.replaceWithOutput": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces “%@” and clears its current output."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将替换“%@”并清除其当前输出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將替換「%@」並清除其目前輸出。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” を置き換え、現在の出力を消去します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”을(를) 대체하고 현재 출력을 지웁니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ersetzt „%@“ und löscht die aktuelle Ausgabe."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Remplace « %@ » et efface sa sortie actuelle."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reemplaza “%@” y borra su salida actual."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Substitui “%@” e limpa sua saída atual."
+          }
+        }
+      }
+    },
+    "ui.connect.dest.replaceConfirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces “%@” (asks before ending the current session)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将替换“%@”（结束当前会话前会先询问）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將替換「%@」（結束目前工作階段前會先詢問）。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” を置き換えます（現在のセッション終了前に確認します）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”을(를) 대체합니다(현재 세션 종료 전 확인합니다)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ersetzt „%@“ (fragt vor dem Beenden der aktuellen Sitzung nach)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Remplace « %@ » (demande confirmation avant de fermer la session)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reemplaza “%@” (pregunta antes de cerrar la sesión actual)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Substitui “%@” (pergunta antes de encerrar a sessão atual)."
+          }
+        }
+      }
+    },
+    "ui.connect.action.browseFiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse Files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "浏览文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "瀏覽檔案"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ファイルを参照"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "파일 탐색"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dateien durchsuchen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Parcourir les fichiers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Explorar archivos"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Explorar arquivos"
+          }
+        }
+      }
+    },
+    "ui.connect.action.connectNewWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect in New Window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在新窗口连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在新視窗連線"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新規ウィンドウで接続"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "새 창에서 연결"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "In neuem Fenster verbinden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Connecter dans une nouvelle fenêtre"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Conectar en ventana nueva"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Conectar em nova janela"
+          }
+        }
+      }
+    },
+    "environment.error.tooLong": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error: rules exceed the 8,192-byte limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误：规则总长度超过 8,192 字节上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤：規則總長度超過 8,192 位元組上限。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー: ルールが 8,192 バイトの上限を超えています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류: 규칙이 8,192바이트 제한을 초과했습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler: Regeln überschreiten das Limit von 8.192 Bytes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe : les règles dépassent la limite de 8 192 octets."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis: las reglas superan el límite de 8.192 bytes."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe: as regras excedem o limite de 8.192 bytes."
+          }
+        }
+      }
+    },
+    "environment.error.tooManyRules": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error at “%@”: at most 128 rules are allowed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误（“%@”）：最多允许 128 条规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤（「%@」）：最多允許 128 條規則。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー（“%@”）: ルールは最大 128 件までです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류 (“%@”): 최대 128개 규칙까지 허용됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler bei „%@“: höchstens 128 Regeln zulässig."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe sur « %@ » : 128 règles maximum."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis en “%@”: se permiten como máximo 128 reglas."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe em “%@”: no máximo 128 regras permitidas."
+          }
+        }
+      }
+    },
+    "environment.error.emptyRule": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error in “%@”: empty rule (check extra commas)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误（“%@”）：存在空规则（请检查多余的逗号）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤（「%@」）：存在空規則（請檢查多餘的逗號）。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー（“%@”）: 空のルールがあります（余分なカンマを確認してください）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류 (“%@”): 빈 규칙이 있습니다(불필요한 쉼표를 확인하세요)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler in „%@“: leere Regel (überflüssige Kommas prüfen)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe dans « %@ » : règle vide (vérifiez les virgules en trop)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis en “%@”: regla vacía (revisa las comas sobrantes)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe em “%@”: regra vazia (verifique vírgulas extras)."
+          }
+        }
+      }
+    },
+    "environment.error.missingColon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error at “%@”: expected tier:host."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误（“%@”）：应为“环境:主机”格式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤（「%@」）：應為「環境:主機」格式。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー（“%@”）: tier:host の形式が必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류 (“%@”): tier:host 형식이어야 합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler bei „%@“: Format stufe:host erwartet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe sur « %@ » : format niveau:hôte attendu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis en “%@”: se esperaba nivel:host."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe em “%@”: formato nível:host esperado."
+          }
+        }
+      }
+    },
+    "environment.error.invalidTier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error: unknown environment “%1$@” in “%2$@”. Use production or staging."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误：“%2$@”中的环境“%1$@”无效，请使用 production 或 staging。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤：「%2$@」中的環境「%1$@」無效，請使用 production 或 staging。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー: “%2$@” の環境 “%1$@” は無効です。production または staging を指定してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류: “%2$@”의 환경 “%1$@”이(가) 올바르지 않습니다. production 또는 staging을 사용하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler: unbekannte Umgebung „%1$@“ in „%2$@“. production oder staging verwenden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe : environnement inconnu « %1$@ » dans « %2$@ ». Utilisez production ou staging."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis: entorno desconocido “%1$@” en “%2$@”. Usa production o staging."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe: ambiente desconhecido “%1$@” em “%2$@”. Use production ou staging."
+          }
+        }
+      }
+    },
+    "environment.error.emptyHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error at “%@”: host name is empty."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误（“%@”）：主机名为空。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤（「%@」）：主機名稱為空。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー（“%@”）: ホスト名が空です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류 (“%@”): 호스트 이름이 비어 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler bei „%@“: Hostname ist leer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe sur « %@ » : le nom d’hôte est vide."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis en “%@”: el nombre de host está vacío."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe em “%@”: o nome do host está vazio."
+          }
+        }
+      }
+    },
+    "environment.error.wildcard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error: wildcard “%1$@” is not allowed in “%2$@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误：“%2$@”中的主机“%1$@”不允许使用通配符。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤：「%2$@」中的主機「%1$@」不允許使用萬用字元。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー: “%2$@” のワイルドカード “%1$@” は使用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류: “%2$@”의 와일드카드 “%1$@”은(는) 허용되지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler: Platzhalter „%1$@“ ist in „%2$@“ nicht erlaubt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe : le joker « %1$@ » n’est pas autorisé dans « %2$@ »."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis: el comodín “%1$@” no está permitido en “%2$@”."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe: o curinga “%1$@” não é permitido em “%2$@”."
+          }
+        }
+      }
+    },
+    "environment.error.userNotAllowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error: omit the user name in “%1$@” (“%2$@”)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误：“%2$@”中的“%1$@”不要包含用户名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤：「%2$@」中的「%1$@」請勿包含使用者名稱。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー: “%2$@” の “%1$@” からユーザー名を除いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류: “%2$@”의 “%1$@”에서 사용자 이름을 제외하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler: Benutzernamen in „%1$@“ („%2$@“) weglassen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe : omettez le nom d’utilisateur dans « %1$@ » (« %2$@ »)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis: omite el usuario en “%1$@” (“%2$@”)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe: omita o usuário em “%1$@” (“%2$@”)."
+          }
+        }
+      }
+    },
+    "environment.error.invalidHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error: invalid host “%1$@” in “%2$@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误：“%2$@”中的主机名“%1$@”无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤：「%2$@」中的主機名稱「%1$@」無效。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー: “%2$@” のホスト “%1$@” は無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류: “%2$@”의 호스트 “%1$@”이(가) 올바르지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler: ungültiger Host „%1$@“ in „%2$@“."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe : hôte invalide « %1$@ » dans « %2$@ »."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis: host no válido “%1$@” en “%2$@”."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe: host inválido “%1$@” em “%2$@”."
+          }
+        }
+      }
+    },
+    "environment.error.duplicate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syntax error: duplicate host “%1$@” in “%2$@” after normalization."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "语法错误：“%2$@”规范化后主机“%1$@”重复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "語法錯誤：「%2$@」正規化後主機「%1$@」重複。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "構文エラー: “%2$@” のホスト “%1$@” が正規化後に重複しています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구문 오류: “%2$@”의 호스트 “%1$@”이(가) 정규화 후 중복됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Syntaxfehler: doppelter Host „%1$@“ in „%2$@“ nach Normalisierung."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur de syntaxe : hôte en double « %1$@ » dans « %2$@ » après normalisation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error de sintaxis: host duplicado “%1$@” en “%2$@” tras normalizar."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro de sintaxe: host duplicado “%1$@” em “%2$@” após normalização."
+          }
+        }
+      }
+    },
+    "environment.match.placeholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test a host or alias (optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "输入主机名或别名以核对匹配（可选）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "輸入主機名稱或別名以核對比對（選填）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "一致を確認するホストまたはエイリアス（任意）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "일치 여부를 확인할 호스트 또는 별칭(선택 사항)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Host oder Alias testen (optional)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tester un hôte ou un alias (facultatif)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Probar un host o alias (opcional)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Testar um host ou alias (opcional)"
+          }
+        }
+      }
+    },
+    "environment.match.noneConfigured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No environment rules configured. Remote hosts are unmatched."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "尚未配置环境规则，远程主机当前均未匹配。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "尚未設定環境規則，遠端主機目前均未比對。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "環境ルールが未設定です。リモートホストは一致しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "환경 규칙이 설정되지 않았습니다. 원격 호스트가 일치하지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Keine Umgebungsregeln konfiguriert. Entfernte Hosts sind nicht zugeordnet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucune règle d’environnement configurée. Les hôtes distants ne correspondent à aucune règle."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No hay reglas de entorno configuradas. Ningún host remoto coincide."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhuma regra de ambiente configurada. Nenhum host remoto corresponde."
+          }
+        }
+      }
+    },
+    "environment.match.summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules valid: %1$lld (%2$lld production, %3$lld staging)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "规则有效：共 %1$lld 条（生产 %2$lld，预发 %3$lld）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "規則有效：共 %1$lld 條（正式 %2$lld，預發 %3$lld）。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ルール有効: %1$lld 件（本番 %2$lld、ステージング %3$lld）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "규칙 유효: %1$lld개(프로덕션 %2$lld, 스테이징 %3$lld)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Regeln gültig: %1$lld (%2$lld Produktion, %3$lld Staging)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Règles valides : %1$lld (%2$lld production, %3$lld préproduction)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reglas válidas: %1$lld (%2$lld producción, %3$lld staging)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Regras válidas: %1$lld (%2$lld produção, %3$lld staging)."
+          }
+        }
+      }
+    },
+    "environment.match.summaryProtected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules valid: %1$lld (%2$lld production, %3$lld staging). Unverified remote hosts require confirmation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "规则有效：共 %1$lld 条（生产 %2$lld，预发 %3$lld）。未验证的远程主机需要确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "規則有效：共 %1$lld 條（正式 %2$lld，預發 %3$lld）。未驗證的遠端主機需要確認。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ルール有効: %1$lld 件（本番 %2$lld、ステージング %3$lld）。未確認のリモートホストには確認が必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "규칙 유효: %1$lld개(프로덕션 %2$lld, 스테이징 %3$lld). 확인되지 않은 원격 호스트는 확인이 필요합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Regeln gültig: %1$lld (%2$lld Produktion, %3$lld Staging). Nicht verifizierte Hosts erfordern Bestätigung."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Règles valides : %1$lld (%2$lld production, %3$lld préproduction). Les hôtes non vérifiés exigent confirmation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reglas válidas: %1$lld (%2$lld producción, %3$lld staging). Los hosts no verificados requieren confirmación."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Regras válidas: %1$lld (%2$lld produção, %3$lld staging). Hosts não verificados exigem confirmação."
+          }
+        }
+      }
+    },
+    "environment.match.production": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches production rule for “%@”. Paste confirmation is required."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "匹配“%@”的生产规则，粘贴时需要确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "比對「%@」的正式環境規則，貼上時需要確認。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” の本番ルールに一致します。貼り付け前に確認が必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”의 프로덕션 규칙과 일치합니다. 붙여넣기 시 확인이 필요합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Entspricht Produktionsregel für „%@“. Einfügen erfordert Bestätigung."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Correspond à la règle de production pour « %@ ». Confirmation requise avant collage."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Coincide con la regla de producción para “%@”. Se requiere confirmación al pegar."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corresponde à regra de produção para “%@”. Confirmação necessária ao colar."
+          }
+        }
+      }
+    },
+    "environment.match.staging": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches staging rule for “%@” when the SSH target is verified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "当 SSH 目标已验证时，匹配“%@”的预发规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "當 SSH 目標已驗證時，比對「%@」的預發規則。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "SSH ターゲットが確認されている場合、“%@” のステージングルールに一致します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "SSH 대상이 확인된 경우 “%@”의 스테이징 규칙과 일치합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Entspricht Staging-Regel für „%@“, wenn das SSH-Ziel verifiziert ist."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Correspond à la règle de préproduction pour « %@ » lorsque la cible SSH est vérifiée."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Coincide con la regla de staging para “%@” cuando el destino SSH está verificado."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corresponde à regra de staging para “%@” quando o destino SSH é verificado."
+          }
+        }
+      }
+    },
+    "environment.match.unmatched": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rule matches “%@”. It is not marked as trusted or protected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "没有规则匹配“%@”，它未被标记为可信或受保护。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "沒有規則比對「%@」，它未被標記為可信或受保護。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” に一致するルールはありません。信頼済み・保護済みとはみなされません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”과(와) 일치하는 규칙이 없습니다. 신뢰되거나 보호되는 대상으로 표시되지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Keine Regel für „%@“. Nicht als vertrauenswürdig oder geschützt markiert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucune règle ne correspond à « %@ ». Il n’est pas marqué comme fiable ou protégé."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ninguna regla coincide con “%@”. No está marcado como confiable ni protegido."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhuma regra corresponde a “%@”. Não está marcado como confiável ou protegido."
+          }
+        }
+      }
+    },
+    "environment.match.unmatchedProtected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rule matches “%@”. Unverified changes still require confirmation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "没有规则匹配“%@”。未验证的主机变更仍需确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "沒有規則比對「%@」。未驗證的主機變更仍需確認。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” に一致するルールはありません。未確認の変更には引き続き確認が必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”과(와) 일치하는 규칙이 없습니다. 확인되지 않은 변경에는 여전히 확인이 필요합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Keine Regel für „%@“. Nicht verifizierte Änderungen erfordern weiterhin Bestätigung."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucune règle ne correspond à « %@ ». Les changements non vérifiés exigent toujours confirmation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ninguna regla coincide con “%@”. Los cambios no verificados siguen requiriendo confirmación."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhuma regra corresponde a “%@”. Mudanças não verificadas ainda exigem confirmação."
+          }
+        }
+      }
+    },
+    "environment.match.unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is unverified and is not treated as trusted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”未验证，不会被视为可信主机。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「%@」未驗證，不會被視為可信主機。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” は未確認であり、信頼済みとは扱われません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”은(는) 확인되지 않았으며 신뢰할 수 있는 대상으로 취급되지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„%@“ ist nicht verifiziert und gilt nicht als vertrauenswürdig."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "« %@ » n’est pas vérifié et n’est pas considéré comme fiable."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” no está verificado y no se trata como confiable."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” não está verificado e não é tratado como confiável."
+          }
+        }
+      }
+    },
+    "environment.match.unverifiedProtected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is unverified and requires paste confirmation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”未验证，粘贴时需要确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「%@」未驗證，貼上時需要確認。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” は未確認であり、貼り付け時に確認が必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”은(는) 확인되지 않았으며 붙여넣기 시 확인이 필요합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„%@“ ist nicht verifiziert und erfordert eine Bestätigung beim Einfügen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "« %@ » n’est pas vérifié et exige une confirmation avant collage."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” no está verificado y requiere confirmación al pegar."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” não está verificado e exige confirmação ao colar."
+          }
+        }
+      }
+    },
+    "environment.match.fixSyntaxFirst": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix the syntax error above to preview host matching."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "请先修复上方语法错误，再预览主机匹配结果。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請先修正上方語法錯誤，再預覽主機比對結果。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ホストの一致をプレビューするには、上の構文エラーを修正してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "호스트 일치를 미리 보려면 위의 구문 오류를 먼저 수정하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Beheben Sie zuerst den Syntaxfehler oben, um die Host-Zuordnung zu prüfen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corrigez d’abord l’erreur de syntaxe ci-dessus pour vérifier la correspondance."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corrige primero el error de sintaxis de arriba para comprobar el host."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corrija primeiro o erro de sintaxe acima para testar a correspondência."
+          }
+        }
+      }
+    },
+    "privacy.share.maskOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masking is off. Secrets and home paths will be included in this draft as shown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已关闭脱敏。敏感内容和主目录路径将按预览原样写入草稿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已關閉去識別化。敏感內容與家目錄路徑將依預覽原樣寫入草稿。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "マスクはオフです。機密情報とホームパスはプレビューの通り下書きに含まれます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "마스킹이 꺼져 있습니다. 민감한 정보와 홈 경로가 미리보기 그대로 초안에 포함됩니다。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maskierung ist aus. Geheimnisse und Home-Pfade werden wie angezeigt in den Entwurf übernommen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le masquage est désactivé. Les secrets et chemins personnels seront inclus tels quels dans le brouillon."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El enmascarado está desactivado. Los secretos y rutas personales se incluirán tal cual en el borrador."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A ocultação está desativada. Segredos e caminhos pessoais serão incluídos no rascunho como exibido."
+          }
+        }
+      }
+    },
+    "privacy.share.maskOffWithPath": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masking is off. Secrets, home paths, and the additional path above are no longer hidden."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已关闭脱敏。敏感内容、主目录路径以及上方额外指定的路径均不再遮盖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已關閉去識別化。敏感內容、家目錄路徑以及上方額外指定的路徑皆不再遮蓋。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "マスクはオフです。機密情報、ホームパス、および上で指定した追加パスは隠されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "마스킹이 꺼져 있습니다. 민감한 정보, 홈 경로 및 위에 추가 지정한 경로가 더 이상 가려지지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maskierung ist aus. Geheimnisse, Home-Pfade und der oben angegebene Zusatzpfad werden nicht mehr verborgen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le masquage est désactivé. Les secrets, chemins personnels et le chemin supplémentaire ci-dessus ne sont plus masqués."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El enmascarado está desactivado. Los secretos, rutas personales y la ruta adicional de arriba ya no se ocultan."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A ocultação está desativada. Segredos, caminhos pessoais e o caminho adicional acima não são mais ocultados."
+          }
+        }
+      }
+    },
+    "settings.status.agentProcessesLong": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved without truncation. macOS reports at most 32 UTF-8 bytes for direct process names, so these may not match completely: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已按原样保存（未截断）。macOS 直接上报的进程名最多 32 个 UTF-8 字节，以下名称可能无法完整识别：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已依原樣儲存（未截斷）。macOS 直接回報的行程名稱最多 32 個 UTF-8 位元組，以下名稱可能無法完整辨識：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "切り詰めずに保存しました。macOS が直接報告するプロセス名は最大 32 UTF-8 バイトのため、以下は完全に一致しない場合があります: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "잘림 없이 저장되었습니다. macOS가 직접 보고하는 프로세스 이름은 최대 32 UTF-8바이트이므로 다음 이름은 완전히 일치하지 않을 수 있습니다: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ungekürzt gespeichert. macOS meldet für direkte Prozessnamen höchstens 32 UTF-8-Bytes; diese werden ggf. nicht vollständig erkannt: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Enregistré sans troncature. macOS signale au plus 32 octets UTF-8 pour les noms de processus directs ; ceux-ci risquent de ne pas correspondre entièrement : %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Guardado sin truncar. macOS informa como máximo 32 bytes UTF-8 para nombres de proceso directos; es posible que estos no coincidan por completo: %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Salvo sem truncamento. O macOS informa no máximo 32 bytes UTF-8 para nomes de processo diretos; estes podem não corresponder totalmente: %@"
+          }
+        }
+      }
+    },
+    "settings.warning.agentProcessesMacOSLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can be saved (up to 80 bytes), not truncated, but macOS reports at most 32 UTF-8 bytes for direct process names: %@. Detection alone does not enable trusted waiting events."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "可按原样保存（上限 80 字节，不截断），但 macOS 直接上报的进程名最多 32 个 UTF-8 字节：%@。仅识别进程名不会启用可信的等待事件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "可依原樣儲存（上限 80 位元組，不截斷），但 macOS 直接回報的行程名稱最多 32 個 UTF-8 位元組：%@。僅辨識行程名稱不會啟用可信的等待事件。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "切り詰めずに保存できます（最大 80 バイト）が、macOS が直接報告するプロセス名は最大 32 UTF-8 バイトです: %@。プロセス検出だけでは信頼できる待機イベントにはなりません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "잘림 없이 저장할 수 있지만(최대 80바이트), macOS가 직접 보고하는 프로세스 이름은 최대 32 UTF-8바이트입니다: %@. 프로세스 감지만으로는 신뢰할 수 있는 대기 이벤트가 활성화되지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Speicherbar (bis 80 Bytes, ungekürzt), aber macOS meldet direkt höchstens 32 UTF-8-Bytes: %@. Erkennung allein erzeugt keine vertrauenswürdigen Warteereignisse."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Enregistrable (jusqu’à 80 octets, sans troncature), mais macOS signale au plus 32 octets UTF-8 : %@. La détection seule ne crée pas d’événements d’attente fiables."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se puede guardar (hasta 80 bytes, sin truncar), pero macOS informa como máximo 32 bytes UTF-8: %@. Detectar el proceso no habilita eventos de espera confiables."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pode ser salvo (até 80 bytes, sem truncamento), mas o macOS informa no máximo 32 bytes UTF-8: %@. Apenas detectar o processo não ativa eventos de espera confiáveis."
+          }
+        }
+      }
+    },
+    "keyboard.recall.registrationFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system couldn’t register this shortcut (another app may hold it). Choose another combination."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "系统无法注册此快捷键（可能已被其他应用占用），请选择其他组合。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "系統無法註冊此快速鍵（可能已被其他應用程式占用），請選擇其他組合。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "システムはこのショートカットを登録できませんでした（他のアプリが使用中の可能性があります）。別の組み合わせを選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시스템에서 이 단축키를 등록할 수 없습니다(다른 앱이 사용 중일 수 있습니다). 다른 조합을 선택하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Das System konnte diesen Kurzbefehl nicht registrieren (möglicherweise von einer anderen App belegt). Wählen Sie eine andere Kombination."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le système n’a pas pu enregistrer ce raccourci (une autre app l’utilise peut-être). Choisissez une autre combinaison."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El sistema no pudo registrar este atajo (otra app puede estar usándolo). Elige otra combinación."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O sistema não conseguiu registrar este atalho (outro app pode estar usando). Escolha outra combinação."
+          }
+        }
+      }
+    },
+    "keyboard.recall.noWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut is active. Open an ordinary terminal window to recall it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "快捷键已启用。打开一个普通终端窗口即可唤回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "快速鍵已啟用。開啟一個一般終端機視窗即可喚回。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ショートカットは有効です。呼び戻すには通常のターミナルウィンドウを開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "단축키가 활성화되었습니다. 불러오려면 일반 터미널 창을 여세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kurzbefehl ist aktiv. Öffnen Sie ein reguläres Terminalfenster, um es aufzurufen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le raccourci est actif. Ouvrez une fenêtre de terminal ordinaire pour la rappeler."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El atajo está activo. Abre una ventana de terminal normal para traerla al frente."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O atalho está ativo. Abra uma janela de terminal comum para trazê-la de volta."
+          }
+        }
+      }
+    },
+    "keyboard.recall.temporarilyUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut is active, but recall is temporarily unavailable while a window is busy or a dialog is open."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "快捷键已启用，但窗口正忙或有对话框打开时暂时无法唤回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "快速鍵已啟用，但視窗忙碌或有對話框開啟時暫時無法喚回。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ショートカットは有効ですが、ウィンドウが処理中またはダイアログが開いているため一時的に利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "단축키가 활성화되어 있지만 창이 작업 중이거나 대화 상자가 열려 있어 일시적으로 불러올 수 없습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kurzbefehl ist aktiv, aber vorübergehend nicht verfügbar, solange ein Fenster beschäftigt oder ein Dialog geöffnet ist."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le raccourci est actif, mais le rappel est temporairement indisponible pendant qu’une fenêtre est occupée ou qu’une boîte de dialogue est ouverte."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El atajo está activo, pero no está disponible temporalmente mientras una ventana está ocupada o hay un diálogo abierto."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O atalho está ativo, mas a chamada está temporariamente indisponível enquanto uma janela está ocupada ou há um diálogo aberto."
+          }
+        }
+      }
+    },
+    "about.repository": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project Repository"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "项目仓库"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "專案儲存庫"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "プロジェクトリポジトリ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "프로젝트 저장소"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Projekt-Repository"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dépôt du projet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Repositorio del proyecto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Repositório do projeto"
+          }
+        }
+      }
+    },
+    "about.userGuide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User Guide"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "用户指南"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "使用指南"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ユーザーガイド"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "사용자 가이드"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Benutzerhandbuch"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Guide d’utilisation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Guía del usuario"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Guia do usuário"
+          }
+        }
+      }
     }
 
   }

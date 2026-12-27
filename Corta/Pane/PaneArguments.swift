@@ -27,24 +27,30 @@ extension TerminalPaneViewController {
     @objc func reuseArgument(_: Any?) {
         guard canReuseArgument, let session else { return }
         let grid = session.snapshot()
-        scanOutput { RecentArguments.entries(in: grid) } completion: { pane, entries in
-            pane.reviewArguments(entries)
+        scanOutput { RecentArguments.scan(in: grid) } completion: { pane, result in
+            pane.reviewArguments(result)
         }
     }
 
-    private func reviewArguments(_ entries: [RecentArguments.Entry]) {
+    private func reviewArguments(_ result: RecentArguments.ScanResult) {
         guard canReuseArgument, let window = view.window, let session else { return }
+        let entries = result.entries
         guard !entries.isEmpty else {
-            terminalView?.showToast(L10n.text("arguments.empty"), kind: .warning)
+            let key = (result.hasOlderOutput || result.skippedLines) ? "arguments.emptyPartial" : "arguments.empty"
+            terminalView?.showToast(L10n.text(key), kind: .warning)
             return
         }
+        let scopeNote: String? = (result.hasOlderOutput || result.skippedLines || result.reachedLimit)
+            ? L10n.text("arguments.partialScope") : nil
         let generation = taskNotifier.sessionGeneration
         let rows = entries.enumerated().map { index, entry in
             let argument = entry.argument
             return PaneReview.Row(id: index, group: argument.kind.title,
                                   summary: argument.value, preview: PaneCommands.shellQuoted(argument.value))
         }
-        PaneReview.present(in: window, kind: .arguments, rows: rows) { [weak self, weak session, weak window] choice in
+        PaneReview.present(
+            in: window, kind: .arguments, rows: rows, scopeNote: scopeNote
+        ) { [weak self, weak session, weak window] choice in
             guard case let .use(index) = choice, let self, let session, let window else { return }
             let entry = entries[index]
             guard self.canReuseArgument, self.holdsWindowFocus, self.view.window === window,

@@ -35,6 +35,7 @@ struct PaneReview: View {
 
     let rows: [Row]
     let kind: Kind
+    var scopeNote: String?
     private var note: String { L10n.text(kind == .diagnostics ? "diagnostics.note" : "arguments.note") }
     private var action: String { L10n.text(kind == .diagnostics ? "diagnostics.copy" : "arguments.add") }
     let choose: (Choice?) -> Void
@@ -98,7 +99,25 @@ struct PaneReview: View {
             }
         }
         .listStyle(.inset)
-        .overlay { if visible.isEmpty { Text(verbatim: L10n.text("search.noResults")) } }
+        .overlay {
+            if visible.isEmpty {
+                VStack(spacing: 8) {
+                    Text(verbatim: L10n.text("search.noResults"))
+                        .fontWeight(.medium)
+                    if let scopeNote {
+                        Text(verbatim: scopeNote)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    if !query.isEmpty {
+                        Button(L10n.text("settings.search.clear")) { query = "" }
+                            .cortaSecondaryGlassButton()
+                    }
+                }
+                .padding()
+            }
+        }
     }
 
     private var controls: some View {
@@ -125,7 +144,7 @@ struct PaneReview: View {
     }
 
     static func present(
-        in parent: NSWindow, kind: Kind, rows: [Row],
+        in parent: NSWindow, kind: Kind, rows: [Row], scopeNote: String? = nil,
         completion: @escaping (Choice) -> Void
     ) {
         guard parent.attachedSheet == nil else { return }
@@ -136,7 +155,7 @@ struct PaneReview: View {
         panel.isReleasedWhenClosed = false
         panel.title = L10n.text(kind == .diagnostics ? "diagnostics.inspect" : "arguments.action")
         var result: Choice?
-        let review = Self(rows: rows, kind: kind) { [weak panel] choice in
+        let review = Self(rows: rows, kind: kind, scopeNote: scopeNote) { [weak panel] choice in
             guard let panel, let parent = panel.sheetParent,
                   !WorkspaceKeys.isComposing(panel.firstResponder) else { return }
             if let event = NSApp.currentEvent, event.type == .keyDown {

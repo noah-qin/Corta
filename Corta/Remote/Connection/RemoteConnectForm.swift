@@ -29,6 +29,7 @@ struct RemoteConnectForm: View {
     @Binding var fields: SSHTargetFields
     var paneFiles: RemoteConnectPaneFiles?
     var inNewWindow: Binding<Bool>?
+    var target: RemoteConnectTarget = .newWindowOnly
     /// A line above the fields — where a prefilled name came from.
     var notice: String?
     var error: String?
@@ -61,16 +62,18 @@ struct RemoteConnectForm: View {
 
     private var isCompact: Bool { (sheetSize?.height ?? .infinity) < 520 || !hasRoomForPort }
 
-    private var contentSpacing: CGFloat {
-        isCompact ? 10 : (sheetSize?.height ?? .infinity) < 560 ? 12 : 16
-    }
+    private var contentSpacing: CGFloat { isCompact ? 10 : (sheetSize?.height ?? .infinity) < 560 ? 12 : 16 }
     private var horizontalInset: CGFloat { isCompact ? 18 : 24 }
     private var verticalInset: CGFloat { isCompact ? 14 : 24 }
 
-    private var canConnect: Bool {
-        if fields.isEmpty { return paneFiles != nil && mode == .sftp && !fields.hasInvalidPort }
-        return fields.inputProblem == nil
+    private var resolvedAction: RemoteConnectRouting.Resolution {
+        RemoteConnectRouting.resolve(.init(
+            mode: mode, fields: fields, hasPaneFiles: paneFiles != nil,
+            inNewWindow: inNewWindow?.wrappedValue ?? false,
+            target: target, isPaneChoice: inNewWindow == nil && modeSelection == nil))
     }
+
+    private var canConnect: Bool { resolvedAction.enabled }
 
     var body: some View {
         RemoteConnectLayout(availableHeight: sheetSize?.height) {
@@ -130,7 +133,7 @@ struct RemoteConnectForm: View {
             // Files has no window option. Keep its space so switching modes
             // never moves the host list or asks AppKit to resize the sheet.
             if let inNewWindow {
-                RemoteConnectDestination(mode: mode, inNewWindow: inNewWindow)
+                RemoteConnectDestination(mode: mode, inNewWindow: inNewWindow, target: target)
             }
             if let error {
                 validationMessage(error).padding(.horizontal, 6)
@@ -153,18 +156,19 @@ struct RemoteConnectForm: View {
         HStack(spacing: isCompact ? 12 : 20) {
             Spacer(minLength: 0)
             if let onCancel {
-                Button(action: onCancel) {
+                Button { if RemoteConnectPanel.allowAction(consumeReturn: false) { onCancel() } } label: {
                     Text(L10n.text("common.cancel")).frame(minWidth: isCompact ? 54 : 72)
                 }
-                .cortaSecondaryGlassButton()
-                .keyboardShortcut(.cancelAction)
+                .cortaSecondaryGlassButton().keyboardShortcut(.cancelAction)
             }
             Button(action: submit) {
-                Text(L10n.text("sftp.host.connect")).frame(minWidth: isCompact ? 54 : 72)
+                RemoteConnectSubmitLabel(title: resolvedAction.buttonTitle,
+                                         reserveModeTitles: modeSelection != nil, minWidth: isCompact ? 54 : 72)
             }
             .cortaPrimaryGlassButton()
             .keyboardShortcut(.defaultAction)
             .disabled(!canConnect)
+            .accessibilityIdentifier("connect-submit")
         }
         .controlSize(isCompact ? .regular : .large)
         .padding(.horizontal, horizontalInset)
@@ -174,13 +178,12 @@ struct RemoteConnectForm: View {
     }
 
     private func submit() {
-        if canConnect { onConnect() }
+        if RemoteConnectPanel.allowAction(consumeReturn: true), canConnect { onConnect() }
     }
 
     private func validationMessage(_ message: String) -> some View {
         Label(message, systemImage: "exclamationmark.triangle.fill")
-            .font(.callout).foregroundStyle(.red)
-            .textSelection(.enabled)
+            .font(.callout).foregroundStyle(.red).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -227,19 +230,15 @@ struct RemoteConnectForm: View {
                 // address bar's do; Return then connects to the one picked.
                 .onKeyPress(.downArrow) { stepSuggestion(by: 1) }
                 .onKeyPress(.upArrow) { stepSuggestion(by: -1) }
-                .accessibilityLabel(L10n.text("ui.ssh.host"))
-                .accessibilityIdentifier("connect-host")
+                .accessibilityLabel(L10n.text("ui.ssh.host")).accessibilityIdentifier("connect-host")
         }
-        .padding(.horizontal, CortaDesign.Spacing.section)
-        .frame(height: isCompact ? 36 : 44)
+        .padding(.horizontal, CortaDesign.Spacing.section).frame(height: isCompact ? 36 : 44)
         .glassEffect(.regular.interactive(), in: .capsule)
         .overlay {
-            Capsule()
-                .strokeBorder(Color.accentColor.opacity(hostFocused ? 0.7 : 0), lineWidth: 2)
+            Capsule().strokeBorder(Color.accentColor.opacity(hostFocused ? 0.7 : 0), lineWidth: 2)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hostFocused)
         }
-        .contentShape(.capsule)
-        .onTapGesture { hostFocused = true }
+        .contentShape(.capsule).onTapGesture { hostFocused = true }
     }
 
     /// The focused pane's host, one Return away when the field is empty.
@@ -462,6 +461,7 @@ extension RemoteConnectForm {
 
     /// Moves the pick through the visible suggestions, recents first.
     private func stepSuggestion(by delta: Int) -> KeyPress.Result {
+        guard !WorkspaceKeys.isComposing(NSApp.keyWindow?.firstResponder) else { return .ignored }
         let shown = visibleSuggestions
         let suggestions = shown.recents + shown.aliases
         guard !suggestions.isEmpty else { return .ignored }

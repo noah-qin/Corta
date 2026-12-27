@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import Foundation
 import Testing
 
@@ -110,5 +111,86 @@ struct QuickJumpTests {
         #expect(model.selection == other.id)
         model.move(3)
         #expect(model.selection == other.id)
+    }
+
+    @Test func staleTargetShowsNoticeKeepsQueryAndNeverFallsBackToSameName() throws {
+        let stale = QuickJump.Item(title: "API", detail: "old session", symbol: "terminal",
+                                   action: .focus(pane: UUID(), session: UUID()))
+        let survivor = QuickJump.Item(title: "API", detail: "live session", symbol: "terminal",
+                                      action: .focus(pane: UUID(), session: UUID()))
+        let model = QuickJump(entries: [stale, survivor])
+        model.query = "API"
+        #expect(model.selection == stale.id)
+        var activated: [String] = []
+        let ok = model.activate(stale.id) { item in
+            activated.append(item.id)
+            return false
+        }
+        #expect(!ok)
+        #expect(activated == [stale.id])
+        #expect(model.query == "API")
+        #expect(model.selection == nil)
+        #expect(model.notice == L10n.text("jump.unavailable"))
+        #expect(model.rows.map(\.id) == [survivor.id])
+
+        model.move(1)
+        #expect(model.selection == survivor.id && model.notice == nil)
+        let ok2 = model.activate(survivor.id) { item in
+            activated.append(item.id)
+            return true
+        }
+        #expect(ok2 && activated == [stale.id, survivor.id])
+    }
+
+    @Test func deletedDirectoryIsRejectedAsStale() throws {
+        let missing = "/tmp/corta-nonexistent-\(UUID().uuidString)"
+        let item = QuickJump.Item(title: "gone", detail: missing, symbol: "folder", action: .directory(missing))
+        let model = QuickJump(entries: [item])
+        let delegate = AppDelegate()
+        let ok = model.activate(item.id, delegate: delegate, directoryExists: { _ in false })
+        #expect(!ok)
+        #expect(model.rows.isEmpty && model.selection == nil)
+        #expect(model.notice == L10n.text("jump.unavailable"))
+    }
+
+    @Test func panelAnnouncesStaleTargetHandlesLayeredEscapeAndRepeatReturn() throws {
+        let stale = QuickJump.Item(title: "API", detail: "old", symbol: "terminal",
+                                   action: .focus(pane: UUID(), session: UUID()))
+        let survivor = QuickJump.Item(title: "API", detail: "live", symbol: "terminal",
+                                      action: .focus(pane: UUID(), session: UUID()))
+        let model = QuickJump(entries: [stale, survivor])
+        model.query = "API"
+        let panel = QuickJumpPanel(model: model)
+        defer { panel.close() }
+        var announcements: [(String, NSAccessibilityPriorityLevel)] = []
+        var attempts: [String] = []
+        panel.announce = { announcements.append(($0, $1)) }
+        panel.activateItem = { id in
+            attempts.append(id)
+            return model.activate(id) { _ in false }
+        }
+        let returnKey = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: false, keyCode: 36))
+        let repeatReturn = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: true, keyCode: 36))
+        #expect(panel.handle(returnKey, requireVisible: false))
+        #expect(panel.handle(repeatReturn, requireVisible: false))
+        #expect(attempts == [stale.id])
+        #expect(model.query == "API" && !panel.didRequestClose)
+        #expect(announcements.contains { $0.0 == L10n.text("jump.unavailable") && $0.1 == .high })
+
+        let esc = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+            isARepeat: false, keyCode: 53))
+        // First Esc clears query; second Esc closes.
+        #expect(panel.handle(esc, requireVisible: false))
+        #expect(model.query.isEmpty && !panel.didRequestClose)
+        #expect(panel.handle(esc, requireVisible: false))
+        #expect(panel.didRequestClose)
     }
 }
