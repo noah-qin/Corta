@@ -37,6 +37,7 @@ public enum CortaIPCAction: String, Codable, Sendable, Equatable {
     case simScreenshot = "sim.screenshot"
     case simTap = "sim.tap"
     case simSwipe = "sim.swipe"
+    case simPinch = "sim.pinch"
     case simStatus = "sim.status"
     case simCapabilities = "sim.capabilities"
     case simLaunch = "sim.launch"

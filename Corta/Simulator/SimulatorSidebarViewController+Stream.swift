@@ -43,60 +43,28 @@ extension SimulatorSidebarViewController {
         // Nothing to draw into while hidden; `windowOcclusionChanged` starts it.
         guard view.window?.occlusionState.contains(.visible) != false else { return }
         scheduleWaitingPlaceholder()
-        let startGeneration = rotationGeneration
         let openingEpoch = streamEpoch
-        if let cached = knownOrientations[normalized] {
-            setOrientation(cached, animated: false, animateSidebar: true, forceNotify: true)
-            openIOSLiveStream(udid: normalized)
-            checkCachedOrientation(normalized, startGeneration: startGeneration)
-        } else {
-            pendingIOSStreamUDID = normalized
-            Task { [weak self] in
-                let current = await SimctlManager.currentOrientation(udid: normalized)
-                await MainActor.run {
-                    guard let self, self.canStream, self.streamEpoch == openingEpoch,
-                          self.pendingIOSStreamUDID == normalized else { return }
-                    self.pendingIOSStreamUDID = nil
-                    guard self.model.device?.udid.simulatorKey == normalized,
-                        self.model.isActiveBooted
-                    else { return }
-                    let initial = current ?? .portrait
-                    self.knownOrientations[normalized] = initial
-                    if self.rotationGeneration == startGeneration {
-                        self.setOrientation(initial, animated: false, animateSidebar: true, forceNotify: true)
-                    }
-                    self.openIOSLiveStream(udid: normalized)
-                }
-            }
-        }
-    }
-
-    private func checkCachedOrientation(_ normalized: String, startGeneration: UInt64) {
+        pendingIOSStreamUDID = normalized
         Task { [weak self] in
-            guard let current = await SimctlManager.currentOrientation(udid: normalized) else { return }
-            await MainActor.run {
-                guard let self,
-                    self.screenStream?.udid == normalized,
-                    self.screenStream?.isFoldable != true,
-                    !self.isRotatingLocally,
-                    self.rotationGeneration == startGeneration
-                else { return }
-                self.knownOrientations[normalized] = current
-                if self.model.orientation != current {
-                    self.setOrientation(current, animated: false, animateSidebar: true)
-                }
-            }
+            let panel = try? await SimulatorIntegratedPanel.confirmed(udid: normalized)
+            guard let self, self.canStream, self.streamEpoch == openingEpoch,
+                self.pendingIOSStreamUDID == normalized else { return }
+            self.pendingIOSStreamUDID = nil
+            guard self.model.device?.udid.simulatorKey == normalized, self.model.isActiveBooted else { return }
+            guard let panel else { self.fallBackToSnapshots(); return }
+            self.applyDisplay(panel, initial: true)
+            self.openIOSLiveStream(udid: normalized, initial: panel)
         }
     }
 
-    private func openIOSLiveStream(udid normalized: String) {
+    private func openIOSLiveStream(udid normalized: String, initial: SimulatorIntegratedPanel) {
         liveDisplayController.setPaused(false)
         let renderer = liveDisplayController.renderer
         let session = renderer.beginSession()
         let epoch = streamEpoch
         let reportState = Mutex<(hasSurface: Bool, size: CGSize)>((false, .zero))
         let stream = SimulatorScreenStream(
-            udid: normalized,
+            udid: normalized, initial: initial,
             onSurfaceUpdate: { [weak self] surface, _ in
                 let size = surface.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
                 let hasSurface = surface != nil
@@ -118,8 +86,12 @@ extension SimulatorSidebarViewController {
             onFrame: {
                 renderer.notifyFrame()
             },
-            onOrientationChange: { [weak self] orientation in
-                self?.refreshOrientation(udid: normalized, orientation: orientation)
+            onOrientationChange: { [weak self] panel in
+                Task { @MainActor [weak self] in
+                    guard let self, self.streamEpoch == epoch, self.screenStream?.udid == normalized,
+                        self.screenStream?.selected == panel else { return }
+                    self.applyDisplay(panel)
+                }
             },
             onFailure: { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -146,30 +118,29 @@ extension SimulatorSidebarViewController {
             }
         } else {
             scheduleExternalSyncRefresh()
+            // DeviceKit owns two independent views. A transient disconnect
+            // of the outgoing raw surface must not recreate the 3D model.
+            if model.usesNativeDuo, model.hasLiveStream, model.isActiveBooted { return }
         }
         if model.hasLiveStream != hasSurface {
             model.hasLiveStream = hasSurface
         }
     }
 
-    nonisolated private func refreshOrientation(udid normalized: String, orientation: UInt32) {
-        Task { [weak self] in
-            guard let self else { return }
-            let rotating = await MainActor.run { self.isRotatingLocally || self.model.isChangingHinge }
-            guard !rotating else { return }
-            let dual = await MainActor.run { self.screenStream?.isFoldable == true }
-            let resolved = dual ? SimctlManager.PhysicalOrientation(rawValue: orientation)
-                : await SimctlManager.currentOrientation(udid: normalized)
-            guard let actual = resolved else { return }
-            await MainActor.run {
-                guard self.screenStream?.udid == normalized,
-                    !self.isRotatingLocally, !self.model.isChangingHinge
-                else { return }
-                self.knownOrientations[normalized] = actual
-                if self.model.orientation != actual {
-                    self.setOrientation(actual, animated: !dual, animateSidebar: true)
-                }
+    func applyDisplay(_ panel: SimulatorIntegratedPanel, initial: Bool = false) {
+        model.activeIOSPanel = panel
+        // Physical pose is separate from the active panel's framebuffer axes.
+        // Only the raw, non-DeviceKit preview needs a transform from these axes.
+        let native = model.usesNativeDuo
+        guard let visible = panel.previewOrientation(nativeDuo: native) else {
+            if native && reportedLandscape {
+                reportedLandscape = false
+                onOrientationChanged?(false, false)
             }
+            return
+        }
+        if initial || model.orientation != visible {
+            setOrientation(visible, animated: false, animateSidebar: !native, forceNotify: initial)
         }
     }
 

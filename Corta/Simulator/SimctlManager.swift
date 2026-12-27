@@ -194,16 +194,17 @@ nonisolated enum SimctlManager {
         static func parse(json: Data) -> Self? {
             guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
                 let result = root["result"] as? [String: Any] else { return nil }
-            for key in ["deviceOrientationNonFlat", "deviceOrientation"] {
-                switch result[key] as? String {
-                case "portrait": return .portrait
-                case "portraitUpsideDown": return .portraitUpsideDown
-                case "landscapeRight": return .landscapeRight
-                case "landscapeLeft": return .landscapeLeft
-                default: continue
-                }
+            return named(result["deviceOrientationNonFlat"] as? String) ?? named(result["deviceOrientation"] as? String)
+        }
+
+        static func named(_ value: String?) -> Self? {
+            switch value {
+            case "portrait": .portrait
+            case "portraitUpsideDown": .portraitUpsideDown
+            case "landscapeRight": .landscapeRight
+            case "landscapeLeft": .landscapeLeft
+            default: nil
             }
-            return nil
         }
     }
 

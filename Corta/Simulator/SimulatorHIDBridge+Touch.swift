@@ -227,3 +227,32 @@ nonisolated extension SimulatorHIDBridge {
         }
     }
 }
+
+nonisolated extension SimulatorDTUHIDClient {
+    /// Both fingers travel in the same digitizer event and use one panel
+    /// transform for the whole gesture. Always lift on request cancellation.
+    func pinch(udid: String, panel: SimulatorIntegratedPanel, around center: CGPoint, outward: Bool) async throws {
+        let radius = min(0.195, 0.8 * min(center.x, 1 - center.x))
+        func fingers(_ step: Int, _ phase: SimulatorHIDBridge.TouchPhase) throws {
+            let fraction = CGFloat(outward ? step : 30 - step) / 30
+            let dx = radius * (0.23 + 0.77 * fraction)
+            let left = CGPoint(x: center.x - dx, y: center.y)
+            let right = CGPoint(x: center.x + dx, y: center.y)
+            try sendTouch(udid: udid, point: panel.digitizerPoint(left),
+                second: panel.digitizerPoint(right), phase: phase)
+        }
+        try Task.checkCancellation()
+        try fingers(0, .began)
+        var last = 0
+        do {
+            for step in 1...30 {
+                try await Task.sleep(for: .milliseconds(18))
+                try fingers(step, step < 30 ? .moved : .ended)
+                last = step
+            }
+        } catch {
+            try? fingers(last, .ended)
+            throw error
+        }
+    }
+}

@@ -20,12 +20,9 @@ import Foundation
 
 extension CortaIPCRouter {
     private static func liveScreenSize(_ id: String, sidebar: SimulatorSidebarViewController?) -> CGSize? {
-        if let model = sidebar?.model, model.device?.udid == id, !model.isAndroid, model.hasLiveStream,
-            model.liveSurfaceSize.width > 0, model.liveSurfaceSize.height > 0 {
-            let size = model.liveSurfaceSize
-            return model.orientation.isLandscape ? CGSize(width: size.height, height: size.width) : size
-        }
-        return nil
+        guard let model = sidebar?.model, model.device?.udid == id,
+            !model.isAndroid, model.hasLiveStream, !model.isDualScreenIOS else { return nil }
+        return model.activeIOSPanel?.visibleSize
     }
 
     static func screenSize(_ id: String, sidebar: SimulatorSidebarViewController?) async throws -> CGSize {

@@ -35,9 +35,11 @@ extension SimulatorSidebarViewController {
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         captureTask = Task { [weak self] in
             do {
-                let image = isAndroid
-                    ? try await AndroidEmulatorManager.capturePreviewImage(udid: udid)
-                    : try await SimctlManager.capturePreviewImage(udid: udid)
+                let (image, selection): (NSImage?, SimulatorIntegratedPanel?) = if isAndroid {
+                    (try await AndroidEmulatorManager.capturePreviewImage(udid: udid), nil)
+                } else {
+                    try await SimctlManager.panelPreview(udid: udid)
+                }
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard let self else { return }
@@ -50,7 +52,8 @@ extension SimulatorSidebarViewController {
                         }
                         self.model.previewImage = image
                         self.model.lastError = nil
-                        self.applyPreviewOrientation(from: image)
+                        if isAndroid { self.applyPreviewOrientation(from: image) }
+                        self.applyPreviewSelection(selection)
                     }
                 }
             } catch {
@@ -62,6 +65,11 @@ extension SimulatorSidebarViewController {
                 }
             }
         }
+    }
+
+    private func applyPreviewSelection(_ panel: SimulatorIntegratedPanel?) {
+        guard let panel, !model.isChangingHinge, !isRotatingLocally else { return }
+        applyDisplay(panel)
     }
 
     func captureScreenshotToDesktop() {

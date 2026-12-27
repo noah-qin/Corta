@@ -34,6 +34,8 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
     private static let buttonService = "com.apple.coredevice.feature.remote.hid.button"
 
     private struct Connections: @unchecked Sendable {
+        let digitizerLock = NSLock()
+        let buttonLock = NSLock()
         var digitizer: xpc_connection_t?
         var button: xpc_connection_t?
         var contactDown = false
@@ -67,33 +69,18 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
 
     func warmUp(udid: String) {
         let key = udid.uppercased()
-        let group = DispatchGroup()
-        let queue = DispatchQueue.global(qos: .userInitiated)
-        group.enter()
-        queue.async { [weak self] in
-            defer { group.leave() }
-            guard let self else { return }
-            do {
-                _ = try self.connection(for: key, service: Self.digitizerService, slot: .digitizer)
-                Self.logger.info("dtuhidd digitizer warmed up for \(key, privacy: .public)")
-            } catch {
-                let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                Self.logger.error("digitizer warm-up failed \(key, privacy: .public): \(message, privacy: .public)")
+        for slot in [Slot.digitizer, .button] {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self else { return }
+                do {
+                    let service = slot == .digitizer ? Self.digitizerService : Self.buttonService
+                    _ = try self.connection(for: key, service: service, slot: slot, warming: true)
+                } catch {
+                    let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                    Self.logger.error("HID warm-up failed \(key, privacy: .public): \(message, privacy: .public)")
+                }
             }
         }
-        group.enter()
-        queue.async { [weak self] in
-            defer { group.leave() }
-            guard let self else { return }
-            do {
-                _ = try self.connection(for: key, service: Self.buttonService, slot: .button)
-                Self.logger.info("dtuhidd button warmed up for \(key, privacy: .public)")
-            } catch {
-                let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                Self.logger.error("button warm-up failed \(key, privacy: .public): \(message, privacy: .public)")
-            }
-        }
-        _ = group.wait(timeout: .now() + 2)
     }
 
     func invalidate(udid: String) {
@@ -104,9 +91,12 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         }
     }
 
-    func sendTouch(udid: String, point: CGPoint, phase: SimulatorHIDBridge.TouchPhase) throws {
+    func sendTouch(
+        udid: String, point: CGPoint, second: CGPoint? = nil, phase: SimulatorHIDBridge.TouchPhase
+    ) throws {
         let key = udid.uppercased()
-        let connection = try connection(for: key, service: Self.digitizerService, slot: .digitizer)
+        guard let connection = try connection(for: key, service: Self.digitizerService, slot: .digitizer)
+        else { throw CancellationError() }
         // Pin a gesture to the panel where it began, even if the hinge
         // crosses the threshold while a finger is still down.
         let target = phase == .began ? SimulatorHIDBridge.shared.resolveTouchPanel(for: key)?.digitizerTarget : nil
@@ -117,7 +107,7 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
             switch phase {
             case .began:
                 if !connections.contactDown {
-                    connections.activeEdge = Self.detectEdge(for: point)
+                    connections.activeEdge = second == nil ? Self.detectEdge(for: point) : 0
                     connections.activeTarget = target ?? 0
                     type = 0
                 } else {
@@ -139,10 +129,8 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
             return (type, edge, connections.activeTarget)
         }
         let payload = xpc_dictionary_create(nil, nil, 0)
-        let pointDict = xpc_dictionary_create(nil, nil, 0)
-        xpc_dictionary_set_double(pointDict, "x", Double(point.x))
-        xpc_dictionary_set_double(pointDict, "y", Double(point.y))
-        xpc_dictionary_set_value(payload, "pointOne", pointDict)
+        xpc_dictionary_set_value(payload, "pointOne", Self.contact(point))
+        if let second { xpc_dictionary_set_value(payload, "pointTwo", Self.contact(second)) }
         xpc_dictionary_set_uint64(payload, "eventType", eventType)
         xpc_dictionary_set_uint64(payload, "edge", edge)
         xpc_dictionary_set_uint64(payload, "target", screen)
@@ -153,9 +141,17 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
             payload: payload)
     }
 
+    private static func contact(_ point: CGPoint) -> xpc_object_t {
+        let dict = xpc_dictionary_create(nil, nil, 0)
+        xpc_dictionary_set_double(dict, "x", point.x)
+        xpc_dictionary_set_double(dict, "y", point.y)
+        return dict
+    }
+
     func setButton(udid: String, usagePage: UInt32, usage: UInt32, down: Bool) throws {
         let key = udid.uppercased()
-        let connection = try connection(for: key, service: Self.buttonService, slot: .button)
+        guard let connection = try connection(for: key, service: Self.buttonService, slot: .button)
+        else { throw CancellationError() }
         let payload = xpc_dictionary_create(nil, nil, 0)
         xpc_dictionary_set_uint64(payload, "usagePage", UInt64(usagePage))
         xpc_dictionary_set_uint64(payload, "usageCode", UInt64(usage))
@@ -172,18 +168,20 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         case button
     }
 
-    private func invalidateSlot(_ slot: Slot, for udid: String) {
+    private func invalidateSlot(_ slot: Slot, for udid: String, source: ObjectIdentifier) {
         let removed = state.withLock { store -> xpc_connection_t? in
             guard var connections = store[udid] else { return nil }
             let existing: xpc_connection_t?
             switch slot {
             case .digitizer:
-                existing = connections.digitizer
+                guard let current = connections.digitizer, ObjectIdentifier(current) == source else { return nil }
+                existing = current
                 connections.digitizer = nil
                 connections.contactDown = false
                 connections.activeEdge = 0
             case .button:
-                existing = connections.button
+                guard let current = connections.button, ObjectIdentifier(current) == source else { return nil }
+                existing = current
                 connections.button = nil
             }
             store[udid] = connections
@@ -192,15 +190,30 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         if let removed { xpc_connection_cancel(removed) }
     }
 
-    private func connection(for udid: String, service: String, slot: Slot) throws -> xpc_connection_t {
-        if let existing = state.withLock({ store -> xpc_connection_t? in
-            switch slot {
-            case .digitizer: store[udid]?.digitizer
-            case .button: store[udid]?.button
-            }
-        }) {
-            return existing
+    private func cachedConnection(for udid: String, slot: Slot) -> xpc_connection_t? {
+        state.withLock { store in
+            slot == .digitizer ? store[udid]?.digitizer : store[udid]?.button
         }
+    }
+
+    private func connection(
+        for udid: String, service: String, slot: Slot, warming: Bool = false
+    ) throws -> xpc_connection_t? {
+        if let existing = cachedConnection(for: udid, slot: slot) { return existing }
+        // Only serialize the handshake for this device and service. Never
+        // hold the connection store's lock while waiting for the guest.
+        let gate = state.withLock { store -> NSLock in
+            let entry = store[udid] ?? Connections()
+            store[udid] = entry
+            return slot == .digitizer ? entry.digitizerLock : entry.buttonLock
+        }
+        if warming {
+            guard gate.try() else { return nil }
+        } else {
+            gate.lock()
+        }
+        defer { gate.unlock() }
+        if let existing = cachedConnection(for: udid, slot: slot) { return existing }
         let created = try connect(udid: udid, service: service, slot: slot)
         do {
             try confirmLiveness(created, feature: service)
@@ -208,15 +221,28 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
             xpc_connection_cancel(created)
             throw error
         }
-        state.withLock { store in
-            var connections = store[udid] ?? Connections()
-            switch slot {
-            case .digitizer: connections.digitizer = created
-            case .button: connections.button = created
-            }
-            store[udid] = connections
+        let installed = install(created, slot: slot, udid: udid, gate: gate)
+        guard installed else {
+            xpc_connection_cancel(created)
+            throw CancellationError()
         }
         return created
+    }
+
+    private func install(_ connection: xpc_connection_t, slot: Slot, udid: String, gate: NSLock) -> Bool {
+        state.withLock { store in
+            guard var entry = store[udid] else { return false }
+            switch slot {
+            case .digitizer:
+                guard entry.digitizerLock === gate else { return false }
+                entry.digitizer = connection
+            case .button:
+                guard entry.buttonLock === gate else { return false }
+                entry.button = connection
+            }
+            store[udid] = entry
+            return true
+        }
     }
 }
 
@@ -262,9 +288,10 @@ nonisolated extension SimulatorDTUHIDClient {
             throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Could not open \(service).")
         }
         enableSim2Host(typed)
+        let source = ObjectIdentifier(typed)
         xpc_connection_set_event_handler(typed) { [weak self] event in
             if let slot, xpc_get_type(event) == XPC_TYPE_ERROR {
-                self?.invalidateSlot(slot, for: udid)
+                self?.invalidateSlot(slot, for: udid, source: source)
             }
         }
         xpc_connection_resume(typed)
@@ -273,29 +300,19 @@ nonisolated extension SimulatorDTUHIDClient {
 
     /// Use a single short-lived vendor channel to order these controls.
     /// Keep the long-lived button and touch channels independent.
-    func setPose(_ hinge: SimulatorHingeAction?, orientation: String, udid: String) throws -> xpc_connection_t {
+    func setHinge(_ hinge: SimulatorHingeAction, udid: String) throws -> xpc_connection_t {
         let service = "com.apple.coredevice.feature.remote.hid.vendordefined"
         let channel = try connect(udid: udid, service: service, slot: nil)
         do {
             try confirmLiveness(channel, feature: service, timeout: 4)
             try Task.checkCancellation()
-            if let hinge {
-                let angle = try vendorPayload("hinge-slider-control", type: "range", value: hinge.rawValue)
-                send(channel, messageType: "IndigoVendorDefinedEvent", feature: service, payload: angle)
-            }
-            try setOrientation(orientation, on: channel)
+            let angle = try vendorPayload("hinge-slider-control", type: "range", value: hinge.rawValue)
+            send(channel, messageType: "IndigoVendorDefinedEvent", feature: service, payload: angle)
             return channel
         } catch {
             xpc_connection_cancel(channel)
             throw error
         }
-    }
-
-    func setOrientation(_ orientation: String, on channel: xpc_connection_t) throws {
-        try Task.checkCancellation()
-        let pose = try vendorPayload("orientation-picker-control", type: "enum", value: orientation)
-        send(channel, messageType: "IndigoVendorDefinedEvent",
-             feature: "com.apple.coredevice.feature.remote.hid.vendordefined", payload: pose)
     }
 
     private func vendorPayload(_ source: String, type: String, value: Any) throws -> xpc_object_t {
@@ -316,7 +333,7 @@ nonisolated extension SimulatorDTUHIDClient {
         return payload
     }
 
-    private func confirmLiveness(_ connection: xpc_connection_t, feature: String, timeout: Double = 1.5) throws {
+    private func confirmLiveness(_ connection: xpc_connection_t, feature: String, timeout: Double = 4) throws {
         let payload = xpc_dictionary_create(nil, nil, 0)
         xpc_dictionary_set_uint64(payload, "usageCode", 0)
         xpc_dictionary_set_uint64(payload, "state", 2)
@@ -327,7 +344,8 @@ nonisolated extension SimulatorDTUHIDClient {
             barrier: true)
         let semaphore = DispatchSemaphore(value: 0)
         let replied = Mutex(false)
-        xpc_connection_send_message_with_reply(connection, message, DispatchQueue.global()) { reply in
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        xpc_connection_send_message_with_reply(connection, message, queue) { reply in
             if xpc_get_type(reply) == XPC_TYPE_DICTIONARY {
                 replied.withLock { $0 = true }
             }

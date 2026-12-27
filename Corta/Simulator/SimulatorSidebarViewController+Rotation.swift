@@ -24,14 +24,10 @@ import UniformTypeIdentifiers
 extension SimulatorSidebarViewController {
     func syncPhysicalOrientation(_ orientation: SimctlManager.PhysicalOrientation, udid: String) async {
         guard model.device?.udid == udid else { return }
-        if model.isDualScreenIOS {
-            guard let panel = await SimulatorIntegratedPanel.current(udid: udid),
-                let display = SimctlManager.PhysicalOrientation(rawValue: panel.orientation),
-                model.device?.udid == udid else { return }
-            syncOrientation(display)
-        } else {
-            syncOrientation(orientation)
-        }
+        guard !model.isAndroid else { syncOrientation(orientation); return }
+        // Physical rotation may be accepted even if the guest keeps its UI locked.
+        screenStream?.refreshPanel()
+        if !model.hasLiveStream { refreshPreviewSoon() }
     }
 
     func syncOrientation(_ orientation: SimctlManager.PhysicalOrientation) {
@@ -45,9 +41,8 @@ extension SimulatorSidebarViewController {
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         let previous = model.orientation
         let predicted = previous.rotated(direction)
-        if model.isDualScreenIOS {
-            guard let next = model.hingeAction else { return }
-            changePose(nil, orientation: predicted, inner: next == .fold)
+        if !isAndroid {
+            rotateIOS(udid, direction)
             return
         }
         let delta: Double = direction == .right ? 90 : -90
@@ -57,15 +52,13 @@ extension SimulatorSidebarViewController {
         setOrientation(predicted, animated: true, preferredDelta: delta)
         Task { [weak self] in
             do {
-                let actual: SimctlManager.PhysicalOrientation? = isAndroid
-                    ? try await AndroidEmulatorManager.rotate(udid: udid, direction: direction)
-                    : try await SimctlManager.rotate(udid: udid, direction: direction)
+                let actual = try await AndroidEmulatorManager.rotate(udid: udid, direction: direction)
                 await MainActor.run {
                     guard let self, self.rotationGeneration == generation else { return }
                     self.isRotatingLocally = false
                     self.model.hidError = nil
-                    self.knownOrientations[udid.simulatorKey] = actual ?? predicted
-                    if let actual, actual != predicted {
+                    self.knownOrientations[udid.simulatorKey] = actual
+                    if actual != predicted {
                         self.setOrientation(actual, animated: true)
                     }
                     if !self.model.hasLiveStream {
@@ -80,6 +73,25 @@ extension SimulatorSidebarViewController {
                     self.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
                 }
             }
+        }
+    }
+
+    private func rotateIOS(_ udid: String, _ direction: SimctlManager.RotationDirection) {
+        guard !isRotatingLocally else { return }
+        isRotatingLocally = true
+        let epoch = streamEpoch
+        Task { [weak self] in
+            do {
+                _ = try await SimctlManager.rotate(udid: udid, direction: direction)
+                guard let self, self.model.device?.udid == udid, self.streamEpoch == epoch else { return }
+                self.model.hidError = nil
+                self.screenStream?.refreshPanel()
+                if !self.model.hasLiveStream { self.refreshPreviewSoon() }
+            } catch {
+                guard let self, self.model.device?.udid == udid, self.streamEpoch == epoch else { return }
+                self.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            }
+            self?.isRotatingLocally = false
         }
     }
 

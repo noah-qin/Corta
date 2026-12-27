@@ -195,6 +195,7 @@
 				C07A000930465E2000E8DD20 /* Embed corta-exec */,
 				C07A002630465E2000E8DD20 /* Embed corta CLI */,
 				D6C0DE010000000000000001 /* Embed sandboxed image decoder */,
+				D6C0DE010000000000000002 /* Embed DeviceKit adapter */,
 			);
 			buildRules = (
 			);
@@ -408,6 +409,28 @@
             runOnlyForDeploymentPostprocessing = 0;
             shellPath = /bin/bash;
             shellScript = "bash \"$SRCROOT/scripts/embed-image-decoder.sh\"";
+        };
+        D6C0DE010000000000000002 /* Embed DeviceKit adapter */ = {
+            isa = PBXShellScriptBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            inputPaths = (
+                "$(SRCROOT)/scripts/device-kit/build.sh",
+                "$(SRCROOT)/scripts/device-kit/Declarations.swift",
+                "$(SRCROOT)/scripts/device-kit/Actions.swift",
+                "$(SRCROOT)/scripts/device-kit/CoreDeclarations.swift",
+                "$(SRCROOT)/scripts/device-kit/UtilityDeclarations.swift",
+                "$(SRCROOT)/scripts/device-kit/CanvasDeclarations.swift",
+                "$(SRCROOT)/scripts/device-kit/Canvas.swift",
+            );
+            name = "Embed DeviceKit adapter";
+            outputPaths = (
+                "$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/CortaNativePoses.dylib",
+                "$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/CortaNativeCanvas.dylib",
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+            shellPath = /bin/bash;
+            shellScript = "bash \"$SRCROOT/scripts/device-kit/build.sh\"";
         };
 /* End PBXShellScriptBuildPhase section */
 

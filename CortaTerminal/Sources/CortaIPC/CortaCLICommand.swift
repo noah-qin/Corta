@@ -52,6 +52,7 @@ public enum CortaCLICommand: Equatable, Sendable {
           sim screenshot    Capture the simulator screen as a PNG file
           sim tap           Tap at normalized (0...1) or pixel coordinates
           sim swipe         Swipe between normalized (0...1) or pixel coordinates
+          sim pinch         Two-finger zoom (supported iOS simulators)
           sim record        Start, stop, check or retry an MP4 recording
           sim status        Show target, screen, capabilities and recording state
           sim inspect       Inspect visible UI for find, wait and assert
@@ -81,6 +82,10 @@ public enum CortaCLICommand: Equatable, Sendable {
 
           swipe --from-x <num> --from-y <num> --to-x <num> --to-y <num> [--duration <sec>] [--udid <udid>] [--json]
               Send a swipe gesture to the active simulator (0...1 normalized or pixels).
+
+          pinch in|out [--x <0.1...0.9> --y <0.1...0.9>] [--udid <udid>] [--json]
+              Move two fingers together or apart around a normalized center (default 0.5, 0.5).
+              Check capabilities for pinch support.
 
           status | capabilities | launch --bundle-id <id>
           text <string> | key enter|delete|tab|escape|left|right|up|down

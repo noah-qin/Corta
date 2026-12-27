@@ -55,7 +55,7 @@ extension SimulatorSidebarViewController {
         }
         let shouldAnimateSidebar = animateSidebar ?? animated
         if landscapeChanged || forceNotify {
-            reportedLandscape = target.isLandscape != naturalLandscape
+            reportedLandscape = !model.usesNativeDuo && (target.isLandscape != naturalLandscape)
             onOrientationChanged?(reportedLandscape, shouldAnimateSidebar)
         }
     }
@@ -88,6 +88,7 @@ extension SimulatorSidebarViewController {
         screenStream?.stop()
         screenStream = nil
         pendingIOSStreamUDID = nil
+        model.activeIOSPanel = nil
         rotationGeneration &+= 1
         isRotatingLocally = false
         clearWaitingPlaceholder()

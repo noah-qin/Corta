@@ -236,7 +236,14 @@ nonisolated enum SimulatorAutomation {
             let size = try SimulatorTempStorage.dimensions(await AndroidEmulatorManager.screenPNG(udid: udid))
             return CGSize(width: size.width, height: size.height)
         }
-        let size = try SimulatorTempStorage.dimensions(await SimctlManager.screenPNG(udid: udid))
+        let panel = try await SimulatorIntegratedPanel.confirmed(udid: udid)
+        return try await visibleSize(panel, udid: udid)
+    }
+
+    static func visibleSize(_ panel: SimulatorIntegratedPanel, udid: String) async throws -> CGSize {
+        if let size = panel.visibleSize { return size }
+        let png = try await SimctlManager.screenPNG(udid: udid, displayID: panel.id, mask: .ignored)
+        let size = try SimulatorTempStorage.dimensions(png)
         return CGSize(width: size.width, height: size.height)
     }
 

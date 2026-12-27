@@ -135,11 +135,25 @@ struct CortaIPCTests {
                 == .simClose(shutdown: true, json: true))
     }
 
+    @Test func pinchCenterAndDirection() throws {
+        let command = try CortaCLICommand.parse(["sim", "pinch", "out", "--x", "0.4", "--y", "0.3", "--json"]).get()
+        guard case .operation(.simPinch, let params, true) = command else {
+            Issue.record("Pinch should use the authorized operation path")
+            return
+        }
+        #expect(params.x == 0.4 && params.y == 0.3 && params.operation == "out")
+        _ = try CortaCLICommand.parse(["sim", "pinch", "in"]).get()
+    }
+
     @Test("CLI parser rejects unknown commands and missing flag values")
     func cliParserErrors() {
         for badArgs in [
             ["unknown"],
             ["sim", "bogus"],
+            ["sim", "pinch", "zoom"],
+            ["sim", "pinch", "in", "--x", "0.2"],
+            ["sim", "pinch", "out", "--x", "nan", "--y", "0.3"],
+            ["sim", "pinch", "out", "--x", "0", "--y", "0.3"],
             ["sim", "run", "--device"],
             ["sim", "run", "--app"],
             ["sim", "screenshot", "--out"],

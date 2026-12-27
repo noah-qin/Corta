@@ -180,7 +180,6 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
     let sendQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-hid")
     let touchQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-touch", qos: .userInteractive)
     let buttonQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-button", qos: .userInteractive)
-    let screenEnumQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-screen-enum", qos: .userInteractive)
     let notifyQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-notify", qos: .utility)
     // Accessed strictly on `touchQueue`.
     var lastBeganUptime: UInt64 = 0
@@ -245,9 +244,7 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
     func warmUp(udid: String) {
         let key = udid.uppercased()
         if SimulatorDTUHIDClient.isRequired {
-            DispatchQueue.global(qos: .userInitiated).async {
-                SimulatorDTUHIDClient.shared.warmUp(udid: key)
-            }
+            SimulatorDTUHIDClient.shared.warmUp(udid: key)
             return
         }
         touchQueue.async { [weak self] in

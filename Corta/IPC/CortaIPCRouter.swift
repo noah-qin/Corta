@@ -31,7 +31,7 @@ enum CortaIPCRouter {
         case .simWait, .simInspect, .simFind, .simAssert, .simScreenshot, .simRecord: configuration.simulatorCLICapture
         case .simRun: configuration.simulatorCLIInput && (params.app == nil || configuration.simulatorCLIInstall)
         case .simClose: params.shutdown == true ? configuration.simulatorCLIShutdown : configuration.simulatorCLIInput
-        case .simLaunch, .simTap, .simSwipe, .simText, .simHome,
+        case .simLaunch, .simTap, .simSwipe, .simPinch, .simText, .simHome,
             .simKey, .simRotate, .simFold, .simUnfold, .simBack: configuration.simulatorCLIInput
         }
     }
@@ -317,7 +317,7 @@ extension CortaIPCRouter {
             try await switchPanel(device, opening: action == .simUnfold, sidebar: sidebar)
         case .simRotate:
             try await rotate(params, device: device, sidebar: sidebar, data: &data)
-        case .simTap, .simSwipe:
+        case .simTap, .simSwipe, .simPinch:
             try await gesture(action, params, device: device, sidebar: sidebar)
         case .simWait, .simInspect, .simFind, .simAssert:
             data = try await query(action, params, device: device, data: data, sidebar: sidebar)
@@ -332,7 +332,7 @@ extension CortaIPCRouter {
         _ sidebar: SimulatorSidebarViewController?, id: String, after action: CortaIPCAction
     ) {
         if sidebar?.model.device?.udid == id, sidebar?.model.isPolling == true,
-            [.simTap, .simSwipe, .simText, .simKey, .simHome, .simBack, .simRotate,
+            [.simTap, .simSwipe, .simPinch, .simText, .simKey, .simHome, .simBack, .simRotate,
              .simFold, .simUnfold, .simLaunch].contains(action) {
             sidebar?.refreshPreviewSoon()
         }
@@ -379,6 +379,7 @@ extension CortaIPCRouter {
     ) async throws {
         let id = device.udid
         let android = device.platform == "android"
+        if action == .simPinch { return try await pinch(params, device: device) }
         let duration = params.duration ?? 0.28
         guard duration.isFinite, (0.05...5).contains(duration) else { throw invalid }
         let coordinates = action == .simTap ? [params.x,

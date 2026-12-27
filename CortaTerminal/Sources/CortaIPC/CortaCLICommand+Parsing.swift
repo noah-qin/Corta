@@ -121,6 +121,11 @@ extension CortaCLICommand {
             }
             switch arg {
             case "--udid": params.udid = value
+            case "--x", "--y":
+                guard action == .simPinch, let number = Double(value), (0.1...0.9).contains(number) else {
+                    return .failure(usageError)
+                }
+                if arg == "--x" { params.x = number } else { params.y = number }
             case "--bundle-id" where action == .simLaunch || action == .simWait: params.bundleId = value
             case "--text" where queries.contains(action): params.text = value
             case "--id" where queries.contains(action): params.selector = value
@@ -150,6 +155,10 @@ extension CortaCLICommand {
             }
             params.key = value
             params.operation = nil
+        case .simPinch:
+            guard ["in", "out"].contains(value), (params.x == nil) == (params.y == nil) else {
+                return .failure(usageError)
+            }
         case .simRotate:
             guard ["left", "right"].contains(value) else { return .failure(usageError) }
         case .simRecord:

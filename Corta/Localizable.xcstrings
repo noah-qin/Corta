@@ -77451,55 +77451,113 @@
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Der Bildschirm hat nicht gewechselt. Versuche es in Device Hub."
+            "value": "Der aktive Bildschirm konnte nicht bestätigt werden. Versuche es erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The display didn’t switch. Try the controls in Device Hub."
+            "value": "Couldn’t confirm the active display. Try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "La pantalla no ha cambiado. Prueba los controles de Device Hub."
+            "value": "No se pudo confirmar la pantalla activa. Vuelve a intentarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "L’écran n’a pas changé. Essayez les commandes de Device Hub."
+            "value": "Impossible de confirmer l’écran actif. Réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "画面が切り替わりませんでした。Device Hub で操作してください。"
+            "value": "使用中の画面を確認できませんでした。もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "화면이 전환되지 않았습니다. Device Hub에서 시도하세요."
+            "value": "활성 화면을 확인할 수 없습니다. 다시 시도하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "A tela não mudou. Tente os controles do Device Hub."
+            "value": "Não foi possível confirmar a tela ativa. Tente novamente."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "屏幕未切换，请在 Device Hub 中尝试折叠或展开。"
+            "value": "暂时无法确认当前屏幕，请重试。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "螢幕未切換，請在 Device Hub 中嘗試摺疊或展開。"
+            "value": "暫時無法確認目前的螢幕，請再試一次。"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.migrationFailed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datenmigration im Simulator ist fehlgeschlagen. Warte, bis der Startbildschirm erscheint, und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator data migration failed. Wait for the Home Screen to appear, then retry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La migración de datos del simulador ha fallado. Espera a que aparezca la pantalla de inicio y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La migration des données du simulateur a échoué. Attendez l’affichage de l’écran d’accueil, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレータのデータ移行に失敗しました。ホーム画面が表示されるまで待ってから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터 데이터 마이그레이션에 실패했습니다. 홈 화면이 표시되면 다시 시도하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A migração de dados do simulador falhou. Aguarde a tela de início aparecer e tente novamente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器数据迁移失败。请等主屏幕出现后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器資料移轉失敗。請等主畫面出現後再試一次。"
           }
         }
       }

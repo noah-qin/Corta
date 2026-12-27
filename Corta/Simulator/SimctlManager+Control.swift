@@ -68,6 +68,8 @@ nonisolated extension SimctlManager {
                 stderr: output.stderr,
                 fallback: "Failed to rotate simulator \(direction.rawValue).")
         }
+        await SimulatorPreviewDisplay.shared.invalidate(udid)
+        guard DeviceControlJSON.valid(output.stdout) else { return nil }
         return PhysicalOrientation.parse(json: output.stdout)
     }
 
@@ -77,6 +79,7 @@ nonisolated extension SimctlManager {
             timeoutSeconds: 5),
             output.status == 0
         else { return nil }
+        guard DeviceControlJSON.valid(output.stdout) else { return nil }
         return PhysicalOrientation.parse(json: output.stdout)
     }
 
