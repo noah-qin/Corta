@@ -27,7 +27,7 @@ extension WorkspaceLiveSyncTests {
         let second = try openFixture("Other", in: coordinator)
         let window = try #require(first.window)
         let sheet = NSPanel()
-        window.beginSheet(sheet)
+        window.beginSheet(sheet, completionHandler: nil)
         defer {
             window.endSheet(sheet)
             coordinator.resumeAutoSave()
