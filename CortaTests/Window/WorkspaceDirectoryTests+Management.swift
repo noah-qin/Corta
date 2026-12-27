@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -116,6 +117,65 @@ extension WorkspaceDirectoryTests {
         #expect(store.load() == updated && other.snapshot == initial)
         await other.refreshFromDisk()
         #expect(other.snapshot == updated)
+    }
+
+    private func renameHistory(_ manager: WorkspaceCoordinator) -> UndoManager {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        WorkspaceManagement.registerRename(id: first.id, expected: "Lab", restore: first.name,
+                                           in: undo, using: manager)
+        undo.endUndoGrouping()
+        return undo
+    }
+
+    @Test func failedRenameUndoLeavesNoRedoAndAllowsAnotherRename() async throws {
+        defer { finish() }
+        let seed = try registry([first])
+        try await seed.apply(.rename(first.id, "Lab"), reviewing: seed.snapshot)
+        var failing = store
+        let fail = Mutex(true)
+        failing.prepare = { [store] descriptor in
+            fail.withLock { $0 } ? ENOSPC : store.prepare(descriptor)
+        }
+        let manager = WorkspaceCoordinator(store: failing)
+        manager.install(seed.snapshot)
+        manager.finishStartup()
+        let undo = renameHistory(manager)
+        undo.undo()
+        await waitUntil("failed undo finished") { manager.autoSaveSuspensionCount == 0 }
+        #expect(!undo.canRedo)
+        #expect(manager.snapshot == seed.snapshot && store.load() == seed.snapshot)
+        fail.withLock { $0 = false }
+        try await manager.apply(.rename(first.id, "Retry"), reviewing: manager.snapshot)
+        #expect(store.load() == manager.snapshot && manager.snapshot[first.id]?.name == "Retry")
+    }
+
+    @Test func externalRenameDuringUndoRefreshesTheOwnerWithoutLeavingRedo() async throws {
+        let seed = try registry([first])
+        try await seed.apply(.rename(first.id, "Later"), reviewing: seed.snapshot)
+        let external = seed.snapshot
+        let bytes = try Data(contentsOf: store.fileURL)
+        try await seed.apply(.rename(first.id, "Lab"), reviewing: seed.snapshot)
+        let gate = WorkspaceLiveSyncTests.WriteGate()
+        let manager = WorkspaceCoordinator(store: gate.blockFirstWrite(in: store))
+        manager.install(seed.snapshot)
+        manager.finishStartup()
+        let source = open(first, manager)
+        defer { finish(source) }
+        defer { gate.resume() }
+        let undo = renameHistory(manager)
+        undo.undo()
+        await waitUntil("undo reached temporary file") { gate.isWriting }
+        #expect(manager.autoSaveSuspensionCount == 1)
+        // Simulate a non-cooperating external writer before the final revision check.
+        try bytes.write(to: store.fileURL, options: .atomic)
+        gate.resume()
+        await waitUntil("undo refreshed from disk") { manager.autoSaveSuspensionCount == 0 }
+        #expect(!undo.canRedo)
+        #expect(manager.snapshot == external && store.load() == external)
+        #expect(source.workspaceName == "Later")
+        #expect(manager.items(from: nil).first?.record.name == "Later")
     }
 
     @Test func destructiveChangesNeverDefaultToRemoval() throws {
