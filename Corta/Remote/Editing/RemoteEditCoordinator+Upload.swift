@@ -348,11 +348,20 @@ extension RemoteEditCoordinator {
     private func redownload(_ conflict: UploadConflict) async {
         let copy = conflict.copy
         let url = store.localURL(for: copy)
-        let discarded = await readDigest(at: url)
+        guard let discarded = pendingUploads.first(where: { $0.id == copy.id })?.contentDigest else {
+            redownloadFailed(conflict, error: .localIOFailed(operation: "read local copy", code: EIO))
+            return
+        }
         let incoming = store.approvalsURL.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: incoming) }
         let attributes: SFTPAttributes
+        let digest: String
         do {
+            let original = try await Self.redownloadVersion(at: url)
+            guard original.digest == discarded else {
+                await redownloadSuperseded(copy, discarded: discarded)
+                return
+            }
             try store.secureCopy(at: incoming)
             attributes = try await withTransferClient(for: copy.host) { client, progress in
                 let attributes = try await client.lstat(path: copy.remotePath)
@@ -362,20 +371,25 @@ extension RemoteEditCoordinator {
                 return attributes
             }
             try store.secureCopy(at: incoming)
+            digest = try await Self.redownloadVersion(at: incoming).digest
+            let current = try await Self.redownloadVersion(at: url)
+            guard current.digest == discarded, current.stamp == original.stamp,
+                try await Self.replaceRedownload(incoming, at: url, root: store.rootURL, expected: current.stamp)
+            else {
+                await redownloadSuperseded(copy, discarded: discarded)
+                return
+            }
         } catch {
-            redownloadFailed(conflict, error: Self.sftpError(error))
+            let failure = error as? SFTPError ?? .localIOFailed(operation: "replace local copy", code: EIO)
+            redownloadFailed(conflict, error: Task.isCancelled ? .cancelled : failure)
             return
         }
-        let digest = await readDigest(at: incoming)
-        guard await readDigest(at: url) == discarded else {
-            redownloadSuperseded(copy, discarded: discarded)
-            await noteLocalWrite(copyID: copy.id)
-            return
-        }
-        guard Darwin.rename(incoming.path, url.path) == 0 else {
-            redownloadFailed(conflict, error: .localIOFailed(operation: "replace local copy", code: errno))
-            return
-        }
+        finishRedownload(copy, at: url, attributes: attributes, digest: digest)
+    }
+
+    private func finishRedownload(
+        _ copy: RemoteEditStore.RemoteCopy, at url: URL, attributes: SFTPAttributes, digest: String
+    ) {
         store.updateRemoteStamp(
             copy, size: attributes.size, mtime: attributes.modificationTime, digest: digest)
         setDigest(digest, for: copy.id)
@@ -404,7 +418,7 @@ extension RemoteEditCoordinator {
 
     /// Back to where a fresh edit starts: the decision that was open was about
     /// content the save replaced.
-    private func redownloadSuperseded(_ copy: RemoteEditStore.RemoteCopy, discarded: String?) {
+    private func redownloadSuperseded(_ copy: RemoteEditStore.RemoteCopy, discarded: String) async {
         pendingConflicts.removeAll { $0.id == copy.id }
         pendingUploads.removeAll { $0.id == copy.id }
         removeSnapshot(copy.id)
@@ -412,6 +426,7 @@ extension RemoteEditCoordinator {
         setDigest(discarded, for: copy.id)
         presenter.showError(L10n.format(
             "remoteEdit.redownloadSuperseded", SFTPBrowserModel.peerText(copy.remotePath)))
+        await noteLocalWrite(copyID: copy.id)
     }
 
     /// The `catch` narrowing helper, shared with the browser model.
