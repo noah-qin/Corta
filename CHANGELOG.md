@@ -41,15 +41,25 @@ Versioning for compatibility changes.
   mask when available. Without a matching skin, Corta draws the device
   frame offline. Choose **Slim frame** or **Screen only** in Display options
   to hide the hardware details.
-- The iPhone Duo sidebar adds **Unfold** and **Fold** beside Rotate.
-  Device frame hosts Xcode’s DeviceKit view on compatible installations.
-  Screen only remains available. Switching panels accounts for the
-  inner display’s quarter turn and follows the active touch target.
-  CLI taps and swipes use the visible display axes after rotation.
-  Native previews scale the frame and input region together. The Duo
-  preview leaves space for the moving corners during a turn.
-  The next hinge action follows the new surface. If both checks of the
-  active Duo screen fail, screenshots and recordings stop with an error.
+- The simulator picker now explains its status on hover. The four Duo
+  controls have fixed, equal-size symbols. Chassis orientation and raw
+  panel orientation are tracked separately.
+- Android previews sample extra pixels to preserve small type, respect
+  the power saver budget, and use declared display-mode sizes. A short
+  downward flick can close a supported launcher's open app drawer at 1×.
+- The iPhone Duo sidebar can host Xcode’s own Rotate, Closed, Partly
+  open and Open controls next to the native device view. On compatible
+  builds Corta prepares the controls in the background. Turning the
+  phone keeps its scale. Closing the hinge enlarges the folded model.
+  Corta no longer retries a rotation when an app stays upright.
+- The embedded simulator requests that DeviceKit disable automatic
+  clipboard sharing for the selected simulator inside Corta. This keeps
+  the standalone Device Hub preference unchanged.
+- On supported iOS simulators, `corta sim pinch in` and `pinch out` send
+  two simultaneous contacts around a normalized screen position.
+- Screen only and the CLI still offer Fold and Unfold. iOS captures
+  use the active built-in display reported by `devicectl`. An ambiguous
+  display stops the request before a screenshot or recording is saved.
 - The sidebar and CLI prevent recording and switching screens at the
   same time, even when different panes target the same device.
 - Holding Return while saving a workspace no longer sends repeated

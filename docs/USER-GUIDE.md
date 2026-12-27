@@ -358,11 +358,15 @@ An SDK skin is optional.
    Screenshots keep the device resolution at any zoom. Control-Escape
    releases keyboard capture. Click Rotate for clockwise rotation or
    Option-click for the other direction. Apps can lock orientation.
-3. On a booted **iPhone Duo**, choose **Unfold** below the cover or
-   **Fold** below the inner screen. Wait for the opposite action to
-   appear. Device frame uses the local Xcode Device Hub renderer on
-   compatible installations. Screen only keeps the display visible
-   when the native view is unavailable.
+3. On **iPhone Duo**, use the three controls below the native preview
+   to close the hinge, hold it partly open or open it flat. Rotate turns
+   the model. All four icons stay upright and have the same size. The
+   highlighted pose follows the hinge. Compatible versions enlarge
+   the folded phone without changing screenshot size. On iOS 27.3 the
+   new screen may go black during a switch. The app can rotate again
+   or remain sideways. Check the [Duo troubleshooting steps](TROUBLESHOOTING.md)
+   before tapping or capturing if this happens. On other Xcode builds or in **Screen only**,
+   use **Fold** and **Unfold**.
 4. Use the capture controls to save a screenshot or recording to the
    Desktop. The files contain the guest display without the surrounding
    frame or hinge animation. Stop recording before switching panels,
@@ -376,6 +380,10 @@ you need. Open a new pane, run `corta sim list --json` and follow the
 [CLI walkthrough](CONFIGURATION.md#simulator-testing). A coding agent
 started in that pane inherits those permissions. Use disposable accounts
 and avoid real secrets in commands, logs and recordings.
+
+When `corta sim capabilities` lists `pinch`, use `corta sim pinch out`
+to spread two fingers in an iOS app or `corta sim pinch in` to bring
+them together. A trackpad pinch on the sidebar zooms the preview itself.
 
 See [troubleshooting](TROUBLESHOOTING.md#mobile-simulators) if a device,
 button or frame is missing.
@@ -393,6 +401,16 @@ turn. Choose **Use auto-rotate** to release the lock. A guest app can
 restrict rotation. Option-drag sends a second, mirrored finger. At the
 default zoom, the wheel scrolls in Android. Pinch to enlarge the preview
 and scroll to pan it.
+
+Hover over the device name for its status. Orange means the device is
+starting or the preview is waiting for its first frame. On supported
+Pixel and Launcher3 home screens, flick down inside the open app drawer
+at normal zoom to close it. Corta checks the focused launcher before
+extending a short flick. Scrolling inside an app is unaffected.
+
+The preview samples extra pixels for small text when space permits.
+Power saver requests a stream close to the visible pixel size. Screenshots
+use the active device resolution in either mode.
 
 ## Text, fonts and themes
 

@@ -110,9 +110,13 @@ Use the [simulator sidebar](docs/USER-GUIDE.md#mobile-simulators) to
 run a local iOS Simulator or Android Virtual Device, inspect a screen,
 and save a PNG or MP4. The optional [`corta sim` commands](docs/CONFIGURATION.md#simulator-testing)
 let a test script or coding agent repeat those steps from a Corta pane.
-They are disabled by default.
+They are disabled by default. Check `corta sim capabilities` for iOS
+two-finger input with `pinch in` and `pinch out`.
 
-Use **Fold** and **Unfold** on iPhone Duo and supported Android foldables.
+On iPhone Duo, compatible Xcode builds provide Rotate and three hinge
+positions in the sidebar. On compatible builds the preview enlarges
+the folded phone as the hinge closes. Use **Fold** and **Unfold** in Screen only
+or on supported Android foldables.
 Android also offers half-open and hinge angle controls under Display
 options. A local SDK skin is optional. The SFTP browser supports Space
 to preview a remote file and Share to send a downloaded copy through

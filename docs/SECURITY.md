@@ -787,6 +787,40 @@ frame loads the selected Xcode's DeviceKit into the app process. Corta
 checks that the resolved executable stays within its framework and checks
 the framework's Apple signature and bundle identifier before loading.
 The private API and its plug-ins depend on the local Xcode installation.
+The optional pose adapter is built from local Swift sources. It loads
+from the app’s Frameworks directory only after validating DeviceKit and
+matching its version and Xcode build. The build produces a type module and
+linker stub in the intermediates directory. No Apple framework or device
+asset is copied into the app. A different DeviceKit build retains the
+standard controls. The CLI cannot load an alternative adapter.
+
+The optional canvas adapter has its own load check. It requires the
+tested DeviceKit build plus the Apple signatures, bundle identifiers
+and version 699.4 of CoreDevice and CoreDeviceUtilities. It uses a
+barrier on the selected simulator's existing input channel and reads
+mechanical angle samples for the native view. Its absence leaves the
+pose controls usable. No angle, orientation or touch is sent during
+preparation. Selection of a display for capture stays on the public
+command line path.
+
+On the tested Xcode version, creating a DeviceKit view starts
+bidirectional clipboard sync by default, even in a non-key window.
+Before creating a device view or controls, Corta sets
+`pasteboardSyncEnabled` to false for that simulator in the current
+process's volatile argument domain. The change does not persist in
+Device Hub. This is an Xcode implementation detail. Other simulator
+clients can still sync the clipboard. Explicit paste and text input
+remain separate actions. Recheck the effective setting on newer builds.
+
+The optional iOS `pinch` action uses the same simulator HID service and
+input permission as taps. It targets a single simulator, holds both
+contacts on the original panel and lifts them on cancellation. A
+successful input request does not prove that the app accepted a gesture.
+
+Screenshot and video requests query the active integrated display
+through `devicectl`. They supply its numeric ID to `simctl io`. Two
+failed or ambiguous queries stop the request. Only repeated single-screen
+preview snapshots reuse a short-lived display ID.
 Use a trusted Xcode. Screen only avoids constructing the native view.
 Android frame artwork comes from the local SDK or the built-in fallback.
 Neither mode requires a web service for device skins.

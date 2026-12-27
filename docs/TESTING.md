@@ -90,8 +90,10 @@ fall back to the full SwiftPM build. SwiftPM handles the license/release
 tools; the three core-dependent tools reuse the newly compiled Xcode modules.
 Compiled-source archives are checked against every production Swift and C/C++
 source, so an optimization cannot silently remove extraction coverage.
-The app extraction build prints a timing summary and keeps compiler caching
-disabled. Ordinary app tests still compile Metal shaders.
+The app extraction build uses one job with at most eight primary files per
+Swift batch. The Swift scan has a 135-minute limit. Its archive check
+includes the embedded pose adapter. The build prints a timing summary and
+keeps compiler caching disabled. Ordinary app tests still compile Metal shaders.
 
 Release reuses preparation tests only when that CI run succeeded and both
 core/app test steps actually ran, the tested source tree equals the release
@@ -1037,6 +1039,22 @@ its accessibility identifier, enter text, save, and assert the new label.
 Also assert an absent label and check for `ASSERTION_FAILED` and a nonzero
 exit. Check that a recording contains decodable, changing frames.
 
+Test the four native pose controls at rest and during rotation. Check
+the hit regions as well as the artwork. Keep all icons upright. Verify
+the selected hinge angle when closed, partly open and flat. Record the
+complete interval from before each click until the content is stable.
+Compare both raw panels and the embedded view with asymmetric labels.
+Flag black frames, upside-down text, extra motion after the model stops,
+missing touches, pre-shrink and clipping even if the display ID matches.
+
+For Android, leave another app in the task stack and verify the launcher
+is focused. At 1×, drag down about 22% of the screen in 90–190 ms inside
+the open app drawer. Inspect the returned home screen. Repeat the drag
+inside the app, after a long hold, and while zoomed. Check that only the
+drawer flick receives extra travel. Confirm a newly installed system
+image has finished any one-time window-management tutorial before
+interpreting a successful tap response as an app interaction.
+
 For a disposable iPhone Duo, verify **Unfold** opens the inner panel
 and **Fold** returns to the cover. Check the active integrated display
 using `xcrun devicectl device info displays --device <UDID>` and compare
@@ -1149,14 +1167,64 @@ missed click. Check all seven resting states against the active display,
 screenshot dimensions and next toolbar action. A completed input task
 alone does not verify the new panel.
 
+Before opening a native test view, disable automatic pasteboard sharing
+in the test process's volatile defaults. Check the device-specific value
+through the installed framework without starting a view. Require the
+test device to report false and verify that the override did not affect
+an unrelated UUID. Confirm that the session log contains no sync start
+or clipboard transfers. Never read the contents of the Mac pasteboard
+for this test.
+
+Capture from before the first press through the last stable, readable
+frame. Keep the original timestamps, including stalls. Compare a
+visible, asymmetric label and a blue button above center on both
+panels with the same markers on the embedded preview. Record the
+time to the first movement separately from the time to usable content.
+A dark interval, inverted label, second turn in a stationary shell,
+preemptive shrink or clipped corner fails visual acceptance even when
+the angle and the active display ID match. Mark sampling gaps explicitly.
+Start from both landscape directions as well as portrait. Include rapid
+reversals, the half-open preset and tapping the visible button after
+each switch. Check the response inside the app.
+
+Keep the toolbar outside the marker search region. The selected open
+pose icon can be the same blue as the test button. Convert the image
+row to a bottom-origin window coordinate once, taking the backing
+scale into account. Record the guest event and the changed label.
+Include a cold start with both device orientations reported as
+`unknown`. Try opening before rotating and repeat after a single
+rotation. Do not initialize tests by forcing the device upright.
+Check for unwanted content rotation during a pause at an intermediate
+tilt as well as at the final resting position. Repeat with both the
+auxiliary screen stream and raw surface observer stopped after setup.
+Keep sampling the embedded native view. See the [observed failures](PERFORMANCE.md#duo-display-changes-on-ios-273).
+
 Delay the first active-display query and check that capture uses the
 confirmed panel on retry. When both probes fail on a dual-screen device,
 expect `DISPLAY_UNAVAILABLE` before writing an image or starting a
 recorder. A cached touch target can still refer to the previous screen.
 
-The XCUITest runner could tap guest controls but rejected both
-`XCUIHinge` endpoints as unsupported. Test those separately on a new
-runtime. The sidebar uses simulator HID for hinge requests.
+Repeat the hinge test on the exact installed runtime. The iOS 27.1
+runner rejected both `XCUIHinge` endpoints. With Xcode 27.3 (27C47)
+and iOS 27.3 (24C64), an independent UI test verified 0°, 90°, 180°,
+90°, 0°, 180° and 0° in order. At each stop wait for the angle and
+app frame, tap a counted button, and use `devicectl` to confirm the
+active built-in display. Save the chosen panel via `simctl io` before
+continuing. Both 90° and 180° selected the inner display. This runner
+does not prove that the CLI uses XCUIAutomation. Check the CLI through
+a real pane socket separately. On a device advertising `pinch`, verify
+that input denial blocks both directions. Use a two-finger gesture
+recognizer in the fixture. Require the recognizer's completion label,
+reset it with a drag and repeat in the opposite direction. Verify that
+`record start` fails during a switch without creating an output file.
+
+For the embedded native controls use the actual SwiftUI buttons in an
+isolated panel. Check the camera position through all four rotations
+on the home screen, even when the guest continues to report portrait.
+Try rotating before unfolding. Test interrupted input, changing panels
+during recording, and the reverse order. Check cold start independently
+from later taps. The native partly open preset reached 130° in this
+test, distinct from the explicit 90° UI test request.
 
 Run the SFTP header tests in Aqua and Dark Aqua. Check a promised file
 in Finder, a cancelled transfer and retry, Quick Look on Space, Share
