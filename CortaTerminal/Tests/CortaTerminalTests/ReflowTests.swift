@@ -286,3 +286,85 @@ struct ReflowTests {
         #expect(grid.cursor == Cursor(row: 8, column: 4))
     }
 }
+
+extension ReflowTests {
+    @Test("the cursor follows either half of a wide pair and the narrow cell after it", arguments: [2, 3, 4])
+    func cursorFollowsWidePair(column: Int) {
+        var grid = Grid(rows: 3, columns: 6)
+        write("aa中x", to: &grid)
+        grid.moveCursor(row: 0, column: column)
+        #expect(grid.cursor == Cursor(row: 0, column: column))
+        #expect(grid[0, 3].attributes.contains(.wideSpacer))
+        var control = grid
+        write("Y", to: &control)
+
+        for _ in 0..<2 {
+            grid.resize(rows: 3, columns: 3)
+            #expect(grid.line(0).wrapped)
+            #expect(grid[1, 0].attributes.contains(.wide))
+            #expect(grid[1, 1].attributes.contains(.wideSpacer))
+            #expect(grid.cursor == Cursor(row: 1, column: column - 2))
+            #expect(!grid.pendingWrap)
+
+            grid.resize(rows: 3, columns: 6)
+            #expect(grid.cursor == Cursor(row: 0, column: column))
+            #expect(!grid.pendingWrap)
+        }
+        write("Y", to: &grid)
+        #expect(grid.line(0).cells == control.line(0).cells)
+    }
+
+    @Test("both halves follow the demoted character on a one-column screen", arguments: [2, 3])
+    func cursorFollowsDemotedPair(column: Int) {
+        var grid = Grid(rows: 4, columns: 6)
+        write("aa中x", to: &grid)
+        grid.moveCursor(row: 0, column: column)
+
+        grid.resize(rows: 4, columns: 1)
+        #expect(grid.cursor == Cursor(row: 2, column: 0))
+        #expect(grid[2, 0].scalar == UnicodeScalar("中").value)
+        #expect(grid[2, 0].attributes.isDisjoint(with: .widePair))
+        #expect(!grid.pendingWrap)
+        grid.resize(rows: 4, columns: 6)
+        #expect(grid.cursor == Cursor(row: 0, column: 2))
+        #expect(joinedText(of: grid).joined() == "aa中x")
+    }
+
+    @Test("the spacer stays on screen while the marked prefix moves into history")
+    func spacerAcrossScrollbackBoundary() {
+        var grid = Grid(rows: 1, columns: 6, scrollbackLimit: 10)
+        grid.setMark(.prompt, atAbsoluteRow: 0)
+        write("aa中x", to: &grid)
+        grid.moveCursor(row: 0, column: 3)
+
+        grid.resize(rows: 1, columns: 3)
+        #expect(grid.scrollback.count == 1)
+        #expect(grid.documentLine(-1).wrapped)
+        #expect(grid.documentLine(-1).mark == .prompt)
+        #expect(grid.cursor == Cursor(row: 0, column: 1))
+        #expect(grid[0, 1].attributes.contains(.wideSpacer))
+        grid.resize(rows: 1, columns: 6)
+        #expect(grid.scrollback.count == 0)
+        #expect(grid.line(0).mark == .prompt)
+        #expect(grid.cursor == Cursor(row: 0, column: 3))
+        #expect(joinedText(of: grid) == ["aa中x"])
+    }
+
+    @Test("only a pending wrap moves the cursor past a pair at the margin", arguments: [false, true])
+    func pendingWrapAfterWidePair(pending: Bool) {
+        var grid = Grid(rows: 3, columns: 4)
+        write("aa中", to: &grid)
+        if !pending { grid.backspace() }  // Disarm the wrap without moving off the spacer.
+        #expect(grid.cursor == Cursor(row: 0, column: 3))
+        #expect(grid.pendingWrap == pending)
+
+        grid.resize(rows: 3, columns: 2)
+        #expect(grid.cursor == Cursor(row: 1, column: 1))
+        #expect(grid.pendingWrap == pending)
+        grid.resize(rows: 3, columns: 6)
+        #expect(grid.cursor == Cursor(row: 0, column: pending ? 4 : 3))
+        #expect(!grid.pendingWrap)
+        write("x", to: &grid)
+        #expect(joinedText(of: grid).joined() == (pending ? "aa中x" : "aa x"))
+    }
+}

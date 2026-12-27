@@ -311,15 +311,15 @@ extension Grid {
             column = 0
         }
 
-        /// Notes where cell `index` lands, for the row starts at or before
-        /// it and for the cursor.
-        mutating func record(_ index: Int) {
+        /// The cursor can address either half of a pair. Only on a
+        /// one-column screen do both halves map to the same cell.
+        mutating func record(_ index: Int, width: Int) {
             while rowOfStart.count < rowStarts.count, rowStarts[rowOfStart.count] <= index {
                 rowOfStart.append((rows.count, column))
             }
-            guard let targetIndex, index == targetIndex else { return }
+            guard let targetIndex, targetIndex >= index, targetIndex < index + width else { return }
             cursorRow = rows.count
-            cursorColumn = column
+            cursorColumn = min(column + (targetIndex - index), columns - 1)
         }
 
         /// Copies the narrow cells from `start` up to the row's end or the
@@ -357,13 +357,13 @@ extension Grid {
                 var demoted = cell
                 demoted.attributes.remove(.wide)
                 if column >= columns { wrap(before: index) }
-                record(index)
+                record(index, width: width)
                 current[column] = demoted
                 column += 1
                 return index + (hasSpacer ? 2 : 1)
             }
             if column + width > columns { wrap(before: index) }
-            record(index)
+            record(index, width: width)
             current[column] = cell
             if width == 2 {
                 current[column + 1] = cells[index + 1]
