@@ -441,7 +441,9 @@ orientation to Xcode's simulator HID service. CoreDevice reports the
 actual active display. An app may restrict orientation.
 
 Duo starts in **Device frame**. This mode embeds Xcode's private
-DeviceKit view for the live preview. Compatibility depends on the local
+DeviceKit view for the live preview. The preview makes room for the
+moving frame during the turn, then fits the device to the sidebar again.
+Compatibility depends on the local
 Xcode installation. The implementation checks for Xcode 27-series
 DeviceKit, its Apple signature and the expected Swift entry points.
 If those checks fail, the sidebar selects **Screen only**. You can also
@@ -450,7 +452,9 @@ Use Xcode's Device Hub controls for an intermediate hinge angle.
 
 On dual-screen devices, start a recording after the display switch
 finishes. The recording stays on the panel selected at the start. Stop
-and restart it to capture the other panel.
+and restart it to capture the other panel. The sidebar and CLI share
+this restriction across panes. A recording that is starting, finishing
+or awaiting a retry also blocks screen changes.
 
 The Android performance setting applies the next time **Corta** boots a
 stopped device. Attaching to an existing emulator leaves its settings alone.

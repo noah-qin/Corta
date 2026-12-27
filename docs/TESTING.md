@@ -1043,6 +1043,10 @@ using `xcrun devicectl device info displays --device <UDID>` and compare
 the live surface dimensions and orientation. Tap a visible control on
 each panel and verify the change in a new screenshot. Repeat with the
 device renamed and verify a single-screen phone has no hinge control.
+Test both request orders. Start recording in one pane and try to switch
+screens from the sidebar. Then switch screens and try to start recording
+from another pane before the display settles. The first request should
+finish normally, and the second should leave the device and files alone.
 
 Start in portrait, unfold, rotate clockwise, rotate back and fold.
 Repeat under load. For each of the two panels, also test both landscape
@@ -1134,6 +1138,11 @@ the desktop. After each transition compare the active panel with the
 requested view. The physical orientation command can report portrait
 while the cover still reports `rot270`. Check the output PNG as well.
 
+Check the edge of the frame during motion as well as at rest. Capture
+both directions in a narrow and a wide viewport. At each stop compare
+the next action in the toolbar with the live surface and active screen.
+Run the full sequence again in the opposite appearance.
+
 The XCUITest runner could tap guest controls but rejected both
 `XCUIHinge` endpoints as unsupported. Test those separately on a new
 runtime. The sidebar uses simulator HID for hinge requests.
@@ -1144,7 +1153,9 @@ and a disconnect during download. A moved directory should be suggested
 without altering `workspaces.json`. Confirm the mapping explicitly.
 Try Undo after a rename and after an external configuration edit.
 When testing Command History and the palette, commit IME composition
-before using arrows, Return and Escape.
+before using arrows, Return and Escape. Hold Return across a workspace
+save and sheet dismissal for longer than two seconds. The first new
+Return after release must be the only byte sent to the terminal.
 
 ### SFTP rows dragged to Finder
 

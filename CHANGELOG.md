@@ -46,7 +46,12 @@ Versioning for compatibility changes.
   Screen only remains available. Switching panels accounts for the
   inner display’s quarter turn and follows the active touch target.
   CLI taps and swipes use the visible display axes after rotation.
-  Native previews now scale the frame and input region together.
+  Native previews scale the frame and input region together. The Duo
+  preview leaves space for the moving corners during a turn.
+- The sidebar and CLI prevent recording and switching screens at the
+  same time, even when different panes target the same device.
+- Holding Return while saving a workspace no longer sends repeated
+  Returns to the terminal when the save takes longer than two seconds.
 - Removed the extra shadow around simulator frames that could leave a
   dark strip at the bottom of the preview.
 - On dual-screen simulators the sidebar and captures now check which
