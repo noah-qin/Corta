@@ -162,6 +162,20 @@ struct CommandHistoryModelTests {
         }
     }
 
+    @Test("a canonically equivalent path with different bytes requires review")
+    func changedPathBytesNeverSubmit() {
+        let model = CommandHistoryModel()
+        let recorder = RunRecorder()
+        let shown = "cat caf\u{00E9}"
+        let live = "cat cafe\u{0301}"
+        #expect(shown == live)
+        #expect(!shown.utf8.elementsEqual(live.utf8))
+        model.noteShownCommandWidth(10_000, id: 1)
+        let outcome = model.performRun(id: 1, shown: shown, actions: recorder.actions(liveText: live))
+        #expect(outcome == .filledForReview && recorder.runCalls == 0 && recorder.fillCalls == 1)
+        #expect(recorder.writtenBytes == [Array(live.utf8)])
+    }
+
     @Test("performRun writes Return bytes once only when safe and notifies on fill fallback")
     func performRunByteAndCountVerification() {
         let model = CommandHistoryModel()

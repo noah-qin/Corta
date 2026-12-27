@@ -446,7 +446,9 @@ extension CommandHistoryModel {
     /// Whether Run may send Return after `text`: the row drew this very
     /// text, and all of it.
     nonisolated static func runs(_ text: String, shown: String?, shownWidth: CGFloat?) -> Bool {
-        text == shown && runsAsShown(text, shownWidth: shownWidth)
+        // A shell can distinguish different byte spellings of the same Unicode path.
+        guard let shown, text.utf8.elementsEqual(shown.utf8) else { return false }
+        return runsAsShown(text, shownWidth: shownWidth)
     }
 
     /// One line that fit where the row drew it. Wider, the row's tail
