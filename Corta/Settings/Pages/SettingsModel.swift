@@ -101,8 +101,11 @@ final class SettingsModel {
     var simulatorSocketRunning = false
     var simulatorCLIBundled = false
     private(set) var canUndoTerminalImport = false
+    var updateStatus = RowStatus()
+    var showsUpdateSettings: Bool { updateController.showsEntryPoints }
 
     private let store: ConfigurationStore
+    private let updateController: UpdateController
     private var clearTask: Task<Void, Never>?
     private var notificationObservers: [NSObjectProtocol] = []
 
@@ -115,8 +118,9 @@ final class SettingsModel {
     /// it is redone only when the family or the installed fonts change.
     private var resolvedFontFamily: String?
 
-    init(store: ConfigurationStore = .shared) {
+    init(store: ConfigurationStore = .shared, updateController: UpdateController = .shared) {
         self.store = store
+        self.updateController = updateController
         refresh()
         if store.lastWriteError != nil { reportWriteFailure() }
         followsSystemDark = AppearanceController.shared.isDark
@@ -153,7 +157,13 @@ final class SettingsModel {
                 self?.canUndoTerminalImport = TerminalSettingsMigration.shared.canUndo
             }
         })
+        notificationObservers.append(NotificationCenter.default.addObserver(
+            forName: UpdateController.stateDidChange, object: updateController, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshUpdateStatus() }
+        })
         canUndoTerminalImport = TerminalSettingsMigration.shared.canUndo
+        refreshUpdateStatus()
     }
 
     isolated deinit {
@@ -198,6 +208,30 @@ final class SettingsModel {
         if configuration.fontFamily != resolvedFontFamily { refreshFontStatus() }
         refreshCJKFontNotice()
         refreshNotificationPermissionNotice()
+        refreshUpdateStatus()
+    }
+
+    func refreshUpdateStatus() {
+        switch updateController.availabilityState {
+        case .intentionallyNotShown, .ready:
+            updateStatus = RowStatus()
+        case .temporarilyUnavailable:
+            updateStatus = RowStatus(
+                kind: .adjusted, message: L10n.text("update.status.temporarilyUnavailable"))
+        case .configurationLoadFailed:
+            updateStatus = RowStatus(
+                kind: .failed, message: L10n.text("update.status.configLoadFailed"),
+                actionTitle: L10n.text("settings.status.retry"))
+        case .updaterError(let message, let canRetry):
+            updateStatus = RowStatus(
+                kind: .failed, message: L10n.format("update.status.error", message),
+                actionTitle: canRetry ? L10n.text("settings.status.retry") : nil)
+        }
+    }
+
+    func retryUpdateRecovery() {
+        updateController.recover()
+        refresh()
     }
 
     private func refreshPreviewFont() {

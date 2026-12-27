@@ -89507,6 +89507,183 @@
           }
         }
       }
+    },
+    "update.status.temporarilyUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An update check is already in progress."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "正在检查更新，请稍后再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "正在檢查更新，請稍後再試。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "現在アップデートの確認中です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "업데이트 확인이 이미 진행 중입니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Eine Update-Prüfung läuft bereits."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Une recherche de mise à jour est déjà en cours."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ya hay una comprobación de actualizaciones en curso."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Já existe uma verificação de atualização em andamento."
+          }
+        }
+      }
+    },
+    "update.status.configLoadFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update preferences couldn’t be loaded from the configuration file. Automatic checks are paused until the file can be read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法从配置文件加载更新偏好设置。文件恢复可读前，自动检查已暂停。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法從設定檔載入更新偏好設定。檔案恢復可讀前，自動檢查已暫停。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定ファイルからアップデート設定を読み込めませんでした。ファイルが読み込めるようになるまで自動確認は一時停止されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "구성 파일에서 업데이트 환경설정을 불러올 수 없습니다. 파일을 읽을 수 있을 때까지 자동 확인이 일시 중지됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die Update-Einstellungen konnten nicht aus der Konfigurationsdatei geladen werden. Automatische Prüfungen sind pausiert, bis die Datei lesbar ist."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les préférences de mise à jour n’ont pas pu être chargées depuis le fichier de configuration. Les vérifications automatiques sont suspendues jusqu’à ce que le fichier soit lisible."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se pudieron cargar las preferencias de actualización desde el archivo de configuración. Las comprobaciones automáticas están en pausa hasta que el archivo se pueda leer."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível carregar as preferências de atualização do arquivo de configuração. As verificações automáticas estão pausadas até que o arquivo possa ser lido."
+          }
+        }
+      }
+    },
+    "update.status.error": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The updater reported an error: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更新器报告错误：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更新程式回報錯誤：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アップデータでエラーが発生しました：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "업데이터에서 오류가 발생했습니다: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der Updater hat einen Fehler gemeldet: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le programme de mise à jour a signalé une erreur : %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El actualizador informó un error: %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O atualizador relatou um erro: %@"
+          }
+        }
+      }
     }
 
   }

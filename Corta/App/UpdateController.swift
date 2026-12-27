@@ -22,7 +22,7 @@ import Sparkle
 /// Updates…. Absent in the development build (D22), which the feed would
 /// offer to replace with the release; the menu item is left out too.
 @MainActor
-final class UpdateController: NSObject {
+final class UpdateController: NSObject, NSMenuItemValidation {
     enum BuildType: Equatable {
         case development
         case release
@@ -30,6 +30,14 @@ final class UpdateController: NSObject {
         static var current: BuildType {
             AppPaths.isDevelopmentBuild ? .development : .release
         }
+    }
+
+    enum AvailabilityState: Equatable {
+        case intentionallyNotShown
+        case ready
+        case temporarilyUnavailable
+        case configurationLoadFailed(reason: String)
+        case updaterError(message: String, canRetry: Bool)
     }
 
     @MainActor
@@ -43,12 +51,17 @@ final class UpdateController: NSObject {
     }
 
     static let shared = UpdateController()
+    static let stateDidChange = Notification.Name("dev.noahqin.Corta.updateStateDidChange")
 
     private let buildType: BuildType
     private let store: ConfigurationStore
     private let backend: (any Backend)?
     private var isStarted = false
+    private var startupError: Error?
+    private var lastCycleError: Error?
     private var observers: [NSObjectProtocol] = []
+
+    private(set) var availabilityState: AvailabilityState = .intentionallyNotShown
 
     static var isAvailable: Bool { shared.showsEntryPoints }
     var showsEntryPoints: Bool { buildType == .release }
@@ -62,11 +75,16 @@ final class UpdateController: NSObject {
         self.store = store
         self.backend = buildType == .release ? makeBackend() : nil
         super.init()
-        guard buildType == .release else { return }
-        // Only start Sparkle and touch `automaticallyChecksForUpdates` once
-        // the configuration file has actually resolved; writing fallback
-        // default `true` during an unreadable first load enables background
-        // checks against the user's preference.
+        guard buildType == .release else {
+            availabilityState = .intentionallyNotShown
+            return
+        }
+        backend?.onCanCheckForUpdatesChange = { [weak self] in
+            self?.refreshState()
+        }
+        backend?.onUpdateCycleFinished = { [weak self] error in
+            self?.handleUpdateCycleFinished(error)
+        }
         applyAutoCheckAndStartIfResolved()
         observers.append(NotificationCenter.default.addObserver(
             forName: ConfigurationStore.didChange, object: nil, queue: .main
@@ -84,38 +102,129 @@ final class UpdateController: NSObject {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
     }
 
+    static func isBenignSparkleError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        guard nsError.domain == SUSparkleErrorDomain else { return false }
+        return nsError.code == Int(SUError.noUpdateError.rawValue)
+            || nsError.code == Int(SUError.installationCanceledError.rawValue)
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem.title = L10n.text("menu.checkForUpdates")
+        switch availabilityState {
+        case .intentionallyNotShown:
+            menuItem.isHidden = true
+            menuItem.toolTip = nil
+            return false
+        case .ready:
+            menuItem.isHidden = false
+            menuItem.toolTip = nil
+            return true
+        case .temporarilyUnavailable:
+            menuItem.isHidden = false
+            menuItem.toolTip = L10n.text("update.status.temporarilyUnavailable")
+            return false
+        case .configurationLoadFailed:
+            menuItem.isHidden = false
+            menuItem.toolTip = L10n.text("update.status.configLoadFailed")
+            return backend?.canCheckForUpdates ?? false
+        case .updaterError(let message, let canRetry):
+            menuItem.isHidden = false
+            menuItem.toolTip = L10n.format("update.status.error", message)
+            return canRetry
+        }
+    }
+
     @objc func checkForUpdates(_ sender: Any?) {
         guard showsEntryPoints, let backend else { return }
         if !isStarted {
-            if store.hasResolvedConfiguration {
-                backend.automaticallyChecksForUpdates = store.configuration.updateAutoCheck
-            } else {
-                backend.automaticallyChecksForUpdates = false
-            }
-            if (try? backend.start()) != nil {
-                isStarted = true
-            } else {
-                return
-            }
+            guard startBackend(backend) else { return }
         }
+        guard backend.canCheckForUpdates else {
+            refreshState()
+            return
+        }
+        lastCycleError = nil
+        refreshState()
         backend.checkForUpdates(sender)
+    }
+
+    func recover() {
+        guard showsEntryPoints else { return }
+        switch availabilityState {
+        case .configurationLoadFailed:
+            store.reload()
+            applyAutoCheckAndStartIfResolved()
+        case .updaterError:
+            checkForUpdates(nil)
+        case .intentionallyNotShown, .ready, .temporarilyUnavailable:
+            refreshState()
+        }
+    }
+
+    private func startBackend(_ backend: any Backend) -> Bool {
+        if store.hasResolvedConfiguration {
+            backend.automaticallyChecksForUpdates = store.configuration.updateAutoCheck
+        } else {
+            backend.automaticallyChecksForUpdates = false
+        }
+        do {
+            try backend.start()
+            isStarted = true
+            startupError = nil
+            refreshState()
+            return true
+        } catch {
+            startupError = error
+            refreshState()
+            return false
+        }
+    }
+
+    private func handleUpdateCycleFinished(_ error: Error?) {
+        if let error, !Self.isBenignSparkleError(error) {
+            lastCycleError = error
+        } else {
+            lastCycleError = nil
+        }
+        refreshState()
     }
 
     /// `update-auto-check` gates only the background check, read live.
     private func applyAutoCheckAndStartIfResolved() {
         guard let backend else { return }
         guard store.hasResolvedConfiguration else {
-            // Do not mutate Sparkle's persisted auto-check preference while
-            // config state is unknown.
             if isStarted { backend.automaticallyChecksForUpdates = false }
+            refreshState()
             return
         }
         backend.automaticallyChecksForUpdates = store.configuration.updateAutoCheck
-        if !isStarted {
-            if (try? backend.start()) != nil {
-                isStarted = true
-            }
+        if !isStarted { _ = startBackend(backend) }
+        refreshState()
+    }
+
+    private func refreshState() {
+        let next = computedState()
+        guard next != availabilityState else { return }
+        availabilityState = next
+        NotificationCenter.default.post(name: Self.stateDidChange, object: self)
+    }
+
+    private func computedState() -> AvailabilityState {
+        guard buildType == .release else { return .intentionallyNotShown }
+        if let error = startupError {
+            return .updaterError(message: error.localizedDescription, canRetry: true)
         }
+        if let error = lastCycleError {
+            return .updaterError(message: error.localizedDescription, canRetry: true)
+        }
+        if let readError = store.readError {
+            return .configurationLoadFailed(reason: readError.localizedDescription)
+        }
+        if let backend, !backend.canCheckForUpdates {
+            return .temporarilyUnavailable
+        }
+        return .ready
     }
 }
 

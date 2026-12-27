@@ -368,12 +368,20 @@ extension SettingsView {
                     .settingTarget(.bestFitSplit)
             }
             notificationsSection
-            if UpdateController.isAvailable {
+            if model.showsUpdateSettings {
                 SettingsSection(L10n.text("ui.section.updates")) {
                     Toggle(L10n.text("ui.update.auto"), isOn: bind(\.updateAutoCheck))
                         .settingTarget(.updateAutoCheck)
                     Toggle(L10n.text("ui.update.applications"), isOn: bind(\.suggestApplicationsFolder))
                         .settingTarget(.suggestApplicationsFolder)
+                    if model.updateStatus.kind != .none {
+                        StatusRowView(
+                            status: model.updateStatus,
+                            action: Self.action(if: model.updateStatus.actionTitle != nil) {
+                                model.retryUpdateRecovery()
+                            },
+                            maximumLines: nil)
+                    }
                 }
             }
             configurationSection
