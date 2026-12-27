@@ -100,6 +100,7 @@ final class SettingsModel {
     var aiRulesNotice = RowStatus()
     var simulatorSocketRunning = false
     var simulatorCLIBundled = false
+    private(set) var canUndoTerminalImport = false
 
     private let store: ConfigurationStore
     private var clearTask: Task<Void, Never>?
@@ -145,6 +146,14 @@ final class SettingsModel {
         ) { [weak self] _ in
             Task { @MainActor in await self?.fontsDidChange() }
         })
+        notificationObservers.append(NotificationCenter.default.addObserver(
+            forName: TerminalSettingsMigration.didChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.canUndoTerminalImport = TerminalSettingsMigration.shared.canUndo
+            }
+        })
+        canUndoTerminalImport = TerminalSettingsMigration.shared.canUndo
     }
 
     isolated deinit {
@@ -180,6 +189,7 @@ final class SettingsModel {
     func refresh() {
         let configuration = store.configuration
         self.configuration = configuration
+        canUndoTerminalImport = TerminalSettingsMigration.shared.canUndo
         listedThemes = Theme.all(in: configuration)
         previewTheme = Theme.selected(in: configuration)
         if previewedFont?.size != configuration.fontSize || previewedFont?.style != FontStyle(configuration) {

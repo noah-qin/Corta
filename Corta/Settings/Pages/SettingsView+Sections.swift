@@ -63,7 +63,9 @@ extension SettingsView {
                                         onChange: { model.setShortcut($0, for: command) })
                                     // Only where there is something to restore; the
                                     // slot stays, so the recorders line up.
-                                    let isDefault = model.keybindings[command] == command.defaultShortcut
+                                    let isDefault =
+                                        !model.keybindings.hasOverride(command)
+                                        || model.keybindings[command] == command.defaultShortcut
                                     Button {
                                         model.resetShortcut(command)
                                     } label: {

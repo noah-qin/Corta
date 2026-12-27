@@ -359,6 +359,8 @@ extension AppDelegate: NSMenuItemValidation {
         switch menuItem.action {
         case #selector(manageSimulatorPermissions(_:)):
             return NSApp.keyWindow?.terminalSplit?.focusedPane?.isPrivate == false
+        case #selector(undoTerminalImport(_:)):
+            return TerminalSettingsMigration.shared.canUndo
         case #selector(nextWaitingPane(_:)):
             return AgentDirectory.canJumpToNextWaitingPane
         case #selector(selectTheme(_:)):

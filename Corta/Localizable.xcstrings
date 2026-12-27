@@ -22898,55 +22898,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exclude automatic selection copies from Universal Clipboard. Local apps may still read them. ⌘C and Copy are unaffected."
+            "value": "Exclude automatic selection copies from Universal Clipboard. Local apps may still read them. ⌘C and Copy are unaffected. On by default for new setups; existing saved settings are kept."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "选中时自动复制的内容不通过通用剪贴板共享。本机 App 仍可能读取这些内容。⌘C 和“复制”菜单不受影响。"
+            "value": "选中时自动复制的内容不通过通用剪贴板共享。本机 App 仍可能读取这些内容。⌘C 和“复制”菜单不受影响。新建配置默认开启；已有设置保持不变。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "選取時自動複製的內容不會透過通用剪貼板共享。本機 App 仍可能讀取這些內容。⌘C 和「複製」選單不受影響。"
+            "value": "選取時自動複製的內容不會透過通用剪貼板共享。本機 App 仍可能讀取這些內容。⌘C 和「複製」選單不受影響。新建設定預設開啟；既有設定保持不變。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "選択時に自動コピーした内容をユニバーサルクリップボードで共有しません。このMacのアプリは読み取れる場合があります。⌘C と「コピー」には影響しません。"
+            "value": "選択時に自動コピーした内容をユニバーサルクリップボードで共有しません。このMacのアプリは読み取れる場合があります。⌘C と「コピー」には影響しません。新規設定ではデフォルトでオンになり、既存の保存済み設定は維持されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "선택 시 자동 복사한 내용을 공통 클립보드로 공유하지 않습니다. 로컬 앱은 여전히 읽을 수 있습니다. ⌘C와 복사 메뉴에는 영향이 없습니다."
+            "value": "선택 시 자동 복사한 내용을 공통 클립보드로 공유하지 않습니다. 로컬 앱은 여전히 읽을 수 있습니다. ⌘C와 복사 메뉴에는 영향이 없습니다. 새 설정에서는 기본으로 켜지며 기존 저장된 설정은 유지됩니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Automatisch kopierte Auswahlen von der universellen Zwischenablage ausschließen. Lokale Apps können sie weiterhin lesen. ⌘C und „Kopieren“ bleiben unverändert."
+            "value": "Automatisch kopierte Auswahlen von der universellen Zwischenablage ausschließen. Lokale Apps können sie weiterhin lesen. ⌘C und „Kopieren“ bleiben unverändert. Bei neuen Einrichtungen standardmäßig aktiviert; vorhandene gespeicherte Einstellungen bleiben erhalten."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Exclure les sélections copiées automatiquement du presse-papiers universel. Les apps locales peuvent toujours les lire. ⌘C et Copier restent inchangés."
+            "value": "Exclure les sélections copiées automatiquement du presse-papiers universel. Les apps locales peuvent toujours les lire. ⌘C et Copier restent inchangés. Activé par défaut pour les nouvelles configurations ; les réglages enregistrés existants sont conservés."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Excluir las selecciones copiadas automáticamente del portapapeles universal. Las apps locales podrían seguir leyéndolas. No afecta a ⌘C ni a Copiar."
+            "value": "Excluir las selecciones copiadas automáticamente del portapapeles universal. Las apps locales podrían seguir leyéndolas. No afecta a ⌘C ni a Copiar. Activado de forma predeterminada en configuraciones nuevas; los ajustes guardados existentes se conservan."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Excluir seleções copiadas automaticamente da Área de Transferência Universal. Apps locais ainda podem lê-las. Não afeta ⌘C nem Copiar."
+            "value": "Excluir seleções copiadas automaticamente da Área de Transferência Universal. Apps locais ainda podem lê-las. Não afeta ⌘C nem Copiar. Ativado por padrão em novas configurações; ajustes salvos existentes são mantidos."
           }
         }
       }
@@ -89327,6 +89327,183 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "O arquivo de configuração foi alterado externamente ao salvar. As edições pendentes foram mantidas — tente novamente para aplicá-las ou cancele para descartá-las."
+          }
+        }
+      }
+    },
+    "migration.undoStale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configuration file changed after the import, so it was not overwritten. Reload the file or import again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "导入后配置文件已发生变更，因此未覆盖。请重新加载文件或重新导入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "匯入後設定檔已變更，因此未覆寫。請重新載入檔案或重新匯入。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "インポート後に設定ファイルが変更されたため、上書きされませんでした。ファイルを再読み込みするか、再度インポートしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "가져오기 이후 구성 파일이 변경되어 덮어쓰지 않았습니다. 파일을 다시 불러오거나 다시 가져오세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die Konfigurationsdatei wurde nach dem Import geändert und wurde nicht überschrieben. Laden Sie die Datei neu oder importieren Sie erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le fichier de configuration a été modifié après l’importation et n’a pas été écrasé. Rechargez le fichier ou réimportez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El archivo de configuración cambió después de la importación y no se sobrescribió. Vuelve a cargar el archivo o importa de nuevo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O arquivo de configuração foi alterado após a importação e não foi sobrescrito. Recarregue o arquivo ou importe novamente."
+          }
+        }
+      }
+    },
+    "migration.undoWriteFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t restore the previous configuration: %@ You can try Undo again after fixing the issue."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法恢复之前的配置：%@ 修复问题后可再次尝试撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法還原之前的設定：%@ 修正問題後可再次嘗試撤銷。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "以前の設定を復元できませんでした：%@ 問題を解決してからもう一度元に戻すことができます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이전 구성을 복원할 수 없습니다: %@ 문제를 해결한 후 실행 취소를 다시 시도할 수 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die vorherige Konfiguration konnte nicht wiederhergestellt werden: %@ Beheben Sie das Problem und versuchen Sie „Widerrufen“ erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Impossible de restaurer la configuration précédente : %@ Vous pouvez réessayer Annuler après avoir résolu le problème."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se pudo restaurar la configuración anterior: %@ Puedes volver a intentar Deshacer después de corregir el problema."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível restaurar a configuração anterior: %@ Você pode tentar Desfazer novamente após corrigir o problema."
+          }
+        }
+      }
+    },
+    "migration.reimport": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload and Re-import…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重新加载并重新导入…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重新載入並重新匯入…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "再読み込みして再インポート…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "다시 불러오고 다시 가져오기…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Neu laden und erneut importieren…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recharger et réimporter…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recargar y volver a importar…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recarregar e reimportar…"
           }
         }
       }

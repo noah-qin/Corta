@@ -448,10 +448,18 @@ extension SettingsView {
             }
             .settingTarget(.config)
             LabeledContent {
-                Button(TerminalCommand.importTerminalSettings.title) {
-                    NSApp.sendAction(TerminalCommand.importTerminalSettings.action, to: nil, from: nil)
+                HStack(spacing: 8) {
+                    if model.canUndoTerminalImport {
+                        Button(TerminalCommand.undoTerminalImport.title) {
+                            NSApp.sendAction(TerminalCommand.undoTerminalImport.action, to: nil, from: nil)
+                        }
+                        .cortaSecondaryGlassButton()
+                    }
+                    Button(TerminalCommand.importTerminalSettings.title) {
+                        NSApp.sendAction(TerminalCommand.importTerminalSettings.action, to: nil, from: nil)
+                    }
+                    .cortaSecondaryGlassButton()
                 }
-                .cortaSecondaryGlassButton()
             } label: {
                 Text(verbatim: "iTerm2 · Ghostty")
             }

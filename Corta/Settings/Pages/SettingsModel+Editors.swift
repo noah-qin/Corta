@@ -24,15 +24,18 @@ extension SettingsModel {
             label: L10n.text("ui.history.commands"))
     }
 
+    private static func hasShortcutConflict(
+        _ value: Shortcut, for command: TerminalCommand, in configuration: Configuration
+    ) -> Bool {
+        AppDelegate.hasFixedMenuShortcut(value)
+            || configuration.recallHotKey == value
+            || configuration.keybindings.sequences.values.contains { $0.prefix == value }
+            || TerminalCommand.allCases.contains { $0 != command && configuration.keybindings[$0] == value }
+    }
+
     func setShortcut(_ value: Shortcut?, for command: TerminalCommand) {
         commit { configuration in
-            if let value,
-                AppDelegate.hasFixedMenuShortcut(value) || configuration.recallHotKey == value
-                    || configuration.keybindings.sequences.values.contains(where: { $0.prefix == value })
-                    || TerminalCommand.allCases.contains(where: {
-                        $0 != command && configuration.keybindings[$0] == value
-                    })
-            {
+            if let value, Self.hasShortcutConflict(value, for: command, in: configuration) {
                 return L10n.text("ui.shortcut.conflict")
             }
             configuration.keybindings[command] = value
@@ -41,7 +44,15 @@ extension SettingsModel {
     }
 
     func resetShortcut(_ command: TerminalCommand) {
-        commit { $0.keybindings.reset(command); return nil }
+        commit { configuration in
+            if let defaultShortcut = command.defaultShortcut,
+                Self.hasShortcutConflict(defaultShortcut, for: command, in: configuration)
+            {
+                return L10n.text("ui.shortcut.conflict")
+            }
+            configuration.keybindings.reset(command)
+            return nil
+        }
     }
 
     enum PresetSaveResult: Equatable {
