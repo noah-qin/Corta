@@ -34,6 +34,11 @@ final class RemoteProjectModel {
             alias = project.usesAlias ? fields.host : nil
         }
 
+        // Canonically equivalent Unicode paths can name distinct remote folders.
+        func matches(_ other: Draft) -> Bool {
+            self == other && directory.utf8.elementsEqual(other.directory.utf8)
+        }
+
         var validationMessage: String? {
             if let problem = fields.inputProblem { return RemoteConnectForm.message(problem) }
             return RemoteProject.validPath(directory) ? nil : L10n.text("project.invalidDirectory")
@@ -97,18 +102,29 @@ final class RemoteProjectModel {
         func matches(_ expected: UInt64) -> Bool { value.withLock { $0 == expected } }
     }
 
-    var draft = Draft() {
-        didSet {
-            if draft.fields.host != oldValue.fields.host || draft.alias != oldValue.alias {
+    private var contents = Draft()
+    var draft: Draft {
+        get { contents }
+        set {
+            // Losing focus can commit the same field value while a sheet
+            // opens or a save disables the form. Only edits invalidate it.
+            guard !newValue.matches(contents) else { return }
+            if newValue.fields.host != contents.fields.host || newValue.alias != contents.alias {
                 unavailableTypedAlias = nil
             }
-            invalidate()
-            copies = nil
-            showingCopies = false
-            message = nil
-            isError = false
-            copyCheckFailed = false
+            install(newValue)
         }
+    }
+
+    /// A selection change resets the review even when the two destinations match.
+    private func install(_ value: Draft) {
+        contents = value
+        invalidate()
+        copies = nil
+        showingCopies = false
+        message = nil
+        isError = false
+        copyCheckFailed = false
     }
 
     init(coordinator: WorkspaceCoordinator, store: RemoteProjectStore = .init()) {
@@ -120,8 +136,7 @@ final class RemoteProjectModel {
     var selected: Workspace? { selection.flatMap { layouts[$0] } }
     var saved: RemoteProject? { selection.flatMap { snapshot?[$0] } }
     var canEdit: Bool { selected != nil && layouts.isWritable && snapshot != nil }
-    // Canonically equivalent Unicode paths can name distinct remote folders.
-    var hasChanges: Bool { draft != baseline || !draft.directory.utf8.elementsEqual(baseline.directory.utf8) }
+    var hasChanges: Bool { !draft.matches(baseline) }
     var missingAlias: Bool {
         if let alias = draft.alias, !aliases.contains(alias) { return true }
         if let typed = unavailableTypedAlias,
@@ -223,7 +238,7 @@ final class RemoteProjectModel {
         let incoming = project?.id == selected?.id && canEdit ? project : nil
         editingTarget = canEdit && (incoming != nil || saved == nil)
         baseline = destination(saved)
-        draft = incoming.map { destination($0) } ?? baseline
+        install(incoming.map { destination($0) } ?? baseline)
         unavailableTypedAlias = nil
         if missingAlias { report("project.aliasUnavailable") }
     }

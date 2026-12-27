@@ -271,4 +271,20 @@ extension RemoteProjectModelTests {
         #expect(model.draft == draft && model.editingTarget)
         #expect(try model.store.load() == removed)
     }
+
+    @Test func committingUnchangedFieldsKeepsThePendingSheetAndSave() async throws {
+        defer { finish() }
+        let model = try await fresh()
+        edit(model)
+        let draft = model.draft
+        let proposal = try #require(model.propose(.ssh))
+        model.draft.fields.host = draft.fields.host
+        #expect(model.pending?.id == proposal.id)
+        model.cancel(proposal)
+        model.save()
+        model.draft.directory = draft.directory
+        await waitUntil("save after field commit") { model.activity == nil }
+        #expect(try model.store.load()[dev.id] == proposal.project)
+        #expect(!model.hasChanges && !model.editingTarget)
+    }
 }
