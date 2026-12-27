@@ -80,6 +80,21 @@ struct DesignSystemTests {
         #expect(CortaActionInk(fill: nil, fallback: .secondary).resolve(in: environment) == .secondary)
     }
 
+    @Test func inactiveSelectionsUseSystemInkOnlyWhenTheTintDisappears() {
+        var environment = EnvironmentValues()
+        let glass = CortaActionInk(fill: .white, usesGlass: true)
+        let opaque = CortaActionInk(fill: .white)
+        let unselected = CortaActionInk(fill: nil, fallback: .secondary, usesGlass: true)
+        environment.appearsActive = true
+        #expect(glass.resolve(in: environment) == .black)
+        environment.appearsActive = false
+        #expect(glass.resolve(in: environment) == .primary)
+        #expect(opaque.resolve(in: environment) == .black)
+        #expect(unselected.resolve(in: environment) == .secondary)
+        environment.appearsActive = true
+        #expect(glass.resolve(in: environment) == .black)
+    }
+
     private final class FocusWindow: NSWindow {
         var key = false {
             didSet {

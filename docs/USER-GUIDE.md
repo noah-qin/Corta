@@ -391,7 +391,7 @@ intact. Choose names and paths with care, since both are stored locally in
   own theme through **View ▸ Theme editor…** or in the config file, or inherit
   from one and change a few
   colours ([Themes](CONFIGURATION.md#4-themes)).
-- **Button labels.** Primary actions follow the macOS accent color. Corta chooses dark or light text to keep each label legible. Changing the terminal theme leaves the button accent alone. An inactive window can show a gray button even when the action is available.
+- **Button labels.** Primary actions follow the macOS accent color. Corta chooses dark or light text to keep each label legible. Changing the terminal theme leaves the button accent alone. An inactive window can show a gray button even when the action is available. Selected segments and symbols follow the window’s appearance when the glass loses its tint.
 - **Unicode.** Chinese, Japanese and Korean text takes two columns and
   lines up with everything else; emoji, combining marks, flags and emoji
   sequences are one cluster each. Characters the font lacks come from the

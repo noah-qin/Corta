@@ -58,7 +58,9 @@ struct CortaGlassSegmentedControl<Selection: Hashable>: View {
                     Text(option.title)
                         .font(font)
                         .lineLimit(1)
-                        .foregroundStyle(CortaActionInk(fill: isSelected ? .accentColor : nil))
+                        .foregroundStyle(CortaActionInk(
+                            fill: isSelected ? .accentColor : nil,
+                            usesGlass: !reduceTransparency))
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selection)
                         .frame(maxWidth: .infinity, minHeight: height)
                         .padding(.horizontal, 10)

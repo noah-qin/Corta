@@ -62,9 +62,12 @@ enum CortaDesign {
 struct CortaActionInk: ShapeStyle {
     var fill: Color?
     var fallback: Color = .primary
+    var usesGlass = false
 
     func resolve(in environment: EnvironmentValues) -> Color {
         guard let fill else { return fallback }
+        // Inactive glass loses its tint. Solid accessibility fills keep it.
+        if usesGlass && !environment.appearsActive { return .primary }
         return Self.prefersBlack(fill.resolve(in: environment)) ? .black : .white
     }
 
@@ -184,7 +187,10 @@ struct CortaCircularGlassButton: View {
         Button(role: role, action: action) {
             Image(systemName: symbol)
                 .font(.system(size: iconSize, weight: .medium))
-                .foregroundStyle(CortaActionInk(fill: isActive ? activeColor : nil, fallback: inactiveForeground))
+                .foregroundStyle(CortaActionInk(
+                    fill: isActive ? activeColor : nil,
+                    fallback: inactiveForeground,
+                    usesGlass: !reduceTransparency))
                 .frame(width: size, height: size)
                 .contentShape(.circle)
         }

@@ -1062,7 +1062,10 @@ the unrounded ratios when screening ordinary text at 4.5 to 1 and
 essential icons at 3 to 1. A screenshot samples one backdrop. Repeat the
 check in a real sheet. Switch focus to a second window and back. In both
 appearances, check that AppKit releases its title color when the accent
-disappears and restores it with the accent. Check disabled controls for
+disappears and restores it with the accent. Check the selected segment
+and circular symbol against the untinted background in both light and
+dark windows. Verify separately that a solid selection with Reduce
+Transparency still uses the contrast rule. Check disabled controls for
 a distinct state separately.
 
 ### Simulator presentation and CLI verification

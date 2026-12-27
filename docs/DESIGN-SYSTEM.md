@@ -58,6 +58,11 @@ a dynamic title color while its window is key and removes the override
 when focus moves away or the action becomes secondary. The inactive glass
 bezel no longer has the accent fill. Let macOS handle inactive and disabled
 text and secondary actions.
+
+For selected segments and circular buttons, set `usesGlass` only on the
+tinted glass path. When the window loses focus, those selections use
+`.primary` against neutral glass. The solid backgrounds used with Reduce
+Transparency keep their accent, so their foreground still follows the fill.
 Check the [foreground samples](TESTING.md#primary-button-contrast) after
 changing any of these styles.
 
