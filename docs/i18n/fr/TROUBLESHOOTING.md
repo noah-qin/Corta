@@ -399,6 +399,8 @@ Redémarrez Corta après l’avoir changée. Le format des nombres suit la régi
 
 Si le Duo est absent, vérifiez les modèles de Xcode avec `xcrun simctl list devicetypes`. La liste contient uniquement les appareils déjà créés. Une fois l’aperçu chargé, cherchez la commande de pliage à côté de la rotation. Si la vue native échoue, choisissez « Écran seul ». Android utilise le cadre intégré si le SDK ne fournit aucun habillage adapté.
 
+Si une commande est introuvable au démarrage, attendez que l’écran se stabilise et vérifiez `source` dans le résultat de `inspect`. La reconnaissance de texte peut mal lire un libellé et ne fournit aucun identifiant. L’enregistrement s’arrête après 170 secondes. Si l’exportation échoue, utilisez `record retry` avec un nouveau nom de fichier dans le même volet.
+
 [Simulateurs mobiles](USER-GUIDE.md#mobile-simulators) · [Configuration et commandes](../../CONFIGURATION.md#simulator-testing)
 
 <a id="updating"></a>

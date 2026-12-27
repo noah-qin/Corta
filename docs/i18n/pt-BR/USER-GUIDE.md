@@ -247,9 +247,13 @@ Nomes e caminhos locais confirmados ficam em texto simples em `workspaces.json`.
 
 Clique no telefone na barra de ferramentas e escolha um dispositivo ou “Novo Simulador”. O iOS requer um ambiente de execução compatível do Xcode. Para Android, instale o SDK, o emulador e uma imagem do sistema. Quando o iPhone Duo iniciar, clique em “Desdobrar” ou “Dobrar” abaixo da prévia. Com um Xcode compatível, “Moldura do dispositivo” exibe a visualização nativa do Device Hub. Pare a gravação antes de trocar de tela e inicie outra em seguida.
 
+Depois de girar ou dobrar o dispositivo, use `find` para consultar a nova posição do controle. As coordenadas de toques e gestos de deslizar na CLI partem do canto superior esquerdo da tela visível.
+
 Por padrão, o Android solicita 2 GiB de RAM para o sistema convidado e mantém a resolução e a taxa de atualização. Para usar scripts e agentes de IA, ative `simulator-cli`, desativado por padrão, e abra um novo painel.
 
 No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos. No SFTP, selecione um arquivo e pressione Espaço para visualizá-lo ou use o menu de contexto para compartilhar. Ambas as ações baixam uma cópia temporária. Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
+
+Para ampliar, clique duas vezes segurando Command ou afaste dois dedos no trackpad. Clique no nível de zoom no topo para ajustar a imagem. A prévia do Android solicita mais pixels até a resolução da tela ativa. As capturas mantêm a resolução do dispositivo.
 
 [Configuração e comandos](../../CONFIGURATION.md#simulator-testing) · [Medições](../../PERFORMANCE.md#android-emulator-measurements)
 

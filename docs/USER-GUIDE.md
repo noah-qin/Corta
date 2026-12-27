@@ -352,7 +352,10 @@ An SDK skin is optional.
    an Android `.apk` onto the matching preview to install it. Use the
    app list to launch an installed app.
 2. Use **Display options** to select the frame or **Screen only**.
-   Command-double-click to zoom, then scroll to pan. Control-Escape
+   Command-double-click to zoom, or pinch to choose a magnification.
+   Scroll to pan. Click the magnification in the header to fit again.
+   Android requests extra pixels up to the active screen's resolution.
+   Screenshots keep the device resolution at any zoom. Control-Escape
    releases keyboard capture. Click Rotate for clockwise rotation or
    Option-click for the other direction. Apps can lock orientation.
 3. On a booted **iPhone Duo**, choose **Unfold** below the cover or
@@ -364,6 +367,9 @@ An SDK skin is optional.
    Desktop. The files contain the guest display without the surrounding
    frame or hinge animation. Stop recording before switching panels,
    then start a new recording on the other screen.
+5. After rotating or folding, use the new screenshot or control bounds
+   for CLI taps and swipes. Coordinates start at the top left of the
+   visible display.
 
 For repeatable tests, enable only the [simulator permissions](SECURITY.md#410-local-simulator-ipc-simulator-cli)
 you need. Open a new pane, run `corta sim list --json` and follow the

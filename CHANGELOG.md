@@ -17,7 +17,11 @@ Versioning for compatibility changes.
   screen rotation. Touch and keyboard input share an ordered stream.
 - iOS uses Xcode's JSON device and display information, reboot with a
   readiness check, and screen-specific captures with screenshot masks.
-  Both platforms observe recording process termination.
+  Both platforms observe recording process termination. Revoking
+  capture also stops a recording request still starting up.
+- The preview requests additional detail when magnified. Android
+  handles separate cover displays and cropped folding screens, and
+  releases held contacts and keys when closing the input stream.
 - Split, sidebar, theme and tab scrolling animations follow the display.
   AppKit manages tab and pane drag sessions and the search fields in
   Command History and the Command Palette.
@@ -41,6 +45,8 @@ Versioning for compatibility changes.
   Device frame hosts Xcode’s DeviceKit view on compatible installations.
   Screen only remains available. Switching panels accounts for the
   inner display’s quarter turn and follows the active touch target.
+  CLI taps and swipes use the visible display axes after rotation.
+  Native previews now scale the frame and input region together.
 - Removed the extra shadow around simulator frames that could leave a
   dark strip at the bottom of the preview.
 - On dual-screen simulators the sidebar and captures now check which

@@ -254,9 +254,13 @@ Les noms et les chemins locaux confirmés sont enregistrés en clair dans `works
 
 Cliquez sur le téléphone dans la barre d’outils et choisissez un appareil ou « Nouveau simulateur ». iOS nécessite un environnement Xcode compatible. Pour Android, installez le SDK, l’émulateur et une image système. Une fois l’iPhone Duo démarré, cliquez sur « Déplier » ou « Replier » sous l’aperçu. Avec une version compatible de Xcode, « Cadre de l’appareil » affiche la vue native de Device Hub. Arrêtez l’enregistrement avant de changer d’écran et relancez-le ensuite.
 
+Après une rotation ou un pliage, utilisez `find` pour actualiser la position du contrôle. Les coordonnées des gestes dans la CLI ont pour origine le coin supérieur gauche de l’écran visible.
+
 Android demande par défaut 2 Gio de mémoire pour le système invité et conserve la résolution et la fréquence de rafraîchissement. Pour les scripts et agents IA, activez `simulator-cli`, désactivé par défaut, puis ouvrez un nouveau volet.
 
 Sur Android avec capteur de charnière, choisissez la position ou l’angle dans les options d’affichage. La rotation préserve le verrouillage de l’écran. Faites glisser avec Option pour simuler deux doigts. Dans SFTP, sélectionnez un fichier puis appuyez sur Espace pour un aperçu ou ouvrez le menu contextuel pour le partager. Ces actions téléchargent une copie temporaire. Après le déplacement d’un dossier d’espace de travail, vérifiez le chemin proposé avant de confirmer.
+
+Pour agrandir, double-cliquez en maintenant Commande ou écartez deux doigts sur le pavé tactile. Cliquez sur le facteur de zoom en haut pour ajuster la vue. L’aperçu Android demande davantage de pixels dans la limite de la résolution de l’écran actif. Les captures conservent la résolution de l’appareil.
 
 [Configuration et commandes](../../CONFIGURATION.md#simulator-testing) · [Mesures](../../PERFORMANCE.md#android-emulator-measurements)
 

@@ -201,6 +201,14 @@ a matching local SDK skin or a built-in frame. Neither path downloads
 artwork. The [Android measurements](PERFORMANCE.md#android-emulator-measurements)
 support the lower guest memory default. CPU savings were not established.
 
+**Preview sizing and capture (2026-12-27).** Fit a single-screen native
+device and its hit target together. For Android, request detail according
+to the backing size at the current zoom, bounded by the panel. This avoids
+running a full-resolution guest stream for a small preview. Screenshots
+and recordings still target the active display at its own size. Corta
+reserves it before starting a recording. A separate helper owns iOS
+recordings so a parent exit can interrupt the recorder.
+
 **Opt-in mobile simulator CLI amendment (2026-12-26).** The bundled `corta` executable controls iOS and Android simulators from Corta terminals over a local authenticated Unix socket. `simulator-cli` defaults to off. A pane-scoped credential authorizes a fixed set of device actions and media exports, documented in `SECURITY.md` §4.10. No system-wide executable or shell startup edit is needed.
 
 ## D10 — One config file is the only settings store

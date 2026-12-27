@@ -568,7 +568,18 @@ QEMU's host footprint includes graphics and device state.
 `simulator-cli` and `simulator-cli-capture`, open a new pane and use the
 exact ID from `corta sim list --json`. Stop recording before folding.
 Check `corta sim record status --udid "$DEVICE" --json` and use
-`record retry` with a fresh output path if export failed.
+`record retry` with a fresh output path if export failed. A retry belongs
+to the pane that started the capture. Keep that pane open.
+
+**The preview looks soft when enlarged.** Wait for the pinch gesture or
+window resize to finish. Android switches to a larger stream when the
+panel has more detail. Compare a PNG capture with the enlarged view.
+The original resolution of a small AVD limits how far you can zoom.
+
+**A control is missing after launch.** Wait for the first screen to
+settle. Check the `source` returned by `inspect`. OCR can misread button
+labels and does not expose identifiers. Prefer `find --id` on Android
+or when the iOS accessibility helper is available.
 
 ## Updating
 

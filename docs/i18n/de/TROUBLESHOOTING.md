@@ -402,6 +402,8 @@ Starte Corta nach einer Änderung neu. Zahlenformate folgen der Region und könn
 
 Fehlt das Duo, prüfe die Gerätetypen von Xcode mit `xcrun simctl list devicetypes`. Die Liste enthält nur angelegte Geräte. Die Klappfunktion erscheint neben der Drehfunktion, sobald die Vorschau bereit ist. Wähle „Nur Bildschirm“, falls die native Ansicht ausfällt. Android verwendet ohne passenden SDK-Skin den integrierten Rahmen.
 
+Falls ein Steuerelement beim Start fehlt, kurz warten und `source` in der Ausgabe von `inspect` prüfen. Die Texterkennung kann Beschriftungen falsch lesen und liefert keine IDs. Aufnahmen enden nach 170 Sekunden. Bei einem Exportfehler im selben Bereich `record retry` mit einem neuen Dateinamen ausführen.
+
 [Mobile Simulatoren](USER-GUIDE.md#mobile-simulators) · [Konfiguration und Befehle](../../CONFIGURATION.md#simulator-testing)
 
 <a id="updating"></a>

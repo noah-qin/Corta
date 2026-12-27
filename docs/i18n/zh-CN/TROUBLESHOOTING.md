@@ -349,6 +349,8 @@ Corta 跟随 macOS 为它选择的语言（系统设置 ▸ 通用 ▸ 语言与
 
 找不到 Duo 时，用 `xcrun simctl list devicetypes` 核对当前 Xcode 的设备类型。已有设备列表只显示已创建的设备。等预览出现后，在旋转按钮旁找开合按钮。原生视图不可用时选择「纯屏幕」。Android 缺少匹配的 SDK 皮肤时会自动使用内置外框。
 
+若控件刚启动时查找失败，请等界面稳定后重试。检查 `inspect` 返回的 `source`。文字识别可能误读按钮，且不提供控件标识符。录屏在 170 秒后自动停止。导出失败时，在原窗格用 `record retry` 指定新文件名。
+
 [移动设备模拟器](USER-GUIDE.md#mobile-simulators) · [配置与命令](../../CONFIGURATION.md#simulator-testing)
 
 <a id="updating"></a>

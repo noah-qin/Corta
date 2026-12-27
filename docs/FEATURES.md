@@ -265,7 +265,9 @@ files, remote connections and child-process input.
   expose posture and angle controls. Physical rotation leaves the
   Android rotation lock alone.
 - Option-drag sends two mirrored Android contacts. Right-click and wheel
-  input use the emulator controller. Pinch to zoom and scroll to pan.
+  input use the emulator controller on AVDs that expose those devices.
+  Pinch to zoom and scroll to pan. The Metal preview and Android stream
+  follow the zoomed size, capped at the active panel's native detail.
 - [`corta sim`](CONFIGURATION.md#simulator-testing) is opt-in. A script
   can fold and unfold compatible devices, wait for UI elements,
   assert text or identifiers and export evidence.

@@ -248,9 +248,13 @@ Los nombres y las rutas locales confirmadas se guardan sin cifrar en `workspaces
 
 Pulsa el teléfono en la barra de herramientas y elige un dispositivo o «Nuevo simulador». iOS requiere un entorno de ejecución de Xcode compatible. Para Android instala el SDK, el emulador y una imagen del sistema. Cuando arranque el iPhone Duo, pulsa «Desplegar» o «Plegar» bajo la vista previa. Con un Xcode compatible, «Marco del dispositivo» muestra la vista nativa de Device Hub. Detén la grabación antes de cambiar de pantalla y empieza otra después.
 
+Después de girar o plegar el dispositivo, vuelve a consultar la posición del control con `find`. Las coordenadas de los toques y deslizamientos de la CLI parten de la esquina superior izquierda de la pantalla visible.
+
 Android solicita 2 GiB de RAM para el sistema invitado de forma predeterminada y conserva la resolución y la frecuencia de actualización. Para usar scripts o agentes de IA, activa `simulator-cli`, desactivado por defecto, y abre un panel nuevo.
 
 En Android con sensor de bisagra, elige la posición o el ángulo en las opciones de visualización. Girar conserva el bloqueo de rotación. Arrastra con Opción para simular dos dedos. En SFTP, selecciona un archivo y pulsa Espacio para verlo o usa el menú contextual para compartirlo. Ambas acciones descargan una copia temporal. Si mueves una carpeta del espacio de trabajo, revisa la ruta sugerida antes de confirmar.
+
+Haz doble clic con Comando pulsado o separa dos dedos en el trackpad para ampliar. Pulsa el factor de zoom en la cabecera para ajustar la vista. La vista previa de Android solicita más píxeles hasta la resolución de la pantalla activa. Las capturas conservan la resolución del dispositivo.
 
 [Configuración y comandos](../../CONFIGURATION.md#simulator-testing) · [Mediciones](../../PERFORMANCE.md#android-emulator-measurements)
 

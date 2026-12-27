@@ -349,6 +349,8 @@ Corta 跟隨 macOS 為它選擇的語言（系統設定 ▸ 一般 ▸ 語言與
 
 找不到 Duo 時，請執行 `xcrun simctl list devicetypes` 確認目前 Xcode 支援的機型。裝置列表只列出已建立的裝置。預覽出現後，展開或闔上按鈕會在旋轉按鈕旁。若無法使用原生檢視，請選「純螢幕」。Android 找不到相符的 SDK 外觀時會使用內建外框。
 
+若啟動時找不到控制項，請等待畫面穩定後再試。查看 `inspect` 傳回的 `source`。文字辨識可能誤讀按鈕，也無法提供控制項識別碼。錄影會在 170 秒後自動停止。匯出失敗時，在原窗格以 `record retry` 指定新的檔名。
+
 [行動裝置模擬器](USER-GUIDE.md#mobile-simulators) · [設定與指令](../../CONFIGURATION.md#simulator-testing)
 
 <a id="updating"></a>

@@ -372,6 +372,8 @@ Corta は、macOS が Corta 用に選んだ言語に従います（システム�
 
 Duo が見つからない場合は `xcrun simctl list devicetypes` で Xcode の対応機種を確認します。一覧には作成済みのデバイスだけが表示されます。プレビューの表示後、回転ボタンの隣を確認してください。ネイティブビューが使えない場合は「画面のみ」を選びます。Android は対応する SDK スキンがなくても内蔵の枠を使えます。
 
+起動直後にコントロールが見つからない場合は、画面が落ち着くのを待ち、`inspect` が返す `source` を確認してください。文字認識ではボタンの誤読が生じることがあり、識別子も取得できません。録画は 170 秒後に自動停止します。書き出しに失敗した場合は同じペインで別のファイル名を指定して `record retry` を実行します。
+
 [モバイルシミュレータ](USER-GUIDE.md#mobile-simulators) · [設定とコマンド](../../CONFIGURATION.md#simulator-testing)
 
 <a id="updating"></a>

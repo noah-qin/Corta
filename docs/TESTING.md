@@ -1045,7 +1045,15 @@ each panel and verify the change in a new screenshot. Repeat with the
 device renamed and verify a single-screen phone has no hinge control.
 
 Start in portrait, unfold, rotate clockwise, rotate back and fold.
-Repeat under load. Verify the resulting orientation after activation,
+Repeat under load. For each of the two panels, also test both landscape
+directions. Start with a swipe that changes the app label, then tap an
+off-center button to change it again. Wait for each label and check the
+PNG dimensions. Alternate explicit `px` and `normalized` input. Use a
+second portrait sample after returning to the cover. A nine-pose check
+of this sequence caught a landscape tap that landed beside the button
+even though the input request succeeded.
+
+Verify the resulting orientation after activation,
 including a guest that locks rotation. Compare the target of a tap with
 the resulting UI change. Repeat in Screen only. Check the native
 Device frame in both appearances and inspect the bottom edge for clipped
@@ -1076,7 +1084,7 @@ occluded intervals from the visible-window comparison. For background
 runs, report guest frame statistics and offscreen GPU completions
 separately from window presentation.
 
-``` Native controls and remote files
+### Native controls and remote files
 
 Run `SimulatorNativeTests` with `AndroidSkinTests` and
 `SimctlManagerTests`. Compare emulator rotation, folded bounds (including
@@ -1085,10 +1093,47 @@ guest rotation lock before and after using Rotate. Verify a mirrored
 Option-drag, wheel, right click, key, screenshot and GPS request. Verify
 stream shutdown with the recorder active, including early failure.
 
+The background Pixel Fold check used a 1080 × 2092 cover and 2208 × 1840
+inner display with the local SDK skin. At 1×, 2×, 1×, 1.5× and 1× the
+cover drawable widths were 438, 876, 438, 657 and 438 pixels. The inner
+widths were 792, 1584, 792, 1188 and 792. Check actual Metal drawable
+sizes against requests and the incoming stream at each step. Repeat
+without skin resources to exercise the fallback. Check the source size
+separately from the screenshot export.
+
+Use a disposable output directory. Revoke access while starting a
+recording, make the recorder exit early, then interrupt it after capture
+begins. Check both the immediate error and the later save callback. For
+a publish conflict, verify the original bytes and retry with the owner.
+Let the 170-second timer fire without a stop request, and decode a frame
+from each saved movie. On iOS also close a disposable helper parent
+during capture and check that its recorder exits.
+
 For Xcode 27, check DeviceKit loading and the live simulator views
 independently of the CLI. In a local Duo test, the embedded hierarchy
 contained two `SimDisplayRenderableView` instances and a
 `RealityRendererHostView`. Hinge readings went from 0° to 180° to 0°.
+With the native iPhone 17 Pro preview, a 382 × 762.5 point
+frame scaled uniformly to 704 points tall inside a 720-point viewport.
+Check the corners and the island separately. With `--mask=alpha`
+iPhone 14 had a transparent notch while iPhone 17 Pro kept the island
+black and made the outer corners transparent. Repeat with black and
+ignored masks on the same guest screen.
+
+In an offscreen fixture, a window reporting visible to its own view
+tree allowed DeviceKit to advance the native model. On iOS 27.1,
+cover → inner → cover captured 1398 × 2034, 2007 × 2853 and 1398 × 2034.
+The raw surface matched the corresponding screenshot at all three
+stops. A click, drag and Option-drag through the native input view
+produced three distinct guest labels at each stop. Inspect a composited
+frame separately. A CPU snapshot of the host view can miss the screen
+mesh even when the shell and input work. For a background test, render
+the isolated test panel’s own layer tree into a Metal target with
+`CARenderer`. This preserves the DeviceKit screen mesh without recording
+the desktop. After each transition compare the active panel with the
+requested view. The physical orientation command can report portrait
+while the cover still reports `rot270`. Check the output PNG as well.
+
 The XCUITest runner could tap guest controls but rejected both
 `XCUIHinge` endpoints as unsupported. Test those separately on a new
 runtime. The sidebar uses simulator HID for hinge requests.

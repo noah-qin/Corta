@@ -795,9 +795,15 @@ The default is off. Enabling the setting adds `Contents/Resources/bin` to new te
 
 - Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, fold and unfold on compatible devices, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
 - Input is limited to 64 KiB per request. The server admits 16 clients including running commands. Device mutations are serialized by rejecting concurrent operations. Subprocess pipes, image dimensions and wait durations are bounded.
-- `text` can replace the guest clipboard, which may sync with the host. Arguments may appear in shell history. Inspections, captures and recordings can include sensitive information. Native inspection skips nodes marked as password or secure fields. The iOS helper runs in a separate process and receives input text on standard input. It uses the simulator accessibility bridge for the foreground guest app. OCR fallback and image captures have no semantic password detection. Inspection is opt-in.
+- `text` can replace the guest clipboard, which may sync with the host. Arguments may appear in shell history. Inspections, captures and recordings can include sensitive information. Native inspection skips nodes marked as password or secure fields. The iOS helper runs in a separate process with a restricted environment. It receives input text on standard input. Only inspection can retry reading a transient empty tree. Insertion is never replayed by the helper. It uses the simulator accessibility bridge for the foreground guest app. OCR fallback and image captures have no semantic password detection. Inspection is opt-in.
 - Android PNG captures travel over stdout. iOS uses a unique private file, removed after each capture. Private screenshots are pruned on capture by age, count and bytes and removed on disable or quit. Android live frames use a private temporary mapping. A local emulator public key is removed when its registration is released.
 - PNG and MP4 exports use new, owner-only files in home or temporary directories. Android recording uses a unique device file. Successful exports are checked for a playable video track before device cleanup. Failed exports can leave recovery copies on the device or in a private staging directory. Explicit exports persist.
+- A recording reserves its device before asynchronous setup. Revoking
+  a pane during setup cancels the pending recording. The app requests a
+  save after 170 seconds. On iOS the bundled helper accepts a device UUID,
+  a staging UUID and an optional numeric display ID. It runs a fixed
+  `simctl io` command and interrupts its own recorder if Corta exits or
+  180 seconds elapse. A crash can leave an unpublished staging file.
 
 ## 5. Data at Rest
 

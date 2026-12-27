@@ -394,6 +394,8 @@ Corta después de cambiarlo. El formato de los números sigue la región y puede
 
 Si falta el Duo, comprueba los modelos disponibles en Xcode con `xcrun simctl list devicetypes`. La lista solo incluye dispositivos ya creados. Espera a que aparezca la vista previa y busca el botón junto al de rotación. Si falla la vista nativa, elige «Solo pantalla». Android usa el marco integrado si no hay una apariencia compatible en el SDK.
 
+Si falta un control al iniciar la app, espera a que se estabilice la pantalla y comprueba `source` en la salida de `inspect`. El reconocimiento de texto puede confundir etiquetas y no proporciona identificadores. La grabación se detiene a los 170 segundos. Si falla la exportación, usa `record retry` con otro nombre de archivo en el mismo panel.
+
 [Simuladores móviles](USER-GUIDE.md#mobile-simulators) · [Configuración y comandos](../../CONFIGURATION.md#simulator-testing)
 
 <a id="updating"></a>

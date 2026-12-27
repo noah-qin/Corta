@@ -2234,3 +2234,77 @@ The guest's automatic rotation setting stayed on. To inspect message
 counts, gaps and the last emulator timestamp at stream shutdown, set
 `CORTA_SIMULATOR_METRICS=1`. Visible frame rate requires presentation
 timestamps.
+
+### Folding Android preview at two sizes
+
+On 2026-12-27 a two-core, 2 GiB test AVD ran a changing screen for
+part of a 251-second background session. Its inner screen was
+2208 × 1840 and its cover was 1080 × 1800. The table separates QEMU
+from a standalone process running Corta's stream and Metal renderer.
+The latter excludes terminal windows and the rest of the app.
+CPU is measured in units of one core. Memory is the mean physical
+footprint in MiB. The two full-size samples bracket the smaller preview.
+
+| Phase | Seconds | Received/s | GPU completions/s | QEMU CPU | Preview CPU | QEMU MiB | Preview MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2208 × 1840 | 55.98 | 49.50 | 49.50 | 157.7% | 22.6% | 5214 | 119 |
+| Five close/open cycles | 54.11 | 57.49 | 57.68 | 127.7% | 22.4% | 5086 | 114 |
+| 1280 × 1066 | 62.14 | 59.67 | 59.65 | 73.1% | 10.8% | 5025 | 95 |
+| 2208 × 1840 again | 23.40 | 58.52 | 58.52 | 131.1% | 31.6% | 5057 | 127 |
+| Static screen | 7.14 | 0 | 0 | 15.1% | <0.1% | 4982 | 85 |
+
+There were two source sequence gaps during folding. Resizing can redraw
+an existing surface, so GPU completion count can exceed received frames.
+Peak one-second CPU during folding reached 204.6% for QEMU and 40.4%
+for the preview. At 1280 × 1066, the median emulator timestamp to host
+receipt was 3.12 ms and the 95th percentile was 5.90 ms. Median GPU
+execution was 0.22 ms. All three concern different stages of the
+pipeline. The offscreen test cannot measure visible FPS or touch to
+photon latency.
+
+A separate input test alternated taps between two points on an open
+Pixel Fold. The guest drew the last coordinates. A host monotonic clock
+timed each input submission to the first incoming IOSurface whose text
+region matched the expected pixels. Each size matched all 30 taps.
+
+| Stream size | Median response | 95th percentile |
+| --- | ---: | ---: |
+| 1280 × 1066 | 33.37 ms | 41.09 ms |
+| 2208 × 1840 | 36.45 ms | 45.48 ms |
+
+The guest logged both down and up events. These intervals include
+guest processing and transfer to the host. They end before Metal
+presentation. The two short runs do not establish a universal latency
+difference between sizes.
+
+Across the 250.37-second sampling interval the process energy counter
+deltas divided by elapsed time averaged 0.896 W for QEMU and 0.058 W
+for the renderer. These are OS estimates for the sampled processes.
+They exclude other services and cannot predict battery life or total
+device power. The two full-resolution runs varied with host load.
+The sidebar requests enough pixels for the current window, rounds up
+in 128-pixel steps and caps the request at panel resolution. Enlarging
+the view can therefore increase CPU use. A 2 GiB guest still needed
+roughly 5 GiB of host memory in this workload.
+
+### iOS offscreen test host
+
+On 2026-12-27 a nonactivating Corta Debug test host used Xcode 27
+DeviceKit while a separate stream checked guest surfaces. Each interval
+includes setup, captures and test waits. CPU uses one core as 100%.
+Memory is physical footprint and power is the process energy-counter
+delta over wall time.
+
+| Fixture | Seconds | Mean CPU | Mean MiB | Peak sampled MiB | Estimated W |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| iPhone 17 Pro, iOS 27.2 | 35.4 | 14.75% | 240.49 | 318.55 | 0.066 |
+| iPhone Duo, iOS 27.1 | 185.0 | 6.92% | 447.20 | 560.36 | 0.036 |
+
+The Duo run included a failed initial display query under load and a
+missed landscape tap. Its offscreen view received no display-link
+ticks. These samples exclude guest processes. They cannot establish
+visible animation quality, whole-system power, or a comparison with
+the Android renderer. In a later functional retest, a test-only
+window reported itself visible to the offscreen view tree. This let
+DeviceKit animate and accept input on both panels. That retest did
+not measure presentation on a physical display.

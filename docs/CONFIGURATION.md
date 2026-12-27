@@ -494,13 +494,19 @@ Android acknowledges a posture request before the app necessarily
 finishes resizing. Wait for a layout-specific element before tapping
 or taking the next screenshot.
 
+Use points in the visible screenshot for `tap` and `swipe`. On iOS the
+CLI reads the active panel and converts both pixel and normalized points
+to the digitizer axes. After rotating or folding, get fresh bounds with
+`find`. If Corta cannot confirm which of two displays is active it
+returns `DISPLAY_UNAVAILABLE`.
+
 Use `find --id`, `wait --id` or `assert --id` with an iOS accessibility identifier or a full Android resource ID. Check the returned `source`. When native iOS inspection is unavailable, text queries fall back to OCR. ID queries return `ACCESSIBILITY_UNAVAILABLE`. Bounds are in device pixels.
 
 Focus the field before sending `text`. iOS uses hardware keys for short US keyboard strings. For other text it tries to edit the selection in a focused, non-secure accessibility field and verifies the value. After `INPUT_UNVERIFIED`, inspect the field before retrying. Older runtimes can require a working guest clipboard and paste permission. Android supports a restricted ASCII fallback without the emulator clipboard service. Verify the result with `find` or a screenshot. Fields can reject input.
 
-Use fresh filenames under your home or temporary directory. Recordings stop automatically after 170 seconds. Use `record status` to check the result and `record retry --out <new.mp4>` after an export failure. The sidebar saves manual captures on the Desktop. Command-double-click zooms to 2×. Scroll to pan and press Control-Escape to release keyboard capture.
+Use fresh filenames under your home or temporary directory. Recordings stop automatically after 170 seconds. Use `record status` to check the result and `record retry --out <new.mp4>` after an export failure. The sidebar saves manual captures on the Desktop. Command-double-click zooms to 2×. Pinch for a fractional zoom and click the magnification in the header to fit again. Scroll to pan and press Control-Escape to release keyboard capture.
 
-`corta sim --help` lists all commands. `inspect`, `find` and `assert` use visible Android accessibility nodes or iOS OCR. Bounds use screen pixels. A successful `text` command means paste was sent. Verify the resulting view separately.
+`corta sim --help` lists all commands. A wait timeout covers the search, including inspection. Process startup and resolving the device can add time to a command. If a screen has several similar labels, use a stable identifier and read the bounds again after rotation or a fold.
 
 ## 4. Themes
 
