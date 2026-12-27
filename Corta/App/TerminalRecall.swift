@@ -127,7 +127,7 @@ final class TerminalRecall: NSObject {
 
     /// Private windows are filtered out before every check so "only private
     /// windows" and "no windows" produce the exact same state and feedback.
-    nonisolated static func evaluateAvailability(_ input: AvailabilityInput) -> Availability {
+    static func evaluateAvailability(_ input: AvailabilityInput) -> Availability {
         guard let configured = input.configured else { return .unconfigured }
         guard input.registrable && !input.conflicts else { return .invalidShortcut }
         guard input.registered == configured else { return .registrationFailed }
@@ -160,7 +160,7 @@ final class TerminalRecall: NSObject {
     }
 
     /// Pure recall routing decision. Never selects a private window as fallback.
-    nonisolated static func decide<ID: Equatable>(_ input: DecisionInput<ID>) -> RecallDecision<ID> {
+    static func decide<ID: Equatable>(_ input: DecisionInput<ID>) -> RecallDecision<ID> {
         let ordinary = input.windows.filter { !$0.isPrivate }
         guard !ordinary.isEmpty else { return .unavailable(.noRecallableWindow) }
         let candidates = ordinary.filter { !$0.busyForMerge }.map(\.id)

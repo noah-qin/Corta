@@ -70,7 +70,11 @@ struct KeyboardNavigationGuardTests {
         var attempts = 0
         panel.activateItem = { _ in attempts += 1; return true }
 
-        let composingView = NSTextView()
+        let composingView = NSTextView(frame: panel.contentLayoutRect)
+        let hostView = NSView(frame: panel.contentLayoutRect)
+        hostView.addSubview(composingView)
+        panel.contentViewController = nil
+        panel.contentView = hostView
         composingView.setMarkedText(
             "zhong", selectedRange: NSRange(location: 5, length: 0),
             replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -130,11 +134,13 @@ struct KeyboardNavigationGuardTests {
         panel.isReleasedWhenClosed = false
         defer { panel.close() }
 
-        let editor = NSTextView()
+        let editor = NSTextView(frame: panel.contentLayoutRect)
+        panel.contentView?.addSubview(editor)
         editor.setMarkedText(
             "ssh", selectedRange: NSRange(location: 3, length: 0),
             replacementRange: NSRange(location: NSNotFound, length: 0))
         panel.makeFirstResponder(editor)
+        #expect(WorkspaceKeys.isComposing(panel.firstResponder))
         for (code, text): (UInt16, String) in [(36, "\r"), (76, "\r"), (53, "\u{1b}")] {
             let event = try Self.keyEvent(keyCode: code, text: text)
             #expect(!panel.performKeyEquivalent(with: event))

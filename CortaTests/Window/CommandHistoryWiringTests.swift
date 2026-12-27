@@ -15,7 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
-import CortaTerminal
+@testable import CortaTerminal
 import Testing
 
 @testable import Corta
@@ -136,6 +136,7 @@ struct CommandHistoryModelTests {
         #expect(outcome == .unavailable)
     }
 
+    @MainActor
     private final class RunRecorder {
         var writtenBytes: [[UInt8]] = []
         var fillCalls = 0
@@ -207,10 +208,10 @@ struct CommandHistoryModelTests {
     func zeroResultFilterDiagnostics() {
         let model = CommandHistoryModel()
         let grid = Grid(rows: 4, columns: 40, scrollbackLimit: 10)
-        var failing = CommandRecord(id: 1, promptRow: 0, promptEndColumn: 0, startedAt: Date())
+        var failing = CommandRecord(id: 1, promptRow: 0, startedAt: Date(), promptEndColumn: 0)
         failing.workingDirectory = "/tmp/current"
         failing.exitStatus = 1
-        var completed = CommandRecord(id: 2, promptRow: 2, promptEndColumn: 0, startedAt: Date())
+        var completed = CommandRecord(id: 2, promptRow: 2, startedAt: Date(), promptEndColumn: 0)
         completed.workingDirectory = "/tmp/other"
         completed.exitStatus = 0
         model.refresh(records: [failing, completed], grid: grid, directory: "/tmp/current")

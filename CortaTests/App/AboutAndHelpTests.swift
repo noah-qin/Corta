@@ -56,11 +56,11 @@ struct AboutAndHelpTests {
         ]
 
         let wide = NSHostingController(rootView: AboutView(width: 420))
-            .sizeThatFits(in: CGSize(width: 420, height: .greatestFiniteMagnitude))
+            .sizeThatFits(in: CGSize(width: 420, height: CGFloat.greatestFiniteMagnitude))
         let narrowLong = NSHostingController(
             rootView: AboutView(
                 width: 300, linkOverrides: longLinks, acknowledgementsTitle: "Danksagungen und Lizenzen"))
-            .sizeThatFits(in: CGSize(width: 300, height: .greatestFiniteMagnitude))
+            .sizeThatFits(in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
 
         #expect(wide.width <= 420 && wide.height > 0)
         #expect(narrowLong.width <= 300 && narrowLong.height > wide.height)

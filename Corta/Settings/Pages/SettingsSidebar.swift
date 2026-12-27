@@ -325,16 +325,18 @@ struct SettingsSearchField: NSViewRepresentable {
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             guard !WorkspaceKeys.isComposing(textView) else { return false }
-            let event = NSApp.currentEvent
+            let keyEvent = NSApp.currentEvent.flatMap { $0.type == .keyDown ? $0 : nil }
             switch selector {
             case #selector(NSResponder.moveDown(_:)): parent.move(1)
             case #selector(NSResponder.moveUp(_:)): parent.move(-1)
             case #selector(NSResponder.insertNewline(_:)):
-                guard event?.isARepeat != true else { return true }
-                if let event, event.type == .keyDown { WorkspaceKeys.consumeUntilRelease(event) }
+                if let keyEvent {
+                    guard !keyEvent.isARepeat else { return true }
+                    WorkspaceKeys.consumeUntilRelease(keyEvent)
+                }
                 parent.submit()
             case #selector(NSResponder.cancelOperation(_:)) where !parent.text.isEmpty:
-                guard event?.isARepeat != true else { return true }
+                if keyEvent?.isARepeat == true { return true }
                 parent.edit("")
             default: return false
             }

@@ -192,15 +192,17 @@ struct RemoteConnectDestination: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
                 Toggle(L10n.text("ui.connect.inNewWindow"), isOn: $inNewWindow)
                     .disabled(!target.canReplacePane)
+                    .fixedSize()
                     .accessibilityIdentifier("connect-new-window")
                 Text(target.summary(inNewWindow: inNewWindow))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(target.summary(inNewWindow: inNewWindow))
                     .accessibilityIdentifier("connect-destination-summary")
             }
             .modifier(RemoteConnectModeVisibility(visible: mode == .ssh))
@@ -210,7 +212,7 @@ struct RemoteConnectDestination: View {
         }
         // Shorter translations can leave a gap after the last suggestion.
         // Give that space to the destination row and yield it before scrolling hosts.
-        .frame(maxHeight: CortaDesign.Metrics.target + 16, alignment: .leading)
+        .frame(maxHeight: CortaDesign.Metrics.target, alignment: .leading)
         .layoutPriority(-2)
     }
 }

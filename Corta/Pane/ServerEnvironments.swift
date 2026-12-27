@@ -68,7 +68,7 @@ nonisolated struct ServerEnvironments: Equatable, Sendable {
         }
     }
 
-    enum ParseError: Equatable, Sendable {
+    enum ParseError: Error, Equatable, Sendable {
         case tooLong
         case tooManyRules(fragment: String)
         case emptyRule(fragment: String)
@@ -236,7 +236,7 @@ nonisolated struct ServerEnvironments: Equatable, Sendable {
                 stagingCount: staging, protectsUnknown: protectsUnknown)
         }
         guard verified, let target = SSHTarget.named(trimmed), !target.host.contains("*") else {
-            let uncertain = destination(.remote(host: trimmed, directory: nil, provenance: .osc7))
+            let uncertain = destination(.remote(host: trimmed, directory: "", provenance: .osc7))
             return .unverified(rawHost: trimmed, protectsUnknown: uncertain.needsConfirmation)
         }
         let dest = destination(.connected(target: target.key, directory: nil))

@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Cocoa
+import CortaTerminal
 
 /// The Shell menu's list of presets, rebuilt from the config file each
 /// time the menu opens.

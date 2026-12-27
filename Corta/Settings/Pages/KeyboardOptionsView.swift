@@ -45,7 +45,7 @@ struct KeyboardOptionsView: View {
 
     @ViewBuilder
     private var statusLine: some View {
-        let status = feedback(for: invalid ? .invalidShortcut : TerminalRecall.shared.state.availability)
+        let status = Self.feedback(for: invalid ? .invalidShortcut : TerminalRecall.shared.state.availability)
         Text(status.text)
             .font(.caption)
             .foregroundStyle(status.color)
