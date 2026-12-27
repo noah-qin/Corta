@@ -305,17 +305,52 @@ private struct CortaContentSurface: ViewModifier {
     }
 }
 
-extension NSButton {
+/// A glass bezel loses its accent when the window resigns key. An explicit
+/// title color would otherwise stay black on the dimmed dark material.
+class CortaGlassButton: NSButton {
+    private var focusObservers: [NSObjectProtocol] = []
+    private var usesAccentTitle = false
+
+    isolated deinit {
+        focusObservers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observeFocus()
+    }
+
     func applyCortaGlass(primary: Bool) {
         bezelStyle = .glass
         controlSize = .large
         bezelColor = primary ? .controlAccentColor : nil
         tintProminence = primary ? .primary : .none
+        observeFocus()
+    }
+
+    private func observeFocus() {
+        let center = NotificationCenter.default
+        focusObservers.forEach(center.removeObserver)
+        focusObservers.removeAll()
+        if tintProminence == .primary, let window {
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+                focusObservers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.refreshTitle() }
+                })
+            }
+        }
+        refreshTitle()
+    }
+
+    private func refreshTitle() {
+        let accented = tintProminence == .primary && window?.isKeyWindow == true
+        guard usesAccentTitle != accented else { return }
+        usesAccentTitle = accented
 
         // Glass buttons ignore contentTintColor for their titles.
         let text = NSMutableAttributedString(attributedString: attributedTitle)
         let range = NSRange(location: 0, length: text.length)
-        if primary {
+        if accented {
             text.addAttribute(.foregroundColor, value: CortaActionInk.appKitAccentInk, range: range)
         } else {
             text.removeAttribute(.foregroundColor, range: range)

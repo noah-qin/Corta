@@ -53,8 +53,11 @@ can represent a Display P3 blue with a negative red component. Including
 that negative value can incorrectly favor white text.
 
 SwiftUI applies the foreground to the label inside the native prominent
-style. AppKit uses a dynamic title color on the glass button. Both retain
-the accent fill. Let macOS handle disabled text and secondary actions.
+style. In AppKit, use `CortaGlassButton` for primary pane actions. It applies
+a dynamic title color while its window is key and removes the override
+when focus moves away or the action becomes secondary. The inactive glass
+bezel no longer has the accent fill. Let macOS handle inactive and disabled
+text and secondary actions.
 Check the [foreground samples](TESTING.md#primary-button-contrast) after
 changing any of these styles.
 

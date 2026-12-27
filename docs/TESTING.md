@@ -1060,8 +1060,10 @@ Record the screenshot profile, scale and modal fill in a rectangle inside
 each control. Compare the label and fill in the same color space. Keep
 the unrounded ratios when screening ordinary text at 4.5 to 1 and
 essential icons at 3 to 1. A screenshot samples one backdrop. Repeat the
-check in a real sheet and on an inactive window. Check disabled controls
-for a distinct state separately.
+check in a real sheet. Switch focus to a second window and back. In both
+appearances, check that AppKit releases its title color when the accent
+disappears and restores it with the accent. Check disabled controls for
+a distinct state separately.
 
 ### Simulator presentation and CLI verification
 

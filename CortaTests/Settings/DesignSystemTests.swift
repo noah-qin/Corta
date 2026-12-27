@@ -47,8 +47,8 @@ struct DesignSystemTests {
     }
 
     @Test func onlyThePrimaryAppKitActionHasAnExplicitAccent() {
-        let create = NSButton()
-        let cancel = NSButton()
+        let create = CortaGlassButton()
+        let cancel = CortaGlassButton()
         create.applyCortaGlass(primary: true)
         cancel.applyCortaGlass(primary: false)
         #expect(create.bezelStyle == .glass && cancel.bezelStyle == .glass)
@@ -80,8 +80,52 @@ struct DesignSystemTests {
         #expect(CortaActionInk(fill: nil, fallback: .secondary).resolve(in: environment) == .secondary)
     }
 
+    private final class FocusWindow: NSWindow {
+        var key = false {
+            didSet {
+                NotificationCenter.default.post(
+                    name: key ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, object: self)
+            }
+        }
+
+        override var isKeyWindow: Bool { key }
+    }
+
+    @Test func glassTitleFollowsItsOwnWindow() {
+        let button = CortaGlassButton(title: "Retry", target: nil, action: nil)
+        button.applyCortaGlass(primary: true)
+        let first = FocusWindow()
+        let second = FocusWindow()
+        // AppKit may supply its own color for a plain title in an inactive window.
+        func customInk() -> Bool {
+            let color = button.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+            return color === CortaActionInk.appKitAccentInk
+        }
+        first.contentView = button
+        #expect(!customInk())
+        first.key = true
+        #expect(customInk())
+        first.key = false
+        #expect(!customInk())
+        first.key = true
+        #expect(customInk())
+        first.contentView = nil
+        #expect(!customInk())
+        second.contentView = button
+        first.key = false
+        first.key = true
+        #expect(!customInk())
+        second.key = true
+        #expect(customInk())
+        #expect(button.title == "Retry")
+    }
+
     @Test func appKitTitleFollowsTheAccentAndResetsWhenDemoted() throws {
-        let button = NSButton(title: "Find", target: nil, action: nil)
+        let window = FocusWindow()
+        window.key = true
+        let button = CortaGlassButton(title: "Find", target: nil, action: nil)
+        window.contentView = button
+        defer { withExtendedLifetime(window) {} }
         button.applyCortaGlass(primary: true)
         let title = button.attributedTitle
         let foreground = try #require(title.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)

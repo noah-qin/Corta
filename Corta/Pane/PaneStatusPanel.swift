@@ -149,7 +149,8 @@ final class PaneStatusPanel: NSView {
         row.orientation = .horizontal
         row.spacing = 10
         for (index, action) in actions.enumerated() {
-            let button = NSButton(title: action.title, target: self, action: #selector(runAction(_:)))
+            let button = CortaGlassButton(title: action.title, target: self,
+                                          action: #selector(runAction(_:)))
             button.tag = index
             button.applyCortaGlass(primary: action.isPrimary)
             row.addArrangedSubview(button)

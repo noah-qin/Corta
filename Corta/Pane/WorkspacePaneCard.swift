@@ -30,7 +30,7 @@ final class WorkspacePaneCard: NSView {
         override var isFlipped: Bool { true }
     }
 
-    private final class Button: NSButton {
+    private final class Button: CortaGlassButton {
         var onFocus: (() -> Void)?
         var consumesReturnUntilRelease = false
 
