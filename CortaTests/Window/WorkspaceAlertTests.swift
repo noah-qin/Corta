@@ -82,6 +82,21 @@ struct WorkspaceAlertTests {
         #expect(alert.window.initialFirstResponder === alert.buttons.first)
     }
 
+    @Test func clearKeepsLongAndRepeatedNamesInTheBoundedList() throws {
+        let name = String(repeating: "工作区", count: 50)
+        let names = [name, name, name + "2"]
+        let alert = WorkspaceManagement.clearConfirmation(names: names)
+        alert.layout()
+        let list = try #require(alert.accessoryView as? NSScrollView)
+        let text = try #require(list.documentView as? NSTextView)
+        #expect(alert.messageText == L10n.format("workspace.clearTitle", names.count))
+        #expect(alert.informativeText == L10n.text("workspace.clearBody"))
+        #expect(text.string == names.joined(separator: "\n"))
+        #expect(list.frame.height <= 144 && list.hasVerticalScroller && !list.hasHorizontalScroller)
+        #expect(text.textContainer?.widthTracksTextView == true && text.isSelectable && !text.isEditable)
+        #expect(alert.window.defaultButtonCell == nil && alert.window.initialFirstResponder === alert.buttons.first)
+    }
+
     @Test func removeShowsTheCompleteNameAndRequiresAnExplicitChoice() throws {
         let name = String(repeating: "工作区", count: 55)
         let short = WorkspaceAlert.inlineName(name)

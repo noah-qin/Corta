@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -116,6 +117,138 @@ extension WorkspaceDirectoryTests {
         #expect(store.load() == updated && other.snapshot == initial)
         await other.refreshFromDisk()
         #expect(other.snapshot == updated)
+    }
+
+    private func renameHistory(
+        _ manager: WorkspaceCoordinator, onFailure: @escaping (String) -> Void
+    ) -> UndoManager {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        WorkspaceManagement.registerRename(restoring: first, expected: "Lab",
+                                           in: undo, using: manager, onFailure: onFailure)
+        undo.endUndoGrouping()
+        return undo
+    }
+
+    @Test func failedRenameUndoLeavesNoRedoAndAllowsAnotherRename() async throws {
+        defer { finish() }
+        let seed = try registry([first])
+        try await seed.apply(.rename(first.id, "Lab"), reviewing: seed.snapshot)
+        var failing = store
+        let fail = Mutex(true)
+        failing.prepare = { [store] descriptor in
+            fail.withLock { $0 } ? ENOSPC : store.prepare(descriptor)
+        }
+        let manager = WorkspaceCoordinator(store: failing)
+        manager.install(seed.snapshot)
+        manager.finishStartup()
+        var failures: [String] = []
+        let undo = renameHistory(manager) { failures.append($0) }
+        undo.undo()
+        await waitUntil("failed undo finished") { manager.autoSaveSuspensionCount == 0 }
+        #expect(!undo.canRedo && !undo.canUndo)
+        #expect(failures == [L10n.text("workspace.writeFailed")])
+        #expect(manager.snapshot == seed.snapshot && store.load() == seed.snapshot)
+        fail.withLock { $0 = false }
+        try await manager.apply(.rename(first.id, "Retry"), reviewing: manager.snapshot)
+        #expect(store.load() == manager.snapshot && manager.snapshot[first.id]?.name == "Retry")
+    }
+
+    @Test func deletedWorkspaceCannotBeRestoredByRenameUndo() async throws {
+        let manager = try registry([first])
+        let source = open(first, manager)
+        defer { finish(source) }
+        try await manager.apply(.rename(first.id, "Lab"), reviewing: manager.snapshot)
+        var failures: [String] = []
+        let undo = renameHistory(manager) { failures.append($0) }
+        try await manager.apply(.remove(first.id), reviewing: manager.snapshot)
+        undo.undo()
+        #expect(failures == [L10n.text("workspace.renameConflict")])
+        #expect(!undo.canUndo && !undo.canRedo && manager.autoSaveSuspensionCount == 0)
+        #expect(source.workspaceID == nil && manager.items(from: nil).isEmpty)
+        #expect(manager.snapshot == store.load() && store.load().records.isEmpty)
+    }
+
+    @Test func failedRedoRemovesOnlyItsOwnInverse() async throws {
+        defer { finish() }
+        let manager = try registry([first, second])
+        try await manager.apply(.rename(first.id, "Lab"), reviewing: manager.snapshot)
+        try await manager.apply(.rename(second.id, "Tools"), reviewing: manager.snapshot)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        var failures: [String] = []
+        for (record, name) in [(second, "Tools"), (first, "Lab")] {
+            undo.beginUndoGrouping()
+            WorkspaceManagement.registerRename(restoring: record, expected: name,
+                                               in: undo, using: manager) { failures.append($0) }
+            undo.endUndoGrouping()
+        }
+        undo.undo()
+        await waitUntil("first undo") { manager.autoSaveSuspensionCount == 0 }
+        try #require(undo.canRedo && manager.snapshot[first.id]?.name == first.name)
+        try await manager.apply(.create(Self.workspace("LAB")), reviewing: manager.snapshot)
+        let before = manager.snapshot
+        undo.redo()
+        await waitUntil("failed redo") { manager.autoSaveSuspensionCount == 0 }
+        #expect(failures == [L10n.text("workspace.duplicateName")])
+        #expect(manager.snapshot == before && store.load() == before)
+        try #require(undo.canUndo && !undo.canRedo)
+        undo.undo()
+        await waitUntil("other undo") { manager.autoSaveSuspensionCount == 0 }
+        #expect(manager.snapshot[second.id]?.name == second.name && manager.snapshot == store.load())
+        #expect(undo.canRedo && !undo.canUndo && failures.count == 1)
+    }
+
+    @Test func clearRequiresTheDestructiveResponse() async throws {
+        let manager = try registry([first])
+        let source = open(first, manager, ordinary: true)
+        defer { finish(source) }
+        source.showWindow(nil)
+        let window = try #require(source.window)
+        let saved = manager.snapshot
+        let responses: [NSApplication.ModalResponse] = [
+            .alertFirstButtonReturn, .cancel, .abort, .alertThirdButtonReturn,
+        ]
+        for response in responses {
+            try #require(NSAlert.canPresentSheet(on: window))
+            WorkspaceManagement.clear(using: manager, in: window)
+            #expect(manager.autoSaveSuspensionCount == 1)
+            let sheet = try #require(window.attachedSheet)
+            window.endSheet(sheet, returnCode: response)
+            await waitUntil("clear dismissed") { manager.autoSaveSuspensionCount == 0 && window.attachedSheet == nil }
+            #expect(manager.snapshot == saved && store.load() == saved)
+        }
+        try #require(NSAlert.canPresentSheet(on: window))
+        WorkspaceManagement.clear(using: manager, in: window)
+        let sheet = try #require(window.attachedSheet)
+        window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+        await waitUntil("clear finished") { manager.autoSaveSuspensionCount == 0 }
+        #expect(manager.snapshot.records.isEmpty && manager.snapshot == store.load())
+    }
+
+    @Test func clearRejectsChangesAfterTheListWasShown() async throws {
+        let manager = try registry([first, second])
+        let source = open(first, manager, ordinary: true)
+        defer { finish(source) }
+        source.showWindow(nil)
+        let window = try #require(source.window)
+        let edits: [WorkspaceCoordinator.Edit] = [
+            .rename(first.id, "Later"), .remove(second.id), .create(third),
+        ]
+        for edit in edits {
+            try #require(NSAlert.canPresentSheet(on: window))
+            WorkspaceManagement.clear(using: manager, in: window)
+            let sheet = try #require(window.attachedSheet)
+            try await manager.apply(edit, reviewing: manager.snapshot)
+            let latest = manager.snapshot
+            window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+            await waitUntil("stale clear refused") { manager.autoSaveSuspensionCount == 0 }
+            #expect(manager.snapshot == latest && store.load() == latest)
+            let conflict = try #require(window.attachedSheet)
+            window.endSheet(conflict, returnCode: .alertFirstButtonReturn)
+            await waitUntil("conflict dismissed") { window.attachedSheet == nil }
+        }
     }
 
     @Test func destructiveChangesNeverDefaultToRemoval() throws {
