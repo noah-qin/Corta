@@ -23,27 +23,46 @@ import Testing
 extension WorkspaceLiveSyncTests {
     /// Hold the first temporary file open, before the final revision check.
     final class WriteGate: Sendable {
-        private let started = Mutex(false)
+        private enum Phase { case ready, writing, timedOut, released }
+        private let phase = Mutex(Phase.ready)
         private let release = DispatchSemaphore(value: 0)
-        var isWriting: Bool { started.withLock { $0 } }
+        var isWriting: Bool { phase.withLock { $0 == .writing || $0 == .timedOut } }
 
         func blockFirstWrite(in store: WorkspaceStore) -> WorkspaceStore {
             var blocked = store
             blocked.prepare = { [self] descriptor in
-                let first = started.withLock { started in
-                    defer { started = true }
-                    return !started
+                let first = phase.withLock { state in
+                    guard state == .ready else { return false }
+                    state = .writing
+                    return true
                 }
-                if first, release.wait(timeout: .now() + 15) == .timedOut {
-                    Issue.record("Write gate was never released")
-                    return EIO
+                // Match waitUntil's CI budget. The main actor may still be
+                // waiting to observe this write while the disk queue is idle.
+                if first, release.wait(timeout: .now() + .seconds(15 * testTimeoutScale)) == .timedOut {
+                    let expired = phase.withLock { state in
+                        guard state == .writing else { return false }
+                        state = .timedOut
+                        return true
+                    }
+                    if expired { return EIO }
                 }
                 return store.prepare(descriptor)
             }
             return blocked
         }
 
-        func resume() { release.signal() }
+        func resume(sourceLocation: SourceLocation = #_sourceLocation) {
+            let previous = phase.withLock { state in
+                defer { state = .released }
+                return state
+            }
+            if previous == .writing { release.signal() }
+            // The disk queue has no Swift Testing context. Attribute failures
+            // to the owning test, including its deferred cleanup path.
+            if previous == .timedOut {
+                Issue.record("Write gate was never released", sourceLocation: sourceLocation)
+            }
+        }
     }
 
     func openFixture(_ name: String, in coordinator: WorkspaceCoordinator) throws -> TerminalWindowController {
