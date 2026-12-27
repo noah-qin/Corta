@@ -229,6 +229,7 @@ public nonisolated final class TerminalRenderer: @unchecked Sendable {
     /// Resource counters used by Release measurement drivers.
     public var atlasAllocatedBytes: Int { glyphAtlas.texture.allocatedSize + glyphAtlas.colorTexture.allocatedSize }
     public var instanceStride: Int { MemoryLayout<QuadInstance>.stride }
+    /// Instance bytes actually copied, excluding reused ranges and uniforms.
     public var uploadedInstanceBytes: Int { backend.uploadedInstanceBytes }
     public var uploadedRectangleBytes: Int { backend.uploadedRectangleBytes }
 
@@ -596,7 +597,7 @@ nonisolated extension TerminalRenderer {
         }
         backend.drawGlyphQuads(
             cachedGlyphs, atlas: glyphAtlas.texture, atlasRects: glyphAtlas.atlasRects,
-            atlasRectsVersion: glyphAtlas.atlasRectsVersion, rect: rect, drawableSize: drawableSize)
+            atlasRectsVersion: glyphAtlas.atlasRectsVersion, rect: rect, drawableSize: drawableSize, cached: true)
         if !cachedColorGlyphs.isEmpty {
             backend.drawColorQuads(
                 cachedColorGlyphs, atlas: glyphAtlas.colorTexture, atlasRects: glyphAtlas.atlasRects,

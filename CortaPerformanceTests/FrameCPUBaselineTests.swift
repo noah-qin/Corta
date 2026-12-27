@@ -57,6 +57,7 @@ extension PerformanceSuites {
             var report = "four 400x120 panes, CPU-only, gate 4 ms p50, \(BenchmarkBuild.configuration)\n"
             for full in [false, true] {
                 var durations: [Double] = []
+                var copiedBytes: [Int] = []
                 for iteration in 0..<65 {
                     terminal.feed(Array("\u{1B}[1;1H\(iteration % 2 == 0 ? "y" : "z")".utf8))
                     if full { renderers.forEach { $0.invalidate() } }
@@ -70,12 +71,17 @@ extension PerformanceSuites {
                     }
                     let elapsedMilliseconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
                     for _ in renderers { completed.wait() }
-                    if iteration >= 5 { durations.append(elapsedMilliseconds) }
+                    if iteration >= 5 {
+                        durations.append(elapsedMilliseconds)
+                        copiedBytes.append(renderers.reduce(0) { $0 + $1.uploadedInstanceBytes })
+                    }
                 }
                 durations.sort()
+                copiedBytes.sort()
                 report +=
                     "\(full ? "full rebuild" : "one row dirty"): p50 \(durations[30]) ms, p95 "
                         + "\(durations[57]) ms, p99 \(durations[59]) ms, max \(durations[59]) ms\n"
+                report += "instance bytes copied p50 \(copiedBytes[30])\n"
             }
             Attachment.record(Array(report.utf8), named: "corta-large-grid-gate.txt")
         }
