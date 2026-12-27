@@ -169,6 +169,8 @@ nonisolated struct SessionRestore: Sendable {
     }
 
     func save(_ states: [WindowState]) {
+        // Keep the last usable arrangement if the reader would skip any tabs.
+        guard states.count <= RestoreArchive.maximumStates else { return }
         let url = fileURL
         // Windows saved by a newer Corta are skipped on load; written over,
         // they would be gone when the newer build runs again. Skip the full
