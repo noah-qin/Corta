@@ -174,6 +174,17 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
             progress: progress)
     }
 
+    @Guarded var editCondition: SFTPTransferEngine.EditCondition?
+
+    func uploadEdit(
+        from snapshot: URL, to remotePath: String, expecting condition: SFTPTransferEngine.EditCondition,
+        progress: SFTPTransferEngine.ProgressHandler?
+    ) async throws(SFTPError) -> SFTPTransferEngine.SFTPTransferReceipt {
+        editCondition = condition
+        return try await upload(
+            from: snapshot, to: remotePath, policy: .overwrite, partialDisposition: .remove, progress: progress)
+    }
+
     private func transfer(
         _ call: TransferCall, progress: SFTPTransferEngine.ProgressHandler?
     ) async throws(SFTPError) -> SFTPTransferEngine.SFTPTransferReceipt {

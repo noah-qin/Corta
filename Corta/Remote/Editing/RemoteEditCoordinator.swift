@@ -33,18 +33,13 @@ import Synchronization
 ///   editors touch files without changing them — and a real edit becomes
 ///   a `PendingUpload` presented as Upload / Dismiss.
 ///
-/// - *Remote*: before any upload, the remote is re-`lstat`ed and compared
-///   against the manifest's stamp from download time. Unchanged (size and
-///   mtime both match) → upload proceeds. Changed or deleted → a conflict
-///   the user resolves explicitly: Upload Anyway / Re-download (discarding
-///   local edits — spelled out in the wording) / Save Local Copy
-///   Elsewhere / Cancel.
+/// - *Remote*: check the remote stamp and content before uploading,
+///   then again after staging the approved bytes. A changed or missing
+///   target needs an explicit conflict decision. Even Upload Anyway is
+///   bound to the version found when that decision was requested.
 ///
-/// Uploads run under `.overwrite` with the partial `.remove`d on failure,
-/// so an interrupted upload leaves the remote file untouched and no
-/// silent `.corta-part` behind — and the failure wording says exactly
-/// that. A re-download lands beside the local copy and replaces it
-/// atomically once complete, unless the copy was saved again meanwhile.
+/// A re-download replaces only the unchanged local edit. Failed uploads
+/// remove their partial unless a failed rollback needs it for recovery.
 ///
 /// All UI goes through the `RemoteEditPresenter` closures, so tests drive
 /// the coordinator with fakes and never see an alert; the production
@@ -70,7 +65,19 @@ final class RemoteEditCoordinator {
         /// What the manifest recorded at download.
         let atDownloadDescription: String
         let remoteDeleted: Bool
+        var version: RemoteVersion?
         var id: String { copy.id }
+    }
+
+    nonisolated struct RemoteVersion: Equatable, Sendable {
+        let attributes: SFTPAttributes
+        let digest: String
+
+        var condition: SFTPTransferEngine.EditCondition {
+            .existing(attributes) { [digest] probe in
+                RemoteEditStore.sha256Hex(ofFile: probe) == digest
+            }
+        }
     }
 
     nonisolated enum ConflictChoice {
@@ -520,7 +527,9 @@ extension RemoteEditCoordinator {
         let timeoutError = SFTPError.transport(.operationTimedOut)
         do {
             let result = try await operation(client) { progress in
-                progressCount.withLock { $0 = max($0, progress.completedBytes) }
+                // Each transferred block advances the deadline. The final
+                // edit probe starts its own byte count at zero.
+                if progress.completedBytes > 0 { progressCount.withLock { $0 &+= 1 } }
             }
             guard !timedOut else { throw timeoutError }
             return result
