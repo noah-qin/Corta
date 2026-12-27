@@ -138,8 +138,15 @@ private func insert(_ text: String, into field: AnyObject) -> Never {
     exit(4)
 }
 
+private func inputText() throws -> String {
+    guard let bytes = try FileHandle.standardInput.read(upToCount: 4097),
+        (1...4096).contains(bytes.count), let string = String(data: bytes, encoding: .utf8) else { exit(3) }
+    return string
+}
+
 private func run() throws {
     let args = CommandLine.arguments
+    if args.dropFirst().first == "--record-video" { try SimulatorVideo.run(args) }
     guard args.count == 4, let id = UUID(uuidString: args[1]), ["inspect", "insert"].contains(args[3]),
         let device = simulator(id, developer: args[2]) else { exit(2) }
     let bridge = Bridge(device: device)
@@ -147,12 +154,7 @@ private func run() throws {
     guard let app = bridge.application() else { exit(2) }
     let area = frame(app)
     guard area.width > 0, area.height > 0 else { exit(2) }
-    var text: String?
-    if args[3] == "insert" {
-        guard let bytes = try FileHandle.standardInput.read(upToCount: 4097),
-            (1...4096).contains(bytes.count), let string = String(data: bytes, encoding: .utf8) else { exit(3) }
-        text = string
-    }
+    let text = args[3] == "insert" ? try inputText() : nil
     var result: [[String: Any]] = []
     var remaining = 400
     func visit(_ item: AnyObject, depth: Int) {

@@ -23,7 +23,7 @@ import Synchronization
 nonisolated extension SimctlManager {
     /// Opens Xcode's interactive simulator host (`DeviceHub.app` on Xcode 27+,
     /// falling back to `Simulator.app` on Xcode 15–26).
-    static func openInteractiveWindow(udid: String) {
+    static func interactiveHost() -> URL? {
         let devDir = SimulatorHIDBridge.resolveDeveloperDirectory()
         let devURL = URL(fileURLWithPath: devDir)
         let candidates = [
@@ -32,17 +32,16 @@ nonisolated extension SimctlManager {
             "/Applications/Xcode.app/Contents/Applications/DeviceHub.app",
             "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app",
         ]
-        guard let appPath = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) else {
-            return
+        return candidates.first { FileManager.default.fileExists(atPath: $0) }
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
+    @MainActor static func openInteractiveWindow(udid: String, host: URL) async throws {
+        let configuration = NSWorkspace.OpenConfiguration()
+        if host.lastPathComponent == "Simulator.app" {
+            configuration.arguments = ["-CurrentDeviceUDID", udid]
         }
-        Task { @MainActor in
-            let configuration = NSWorkspace.OpenConfiguration()
-            if appPath.hasSuffix("Simulator.app") {
-                configuration.arguments = ["-CurrentDeviceUDID", udid]
-            }
-            _ = try? await NSWorkspace.shared.openApplication(
-                at: URL(fileURLWithPath: appPath), configuration: configuration)
-        }
+        _ = try await NSWorkspace.shared.openApplication(at: host, configuration: configuration)
     }
 
     static func shutdown(udid: String) async throws {

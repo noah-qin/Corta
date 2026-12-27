@@ -28,10 +28,52 @@ struct SimulatorDeviceKitPreview: View {
     @Bindable var model: SimulatorSidebarModel
     @State private var device: AnyView?
 
+    /// Xcode supplies an intrinsic device size that may exceed the
+    /// viewport. Keep the whole native view, including its input layer,
+    /// centered inside the sidebar without resizing the guest display.
+    nonisolated static func fit(_ native: CGSize, in available: CGSize) -> CGFloat {
+        guard native.width > 0, native.height > 0 else { return 1 }
+        let width = max(1, available.width - 16)
+        let height = max(1, available.height - 16)
+        return min(width / native.width, height / native.height, 1)
+    }
+
+    /// The foldable renderer uses a large, square RealityKit canvas.
+    /// Reserve the larger panel's footprint throughout the hinge movement.
+    /// Scaling the whole view keeps DeviceKit's hit testing with its model.
+    nonisolated static func foldingScale(
+        displays: [SimulatorDisplaySpec], landscape: Bool, available: CGSize
+    ) -> CGFloat {
+        let extent = displays.reduce(CGSize.zero) { size, display in
+            CGSize(width: max(size.width, display.logicalSize.width),
+                   height: max(size.height, display.logicalSize.height))
+        }
+        let size = landscape ? CGSize(width: extent.height, height: extent.width) : extent
+        return fit(size, in: available)
+    }
+
     var body: some View {
         Group {
             if let device {
-                device
+                if model.isDualScreenIOS {
+                    GeometryReader { space in
+                        let scale = Self.foldingScale(displays: model.chromeProfile.displays,
+                            landscape: model.orientation.isLandscape, available: space.size)
+                        device
+                            .scaleEffect(scale)
+                            .position(x: space.size.width / 2, y: space.size.height / 2)
+                    }
+                } else {
+                    GeometryReader { space in
+                        let available = space.size
+                        device
+                            .fixedSize()
+                            .visualEffect { content, bounds in
+                                content.scaleEffect(Self.fit(bounds.size, in: available))
+                            }
+                            .position(x: available.width / 2, y: available.height / 2)
+                    }
+                }
             } else {
                 ProgressView().controlSize(.small)
             }

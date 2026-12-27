@@ -37,6 +37,23 @@ nonisolated extension SimulatorHIDBridge {
         return panel
     }
 
+    /// Re-read the active digitizer for each CLI gesture. A cached screen
+    /// can outlive both an external rotation and a hinge transition.
+    @concurrent func inputPanel(for udid: String) async throws -> SimulatorIntegratedPanel {
+        if let active = await SimulatorIntegratedPanel.current(udid: udid, timeout: 8) {
+            setTouchPanel(active, for: udid)
+            return active
+        }
+        try Task.checkCancellation()
+        let builtIn = panels(for: udid.uppercased()).filter { $0.type == 0 }
+        guard builtIn.count == 1, let panel = builtIn.first,
+            SimctlManager.PhysicalOrientation(rawValue: panel.orientation) != nil else {
+            throw CortaIPCError(code: "DISPLAY_UNAVAILABLE", message: "Could not confirm the active display.")
+        }
+        setTouchPanel(panel, for: udid)
+        return panel
+    }
+
     /// Query CoreDevice first, including when there is no live screen adapter.
     @concurrent func captureDisplayArguments(for udid: String) async -> [String] {
         // Snapshot polling must not spawn a second tool for single-panel devices.

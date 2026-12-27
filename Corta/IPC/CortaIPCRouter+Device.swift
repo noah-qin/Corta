@@ -105,7 +105,7 @@ extension CortaIPCRouter {
         ) else { throw failure }
         if let attached, attached.model.device?.udid == id {
             attached.screenStream?.selectPanel(panel)
-            attached.syncOrientation(orientation)
+            attached.syncOrientation(SimctlManager.PhysicalOrientation(rawValue: panel.orientation) ?? orientation)
         }
     }
 }

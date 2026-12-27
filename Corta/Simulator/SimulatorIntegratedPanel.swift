@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import CoreGraphics
 import Foundation
 import ObjectiveC
 
@@ -24,6 +25,26 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
     let type: UInt64
     let orientation: UInt32
     let lit: Bool
+    var nativeSize: CGSize?
+
+    var visibleSize: CGSize? {
+        guard let nativeSize, let rotation = SimctlManager.PhysicalOrientation(rawValue: orientation) else {
+            return nil
+        }
+        return rotation.isLandscape ? CGSize(width: nativeSize.height, height: nativeSize.width) : nativeSize
+    }
+
+    /// CLI coordinates are relative to the visible screenshot. HID expects
+    /// the digitizer's unrotated axes. The sidebar already transforms events
+    /// through its native view and must not apply this conversion again.
+    func digitizerPoint(_ visible: CGPoint) -> CGPoint {
+        switch SimctlManager.PhysicalOrientation(rawValue: orientation) {
+        case .portrait, nil: visible
+        case .landscapeRight: CGPoint(x: visible.y, y: 1 - visible.x)
+        case .portraitUpsideDown: CGPoint(x: 1 - visible.x, y: 1 - visible.y)
+        case .landscapeLeft: CGPoint(x: 1 - visible.y, y: visible.x)
+        }
+    }
 
     /// Device Hub's pose picker is relative to the cover. The inner
     /// digitizer and framebuffer have a quarter-turn offset from it.
@@ -73,7 +94,13 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
         guard active.count == 1, let display = active.first, let id = display["displayId"] as? UInt32,
             let angle = display["currentOrientation"] as? String else { return nil }
         let orientations: [String: UInt32] = ["rot0": 1, "rot90": 3, "rot180": 2, "rot270": 4]
-        return Self(id: id, type: 0, orientation: orientations[angle] ?? 1, lit: true)
+        guard let orientation = orientations[angle] else { return nil }
+        var panel = Self(id: id, type: 0, orientation: orientation, lit: true)
+        if let size = display["nativeSize"] as? [Int], size.count == 2,
+            size.allSatisfy({ (1...16_384).contains($0) }) {
+            panel.nativeSize = CGSize(width: size[0], height: size[1])
+        }
+        return panel
     }
 
     static func read(_ screen: AnyObject) -> Self? {

@@ -67,7 +67,7 @@ struct SimulatorSidebarView: View {
 
     @ViewBuilder
     private var connectionStatus: some View {
-        if model.isActiveBooted && (model.isPolling || model.isCapturingKeyboard || model.zoom > 1) {
+        if model.isActiveBooted && (model.isPolling || model.isCapturingKeyboard) {
             HStack(spacing: 8) {
                 if model.isPolling {
                     Button { model.onRetryStream?() } label: {
@@ -80,10 +80,6 @@ struct SimulatorSidebarView: View {
                         Label("⌃ Esc", systemImage: "keyboard")
                     }
                     .help(L10n.text("simulator.sidebar.captureKeyboardActive"))
-                }
-                if model.zoom > 1 {
-                    Button { model.zoom = 1 } label: { Label("2×", systemImage: "arrow.down.right.and.arrow.up.left") }
-                        .help(L10n.text("simulator.preview.fit"))
                 }
             }
             .buttonStyle(.plain)
@@ -101,6 +97,19 @@ struct SimulatorSidebarView: View {
                 }.disabled(!model.isActiveBooted)
                 Button(L10n.text("simulator.sidebar.inspector"), systemImage: "slider.horizontal.3") {
                     model.isShowingInspector = true
+                }.disabled(!model.isActiveBooted)
+            }
+            if !model.isAndroid, let host = SimctlManager.interactiveHost() {
+                let name = host.lastPathComponent == "Simulator.app" ? "Simulator" : "Device Hub"
+                Button(L10n.format("simulator.sidebar.openHost", name), systemImage: "arrow.up.forward.app") {
+                    guard let id = model.device?.udid else { return }
+                    Task {
+                        do {
+                            try await SimctlManager.openInteractiveWindow(udid: id, host: host)
+                        } catch {
+                            if model.device?.udid == id { model.hidError = error.localizedDescription }
+                        }
+                    }
                 }.disabled(!model.isActiveBooted)
             }
             Picker(L10n.text("simulator.preview.style"), selection: $model.frameStyle) {
@@ -244,6 +253,18 @@ extension SimulatorSidebarView {
                                 model.onRefreshDevices?()
                             })
                     }
+                }
+                if model.isActiveBooted && model.zoom > 1 {
+                    Button { model.zoom = 1 } label: {
+                        Text(verbatim: "\(Double(model.zoom).formatted(.number.precision(.fractionLength(0...2))))×")
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .fixedSize()
+                            .frame(height: CortaDesign.Metrics.circularButtonSmall)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("simulator.preview.fit"))
+                    .accessibilityLabel(L10n.text("simulator.preview.fit"))
                 }
                 previewMenu
                 CortaCircularGlassButton(

@@ -129,6 +129,12 @@ nonisolated enum SimulatorAutomation {
         return FileManager.default.isExecutableFile(atPath: helper.path) ? helper : nil
     }
 
+    static var helperEnvironment: [String: String] {
+        ProcessInfo.processInfo.environment.filter {
+            ["HOME", "TMPDIR", "USER", "LOGNAME", "LANG", "LC_ALL", "DEVELOPER_DIR"].contains($0.key)
+        }
+    }
+
     private static func runAccessibility(
         _ helper: URL,
         udid: String, input: Data?) async throws -> SimulatorCommand.Output {
@@ -138,7 +144,7 @@ nonisolated enum SimulatorAutomation {
             as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard selection.status == 0, developer.hasPrefix("/") else { throw unsupported }
         return try await SimulatorCommand.run(helper.path, [udid, developer, input == nil ? "inspect" : "insert"],
-                                             timeout: 13, timeoutCode: "AX_TIMEOUT", input: input)
+            environment: helperEnvironment, timeout: 13, timeoutCode: "AX_TIMEOUT", input: input)
     }
 
     private struct NativeElement: Decodable {
@@ -164,6 +170,22 @@ nonisolated enum SimulatorAutomation {
         }
     }
 
+    /// A launch can expose a temporary empty hierarchy. Only retry reads.
+    /// Replaying text insertion could duplicate edits.
+    private static func readHierarchy(_ helper: URL, udid: String, sizeHint: CGSize?) async throws
+        -> [CortaIPCElement]? {
+        for attempt in 0...1 {
+            if attempt > 0 { try await Task.sleep(for: .milliseconds(300)) }
+            try Task.checkCancellation()
+            guard let result = try? await runAccessibility(helper, udid: udid, input: nil),
+                result.status == 0 else { continue }
+            let size: CGSize
+            if let sizeHint { size = sizeHint } else { size = try await screenSize(udid: udid) }
+            if let items = try? nativeElements(result.stdout, size: size) { return items }
+        }
+        return nil
+    }
+
     @concurrent static func inspect(udid: String, sizeHint: CGSize?, requiresID: Bool) async throws
         -> (source: String, elements: [CortaIPCElement]) {
         if AndroidEmulatorManager.isAndroidUDID(udid) {
@@ -177,10 +199,8 @@ nonisolated enum SimulatorAutomation {
             return ("uiautomator", try AndroidHierarchy.parse(result.stdout))
         }
         if let helper = accessibilityHelper,
-            let result = try? await runAccessibility(helper, udid: udid, input: nil), result.status == 0 {
-            let size: CGSize
-            if let sizeHint { size = sizeHint } else { size = try await screenSize(udid: udid) }
-            if let items = try? nativeElements(result.stdout, size: size) { return ("accessibility", items) }
+            let items = try await readHierarchy(helper, udid: udid, sizeHint: sizeHint) {
+            return ("accessibility", items)
         }
         try Task.checkCancellation()
         guard !requiresID else {
@@ -189,13 +209,14 @@ nonisolated enum SimulatorAutomation {
         }
         let png = try await SimctlManager.screenPNG(udid: udid)
         let size = try SimulatorTempStorage.dimensions(png)
-        let request = VNRecognizeTextRequest()
-        request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
+        var request = RecognizeTextRequest()
+        request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"].map { Locale.Language(identifier: $0) }
         request.usesLanguageCorrection = false
-        try VNImageRequestHandler(data: png).perform([request])
-        let items: [CortaIPCElement] = (request.results ?? []).prefix(300).compactMap { item in
+        let observations = try await request.perform(on: png)
+        try Task.checkCancellation()
+        let items: [CortaIPCElement] = observations.prefix(300).compactMap { item in
             guard let candidate = item.topCandidates(1).first else { return nil }
-            let box = item.boundingBox
+            let box = item.boundingBox.cgRect
             let w = CGFloat(size.width), h = CGFloat(size.height)
             return CortaIPCElement(text: String(candidate.string.prefix(256)), bounds: [
                 Int(w * box.minX), Int(h * (1 - box.maxY)), Int(w * box.maxX), Int(h * (1 - box.minY)),

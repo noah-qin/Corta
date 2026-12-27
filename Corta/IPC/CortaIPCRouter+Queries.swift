@@ -64,8 +64,30 @@ extension CortaIPCRouter {
         let search = params.selector != nil || params.text != nil
         let timeout = try queryTimeout(action, params, device: device, search: search)
         let deadline = ContinuousClock.now + .seconds(timeout)
+        guard action == .simWait else {
+            return try await observe(action, params, device: device, data: data, sidebar: sidebar)
+        }
+        return try await withThrowingTaskGroup(of: CortaIPCData.self) { group in
+            defer { group.cancelAll() }
+            group.addTask {
+                try await Task.sleep(until: deadline, clock: .continuous)
+                throw CortaIPCError(code: "WAIT_TIMEOUT", message: "Requested condition was not observed.")
+            }
+            group.addTask {
+                try await observe(action, params, device: device, data: data, sidebar: sidebar)
+            }
+            guard let first = try await group.next() else { throw CancellationError() }
+            return first
+        }
+    }
+
+    private static func observe(
+        _ action: CortaIPCAction, _ params: CortaIPCParams, device: CortaIPCDevice,
+        data: CortaIPCData, sidebar: SimulatorSidebarViewController?
+    ) async throws -> CortaIPCData {
+        let search = params.selector != nil || params.text != nil
         var data = data
-        repeat {
+        while true {
             try Task.checkCancellation()
             if data.state != "Booted" {
                 data.state = try await list(device.platform).first { $0.udid == device.udid }?.state
@@ -89,8 +111,8 @@ extension CortaIPCRouter {
             }
             if action != .simWait { break }
             try await Task.sleep(for: .milliseconds(500))
-        } while ContinuousClock.now < deadline
-        let code = action == .simWait ? "WAIT_TIMEOUT" : action == .simAssert ? "ASSERTION_FAILED" : "NOT_FOUND"
+        }
+        let code = action == .simAssert ? "ASSERTION_FAILED" : "NOT_FOUND"
         throw CortaIPCError(code: code, message: "Requested condition was not observed.")
     }
 

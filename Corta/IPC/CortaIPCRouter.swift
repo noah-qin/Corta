@@ -387,21 +387,27 @@ extension CortaIPCRouter {
         guard values.count == coordinates.count, values.allSatisfy({ $0.isFinite && $0 >= 0 }),
             [nil, "px", "normalized"].contains(params.units) else { throw invalid }
         let pixels = params.units == "px" || (params.units == nil && values.contains { $0 > 1 })
-        let size = android || pixels ? try await screenSize(id, sidebar: sidebar) : nil
+        let panel = android ? nil : try await SimulatorHIDBridge.shared.inputPanel(for: id)
+        var size = panel?.visibleSize
+        if size == nil, android || pixels {
+            size = try await screenSize(id, sidebar: sidebar)
+        }
+        try Task.checkCancellation()
         let from = try point(values[0], values[1], pixels: pixels, size: size)
         if action == .simTap {
-            if android {
-                try await AndroidEmulatorManager.tap(udid: id, normalizedPoint: from, screenSize: size)
+            if let panel {
+                try await SimulatorHIDBridge.shared.tap(udid: id, normalizedPoint: panel.digitizerPoint(from))
             } else {
-                try await SimulatorHIDBridge.shared.tap(udid: id, normalizedPoint: from)
+                try await AndroidEmulatorManager.tap(udid: id, normalizedPoint: from, screenSize: size)
             }
         } else {
             let to = try point(values[2], values[3], pixels: pixels, size: size)
-            if android {
+            if let panel {
+                try await SimulatorHIDBridge.shared.swipe(udid: id, from: panel.digitizerPoint(from),
+                    to: panel.digitizerPoint(to), duration: duration)
+            } else {
                 try await AndroidEmulatorManager.swipe(udid: id, from: from, to: to,
                     duration: duration, screenSize: size)
-            } else {
-                try await SimulatorHIDBridge.shared.swipe(udid: id, from: from, to: to, duration: duration)
             }
         }
     }

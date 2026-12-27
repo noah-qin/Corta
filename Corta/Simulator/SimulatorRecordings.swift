@@ -31,16 +31,16 @@ final class SimulatorRecordings {
         let exit = AsyncStream<Void>.makeStream()
         let local: URL
         let remote: String
-        let android: (AndroidSDKPaths, String)?
+        var android: (AndroidSDKPaths, String)?
+        var stopRequested = false
         var destination: URL
         var state = "starting"
         var timer: Task<Void, Never>?
         var completion: ((Result<URL, Error>) -> Void)?
 
-        init(owner: String, destination: URL, android: (AndroidSDKPaths, String)?) throws {
+        init(owner: String, destination: URL) throws {
             self.owner = owner
             self.destination = destination
-            self.android = android
             let folder = FileManager.default.temporaryDirectory
                 .appendingPathComponent("corta-video-" + UUID().uuidString)
             try FileManager.default.createDirectory(
@@ -72,30 +72,23 @@ final class SimulatorRecordings {
         let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
         let path = out ?? desktop.appendingPathComponent("Corta-\(UUID().uuidString.prefix(12)).mp4").path
         let destination = try SimulatorTempStorage.validateOutputPath(path, fileExtension: "mp4")
-        let target = try await androidTarget(udid)
-        let display = try await displayArguments(udid: udid, androidSerial: target?.1)
         try Task.checkCancellation()
         guard !quitting, sessions[udid] == nil, sessions.count < 8 else {
             throw CortaIPCError(code: "RECORD_BUSY", message: "Recording busy or pending retry.")
         }
-        let entry = try Session(owner: owner, destination: destination, android: target)
-        let process = entry.process
-        configureRecorder(entry, udid: udid, display: display)
-        let signal = entry.exit.continuation
-        process.terminationHandler = { [weak self] stopped in
-            signal.finish()
-            Task { @MainActor [weak self] in
-                guard let self, let live = self.sessions[udid], live.process === stopped,
-                    live.state == "recording" else { return }
-                _ = try? await self.finish(udid, owner: owner)
-            }
-        }
-        do { try process.run() } catch {
+        // Register before the first suspension so closing a pane or revoking
+        // capture during device discovery also cancels this request.
+        let entry = try Session(owner: owner, destination: destination)
+        sessions[udid] = entry
+        do {
+            try await launch(entry, udid: udid)
+        } catch {
+            sessions[udid] = nil
             try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
             throw error
         }
+        let process = entry.process
         saved[udid] = nil
-        sessions[udid] = entry
         entry.completion = completion
         try? await Task.sleep(for: .milliseconds(500))
         guard process.isRunning else {
@@ -112,10 +105,28 @@ final class SimulatorRecordings {
             guard self?.sessions[udid]?.process === process else { return }
             _ = try? await self?.finish(udid, owner: owner)
         }
-        if Task.isCancelled || quitting {
-            stopAll(pane: owner)
+        if Task.isCancelled || quitting || entry.stopRequested {
+            _ = try? await finish(udid, owner: owner)
             throw CancellationError()
         }
+    }
+
+    private func launch(_ entry: Session, udid: String) async throws {
+        entry.android = try await androidTarget(udid)
+        let display = try await displayArguments(udid: udid, androidSerial: entry.android?.1)
+        try Task.checkCancellation()
+        guard !quitting, !entry.stopRequested else { throw CancellationError() }
+        try configureRecorder(entry, udid: udid, display: display)
+        let signal = entry.exit.continuation
+        entry.process.terminationHandler = { [weak self] stopped in
+            signal.finish()
+            Task { @MainActor [weak self] in
+                guard let self, let live = self.sessions[udid], live.process === stopped,
+                    live.state == "recording" else { return }
+                _ = try? await self.finish(udid, owner: live.owner)
+            }
+        }
+        try entry.process.run()
     }
 
     private func displayArguments(udid: String, androidSerial: String?) async throws -> [String] {
@@ -126,7 +137,7 @@ final class SimulatorRecordings {
         return id.map { ["--display-id", String($0)] } ?? []
     }
 
-    private func configureRecorder(_ entry: Session, udid: String, display: [String]) {
+    private func configureRecorder(_ entry: Session, udid: String, display: [String]) throws {
         let process = entry.process
         if let (sdk, serial) = entry.android {
             process.executableURL = URL(fileURLWithPath: sdk.adbPath)
@@ -134,9 +145,13 @@ final class SimulatorRecordings {
                 + display + [entry.remote]
             process.environment = sdk.environment
         } else {
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            process.arguments = ["simctl", "io", udid, "recordVideo", "--codec=h264", "--mask=black"]
-                + display + [entry.local.path]
+            guard let helper = SimulatorAutomation.accessibilityHelper else {
+                throw CortaIPCError(code: "RECORD_FAILED", message: "Simulator helper missing.")
+            }
+            let folder = entry.local.deletingLastPathComponent().lastPathComponent
+            process.executableURL = helper
+            process.arguments = ["--record-video", udid, String(folder.dropFirst("corta-video-".count))] + display
+            process.environment = SimulatorAutomation.helperEnvironment
         }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
@@ -247,8 +262,12 @@ final class SimulatorRecordings {
         for (id, entry) in sessions {
             if let pane, entry.owner != pane { continue }
             if pane == nil && !includeSidebar && entry.owner.hasPrefix("ui:") { continue }
+            if entry.state == "starting" { entry.stopRequested = true }
             guard entry.state == "recording" else { continue }
-            Task { _ = try? await finish(id, owner: entry.owner) }
+            Task {
+                guard sessions[id] === entry else { return }
+                _ = try? await finish(id, owner: entry.owner)
+            }
         }
     }
 

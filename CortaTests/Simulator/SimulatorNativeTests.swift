@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import CoreGraphics
 import Foundation
 import Testing
@@ -23,6 +24,57 @@ import Testing
 struct SimulatorNativeTests {
     typealias Message = AndroidEmulatorMessages
     typealias Event = AndroidEmulatorInput.Event
+
+    @Test func screenshotCoordinatesFollowTheActiveDigitizer() throws {
+        let input = CGPoint(x: 0.25, y: 0.75)
+        let cases: [(String, CGPoint)] = [
+            ("rot0", input),
+            ("rot90", CGPoint(x: 0.75, y: 0.75)),
+            ("rot180", CGPoint(x: 0.75, y: 0.25)),
+            ("rot270", CGPoint(x: 0.25, y: 0.25)),
+        ]
+        for (angle, expected) in cases {
+            let landscape = angle == "rot90" || angle == "rot270"
+            let json = """
+                {"result":{"displays":[{"active":true,"displayId":3,"type":{"integrated":{}},
+                "nativeSize":[2007,2853],"currentOrientation":"\(angle)"}]}}
+                """
+            let panel = try #require(SimulatorIntegratedPanel.activeDisplay(in: Data(json.utf8)))
+            #expect(panel.visibleSize?.width == (landscape ? 2853 : 2007))
+            #expect(panel.visibleSize?.height == (landscape ? 2007 : 2853))
+            #expect(panel.digitizerPoint(input) == expected)
+            let unknown = json.replacingOccurrences(of: angle, with: "unknown")
+            #expect(SimulatorIntegratedPanel.activeDisplay(in: Data(unknown.utf8)) == nil)
+        }
+    }
+
+    @Test func nativeFrameFitsBothAxesWithoutMagnifying() {
+        let phone = CGSize(width: 382, height: 762.5)
+        let available = CGSize(width: 560, height: 720)
+        let portrait = SimulatorDeviceKitPreview.fit(phone, in: available)
+        #expect(abs(phone.height * portrait - 704) < 0.001)
+        let rotated = CGSize(width: phone.height, height: phone.width)
+        let landscape = SimulatorDeviceKitPreview.fit(rotated, in: available)
+        #expect(abs(rotated.width * landscape - 544) < 0.001)
+        #expect(SimulatorDeviceKitPreview.fit(phone, in: CGSize(width: 960, height: 960)) == 1)
+        #expect(SimulatorDeviceKitPreview.fit(.zero, in: available) == 1)
+    }
+
+    @Test func bothDisplaysReserveTheSameFoldingCanvas() {
+        func screen(_ id: Int, width: CGFloat, height: CGFloat) -> SimulatorDisplaySpec {
+            let size = CGSize(width: width, height: height)
+            return SimulatorDisplaySpec(screenID: id, pixelSize: size, logicalSize: size, cornerRadii: .zero,
+                                        bezelRatio: 0, buttons: [])
+        }
+        let panels = [screen(1, width: 466, height: 678), screen(3, width: 669, height: 951)]
+        let available = CGSize(width: 560, height: 720)
+        let portrait = SimulatorDeviceKitPreview.foldingScale(
+            displays: panels, landscape: false, available: available)
+        let landscape = SimulatorDeviceKitPreview.foldingScale(
+            displays: panels.reversed(), landscape: true, available: available)
+        #expect(abs(portrait * 951 - 704) < 0.001)
+        #expect(abs(landscape * 951 - 544) < 0.001)
+    }
 
     @Test func sourceMetadataUsesPanelCoordinates() throws {
         let folded = [UInt8](arrayLiteral: 8, 100, 16, 80, 24, 11, 32, 12)
@@ -39,6 +91,67 @@ struct SimulatorNativeTests {
         #expect(first.x == 110 && first.y == 12)
         let last = frame.display.pixel(CGPoint(x: 1, y: 1), panel: CGSize(width: 400, height: 600))
         #expect(last.x == 11 && last.y == 91)
+    }
+
+    @MainActor
+    @Test func magnificationRequestsNativeDetailAndRestoresTheBackingSize() throws {
+        let panel = CGSize(width: 1_080, height: 1_800)
+        let layout = SimulatorDeviceStageLayout(
+            panelAspectSize: panel, availableSize: CGSize(width: 420, height: 640),
+            isTurned: false, isAndroid: true, isTablet: false,
+            display: SimulatorDeviceChromeProfile.defaultPhone.display(matching: panel))
+        #expect(layout.previewZoom(2, backingScale: 1, panel: panel) == 2)
+        let zoom = layout.previewZoom(2, backingScale: 2, panel: panel)
+        #expect(zoom > 1 && zoom < 2)
+        #expect(layout.pixelSize(scale: 2 * zoom) == panel)
+        #expect(layout.previewZoom(1, backingScale: 2, panel: panel) == 1)
+        #expect(layout.previewZoom(2, backingScale: 2, panel: .zero) == 1)
+
+        let view = SimulatorMetalSurfaceView(frame: NSRect(origin: .zero, size: layout.screenSize))
+        let normal = layout.pixelSize(scale: 2)
+        view.requestedPixelSize = layout.pixelSize(scale: 2 * zoom)
+        view.refreshDrawableSize()
+        let enlarged = try #require(view.metalLayer?.drawableSize)
+        #expect(enlarged.height > normal.height)
+        #expect(enlarged == panel)
+        view.requestedPixelSize = normal
+        view.refreshDrawableSize()
+        #expect(view.metalLayer?.drawableSize == normal)
+    }
+
+    @Test func redirectedTouchUsesSourceLcdNotCoverCrop() {
+        let display = Message.Display(rotation: 0, folded: CGRect(x: 1_120, y: 20, width: 1_080, height: 1_800))
+        let panel = CGSize(width: 2_208, height: 1_840)
+        let center = CGPoint(x: 0.5, y: 0.5)
+        let crop = display.pixel(center, panel: panel)
+        #expect(crop.x == 1_660 && crop.y == 920)
+        let routed = display.pixel(center, panel: panel, redirect: true)
+        #expect(routed.x == 1_104 && routed.y == 920)
+        let quarter = display.pixel(CGPoint(x: 0.25, y: 0.75), panel: panel, redirect: true)
+        #expect(quarter.x == 552 && quarter.y == 1_380)
+    }
+
+    @Test func chordAndInterruptedTouchHaveBalancedReleases() throws {
+        let chord = try #require(
+            AndroidEmulatorManager.keyChord(key: "A", modifiers: [.shift, .control], special: false))
+        #expect(chord == [.key("Control", .down), .key("Shift", .down), .key("a", .press),
+                          .key("Shift", .up), .key("Control", .up)])
+        #expect(AndroidEmulatorManager.keyChord(key: "a", modifiers: .command, special: false) == nil)
+        var held = AndroidEmulatorInput.HeldInput()
+        for key in chord.prefix(3) { held.record(key) }
+        held.record(.touch(x: 13, y: 20, pressed: true, isDrag: false))
+        let lift = Event.touch(x: 13, y: 20, pressed: false, isDrag: false)
+        #expect(held.releases == ([lift] + chord.suffix(2)).compactMap(\.streamPayload))
+        held.record(lift)
+        for key in chord.suffix(2) { held.record(key) }
+        #expect(held.isEmpty)
+        let release = Message.touch(x: 0, y: 0, pressed: false) + Message.touch(x: 1, y: 1, pressed: false, id: 1)
+        held.record(.contacts([], release: release))
+        held.record(.mouse(x: 20, y: 30, buttons: 2))
+        #expect(held.releases.count == 2)
+        held.record(.contacts(release))
+        held.record(.mouse(x: 20, y: 30, buttons: 0))
+        #expect(held.isEmpty)
     }
 
     @Test func rejectsDamagedMetadata() {
