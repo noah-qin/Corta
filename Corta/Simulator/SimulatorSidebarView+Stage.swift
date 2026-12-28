@@ -195,16 +195,7 @@ extension SimulatorSidebarView {
                     ) {
                         model.onCaptureScreenshot?()
                     }
-                    actionBarIconButton(
-                        symbol: model.isRecording ? "stop.circle.fill" : "record.circle",
-                        tint: model.isRecording ? CortaDesign.Colors.statusError : .primary,
-                        help: model.isRecording
-                            ? L10n.text("simulator.sidebar.recordStop")
-                            : L10n.text("simulator.sidebar.recordStart")
-                    ) {
-                        model.onToggleRecording?()
-                    }
-                    .disabled(model.waitingForDisplay && !model.isRecording)
+                    recordingButton
                 }
                 .padding(.horizontal, SimulatorControlLayout.inset)
                 .cortaInteractiveGlass(
@@ -227,6 +218,24 @@ extension SimulatorSidebarView {
         }
         .padding(.top, 4)
         .padding(.bottom, 6)
+    }
+
+    private var recordingButton: some View {
+        let target = model.recordingTarget
+        let action = model.recordingAction
+        return actionBarIconButton(
+            symbol: action.symbol,
+            tint: action == .stop ? CortaDesign.Colors.statusError : .primary,
+            help: action.help,
+            tooltip: model.recordingHelp
+        ) {
+            guard let target, target == model.recordingTarget, action == model.recordingAction else { return }
+            model.onToggleRecording?()
+        }
+        .disabled(!action.isEnabled)
+        .task(id: action) {
+            if action == .stop { await model.observeAutomaticSave() }
+        }
     }
 
     @ViewBuilder private var orientationButtons: some View {
@@ -294,6 +303,7 @@ extension SimulatorSidebarView {
         symbol: String,
         tint: Color,
         help: String,
+        tooltip: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -305,7 +315,7 @@ extension SimulatorSidebarView {
         }
         .buttonStyle(.plain)
         .foregroundStyle(tint)
-        .help(help)
+        .help(tooltip ?? help)
         .accessibilityLabel(help)
     }
 
@@ -334,7 +344,7 @@ extension SimulatorSidebarView {
 
     var footer: some View {
         VStack(spacing: 6) {
-            if let issue = model.actionIssue {
+            if let issue = model.actionIssue ?? model.recordingRecoveryIssue {
                 SimulatorIssueView(issue: issue)
                     .id(issue.details)
             } else if let error = model.hidError ?? model.lastError {

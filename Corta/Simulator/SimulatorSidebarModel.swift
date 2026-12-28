@@ -143,6 +143,20 @@ final class SimulatorSidebarModel {
     }
     var isLoadingDevices = false
     var isRecording = false
+    var recordings: any SimulatorSidebarRecorder = SimulatorRecordings.shared
+    var recordingOwner = "ui:" + UUID().uuidString
+    var recordingRequest: SimulatorRecordingAction?
+    var recordingSessions: [String: UUID] = [:]
+    var recordingRecovery: [String: SimulatorIssue] = [:]
+    var recordingRevision: UInt64 = 0
+
+    // Finalizing or recovering an existing file does not require a booted device.
+    var recordingTarget: SimulatorActionTarget? {
+        guard let device else { return nil }
+        return SimulatorActionTarget(udid: device.udid, platform: device.platform,
+                                     epoch: selectionEpoch, session: session)
+    }
+
     var isChangingHinge = false {
         didSet {
             guard oldValue != isChangingHinge else { return }

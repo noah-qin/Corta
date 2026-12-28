@@ -98,47 +98,82 @@ extension SimulatorSidebarViewController {
     }
 
     func toggleRecording() {
-        guard let udid = model.device?.udid, model.isActiveBooted, recordingTask == nil,
-            !model.isChangingHinge || model.isRecording else { return }
-        let owner = recordingOwner
+        guard recordingTask == nil, let target = model.recordingTarget else { return }
+        model.recordingOwner = recordingOwner
+        let action = model.recordingAction
+        guard action.isEnabled else { return }
+        model.recordingRequest = action
         recordingTask = Task { [weak self] in
-            let recordings = SimulatorRecordings.shared
-            defer { if !Task.isCancelled { self?.recordingTask = nil } }
+            defer {
+                if !Task.isCancelled {
+                    self?.model.recordingRequest = nil
+                    self?.recordingTask = nil
+                }
+            }
+            guard !Task.isCancelled, let self, model.recordingTarget == target,
+                model.availableRecordingAction == action else { return }
+            if action == .start {
+                await startRecording(target)
+                return
+            }
             do {
-                let state = recordings.state(udid, owner: owner)
-                if state == "recording" || state == "failed" {
-                    _ = try await recordings.finish(udid, owner: owner, retry: state == "failed")
-                    return
-                }
-                try await recordings.start(udid, owner: owner, out: nil) { [weak self] result in
-                    guard let self, self.model.device?.udid == udid else { return }
-                    self.model.isRecording = false
-                    switch result {
-                    case .success:
-                        if self.model.actionIssue?.context == .record { self.model.hidError = nil }
-                        self.showToast(L10n.text("simulator.sidebar.recordingSaved"))
-                    case .failure(let error):
-                        self.model.showIssue(SimulatorIssue(error, context: .record))
-                    }
-                }
-                guard !Task.isCancelled, self?.model.device?.udid == udid else {
-                    recordings.stopAll(pane: owner)
-                    return
-                }
-                self?.model.isRecording = true
-                self?.model.hidError = nil
+                _ = try await model.recordings.finish(
+                    target.udid, owner: recordingOwner, retry: action == .retry, out: nil)
+                guard !Task.isCancelled, model.recordingTarget == target else { return }
+                recordingSaved()
             } catch {
-                guard !Task.isCancelled else { return }
-                self?.model.showIssue(SimulatorIssue(error, context: .record))
+                guard !Task.isCancelled, model.recordingTarget == target else { return }
+                model.showIssue(SimulatorIssue(error, context: .record))
             }
         }
+    }
+
+    private func startRecording(_ target: SimulatorActionTarget) async {
+        let id = target.udid
+        let session = UUID()
+        model.recordingSessions[id] = session
+        do {
+            try await model.recordings.start(id, owner: recordingOwner, out: nil) { [weak self] result in
+                // The original completion runs again on every retry, even after
+                // closing and reselecting. Keep recovery scoped to that session.
+                guard let self, model.recordingSessions[id] == session else { return }
+                let issue: SimulatorIssue?
+                switch result {
+                case .success:
+                    model.recordingSessions[id] = nil
+                    issue = nil
+                case .failure(let error):
+                    issue = SimulatorIssue(error, context: .record)
+                }
+                model.recordingRecovery[id] = issue
+                model.recordingRevision &+= 1
+                guard model.device?.udid == id else { return }
+                model.isRecording = false
+                // Explicit finishes report to the caller that requested them.
+                guard model.recordingTarget == target, model.recordingRequest == nil else { return }
+                if let issue { model.showIssue(issue) } else { recordingSaved() }
+            }
+            guard !Task.isCancelled, model.recordingTarget == target else { return }
+            model.isRecording = model.recordings.state(id, owner: recordingOwner) == "recording"
+            model.hidError = nil
+        } catch {
+            guard !Task.isCancelled, model.recordingTarget == target else { return }
+            model.recordingSessions[id] = nil
+            model.showIssue(SimulatorIssue(error, context: .record))
+        }
+    }
+
+    private func recordingSaved() {
+        if model.actionIssue?.context == .record { model.hidError = nil }
+        showToast(L10n.text("simulator.sidebar.recordingSaved"))
     }
 
     func stopActiveRecordingIfNeeded() {
         recordingTask?.cancel()
         recordingTask = nil
+        model.recordingRequest = nil
         model.isRecording = false
-        SimulatorRecordings.shared.stopAll(pane: recordingOwner)
+        model.recordings.stopAll(pane: recordingOwner, includeSidebar: false)
     }
 
     func handleTouch(normalizedPoint: CGPoint, phase: SimulatorHIDBridge.TouchPhase) {

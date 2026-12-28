@@ -52,7 +52,7 @@ struct SimulatorSidebarView: View {
                         SimctlManager.interactiveHost()
                     }.value
                 }
-            if model.isActiveBooted {
+            if model.showsRecordingControl {
                 floatingActionBar
             }
             footer
