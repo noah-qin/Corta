@@ -24,6 +24,7 @@ struct ShortcutRecorder: View {
     var physical = false
     let onChange: (Shortcut?) -> Void
     @State private var recording = false
+    @State private var rejection: String?
 
     var body: some View {
         // One column: every key cap is at least as wide as the widest
@@ -31,6 +32,7 @@ struct ShortcutRecorder: View {
         // nothing to clear, so caps of different lengths share a right edge.
         HStack(spacing: 8) {
             Button {
+                rejection = nil
                 recording = true
             } label: {
                 Text(value?.displayText ?? L10n.text("ui.shortcut.record"))
@@ -43,10 +45,15 @@ struct ShortcutRecorder: View {
                 VStack(spacing: 12) {
                     Text(L10n.text("ui.shortcut.press")).font(.headline)
                     Text(L10n.text("ui.shortcut.escape")).font(.caption).foregroundStyle(.secondary)
-                    ShortcutCapture(physical: physical) { shortcut in
+                    if let rejection {
+                        Text(rejection).font(.callout).foregroundStyle(.red)
+                            .frame(width: 240).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("shortcut-rejection")
+                    }
+                    ShortcutCapture(physical: physical, reject: { rejection = $0 }, completion: { shortcut in
                         recording = false
                         if let shortcut { onChange(shortcut) }
-                    }.frame(width: 220, height: 40)
+                    }).frame(width: 220, height: 40)
                 }.padding(20)
             }
             Button { onChange(nil) } label: { Image(systemName: "xmark.circle").cortaIconTarget() }
@@ -59,17 +66,22 @@ struct ShortcutRecorder: View {
     }
 }
 
-private struct ShortcutCapture: NSViewRepresentable {
+struct ShortcutCapture: NSViewRepresentable {
     let physical: Bool
+    let reject: (String) -> Void
     let completion: (Shortcut?) -> Void
-    func makeNSView(context: Context) -> CaptureView { CaptureView(physical: physical, completion: completion) }
+    func makeNSView(context: Context) -> CaptureView {
+        CaptureView(physical: physical, reject: reject, completion: completion)
+    }
     func updateNSView(_ view: CaptureView, context: Context) { view.completion = completion }
 
     final class CaptureView: NSView {
         let physical: Bool
         var completion: (Shortcut?) -> Void
         private var completed = false
-        init(physical: Bool, completion: @escaping (Shortcut?) -> Void) {
+        let reject: (String) -> Void
+        init(physical: Bool, reject: @escaping (String) -> Void, completion: @escaping (Shortcut?) -> Void) {
+            self.reject = reject
             self.physical = physical
             self.completion = completion
             super.init(frame: .zero)
@@ -95,7 +107,8 @@ private struct ShortcutCapture: NSViewRepresentable {
             let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
             let key = physical ? RecallHotKey.recordedKey(for: event) : Shortcut.eventKey(event)
             guard !modifiers.isEmpty, let key, key.count == 1 else {
-                NSSound.beep(); return
+                reject(modifiers.isEmpty ? L10n.text("settings.shortcutModifier") : L10n.text("settings.shortcutKey"))
+                return
             }
             completed = true
             completion(Shortcut(key, modifiers))

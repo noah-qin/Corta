@@ -73,17 +73,22 @@ final class TerminalSettingsMigration {
     /// Keep only the previous Corta file in memory. The source may contain
     /// secrets and commands. Neither it nor any unsupported values are copied.
     func apply(_ preview: TerminalImport.Preview, to snapshot: ConfigurationStore.ImportSnapshot) -> Bool {
-        guard !preview.changes.isEmpty else { return false }
+        applyResult(preview, to: snapshot) == .replaced
+    }
+
+    func applyResult(
+        _ preview: TerminalImport.Preview, to snapshot: ConfigurationStore.ImportSnapshot
+    ) -> ConfigurationStore.ReplaceResult? {
+        guard !preview.changes.isEmpty else { return nil }
         let original = snapshot.text ?? ""
         let prefix = original.isEmpty || original.hasSuffix("\n") ? "" : "\n"
         let updated = original + prefix + "# Imported terminal settings\n"
             + preview.changes.joined(separator: "\n") + "\n"
-        guard store.replaceForImportResult(updated, expecting: snapshot.text) == .replaced else {
-            return false
-        }
+        let result = store.replaceForImportResult(updated, expecting: snapshot.text)
+        guard result == .replaced else { return result }
         backup = Backup(originalText: original, appliedText: updated, revision: store.textRevision)
         NotificationCenter.default.post(name: Self.didChange, object: self)
-        return true
+        return result
     }
 
     func undoResult() -> UndoResult {
@@ -179,9 +184,13 @@ extension AppDelegate {
         alert.addButton(withTitle: L10n.text("common.cancel"))
         alert.present(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
-            if !TerminalSettingsMigration.shared.apply(preview, to: snapshot) {
-                migrationNotice(L10n.text("migration.changed"), window: window)
+            guard let result = TerminalSettingsMigration.shared.applyResult(preview, to: snapshot) else { return }
+            let message = switch result {
+            case .replaced: L10n.text("settings.importApplied")
+            case .stale: L10n.text("settings.importStale")
+            case .writeFailed(let reason): L10n.format("settings.importWriteFailed", reason)
             }
+            migrationNotice(message, window: window)
         }
     }
 
@@ -199,7 +208,7 @@ extension AppDelegate {
             guard response == .alertFirstButtonReturn else { return }
             switch TerminalSettingsMigration.shared.undoResult() {
             case .restored:
-                break
+                Self.migrationNotice(L10n.text("settings.importRestored"), window: window)
             case .unavailable:
                 Self.migrationNotice(L10n.text("migration.noUndo"), window: window)
             case .stale:

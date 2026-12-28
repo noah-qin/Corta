@@ -20,7 +20,6 @@ struct ThemeEditorView: View {
     @Bindable var editor: ThemeEditorModel
     let preview: FontPreview
     @Environment(\.dismiss) private var dismiss
-    @State private var invalidFields: Set<Int> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,13 +31,16 @@ struct ThemeEditorView: View {
                     Text(L10n.text("settings.appearance.dark")).tag(true)
                 }.pickerStyle(.segmented).frame(width: 180)
                     .accessibilityIdentifier("theme-variant")
-                    .onChange(of: editor.isDark) { _, _ in invalidFields.removeAll() }
             }.padding(CortaDesign.Spacing.sheet)
             SettingsPage {
                 SettingsSection {
                     LabeledContent(L10n.text("theme.name")) {
                         TextField("", text: $editor.displayName).labelsHidden().frame(width: 260)
                             .accessibilityIdentifier("theme-name")
+                    }
+                    if let error = editor.nameError {
+                        Text(error).font(.callout).foregroundStyle(.red)
+                            .accessibilityIdentifier("theme-name-error")
                     }
                     FontPreviewSwiftUIView(theme: editor.draft, preview: preview, isDark: editor.isDark)
                         .accessibilityLabel(L10n.text("settings.label.preview"))
@@ -54,7 +56,6 @@ struct ThemeEditorView: View {
             HStack {
                 Button(L10n.text("theme.restore")) {
                     editor.restoreVariant()
-                    invalidFields.removeAll()
                 }
                 .cortaSecondaryGlassButton()
                 Spacer()
@@ -62,7 +63,7 @@ struct ThemeEditorView: View {
                     .cortaSecondaryGlassButton()
                     .keyboardShortcut(.cancelAction)
                 Button(L10n.text("theme.save")) { if editor.save() { dismiss() } }
-                    .disabled(!editor.canSave || !invalidFields.isEmpty)
+                    .disabled(!editor.canSave)
                     .keyboardShortcut(.defaultAction).cortaPrimaryGlassButton()
                     .accessibilityIdentifier("theme-save")
             }.padding(20)
@@ -75,9 +76,8 @@ struct ThemeEditorView: View {
             ForEach(indices, id: \.self) { index in
                 ThemeEditorColorRow(
                     index: index, value: editor.color(index), onChange: { editor.setColor(index, $0) },
-                    onValidity: { valid in
-                        if valid { invalidFields.remove(index) } else { invalidFields.insert(index) }
-                    }
+                    invalid: editor.invalidFields.contains(index),
+                    onEdit: { editor.setHex($0, at: index) }
                 )
                 .id("\(editor.isDark)-\(editor.revision)-\(index)")
             }
@@ -90,7 +90,8 @@ private struct ThemeEditorColorRow: View {
     let index: Int
     let value: SIMD4<Float>
     let onChange: (SIMD4<Float>) -> Void
-    let onValidity: (Bool) -> Void
+    let invalid: Bool
+    let onEdit: (String) -> Void
     @State private var hex = ""
     private var label: String {
         index < 3 ? L10n.text("theme.color.\(index)") : "ANSI \(index - 3)"
@@ -110,28 +111,26 @@ private struct ThemeEditorColorRow: View {
                     },
                     set: { color in
                         guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
-                        onChange(
-                            SIMD4(Float(rgb.redComponent), Float(rgb.greenComponent), Float(rgb.blueComponent), 1)
-                        )
-                        onValidity(true)
+                        let picked = SIMD4<Float>(
+                            Float(rgb.redComponent), Float(rgb.greenComponent), Float(rgb.blueComponent), 1)
+                        if invalid { hex = Theme.hex(picked) }
+                        onChange(picked)
                     }), supportsOpacity: false
             ).labelsHidden()
                 .accessibilityIdentifier("theme-color-\(index)")
             TextField("HEX", text: $hex).font(.system(.body, design: .monospaced)).frame(width: 90)
                 .accessibilityIdentifier("theme-hex-\(index)")
-                .onChange(of: hex) { _, text in
-                    if let color = Theme.color(text) {
-                        onChange(color)
-                        onValidity(true)
-                    } else {
-                        onValidity(false)
-                    }
-                }
+                .accessibilityLabel(label + " HEX")
+                .onChange(of: hex) { _, text in onEdit(text) }
         }
         .onAppear { hex = Theme.hex(value) }
         .onChange(of: value) { _, color in
             let canonical = Theme.hex(color)
             if Theme.color(hex) != color { hex = canonical }
+        }
+        if invalid {
+            Text(L10n.format("settings.themeHex", label)).font(.callout).foregroundStyle(.red)
+                .accessibilityIdentifier("theme-hex-error-\(index)")
         }
     }
 }

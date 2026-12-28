@@ -217,6 +217,22 @@ import Testing
 
     // MARK: - Matching a key event
 
+    @Test @MainActor func recordingRejectsBareKeysWithoutCommittingOrSwallowingEscape() {
+        var messages: [String] = []
+        var completions: [Shortcut?] = []
+        for cancel in [true, false] {
+            let capture = ShortcutCapture.CaptureView(
+                physical: false, reject: { messages.append($0) }, completion: { completions.append($0) })
+            capture.keyDown(with: Self.event("a"))
+            capture.keyDown(with: Self.event("ab", modifiers: .command))
+            capture.keyDown(with: cancel ? Self.event("", keyCode: 53) : Self.event("d", modifiers: .command))
+            capture.keyDown(with: Self.event("e", modifiers: .command))
+        }
+        #expect(completions == [nil, Shortcut("d", .command)])
+        let reasons = [L10n.text("settings.shortcutModifier"), L10n.text("settings.shortcutKey")]
+        #expect(messages == reasons + reasons)
+    }
+
     private static func event(
         _ characters: String, ignoring: String? = nil,
         modifiers: NSEvent.ModifierFlags = [], keyCode: UInt16 = 0

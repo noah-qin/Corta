@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -226,7 +227,7 @@ extension ConfigurationStoreTests {
         let importer = TerminalSettingsMigration(store: store)
         let snapshot = try #require(store.snapshotForImport())
         let plan = try TerminalImport.ghostty("font-size = 16").preview(in: snapshot.configuration)
-        #expect(!importer.apply(plan, to: snapshot))
+        #expect(importer.applyResult(plan, to: snapshot) == .stale)
         #expect(!importer.canUndo)
         #expect(try String(contentsOf: file, encoding: .utf8) == original)
     }
@@ -240,8 +241,40 @@ extension ConfigurationStoreTests {
         let plan = try TerminalImport.ghostty("font-size = 15").preview(in: snapshot.configuration)
         let edited = "# e\u{301}\nfont-size = 13"
         try writeFile(edited)
-        #expect(!importer.apply(plan, to: snapshot))
+        #expect(importer.applyResult(plan, to: snapshot) == .stale)
         #expect(!importer.canUndo)
         #expect(try Data(contentsOf: file) == Data(edited.utf8))
+    }
+
+    @Test func importReceiptsDoNotReplayWrites() throws {
+        defer { removeDirectory() }
+        try writeFile("font-size = 12")
+        let calls = Mutex(0)
+        let store = ConfigurationStore(
+            fileURL: file,
+            writeFile: { text, url, limit, exclusive, commit in
+                let attempt = calls.withLock { $0 += 1; return $0 }
+                if attempt == 1 { throw POSIXError(.EACCES) }
+                try UserFile.write(text, to: url, maximumBytes: limit,
+                                   exclusiveCreate: exclusive, shouldCommit: commit)
+            },
+            retryDelay: 60)
+        let importer = TerminalSettingsMigration(store: store)
+        let snapshot = try #require(store.snapshotForImport())
+        let plan = try TerminalImport.ghostty("font-size = 16").preview(in: snapshot.configuration)
+        let empty = try TerminalImport.ghostty("command = ignored").preview(in: snapshot.configuration)
+        #expect(importer.applyResult(empty, to: snapshot) == nil)
+        #expect(calls.withLock { $0 } == 0)
+        let failure = importer.applyResult(plan, to: snapshot)
+        let reason = try #require(store.lastWriteError?.localizedDescription)
+        #expect(failure == .writeFailed(reason))
+        #expect(!importer.canUndo && calls.withLock { $0 } == 1)
+        #expect(importer.applyResult(plan, to: snapshot) == .replaced)
+        #expect(importer.canUndo && calls.withLock { $0 } == 2)
+        #expect(!TerminalSettingsMigration(store: store).canUndo)
+        #expect(importer.undoResult() == .restored)
+        #expect(importer.undoResult() == .unavailable)
+        #expect(calls.withLock { $0 } == 3)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "font-size = 12")
     }
 }

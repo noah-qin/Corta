@@ -337,3 +337,71 @@ extension SettingsModelTests {
         #expect(!SettingsModel.validPresetName("a b"))
     }
 }
+
+@MainActor
+@Suite(.configurationSerialized)
+struct HistoryClearTests {
+    @Test func clearingOneStoreLeavesTheOtherIntact() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = DirectoryHistoryStore(fileURL: root.appendingPathComponent("directories"))
+        let hosts = RecentHostsStore(fileURL: root.appendingPathComponent("hosts"))
+        let host = try SSHTarget.parse(host: "test-box", user: "", port: "").get()
+        paths.record("/test")
+        hosts.record(host)
+        paths.flush()
+        hosts.flush()
+        let dialog = HistoryClearConfirmation()
+        var deletions = 0
+        for accepted in [false, true] {
+            await dialog.request(
+                title: "Directories", count: { String($0) }, snapshot: { paths.history.entries },
+                clear: { deletions += 1; await paths.clear() }, refresh: {},
+                confirm: { _, count in accepted && count == "1" })
+            #expect(paths.history.entries.isEmpty == accepted)
+            #expect(hosts.targets == [host])
+        }
+        paths.record("/later")
+        paths.flush()
+        for accepted in [false, true] {
+            await dialog.request(
+                title: "Hosts", count: { String($0) }, snapshot: { hosts.targets },
+                clear: { deletions += 1; await hosts.clear() }, refresh: {},
+                confirm: { _, count in accepted && count == "1" })
+            #expect(hosts.targets.isEmpty == accepted)
+            #expect(paths.history.entries["/later"] != nil)
+        }
+        #expect(deletions == 2)
+    }
+
+    @Test func onlyConfirmedUnchangedDataIsClearedOnce() async {
+        let dialog = HistoryClearConfirmation()
+        var items: [String]? = []
+        var writes = 0
+        var prompts = 0
+        var refreshes = 0
+
+        @MainActor func request(_ accepted: Bool, replace: Bool = false) async {
+            await dialog.request(
+                title: "History", count: { String($0) }, snapshot: { items },
+                clear: { writes += 1 }, refresh: { refreshes += 1 },
+                confirm: { title, count in
+                    #expect(title == "History" && count == "1")
+                    prompts += 1
+                    await request(true)
+                    if replace { items = ["new"] }
+                    return accepted
+                })
+        }
+        await request(true)
+        items = nil
+        await request(true)
+        #expect(prompts == 0)
+        items = ["old"]
+        await request(false)
+        await request(true, replace: true)
+        #expect(writes == 0)
+        await request(true)
+        #expect(writes == 1 && prompts == 3 && refreshes == 5)
+    }
+}
