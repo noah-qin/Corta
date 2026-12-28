@@ -299,7 +299,7 @@ no convierte los espacios de trabajo de la V2 ni recupera los procesos que estab
 <a id="mobile-simulators"></a>
 ## Simuladores móviles
 
-[Crear un dispositivo y buscar apps](#simulators)
+[Crear un dispositivo y buscar apps](#simulators) · [Permisos del simulador](#simulator-cli-permissions)
 
 Pulsa el teléfono en la barra de herramientas y elige un dispositivo o «Nuevo simulador». iOS requiere un entorno de ejecución de Xcode compatible. Para Android instala el SDK, el emulador y una imagen del sistema. Con una versión compatible de Xcode, el marco del iPhone Duo incluye los controles de Apple para girar, plegar, abrir parcialmente y desplegar el dispositivo. Sin marco puedes pulsar «Plegar» o «Desplegar». Detén la grabación antes de cambiar de pantalla y empieza otra después.
 
@@ -393,7 +393,13 @@ En **Shell ▸ Comandos y salida**, elige **Enviar la selección al panel del ag
 
 ![Vista previa del borrador para el agente con el token de ejemplo oculto](../../brand/agent-draft.png)
 
-La CLI del simulador viene desactivada. Actívala en **Ajustes ▸ Simuladores** y abre un nuevo shell normal. Al principio solo permite detectar dispositivos y consultar parte del estado. En el panel de la herramienta abre **Shell ▸ Terminal y conexión ▸ Permisos del simulador…**, elige permisos y pulsa **Permitir 15 min**. Instalar también exige control. Allí puedes consultar el tiempo restante y elegir **Revocar acceso**. Los ajustes limitan las opciones. Comparten el permiso los procesos con las credenciales del panel. Un shell nuevo requiere otro permiso.
+<a id="simulator-cli-permissions"></a>
+
+**Permisos del simulador**
+
+La barra lateral funciona sin la CLI, desactivada de forma predeterminada. En **Ajustes ▸ Simuladores**, elige los límites y activa la CLI en el asistente. De entrada se pueden autorizar captura, control e instalación, pero no el apagado. Omite las reglas opcionales de IA para dejar intactos los archivos de las herramientas. En un panel normal nuevo, comprueba la detección y el estado limitado con `corta sim status --json`. Para `run --app` se necesitan control e instalación.
+
+En el panel de la herramienta abre **Shell ▸ Terminal y conexión ▸ Permisos del simulador…**, elige permisos y pulsa **Permitir 15 min**. Allí puedes consultar el tiempo restante y elegir **Revocar acceso**. Los ajustes limitan las opciones. Comparten el permiso los procesos con las credenciales del panel. Un shell nuevo requiere otro permiso.
 
 <a id="personalizing-the-terminal"></a>
 

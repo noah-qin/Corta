@@ -306,7 +306,7 @@ ne convertit pas les espaces de travail de la V2 et ne rétablit pas les process
 <a id="mobile-simulators"></a>
 ## Simulateurs mobiles
 
-[Créer un appareil et rechercher des apps](#simulators)
+[Créer un appareil et rechercher des apps](#simulators) · [Autorisations du simulateur](#simulator-cli-permissions)
 
 Cliquez sur le téléphone dans la barre d’outils et choisissez un appareil ou « Nouveau simulateur ». iOS nécessite un environnement Xcode compatible. Pour Android, installez le SDK, l’émulateur et une image système. Avec une version compatible de Xcode, le cadre de l’iPhone Duo intègre les commandes Apple pour pivoter, replier, entrouvrir et déplier l’appareil. Sans cadre, utilisez « Déplier » ou « Replier ». Arrêtez l’enregistrement avant de changer d’écran et relancez-le ensuite.
 
@@ -404,7 +404,13 @@ Dans **Shell ▸ Commandes et sortie**, choisissez **Envoyer la sélection au pa
 
 ![Aperçu du brouillon destiné à l’agent avec le jeton d’exemple masqué](../../brand/agent-draft.png)
 
-La CLI du simulateur est désactivée par défaut. Activez-la dans **Réglages ▸ Simulateurs** et ouvrez un nouveau shell ordinaire. Seuls la découverte et quelques états sont disponibles au départ. Dans le volet concerné, ouvrez **Shell ▸ Terminal et connexion ▸ Autorisations du simulateur…**, sélectionnez les droits puis **Autoriser 15 min**. L’installation exige aussi le contrôle. Vous pouvez y voir la durée restante et choisir **Révoquer les droits**. Les réglages limitent les droits possibles. Les processus munis des identifiants du volet les partagent. Un nouveau shell exige une nouvelle autorisation.
+<a id="simulator-cli-permissions"></a>
+
+**Autorisations du simulateur**
+
+La barre latérale fonctionne sans la CLI, désactivée par défaut. Dans **Réglages ▸ Simulateurs**, définissez les limites et activez la CLI dans l’assistant. Par défaut, vous pouvez autoriser la capture, le contrôle et l’installation. L’arrêt est désactivé. Ignorez les règles d’IA facultatives pour préserver les fichiers des outils. Dans un nouveau volet ordinaire, vérifiez la détection et l’état limité avec `corta sim status --json`. Pour `run --app`, autorisez le contrôle et l’installation.
+
+Dans le volet concerné, ouvrez **Shell ▸ Terminal et connexion ▸ Autorisations du simulateur…**, sélectionnez les droits puis **Autoriser 15 min**. Vous pouvez y voir la durée restante et choisir **Révoquer les droits**. Les réglages limitent les droits possibles. Les processus munis des identifiants du volet les partagent. Un nouveau shell exige une nouvelle autorisation.
 
 <a id="personalizing-the-terminal"></a>
 

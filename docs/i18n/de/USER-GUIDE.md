@@ -307,7 +307,7 @@ Arbeitsbereiche aus V2 werden nicht konvertiert und zuvor laufende Prozesse nich
 <a id="mobile-simulators"></a>
 ## Mobile Simulatoren
 
-[Geräte erstellen und Apps finden](#simulators)
+[Geräte erstellen und Apps finden](#simulators) · [Simulatorberechtigungen](#simulator-cli-permissions)
 
 Klicke auf das Telefonsymbol und wähle ein Gerät oder „Neuer Simulator“. iOS braucht eine passende Xcode-Laufzeit, Android das SDK, den Emulator und ein Systemabbild. Mit einer kompatiblen Xcode-Version bietet der Geräterahmen des iPhone Duo die Originalsteuerung von Apple zum Drehen, Zuklappen, teilweisen Öffnen und Aufklappen. Ohne Rahmen stehen „Aufklappen“ und „Zuklappen“ zur Verfügung. Beende die Aufnahme vor dem Displaywechsel und starte danach eine neue.
 
@@ -404,7 +404,13 @@ Wähle unter **Shell ▸ Befehle und Ausgabe** entweder **Auswahl an Agentenbere
 
 ![Vorschau des Agentenentwurfs mit maskiertem Beispieltoken](../../brand/agent-draft.png)
 
-Aktiviere die standardmäßig ausgeschaltete Simulator-CLI unter **Einstellungen  ▸ Simulatoren** und öffne eine neue normale Shell. Zunächst sind Geräteerkennung und begrenzte Statusabfragen möglich. Wähle im betreffenden Bereich unter **Shell ▸ Terminal und Verbindung ▸ Simulatorberechtigungen…** die Rechte und dann **15 Minuten erlauben**. Installation erfordert auch Steuerung. Dort siehst du die Restzeit und kannst **Zugriff entziehen** wählen. Die Einstellungen begrenzen die Auswahl. Alle Prozesse mit den Zugangsdaten des Bereichs teilen die Freigabe. Eine neue Shell benötigt eine neue Freigabe.
+<a id="simulator-cli-permissions"></a>
+
+**Simulatorberechtigungen**
+
+Die Seitenleiste funktioniert auch ohne CLI (standardmäßig aus). Lege unter **Einstellungen ▸ Simulatoren** die Grenzen fest und aktiviere die CLI im Assistenten. Aufnahme, Steuerung und Installation sind standardmäßig freigebbar, Ausschalten ist deaktiviert. Überspringe optionale KI-Regeln, um keine Dateien der Tools zu ändern. Prüfe Geräteerkennung und eingeschränkten Status in einem neuen normalen Bereich mit `corta sim status --json`. Für `run --app` sind Steuerung und Installation nötig.
+
+Wähle im betreffenden Bereich unter **Shell ▸ Terminal und Verbindung ▸ Simulatorberechtigungen…** die Rechte und dann **15 Minuten erlauben**. Dort siehst du die Restzeit und kannst **Zugriff entziehen** wählen. Die Einstellungen begrenzen die Auswahl. Alle Prozesse mit den Zugangsdaten des Bereichs teilen die Freigabe. Eine neue Shell benötigt eine neue Freigabe.
 
 <a id="personalizing-the-terminal"></a>
 

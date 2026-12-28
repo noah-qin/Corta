@@ -408,7 +408,7 @@ files. See [app-owned state](CONFIGURATION.md#8-config-file-vs-app-owned-state).
 
 ## Mobile simulators
 
-[Create a device and find apps](#simulators)
+[Create a device and find apps](#simulators) · [Simulator CLI permissions](#simulator-cli-permissions)
 
 Click the phone in the toolbar. Select an existing device or choose
 **New Simulator…**. For iOS, the selected Xcode needs a compatible device
@@ -629,11 +629,20 @@ destination draft. Adding a draft never submits it.
 
 ![Agent draft preview masking a sample token](brand/agent-draft.png)
 
-**Simulator CLI permissions.** The CLI is off by default. Enable it in
-**Settings ▸ Simulators** and open a new regular shell. It starts with
-device discovery and limited status. Focus the pane running your tool,
+<a id="simulator-cli-permissions"></a>
+
+**Simulator CLI permissions**
+
+The sidebar works with the CLI off (the default). In **Settings ▸
+Simulators**, choose the access limits and select **Enable & Continue**.
+Capture, control and installation are available to grant by default. Shutdown
+is off. Skip optional AI rules to leave tool files untouched. In a new regular
+pane, check discovery and limited status with `corta sim status --json`. For
+`run --app`, grant both control and installation.
+
+Focus the pane running your tool,
 choose **Shell ▸ Terminal and Connection ▸ Simulator Permissions…**, select the access it needs and
-choose **Allow for 15 Minutes**. Installation also needs control. Return
+choose **Allow for 15 Minutes**. Return
 to the same command to check time left or revoke access. All processes
 with the pane’s credential share the grant. A replacement shell starts
 without it. [Simulator settings](CONFIGURATION.md#simulator-testing)

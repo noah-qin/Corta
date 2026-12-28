@@ -297,7 +297,7 @@ de trabalho da V2 nem recupera os processos que estavam em execução.
 <a id="mobile-simulators"></a>
 ## Simuladores móveis
 
-[Criar um dispositivo e buscar apps](#simulators)
+[Criar um dispositivo e buscar apps](#simulators) · [Permissões do simulador](#simulator-cli-permissions)
 
 Clique no telefone na barra de ferramentas e escolha um dispositivo ou “Novo Simulador”. O iOS requer um ambiente de execução compatível do Xcode. Para Android, instale o SDK, o emulador e uma imagem do sistema. Com uma versão compatível do Xcode, a moldura do iPhone Duo mostra os controles da Apple para girar, dobrar, abrir parcialmente e desdobrar o aparelho. Sem a moldura, use “Desdobrar” ou “Dobrar”. Pare a gravação antes de trocar de tela e inicie outra em seguida.
 
@@ -389,7 +389,13 @@ Em **Shell ▸ Comandos e saída**, escolha **Enviar seleção ao painel do agen
 
 ![Prévia do rascunho para o agente com o token de exemplo oculto](../../brand/agent-draft.png)
 
-A CLI do simulador vem desativada. Ative em **Ajustes ▸ Simuladores** e abra um novo shell normal. Inicialmente, só há descoberta de dispositivos e consulta limitada de estado. No painel da ferramenta, abra **Shell ▸ Terminal e conexão ▸ Permissões do simulador…**, escolha os direitos e clique em **Permitir por 15 min**. A instalação também exige controle. Ali você pode ver o tempo restante e escolher **Revogar acesso**. Os ajustes limitam as opções. Os processos com as credenciais do painel compartilham a autorização. Um novo shell exige nova autorização.
+<a id="simulator-cli-permissions"></a>
+
+**Permissões do simulador**
+
+A barra lateral funciona sem a CLI, desativada por padrão. Em **Ajustes ▸ Simuladores**, defina os limites e ative a CLI pelo assistente. Por padrão, é possível autorizar captura, controle e instalação. O desligamento fica desativado. Pule as regras opcionais de IA para preservar os arquivos das ferramentas. Em um novo painel comum, confira a descoberta e o estado limitado com `corta sim status --json`. Para `run --app`, autorize controle e instalação.
+
+No painel da ferramenta, abra **Shell ▸ Terminal e conexão ▸ Permissões do simulador…**, escolha os direitos e clique em **Permitir por 15 min**. Ali você pode ver o tempo restante e escolher **Revogar acesso**. Os ajustes limitam as opções. Os processos com as credenciais do painel compartilham a autorização. Um novo shell exige nova autorização.
 
 <a id="personalizing-the-terminal"></a>
 
