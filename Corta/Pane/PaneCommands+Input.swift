@@ -380,7 +380,7 @@ extension PaneCommands {
 
     /// The text about to be pasted, its concealed scalars made visible, in a
     /// rounded scrolling box for the warning's accessory view.
-    private static func pastePreview(_ text: String) -> NSView {
+    static func pastePreview(_ text: String) -> NSBox {
         let preview = NSTextView(frame: NSRect(x: 0, y: 0, width: 460, height: 160))
         preview.isEditable = false
         preview.drawsBackground = false
@@ -391,8 +391,7 @@ extension PaneCommands {
         preview.autoresizingMask = [.width]
         preview.textContainer?.widthTracksTextView = true
         preview.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        preview.string = Paste.visiblePreview(text)
-        let scroll = NSScrollView(frame: preview.frame)
+        let scroll = PastePreviewScrollView(frame: preview.frame)
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.contentView.drawsBackground = false
@@ -413,6 +412,8 @@ extension PaneCommands {
         previewBox.layer?.cornerRadius = CortaDesign.Radius.control
         previewBox.layer?.masksToBounds = true
         previewBox.contentView = scroll
+        // Let the document grow only after the viewport has its fixed size.
+        preview.string = Paste.visiblePreview(text)
         return previewBox
     }
 
@@ -491,6 +492,26 @@ extension PaneCommands {
     /// ?2004: wrap pastes in `ESC[200~`…`ESC[201~`; content risks still warn.
     func bracketedPasteEnabled() -> Bool {
         host?.session?.isBracketedPasteEnabled ?? false
+    }
+}
+
+/// A long document can move the clip view while the alert installs its
+/// accessory. Position it once, leaving later layouts to the reader.
+private final class PastePreviewScrollView: NSScrollView {
+    private var positioned = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, !positioned { needsLayout = true }
+    }
+
+    override func layout() {
+        super.layout()
+        guard !positioned, window != nil, !contentView.bounds.isEmpty,
+            let preview = documentView as? NSTextView else { return }
+        positioned = true
+        preview.setSelectedRange(NSRange(location: 0, length: 0))
+        preview.scrollToBeginningOfDocument(nil)
     }
 }
 
