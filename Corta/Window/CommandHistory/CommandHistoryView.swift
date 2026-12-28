@@ -81,7 +81,7 @@ struct CommandHistoryView: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .cortaCapsuleSurface(interactive: true)
     }
 
     /// Where it ran, how it ended, which machine: large capsules, each its

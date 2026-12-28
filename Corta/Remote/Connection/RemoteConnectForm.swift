@@ -233,11 +233,7 @@ struct RemoteConnectForm: View {
                 .accessibilityLabel(L10n.text("ui.ssh.host")).accessibilityIdentifier("connect-host")
         }
         .padding(.horizontal, CortaDesign.Spacing.section).frame(height: isCompact ? 36 : 44)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .overlay {
-            Capsule().strokeBorder(Color.accentColor.opacity(hostFocused ? 0.7 : 0), lineWidth: 2)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hostFocused)
-        }
+        .cortaCapsuleSurface(interactive: true, focused: hostFocused)
         .contentShape(.capsule).onTapGesture { hostFocused = true }
     }
 

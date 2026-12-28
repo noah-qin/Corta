@@ -170,12 +170,30 @@ final class ShellOverlayView: NSView {
         glass.cornerRadius = row.frame.height / 2
         if candidateGlass == nil { addSubview(glass)
             candidateGlass = glass }
-        if candidateRow == nil { addSubview(row, positioned: .above, relativeTo: glass)
-            candidateRow = row }
+        if candidateRow == nil {
+            addSubview(row, positioned: .above, relativeTo: glass)
+            candidateRow = row
+            NSWorkspace.shared.notificationCenter.addObserver(
+                self, selector: #selector(refreshCandidates),
+                name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        }
         row.needsDisplay = true
     }
 
+    // An idle shell need not send another completion when display options change.
+    @objc private func refreshCandidates() {
+        guard let last = lastCompletionPresentation else { return }
+        candidateRow?.needsDisplay = true
+        var colors = last.colors
+        colors.increaseContrast = SystemAccessibility.increaseContrast
+        showCompletion(last.state, history: last.history, anchor: last.anchor,
+                       font: last.font, baseline: last.baseline, colors: colors)
+    }
+
     private func removeCandidates() {
+        guard candidateRow != nil else { return }
+        NSWorkspace.shared.notificationCenter.removeObserver(
+            self, name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         candidateRow?.removeFromSuperview()
         candidateRow = nil
         candidateGlass?.removeFromSuperview()
@@ -205,8 +223,10 @@ final class ShellOverlayView: NSView {
         var backdrop: CGColor
         var border: CGColor
         var candidate: CGColor
+        var increased: Bool
 
         init(_ presentation: CompletionPresentation) {
+            increased = presentation.colors.increaseContrast
             muted = presentation.colors.text(alpha: 0.35, contrastAlpha: 0.7)
             selected = presentation.colors.text(alpha: 0.85, contrastAlpha: 1)
             backdrop = presentation.colors.backdrop
@@ -260,6 +280,7 @@ private final class DirectoryCandidateRowView: NSView {
     private var selectedRange = NSRange(location: NSNotFound, length: 0)
     private var font = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
     var baseline: CGFloat = 12
+    private var increased = false
     private var backdrop = CGColor(gray: 1, alpha: 1)
     private var border = CGColor(gray: 0, alpha: 0.2)
     private var chip = CGColor(gray: 0, alpha: 0.08)
@@ -287,6 +308,7 @@ private final class DirectoryCandidateRowView: NSView {
         func width(_ text: String) -> CGFloat {
             (text as NSString).size(withAttributes: [.font: font]).width
         }
+        increased = colors.increased
         backdrop = colors.backdrop
         border = colors.border
         chip = colors.selected.copy(alpha: 0.1) ?? colors.border
@@ -350,15 +372,15 @@ private final class DirectoryCandidateRowView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let radius = bounds.height / 2
-        let panel = CGPath(roundedRect: bounds.insetBy(dx: 0.25, dy: 0.25),
-            cornerWidth: radius - 0.25, cornerHeight: radius - 0.25, transform: nil)
+        let inset: CGFloat = increased ? 0.5 : 0.25
+        let panel = CGPath(roundedRect: bounds.insetBy(dx: inset, dy: inset),
+            cornerWidth: radius - inset, cornerHeight: radius - inset, transform: nil)
         context.addPath(panel)
-        // The canvas colour, thinned so the glass beneath shows through
-        // while the theme's text keeps its contrast; a hairline, not a
-        // frame, so the capsule reads as one surface.
-        context.setFillColor(backdrop.copy(alpha: backdrop.alpha * 0.4) ?? backdrop)
-        context.setStrokeColor(border.copy(alpha: border.alpha * 0.5) ?? border)
-        context.setLineWidth(0.5)
+        // Match the terminal ink even when the window has the opposite appearance.
+        let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        context.setFillColor(opaque ? backdrop : backdrop.copy(alpha: 0.4) ?? backdrop)
+        context.setStrokeColor(increased ? border : border.copy(alpha: border.alpha * 0.5) ?? border)
+        context.setLineWidth(2 * inset)
         context.drawPath(using: .fillStroke)
         drawMark()
         let textX = Self.textInset(for: font)
