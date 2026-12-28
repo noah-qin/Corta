@@ -166,13 +166,15 @@ extension SimulatorSidebarViewController {
             self.setKeyboardCapture(!self.model.isCapturingKeyboard)
         }
         model.onToggleSlowAnimations = { [weak self] enabled in
-            guard let self, let udid = self.model.device?.udid, self.model.isActiveBooted else { return }
+            guard let self, let target = self.model.actionTarget else { return }
+            let udid = target.udid
             if AndroidEmulatorManager.isAndroidUDID(udid) {
                 Task { [weak self] in
                     do {
                         try await AndroidEmulatorManager.setSlowAnimations(udid: udid, enabled: enabled)
                     } catch {
                         await MainActor.run {
+                            guard self?.model.actionTarget == target else { return }
                             self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
                             self?.model.isSlowAnimationsEnabled = !enabled
                         }
@@ -184,6 +186,7 @@ extension SimulatorSidebarViewController {
                     name: "com.apple.UIKit.SimulatorToggleSlowAnimations"
                 ) { [weak self] message in
                     Task { @MainActor [weak self] in
+                        guard self?.model.actionTarget == target else { return }
                         self?.model.hidError = message
                         self?.model.isSlowAnimationsEnabled = !enabled
                     }
@@ -194,7 +197,11 @@ extension SimulatorSidebarViewController {
     }
 
     private func configureInputActions() {
-        model.onDropAppBundle = { [weak self] url in self?.installAndLaunchDroppedApp(url) }
+        model.onDropAppBundle = { [weak self] url, target in
+            Task { [weak self] in
+                await self?.installAndLaunchDroppedApp(url, target: target, install: target.install)
+            }
+        }
         model.onShowToast = { [weak self] message in self?.showToast(message) }
         model.onCaptureScreenshot = { [weak self] in self?.captureScreenshotToDesktop() }
         model.onText = { [weak self] text in
@@ -306,6 +313,7 @@ extension SimulatorSidebarViewController {
 
     func stop() {
         isPanelOpen = false
+        model.invalidateActions()
         refreshTask?.cancel()
         refreshTask = nil
         model.isLoadingDevices = false

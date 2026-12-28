@@ -73,7 +73,8 @@ extension SimulatorSidebarViewController {
     }
 
     func captureScreenshotToDesktop() {
-        guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        guard let target = model.actionTarget else { return }
+        let udid = target.udid
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         Task { [weak self] in
             do {
@@ -81,7 +82,7 @@ extension SimulatorSidebarViewController {
                     ? try await AndroidEmulatorManager.captureScreenshotToDesktop(udid: udid)
                     : try await SimctlManager.captureScreenshotToDesktop(udid: udid)
                 await MainActor.run {
-                    guard self?.model.device?.udid == udid, self?.isPanelOpen == true else { return }
+                    guard self?.model.actionTarget == target, self?.isPanelOpen == true else { return }
                     if self?.model.isPresenting == false {
                         self?.updatePreview(from: path)
                     }
@@ -89,6 +90,7 @@ extension SimulatorSidebarViewController {
                 }
             } catch {
                 await MainActor.run {
+                    guard self?.model.actionTarget == target else { return }
                     self?.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
                 }
             }
@@ -112,9 +114,11 @@ extension SimulatorSidebarViewController {
                     guard let self, self.model.device?.udid == udid else { return }
                     self.model.isRecording = false
                     switch result {
-                    case .success: self.showToast(L10n.text("simulator.sidebar.recordingSaved"))
+                    case .success:
+                        if self.model.actionIssue?.context == .record { self.model.hidError = nil }
+                        self.showToast(L10n.text("simulator.sidebar.recordingSaved"))
                     case .failure(let error):
-                        self.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                        self.model.showIssue(SimulatorIssue(error, context: .record))
                     }
                 }
                 guard !Task.isCancelled, self?.model.device?.udid == udid else {
@@ -125,7 +129,7 @@ extension SimulatorSidebarViewController {
                 self?.model.hidError = nil
             } catch {
                 guard !Task.isCancelled else { return }
-                self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                self?.model.showIssue(SimulatorIssue(error, context: .record))
             }
         }
     }

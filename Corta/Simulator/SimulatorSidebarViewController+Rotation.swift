@@ -188,10 +188,11 @@ extension SimulatorSidebarViewController {
     }
 
     func refreshPreviewSoon() {
-        guard !model.isPresenting else { return }
+        guard !model.isPresenting, let target = model.actionTarget else { return }
         for delayMs in [150, 480] {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(delayMs))
+                guard self?.model.actionTarget == target else { return }
                 self?.capturePreviewNow()
             }
         }

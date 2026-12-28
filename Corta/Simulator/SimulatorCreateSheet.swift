@@ -43,7 +43,7 @@ struct SimulatorCreateSheet: View {
     @State private var didManuallyEditName = false
     @State private var isLoading = true
     @State private var isCreating = false
-    @State private var errorMessage: String?
+    @State private var issue: SimulatorIssue?
 
     // Leave room for the API, architecture and distribution in one aligned column.
     private var fieldWidth: CGFloat { platform == .android ? 280 : 240 }
@@ -212,11 +212,8 @@ struct SimulatorCreateSheet: View {
                 .disabled(isCreating)
             }
 
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(CortaDesign.Colors.statusError)
-                    .lineLimit(3)
+            if let issue {
+                SimulatorIssueView(issue: issue)
             }
 
             GlassEffectContainer(spacing: 10) {
@@ -320,7 +317,7 @@ extension SimulatorCreateSheet {
 
     private func loadCatalog() async {
         isLoading = true
-        errorMessage = nil
+        issue = nil
         async let loadedAndroidImages: [AndroidSystemImage] = Task.detached(priority: .userInitiated) {
             AndroidSDKLocator.locate().map { AndroidSDKLocator.installedSystemImages(in: $0.sdkRoot) } ?? []
         }.value
@@ -337,7 +334,7 @@ extension SimulatorCreateSheet {
             ensureValidDeviceTypeSelection()
         } catch {
             if await loadedAndroidImages.isEmpty {
-                errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                issue = SimulatorIssue(error, context: .create)
             }
         }
 
@@ -368,7 +365,7 @@ extension SimulatorCreateSheet {
     private func createSimulator() {
         let nameToCreate = effectiveName
         isCreating = true
-        errorMessage = nil
+        issue = nil
         if platform == .android {
             guard let image = selectedAndroidImage else {
                 isCreating = false
@@ -385,7 +382,7 @@ extension SimulatorCreateSheet {
                     onCreated(udid)
                 } catch {
                     isCreating = false
-                    errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                    issue = SimulatorIssue(error, context: .create)
                 }
             }
             return
@@ -404,7 +401,7 @@ extension SimulatorCreateSheet {
                 onCreated(udid)
             } catch {
                 isCreating = false
-                errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                issue = SimulatorIssue(error, context: .create)
             }
         }
     }

@@ -33,7 +33,7 @@ struct SimulatorInspectorPopover: View {
     @State private var state = SimulatorInspectorState()
     @State private var isLoading = true
     @State private var isApplying = false
-    @State private var errorMessage: String?
+    @State private var issue: SimulatorIssue?
 
     private var contentSizeIndex: Binding<Double> {
         Binding(
@@ -202,19 +202,15 @@ struct SimulatorInspectorPopover: View {
                 .padding(.vertical, 10)
             }
 
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.system(size: 11))
-                    .foregroundStyle(CortaDesign.Colors.statusError)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+            if let issue {
+                SimulatorIssueView(issue: issue)
             }
         }
         .padding(CortaDesign.Spacing.section)
         .frame(width: 316)
         .task(id: udid) {
             isLoading = true
-            errorMessage = nil
+            issue = nil
             state = isAndroid
                 ? await AndroidEmulatorManager.fetchInspectorState(udid: udid)
                 : await SimctlManager.fetchInspectorState(udid: udid)
@@ -301,13 +297,13 @@ extension SimulatorInspectorPopover {
 
     private func runUpdate(_ operation: @escaping () async throws -> Void) {
         isApplying = true
-        errorMessage = nil
+        issue = nil
         Task {
             do {
                 try await operation()
                 onAfterChange()
             } catch {
-                errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                issue = SimulatorIssue(error, context: .inspector)
             }
             isApplying = false
         }
@@ -382,7 +378,7 @@ extension SimulatorInspectorPopover {
 
     private func applyCustomLocation() {
         guard let coords = SimctlManager.parseCoordinates(customLocationText) else {
-            errorMessage = L10n.text("simulator.inspector.locationInvalid")
+            issue = SimulatorIssue(L10n.text("simulator.inspector.locationInvalid"))
             return
         }
         runUpdate {

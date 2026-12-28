@@ -71973,6 +71973,65 @@
         }
       }
     },
+    "simulator.apps.android.installedPackageUnknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The APK was installed, but its package name couldn’t be identified. Open the app in the emulator to launch it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "APK 已安装，但无法识别其软件包名称。请在模拟器中手动打开该应用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "APK 已安裝，但無法辨識其套件名稱。請在模擬器中手動開啟該 App。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "APK はインストールされましたが、パッケージ名を特定できませんでした。エミュレータでアプリを開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "APK는 설치되었지만 패키지 이름을 확인할 수 없습니다. 에뮬레이터에서 앱을 직접 여세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die APK wurde installiert, aber der Paketname konnte nicht ermittelt werden. Öffne die App direkt im Emulator."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "L’APK a été installé, mais son nom de paquet n’a pas pu être identifié. Ouvrez l’app depuis l’émulateur."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El APK se instaló, pero no se pudo identificar el nombre del paquete. Abre la app desde el emulador."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O APK foi instalado, mas não foi possível identificar o nome do pacote. Abra o app pelo emulador."
+          }
+        }
+      }
+    },
     "simulator.apps.dropHint": {
       "localizations": {
         "de": {
@@ -72085,6 +72144,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "提示：將 .apk 檔案直接拖曳到模擬器畫面即可安裝並啟動。"
+          }
+        }
+      }
+    },
+    "simulator.apps.dropInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t read this app. Drop a valid %@ file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法读取应用。请拖入有效的 %@ 文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法讀取 App。請拖入有效的 %@ 檔案。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アプリを読み込めません。有効な %@ ファイルをドロップしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "앱을 읽을 수 없습니다. 유효한 %@ 파일을 놓으세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "App nicht lesbar. Lege eine gültige %@-Datei ab."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Impossible de lire l’app. Déposez un fichier %@ valide."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se puede leer la app. Suelta un archivo %@ válido."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível ler o app. Solte um arquivo %@ válido."
           }
         }
       }
@@ -72790,56 +72908,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ deinstalliert"
+            "state": "needs_review",
+            "value": "%@ (%@) von %@ deinstalliert"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uninstalled %@"
+            "value": "Uninstalled %@ (%@) from %@"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ desinstalado"
+            "state": "needs_review",
+            "value": "%@ (%@) se desinstaló de %@"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ désinstallé"
+            "state": "needs_review",
+            "value": "%@ (%@) désinstallée de %@"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ をアンインストールしました"
+            "state": "needs_review",
+            "value": "%@（%@）を %@ からアンインストールしました"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ 삭제됨"
+            "state": "needs_review",
+            "value": "%@(%@) 앱을 %@에서 제거했습니다"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ desinstalado"
+            "state": "needs_review",
+            "value": "%@ (%@) desinstalado de %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "已卸载 %@"
+            "state": "needs_review",
+            "value": "已将 %@（%@）从 %@ 卸载"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "已解除安裝 %@"
+            "state": "needs_review",
+            "value": "已將 %@（%@）從 %@ 解除安裝"
           }
         }
       }
@@ -73710,6 +73828,537 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "關閉模擬器 CLI？"
+          }
+        }
+      }
+    },
+    "simulator.error.apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App operation failed. Check the device and refresh the app list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "应用操作失败。请检查设备并刷新应用列表。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "App 操作失敗。請檢查裝置並重新整理 App 列表。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アプリの操作に失敗しました。デバイスを確認し、アプリ一覧を更新してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "앱 작업에 실패했습니다. 기기를 확인하고 앱 목록을 새로 고치세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "App-Aktion fehlgeschlagen. Prüfe das Gerät und aktualisiere die App-Liste."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Échec de l’opération. Vérifiez l’appareil et actualisez la liste des apps."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error en la operación. Comprueba el dispositivo y actualiza la lista de apps."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Falha na operação. Verifique o dispositivo e atualize a lista de apps."
+          }
+        }
+      }
+    },
+    "simulator.error.create": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device setup failed. Check the development tools and system image, then retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "设备配置失败。请检查开发工具和系统映像后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "裝置設定失敗。請檢查開發工具和系統映像後再試。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "デバイスの設定に失敗しました。開発ツールとシステムイメージを確認して再試行してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "기기 설정에 실패했습니다. 개발 도구와 시스템 이미지를 확인하고 다시 시도하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Geräteeinrichtung fehlgeschlagen. Prüfe die Entwicklertools und das Systemabbild und versuche es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Échec de la configuration. Vérifiez les outils de développement et l’image système, puis réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error al configurar el dispositivo. Comprueba las herramientas de desarrollo y la imagen del sistema y vuelve a intentarlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Falha ao configurar o dispositivo. Verifique as ferramentas de desenvolvimento e a imagem do sistema e tente novamente."
+          }
+        }
+      }
+    },
+    "simulator.error.details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "详细信息"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "詳細資訊"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "詳細"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "세부 정보"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Details"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Détails"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Detalles"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Detalhes"
+          }
+        }
+      }
+    },
+    "simulator.error.device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device unavailable. Start it and retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "设备不可用。请启动设备后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "裝置無法使用。請啟動裝置後再試。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "デバイスを利用できません。起動して再試行してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "기기를 사용할 수 없습니다. 기기를 시작하고 다시 시도하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gerät nicht verfügbar. Starte es und versuche es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Appareil indisponible. Démarrez-le et réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dispositivo no disponible. Inícialo y vuelve a intentarlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dispositivo indisponível. Inicie-o e tente novamente."
+          }
+        }
+      }
+    },
+    "simulator.error.export": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export failed. Use the recording button to retry. See Details for the recovery location."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "导出失败。请点录屏按钮重试，在详细信息中查看恢复路径。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "匯出失敗。請按錄影按鈕重試，在詳細資訊中查看復原路徑。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "書き出しに失敗しました。録画ボタンで再試行してください。復旧先は詳細にあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "내보내지 못했습니다. 녹화 버튼으로 다시 시도하세요. 복구 위치는 세부 정보에 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Export fehlgeschlagen. Versuche es über die Aufnahmetaste erneut. Den Wiederherstellungspfad findest du unter „Details“."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Échec de l’exportation. Réessayez avec le bouton d’enregistrement. Consultez les détails pour le chemin de récupération."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error al exportar. Usa el botón de grabación para reintentar. Consulta la ruta de recuperación en Detalles."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Falha na exportação. Tente de novo pelo botão de gravação. Veja o caminho de recuperação em Detalhes."
+          }
+        }
+      }
+    },
+    "simulator.error.inspector": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t apply the setting. Check the device connection and retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法应用设置。请检查设备连接后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法套用設定。請檢查裝置連線後再試。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定できません。デバイスの接続を確認して再試行してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "설정을 적용할 수 없습니다. 기기 연결을 확인하고 다시 시도하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Einstellung fehlgeschlagen. Prüfe die Geräteverbindung und versuche es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Réglage impossible. Vérifiez la connexion à l’appareil et réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se pudo aplicar el ajuste. Comprueba la conexión al dispositivo y vuelve a intentarlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível aplicar o ajuste. Verifique a conexão com o dispositivo e tente novamente."
+          }
+        }
+      }
+    },
+    "simulator.error.location": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t set the location. Check the coordinates and emulator connection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法设置位置。请检查坐标和模拟器连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法設定位置。請檢查座標和模擬器連線。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "位置を設定できません。座標とエミュレータの接続を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "위치를 설정할 수 없습니다. 좌표와 에뮬레이터 연결을 확인하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Standort konnte nicht festgelegt werden. Prüfe Koordinaten und Emulatorverbindung."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Impossible de définir la position. Vérifiez les coordonnées et la connexion à l’émulateur."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se pudo establecer la ubicación. Comprueba las coordenadas y la conexión al emulador."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível definir a localização. Verifique as coordenadas e a conexão com o emulador."
+          }
+        }
+      }
+    },
+    "simulator.error.record": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t record. Check the device and retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法录屏。请检查设备后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法錄影。請檢查裝置後再試。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "録画できません。デバイスを確認して再試行してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "녹화할 수 없습니다. 기기를 확인하고 다시 시도하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aufnahme fehlgeschlagen. Prüfe das Gerät und versuche es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Enregistrement impossible. Vérifiez l’appareil et réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se pudo grabar. Comprueba el dispositivo y vuelve a intentarlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível gravar. Verifique o dispositivo e tente novamente."
+          }
+        }
+      }
+    },
+    "simulator.error.sdk": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android SDK not found. Check its installation in Android Studio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "找不到 Android SDK。请在 Android Studio 中检查安装情况。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "找不到 Android SDK。請在 Android Studio 中檢查安裝狀態。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Android SDK が見つかりません。Android Studio でインストール状況を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Android SDK를 찾을 수 없습니다. Android Studio에서 설치 상태를 확인하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Android SDK nicht gefunden. Prüfe die Installation in Android Studio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "SDK Android introuvable. Vérifiez son installation dans Android Studio."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se encontró el SDK de Android. Comprueba la instalación en Android Studio."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "SDK do Android não encontrado. Verifique a instalação no Android Studio."
           }
         }
       }
@@ -75113,55 +75762,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uninstall %@ (%@) from this device? Its app data will also be removed."
+            "value": "Uninstall %@ (%@) from %@? Its app data will also be removed."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "从此设备卸载 %@（%@）？该应用的数据也会被删除。"
+            "value": "确定要将 %@（%@）从 %@ 卸载吗？应用数据也将被删除。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "從此裝置解除安裝 %@（%@）？該 App 的資料也會被刪除。"
+            "value": "確定要將 %@（%@）從 %@ 解除安裝嗎？App 資料也會被刪除。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "このデバイスから %@（%@）を削除しますか？アプリのデータも削除されます。"
+            "value": "%@（%@）を %@ からアンインストールしますか？アプリのデータも削除されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "이 기기에서 %@(%@)을 삭제할까요? 앱 데이터도 삭제됩니다."
+            "value": "%@(%@) 앱을 %@에서 제거할까요? 앱 데이터도 삭제됩니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ (%@) von diesem Gerät deinstallieren? Die App-Daten werden ebenfalls gelöscht."
+            "value": "%@ (%@) von %@ deinstallieren? Die App-Daten werden ebenfalls gelöscht."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Désinstaller %@ (%@) de cet appareil ? Les données de l’app seront aussi supprimées."
+            "value": "Désinstaller %@ (%@) de %@ ? Les données de l’app seront aussi supprimées."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "¿Desinstalar %@ (%@) de este dispositivo? También se eliminarán sus datos."
+            "value": "¿Desinstalar %@ (%@) de %@? También se eliminarán los datos de la app."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Desinstalar %@ (%@) deste dispositivo? Os dados do app também serão apagados."
+            "value": "Desinstalar %@ (%@) de %@? Os dados do app também serão excluídos."
           }
         }
       }
@@ -79505,8 +80154,8 @@
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulador apagado"
+            "state": "needs_review",
+            "value": "Simulador excluído"
           }
         },
         "zh-Hans": {
@@ -79577,6 +80226,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "已清除模擬器"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.deviceErased.android": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset attempted. Removal unverified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已尝试重置，无法确认删除结果。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已嘗試重置，無法確認刪除結果。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リセットを試みました。削除は未確認です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "초기화를 시도했습니다. 삭제 여부는 확인되지 않았습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zurücksetzen versucht. Löschung ungeprüft."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Réinitialisation tentée. Suppression non vérifiée."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se intentó restablecer. Borrado sin verificar."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Redefinição tentada. Exclusão não verificada."
           }
         }
       }
@@ -79810,6 +80518,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "此模擬器上的所有 App、資料與設定將被清除並回復為預設值。"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.eraseConfirmMessage.android": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corta will try to remove this emulator’s user data, cache and encryption key images, and saved snapshots. Some files may remain."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 将尝试删除此模拟器的用户数据映像、缓存映像、加密密钥映像和已保存的快照。部分文件可能保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 會嘗試刪除此模擬器的使用者資料、快取與加密金鑰映像，以及已儲存的快照。部分檔案可能保留。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "このエミュレータのユーザーデータ、キャッシュ、暗号鍵のイメージと保存済みのスナップショットの削除を試みます。一部のファイルが残る場合があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이 에뮬레이터의 사용자 데이터, 캐시, 암호화 키 이미지와 저장된 스냅샷을 삭제하려고 합니다. 일부 파일은 남을 수 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta versucht, die Abbilder für Nutzerdaten, Cache und Verschlüsselungsschlüssel sowie gespeicherte Snapshots dieses Emulators zu löschen. Einige Dateien können verbleiben."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta tentera de supprimer les images des données utilisateur, du cache et de la clé de chiffrement ainsi que les instantanés enregistrés de cet émulateur. Certains fichiers peuvent subsister."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta intentará eliminar las imágenes de datos de usuario, caché y clave de cifrado y las instantáneas guardadas de este emulador. Pueden quedar archivos."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Corta tentará excluir as imagens de dados do usuário, cache e chave de criptografia e os snapshots salvos deste emulador. Alguns arquivos podem permanecer."
           }
         }
       }

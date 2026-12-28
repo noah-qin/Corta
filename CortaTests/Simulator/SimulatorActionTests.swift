@@ -1,0 +1,185 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import CortaIPC
+import Foundation
+import Testing
+
+@testable import Corta
+
+@MainActor
+struct SimulatorActionTests {
+    private let first = CortaIPCDevice(udid: "A", name: "Twin", runtime: "27", state: "Booted")
+    private let second = CortaIPCDevice(udid: "B", name: "Twin", runtime: "27", state: "Booted")
+    private let file = URL(fileURLWithPath: "/fixture.app")
+
+    @Test func delayedInstallRequiresOriginalSelection() async throws {
+        for destination in [[first], [second], [second, first], []] {
+            let sidebar = SimulatorSidebarViewController()
+            sidebar.model.device = first
+            let target = try #require(sidebar.model.actionTarget)
+            if destination.isEmpty { sidebar.model.device = nil }
+            for device in destination { sidebar.model.device = device }
+            var calls = 0
+            await sidebar.installAndLaunchDroppedApp(file, target: target) { url in
+                #expect(url == file)
+                calls += 1
+                return "fixture"
+            }
+            let accepted = destination == [first]
+            #expect(calls == (accepted ? 1 : 0))
+            #expect(sidebar.model.bundleId == (accepted ? "fixture" : nil))
+            #expect((sidebar.model.toastMessage != nil) == accepted)
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func lateInstallResultIsDiscarded(fails: Bool) async throws {
+        let sidebar = SimulatorSidebarViewController()
+        sidebar.model.device = first
+        let target = try #require(sidebar.model.actionTarget)
+        var dispatched = false
+        await sidebar.installAndLaunchDroppedApp(file, target: target) { _ in
+            dispatched = true
+            sidebar.model.device = second
+            sidebar.model.bundleId = "other"
+            if fails { throw CocoaError(.fileReadUnknown) }
+            return "fixture"
+        }
+        #expect(dispatched)
+        #expect(sidebar.model.bundleId == "other")
+        #expect(sidebar.model.toastMessage == nil)
+        #expect(sidebar.model.lastError == nil)
+        #expect(sidebar.model.hidError == nil)
+    }
+
+    @Test func targetsExpireAcrossWindowsPlatformChangesAndClose() throws {
+        let model = SimulatorSidebarModel()
+        let other = SimulatorSidebarModel()
+        model.device = first
+        other.device = first
+        let target = try #require(model.actionTarget)
+        #expect(other.actionTarget != target)
+        model.device?.platform = "android"
+        #expect(model.actionTarget != target)
+        model.device = first
+        #expect(model.actionTarget != target)
+        let beforeShutdown = try #require(model.actionTarget)
+        model.device?.state = "Shutdown"
+        model.device = first
+        #expect(model.actionTarget != beforeShutdown)
+        let beforeClose = try #require(model.actionTarget)
+        model.invalidateActions()
+        #expect(model.actionTarget != beforeClose)
+    }
+}
+
+extension SimulatorActionTests {
+    @Test func reloadRevokesUninstallUntilNewRowsArrive() {
+        let app = SimulatorInstalledApp(bundleID: "one", name: "App", version: nil, isSystem: false, path: nil)
+        let system = SimulatorInstalledApp(bundleID: "two", name: "App", version: nil, isSystem: true, path: nil)
+        var inventory = SimulatorAppInventory(apps: [app, system])
+        #expect(inventory.canUninstall(app))
+        #expect(!inventory.canUninstall(system))
+        inventory.beginReload()
+        #expect(!inventory.canUninstall(app))
+        inventory.apps = [system]
+        #expect(!inventory.canUninstall(app))
+    }
+
+    @Test func duplicateNamesUseOnlyEnoughIdentityToDistinguishTargets() {
+        var left = first
+        var right = second
+        left.udid = "private-A1234"
+        right.udid = "private-B1234"
+        #expect(SimulatorAppInventory.label(for: left, among: [left]) == "Twin")
+        let label = SimulatorAppInventory.label(for: left, among: [left, right])
+        #expect(label.hasSuffix("A1234"))
+        #expect(!label.contains("private"))
+        #expect(label != SimulatorAppInventory.label(for: right, among: [left, right]))
+    }
+}
+
+extension SimulatorActionTests {
+    @Test(arguments: [true, false])
+    func delayedProviderDelivery(android: Bool) throws {
+        let model = SimulatorSidebarModel()
+        let device = android
+            ? CortaIPCDevice(udid: "android:Test", name: "Test", runtime: "35", state: "Booted", platform: "android")
+            : first
+        model.device = device
+        let target = try #require(model.actionTarget)
+        let apk = URL(fileURLWithPath: "/demo.APK")
+        var installs: [URL] = []
+        var messages: [String] = []
+        model.onDropAppBundle = { url, received in
+            #expect(target == received)
+            installs.append(url)
+        }
+        model.onShowToast = { messages.append($0) }
+        model.receiveAppDrop(nil, target: target)
+        model.receiveAppDrop(Data([0xff]), target: target)
+        model.receiveAppDrop((android ? file : apk).dataRepresentation, target: target)
+        #expect(installs.isEmpty)
+        #expect(messages.count == 3)
+        #expect(messages.allSatisfy { $0.contains(android ? ".apk" : ".app") })
+        let payload = (android ? apk : file).dataRepresentation
+        model.receiveAppDrop(payload, target: target)
+        model.device = second
+        model.receiveAppDrop(payload, target: target)
+        model.device = device
+        model.receiveAppDrop(payload, target: target)
+        model.receiveAppDrop(nil, target: target)
+        #expect(installs == [android ? apk : file])
+        #expect(messages.count == 3)
+    }
+}
+
+extension SimulatorActionTests {
+    @Test func installedAPKDoesNotOfferCLIArguments() async throws {
+        let error = CortaIPCError(code: "INSTALLED_PACKAGE_UNKNOWN", message: "Pass --bundle-id")
+        let issue = SimulatorIssue(error, context: .apps)
+        #expect(issue.installedWithoutLaunch)
+        #expect(issue.summary == L10n.text("simulator.apps.android.installedPackageUnknown"))
+        #expect(!issue.summary.contains("--bundle-id"))
+        #expect(issue.details == nil)
+        let sidebar = SimulatorSidebarViewController()
+        sidebar.model.device = CortaIPCDevice(
+            udid: "android:Test", name: "Test", runtime: "35", state: "Booted", platform: "android")
+        let target = try #require(sidebar.model.actionTarget)
+        await sidebar.installAndLaunchDroppedApp(URL(fileURLWithPath: "/demo.apk"), target: target) { _ in
+            throw error
+        }
+        #expect(sidebar.model.hidError == issue.summary)
+        #expect(sidebar.model.bundleId == nil)
+        #expect(sidebar.model.toastMessage == nil)
+    }
+
+    @Test func localizedDiagnosticsKeepTheRecoveryPathUntilDismissed() {
+        let diagnostic = "Recovery location: /tmp/" + String(repeating: "long/", count: 50) + "capture.mov"
+        let model = SimulatorSidebarModel()
+        for (code, key) in [("RECORD_EXPORT_FAILED", "export"), ("ADB_LOCATION_FAILED", "location"),
+                            ("ANDROID_SDK_MISSING", "sdk"), ("NO_BOOTED_DEVICE", "device")] {
+            let error = CortaIPCError(code: code, message: diagnostic)
+            model.showIssue(SimulatorIssue(error, context: .record))
+            #expect(model.hidError == L10n.text("simulator.error." + key))
+            #expect(model.actionIssue?.details == diagnostic)
+            model.hidError = nil
+            #expect(model.actionIssue == nil)
+        }
+    }
+}

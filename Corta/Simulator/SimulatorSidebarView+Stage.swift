@@ -93,7 +93,7 @@ extension SimulatorSidebarView {
                             L10n.text(model.isAndroid ? "simulator.apps.dropOverlayAPK" : "simulator.apps.dropOverlay"),
                             systemImage: "arrow.down.app")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CortaActionInk(fill: CortaDesign.Colors.accent))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
                             .background(CortaDesign.Colors.accent, in: .capsule)
@@ -121,22 +121,31 @@ extension SimulatorSidebarView {
     }
 
     private func handleAppDrop(providers: [NSItemProvider]) -> Bool {
-        guard model.isActiveBooted,
+        guard let target = model.actionTarget,
             let provider = providers.first(where: {
                 $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
             })
         else { return false }
-        let expectedExtension = model.isAndroid ? "apk" : "app"
-        provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
-            guard let data,
-                let url = URL(dataRepresentation: data, relativeTo: nil),
-                url.pathExtension.lowercased() == expectedExtension
-            else { return }
+        provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, error in
+            let payload = error == nil ? data : nil
             Task { @MainActor in
-                model.onDropAppBundle?(url)
+                model.receiveAppDrop(payload, target: target)
             }
         }
         return true
+    }
+}
+
+extension SimulatorSidebarModel {
+    func receiveAppDrop(_ data: Data?, target: SimulatorActionTarget) {
+        guard actionTarget == target else { return }
+        let expected = target.isAndroid ? "apk" : "app"
+        guard let data, let url = URL(dataRepresentation: data, relativeTo: nil),
+            url.isFileURL, url.pathExtension.lowercased() == expected else {
+            onShowToast?(L10n.format("simulator.apps.dropInvalid", "." + expected))
+            return
+        }
+        onDropAppBundle?(url, target)
     }
 }
 
@@ -322,7 +331,10 @@ extension SimulatorSidebarView {
 
     var footer: some View {
         VStack(spacing: 6) {
-            if let error = model.hidError ?? model.lastError {
+            if let issue = model.actionIssue {
+                SimulatorIssueView(issue: issue)
+                    .id(issue.details)
+            } else if let error = model.hidError ?? model.lastError {
                 Text(error)
                     .font(.system(size: 11))
                     .foregroundStyle(.red)

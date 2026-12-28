@@ -226,10 +226,11 @@ extension SimulatorSidebarView {
                 .allowsHitTesting(!narrow)
                 .accessibilityHidden(narrow)
                 .popover(isPresented: $model.isShowingApps, arrowEdge: .bottom) {
-                    if let udid = model.device?.udid {
+                    if let target = model.actionTarget, let device = model.device {
                         SimulatorAppsPopover(
-                            udid: udid,
-                            isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
+                            target: target,
+                            deviceLabel: SimulatorAppInventory.label(for: device, among: model.availableDevices),
+                            isCurrent: { model.actionTarget == target },
                             onLaunchedBundle: { bundleID in
                                 model.bundleId = bundleID
                             },
@@ -239,6 +240,7 @@ extension SimulatorSidebarView {
                             onAfterChange: {
                                 model.onRefreshDevices?()
                             })
+                            .id(target)
                     }
                 }
                 CortaCircularGlassButton(
