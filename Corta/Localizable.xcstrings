@@ -88859,55 +88859,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No rule matches “%@”. Unverified changes still require confirmation."
+            "value": "No rule matches “%@”. Pasting into an unverified remote session still requires confirmation."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "没有规则匹配“%@”。未验证的主机变更仍需确认。"
+            "value": "没有规则匹配“%@”。向未核实的远程会话粘贴时仍需确认。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "沒有規則比對「%@」。未驗證的主機變更仍需確認。"
+            "value": "沒有規則符合「%@」。貼到未驗證的遠端工作階段時仍須確認。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "“%@” に一致するルールはありません。未確認の変更には引き続き確認が必要です。"
+            "value": "「%@」に一致するルールはありません。未確認のリモートセッションに貼り付ける場合は、引き続き確認が必要です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "“%@”과(와) 일치하는 규칙이 없습니다. 확인되지 않은 변경에는 여전히 확인이 필요합니다."
+            "value": "“%@”과(와) 일치하는 규칙이 없습니다. 확인되지 않은 원격 세션에 붙여넣을 때는 여전히 확인이 필요합니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Keine Regel für „%@“. Nicht verifizierte Änderungen erfordern weiterhin Bestätigung."
+            "value": "Keine Regel für „%@“. Beim Einfügen in eine nicht verifizierte Remotesitzung ist weiterhin eine Bestätigung erforderlich."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Aucune règle ne correspond à « %@ ». Les changements non vérifiés exigent toujours confirmation."
+            "value": "Aucune règle ne correspond à « %@ ». Le collage dans une session distante non vérifiée exige toujours une confirmation."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ninguna regla coincide con “%@”. Los cambios no verificados siguen requiriendo confirmación."
+            "value": "Ninguna regla coincide con «%@». Pegar en una sesión remota sin verificar sigue requiriendo confirmación."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Nenhuma regra corresponde a “%@”. Mudanças não verificadas ainda exigem confirmação."
+            "value": "Nenhuma regra corresponde a “%@”. Colar em uma sessão remota não verificada ainda exige confirmação."
           }
         }
       }
