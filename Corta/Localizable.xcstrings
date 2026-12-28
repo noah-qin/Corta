@@ -71204,6 +71204,65 @@
         }
       }
     },
+    "simulator.apps.dropInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t read this app. Drop a valid %@ file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法读取应用。请拖入有效的 %@ 文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法讀取 App。請拖入有效的 %@ 檔案。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アプリを読み込めません。有効な %@ ファイルをドロップしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "앱을 읽을 수 없습니다. 유효한 %@ 파일을 놓으세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "App nicht lesbar. Lege eine gültige %@-Datei ab."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Impossible de lire l’app. Déposez un fichier %@ valide."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se puede leer la app. Suelta un archivo %@ válido."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível ler o app. Solte um arquivo %@ válido."
+          }
+        }
+      }
+    },
     "simulator.apps.dropOverlay": {
       "localizations": {
         "de": {

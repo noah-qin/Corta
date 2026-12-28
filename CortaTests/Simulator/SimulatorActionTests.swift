@@ -105,3 +105,38 @@ extension SimulatorActionTests {
         #expect(label != SimulatorAppInventory.label(for: right, among: [left, right]))
     }
 }
+
+extension SimulatorActionTests {
+    @Test(arguments: [true, false])
+    func delayedProviderDelivery(android: Bool) throws {
+        let model = SimulatorSidebarModel()
+        let device = android
+            ? CortaIPCDevice(udid: "android:Test", name: "Test", runtime: "35", state: "Booted", platform: "android")
+            : first
+        model.device = device
+        let target = try #require(model.actionTarget)
+        let apk = URL(fileURLWithPath: "/demo.APK")
+        var installs: [URL] = []
+        var messages: [String] = []
+        model.onDropAppBundle = { url, received in
+            #expect(target == received)
+            installs.append(url)
+        }
+        model.onShowToast = { messages.append($0) }
+        model.receiveAppDrop(nil, target: target)
+        model.receiveAppDrop(Data([0xff]), target: target)
+        model.receiveAppDrop((android ? file : apk).dataRepresentation, target: target)
+        #expect(installs.isEmpty)
+        #expect(messages.count == 3)
+        #expect(messages.allSatisfy { $0.contains(android ? ".apk" : ".app") })
+        let payload = (android ? apk : file).dataRepresentation
+        model.receiveAppDrop(payload, target: target)
+        model.device = second
+        model.receiveAppDrop(payload, target: target)
+        model.device = device
+        model.receiveAppDrop(payload, target: target)
+        model.receiveAppDrop(nil, target: target)
+        #expect(installs == [android ? apk : file])
+        #expect(messages.count == 3)
+    }
+}
