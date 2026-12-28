@@ -86,13 +86,22 @@ extension TerminalWindowController {
 
     private func place(_ window: NSWindow, at point: NSPoint) {
         let pointer = NSPoint(x: point.x + 120, y: point.y - 18)
-        guard let area = NSScreen.screens.first(where: { $0.frame.contains(pointer) })?.visibleFrame
-            ?? window.screen?.visibleFrame else { return }
-        let width = min(area.width, window.frame.width)
-        let height = min(area.height, window.frame.height)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? window.screen else {
+            return
+        }
+        let visible = screen.visibleFrame
+        let frame = Self.dropFrame(size: window.frame.size, topLeft: point, in: visible)
+        let proposed = window.constrainFrameRect(frame, to: screen)
+        window.setFrame(Self.dropFrame(size: proposed.size, topLeft: NSPoint(x: proposed.minX, y: proposed.maxY),
+                                       in: visible), display: true)
+    }
+
+    static func dropFrame(size: NSSize, topLeft point: NSPoint, in area: NSRect) -> NSRect {
+        let width = min(area.width, size.width)
+        let height = min(area.height, size.height)
         let x = min(max(area.minX, point.x), area.maxX - width)
         let y = min(max(area.minY, point.y - height), area.maxY - height)
-        window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+        return NSRect(x: x, y: y, width: width, height: height)
     }
 
     /// Where a torn-off tab lands: another window's strip under the pointer,

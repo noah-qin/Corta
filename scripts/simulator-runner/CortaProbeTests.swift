@@ -30,7 +30,12 @@ import XCTest
         defer { try? FileManager.default.removeItem(at: ready) }
         print("Corta test runner ready")
         var deadline = Date().addingTimeInterval(180)
+        var heartbeat = Date().addingTimeInterval(5)
         while Date() < deadline {
+            if Date() >= heartbeat {
+                try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: ready.path)
+                heartbeat = Date().addingTimeInterval(5)
+            }
             guard let input = try? Data(contentsOf: request), input.count < 1024,
                   let command = try? JSONDecoder().decode([String: String].self, from: input),
                   command["session"] == session, let id = command["id"], UUID(uuidString: id) != nil
@@ -44,6 +49,7 @@ import XCTest
             guard let stamp = command["expires"].flatMap(Double.init),
                   Date().timeIntervalSince1970 < stamp else { continue }
             let response = try await reply(command)
+            guard Date().timeIntervalSince1970 < stamp else { continue }
             try response.write(to: output, options: .atomic)
             Task {
                 try? await Task.sleep(for: .seconds(12))
@@ -69,6 +75,22 @@ import XCTest
         guard let bundle = command["bundle"], !bundle.isEmpty else { return Data() }
         let app = XCUIApplication(bundleIdentifier: bundle)
         guard app.state == .runningForeground, let root = try? app.snapshot() else { return Data() }
+        // A system permission sheet belongs to SpringBoard. A query scoped
+        // to an app must never enumerate the home screen or another app.
+        // Limit the optional lookup to the blocking alert and recheck focus.
+        var target: any XCUIElementSnapshot = root
+        if command["alerts"] == "1", bundle != "com.apple.springboard" {
+            let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if alert.exists {
+                guard let sheet = try? alert.snapshot(), app.state == .runningForeground else { return Data() }
+                target = sheet
+            }
+        }
+        guard app.state == .runningForeground else { return Data() }
+        return try elements(target, in: root)
+    }
+
+    private func elements(_ target: any XCUIElementSnapshot, in root: any XCUIElementSnapshot) throws -> Data {
         // On Duo the application snapshot can stay in the digitizer's
         // portrait axes after the inner UIWindow has turned landscape.
         // A matching, full-screen window is authoritative. Never stretch
@@ -92,7 +114,7 @@ import XCTest
             }
             for child in node.children { visit(child, depth + 1) }
         }
-        visit(root, 0)
+        visit(target, 0)
         return try JSONSerialization.data(withJSONObject: rows)
     }
 }

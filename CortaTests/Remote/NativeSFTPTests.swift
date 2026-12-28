@@ -85,6 +85,49 @@ struct NativeSFTPTests {
         #expect(try Data(contentsOf: directory.appendingPathComponent("file 2.txt")) == Data([1]))
     }
 
+    @Test func simultaneousPromisesNeverOverwriteOrPublishPartialCopies() async throws {
+        let folder = directory
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sources = try (1...4).map { index in
+            let file = folder.appendingPathComponent("source-\(index)")
+            try Data(repeating: UInt8(index), count: 65_537).write(to: file)
+            return file
+        }
+        let target = folder.appendingPathComponent("报告.txt")
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for source in sources {
+                group.addTask { try SFTPFilePromise.copyWithoutReplacing(source, to: target) }
+            }
+            try await group.waitForAll()
+        }
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        let outputs = try files.filter { $0.pathExtension == "txt" }.map { try Data(contentsOf: $0) }
+        #expect(files.count == 8)
+        let originals = try sources.map { try Data(contentsOf: $0) }
+        #expect(Set(outputs) == Set(originals))
+    }
+
+    @Test func shareAnchorTracksScrolledSelection() {
+        let table = NSTableView(frame: NSRect(x: 0, y: 0, width: 300, height: 250))
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 260, height: 110))
+        let rows = Rows()
+        table.dataSource = rows
+        table.addTableColumn(NSTableColumn(identifier: .init("name")))
+        scroll.documentView = table
+        table.reloadData()
+        #expect(SFTPQuickLook.anchor(for: table).isEmpty)
+        table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        let target = table.rect(ofRow: 1).intersection(table.visibleRect)
+        #expect(!target.isEmpty && SFTPQuickLook.anchor(for: table) == target)
+        table.scrollRowToVisible(19)
+        #expect(SFTPQuickLook.anchor(for: table).isEmpty)
+    }
+
+    private final class Rows: NSObject, NSTableViewDataSource {
+        func numberOfRows(in tableView: NSTableView) -> Int { 20 }
+    }
+
     @Test func previewAndShareReleaseTheirOwnDownloads() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let model = try await connect()

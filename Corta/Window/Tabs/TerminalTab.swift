@@ -341,7 +341,6 @@ extension TabContainerViewController {
     ) {
         let start = sidebarPresentation
         let startTime = CACurrentMediaTime()
-        layoutContent()
         sidebarPresentationTimer = AnimationDisplayLink(view: view, duration: duration) { [weak self] _ in
             guard let self else { return }
             let elapsed = CACurrentMediaTime() - startTime
@@ -367,6 +366,8 @@ extension TabContainerViewController {
             self.sidebarPresentation = next
             self.layoutContent()
         }
+        // Defer terminal resizes from the very first visual layout.
+        layoutContent()
     }
 
     private func animateSidebarWidth(to target: CGFloat, animated: Bool) {

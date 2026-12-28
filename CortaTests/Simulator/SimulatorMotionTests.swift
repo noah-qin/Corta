@@ -33,6 +33,13 @@ struct SimulatorMotionTests {
     func firstFold() async throws {
         let id = try #require(ProcessInfo.processInfo.environment["CORTA_TEST_FOLD"])
         let device = try await unfoldedFixture(id)
+        if ProcessInfo.processInfo.environment["CORTA_TEST_PLAIN_DEVICEKIT"] == "1" {
+            let window = try await MotionPanel.plainViewer(id: id)
+            defer { window.orderOut(nil) }
+            try await Task.sleep(for: .seconds(4))
+            try await observeFolds(nil, window: window, id: id)
+            return
+        }
         let sidebar = SimulatorSidebarViewController()
         let window = Self.window(sidebar)
         defer { sidebar.stop(); window.orderOut(nil) }
@@ -55,7 +62,7 @@ struct SimulatorMotionTests {
     }
 
     @MainActor private func observeFolds(
-        _ sidebar: SimulatorSidebarViewController, window: NSWindow, id: String
+        _ sidebar: SimulatorSidebarViewController?, window: NSWindow, id: String
     ) async throws {
         let capture = try await Self.capture(window)
         let observer = OutlineObserver()
@@ -64,13 +71,14 @@ struct SimulatorMotionTests {
         try await stream.startCapture()
         do {
             try await Self.save(capture, name: "duo-initial")
-            let host = try #require(sidebar.view.subviews.first)
+            let host = try #require(sidebar?.view.subviews.first ?? window.contentView)
             for index in 0..<4 {
                 let close = index.isMultiple(of: 2)
                 let start = CACurrentMediaTime()
                 try postPose(to: window, host: host, index: index, closing: close)
                 try await Task.sleep(for: .milliseconds(2400))
                 let sample = observer.samples.withLock { $0.filter { $0.time >= start } }
+                if observer.checkMarkers { observer.checkMotion(index: index, since: start) }
                 let widths = sample.map { $0.width }
                 try #require(!widths.isEmpty)
                 let minimum = try #require(widths.min())
@@ -80,11 +88,13 @@ struct SimulatorMotionTests {
                 #expect(min(minimum, height) > threshold, "Duo stopped edge-on")
                 let report = sample.map { "\(Int(($0.time - start) * 1000))=\($0.width)" }
                 print("Corta widths", index, report.joined(separator: ","))
-                print("Corta pose after", sidebar.model.nativePose as Any, sidebar.model.hidError as Any)
+                if let sidebar {
+                    print("Corta pose after", sidebar.model.nativePose as Any, sidebar.model.hidError as Any)
+                    #expect(sidebar.model.nativeDisplayID == id && sidebar.screenStream == nil)
+                }
                 if index == 0 { try await Self.save(capture, name: "duo-after") }
                 let panel = try await SimulatorIntegratedPanel.confirmed(udid: id)
                 try #require((panel.id == panel.primaryID) == close)
-                #expect(sidebar.model.nativeDisplayID == id && sidebar.screenStream == nil)
             }
         } catch {
             try? await stream.stopCapture()
@@ -148,12 +158,19 @@ struct SimulatorMotionTests {
 
     @MainActor static func window(_ sidebar: SimulatorSidebarViewController) -> NSPanel {
         let rect = NSRect(x: 50, y: 40, width: 670, height: 820)
-        let window = NSPanel(contentRect: rect, styleMask: [.nonactivatingPanel, .borderless],
+        let monitor = ProcessInfo.processInfo.environment["CORTA_FOLD_MARKERS"] == "1"
+        let window = MotionPanel(contentRect: rect, styleMask: [.nonactivatingPanel, .borderless],
                              backing: .buffered, defer: false)
         window.contentViewController = sidebar
         window.setContentSize(rect.size)
         sidebar.model.canvasColor = .white
-        window.orderFront(nil)
+        if monitor {
+            window.ignoresMouseEvents = true
+            window.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
+            window.orderBack(nil)
+        } else {
+            window.orderFront(nil)
+        }
         return window
     }
 
@@ -274,6 +291,8 @@ nonisolated final class OutlineObserver: NSObject, SCStreamOutput, Sendable {
         let height: Int
         let tilt: Int
     }
+    let checkMarkers = ProcessInfo.processInfo.environment["CORTA_FOLD_MARKERS"] == "1"
+    let poses = Mutex<[(Double, FoldMarkerDetector.Marker)]>([])
     let samples = Mutex<[Sample]>([])
     let queue = DispatchQueue(label: "dev.noahqin.CortaTests.fold")
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -306,6 +325,10 @@ nonisolated final class OutlineObserver: NSObject, SCStreamOutput, Sendable {
         }
         let tilt = diagonal(-1) - diagonal(1)
         let time = buffer.presentationTimeStamp.seconds
+        if checkMarkers {
+            let pose = FoldMarkerDetector.detect(base, width: width, height: height, rowBytes: stride)
+            poses.withLock { $0.append((time, pose)) }
+        }
         samples.withLock {
             if $0.last?.width != span || $0.last?.height != vertical {
                 $0.append(Sample(time: time, width: span, height: vertical, tilt: tilt))

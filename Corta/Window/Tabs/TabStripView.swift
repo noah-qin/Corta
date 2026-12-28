@@ -24,42 +24,14 @@ final class TabStripView: NSView {
     static let height: CGFloat = 28
     static let pasteboardType = NSPasteboard.PasteboardType("dev.noahqin.Corta.tab")
 
-    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        draggingUpdated(sender)
-    }
-
-    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        guard let source = sender.draggingSource as? TabStripView,
-              source.dragSession != nil, source.drag != nil, window?.isOnActiveSpace == true,
-              sender.draggingSourceOperationMask.contains(.move) else { return [] }
-        return .move
-    }
-
-    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        // Commit once in the source's endedAt callback after AppKit releases the preview.
-        draggingUpdated(sender) == .move
-    }
-
     weak var delegate: TabStripDelegate?
     private(set) var items: [TabStripItem] = []
     private(set) var selectedIndex = 0
     /// The tab views in strip order; the drag (`TabStripView+Dragging`)
     /// reorders them as it goes.
     var views: [TabItemView] = []
-    /// A tab under the pointer: where the press began, and whether it has
-    /// moved far enough to be a drag rather than a click.
-    struct Drag {
-        var index: Int
-        var start: NSPoint
-        var moved = false
-        /// Pulled off the strip: a preview follows the pointer, and letting
-        /// go moves the tab to another window or a window of its own.
-        var tornOff = false
-        /// The last pointer position, in strip coordinates, for the edge
-        /// scroll to re-place the tab as the row moves under it.
-        var point: NSPoint = .zero
-    }
     var drag: Drag?
+    var dragKeyMonitor: Any?
     /// The row scrolls while a dragged tab is held at either faded edge.
     var edgeScroll: AnimationDisplayLink?
     /// The torn-off tab's picture under the pointer.
@@ -117,12 +89,6 @@ final class TabStripView: NSView {
     /// themselves (`TabItemView.mouseDownCanMoveWindow`).
     override var mouseDownCanMoveWindow: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    /// The press that started a drag has nowhere to end once the window goes.
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        if newWindow == nil { cancelDrag() }
-    }
 
     /// Light or dark follows the terminal canvas, whose colour the
     /// titlebar band shows (D24, amended), not the system's appearance.

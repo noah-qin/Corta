@@ -48,12 +48,16 @@ extension CortaIPCRouter {
                 data.foreground = try await AndroidEmulatorManager.foreground(udid: id)
             }
         } else if canCapture, device.state == "Booted" {
+            let available = await SimulatorTestRunner.shared.isReady(udid: id)
+            if available, DiagnosticsEnvironment.xcuiBundle() != nil {
+                data.source = "xcui"
+                if data.capabilities?.contains("id") != true { data.capabilities?.append("id") }
+            }
             // Read pose, dimensions and capabilities from the same snapshot.
             let panel = try await SimulatorIntegratedPanel.confirmed(udid: id)
             if SimulatorDTUHIDClient.isRequired { data.capabilities?.append("pinch") }
             if panel.hingeAction != nil {
-                data.capabilities? += ["fold", "unfold"]
-                if SimulatorTestRunner.enabled(id) { data.capabilities?.append("hinge") }
+                data.capabilities? += available ? ["fold", "unfold", "hinge"] : ["fold", "unfold"]
             }
             let size = try await SimulatorAutomation.visibleSize(panel, udid: id)
             data.width = Int(size.width)
@@ -95,9 +99,8 @@ extension CortaIPCRouter {
             }
             return
         }
-        if let angle, SimulatorTestRunner.enabled(id) {
-            try await setHingeAngle(angle, id: id, attached: attached)
-            return
+        if let angle, SimulatorTestRunner.enabled(id), await SimulatorTestRunner.shared.isReady(udid: id) {
+            return try await setRunnerAngle(angle, id: id, attached: attached)
         }
         guard angle == nil || angle == 0 || angle == 180 else {
             throw CortaIPCError(code: "UNSUPPORTED",
@@ -114,7 +117,7 @@ extension CortaIPCRouter {
         }
     }
 
-    private static func setHingeAngle(
+    private static func setRunnerAngle(
         _ angle: Int, id: String, attached: SimulatorSidebarViewController?
     ) async throws {
         // The runner checks for a physical hinge and reads its actual angle.

@@ -93,7 +93,10 @@ struct SFTPListingTable: NSViewRepresentable {
 
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !updating, let table = notification.object as? NSTableView else { return }
-            model.selection = Set(table.selectedRowIndexes.compactMap { rows.indices.contains($0) ? rows[$0].id : nil })
+            let selected = Set(table.selectedRowIndexes.compactMap { rows.indices.contains($0) ? rows[$0].id : nil })
+            guard model.selection != selected else { return }
+            model.selection = selected
+            preview.selectionChanged(single, model: model, table: table)
         }
 
         @objc func open() {

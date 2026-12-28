@@ -40,6 +40,9 @@ final class AppearanceController: NSObject {
     /// call changes nothing.
     func start() {
         guard appearanceObservation == nil else { return }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(motionChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         // AppKit re-sends this when an accessibility display option such as
         // Increase Contrast changes, even with Light or Dark forced.
         appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -138,11 +141,7 @@ final class AppearanceController: NSObject {
             .compactMap(\.contentView)
         if views.isEmpty, let view { views = [view] }
         guard !views.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            endBlend()
-            TerminalColorPalette.apply(target)
-            sessionIsDark = isDark
-            NotificationCenter.default.post(name: Self.didChange, object: nil)
-            return
+            return finishBlend(target)
         }
         blendTimers = views.map { target in
             AnimationDisplayLink(view: target, duration: Self.blendDuration) { [weak self, weak target] _ in
@@ -151,20 +150,33 @@ final class AppearanceController: NSObject {
         }
     }
 
+    @objc private func motionChanged() {
+        guard NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        for window in NSApp.windows {
+            (window.contentView?.superview ?? window.contentView)?.layer?.removeAnimation(forKey: "corta.appearance")
+        }
+        guard let target = blend?.to else { return }
+        finishBlend(target)
+    }
+
+    static func blendProgress(elapsed: CFTimeInterval) -> Float {
+        let progress = Float(min(1, max(0, elapsed / blendDuration)))
+        return progress * progress * (3 - 2 * progress)
+    }
+
+    private func finishBlend(_ target: Theme.Variant) {
+        endBlend()
+        TerminalColorPalette.apply(target)
+        sessionIsDark = isDark
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
+    }
+
     private func stepBlend(window: NSWindow?) {
         guard let blend else { return endBlend() }
-        let progress = min(1, Float((CACurrentMediaTime() - blend.start) / Self.blendDuration))
-        guard progress < 1 else {
-            endBlend()
-            TerminalColorPalette.apply(blend.to)
-            sessionIsDark = isDark
-            NotificationCenter.default.post(name: Self.didChange, object: nil)
-            return
-        }
-        // Ease in and out, as the chrome's fade does.
-        let eased = progress * progress * (3 - 2 * progress)
-        TerminalColorPalette.apply(blend.from.mixed(with: blend.to, by: eased))
+        let elapsed = CACurrentMediaTime() - blend.start
+        guard elapsed < Self.blendDuration else { return finishBlend(blend.to) }
         guard let window, window.isVisible, window.occlusionState.contains(.visible) else { return }
+        TerminalColorPalette.apply(blend.from.mixed(with: blend.to, by: Self.blendProgress(elapsed: elapsed)))
         NotificationCenter.default.post(name: Self.paletteDidStep, object: window)
     }
 

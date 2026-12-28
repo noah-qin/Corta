@@ -107,24 +107,31 @@ nonisolated struct SimulatorShellAsset: Sendable, Equatable {
             let sizing = images["sizing"] as? [String: NSNumber],
             let left = sizing["leftWidth"], let top = sizing["topHeight"],
             let right = sizing["rightWidth"], let bottom = sizing["bottomHeight"] else { return nil }
-        guard let name = images["composite"] as? String, !name.contains("/") else {
-            // DeviceKit shares one set of PDF corners and edges across
-            // different iPad sizes. Keep their native corner geometry.
-            let order = ["bottomLeft", "bottom", "bottomRight", "left", "right", "topLeft", "top", "topRight"]
-            let pieces = order.compactMap { key -> URL? in
-                guard let file = images[key] as? String, !file.contains("/") else { return nil }
-                return root.appendingPathComponent(file + ".pdf")
-            }
-            let size = CGSize(width: logicalSize.width + left.doubleValue + right.doubleValue,
-                              height: logicalSize.height + top.doubleValue + bottom.doubleValue)
-            guard pieces.count == order.count, (1...4096).contains(size.width), (1...4096).contains(size.height),
-                size.width * size.height <= 4_194_304, logicalSize.width > 0, logicalSize.height > 0,
-                [left, right, top, bottom].allSatisfy({ (0...256).contains($0.doubleValue) }) else { return nil }
-            let screen = CGRect(origin: CGPoint(x: left.doubleValue, y: top.doubleValue), size: logicalSize)
-            return Self(url: root, size: size, screen: screen, segments: pieces)
+        // Some device types share a composite whose opening is sized for a
+        // different display. Prefer the matching PDF, then use its eight
+        // original corners and edges without stretching the entire shell.
+        if let name = images["composite"] as? String, !name.contains("/"),
+           let asset = composite(url: root.appendingPathComponent(name + ".pdf"),
+                                 logicalSize: logicalSize, sizing: sizing) { return asset }
+        let order = ["bottomLeft", "bottom", "bottomRight", "left", "right", "topLeft", "top", "topRight"]
+        let pieces = order.compactMap { key -> URL? in
+            guard let file = images[key] as? String, !file.contains("/") else { return nil }
+            return root.appendingPathComponent(file + ".pdf")
         }
-        let url = root.appendingPathComponent(name + ".pdf")
-        guard let page = CGPDFDocument(url as CFURL)?.page(at: 1) else { return nil }
+        let size = CGSize(width: logicalSize.width + left.doubleValue + right.doubleValue,
+                          height: logicalSize.height + top.doubleValue + bottom.doubleValue)
+        guard pieces.count == order.count, (1...4096).contains(size.width), (1...4096).contains(size.height),
+            size.width * size.height <= 4_194_304, logicalSize.width > 0, logicalSize.height > 0,
+            [left, right, top, bottom].allSatisfy({ (0...256).contains($0.doubleValue) }) else { return nil }
+        let screen = CGRect(origin: CGPoint(x: left.doubleValue, y: top.doubleValue), size: logicalSize)
+        return Self(url: root, size: size, screen: screen, segments: pieces)
+    }
+
+    private static func composite(url: URL, logicalSize: CGSize, sizing: [String: NSNumber]) -> Self? {
+        guard let left = sizing["leftWidth"], let top = sizing["topHeight"],
+            let right = sizing["rightWidth"], let bottom = sizing["bottomHeight"],
+            [left, top, right, bottom].allSatisfy({ (0...256).contains($0.doubleValue) }),
+            let page = CGPDFDocument(url as CFURL)?.page(at: 1) else { return nil }
         let size = page.getBoxRect(.mediaBox).size
         let rect = CGRect(x: left.doubleValue, y: top.doubleValue,
                           width: size.width - left.doubleValue - right.doubleValue,

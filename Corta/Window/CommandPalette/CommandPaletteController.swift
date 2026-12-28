@@ -140,14 +140,19 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         window.makeKeyAndOrderFront(sender)
         DispatchQueue.main.async { [weak window] in
             guard let window, window.isKeyWindow, let root = window.contentView else { return }
-            var views = [root]
-            while let candidate = views.popLast() {
-                if let field = candidate as? NSSearchField, !field.isHiddenOrHasHiddenAncestor {
-                    if field.currentEditor() == nil { window.makeFirstResponder(field) }
-                    break
-                }
-                views.append(contentsOf: candidate.subviews)
+            Self.focusSearch(in: window, root: root)
+        }
+    }
+
+    static func focusSearch(in window: NSWindow, root: NSView) {
+        guard !WorkspaceKeys.isComposing(window.firstResponder) else { return }
+        var views = [root]
+        while let candidate = views.popLast() {
+            if let field = candidate as? NSSearchField, field.isEnabled, !field.isHiddenOrHasHiddenAncestor {
+                if field.currentEditor() == nil { window.makeFirstResponder(field) }
+                return
             }
+            views.append(contentsOf: candidate.subviews)
         }
     }
 

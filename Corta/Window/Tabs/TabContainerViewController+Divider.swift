@@ -28,7 +28,9 @@ extension TabContainerViewController {
         var onDoubleClick: (() -> Void)?
 
         private var isHovered = false
-        private var isDragging = false
+        private var dragStart: (x: CGFloat, width: CGFloat)?
+        private var isDragging: Bool { dragStart != nil }
+        private var escapeMonitor: Any?
         private var trackingArea: NSTrackingArea?
 
         override init(frame frameRect: NSRect) {
@@ -84,29 +86,49 @@ extension TabContainerViewController {
         }
 
         override func mouseDown(with event: NSEvent) {
-            if event.clickCount == 2 {
-                onDoubleClick?()
-                return
-            }
+            finishDrag()
+            if event.clickCount == 2 { onDoubleClick?(); return }
             guard let window else { return }
-            isDragging = true
+            let width = currentWidth?() ?? SimulatorSidebarViewController.defaultWidth
+            dragStart = (event.locationInWindow.x, width)
             needsDisplay = true
-            let startMouseX = event.locationInWindow.x
-            let startWidth = currentWidth?() ?? SimulatorSidebarViewController.defaultWidth
-            NSCursor.resizeLeftRight.push()
-            defer {
-                NSCursor.pop()
-                NSCursor.arrow.set()
-                window.invalidateCursorRects(for: self)
-                isDragging = false
-                onEndDrag?()
-                needsDisplay = true
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(interrupted), name: NSWindow.didResignKeyNotification, object: window)
+            escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let start = self.dragStart, event.window === self.window,
+                    event.keyCode == 53 else { return event }
+                self.onDrag?(start.width)
+                self.finishDrag()
+                return nil
             }
-            while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
-                let deltaX = startMouseX - next.locationInWindow.x
-                onDrag?(startWidth + deltaX)
-                if next.type == .leftMouseUp { break }
-            }
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let start = dragStart else { return }
+            onDrag?(start.width + start.x - event.locationInWindow.x)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            mouseDragged(with: event)
+            finishDrag()
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if window !== newWindow { finishDrag() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        @objc private func interrupted() { finishDrag() }
+
+        private func finishDrag() {
+            guard isDragging else { return }
+            dragStart = nil
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+            if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+            escapeMonitor = nil
+            window?.invalidateCursorRects(for: self)
+            onEndDrag?()
+            needsDisplay = true
         }
     }
 }

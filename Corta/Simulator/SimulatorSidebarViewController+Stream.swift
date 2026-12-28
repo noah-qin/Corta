@@ -57,8 +57,8 @@ extension SimulatorSidebarViewController {
             return
         }
         scheduleWaitingPlaceholder()
-        // Subscribe immediately. A local screen or cached panel is only a
-        // display hint. Input and captures require a verified route.
+        // A cached ID can warm the subscription. The stream waits for
+        // public confirmation before forwarding even the first image.
         let hint = previous ?? SimulatorHIDBridge.shared.resolveTouchPanel(for: normalized)
         openIOSLiveStream(udid: normalized, initial: hint)
     }

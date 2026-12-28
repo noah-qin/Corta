@@ -42,6 +42,19 @@ struct CortaProbe: App {
                 Text("Corta • 文字 123")
             }
             .padding()
+            .overlay {
+                if CommandLine.arguments.contains("--markers") {
+                    GeometryReader { frame in
+                        VStack(spacing: 0) {
+                            Color.red.frame(height: frame.size.height * 0.22)
+                            Spacer()
+                            Color.green.frame(height: frame.size.height * 0.22)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
         }
     }
 }

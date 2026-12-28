@@ -252,6 +252,28 @@ struct SimulatorNativeTests {
         #expect(held.isEmpty)
     }
 
+}
+
+extension SimulatorNativeTests {
+    @Test func disconnectBeforeUnaryReplyStillReleasesInput() {
+        var held = AndroidEmulatorInput.HeldInput()
+        held.sending(.touch(x: 40, y: 12, pressed: true, isDrag: false))
+        held.sending(.touch(x: 48, y: 57, pressed: true, isDrag: true))
+        held.sending(.key("Shift", .down))
+        held.sending(.mouse(x: 60, y: 30, buttons: 2))
+        let up: [Event] = [.touch(x: 48, y: 57, pressed: false, isDrag: false),
+                           .mouse(x: 60, y: 30, buttons: 0), .key("Shift", .up)]
+        for event in up { held.sending(event) }
+        #expect(held.releaseEvents == up)
+        for event in up { held.record(event) }
+        #expect(held.isEmpty)
+        held.sending(.contacts([1, 2], release: [3, 4]))
+        held.sending(.contacts([3, 4]))
+        #expect(held.releaseEvents == [.contacts([3, 4])])
+        held.record(.contacts([3, 4]))
+        #expect(held.isEmpty)
+    }
+
     @Test func rejectsDamagedMetadata() {
         #expect(Message.frame(from: [10, 4, 18, 2, 8, 4]) == nil)
         #expect(Message.frame(from: [10, 4, 58, 2, 8, 128]) == nil)
