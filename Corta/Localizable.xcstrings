@@ -85089,49 +85089,49 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "隐藏疑似密钥和主目录路径，请在分享前核对。"
+            "value": "隐藏疑似敏感信息和主目录路径。请在分享前核对预览。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "隱藏疑似密鑰和個人目錄路徑，請在分享前核對。"
+            "value": "隱藏疑似敏感資訊和個人目錄路徑。分享前請先檢查預覽。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "機密情報とホームパスを隠す。共有前に要確認。"
+            "value": "機密情報と思われる内容とホームディレクトリのパスを隠します。共有前にプレビューを確認してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "민감한 값과 홈 경로 숨기기. 공유 전에 검토하세요."
+            "value": "민감한 정보로 보이는 내용과 홈 디렉터리 경로를 숨깁니다. 공유 전에 미리보기를 검토하세요."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Geheimnisse und Heimverzeichnisse verbergen. Vorschau prüfen."
+            "value": "Potenziell vertrauliche Angaben und Pfade zu Benutzerordnern ausblenden. Prüfe die Vorschau vor dem Teilen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Masquer les secrets et chemins personnels. Vérifiez l’aperçu."
+            "value": "Masquer les données potentiellement sensibles et les chemins des dossiers personnels. Vérifiez l’aperçu avant de partager."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ocultar secretos y rutas personales. Revisa la vista previa."
+            "value": "Ocultar posibles datos confidenciales y rutas de directorios personales. Revisa la vista previa antes de compartir."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ocultar segredos e caminhos pessoais. Revise a prévia."
+            "value": "Ocultar possíveis dados confidenciais e caminhos de pastas pessoais. Revise a prévia antes de compartilhar."
           }
         }
       }
