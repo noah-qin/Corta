@@ -171,20 +171,12 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
         return window
     }
 
-    private var refusalObserver: NSObjectProtocol?
-
     /// One window per host: the registry the model consults before and
     /// after it connects.
     private func installConnectionCallbacks() {
-        // A password refused in the dialog ends the attempt; this window
-        // goes back to its host field, not to a failure it did not have.
-        refusalObserver = NotificationCenter.default.addObserver(
-            forName: SSHAskpassPrompter.refusedNotification, object: nil, queue: .main
-        ) { [weak self] notification in
-            let host = notification.object as? String
-            MainActor.assumeIsolated {
-                if let host { self?.model.passwordRefused(host: host) }
-            }
+        model.presentQuestion = { [weak self] asking in
+            guard let window = self?.window else { return nil }
+            return await SSHAskpassPrompter.ask(asking, on: window)
         }
         let scope: RemoteProjectsPanel.Scope = model.isPrivate ? .privateWindow : .regular
         model.onEditProject = { project in
@@ -288,8 +280,6 @@ final class SFTPBrowserController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        if let refusalObserver { NotificationCenter.default.removeObserver(refusalObserver) }
-        refusalObserver = nil
         model.disconnect()
         model.removeDragStaging()
         model.removeReceivedDrops()

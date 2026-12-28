@@ -62,15 +62,17 @@ nonisolated final class SSHAskpassBroker: @unchecked Sendable {
     /// broker keeps it weakly, so a closed connection can ask nothing.
     final class Grant: Sendable {
         let host: String
+        fileprivate let prompter: Prompter
         let environment: [String: String]
         private let processes = Mutex([pid_t: UInt64]())
         private let record: @Sendable (pid_t) -> ProcessRecord?
 
         fileprivate init(
-            host: String, environment: [String: String],
+            host: String, prompter: @escaping Prompter, environment: [String: String],
             record: @escaping @Sendable (pid_t) -> ProcessRecord?
         ) {
             self.host = host
+            self.prompter = prompter
             self.environment = environment
             self.record = record
         }
@@ -151,12 +153,12 @@ nonisolated final class SSHAskpassBroker: @unchecked Sendable {
     /// A grant for one connection to `host`, listening first if this is the
     /// first. Nil when the socket cannot be set up, or after `stop()` — the
     /// connection then runs without askpass, and a question fails to sign in.
-    func grant(host: String) -> Grant? {
+    func grant(host: String, prompter: Prompter? = nil) -> Grant? {
         guard let executable, let socketPath = listen(), let token = SSHAskpass.makeToken() else {
             return nil
         }
         let grant = Grant(
-            host: host,
+            host: host, prompter: prompter ?? self.prompter,
             environment: SSHAskpass.environment(
                 executable: executable, socketPath: socketPath, token: token),
             record: record)
@@ -342,7 +344,7 @@ nonisolated extension SSHAskpassBroker {
             host: grant.host, prompt: SSHAskpass.displayPrompt(request.prompt),
             isIntermediateStep: admitted.isIntermediateStep, refusalEndsConnection: refusalEnds)
         let question = asking.question
-        let prompter = self.prompter
+        let prompter = grant.prompter
         let task = Task {
             await prompter(asking)
         }
