@@ -269,6 +269,8 @@ Versioning for compatibility changes.
   stays available when Corta cannot read the configuration file.
 - Dismissing an SFTP conflict sheet no longer skips the next transfer
   awaiting a decision.
+- Closing an SFTP browser after a drag finishes downloading no longer
+  removes the file while Finder is copying it.
 - Automatic wrapping preserves spaces between words in compressed
   scrollback, including around wide glyphs. Resizing no longer joins
   those words during search or copy.

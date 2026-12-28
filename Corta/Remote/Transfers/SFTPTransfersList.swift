@@ -323,23 +323,40 @@ private struct TransferRow: View {
 /// for the file, which then downloads under the transfer queue with its
 /// progress, cancellation and errors.
 nonisolated struct SFTPDragItem: Sendable {
+    struct Download: Sendable {
+        let url: URL
+        let copy: SFTPBrowserModel.DragCopy
+    }
+
     let name: String
-    let export: @Sendable () async throws -> URL
+    let download: @Sendable () async throws -> Download
     /// The file has been handed over: the provider's completion has returned,
     /// and it is the system's copy from here on.
     var delivered: @Sendable (URL) async -> Void = { _ in }
+
+    /// A preview stays under the browser's ownership. A chosen sharing
+    /// service takes its own reference when the picker hands it the file.
+    func export() async throws -> URL {
+        try await download().url
+    }
+
+    /// A provider may still be reading after the browser closes. Pin only
+    /// this download through the synchronous copy and its completion callback.
+    func deliver(to receiver: (URL) -> Void) async throws {
+        let file = try await download()
+        withExtendedLifetime(file.copy) { receiver(file.url) }
+        await delivered(file.url)
+    }
 
     func itemProvider() -> NSItemProvider {
         let provider = NSItemProvider()
         provider.suggestedName = name
         provider.registerFileRepresentation(
             forTypeIdentifier: UTType.data.identifier, fileOptions: [], visibility: .all
-        ) { [export, delivered] completion in
+        ) { completion in
             Task.detached {
                 do {
-                    let url = try await export()
-                    completion(url, false, nil)
-                    await delivered(url)
+                    try await self.deliver { completion($0, false, nil) }
                 } catch {
                     completion(nil, false, error)
                 }

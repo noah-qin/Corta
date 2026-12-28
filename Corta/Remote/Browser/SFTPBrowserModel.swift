@@ -365,7 +365,7 @@ final class SFTPBrowserModel {
 extension SFTPBrowserModel {
     /// A service can keep a single download alive past browser teardown.
     /// The last owner removes the pinned directory, including on failure.
-    nonisolated final class DragCopy {
+    nonisolated final class DragCopy: Sendable {
         let directory: URL
         init(_ directory: URL) { self.directory = directory }
         deinit { FileDropStorage.remove(directory) }
@@ -396,15 +396,19 @@ extension SFTPBrowserModel {
     /// answers the file once it has landed. The system then copies it to
     /// wherever it was dropped. Files only; a folder is downloaded with
     /// Download, where its destination is chosen.
-    func exportForDrag(_ entry: Entry, from directory: String, connection: Int) async throws -> URL {
+    private func exportForDrag(_ entry: Entry, from directory: String, connection: Int) async throws
+        -> SFTPDragItem.Download {
         guard connectionState == .connected, connection == connectionGeneration, entry.kind == .file,
             Self.isPlainEntryName(entry.name)
         else { throw SFTPTransferQueue.TransferFailure(message: L10n.text("sftp.drag.unavailable")) }
         let staging = try FileDropStorage.makeDirectory(in: FileDropStorage.dragRoot)
-        dragCopies.append(DragCopy(staging))
+        // Keep an owner across the suspension. The window can close between
+        // the queue completing and the provider resuming on another thread.
+        let copy = DragCopy(staging)
+        dragCopies.append(copy)
         let remotePath = Self.joinPath(directory, entry.name)
         let local = FileDropStorage.destination(in: staging).appendingPathComponent(Self.localFileName(entry.name))
-        return try await withCheckedThrowingContinuation { continuation in
+        let url: URL = try await withCheckedThrowingContinuation { continuation in
             transferQueue.enqueue(
                 SFTPTransferQueue.Plan(
                     isUpload: false, remotePath: remotePath, localURL: local,
@@ -414,6 +418,7 @@ extension SFTPBrowserModel {
                 continuation.resume(with: result.mapError { $0 as any Error })
             }
         }
+        return SFTPDragItem.Download(url: url, copy: copy)
     }
 
     /// The system has its own copy once the provider's completion returns.

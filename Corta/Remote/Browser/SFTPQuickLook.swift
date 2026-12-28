@@ -207,12 +207,12 @@ nonisolated final class SFTPFilePromise: NSObject, NSFilePromiseProviderDelegate
         let completion = Completion(reply: completionHandler)
         Task.detached { [item] in
             do {
-                let source = try await item.export()
-                do {
-                    try FileManager.default.copyItem(at: source, to: url)
-                    completion.reply(nil)
-                } catch { completion.reply(error) }
-                await item.delivered(source)
+                try await item.deliver { source in
+                    do {
+                        try FileManager.default.copyItem(at: source, to: url)
+                        completion.reply(nil)
+                    } catch { completion.reply(error) }
+                }
             } catch { completion.reply(error) }
         }
     }

@@ -18,6 +18,7 @@ import AppKit
 import CortaSFTP
 import Synchronization
 import Testing
+import UniformTypeIdentifiers
 @testable import Corta
 
 @MainActor
@@ -92,6 +93,80 @@ struct SFTPQuickLookTests {
                 Issue.record("The explicit request did not complete a download")
                 return
             }
+        }
+    }
+
+    enum Handoff: CaseIterable, Sendable {
+        case closeBeforeCopy, closeAfterCopy, occupiedDestination, itemProvider
+    }
+
+    @Test("A drop keeps only its own file until the receiver finishes",
+          arguments: [false, true], Handoff.allCases)
+    func closeDuringHandoff(isPrivate: Bool, handoff: Handoff) async throws {
+        let model = await browser(isPrivate: isPrivate)
+        defer { model.disconnect(); model.removeDragStaging() }
+        let original = model.dragItem(for: try #require(model.selectedEntries.first))
+        let other = try await original.export()
+        let source = Mutex<URL?>(nil)
+        let deliveries = Mutex<[URL]>([])
+        let item = SFTPDragItem(name: original.name) {
+            let file = try await original.download()
+            source.withLock { $0 = file.url }
+            // Force browser teardown between a completed download and its
+            // handoff without racing the scheduler or actually opening Finder.
+            if handoff != .closeAfterCopy {
+                await MainActor.run {
+                    model.disconnect()
+                    model.removeDragStaging()
+                }
+                #expect(!FileManager.default.fileExists(atPath: other.path))
+            }
+            return file
+        } delivered: { url in
+            await original.delivered(url)
+            deliveries.withLock { $0.append(url) }
+        }
+
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = root.appendingPathComponent(item.name)
+        let existing = Data("already there".utf8)
+        if handoff == .itemProvider {
+            let answer = await withCheckedContinuation { reply in
+                _ = item.itemProvider().loadFileRepresentation(forTypeIdentifier: UTType.data.identifier) { url, _ in
+                    reply.resume(returning: url.flatMap { try? Data(contentsOf: $0) })
+                }
+            }
+            #expect(answer == bytes)
+        } else {
+            if handoff == .occupiedDestination { try existing.write(to: destination) }
+            try await checkPromise(item, to: destination, occupied: handoff == .occupiedDestination)
+        }
+        let url = try #require(source.withLock { $0 })
+        await waitUntil("only the promised file was delivered and released") {
+            deliveries.withLock { $0 == [url] } && !FileManager.default.fileExists(atPath: url.path)
+        }
+        #expect(FileManager.default.fileExists(atPath: other.path) == (handoff == .closeAfterCopy))
+        model.disconnect()
+        model.removeDragStaging()
+        #expect(!FileManager.default.fileExists(atPath: other.path))
+        if handoff != .itemProvider {
+            #expect(try Data(contentsOf: destination) == (handoff == .occupiedDestination ? existing : bytes))
+        }
+    }
+
+    private func checkPromise(_ item: SFTPDragItem, to destination: URL, occupied: Bool) async throws {
+        let provider = SFTPFilePromise.provider(for: item)
+        let writer = try #require(provider.userInfo as? SFTPFilePromise)
+        let error = await withCheckedContinuation { reply in
+            writer.filePromiseProvider(provider, writePromiseTo: destination) { @Sendable error in
+                reply.resume(returning: error)
+            }
+        }
+        if occupied {
+            #expect((error as? CocoaError)?.code == .fileWriteFileExists)
+        } else {
+            #expect(error == nil)
         }
     }
 
