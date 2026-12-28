@@ -28,7 +28,10 @@ import Observation
     var dark: Theme.Variant
     var light: Theme.Variant
     var revision = 0
-    var isDark = true
+    private(set) var invalidFields: Set<Int> = []
+    var isDark = true {
+        didSet { if oldValue != isDark { invalidFields.removeAll() } }
+    }
     /// The appearance the saved theme is chosen for; nil chooses it for both.
     var selectsForDark: Bool?
     var error: String?
@@ -47,10 +50,26 @@ import Observation
             name: themeID, displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines), dark: dark,
             light: light)
     }
-    var canSave: Bool {
-        let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !name.isEmpty && name.count <= 80 && !name.contains("#") && !name.contains("\n") && !name.contains("\r")
+    var nameError: String? {
+        let name = draft.displayName
+        if name.isEmpty { return L10n.text("settings.themeNameRequired") }
+        if name.count > 80 { return L10n.text("settings.themeNameLong") }
+        if name.contains("#") || name.contains("\n") || name.contains("\r") {
+            return L10n.text("theme.invalidName")
+        }
+        return nil
     }
+
+    var canSave: Bool { nameError == nil && invalidFields.isEmpty }
+
+    func setHex(_ text: String, at index: Int) {
+        guard let color = Theme.color(text) else {
+            invalidFields.insert(index)
+            return
+        }
+        setColor(index, color)
+    }
+
     var variant: Theme.Variant { isDark ? dark : light }
 
     func color(_ index: Int) -> SIMD4<Float> {
@@ -64,6 +83,7 @@ import Observation
     func setColor(_ index: Int, _ color: SIMD4<Float>) {
         guard color.x.isFinite, color.y.isFinite, color.z.isFinite else { return }
         let color = SIMD4<Float>(min(1, max(0, color.x)), min(1, max(0, color.y)), min(1, max(0, color.z)), 1)
+        invalidFields.remove(index)
         var variant = variant
         switch index {
         case 0: variant.foreground = color
@@ -74,12 +94,13 @@ import Observation
         if isDark { dark = variant } else { light = variant }
     }
     func restoreVariant() {
+        invalidFields.removeAll()
         revision += 1
         if isDark { dark = base.dark } else { light = base.light }
     }
 
     @discardableResult func save(to store: ConfigurationStore = .shared) -> Bool {
-        guard canSave else { error = L10n.text("theme.invalidName"); return false }
+        guard canSave else { return false }
         if let baseline, store.configuration.customThemes.first(where: { $0.name == themeID }) != baseline {
             error = L10n.text("theme.conflict")
             return false

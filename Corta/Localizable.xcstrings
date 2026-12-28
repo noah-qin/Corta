@@ -13924,6 +13924,301 @@
         }
       }
     },
+    "settings.shortcutKey": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key not recognized. Try a different key with a modifier."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法识别此键。请按住修饰键并尝试其他键。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法辨識此鍵。請按住修飾鍵並嘗試其他鍵。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "キーを認識できません。修飾キーと別のキーを試してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "키를 인식할 수 없습니다. 보조 키와 다른 키를 조합해 보세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Taste nicht erkannt. Versuchen Sie eine andere Taste mit einer Zusatztaste."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Touche non reconnue. Essayez une autre touche avec un modificateur."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tecla no reconocida. Prueba otra tecla con un modificador."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tecla não reconhecida. Tente outra tecla com um modificador."
+          }
+        }
+      }
+    },
+    "settings.shortcutModifier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key alone. Hold ⌘, ⌃, ⌥ or ⇧ and press a key."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "不能单独使用此键。请按住 ⌘、⌃、⌥ 或 ⇧ 再按一个键。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法單獨使用此鍵。請按住 ⌘、⌃、⌥ 或 ⇧ 再按一個鍵。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "キー単独では使えません。⌘、⌃、⌥、⇧ のいずれかを押しながらキーを押してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "키 하나만 사용할 수 없습니다. ⌘, ⌃, ⌥ 또는 ⇧를 누른 채 키를 누르세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Einzeltaste ohne Zusatztaste. Halten Sie ⌘, ⌃, ⌥ oder ⇧ gedrückt und drücken Sie eine Taste."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Touche seule. Maintenez ⌘, ⌃, ⌥ ou ⇧ et appuyez sur une touche."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tecla sin modificador. Mantén pulsada ⌘, ⌃, ⌥ o ⇧ y pulsa una tecla."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tecla sem modificador. Segure ⌘, ⌃, ⌥ ou ⇧ e pressione uma tecla."
+          }
+        }
+      }
+    },
+    "settings.themeHex": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Enter 3 or 6 hex digits, for example #ABC or #AABBCC."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ · 请输入 3 或 6 位十六进制数，例如 #ABC 或 #AABBCC。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ · 請輸入 3 或 6 位十六進位數，例如 #ABC 或 #AABBCC。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ · #ABC または #AABBCC のように、3 桁か 6 桁の 16 進数を入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ · #ABC 또는 #AABBCC처럼 16진수 3자리 또는 6자리를 입력하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ · 3 oder 6 Hexadezimalziffern eingeben, z. B. #ABC oder #AABBCC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ · Saisissez 3 ou 6 chiffres hexadécimaux, par exemple #ABC ou #AABBCC."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ · Introduce 3 o 6 dígitos hexadecimales, por ejemplo #ABC o #AABBCC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ · Digite 3 ou 6 dígitos hexadecimais, como #ABC ou #AABBCC."
+          }
+        }
+      }
+    },
+    "settings.themeNameLong": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten the name to 80 characters or fewer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "请将名称缩短至 80 个字符以内。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請將名稱縮短至 80 個字元以內。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "名前を80文字以内にしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이름을 80자 이하로 줄이세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kürzen Sie den Namen auf höchstens 80 Zeichen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Limitez le nom à 80 caractères."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Acorta el nombre a 80 caracteres como máximo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reduza o nome para até 80 caracteres."
+          }
+        }
+      }
+    },
+    "settings.themeNameRequired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a theme name."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "请输入主题名称。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請輸入主題名稱。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "テーマ名を入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "테마 이름을 입력하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Geben Sie einen Namen für das Design ein."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Saisissez un nom de thème."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Escribe un nombre para el tema."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Digite um nome para o tema."
+          }
+        }
+      }
+    },
     "settings.importWriteFailed": {
       "extractionState": "manual",
       "localizations": {

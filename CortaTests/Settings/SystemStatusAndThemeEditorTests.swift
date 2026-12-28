@@ -134,6 +134,36 @@ import Testing
         #expect(editor.color(1) == SIMD4(0, 1, 0.5, 1))
     }
 
+    @Test func invalidThemeFieldsStayLocalToTheDraft() throws {
+        let (store, directory) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let editor = ThemeEditorModel(source: .corta, editing: false)
+        let revision = store.textRevision
+        editor.displayName = "   "
+        #expect(editor.nameError == L10n.text("settings.themeNameRequired"))
+        editor.displayName = String(repeating: "x", count: 81)
+        #expect(editor.nameError == L10n.text("settings.themeNameLong"))
+        editor.displayName = "a\nb"
+        #expect(editor.nameError == L10n.text("theme.invalidName"))
+        editor.displayName = String(repeating: "x", count: 80)
+        #expect(editor.canSave)
+        editor.setHex("zz0", at: 0)
+        editor.setHex("#1234", at: 4)
+        #expect(editor.invalidFields == [0, 4])
+        #expect(!editor.save(to: store))
+        #expect(store.textRevision == revision)
+        editor.setHex("abc", at: 0)
+        #expect(editor.invalidFields == [4])
+        editor.isDark = false
+        #expect(editor.canSave)
+        editor.setHex("", at: 1)
+        editor.restoreVariant()
+        #expect(editor.canSave)
+        editor.isDark = true
+        #expect(editor.color(0) == Theme.color("#aabbcc"))
+        #expect(store.textRevision == revision)
+    }
+
     @Test func themeSaveRejectsInvalidNamesAndConcurrentEdits() throws {
         let (store, directory) = try makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }
