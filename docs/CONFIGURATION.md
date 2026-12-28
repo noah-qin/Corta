@@ -1098,7 +1098,7 @@ managed remote-edit copies. Their contents are not configuration keys.
 | `Configuration.columns`/`.rows` | same file | The grid a *new* window opens with | **Window-launch default** — read once, at the moment a window is created; changing it does nothing to windows already open |
 | `Configuration.presets` | same file | Named shell/directory/environment combinations | **Pane-launch configuration** — read once, at the moment a pane spawns from that preset; never re-applied afterwards (`docs/CONFIGURATION.md` §4a) |
 | `WorkspaceStore` | `workspaces.json` and `workspace-folders.plist` | Named layouts, tab and pane IDs, tab titles, preferred size, splits, selection, focus, confirmed starts and local folder bookmarks | **Saved workspaces** — explicit changes and automatic saves while open. Manage layouts under **Settings ▸ Workspaces**. Clear them under **Privacy & Security ▸ Local Data**. |
-| `SessionRestore` | `state.json`, `state.failed-restore.json` after an interrupted restore, `state.unread.json` after a file this build could not read in full | Window frames, split arrangement, optional workspace identity and unfinished pane choices | **Window/session state** — the most recent failed or unread arrangement is kept separately for recovery |
+| `SessionRestore` | `state.json`, `state.failed-restore.json` after an interrupted restore, `state.unread.json` after an incomplete read, `state.pre-v2.json` before replacing a readable legacy layout | Window frames, split arrangement, optional workspace identity and unfinished pane choices | **Window/session state** — the most recent failed or unread arrangement is kept separately for recovery |
 | `DirectoryHistoryStore` | `directory-history.json` | Ranked recent directories | **Temporary interaction history** — gated by `directory-history`; clear it in Privacy & Security ▸ History |
 | `RecentHostsStore` | `recent-hosts.json` | Recently connected SSH/SFTP hosts | **Connection history** — clear it in Privacy & Security ▸ Recent hosts |
 | `FileDropStorage` | `DroppedFiles/` and `SFTPDragStaging/` | Temporary copies of files dropped from other apps and of SFTP rows being dragged out | **Temporary copies** — no setting; removed with their pane, at quit, or after 24 hours once released; empty staging folders are removed automatically, and remaining copies are shown with **Clean Now…** in Privacy & Security ▸ Local Data |
@@ -1122,6 +1122,16 @@ Older arrangements open as ordinary windows. An
 unmatched or conflicting workspace ID leaves its window unbound.
 Removing a saved layout leaves window restoration and temporary
 arrangements intact. See [data at rest](SECURITY.md#5-data-at-rest).
+
+**Returning to v1.9.2.** That version skips windows saved in formats 3
+and 4. To recover an earlier layout, quit Corta and look in
+`~/Library/Application Support/Corta/`. If `state.pre-v2.json` is present,
+preserve it and the current `state.json` separately before making changes.
+Move the current `state.json` aside, then copy `state.pre-v2.json` to
+`state.json` and launch v1.9.2 with `restore-windows` enabled. This restores
+the earlier window layout only. It does not convert V2 workspaces or
+recover running processes. A pre-existing backup with different contents
+blocks replacement of the legacy layout on a later upgrade.
 
 `Configuration` is line-oriented text
 specifically so a person can open it in `$EDITOR`, diff it, and understand

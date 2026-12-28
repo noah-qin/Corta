@@ -115,10 +115,10 @@ extension ConfigurationStore {
     func cancelPendingEdits() {
         pendingMutations.first?.cancelled.flag.withLock { $0 = true }
         pendingMutations.removeAll()
-        isDraining = false
         pendingConflict = nil
         noteWriteResult(nil)
         reloadAsync()
+        finishDraining()
     }
 
     func handleSyncConflict(
@@ -236,11 +236,12 @@ extension ConfigurationStore {
         }
         PathProbe.run { [weak self] in
             let answer = PathProbe.answer(timeout: timeout, budget: budget) { writeClosure() }
+            // Revoke the write on the worker as soon as it times out. Only
+            // immutable results cross back to the main actor.
+            if case nil = answer { mayCommit.withLock { $0 = false } }
+            let stale = staleFlag.withLock { $0 }
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.finishAsyncCommit(
-                    answer, stale: staleFlag.withLock { $0 },
-                    cancelCommit: { mayCommit.withLock { $0 = false } }, commit: commit)
+                self?.finishAsyncCommit(answer, stale: stale, commit: commit)
             }
         }
     }
@@ -248,7 +249,6 @@ extension ConfigurationStore {
     private func finishAsyncCommit(
         _ answer: Result<Void, any Error>?,
         stale: Bool,
-        cancelCommit: () -> Void,
         commit: AsyncCommit
     ) {
         guard pendingMutations.first?.id == commit.pendingMutation.id else {
@@ -257,7 +257,6 @@ extension ConfigurationStore {
         }
         let exclusiveCreate = commit.expectedText == nil
         guard let answer else {
-            cancelCommit()
             noteWriteResult(TimedOutError())
             finishDraining()
             return
@@ -310,8 +309,28 @@ extension ConfigurationStore {
         noteWriteResult(error)
     }
 
+    /// Only the writer matters at quit. A file watcher can keep scheduling
+    /// reads, and a stopped queue may still hold edits for an explicit retry.
+    func unsavedSettingsReason(until deadline: DispatchTime) async -> String? {
+        if isDraining, DispatchTime.now() < deadline {
+            let id = UUID()
+            await withCheckedContinuation { continuation in
+                quitWaiters[id] = continuation
+                DispatchQueue.main.asyncAfter(deadline: deadline) { [weak self] in
+                    self?.quitWaiters.removeValue(forKey: id)?.resume()
+                }
+            }
+        }
+        guard hasPendingEdits else { return nil }
+        if isDraining { return POSIXError(.ETIMEDOUT).localizedDescription }
+        return (lastWriteError ?? readError)?.localizedDescription ?? L10n.text("settings.status.writeFailedUnknown")
+    }
+
     private func finishDraining() {
         isDraining = false
+        let waiting = quitWaiters
+        quitWaiters.removeAll()
+        for waiter in waiting.values { waiter.resume() }
         resumeIdleWaitersIfIdle()
     }
 }

@@ -131,25 +131,25 @@ extension AppDelegate {
         if writes.wait(timeout: waitDeadline) == .success { AppPaths.removeTestStage() }
     }
 
-    /// Resolve workspace writes while AppKit can still cancel quit and service
+    /// Resolve workspace and settings writes while AppKit can still cancel quit and service
     /// a review's main-thread check. Only then start irreversible cleanup.
     func beginTerminationSave(
         timeout: DispatchTimeInterval = AppDelegate.quitFlushDeadline,
+        configuration: ConfigurationStore = .shared,
         confirmFailure: @escaping @MainActor (WorkspaceQuitSave.Outcome) -> Bool = AppDelegate.confirmUnsavedQuit,
+        confirmSettingsFailure: @escaping @MainActor (String) -> Bool = AppDelegate.confirmUnsavedSettingsQuit,
         reply: @escaping @MainActor (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }
     ) -> NSApplication.TerminateReply {
         let deadline = DispatchTime.now() + timeout
         workspaces.suspendAutoSave()
         let batch = workspaces.flushAllAutoSaves()
-        guard batch.requested > 0 else { return commitTermination() }
+        guard batch.requested > 0 || configuration.hasPendingEdits else { return commitTermination() }
         isAskingToTerminate = true
         Task {
             let outcome = await batch.result(until: deadline)
-            let confirmed: Bool
-            if outcome == .saved {
-                confirmed = true
-            } else {
-                confirmed = confirmFailure(outcome)
+            var confirmed = outcome == .saved || confirmFailure(outcome)
+            if confirmed, let reason = await configuration.unsavedSettingsReason(until: deadline) {
+                confirmed = confirmSettingsFailure(reason)
             }
             isAskingToTerminate = false
             guard confirmed else {
@@ -163,14 +163,23 @@ extension AppDelegate {
         return .terminateLater
     }
 
+    private static func confirmUnsavedSettingsQuit(_ reason: String) -> Bool {
+        let detail = L10n.format("settings.status.writeFailed", reason)
+        return confirmQuit(title: L10n.text("settings.config.title"), detail: detail)
+    }
+
     private static func confirmUnsavedQuit(_ outcome: WorkspaceQuitSave.Outcome) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = L10n.text("workspace.savedLayouts")
         let reason = (NSApp?.delegate as? AppDelegate)?.workspaces.snapshot.isWritable == false
             ? L10n.text("workspace.readOnly")
             : L10n.text("workspace.writeFailed")
-        alert.informativeText = outcome == .timedOut
-            ? POSIXError(.ETIMEDOUT).localizedDescription : reason
+        let detail = outcome == .timedOut ? POSIXError(.ETIMEDOUT).localizedDescription : reason
+        return confirmQuit(title: L10n.text("workspace.savedLayouts"), detail: detail)
+    }
+
+    private static func confirmQuit(title: String, detail: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
         alert.addButton(withTitle: L10n.text("common.cancel"))
         alert.addButton(withTitle: L10n.text("menu.quitCorta"))
         return alert.runModal() == .alertSecondButtonReturn

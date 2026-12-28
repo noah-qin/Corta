@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import Foundation
 import Synchronization
 import Testing
@@ -215,6 +216,60 @@ extension ConfigurationUpgradeReliabilityTests {
         #expect(reloaded.configuration.fontSize == 19)
         #expect(reloaded.configuration.rows == 40)
         #expect(!store.hasPendingEdits)
+    }
+
+    @Test("Quit waits for both queued settings edits even without a workspace")
+    func quitDrainsSettings() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "font-size = 12\nrows = 24\n".write(to: file, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(fileURL: file)
+        let app = AppDelegate()
+        app.layoutPersistenceSuspended = true
+        store.enqueueUpdate { $0.fontSize = 19 }
+        store.enqueueUpdate { $0.rows = 42 }
+        var reply: Bool?
+        let response = app.beginTerminationSave(timeout: .seconds(5), configuration: store, confirmSettingsFailure: {
+            Issue.record("Unexpected settings save failure: \($0)")
+            return false
+        }, reply: { reply = $0 })
+        #expect(response == .terminateLater)
+        #expect(reply == nil)
+        await waitUntil("quit after both settings edits") { reply != nil }
+        #expect(reply == true)
+        #expect(!store.hasPendingEdits)
+        let saved = ConfigurationStore(fileURL: file)
+        #expect(saved.configuration.fontSize == 19)
+        #expect(saved.configuration.rows == 42)
+    }
+
+    @Test("A settings write failure can cancel quit and leaves the edit available to retry")
+    func cancelQuitWithPendingSettings() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "font-size = 12\n".write(to: file, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(fileURL: file, writeFile: { _, _, _, _, _ in throw POSIXError(.ENOSPC) })
+        let app = AppDelegate()
+        app.layoutPersistenceSuspended = true
+        store.enqueueUpdate { $0.fontSize = 19 }
+        let reason = await store.unsavedSettingsReason(until: .now())
+        #expect(reason == POSIXError(.ETIMEDOUT).localizedDescription)
+        await store.waitForIdle()
+        var replies: [Bool] = []
+        var reasons: [String] = []
+        let response = app.beginTerminationSave(configuration: store, confirmSettingsFailure: { detail in
+            reasons.append(detail)
+            return false
+        }, reply: { replies.append($0) })
+        #expect(response == .terminateLater)
+        await waitUntil("quit cancelled after settings failure") { !replies.isEmpty }
+        #expect(reasons == [POSIXError(.ENOSPC).localizedDescription])
+        #expect(replies == [false])
+        #expect(!app.isTerminating)
+        #expect(!app.isAskingToTerminate)
+        #expect(app.workspaces.autoSaveSuspensionCount == 0)
+        #expect(store.hasPendingEdits)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "font-size = 12\n")
     }
 
     @Test("Cancelling an in-flight edit cannot consume a later queued edit")

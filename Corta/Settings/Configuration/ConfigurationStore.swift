@@ -114,6 +114,7 @@ final class ConfigurationStore {
     var stateGeneration: UInt64 = 0
     var writePending = false
     var isDraining = false
+    var quitWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     var activeAsyncReads = 0
     var idleWaiters: [CheckedContinuation<Void, Never>] = []
     var pendingMutations: [PendingMutation] = []
@@ -147,6 +148,7 @@ final class ConfigurationStore {
         retry?.cancel()
         fileSource?.cancel()
         directorySource?.cancel()
+        for waiter in quitWaiters.values { waiter.resume() }
         while !idleWaiters.isEmpty { idleWaiters.removeFirst().resume() }
     }
 
