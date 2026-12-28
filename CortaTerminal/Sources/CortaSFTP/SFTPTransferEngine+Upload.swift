@@ -64,7 +64,7 @@ extension SFTPTransferEngine {
     /// by the time a transport failure or a cancel interrupts it; the
     /// record is what lets the retry — or the user's next attempt, until
     /// relaunch — recognise its own partial. Across a relaunch the stamp
-    /// the cleanup restores is the evidence instead.
+    /// the cleanup restores selects a candidate. Both need a byte check.
     private struct UploadResumeRecord: Sendable {
         let source: LocalSourceIdentity
         let confirmedOffset: UInt64
@@ -77,8 +77,7 @@ extension SFTPTransferEngine {
         let opened = try Self.openUploadSource(sourcePath)
         let (descriptor, source, stamp) = (opened.descriptor, opened.identity, opened.stamp)
         defer { Darwin.close(descriptor) }
-        let target = try await prepareUploadTarget(
-            transfer, source: source, stamp: stamp, session: session)
+        let target = try await prepareUploadTarget(transfer, opened: opened, session: session)
 
         let abort = AbortFlag()
         let confirmedOffset = Mutex(target.offset)
@@ -160,8 +159,9 @@ extension SFTPTransferEngine {
     /// it with the source's times and the mode the result must keep,
     /// recording it for a later resume.
     private func prepareUploadTarget(
-        _ transfer: FileTransfer, source: LocalSourceIdentity, stamp: LocalSourceStamp, session: SFTPSession
+        _ transfer: FileTransfer, opened: UploadSource, session: SFTPSession
     ) async throws(SFTPError) -> UploadTarget {
+        let (source, stamp) = (opened.identity, opened.stamp)
         let remotePath = transfer.remotePath
         let destination = try await uploadDestination(transfer, session: session)
         let partialPath = destination.partialPath
@@ -176,10 +176,9 @@ extension SFTPTransferEngine {
                 sourceSize: source.size),
             destinationPath: remotePath)
 
-        let offset =
-            resolution == .resume
-            ? Self.uploadResumeOffset(partial: partialAttributes, source: source, recordKey: recordKey)
-            : 0
+        let offset = try Self.uploadResumeOffset(
+            partial: resolution == .resume ? partialAttributes : nil, path: partialPath,
+            source: source, recordKey: recordKey)
         // The partial is renamed over the destination, so its mode is the
         // one the file ends with: a replaced file keeps its own (a link's
         // target's, for a link the upload replaces), a new one takes the
@@ -193,7 +192,7 @@ extension SFTPTransferEngine {
         let mode = Self.uploadMode(destination: destinationAttributes, linkTarget: linkTarget, stamp: stamp)
         let fillingPermissions = mode.bits & 0o777 | 0o600
         let handle = try await openUploadPartial(
-            partialPath, fresh: offset == 0, replacing: partialAttributes != nil,
+            destination, offset: offset, descriptor: opened.descriptor,
             permissions: fillingPermissions, session: session)
         Self.uploadResumeRecords.withLock {
             $0[recordKey] = UploadResumeRecord(source: source, confirmedOffset: offset)
@@ -267,11 +266,16 @@ extension SFTPTransferEngine {
     /// Where an upload the user chose to resume picks up: the remote partial
     /// recorded the local source's mtime in its own when the interrupted
     /// upload was cleaned up (`cleanUpFailedUpload`), or this process
-    /// remembers writing it from this very source. Anything else restarts.
+    /// remembers writing it from this very source. Verify this candidate
+    /// on the open handle before changing any data or metadata.
     private static func uploadResumeOffset(
-        partial: SFTPAttributes?, source: LocalSourceIdentity, recordKey: String
-    ) -> UInt64 {
-        guard let partial, let partialSize = partial.size, source.size >= partialSize else { return 0 }
+        partial: SFTPAttributes?, path: String, source: LocalSourceIdentity, recordKey: String
+    ) throws(SFTPError) -> UInt64 {
+        guard let partial else { return 0 }
+        guard let partialSize = partial.size, partial.modificationTime != nil, !isSymbolicLink(partial) else {
+            throw .destinationConflict(path: path)
+        }
+        guard source.size >= partialSize else { return 0 }
         let recorded = uploadResumeRecords.withLock { $0[recordKey] }
         if let recorded, recorded.source == source { return min(partialSize, recorded.confirmedOffset) }
         return partial.modificationTime == source.sftpModificationTime ? partialSize : 0
@@ -305,21 +309,30 @@ extension SFTPTransferEngine {
     /// exclusively. A handle another process still holds then writes into a
     /// file nobody commits — never into this one after it is renamed into place.
     private func openUploadPartial(
-        _ partialPath: String, fresh: Bool, replacing: Bool, permissions: UInt32,
-        session: SFTPSession
+        _ destination: UploadDestination, offset: UInt64, descriptor: Int32,
+        permissions: UInt32, session: SFTPSession
     ) async throws(SFTPError) -> SFTPHandle {
-        var flags: SFTPOpenFlags = [.write]
-        if fresh {
-            if replacing { try await session.remove(path: partialPath) }
-            flags.formUnion([.create, .exclude])
+        let partialPath = destination.partialPath
+        if offset > 0 {
+            let handle = try await session.open(path: partialPath, flags: [.read, .write])
+            do throws(SFTPError) {
+                try await verifyResumePrefix(
+                    offset, partialPath: partialPath, descriptor: descriptor, handle: handle, session: session)
+                return handle
+            } catch {
+                await cleanUpRemote { try? await session.close(handle) }
+                throw error
+            }
         }
+        if destination.partial != nil { try await session.remove(path: partialPath) }
         do throws(SFTPError) {
             return try await session.open(
-                path: partialPath, flags: flags, attributes: SFTPAttributes(permissions: permissions))
+                path: partialPath, flags: [.write, .create, .exclude],
+                attributes: SFTPAttributes(permissions: permissions))
         } catch {
             // OpenSSH answers an exclusive create of an existing name with
             // a plain FAILURE: someone else made the partial since the check.
-            if fresh, error.isPlainServerFailure { throw .destinationConflict(path: partialPath) }
+            if error.isPlainServerFailure { throw .destinationConflict(path: partialPath) }
             throw error
         }
     }
@@ -545,13 +558,5 @@ extension SFTPTransferEngine {
         // The new content is in place; the old copy is only clutter now,
         // and a failed REMOVE leaves it under a name that says what it is.
         try? await session.remove(path: aside)
-    }
-
-    private static func keepsPartial(_ disposition: PartialDisposition, keepForResume: Bool) -> Bool {
-        switch disposition {
-        case .keepForResume: true
-        case .remove: false
-        case .automatic: keepForResume
-        }
     }
 }
