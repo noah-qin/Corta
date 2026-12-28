@@ -75,6 +75,7 @@ extension SFTPBrowserView {
     var directoryFilter: some View {
         HStack {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             TextField(L10n.text("sftp.filter.title"),
                       text: Binding(get: { model.filterText }, set: { model.filterDirectory($0) }))
                 .textFieldStyle(.plain)
