@@ -1,0 +1,205 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import CortaSFTP
+import Synchronization
+import Testing
+@testable import Corta
+
+@MainActor
+struct SFTPQuickLookTests {
+    private let bytes = Data("synthetic contents".utf8)
+
+    private func browser(isPrivate: Bool = false) async -> SFTPBrowserModel {
+        let fake = FakeSFTPClient()
+        fake.listings["/srv/app"] = [makeEntry("sample.txt", size: UInt64(bytes.count))]
+        fake.onTransfer = { [bytes] call, _ in
+            try bytes.write(to: URL(fileURLWithPath: call.localPath))
+        }
+        let model = await connectedModel(fake: fake)
+        model.isPrivate = isPrivate
+        await model.entryPreparation?.value
+        model.selection = ["sample.txt"]
+        return model
+    }
+
+    /// No picker is displayed. The test drives AppKit's delegate methods
+    /// explicitly, including a read after the originating browser has gone.
+    private func service() -> NSSharingService {
+        NSSharingService(title: "Test", image: NSImage(size: NSSize(width: 1, height: 1)), alternateImage: nil) {
+            Issue.record("Unexpected invocation of the share handler")
+        }
+    }
+
+    private func choose(_ service: NSSharingService, in picker: NSSharingServicePicker, choiceFirst: Bool = false) {
+        if choiceFirst { picker.delegate?.sharingServicePicker?(picker, didChoose: service) }
+        service.delegate = picker.delegate?.sharingServicePicker?(picker, delegateFor: service)
+        if !choiceFirst { picker.delegate?.sharingServicePicker?(picker, didChoose: service) }
+        #expect(service.delegate != nil)
+    }
+
+    @Test("Only managed editing is restricted in a private browser", arguments: [false, true])
+    func explicitExports(isPrivate: Bool) async throws {
+        let model = await browser(isPrivate: isPrivate)
+        defer { model.disconnect(); model.removeDragStaging() }
+        let entry = try #require(model.selectedEntries.first)
+        var edited: [String] = []
+        model.onEditFile = { edited.append($0.name) }
+        model.requestEdit()
+        #expect(edited == (isPrivate ? [] : [entry.name]))
+
+        let owner = SFTPListingTable.Coordinator(model)
+        owner.path = model.currentPath
+        owner.rows = [entry]
+        let table = SFTPTableView()
+        let provider = try #require(owner.tableView(table, pasteboardWriterForRow: 0) as? NSFilePromiseProvider)
+        let promise = try #require(provider.userInfo as? SFTPFilePromise)
+        #expect(model.transfers.isEmpty)
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        let error = await withCheckedContinuation { reply in
+            promise.filePromiseProvider(provider, writePromiseTo: destination) { @Sendable error in
+                reply.resume(returning: error)
+            }
+        }
+        #expect(error == nil)
+        #expect(try Data(contentsOf: destination) == bytes)
+        await waitUntil("drop delivered") { model.dragStagingDirectories.isEmpty }
+
+        // An unattached table exercises both explicit requests through the
+        // queue without opening Quick Look or a system picker.
+        for share in [false, true] {
+            let previous = model.transfers.count
+            owner.preview.present(entry, model: model, table: table, share: share)
+            await waitUntil("export discarded for a detached table") {
+                model.transfers.count == previous + 1 && model.dragStagingDirectories.isEmpty
+            }
+            guard case .done = model.transfers.last?.state else {
+                Issue.record("The explicit request did not complete a download")
+                return
+            }
+        }
+    }
+
+    @Test("Cancelling a picker leaves Quick Look readable until it closes", arguments: [false, true])
+    func cancelledPicker(isPrivate: Bool) async throws {
+        let model = await browser(isPrivate: isPrivate)
+        defer { model.disconnect(); model.removeDragStaging() }
+        let item = model.dragItem(for: try #require(model.selectedEntries.first))
+        let preview = SFTPQuickLook()
+        let visible = try await item.export()
+        preview.preparePreview(visible, item: item)
+        let shared = try await item.export()
+        let picker = preview.prepareShare(shared, item: item, model: model)
+        picker.delegate?.sharingServicePicker?(picker, didChoose: nil)
+        await waitUntil("cancelled copy removed") { !FileManager.default.fileExists(atPath: shared.path) }
+        #expect(try Data(contentsOf: visible) == bytes)
+        preview.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        await waitUntil("closed preview removed") { !FileManager.default.fileExists(atPath: visible.path) }
+    }
+
+    @Test("Repeated shares to one service finish independently, even in reverse order")
+    func overlappingShares() async throws {
+        let model = await browser()
+        defer { model.disconnect(); model.removeDragStaging() }
+        var item = model.dragItem(for: try #require(model.selectedEntries.first))
+        let deliveries = Mutex<[URL]>([])
+        let delivered = item.delivered
+        item.delivered = { file in
+            deliveries.withLock { $0.append(file) }
+            await delivered(file)
+        }
+        let preview = SFTPQuickLook()
+        let target = service()
+        let first = try await item.export()
+        let old = preview.prepareShare(first, item: item, model: model)
+        choose(target, in: old)
+        let second = try await item.export()
+        let next = preview.prepareShare(second, item: item, model: model)
+        old.delegate?.sharingServicePicker?(old, didChoose: nil)
+        choose(target, in: next, choiceFirst: true)
+        #expect(first != second)
+        #expect(try Data(contentsOf: first) == bytes)
+        #expect(try Data(contentsOf: second) == bytes)
+        target.delegate?.sharingService?(target, didFailToShareItems: [second], error: CancellationError())
+        target.delegate?.sharingService?(target, didShareItems: [second])
+        await waitUntil("failed copy removed") { !FileManager.default.fileExists(atPath: second.path) }
+        #expect(try Data(contentsOf: first) == bytes)
+        target.delegate?.sharingService?(target, didShareItems: [first as NSURL, first])
+        await waitUntil("completed copy removed") { !FileManager.default.fileExists(atPath: first.path) }
+        #expect(deliveries.withLock { $0 } == [second, first])
+        #expect(model.dragStagingDirectories.isEmpty)
+    }
+
+    @Test("A selected service can read after the private window closes")
+    func delayedReadAfterClose() async throws {
+        let target = service()
+        let shared: URL
+        do {
+            let model = await browser(isPrivate: true)
+            let item = model.dragItem(for: try #require(model.selectedEntries.first))
+            let preview = SFTPQuickLook()
+            model.preview = preview
+            shared = try await item.export()
+            choose(target, in: preview.prepareShare(shared, item: item, model: model))
+            let other = try await item.export()
+            model.disconnect()
+            model.removeDragStaging()
+            #expect(!FileManager.default.fileExists(atPath: other.path))
+        }
+        #expect(try Data(contentsOf: shared) == bytes)
+        target.delegate?.sharingService?(target, didShareItems: [shared])
+        await waitUntil("service finished after close") { !FileManager.default.fileExists(atPath: shared.path) }
+    }
+
+    @Test("Releasing a service without a result leaves the browser responsible for cleanup")
+    func missingCompletion() async throws {
+        let model = await browser()
+        defer { model.disconnect(); model.removeDragStaging() }
+        let item = model.dragItem(for: try #require(model.selectedEntries.first))
+        let preview = SFTPQuickLook()
+        let file = try await item.export()
+        autoreleasepool {
+            let target = service()
+            choose(target, in: preview.prepareShare(file, item: item, model: model))
+            #expect((try? Data(contentsOf: file)) == bytes)
+        }
+        #expect(try Data(contentsOf: file) == bytes)
+        model.removeDragStaging()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test("A choice without a delegate keeps browser teardown as its fallback")
+    func unobservedShare() async throws {
+        let model = await browser()
+        defer { model.disconnect(); model.removeDragStaging() }
+        let item = model.dragItem(for: try #require(model.selectedEntries.first))
+        let preview = SFTPQuickLook()
+        model.preview = preview
+        let shared = try await item.export()
+        let picker = preview.prepareShare(shared, item: item, model: model)
+        picker.delegate?.sharingServicePicker?(picker, didChoose: service())
+        let next = try await item.export()
+        let replacement = preview.prepareShare(next, item: item, model: model)
+        replacement.delegate?.sharingServicePicker?(replacement, didChoose: nil)
+        await waitUntil("next picker cancelled") { !FileManager.default.fileExists(atPath: next.path) }
+        model.disconnect()
+        #expect(try Data(contentsOf: shared) == bytes)
+        model.removeDragStaging()
+        #expect(!FileManager.default.fileExists(atPath: shared.path))
+    }
+}
