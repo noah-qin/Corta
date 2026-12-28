@@ -6692,8 +6692,8 @@
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "開くたびにホストまたはプリセットを選びます。保存するのは位置、起動の種類、任意のローカルフォルダです。ホスト、プリセット名、引数、環境変数は保存しません。"
+            "state": "needs_review",
+            "value": "開くたびにホストまたはプリセットを選びます。保存されるのは位置と起動の種類、そして指定した場合のみローカルの代替フォルダです。ホスト、プリセット名、引数、環境変数は保存されません。"
           }
         },
         "ko": {
@@ -6704,26 +6704,26 @@
         },
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Host oder Voreinstellung beim Öffnen wählen. Nur Position, Starttyp und optionaler lokaler Ordner werden gesichert. Hosts, Namen der Voreinstellungen, Argumente und Umgebungsvariablen bleiben außen vor."
+            "state": "needs_review",
+            "value": "Wähle beim Öffnen erneut den Host oder die Voreinstellung. Gespeichert werden nur die Position, der Starttyp und gegebenenfalls ein lokaler Ersatzordner. Hosts, Namen der Voreinstellungen, Argumente und Umgebungsvariablen bleiben außen vor."
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "À l’ouverture, choisissez à nouveau l’hôte ou le préréglage. Seuls la position, le type de démarrage et le dossier local facultatif sont enregistrés. Les hôtes, noms de préréglage, arguments et variables d’environnement sont exclus."
+            "state": "needs_review",
+            "value": "À l’ouverture, choisissez à nouveau l’hôte ou le préréglage. Seuls la position, le type de démarrage et, le cas échéant, un dossier local de secours sont enregistrés. Les hôtes, noms de préréglage, arguments et variables d’environnement sont exclus."
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Elige el servidor o preajuste al abrir. Solo se guardan la posición, el tipo de inicio y la carpeta local opcional. Se omiten servidores, nombres de preajuste, argumentos y variables de entorno."
+            "state": "needs_review",
+            "value": "Al abrir, vuelve a elegir el servidor o el preajuste. Solo se guardan la posición, el tipo de inicio y, si se eligió, una carpeta local alternativa. No se guardan los servidores, los nombres de preajustes, los argumentos ni las variables de entorno."
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Escolha o host ou a predefinição ao abrir. Salve apenas a posição, o tipo de início e a pasta local opcional. Hosts, nomes de predefinição, argumentos e variáveis de ambiente ficam de fora."
+            "state": "needs_review",
+            "value": "Ao abrir, escolha novamente o host ou a predefinição. O Corta salva apenas a posição, o tipo de início e, se definida, a pasta local alternativa. Hosts, nomes de predefinições, argumentos e variáveis de ambiente ficam de fora."
           }
         }
       }
