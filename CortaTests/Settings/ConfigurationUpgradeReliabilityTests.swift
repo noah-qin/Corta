@@ -150,36 +150,46 @@ struct ConfigurationUpgradeReliabilityTests {
         let file = dir.appendingPathComponent("config")
         try "font-size = 14\n".write(to: file, atomically: true, encoding: .utf8)
 
-        let gate = Mutex(false)
-        let release = Mutex(false)
+        let holdNextRead = Mutex(false)
+        let release = DispatchSemaphore(value: 0)
+        let returnedStaleText = Mutex(false)
+        let timeout = DispatchTimeInterval.seconds(15 * testTimeoutScale)
         let store = ConfigurationStore(
             fileURL: file,
             readFile: { url in
-                if gate.withLock({
+                if holdNextRead.withLock({
                     let current = $0
                     $0 = false
                     return current
                 }) {
-                    while !release.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.005) }
+                    guard release.wait(timeout: .now() + timeout) == .success else {
+                        return .unreadable(ConfigurationStore.TimedOutError())
+                    }
+                    returnedStaleText.withLock { $0 = true }
                     return .text("font-size = 11\n")
                 }
                 return UserFile.readText(at: url, maximumBytes: ConfigurationStore.maximumFileBytes)
             },
-            fileAccessTimeout: .seconds(2),
+            fileAccessTimeout: timeout,
             retryDelay: 60)
-        #expect(store.configuration.fontSize == 14)
-
-        // Start a slow async reload that will eventually return stale font-size = 11.
-        gate.withLock { $0 = true }
-        store.reloadAsync()
-
-        // While it is in flight, perform a newer reload with font-size = 20.
-        try "font-size = 20\n".write(to: file, atomically: true, encoding: .utf8)
-        store.reload()
-        #expect(store.configuration.fontSize == 20)
-
-        release.withLock { $0 = true }
+        // Watch installation starts its own read and shares the two probe slots.
+        await waitUntil("configuration watches") { store.fileSource != nil && store.directorySource != nil }
         await store.waitForIdle()
+        try #require(store.configuration.fontSize == 14)
+
+        do {
+            defer { release.signal() }
+            holdNextRead.withLock { $0 = true }
+            store.reloadAsync()
+            // Only the old async read may consume the gate, never the synchronous reload.
+            await waitUntil("old configuration read to start") { !holdNextRead.withLock { $0 } }
+            try #require(store.activeAsyncReads == 1)
+            try "font-size = 20\n".write(to: file, atomically: true, encoding: .utf8)
+            store.reload()
+            #expect(store.configuration.fontSize == 20)
+        }
+        await store.waitForIdle()
+        #expect(returnedStaleText.withLock { $0 }, "the old read must return text, not time out")
         #expect(store.configuration.fontSize == 20, "late stale read must be ignored")
     }
 

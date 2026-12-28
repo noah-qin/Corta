@@ -16798,7 +16798,7 @@
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Fokus nach unten bewegen"
+            "value": "Déplacer le focus vers le bas"
           }
         },
         "es": {
@@ -22904,7 +22904,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "选中时自动复制的内容不通过通用剪贴板共享。本机 App 仍可能读取这些内容。⌘C 和“复制”菜单不受影响。新建配置默认开启；已有设置保持不变。"
+            "value": "选中时自动复制的内容不通过通用剪贴板共享。本机 App 仍可能读取这些内容。用 ⌘C 或菜单中的“拷贝”命令手动复制不受影响。新配置默认开启，已保存的设置保持不变。"
           }
         },
         "zh-Hant": {
@@ -25376,55 +25376,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A dash means the command has no key yet. Every shortcut can be changed with a bind. line in the config file."
+            "value": "“Not Set” means the command has no shortcut. In the config file, use bind. for single-stroke shortcuts and sequence. for two-stroke shortcuts."
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "短横线表示该命令尚未绑定按键。所有快捷键都可通过配置文件中的 bind. 行修改。"
+            "state": "needs_review",
+            "value": "“未设置”表示该命令没有快捷键。在配置文件中，用 bind. 设置单次快捷键，用 sequence. 设置两段式快捷键。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "破折號表示該指令尚未綁定按鍵。所有快速鍵都可透過設定檔中的 bind. 行修改。"
+            "value": "「未設定」表示該指令沒有快速鍵。在設定檔中，用 bind. 設定單次快速鍵，用 sequence. 設定兩段式快速鍵。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ダッシュはキーが未割り当てのコマンドです。すべてのショートカットは設定ファイルの bind. 行で変更できます。"
+            "value": "「未設定」のコマンドにはショートカットがありません。設定ファイルでは、1 回のキー操作で実行するショートカットには bind. を、2 回に分けて入力するショートカットには sequence. を使います。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "대시는 아직 키가 없는 명령입니다. 모든 단축키는 설정 파일의 bind. 행으로 변경할 수 있습니다."
+            "value": "‘설정 안 됨’은 명령에 단축키가 지정되지 않았다는 뜻입니다. 설정 파일에서 한 번에 누르는 단축키에는 bind.를, 두 단계로 입력하는 단축키에는 sequence.를 사용하세요."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ein Strich bedeutet, dass der Befehl noch keine Taste hat. Jedes Kürzel lässt sich mit einer bind.-Zeile in der Konfigurationsdatei ändern."
+            "value": "„Nicht festgelegt“ bedeutet, dass der Befehl kein Tastaturkürzel hat. Verwende in der Konfigurationsdatei bind. für einstufige und sequence. für zweistufige Kürzel."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Un tiret signifie que la commande n’a pas encore de touche. Chaque raccourci se modifie avec une ligne bind. dans le fichier de configuration."
+            "value": "« Non défini » indique qu’aucun raccourci n’est attribué à la commande. Dans le fichier de configuration, utilisez bind. pour les raccourcis en une frappe et sequence. pour ceux en deux frappes."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Un guion significa que el comando aún no tiene tecla. Cada atajo se cambia con una línea bind. en el archivo de configuración."
+            "value": "«Sin configurar» indica que el comando no tiene ningún atajo. En el archivo de configuración, usa bind. para los atajos de una pulsación y sequence. para los de dos pulsaciones."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Um travessão significa que o comando ainda não tem tecla. Cada atalho pode ser alterado com uma linha bind. no arquivo de configuração."
+            "value": "“Não definido” indica que o comando não tem atalho. No arquivo de configuração, use bind. para atalhos de uma etapa e sequence. para atalhos de duas etapas."
           }
         }
       }
@@ -43186,55 +43186,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This shortcut is already assigned to another command."
+            "value": "This shortcut is already in use."
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "此快捷键已被另一个命令使用。"
+            "state": "needs_review",
+            "value": "此快捷键已被占用。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "此快速鍵已被另一個指令使用。"
+            "state": "needs_review",
+            "value": "此快速鍵已被占用。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "このショートカットは別のコマンドに割り当てられています。"
+            "value": "このショートカットはすでに使用されています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "이 단축키는 다른 명령에 지정되어 있습니다."
+            "value": "이 단축키는 이미 사용 중입니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Dieser Kurzbefehl ist bereits einem anderen Befehl zugewiesen."
+            "value": "Dieser Kurzbefehl ist bereits belegt."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ce raccourci est déjà attribué à une autre commande."
+            "value": "Ce raccourci est déjà utilisé."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Este atajo ya está asignado a otro comando."
+            "value": "Este atajo ya está en uso."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Este atalho já está atribuído a outro comando."
+            "value": "Este atalho já está em uso."
           }
         }
       }
@@ -89638,13 +89638,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "正在检查更新，请稍后再试。"
+            "value": "正在检查更新。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "正在檢查更新，請稍後再試。"
+            "value": "正在檢查更新。"
           }
         },
         "ja": {
