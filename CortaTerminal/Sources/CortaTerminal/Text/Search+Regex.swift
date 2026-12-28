@@ -205,14 +205,16 @@ extension Search {
             }
             let found = sweep.matches(in: logicalLine, result: &result, shouldStop: shouldStop)
             if result.timedOut {
-                resumeAfterLineTimeout(in: logicalLine, grid: grid, linesRead: linesRead, result: &result)
+                resumeAfterLineTimeout(
+                    in: logicalLine, grid: grid, downToRow: downToRow,
+                    linesRead: linesRead, result: &result)
                 break
             }
             result.matches.append(contentsOf: found.reversed())
             linesRead += 1
             if result.matches.count >= maxMatches || shouldStop() { break }
             if sweep.isExpired {
-                resumeBeforeLine(logicalLine, in: grid, result: &result)
+                resumeBeforeLine(logicalLine, in: grid, downToRow: downToRow, result: &result)
                 break
             }
         }
@@ -220,8 +222,15 @@ extension Search {
         return result
     }
 
-    private static func resumeBeforeLine(_ line: LogicalLine, in grid: Grid, result: inout RegexResult) {
-        guard line.firstRow > grid.documentRowRange.lowerBound else { return }
+    private static func resumeBeforeLine(
+        _ line: LogicalLine, in grid: Grid, downToRow: Int?, result: inout RegexResult
+    ) {
+        let stopAt = downToRow.map { max(grid.documentRowRange.lowerBound, $0 + 1) }
+            ?? grid.documentRowRange.lowerBound
+        guard line.firstRow > stopAt else {
+            result.resumeRow = nil
+            return
+        }
         result.timedOut = true
         result.resumeRow = line.firstRow - 1
     }
@@ -231,14 +240,17 @@ extension Search {
     /// whole budget could not finish (nothing read before it) never would, so
     /// it is left unsearched and counted rather than retried forever.
     private static func resumeAfterLineTimeout(
-        in logicalLine: LogicalLine, grid: Grid, linesRead: Int, result: inout RegexResult
+        in logicalLine: LogicalLine, grid: Grid, downToRow: Int?,
+        linesRead: Int, result: inout RegexResult
     ) {
         guard linesRead == 0 else {
             result.resumeRow = logicalLine.lastRow
             return
         }
         result.unsearchedLines += 1
-        guard logicalLine.firstRow > grid.documentRowRange.lowerBound else {
+        let stopAt = downToRow.map { max(grid.documentRowRange.lowerBound, $0 + 1) }
+            ?? grid.documentRowRange.lowerBound
+        guard logicalLine.firstRow > stopAt else {
             result.resumeRow = nil
             return
         }
@@ -302,7 +314,10 @@ extension Search {
                             start: SelectionPoint(row: startPosition.row, column: startPosition.column),
                             end: SelectionPoint(row: endPosition.row, column: endPosition.column)))
                 }
-                if already + found.count >= maxMatches || shouldStop() || isExpired {
+                if already + found.count >= maxMatches || shouldStop() {
+                    stop.pointee = true
+                } else if isExpired {
+                    timedOut = true
                     stop.pointee = true
                 }
             }

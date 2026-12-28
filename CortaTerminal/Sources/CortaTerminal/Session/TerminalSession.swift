@@ -106,6 +106,9 @@ public final class TerminalSession: @unchecked Sendable {
         var readerSource: ReaderSource?
         /// Replaces the PTY write.
         var writerSink: (@Sendable ([UInt8]) throws -> Void)?
+        /// Replaces `pty.resize(to:)`, receiving the real resize closure so
+        /// tests can inject failures on selected attempts.
+        var resizeSink: (@Sendable (TerminalSize, (TerminalSize) throws(PTYError) -> Void) throws(PTYError) -> Void)?
         /// Runs first in each queued resize, on the resize queue.
         var resizeWorkGate: (@Sendable () -> Void)?
         /// Runs between a resize's unlocked rebuild and its commit.
@@ -268,6 +271,7 @@ public final class TerminalSession: @unchecked Sendable {
     static let maxResponseBytesPerBatch = 64 * 1024
 
     let writerSink: (@Sendable ([UInt8]) throws -> Void)?
+    let resizeSink: (@Sendable (TerminalSize, (TerminalSize) throws(PTYError) -> Void) throws(PTYError) -> Void)?
 
     /// Shared with the app's other sessions; charged after every slice and
     /// released when this session stops.
@@ -300,6 +304,7 @@ public final class TerminalSession: @unchecked Sendable {
         self.imageBudget = imageBudget
         readerSource = seams.readerSource
         writerSink = seams.writerSink
+        resizeSink = seams.resizeSink
         resizeWorkGate = seams.resizeWorkGate
         resizeCommitGate = seams.resizeCommitGate
         synchronizedOutputTimeout = seams.synchronizedOutputTimeout
@@ -326,8 +331,7 @@ public final class TerminalSession: @unchecked Sendable {
         if let imageBudget {
             state.withLock { current in
                 current.terminal.imageAllowanceProvider = { [weak self] in
-                    guard let self else { return 0 }
-                    return imageBudget.allowance(for: ObjectIdentifier(self))
+                    self.map { imageBudget.allowance(for: ObjectIdentifier($0)) } ?? 0
                 }
             }
         }
@@ -582,23 +586,13 @@ extension TerminalSession {
     /// Idempotent. Pending input is discarded; a drain parked in `write(2)`
     /// fails with `EIO` once the child dies, then sees `stopped`.
     public func stop() {
-        let wasStopped = stopped.withLock { already -> Bool in
-            let was = already
-            already = true
-            return was
-        }
+        let wasStopped = stopped.withLock { already -> Bool in defer { already = true }; return already }
         guard !wasStopped else { return }
+        callbacks.withLock { $0.onOutput = nil }
         wakeResizeWaiters()
         pendingWrites.withLock { $0.removeAll() }
-        // The grid stays readable, but its images no longer count against
-        // panes that are still live. Under `state`, so a slice the reader is
-        // applying cannot report again after this.
         if let imageBudget {
-            // As a waiter, or the reader holds the lock through the rest of
-            // its batch and closing a flooding pane stalls the main thread.
-            registerStateWaiter {
-                state.withLock { _ in imageBudget.release(ObjectIdentifier(self)) }
-            }
+            registerStateWaiter { state.withLock { _ in imageBudget.release(ObjectIdentifier(self)) } }
         }
         pty.terminate()
         pty.close()

@@ -66,7 +66,7 @@ extension PaneSearch {
             shouldStop: { Task.isCancelled })
         return SweepOutcome(
             matches: result.matches,
-            status: result.isIncomplete ? .incomplete : .complete,
+            status: (result.isIncomplete || result.matches.count >= maxMatches) ? .incomplete : .complete,
             resumeRow: result.resumeRow,
             unsearchedLines: result.unsearchedLines)
     }

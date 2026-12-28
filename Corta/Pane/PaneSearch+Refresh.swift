@@ -21,67 +21,105 @@ import CortaTerminal
 /// ran out of time (and the bar's text for it), and the toggles, which start
 /// a sweep over.
 extension PaneSearch {
+    /// Captures grid and query provenance so a continued regex sweep never
+    /// applies stale matches onto cleared, resized, scrolled, or switched content.
+    struct SweepGridState: Sendable {
+        let contentIdentity: UUID
+        let columns: Int
+        let totalPushed: Int
+        let oldestRow: Int
+        let firstLiveRow: Int
+        let sessionID: UUID?
+        let query: String
+        let caseSensitive: Bool
+        let regex: Bool
+
+        nonisolated init(
+            grid: Grid, sessionID: UUID?, query: String, caseSensitive: Bool, regex: Bool
+        ) {
+            contentIdentity = grid.scrollback.contentIdentity
+            columns = grid.columns
+            totalPushed = grid.scrollback.totalPushed
+            oldestRow = grid.documentRowRange.lowerBound
+            firstLiveRow = grid.firstLiveLogicalRow
+            self.sessionID = sessionID
+            self.query = query
+            self.caseSensitive = caseSensitive
+            self.regex = regex
+        }
+    }
+
     /// Output-triggered refresh from the output-batch stage. Never scrolls, so the
     /// viewport stays on the match the user is reading.
-    ///
-    /// One sweep at most in flight. Output arriving meanwhile sets
-    /// `needsRefresh`, which `applyResults` honours; otherwise
-    /// the last output could leave results stale once the grid goes quiet.
     func scheduleBackgroundRefresh() {
-        guard bar != nil, let searchField = field, !searchField.stringValue.isEmpty, !continuedSweep else { return }
-        // Composing: the preedit is not the query, so output arriving now
-        // starts no sweep. The change that commits the text sweeps for it.
-        guard !isComposingText else { return }
+        guard bar != nil, let searchField = field, !searchField.stringValue.isEmpty,
+            !continuedSweep, !isComposingText
+        else { return }
         guard task == nil else {
             needsRefresh = true
             return
         }
-        if let landed = lastSweepLanded {
-            let elapsed = landed.duration(to: .now)
-            if elapsed < Self.refreshPacing {
-                needsRefresh = true
-                guard pacingWake == nil else { return }
-                pacingWake = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: Self.refreshPacing - elapsed)
-                    guard let self, !Task.isCancelled else { return }
-                    self.pacingWake = nil
-                    guard self.needsRefresh else { return }
-                    self.needsRefresh = false
-                    self.scheduleBackgroundRefresh()
-                }
-                return
-            }
-        }
-        // Taken only for a sweep that will run: an output batch that merely
-        // marks one owed, or waits out the pacing, needs no grid.
+        guard !holdForRefreshPacing() else { return }
         guard let grid = host?.snapshot() else { return }
+        let sessionID = host?.searchSessionID
         generation &+= 1
         let generation = self.generation
         let query = searchField.stringValue
-        let totalPushed = grid.scrollback.totalPushed
         let caseSensitive = self.caseSensitive
         let regex = self.regex
         let timeBudget = regexTimeBudget
         let gate = sweepGate
         let history = plainSearchHistory
-        task = Task.detached(priority: .utility) { [weak self] in
+        let gridState = SweepGridState(
+            grid: grid, sessionID: sessionID, query: query,
+            caseSensitive: caseSensitive, regex: regex)
+        task = Task.detached(priority: .utility) { [weak self, weak searchField] in
             gate?()
-            let outcome = Self.sweep(
+            var outcome = Self.sweep(
                 query, in: grid, caseSensitive: caseSensitive, regex: regex,
                 timeBudget: timeBudget, plainHistory: history)
-            await MainActor.run {
-                self?.applyResults(
-                    outcome, generation: generation, scrollsToMatch: false,
-                    totalPushed: totalPushed)
+            outcome.gridState = gridState
+            await MainActor.run { [weak self, weak searchField] in
+                self?.finishRefreshSweep(
+                    outcome, generation: generation, field: searchField, state: gridState)
             }
         }
     }
 
-    /// The grid the matches were found in is gone: cleared, reset, or
-    /// reflowed at a new width, where rows renumber in ways `totalPushed`
-    /// does not track. Drops the matches, highlights and count at once,
-    /// supersedes a sweep in flight, and — with the bar open — sweeps the
-    /// grid as it is now, without waiting out the refresh pacing.
+    private func holdForRefreshPacing() -> Bool {
+        guard let landed = lastSweepLanded else { return false }
+        let elapsed = landed.duration(to: .now)
+        guard elapsed < Self.refreshPacing else { return false }
+        needsRefresh = true
+        guard pacingWake == nil else { return true }
+        pacingWake = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.refreshPacing - elapsed)
+            guard let self, !Task.isCancelled else { return }
+            self.pacingWake = nil
+            guard self.needsRefresh else { return }
+            self.needsRefresh = false
+            self.scheduleBackgroundRefresh()
+        }
+        return true
+    }
+
+    private func finishRefreshSweep(
+        _ outcome: SweepOutcome, generation: Int, field searchField: NSTextField?,
+        state: SweepGridState
+    ) {
+        guard !Task.isCancelled, self.generation == generation,
+            let searchField, searchField === field,
+            searchField.stringValue == state.query,
+            caseSensitive == state.caseSensitive,
+            regex == state.regex,
+            host?.searchSessionID == state.sessionID
+        else {
+            if self.generation == generation { task = nil }
+            return
+        }
+        applyResults(outcome, generation: generation, scrollsToMatch: false, totalPushed: state.totalPushed)
+    }
+
     func invalidateResults(preservingAnchor: Bool = false) {
         if !preservingAnchor {
             reflowMatch = nil
@@ -106,118 +144,185 @@ extension PaneSearch {
         scheduleBackgroundRefresh()
     }
 
-    /// A regex sweep that ran out of time, kept for "Search older lines": the
-    /// matches it found and where the next older slice starts. Cleared by
-    /// anything that supersedes the sweep.
-    struct PendingOlderSearch {
+    struct PendingOlderSearch: Sendable {
         var matches: [SelectionRange]
         var unsearchedLines: Int
-        /// The last row of the next logical line to read, in `totalPushed`
-        /// coordinates.
         var resumeRow: Int
-        var totalPushed: Int
+        var state: SweepGridState
     }
 
-    /// Keeps a timed-out regex sweep's place, or forgets it when the results
-    /// now shown came from a sweep with nothing older left.
     func noteOlderSearch(_ outcome: SweepOutcome, totalPushed: Int) {
         guard let resumeRow = outcome.resumeRow else {
             clearOlderSearch()
             return
         }
+        let state: SweepGridState
+        if let provided = outcome.gridState {
+            state = provided
+        } else if let grid = host?.snapshot() {
+            state = SweepGridState(
+                grid: grid, sessionID: host?.searchSessionID,
+                query: field?.stringValue ?? "",
+                caseSensitive: caseSensitive, regex: regex)
+        } else {
+            clearOlderSearch()
+            return
+        }
         olderSearch = PendingOlderSearch(
             matches: outcome.matches, unsearchedLines: outcome.unsearchedLines,
-            resumeRow: resumeRow, totalPushed: totalPushed)
+            resumeRow: resumeRow, state: state)
         barModel.canSearchOlder = true
     }
 
-    /// "Search older lines": one more bounded regex sweep from where the last
-    /// one ran out of time, over the grid as it is now. Off the main thread,
-    /// and cancelled by a new query or the bar closing like any other sweep.
+    /// "Search older lines": one more bounded regex sweep sharing a single
+    /// deadline and match cap across the mutable top region, immutable retained
+    /// matches, and older history slice.
     func searchOlderLines() {
         guard let older = olderSearch, let searchField = field, bar != nil, !isComposingText,
             let grid = host?.snapshot()
         else { return }
-        // An output-driven refresh in flight is superseded: the click is a
-        // decision, not something to drop until the refresh lands.
-        cancelPendingSearch()
-        clearOlderSearch()
-        continuedSweep = true
-        let generation = self.generation
+        let sessionID = host?.searchSessionID
         let query = searchField.stringValue
         let caseSensitive = self.caseSensitive
         let regex = self.regex
+        cancelPendingSearch()
+        clearOlderSearch()
+        guard older.state.sessionID == sessionID, older.state.query == query,
+            older.state.caseSensitive == caseSensitive, older.state.regex == regex, regex
+        else { return }
+
+        continuedSweep = true
+        let generation = self.generation
         let timeBudget = regexTimeBudget
+        let gate = sweepGate
         let totalPushed = grid.scrollback.totalPushed
-        // Output since the earlier slice shifted every row by the same growth;
-        // what has scrolled out of the retained scrollback is gone.
-        let growth = ScrollbackCoordinates.growth(from: older.totalPushed, to: totalPushed)
-        let lowest = grid.documentRowRange.lowerBound
-        let priorMatches = older.matches.compactMap { range -> SelectionRange? in
-            let start = range.start.row - growth
-            guard start >= lowest else { return nil }
-            return SelectionRange(
-                start: SelectionPoint(row: start, column: range.start.column),
-                end: SelectionPoint(row: range.end.row - growth, column: range.end.column))
-        }
-        let resumeRow = older.resumeRow - growth
-        let unsearchedLines = older.unsearchedLines
-        let maxMatches = max(1, Search.defaultMatchLimit - priorMatches.count)
-        task = Task.detached(priority: .userInitiated) { [weak self] in
-            let slice = Self.sweep(
-                query, in: grid, caseSensitive: caseSensitive, regex: regex,
-                maxMatches: maxMatches, timeBudget: timeBudget, from: resumeRow)
-            // Lines that arrived since the first sweep sit newer than every
-            // row it read; the slice above never reaches them, so they get
-            // their own bounded pass.
-            let fresh = growth > 0
-                ? Self.sweep(
-                    query, in: grid, caseSensitive: caseSensitive, regex: regex,
-                    maxMatches: maxMatches, timeBudget: timeBudget, from: nil,
-                    downToRow: grid.rows - 1 - growth)
-                : nil
-            await MainActor.run {
-                self?.applyOlderSlice(
-                    slice, prior: (priorMatches, unsearchedLines), freshMatches: fresh,
-                    totalPushed: totalPushed, generation: generation)
+        let currentState = SweepGridState(
+            grid: grid, sessionID: sessionID, query: query,
+            caseSensitive: caseSensitive, regex: regex)
+
+        task = Task.detached(priority: .userInitiated) { [weak self, weak searchField] in
+            gate?()
+            var outcome = Self.continueOlderRegex(
+                older: older, query: query, in: grid,
+                caseSensitive: caseSensitive, timeBudget: timeBudget)
+            outcome.gridState = currentState
+            let hadPrior = !outcome.matches.isEmpty
+            await MainActor.run { [weak self, weak searchField] in
+                guard let self, !Task.isCancelled, self.generation == generation,
+                    let searchField, searchField === self.field,
+                    searchField.stringValue == query,
+                    self.caseSensitive == caseSensitive,
+                    self.regex == regex,
+                    self.host?.searchSessionID == sessionID
+                else {
+                    if let self, self.generation == generation { self.task = nil }
+                    return
+                }
+                self.applyResults(
+                    outcome, generation: generation,
+                    scrollsToMatch: self.matches.isEmpty && hadPrior,
+                    totalPushed: totalPushed)
             }
         }
     }
 
-    /// The older slice comes first, then what the first sweep found; the
-    /// count is still a floor while either part left lines unsearched.
-    private func applyOlderSlice(
-        _ slice: SweepOutcome, prior: (matches: [SelectionRange], unsearchedLines: Int),
-        freshMatches: SweepOutcome?,
-        totalPushed: Int, generation: Int
-    ) {
-        var outcome = slice
-        outcome.matches.append(contentsOf: prior.matches)
-        if let freshMatches {
-            outcome.matches.append(contentsOf: freshMatches.matches)
-            outcome.unsearchedLines += freshMatches.unsearchedLines
-            if freshMatches.status == .incomplete { outcome.status = .incomplete }
+    private nonisolated static func continueOlderRegex(
+        older: PendingOlderSearch, query: String, in grid: Grid,
+        caseSensitive: Bool, timeBudget: Duration
+    ) -> SweepOutcome {
+        let totalPushed = grid.scrollback.totalPushed
+        let sameProvenance = grid.scrollback.contentIdentity == older.state.contentIdentity
+            && grid.columns == older.state.columns
+            && totalPushed >= older.state.totalPushed
+        let oldest = grid.documentRowRange.lowerBound
+        let growth = sameProvenance ? ScrollbackCoordinates.growth(from: older.state.totalPushed, to: totalPushed) : 0
+        let firstChanged = max(oldest, min(grid.firstLiveLogicalRow, older.state.firstLiveRow - growth))
+        let oldestChanged = oldest > older.state.oldestRow - growth ? grid.oldestLogicalLineEnd : oldest - 1
+        let resumeRow = older.resumeRow - growth
+        let wrappedResume = resumeRow >= oldest && grid.documentLine(resumeRow).wrapped
+        guard sameProvenance, resumeRow < firstChanged, oldestChanged < firstChanged, !wrappedResume else {
+            return sweep(
+                query, in: grid, caseSensitive: caseSensitive, regex: true,
+                maxMatches: Search.defaultMatchLimit, timeBudget: timeBudget, from: nil)
         }
-        outcome.unsearchedLines += prior.unsearchedLines
-        if outcome.unsearchedLines > 0, case .complete = outcome.status {
-            outcome.status = .incomplete
-        }
-        applyResults(
-            outcome, generation: generation,
-            scrollsToMatch: prior.matches.isEmpty && !outcome.matches.isEmpty,
-            totalPushed: totalPushed)
+        return mergeOlderRegexWindow(
+            older: older, in: grid, timeBudget: timeBudget, growth: growth,
+            bounds: OlderRegexBounds(
+                oldestChanged: oldestChanged, firstChanged: firstChanged, resumeRow: resumeRow))
     }
 
-    /// Forgets a pending "Search older lines": the sweep it belonged to is
-    /// superseded, or its results are no longer the ones shown.
+    private struct OlderRegexBounds {
+        let oldestChanged: Int
+        let firstChanged: Int
+        let resumeRow: Int
+    }
+
+    private nonisolated static func isIncomplete(_ status: SweepOutcome.Status) -> Bool {
+        if case .incomplete = status { return true }
+        return false
+    }
+
+    private nonisolated static func mergeOlderRegexWindow(
+        older: PendingOlderSearch, in grid: Grid, timeBudget: Duration, growth: Int,
+        bounds: OlderRegexBounds
+    ) -> SweepOutcome {
+        let deadline = SuspendingClock.now + timeBudget
+        let fresh = sweep(
+            older.state.query, in: grid, caseSensitive: older.state.caseSensitive, regex: true,
+            maxMatches: Search.defaultMatchLimit, timeBudget: timeBudget,
+            from: nil, downToRow: bounds.firstChanged - 1)
+        if isIncomplete(fresh.status), fresh.resumeRow != nil || fresh.matches.count >= Search.defaultMatchLimit {
+            return fresh
+        }
+        let sliceStart = max(bounds.resumeRow, bounds.oldestChanged)
+        let immutablePrior = older.matches.compactMap { range -> SelectionRange? in
+            let start = range.start.row - growth
+            let end = range.end.row - growth
+            guard start > sliceStart, end < bounds.firstChanged else { return nil }
+            return SelectionRange(
+                start: SelectionPoint(row: start, column: range.start.column),
+                end: SelectionPoint(row: end, column: range.end.column))
+        }
+        let roomAfterFresh = max(0, Search.defaultMatchLimit - fresh.matches.count)
+        let keptPrior = Array(immutablePrior.suffix(roomAfterFresh))
+        let sliceLimit = roomAfterFresh - keptPrior.count
+        var combined = fresh
+        combined.unsearchedLines += older.unsearchedLines
+        guard sliceLimit > 0 else {
+            combined.matches = keptPrior + fresh.matches
+            combined.status = .incomplete
+            combined.resumeRow = nil
+            return combined
+        }
+        let oldest = grid.documentRowRange.lowerBound
+        let remainingBudget = max(.zero, SuspendingClock.now.duration(to: deadline))
+        let slice: SweepOutcome
+        if sliceStart >= oldest && remainingBudget > .zero {
+            slice = sweep(
+                older.state.query, in: grid, caseSensitive: older.state.caseSensitive, regex: true,
+                maxMatches: sliceLimit, timeBudget: remainingBudget, from: sliceStart)
+        } else if sliceStart >= oldest {
+            slice = SweepOutcome(matches: [], status: .incomplete, resumeRow: sliceStart)
+        } else {
+            slice = SweepOutcome(matches: [], status: .complete)
+        }
+        var merged = slice
+        merged.matches.append(contentsOf: keptPrior)
+        merged.matches.append(contentsOf: fresh.matches)
+        merged.unsearchedLines += combined.unsearchedLines
+        if merged.unsearchedLines > 0 || isIncomplete(fresh.status) || immutablePrior.count > keptPrior.count
+            || merged.matches.count >= Search.defaultMatchLimit
+        {
+            merged.status = .incomplete
+        }
+        return merged
+    }
+
     func clearOlderSearch() {
         olderSearch = nil
         barModel.canSearchOlder = false
     }
 
-    /// The bar's count or status text. An incomplete sweep with no matches is
-    /// a floor, not a verdict: it says the search covered only part of the
-    /// document rather than "No Results".
     func updateCountLabel() {
         guard bar != nil else { return }
         if status == .invalidPattern {
@@ -226,40 +331,31 @@ extension PaneSearch {
             barModel.countText = L10n.text("search.patternTooSlow")
         } else if matches.isEmpty {
             if status == .incomplete, field?.stringValue.isEmpty == false {
-                // The sweep stopped early: the count is a floor, not a verdict.
                 barModel.countText = L10n.text("search.notAllLines")
             } else {
                 barModel.countText =
                     field?.stringValue.isEmpty == false ? L10n.text("search.noResults") : ""
             }
         } else if let current = currentMatchIndex {
-            // "+" when the sweep stopped early (the match cap, an over-long line, or
-            // the time budget): there may be uncounted matches.
             barModel.countText =
                 "\(current + 1)/\(matches.count)"
                 + (status == .incomplete ? "+" : "")
         }
     }
 
-    /// Flips this pane's case sensitivity and saves it as the default for
-    /// bars opened later; other open bars keep theirs.
     func toggleSearchCase() {
         caseSensitive.toggle()
         if !ConfigurationStore.shared.update({ $0.searchCaseSensitive = self.caseSensitive }) {
-            // A failed write rolls the config back; match it.
             caseSensitive = ConfigurationStore.shared.configuration.searchCaseSensitive
         }
         barModel.caseSensitive = caseSensitive
-        // The list changes; re-find the place rather than keep it.
         currentMatchAnchor = nil
         updateResults(scrollsToMatch: true)
     }
 
-    /// As `toggleSearchCase`, for regex mode.
     func toggleSearchRegex() {
         regex.toggle()
         if !ConfigurationStore.shared.update({ $0.searchRegex = self.regex }) {
-            // See `toggleSearchCase`.
             regex = ConfigurationStore.shared.configuration.searchRegex
         }
         barModel.regex = regex

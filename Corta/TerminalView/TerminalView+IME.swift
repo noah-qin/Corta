@@ -63,12 +63,13 @@ extension TerminalView: NSTextInputClient {
         }
         noteUserInput()
         if let event = NSApp.currentEvent { noteKeystrokeForMetrics(at: event.timestamp) }
-        InputLatencySignposts.measure(.keyDown) { onKeyBytes?(bytes) }
+        InputLatencySignposts.measure(.keyDown) { _ = deliverKeyBytes(bytes) }
     }
 
     /// Repositions and redraws the overlay; an empty string cancels.
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         pendingSequence = .init()
+        resetDeliveredKeys()
         guard activeCopyMode == nil else { return }
         let attributed: NSAttributedString =
             switch string {
@@ -95,6 +96,7 @@ extension TerminalView: NSTextInputClient {
     /// half-composed input to the PTY.
     override func resignFirstResponder() -> Bool {
         pendingSequence = .init()
+        resetDeliveredKeys()
         discardComposition()
         let accepted = super.resignFirstResponder()
         onInputContextChange?()
@@ -232,7 +234,7 @@ extension TerminalView: NSTextInputClient {
         guard let bytes else { return }
         noteUserInput()
         if let event = NSApp.currentEvent { noteKeystrokeForMetrics(at: event.timestamp) }
-        InputLatencySignposts.measure(.keyDown) { onKeyBytes?(bytes) }
+        InputLatencySignposts.measure(.keyDown) { _ = deliverKeyBytes(bytes) }
     }
 }
 

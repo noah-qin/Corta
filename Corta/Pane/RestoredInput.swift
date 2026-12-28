@@ -21,13 +21,14 @@
 final class RestoredInput {
     private var bytes: [UInt8]? = []
 
-    func append(_ chunk: [UInt8]) {
-        guard let count = bytes?.count else { return }
+    func append(_ chunk: [UInt8]) -> Bool {
+        guard let count = bytes?.count else { return false }
         guard chunk.count <= 4_096 - count else {
             cancel()
-            return
+            return false
         }
         bytes?.append(contentsOf: chunk)
+        return true
     }
 
     func cancel() {

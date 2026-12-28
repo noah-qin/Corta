@@ -426,4 +426,15 @@ struct SearchTests {
         #expect(olderOnly.matches.count == 1)
         #expect(olderOnly.matches.first == all.matches.first)
     }
+
+    @Test("a bounded downToRow sweep never returns a resumeRow at or below downToRow")
+    func downToRowTimeoutDoesNotResumePastBound() {
+        var terminal = Terminal(rows: 4, columns: 40, scrollbackLimit: 100)
+        for index in 0..<20 { terminal.feed(Array("row \(index)\r\n".utf8)) }
+        let newest = terminal.grid.documentRowRange.upperBound - 1
+        let bound = newest - 2
+        let result = Search.findRegex(
+            "row", in: terminal.grid, timeBudget: .zero, from: newest, downToRow: bound)
+        #expect(result.resumeRow.map { $0 > bound } ?? true)
+    }
 }
