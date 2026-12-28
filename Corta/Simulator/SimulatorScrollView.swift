@@ -17,15 +17,65 @@
 import AppKit
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var simulatorMagnifying = false
+}
+
+/// Claim a host pan before hit-testing the SwiftUI, Android or DeviceKit
+/// document. The initial decision owns the gesture until mouse-up.
+final class SimulatorViewport: NSScrollView {
+    private var panStart: (pointer: CGPoint, origin: CGPoint)?
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let target = super.hitTest(point) else { return nil }
+        guard let event = NSApp.currentEvent, event.type == .leftMouseDown,
+            event.window === window, magnification > 1,
+            !event.modifierFlags.contains(.command),
+            CGEventSource.keyState(.combinedSessionState, key: 49),
+            target === contentView || target.isDescendant(of: contentView) else { return target }
+        return self
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard magnification > 1, CGEventSource.keyState(.combinedSessionState, key: 49) else {
+            super.mouseDown(with: event)
+            return
+        }
+        panStart = (event.locationInWindow, contentView.bounds.origin)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = panStart else { super.mouseDragged(with: event); return }
+        guard magnification > 1 else { panStart = nil; return }
+        let origin = Self.panOrigin(from: start.origin, pointer: start.pointer, to: event.locationInWindow,
+                                    scale: magnification, flipped: contentView.isFlipped)
+        let proposed = CGRect(origin: origin, size: contentView.bounds.size)
+        contentView.scroll(to: contentView.constrainBoundsRect(proposed).origin)
+        reflectScrolledClipView(contentView)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard panStart != nil else { super.mouseUp(with: event); return }
+        panStart = nil
+    }
+
+    static func panOrigin(from origin: CGPoint, pointer: CGPoint, to target: CGPoint,
+                          scale: CGFloat, flipped: Bool) -> CGPoint {
+        CGPoint(x: origin.x + (pointer.x - target.x) / scale,
+                y: origin.y + (pointer.y - target.y) * (flipped ? -1 : 1) / scale)
+    }
+}
+
 /// AppKit owns magnification and panning. The hosted device keeps the
 /// same identity while zooming, so the native renderer stays attached.
 struct SimulatorScrollView<Content: View>: NSViewRepresentable {
     @Binding var zoom: CGFloat
+    @Binding var magnifying: Bool
     let size: CGSize
     @ViewBuilder let content: () -> Content
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
+        let scroll = SimulatorViewport()
         scroll.drawsBackground = false
         scroll.horizontalScrollElasticity = .none
         scroll.verticalScrollElasticity = .none
@@ -46,7 +96,7 @@ struct SimulatorScrollView<Content: View>: NSViewRepresentable {
         return scroll
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator($zoom) }
+    func makeCoordinator() -> Coordinator { Coordinator($zoom, $magnifying) }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? NSHostingView<Content> else { return }
@@ -59,8 +109,12 @@ struct SimulatorScrollView<Content: View>: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSGestureRecognizerDelegate {
         let zoom: Binding<CGFloat>
-        private(set) var isMagnifying = false
-        init(_ zoom: Binding<CGFloat>) { self.zoom = zoom }
+        let magnifying: Binding<Bool>
+        var isMagnifying: Bool { magnifying.wrappedValue }
+        init(_ zoom: Binding<CGFloat>, _ magnifying: Binding<Bool>) {
+            self.zoom = zoom
+            self.magnifying = magnifying
+        }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
             NSEvent.modifierFlags.contains(.command)
@@ -74,11 +128,11 @@ struct SimulatorScrollView<Content: View>: NSViewRepresentable {
         }
 
         @objc func willZoom(_ note: Notification) {
-            isMagnifying = true
+            magnifying.wrappedValue = true
         }
 
         @objc func didZoom(_ note: Notification) {
-            isMagnifying = false
+            magnifying.wrappedValue = false
             if let scroll = note.object as? NSScrollView { zoom.wrappedValue = scroll.magnification }
         }
     }

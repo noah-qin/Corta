@@ -32,6 +32,19 @@ nonisolated extension AndroidEmulatorInput {
 
         var releases: [[UInt8]] { releaseEvents.compactMap(\.streamPayload) }
 
+        // A unary request can reach the emulator before its reply or even
+        // if the transport fails. Reserve releases on send, retire on ACK.
+        mutating func sending(_ event: Event) {
+            switch event {
+            case .touch(_, _, true, _), .contacts(_, .some), .key(_, .down):
+                record(event)
+            case .mouse(_, _, let buttons) where buttons != 0:
+                record(event)
+            default:
+                break
+            }
+        }
+
         mutating func record(_ event: Event) {
             switch event {
             case .touch(let x, let y, let pressed, _):

@@ -35,6 +35,9 @@ struct SimulatorTouchOverlayView: View {
     var bezelPadding: CGFloat = 0
     let onTouch: ((CGPoint, SimulatorHIDBridge.TouchPhase) -> Void)?
 
+    @Environment(\.simulatorMagnifying) private var magnifying
+    @GestureState private var dragActive = false
+    @State private var ignoreDrag = false
     @State private var hoverPoint: CGPoint?
     @State private var pressPoint: CGPoint?
     @State private var isDragging = false
@@ -74,8 +77,13 @@ struct SimulatorTouchOverlayView: View {
                 }
                 .gesture(
                     DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                        .updating($dragActive) { _, active, _ in active = true }
                         .onChanged { value in
-                            guard isDragging || !NSEvent.modifierFlags.contains(.command) else { return }
+                            guard !magnifying, !ignoreDrag else { ignoreDrag = true; return }
+                            guard isDragging || !NSEvent.modifierFlags.contains(.command) else {
+                                ignoreDrag = true
+                                return
+                            }
                             let local = clamped(toScreenPoint(value.location))
                             hoverPoint = local
                             pressPoint = local
@@ -85,6 +93,7 @@ struct SimulatorTouchOverlayView: View {
                             onTouch?(normalized(local), phase)
                         }
                         .onEnded { value in
+                            ignoreDrag = false
                             guard isDragging else { return }
                             let local = clamped(toScreenPoint(value.location))
                             isDragging = false
@@ -120,6 +129,23 @@ struct SimulatorTouchOverlayView: View {
             }
         }
         .frame(width: totalSize.width, height: totalSize.height)
+        .onChange(of: magnifying) { _, live in
+            guard live, dragActive || isDragging else { return }
+            ignoreDrag = true
+            releaseTouch()
+        }
+        .onChange(of: dragActive) { _, active in
+            // A cancelled drag doesn't call onEnded.
+            if !active { ignoreDrag = false; releaseTouch() }
+        }
+        .onDisappear { ignoreDrag = false; releaseTouch() }
+    }
+
+    private func releaseTouch() {
+        guard isDragging, let point = pressPoint else { return }
+        isDragging = false
+        pressPoint = nil
+        onTouch?(normalized(point), .ended)
     }
 
     private func toScreenPoint(_ location: CGPoint) -> CGPoint {

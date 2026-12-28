@@ -42,8 +42,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
                 return Message.field(2, bytes: Message.touch(x: x, y: y, pressed: pressed))
             case .contacts(let bytes, _): return Message.field(2, bytes: bytes)
             case .mouse(let x, let y, let buttons):
-                let position = Message.field(1, varint: UInt64(max(x, 0))) + Message.field(2, varint: UInt64(max(y, 0)))
-                return Message.field(3, bytes: position + Message.field(3, varint: UInt64(buttons & 7)))
+                return Message.field(3, bytes: Self.mousePayload(x, y, buttons))
             case .wheel(let dx, let dy):
                 let wheel = Message.field(1, varint: UInt64(bitPattern: Int64(dx)))
                     + Message.field(2, varint: UInt64(bitPattern: Int64(dy)))
@@ -117,14 +116,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         guard !releases.isEmpty else { connection.close(); return }
         let group = DispatchGroup()
         for event in releases {
-            let request: (String, [UInt8])
-            switch event {
-            case .contacts(let data, _): request = ("sendTouch", data)
-            case .touch(let x, let y, _, _):
-                request = ("sendTouch", AndroidEmulatorMessages.touch(x: x, y: y, pressed: false))
-            case .key(let name, _): request = ("sendKey", AndroidEmulatorMessages.key(name, action: .up))
-            default: continue
-            }
+            guard let request = event.unaryRequest else { continue }
             group.enter()
             connection.call(method: request.0, message: request.1, onMessage: { _ in }, onClose: { _ in group.leave() })
         }
@@ -185,47 +177,34 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     }
 
     private func sendUnary(_ item: Pending, connection: AndroidGRPCConnection) {
-        let method: String
-        let message: [UInt8]
-        switch item.event {
-        case .touch(let x, let y, let pressed, _):
-            method = "sendTouch"
-            message = AndroidEmulatorMessages.touch(x: x, y: y, pressed: pressed)
-        case .key(let name, let action):
-            method = "sendKey"
-            message = AndroidEmulatorMessages.key(name, action: action)
-        case .contacts(let data, _):
-            method = "sendTouch"
-            message = data
-        case .mouse, .wheel:
+        guard let (method, message) = item.event.unaryRequest else {
             item.onUnavailable?()
             queue.async { self.sendNext() }
             return
-        case .clipboard(let text):
-            method = "setClipboard"
-            message = AndroidEmulatorMessages.clipboard(text)
-        case .text(let text):
-            method = "sendKey"
-            message = AndroidEmulatorMessages.text(text)
         }
-
         requestCount += 1
         let request = requestCount
         inFlight = request
         let serial = item.serial
+        held[serial, default: HeldInput()].sending(item.event)
         connection.call(method: method, message: message, onMessage: { _ in }, onClose: { [weak self] succeeded in
             guard let self else { return }
             self.queue.async {
                 guard self.inFlight == request else { return }
+                // invalidate may already have balanced this input. A late
+                // response must not recreate held state on a new connection.
+                guard self.connections[serial] === connection else {
+                    item.result?(false)
+                    self.complete(request)
+                    return
+                }
                 item.result?(succeeded)
                 if succeeded {
                     self.held[serial, default: HeldInput()].record(item.event)
                 } else {
                     Self.logger.error("\(method, privacy: .public) failed for \(serial, privacy: .public)")
-                    if self.connections[serial] === connection {
-                        self.recover(serial, after: connection)
-                        connection.close()
-                    }
+                    self.recover(serial, after: connection)
+                    connection.close()
                 }
                 self.complete(request)
             }
@@ -287,5 +266,27 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         else { return nil }
         connections[serial] = connection
         return connection
+    }
+}
+
+nonisolated extension AndroidEmulatorInput.Event {
+    static func mousePayload(_ x: Int, _ y: Int, _ buttons: Int) -> [UInt8] {
+        typealias Message = AndroidEmulatorMessages
+        return Message.field(1, varint: UInt64(max(x, 0))) + Message.field(2, varint: UInt64(max(y, 0)))
+            + Message.field(3, varint: UInt64(buttons & 7))
+    }
+
+    var unaryRequest: (String, [UInt8])? {
+        typealias Message = AndroidEmulatorMessages
+        switch self {
+        case .touch(let x, let y, let pressed, _):
+            return ("sendTouch", Message.touch(x: x, y: y, pressed: pressed))
+        case .contacts(let bytes, _): return ("sendTouch", bytes)
+        case .mouse(let x, let y, let buttons): return ("sendMouse", Self.mousePayload(x, y, buttons))
+        case .key(let name, let action): return ("sendKey", Message.key(name, action: action))
+        case .text(let text): return ("sendKey", Message.text(text))
+        case .clipboard(let text): return ("setClipboard", Message.clipboard(text))
+        case .wheel: return nil
+        }
     }
 }

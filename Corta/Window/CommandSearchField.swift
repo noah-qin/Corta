@@ -50,15 +50,7 @@ struct CommandSearchField: NSViewRepresentable {
     func updateNSView(_ field: NSSearchField, context: Context) {
         let coordinator = context.coordinator
         coordinator.owner = self
-        if WorkspaceKeys.isComposing(field.currentEditor()) {
-            if coordinator.committed != text { coordinator.pendingExternal = text }
-            return
-        }
-        coordinator.pendingExternal = nil
-        coordinator.committed = text
-        if field.stringValue != text {
-            field.stringValue = text
-        }
+        coordinator.synchronize(field)
     }
 
     final class Coordinator: NSObject, NSSearchFieldDelegate {
@@ -68,6 +60,19 @@ struct CommandSearchField: NSViewRepresentable {
         init(_ owner: CommandSearchField) {
             self.owner = owner
             committed = owner.text
+        }
+
+        func synchronize(_ field: NSSearchField) {
+            let value = owner.text
+            if WorkspaceKeys.isComposing(field.currentEditor()) {
+                // A second reset may have restored the original query while
+                // the IME was still open. Only the latest value may win.
+                pendingExternal = committed == value ? nil : value
+                return
+            }
+            pendingExternal = nil
+            committed = value
+            if field.stringValue != value { field.stringValue = value }
         }
 
         func controlTextDidChange(_ note: Notification) {

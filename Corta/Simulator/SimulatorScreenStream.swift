@@ -74,6 +74,11 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
         var stopped = false
         var panelProbe: Task<Void, Never>?
         var panelRevision = 0
+
+        var visiblePanel: SimulatorIntegratedPanel? {
+            guard !paused, !stopped, let active, verified || active.integratedIDs.count == 1 else { return nil }
+            return active
+        }
     }
 
     let udid: String
@@ -215,29 +220,22 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
     }
 
     private func attachPrimaryScreen(_ list: [AnyObject]) {
-        // A provisional screen may paint but cannot authorize a touch.
-        // Never show an arbitrary external screen while discovery catches up.
+        // Subscribe while the public display query runs. A cached display
+        // can warm its surface, but only updatePanel may publish a route.
         let available = list.compactMap { screen -> (AnyObject, UInt32)? in
             guard let id = Self.screenID(screen), id > 0 else { return nil }
             return (screen, id)
         }
         guard !available.isEmpty else { onFailure("No simulator framebuffer."); return }
-        let ids = available.map { $0.1 }
-        let hint = initial.flatMap { ids.contains($0.id) ? $0 : nil }
-        var provisional = hint
-        if hint == nil, ids.contains(1) {
-            provisional = SimulatorIntegratedPanel(id: 1, type: 0, orientation: 1, lit: true)
-        }
         guard lock.withLock({
             guard !state.stopped else { return false }
             for (screen, id) in available { state.candidates[id] = screen }
-            state.active = provisional
             return true
         }) else { return }
-        for (screen, id) in available where id == provisional?.id || hint?.integratedIDs.contains(id) == true {
+        refreshPanel(immediate: true)
+        for (screen, id) in available where initial?.id == id || initial?.integratedIDs.contains(id) == true {
             registerCallbacks(on: screen, id: id)
         }
-        refreshPanel(immediate: true)
     }
 
     private static func screenID(_ screen: AnyObject) -> UInt32? {
@@ -274,7 +272,7 @@ nonisolated extension SimulatorScreenStream {
             screen, selector, uuid, streamQueue,
             { [weak self] in
                 guard let self, self.lock.withLock({
-                    !self.state.stopped && !self.state.paused && self.state.active?.id == id
+                    self.state.visiblePanel?.id == id
                 }) else { return }
                 self.onFrame()
             },
@@ -289,8 +287,8 @@ nonisolated extension SimulatorScreenStream {
         let orientation = lock.withLock { () -> UInt32? in
             guard !state.stopped else { return nil }
             state.registrations[id]?.surface = surface
-            guard !state.paused, state.active?.id == id else { return nil }
-            return state.active?.orientation
+            guard let panel = state.visiblePanel, panel.id == id else { return nil }
+            return panel.orientation
         }
         if let orientation { onSurfaceUpdate(surface, orientation) }
     }
@@ -309,18 +307,22 @@ nonisolated extension SimulatorScreenStream {
             let resume = self.lock.withLock { () -> Resume? in
                 guard !self.state.stopped, self.state.paused != value else { return nil }
                 self.state.paused = value
-                guard !value else { return nil }
+                self.state.verified = false
+                if value {
+                    self.state.panelRevision &+= 1
+                    self.state.panelProbe?.cancel()
+                    return nil
+                }
                 let panel = self.state.active
                 let surface = panel.flatMap { self.state.registrations[$0.id]?.surface }
                 return Resume(panel: panel, surface: surface)
             }
             guard let resume else { return }
-            if let panel = resume.panel, let surface = resume.surface {
+            if let panel = resume.panel, panel.integratedIDs.count == 1, let surface = resume.surface {
                 self.onSurfaceUpdate(surface, panel.orientation)
             }
-            // Device Hub may rotate the guest during occlusion without a
-            // properties callback. Paint the retained frame immediately and
-            // revalidate its axes before accepting any new input.
+            // A single built-in screen cannot change identity on wake. A
+            // folded device must recheck the route before publishing again.
             self.refreshPanel(immediate: true)
         }
     }
@@ -391,15 +393,16 @@ nonisolated extension SimulatorScreenStream {
         let change = lock.withLock { () -> (changed: Bool, surface: IOSurface?)? in
             // Rotation can supersede the probe during registration. Check
             // the revision and publish the new axes in one critical section.
-            guard !state.stopped, state.panelRevision == revision,
+            guard !state.stopped, !state.paused, state.panelRevision == revision,
                 let registration = state.registrations[panel.id] else { return nil }
-            let changed = state.active?.id != panel.id
+            // A fold or wake can replace the surface while routing is gated.
+            let changed = state.visiblePanel?.id != panel.id && (state.active != nil || registration.surface != nil)
             state.active = panel
             state.verified = true
             return (changed, registration.surface)
         }
         guard let change else {
-            if lock.withLock({ !state.stopped && state.panelRevision == revision }) {
+            if lock.withLock({ !state.stopped && !state.paused && state.panelRevision == revision }) {
                 onFailure("Confirmed panel has no framebuffer.")
             }
             return

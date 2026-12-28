@@ -85,9 +85,12 @@ nonisolated enum SimulatorDeviceChrome {
             return nil
         }()
 
-        guard let bundlePath = resolvedBundlePath else {
-            return .defaultPhone
-        }
+        // A missing or unreadable device bundle must not change the tablet's
+        // aspect, margins or downsampling mode. Retry transient failures later.
+        let typeID = deviceTypeIdentifier ?? udid.flatMap { SimctlManager.deviceTypeIdentifier(for: $0) }
+        let fallback: SimulatorDeviceChromeProfile = typeID?.split(separator: ".").last?.hasPrefix("iPad") == true
+            ? .defaultTablet : .defaultPhone
+        guard let bundlePath = resolvedBundlePath else { return fallback }
 
         if let cached = cache.withLock({ $0[bundlePath] }) {
             return cached
@@ -98,10 +101,10 @@ nonisolated enum SimulatorDeviceChrome {
         let capabilitiesData = try? Data(contentsOf: resourcesURL.appendingPathComponent("capabilities.plist"))
         let profileData = try? Data(contentsOf: resourcesURL.appendingPathComponent("profile.plist"))
 
-        let resolved = parseProfile(
+        guard let resolved = parseProfile(
             capabilitiesPlistData: capabilitiesData,
             profilePlistData: profileData,
-            chromeBundleURL: nil) ?? .defaultPhone
+            chromeBundleURL: nil) else { return fallback }
 
         cache.withLock { $0[bundlePath] = resolved }
         return resolved

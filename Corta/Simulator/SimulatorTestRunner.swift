@@ -32,6 +32,19 @@ actor SimulatorTestRunner {
         return UUID(uuidString: id) == target
     }
 
+    func isReady(udid: String) async -> Bool {
+        guard Self.enabled(udid), let folder = try? await container(udid) else { return false }
+        let file = folder.appendingPathComponent("corta-ready")
+        guard let session = try? String(contentsOf: file, encoding: .utf8),
+              UUID(uuidString: session) != nil,
+              let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+              abs(modified.timeIntervalSinceNow) <= 15 else {
+            directory = nil
+            return false
+        }
+        return true
+    }
+
     func setAngle(_ degrees: Int, udid: String) async throws {
         let result = try await request(["angle": String(degrees)], udid: udid)
         guard let actual = Int(String(decoding: result, as: UTF8.self)), abs(actual - degrees) <= 2 else {
@@ -41,7 +54,10 @@ actor SimulatorTestRunner {
 
     func hierarchy(udid: String) async throws -> Data {
         guard let bundle = DiagnosticsEnvironment.xcuiBundle() else { throw unavailable }
-        return try await request(["bundle": bundle], udid: udid)
+        guard await isReady(udid: udid) else { throw unavailable }
+        // XCTest can wait five seconds for a newly launched app to idle.
+        // Only read-only lookups get the longer deadline.
+        return try await request(["bundle": bundle, "alerts": "1"], udid: udid, timeout: 8)
     }
 
     private func container(_ udid: String) async throws -> URL {
@@ -55,7 +71,7 @@ actor SimulatorTestRunner {
         return folder
     }
 
-    private func request(_ fields: [String: String], udid: String) async throws -> Data {
+    private func request(_ fields: [String: String], udid: String, timeout: Int = 3) async throws -> Data {
         guard Self.enabled(udid), !inFlight else { throw unavailable }
         inFlight = true
         defer { inFlight = false }
@@ -70,7 +86,7 @@ actor SimulatorTestRunner {
         let id = UUID().uuidString
         command["id"] = id
         command["session"] = session
-        command["expires"] = String(Date().addingTimeInterval(3).timeIntervalSince1970)
+        command["expires"] = String(Date().addingTimeInterval(TimeInterval(timeout)).timeIntervalSince1970)
         let source = folder.appendingPathComponent("corta-request")
         let response = folder.appendingPathComponent("corta-" + id)
         try Task.checkCancellation()
@@ -82,11 +98,17 @@ actor SimulatorTestRunner {
                 try? FileManager.default.removeItem(at: source)
             }
         }
-        let deadline = ContinuousClock.now + .seconds(3)
+        let deadline = ContinuousClock.now + .seconds(timeout)
         repeat {
             try await Task.sleep(for: .milliseconds(8))
             if let handle = try? FileHandle(forReadingFrom: response) {
                 defer { try? handle.close() }
+                // Reject responses from an earlier session, without polling
+                // the heartbeat file on every iteration.
+                guard (try? String(contentsOf: ready, encoding: .utf8)) == session else {
+                    directory = nil
+                    throw unavailable
+                }
                 return try handle.read(upToCount: 2_097_153) ?? Data()
             }
         } while ContinuousClock.now < deadline

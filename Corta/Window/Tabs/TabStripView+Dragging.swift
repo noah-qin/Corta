@@ -19,6 +19,41 @@ import AppKit
 // MARK: - Dragging: reorder, tear off, edge scroll
 
 extension TabStripView {
+    /// A tab under the pointer: where the press began, and whether it has
+    /// moved far enough to be a drag rather than a click.
+    struct Drag {
+        var index: Int
+        var start: NSPoint
+        var moved = false
+        /// Pulled off the strip: a preview follows the pointer, and letting
+        /// go moves the tab to another window or a window of its own.
+        var tornOff = false
+        /// The last pointer position, in strip coordinates, for the edge
+        /// scroll to re-place the tab as the row moves under it.
+        var point: NSPoint = .zero
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard let source = sender.draggingSource as? TabStripView,
+              source.dragSession != nil, source.drag != nil, window?.isOnActiveSpace == true,
+              sender.draggingSourceOperationMask.contains(.move) else { return [] }
+        return .move
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        // Commit once in the source's endedAt callback after AppKit releases the preview.
+        draggingUpdated(sender) == .move
+    }
+
+    /// The press that started a drag has nowhere to end once the window goes.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { cancelDrag() }
+    }
 
     /// Lets go of a drag whose tab closed or whose window went: no mouse-up
     /// will come here, so nothing else would take the preview off the screen.
@@ -26,6 +61,7 @@ extension TabStripView {
         drag = nil
         stopEdgeScroll()
         hideDragPreview()
+        needsLayout = true
     }
 
     func itemMouseDown(_ index: Int, event: NSEvent) {
@@ -46,6 +82,16 @@ extension TabStripView {
         guard var current = drag, views.indices.contains(current.index) else { return }
         let point = convert(event.locationInWindow, from: nil)
         if !current.moved, abs(point.x - current.start.x) < 4, abs(point.y - current.start.y) < 4 { return }
+        if dragKeyMonitor == nil {
+            dragKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, self.drag?.moved == true, event.keyCode == 53,
+                    event.window === self.window else { return event }
+                let nativeSession = self.dragSession != nil
+                self.cancelDrag()
+                // Let AppKit dismiss its own drag image on Escape as well.
+                return nativeSession ? event : nil
+            }
+        }
         current.moved = true
         current.point = point
         let off = point.y < -Self.tearDistance || point.y > bounds.height + Self.tearDistance
@@ -86,8 +132,7 @@ extension TabStripView {
     /// Held at a faded edge of an overflowing row, the dragged tab scrolls
     /// it, so a tab can be carried to a place that was out of view.
     private func updateEdgeScroll(at point: NSPoint) {
-        let direction: CGFloat = point.x < Self.fadeWidth ? -1 : point.x > bounds.width - Self.fadeWidth ? 1 : 0
-        guard direction != 0, maximumOffset > 0 else {
+        guard Self.edgeVelocity(x: point.x, width: bounds.width) != 0, maximumOffset > 0 else {
             stopEdgeScroll()
             return
         }
@@ -99,13 +144,9 @@ extension TabStripView {
                 self?.stopEdgeScroll()
                 return
             }
-            let edge: CGFloat = current.point.x < Self.fadeWidth ? -1
-                : current.point.x > self.bounds.width - Self.fadeWidth ? 1 : 0
-            let distance = min(current.point.x, self.bounds.width - current.point.x)
-            let pressure = min(1, max(0, 1 - distance / Self.fadeWidth))
-            let speed = 80 + 400 * pressure * pressure
-            let next = min(max(0, self.offset + edge * speed * min(delta, 0.05)), self.maximumOffset)
-            guard edge != 0, next != self.offset else {
+            let speed = Self.edgeVelocity(x: current.point.x, width: self.bounds.width)
+            let next = min(max(0, self.offset + speed * min(delta, 0.05)), self.maximumOffset)
+            guard speed != 0, next != self.offset else {
                 self.stopEdgeScroll()
                 return
             }
@@ -113,6 +154,15 @@ extension TabStripView {
             self.placeDraggedTab()
             self.layoutSubtreeIfNeeded()
         }
+    }
+
+    static func edgeVelocity(x: CGFloat, width: CGFloat) -> CGFloat {
+        guard width > 2 * fadeWidth else { return 0 }
+        let distance = min(x, width - x)
+        guard distance < fadeWidth else { return 0 }
+        let pressure = min(1, 1 - distance / fadeWidth)
+        let speed = 80 + 400 * pressure * pressure
+        return x < fadeWidth ? -speed : speed
     }
 
     func stopEdgeScroll() {
@@ -170,6 +220,8 @@ extension TabStripView {
     }
 
     func hideDragPreview() {
+        if let dragKeyMonitor { NSEvent.removeMonitor(dragKeyMonitor) }
+        dragKeyMonitor = nil
         dragSession = nil
         for view in views where view.alphaValue < 1 { view.alphaValue = 1 }
     }

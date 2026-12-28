@@ -29,10 +29,12 @@ extension SimulatorSidebarView {
                     .id(overlay.id)
             } else if model.isPresenting || model.previewImage != nil {
                 GeometryReader { proxy in
-                    SimulatorScrollView(zoom: $model.zoom, size: proxy.size) {
+                    SimulatorScrollView(zoom: $model.zoom, magnifying: $magnifying, size: proxy.size) {
                         previewContent.id(model.device?.udid)
+                            .environment(\.simulatorMagnifying, magnifying)
                             .frame(width: proxy.size.width, height: proxy.size.height)
                     }
+                    .onDisappear { magnifying = false }
                 }
             } else if model.isBooting {
                 VStack(spacing: 12) {

@@ -29,6 +29,7 @@ struct SimulatorSidebarView: View {
     @Environment(\.accessibilityReduceTransparency) var reduceTransparency
     @Environment(\.colorSchemeContrast) var contrast
     @State var isDropTargeted = false
+    @State var magnifying = false
     @State private var textInput = ""
     @State private var narrow = false
     @State private var interactiveHost: URL?

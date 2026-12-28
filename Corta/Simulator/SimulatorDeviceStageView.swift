@@ -25,15 +25,19 @@ struct SimulatorDeviceStage: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static func resolvedStyle(_ style: SimulatorFrameStyle, display: SimulatorDisplaySpec,
+                              android: Bool) -> SimulatorFrameStyle {
+        guard !android, style == .device else { return style }
+        return display.shell.flatMap { SimulatorShellImages.image($0) } == nil ? .compact : .device
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let profile = model.chromeProfile
             let surfaceSize = activeSurfaceSize
             let display = profile.display(matching: surfaceSize)
             let isTurned = model.hasLiveStream && !model.isAndroid && model.orientation.isLandscape
-            let missingShell = !model.isAndroid && model.frameStyle == .device
-                && display.shell.flatMap { SimulatorShellImages.image($0) } == nil
-            let style: SimulatorFrameStyle = missingShell ? .compact : model.frameStyle
+            let style = Self.resolvedStyle(model.frameStyle, display: display, android: model.isAndroid)
             let layout = SimulatorDeviceStageLayout(
                 panelAspectSize: panelAspectSize(surfaceSize: surfaceSize, display: display),
                 availableSize: proxy.size,

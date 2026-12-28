@@ -71,7 +71,6 @@ struct AndroidPointerView: NSViewRepresentable {
         var onTouch: ((CGPoint, SimulatorHIDBridge.TouchPhase) -> Void)?
         private var multi = false
         private var magnifying = false
-        private var panStart: (CGPoint, CGPoint)?
         private var moves = 0
         private var downTime: TimeInterval = 0
         private var glide: Task<Void, Never>?
@@ -84,11 +83,6 @@ struct AndroidPointerView: NSViewRepresentable {
             guard !event.modifierFlags.contains(.command) else { super.mouseDown(with: event); return }
             releaseInput()
             guard !magnifying else { return }
-            if zoomed, CGEventSource.keyState(.combinedSessionState, key: 49),
-            let clip = enclosingScrollView?.contentView {
-                panStart = (event.locationInWindow, clip.bounds.origin)
-                return
-            }
             moves = 0
             downTime = event.timestamp
             SimulatorFrameTrace.event("event \(event.timestamp)")
@@ -98,23 +92,12 @@ struct AndroidPointerView: NSViewRepresentable {
         }
 
         override func mouseDragged(with event: NSEvent) {
-            if let (origin, offset) = panStart, let scroll = enclosingScrollView {
-                let clip = scroll.contentView
-                let point = event.locationInWindow
-                let x = offset.x + (origin.x - point.x) / scroll.magnification
-                let y = offset.y + (origin.y - point.y) * (clip.isFlipped ? -1 : 1) / scroll.magnification
-                let target = CGRect(origin: CGPoint(x: x, y: y), size: clip.bounds.size)
-            clip.scroll(to: clip.constrainBoundsRect(target).origin)
-                scroll.reflectScrolledClipView(clip)
-                return
-            }
             guard dragging, !magnifying, glide == nil else { return }
             moves += 1
             touch(event, .moved)
         }
 
         override func mouseUp(with event: NSEvent) {
-            panStart = nil
             guard dragging, !magnifying, glide == nil else { return }
             let end = position(event)
             let start = lastPoint
@@ -171,7 +154,6 @@ struct AndroidPointerView: NSViewRepresentable {
         @objc private func didZoom() { magnifying = false }
 
         @objc private func releaseInput() {
-            panStart = nil
             glide?.cancel()
             glide = nil
             if dragging {

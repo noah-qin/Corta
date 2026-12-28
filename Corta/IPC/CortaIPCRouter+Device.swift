@@ -32,6 +32,12 @@ extension CortaIPCRouter {
             + (android ? ["back", "foreground", "id"] : (SimulatorAutomation.accessibilityHelper == nil ? [] : ["id"]))
         data.source = android ? "uiautomator" : (SimulatorAutomation.accessibilityHelper
             == nil ? "ocr" : "accessibility")
+        let runner = !android && device.state == "Booted" && SimulatorTestRunner.enabled(id)
+        let available = runner ? await SimulatorTestRunner.shared.isReady(udid: id) : false
+        if available, DiagnosticsEnvironment.xcuiBundle() != nil {
+            data.source = "xcui"
+            if data.capabilities?.contains("id") != true { data.capabilities?.append("id") }
+        }
         if android {
             if AndroidEmulatorManager.metadata(for: id)?.hasHinge == true {
                 data.capabilities? += ["fold", "unfold", "hinge"]
@@ -50,7 +56,7 @@ extension CortaIPCRouter {
             if SimulatorDTUHIDClient.isRequired { data.capabilities?.append("pinch") }
             if panel.hingeAction != nil {
                 data.capabilities? += ["fold", "unfold"]
-                if SimulatorTestRunner.enabled(id) { data.capabilities?.append("hinge") }
+                if available { data.capabilities?.append("hinge") }
             }
             let size = try await SimulatorAutomation.visibleSize(panel, udid: id)
             data.width = Int(size.width)
@@ -92,27 +98,8 @@ extension CortaIPCRouter {
             }
             return
         }
-        if let angle, SimulatorTestRunner.enabled(id) {
-            // The runner checks for a physical hinge and reads its actual angle.
-            // Refresh the digitizer separately. Every CLI gesture reconfirms
-            // that route, and the raw overlay stays gated during the refresh.
-            attached?.inputSession.cancel()
-            attached?.inputSession = SimulatorInputSession()
-            attached?.panelTask?.cancel()
-            attached?.screenStream?.invalidatePanel()
-            do {
-                try await SimulatorTestRunner.shared.setAngle(angle, udid: id)
-            } catch {
-                if attached?.model.device?.udid == id { attached?.screenStream?.refreshPanel(immediate: true) }
-                throw error
-            }
-            await SimulatorPreviewDisplay.shared.invalidate(id)
-            if let attached, attached.model.device?.udid == id {
-                attached.screenStream?.refreshPanel(immediate: true)
-                attached.refreshNativePanel()
-                if attached.model.isPolling { attached.refreshPreviewSoon() }
-            }
-            return
+        if let angle, SimulatorTestRunner.enabled(id), await SimulatorTestRunner.shared.isReady(udid: id) {
+            return try await setRunnerAngle(angle, id: id, attached: attached)
         }
         guard angle == nil || angle == 0 || angle == 180 else {
             throw CortaIPCError(code: "UNSUPPORTED",
@@ -126,6 +113,30 @@ extension CortaIPCRouter {
             attached.applyDisplay(panel)
             attached.screenStream?.selectPanel(panel)
             if !attached.model.hasLiveStream { attached.refreshPreviewSoon() }
+        }
+    }
+
+    private static func setRunnerAngle(
+        _ angle: Int, id: String, attached: SimulatorSidebarViewController?
+    ) async throws {
+        // The runner checks for a physical hinge and reads its actual angle.
+        // Refresh the digitizer separately. Every CLI gesture reconfirms
+        // that route, and the raw overlay stays gated during the refresh.
+        attached?.inputSession.cancel()
+        attached?.inputSession = SimulatorInputSession()
+        attached?.panelTask?.cancel()
+        attached?.screenStream?.invalidatePanel()
+        do {
+            try await SimulatorTestRunner.shared.setAngle(angle, udid: id)
+        } catch {
+            if attached?.model.device?.udid == id { attached?.screenStream?.refreshPanel(immediate: true) }
+            throw error
+        }
+        await SimulatorPreviewDisplay.shared.invalidate(id)
+        if let attached, attached.model.device?.udid == id {
+            attached.screenStream?.refreshPanel(immediate: true)
+            attached.refreshNativePanel()
+            if attached.model.isPolling { attached.refreshPreviewSoon() }
         }
     }
 

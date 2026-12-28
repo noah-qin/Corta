@@ -77,6 +77,14 @@ struct SimulatorSessionTests {
         #expect(SimctlManager.bootReportedFailure(Data("[01:02:03] Data Migration Failed (1)".utf8)))
     }
 
+    @Test func restartFallbackRequiresAnUnsupportedCommand() {
+        #expect(SimctlManager.rebootUnavailable(Data("Unrecognized subcommand: reboot".utf8)))
+        #expect(SimctlManager.rebootUnavailable(Data("Unknown subcommand 'reboot'".utf8)))
+        #expect(!SimctlManager.rebootUnavailable(Data("Unable to reboot device".utf8)))
+        #expect(!SimctlManager.rebootUnavailable(Data("Invalid subcommand: list".utf8)))
+        #expect(!SimctlManager.rebootUnavailable(Data("Data Migration Failed".utf8)))
+    }
+
     @Test func futureResponseStillRequiresAnUnambiguousPanel() {
         let data = """
         {"info":{"jsonVersion":7,"outcome":"success"},"result":{"displays":[
@@ -152,25 +160,33 @@ struct SimulatorSessionTests {
             let udid = String(id)
             let panel = try await SimulatorIntegratedPanel.confirmed(udid: udid)
             var samples = [Double]()
-            for _ in 0..<10 {
+            for index in 0..<10 {
                 let start = CACurrentMediaTime()
                 let result = Mutex<Double?>(nil)
-                let stream = SimulatorScreenStream(udid: udid, initial: panel.integratedIDs.count > 1 ? panel : nil,
+                // Simulate a stale cache after folding in another window.
+                let other = panel.integratedIDs.first { $0 != panel.id }
+                let stale = other.map { SimulatorIntegratedPanel(id: $0, type: 0, orientation: 1, lit: true) }
+                let hint = index.isMultiple(of: 2) ? stale : panel
+                let stream = SimulatorScreenStream(udid: udid, initial: hint,
                     onSurfaceUpdate: { surface, _ in
                         guard let surface, surface.width > 0, surface.height > 0 else { return }
                         result.withLock { if $0 == nil { $0 = (CACurrentMediaTime() - start) * 1_000 } }
                     }, onFrame: {}, onOrientationChange: { _ in }, onFailure: { _ in })
                 stream.start()
-                while result.withLock({ $0 == nil }) && CACurrentMediaTime() - start < 2 {
+                defer { stream.stop() }
+                while result.withLock({ $0 == nil }) && CACurrentMediaTime() - start < 6 {
                     try await Task.sleep(for: .milliseconds(5))
                 }
-                stream.stop()
+                try #require(stream.confirmedPanel?.id == panel.id)
                 samples.append(try #require(result.withLock { $0 }))
             }
             print("Corta live surface (\(panel.integratedIDs.count) displays) ms = \(samples.sorted())")
         }
     }
 
+}
+
+extension SimulatorSessionTests {
     @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_LIVE_WINDOW"] != nil))
     func sidebarPipeline() async throws {
         let id = try #require(ProcessInfo.processInfo.environment["CORTA_LIVE_WINDOW"])
@@ -318,7 +334,7 @@ struct SimulatorSessionTests {
 
     /// Restrict input and captures to this test's nonactivating panel,
     /// the disposable simulator, and the identified fixture button.
-    @MainActor private func verifyFixture(
+    @MainActor func verifyFixture(
         device: CortaIPCDevice, sidebar: SimulatorSidebarViewController, panel: SimulatorIntegratedPanel, name: String
     ) async throws {
         guard ProcessInfo.processInfo.environment["CORTA_TEST_FIXTURE"] == "1",

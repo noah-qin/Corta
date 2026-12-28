@@ -135,7 +135,7 @@ final class PaneDragSession: NSObject, NSDraggingSource {
     }
 
     func update(atWindowPoint point: NSPoint, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard let content = window.contentView else { return }
+        guard !abandoned, !pane.didTeardown, let content = window.contentView else { return }
         let tabs = controller.tabs
         if let index = controller.tabStrip.tabIndex(atWindowPoint: point), tabs.indices.contains(index) {
             let tab = tabs[index]
@@ -148,6 +148,9 @@ final class PaneDragSession: NSObject, NSDraggingSource {
                     controller.selectTab(tab)
                     dwellTab = nil
                 }
+            } else {
+                // Re-entering the previous target must start a fresh dwell.
+                dwellTab = nil
             }
             controller.tabStrip.highlightDropTarget(over == .nothing ? nil : index)
             preview.isHidden = true
@@ -203,6 +206,9 @@ final class PaneDragSession: NSObject, NSDraggingSource {
     }
 
     private func clearPreview() {
+        dwellTask?.cancel()
+        dwellTask = nil
+        dwellTab = nil
         preview.removeFromSuperview()
         controller.tabStrip.highlightDropTarget(nil)
     }

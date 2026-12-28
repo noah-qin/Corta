@@ -42,16 +42,25 @@ enum SimulatorShellImages {
     private static func assembledImage(_ asset: SimulatorShellAsset) -> NSImage? {
         let pages = asset.segments.compactMap { CGPDFDocument($0 as CFURL)?.page(at: 1) }
         guard pages.count == 8 else { return nil }
-        let corner = pages[0].getBoxRect(.mediaBox).size
+        let boxes = pages.map { $0.getBoxRect(.mediaBox).size }
         let size = asset.size
-        guard corner.width > 0, corner.height > 0, corner.width * 2 < size.width, corner.height * 2 < size.height,
-            [2, 5, 7].allSatisfy({ pages[$0].getBoxRect(.mediaBox).size == corner }),
+        // A row or column has a common thickness. Opposite edges need
+        // not match each other (e.g. 92 pt at the top and 90 below).
+        let left = boxes[0].width, right = boxes[2].width
+        let bottom = boxes[0].height, top = boxes[5].height
+        guard boxes.allSatisfy({ $0.width > 0 && $0.height > 0 }),
+            left + right < size.width, bottom + top < size.height,
+            // Placeholder bundles can repeat the same image for all
+            // eight entries instead of providing stretchable edges.
+            !boxes.allSatisfy({ $0 == boxes[0] }),
+            boxes[5].width == left, boxes[7].width == right,
+            boxes[2].height == bottom, boxes[7].height == top,
             let context = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2),
                 bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.scaleBy(x: 2, y: 2)
-        let columns = [0, corner.width, size.width - corner.width, size.width]
-        let rows = [0, corner.height, size.height - corner.height, size.height]
+        let columns = [0, left, size.width - right, size.width]
+        let rows = [0, bottom, size.height - top, size.height]
         for (index, page) in pages.enumerated() {
             let cell = index < 4 ? index : index + 1
             let x = cell % 3, y = cell / 3

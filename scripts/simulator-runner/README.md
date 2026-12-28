@@ -32,6 +32,8 @@ for an optional XCUI accessibility snapshot. The example uses
 `dev.noahqin.corta.tests.CortaProbe`. Corta never launches that bundle
 automatically. Commands use the runner's local simulator data container,
 a random session identifier and an expiring request. No ports are opened.
+The runner refreshes a heartbeat every five seconds. Corta stops
+advertising numeric angles when the heartbeat is older than 15 seconds.
 Remove these environment variables to disable the runner.
 
 Enable simulator CLI input and capture in Settings, open a new local pane
@@ -74,11 +76,17 @@ following variables to the test host, prefixing each name with
 | `CORTA_TEST_ROTATE_AIR` | Booted, upright `Corta-Isolated-Air-` ID. Rotate outside the sidebar, restore a paused stream and inject stale landscape metadata before simulating app activation. |
 | `CORTA_TEST_ROTATE_PIXEL=1` | Booted upright `Corta_Test_Pixel_10` in the isolated `ANDROID_AVD_HOME`, with the standard Corta stream enabled. Leave Reduce Motion off. Measure the center lines and diagonals of the test panel in both directions. |
 | `CORTA_OFFSCREEN_FOLD` | Disposable, booted `Corta-Isolated-` Duo ID. Send two close/open cycles through the compatibility hinge channel while the Apple viewer is attached. Measure the center line of this test panel’s own layer tree in Metal and check each active screen. This does not exercise pointer input or measure presentation FPS. |
+| `CORTA_FOLD_MARKERS=1` | With `CORTA_OFFSCREEN_FOLD`, launch CortaProbe with `--markers` in portrait. Check red above green on every sampled frame. For the native toolbar, pair the markers with `CORTA_TEST_FOLD` in place of `CORTA_OFFSCREEN_FOLD`. This samples a nonactivating test panel behind normal windows. Add `CORTA_TEST_PLAIN_DEVICEKIT=1` to compare with a bare Apple DeviceView and its pose control. The marker check reports any interruption, including a native blackout. Add `CORTA_TEST_CAPTURE=1` only with this disposable fixture to save transition samples. |
+| `CORTA_TEST_XCUI_MATRIX=1` | With `CORTA_OFFSCREEN_FOLD`, the runner, `CORTA_XCUI_DEVICE`, `CORTA_XCUI_BUNDLE=dev.noahqin.corta.tests.CortaProbe` and `CORTA_TEST_FIXTURE=1`, start CortaProbe without markers and leave capture off. Check the button counter via CLI touch in four orientations, at 90°, 130°, 0° and 180° and at 1× and 2× preview zoom. This does not test the trackpad. |
+| `CORTA_NATIVE_SOAK_SECONDS=1800` | With `CORTA_OFFSCREEN_FOLD` and the moving fixture, sample the offscreen viewer's process CPU, resident bytes, footprint, Metal allocations and outline every ten seconds. Run separately from the matrix and marker checks. |
+| `CORTA_TEST_CHROME=1` | Resolve installed phone and tablet profiles and check native and fallback layout in both orientations. |
+| `CORTA_TEST_HOST` | Absolute path to the disposable host dev.noahqin.corta.tests.Host. Check a background launch and repeat opening with NSWorkspace. |
+| `CORTA_TEST_RUNNING_HOST=1` | Verify detection of an already running Device Hub or Simulator from the selected Xcode without launching or activating it. |
 | `CORTA_SWITCH_DUO` | Shutdown `Corta-Isolated-` Duo ID. Also requires a shutdown `Corta_Test_Pixel_10` AVD in an isolated `ANDROID_AVD_HOME`. Starts both from the sidebar and changes selection during boot. |
 | `CORTA_TEST_PIXEL_SOURCE=1` | Same disposable Pixel, without a visible window. Check native source size during repeated layout, then test a black guest over a green background in portrait and landscape. |
 | `CORTA_TEST_PIXEL=1` | Booted `Corta_Test_Pixel_10` with the Pixel 10 Pro XL SDK skin. Use the moving Android fixture, metrics and optional window capture to check delivered size, corners and cadence. |
 | `CORTA_TEST_NATIVE` | Isolated Duo ID with the moving CortaProbe fixture in front. Sample visible stripe changes in this process's own DeviceKit panel for 12 seconds. |
-| `CORTA_TEST_RESTART` | Isolated Duo ID. The opt-in test restarts this booted disposable device ten times and checks both integrated panels. Run separately from the XCUI and display tests. |
+| `CORTA_TEST_RESTART` | Isolated Duo ID. The opt-in test restarts this booted disposable device ten times and checks both integrated panels. Run separately from the XCUI and display tests. Set `CORTA_RESTART_WITNESS=1` with CortaProbe installed to read back a unique test file after every restart. |
 | `CORTA_TEST_PRESENT=1` | Show a five-second, 60 Hz synthetic Metal test. |
 | `CORTA_SIMULATOR_METRICS=1` | Write host timing events. Run `python3 scripts/simulator/frames.py trace.log` for a summary. |
 | `CORTA_TEST_AVD=Corta_Test_Resizable` | Change modes on this exact disposable running AVD. Set `ANDROID_AVD_HOME` to its isolated directory. |

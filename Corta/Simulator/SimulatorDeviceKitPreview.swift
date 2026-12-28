@@ -108,8 +108,9 @@ struct SimulatorDeviceKitPreview: View {
                     let session = model.nativeSession
                     // A screen can be visible seconds before dtuhidd starts
                     // accepting the native provider's pose messages.
-                    device = canvas(view, id, { [weak model] ready in
-                        guard let model, model.nativeSession == session, model.nativeDisplayID == udid else { return }
+                    device = canvas(view, id, { [weak target = model] ready in
+                        guard let model = target, model.nativeSession == session,
+                            model.nativeDisplayID == udid else { return }
                         model.nativePoseInput = ready
                     }, { [weak target = model, udid] degrees in
                         if let model = target, model.nativeSession == session, model.nativeDisplayID == udid,

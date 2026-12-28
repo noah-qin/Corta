@@ -32,13 +32,41 @@ struct SimulatorProbeTests {
         try #require(devices.contains {
             $0.udid == id && $0.state == "Booted" && $0.name.hasPrefix("Corta-Isolated-")
         })
+        let witness = try await restartWitness(udid: id)
+        defer { if let witness { try? FileManager.default.removeItem(at: witness.url) } }
         for index in 1...10 {
             let start = CACurrentMediaTime()
-            try await SimctlManager.restart(udid: id)
+            let route = try await SimctlManager.restart(udid: id)
+            let warning = await SimulatorLifecycleTracker.shared.consumeMigrationWarning(id)
             let panel = try await SimulatorIntegratedPanel.confirmed(udid: id)
             try #require(panel.hingeAction != nil)
-            print("Corta restart", index, "ready seconds", CACurrentMediaTime() - start)
+            if let witness {
+                let current = try await probeDocuments(udid: id).appendingPathComponent(witness.url.lastPathComponent)
+                let contents = try Data(contentsOf: current)
+                try #require(contents == witness.contents)
+                let launch = try await SimctlManager.runSimctl(
+                    ["launch", id, "dev.noahqin.corta.tests.CortaProbe"], timeoutSeconds: 30)
+                try #require(launch.status == 0)
+            }
+            print("Corta restart", index, "ready seconds", CACurrentMediaTime() - start,
+                  "verified data", witness != nil, "route", route.rawValue, "migration warning", warning)
         }
+    }
+
+    private func restartWitness(udid: String) async throws -> (url: URL, contents: Data)? {
+        guard ProcessInfo.processInfo.environment["CORTA_RESTART_WITNESS"] == "1" else { return nil }
+        let url = try await probeDocuments(udid: udid).appendingPathComponent(UUID().uuidString)
+        let contents = Data(UUID().uuidString.utf8)
+        try contents.write(to: url, options: .withoutOverwriting)
+        return (url, contents)
+    }
+
+    private func probeDocuments(udid: String) async throws -> URL {
+        let result = try await SimctlManager.runSimctl(
+            ["get_app_container", udid, "dev.noahqin.corta.tests.CortaProbe", "data"], timeoutSeconds: 5)
+        let path = String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        try #require(result.status == 0 && path.hasPrefix("/") && path.contains("/\(udid)/"))
+        return URL(fileURLWithPath: path).appendingPathComponent("Documents", isDirectory: true)
     }
 
     private final class Pixel: Sendable {
@@ -94,7 +122,7 @@ struct SimulatorProbeTests {
         #expect(renderer.hasPresented)
     }
 
-    private static func cpuSeconds() -> Double {
+    static func cpuSeconds() -> Double {
         var usage = rusage()
         guard getrusage(RUSAGE_SELF, &usage) == 0 else { return 0 }
         return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)

@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Darwin
 import Quartz
 import UniformTypeIdentifiers
 
@@ -24,26 +25,40 @@ import UniformTypeIdentifiers
 final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate, NSSharingServicePickerDelegate {
     private var url: URL?
     private var cleanup: (@Sendable (URL) async -> Void)?
-    private var pending: Task<Void, Never>?
+    private var pendingPreview: Task<Void, Never>?
+    private var pendingExport: Task<Void, Never>?
+    private weak var sourceTable: NSTableView?
     private var picker: NSSharingServicePicker?
     private var pendingShare: ShareLease?
 
-    func present(_ entry: SFTPBrowserModel.Entry, model: SFTPBrowserModel, table: NSTableView, share: Bool) {
-        if !share, QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
+    func selectionChanged(_ entry: SFTPBrowserModel.Entry?, model: SFTPBrowserModel, table: NSTableView) {
+        pendingPreview?.cancel()
+        pendingExport?.cancel()
+        guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
+            panel.isVisible, panel.dataSource === self else { return }
+        guard let entry, entry.kind == .file else { panel.close(); return }
+        present(entry, model: model, table: table, share: false, replacing: true)
+    }
+
+    func present(_ entry: SFTPBrowserModel.Entry, model: SFTPBrowserModel, table: NSTableView,
+                 share: Bool, replacing: Bool = false) {
+        if !share, !replacing, QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
             panel.isVisible, panel.dataSource === self {
             panel.close()
             return
         }
         guard entry.kind == .file, SFTPBrowserModel.isPlainEntryName(entry.name) else { return }
-        pending?.cancel()
+        if share { pendingExport?.cancel() } else { pendingPreview?.cancel() }
         model.preview = self
         let item = model.dragItem(for: entry)
         let generation = model.connectionGeneration
-        pending = Task { [weak self, weak table, weak model] in
+        let directory = model.currentPath
+        let download = Task { [weak self, weak table, weak model] in
             do {
                 let file = try await item.export()
                 guard !Task.isCancelled, let self, let table, table.window != nil,
                     model?.connectionGeneration == generation, model?.connectionState == .connected,
+                    model?.currentPath == directory, model?.selection == [entry.id],
                     let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
                     values.isRegularFile == true, values.isSymbolicLink != true else {
                     await item.delivered(file)
@@ -53,19 +68,46 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
                 if let folder = model?.retainExport(file) {
                     retained.delivered = { _ in FileDropStorage.remove(folder) }
                 }
-                if share {
-                    let picker = self.prepareShare(file, item: retained)
-                    let row = table.selectedRow
-                    let rect = row >= 0 ? table.rect(ofRow: row).intersection(table.visibleRect) : .zero
-                    picker.show(relativeTo: rect.isEmpty ? table.visibleRect : rect, of: table, preferredEdge: .maxY)
-                } else {
-                    table.window?.makeFirstResponder(table)
-                    self.show(file, item: retained)
-                }
+                await self.display(file, retained: retained, table: table, share: share, replacing: replacing)
             } catch {
-                if !Task.isCancelled { model?.receptionError = error.localizedDescription }
+                if !Task.isCancelled {
+                    model?.receptionError = error.localizedDescription
+                    if replacing, let self, let panel = QLPreviewPanel.shared(), panel.dataSource === self {
+                        panel.close()
+                    }
+                }
             }
         }
+        if share { pendingExport = download } else { pendingPreview = download }
+    }
+
+    private func display(_ file: URL, retained: SFTPDragItem, table: NSTableView,
+                         share: Bool, replacing: Bool) async {
+        if share {
+            let picker = prepareShare(file, item: retained)
+            let anchor = Self.anchor(for: table)
+            guard !anchor.isEmpty else { discardShare(); return }
+            picker.show(relativeTo: anchor, of: table, preferredEdge: .maxY)
+        } else if replacing {
+            guard let panel = QLPreviewPanel.shared(), panel.isVisible, panel.dataSource === self else {
+                await retained.delivered(file)
+                return
+            }
+            preparePreview(file, item: retained)
+            panel.reloadData()
+        } else {
+            sourceTable = table
+            table.window?.makeFirstResponder(table)
+            show(file, item: retained)
+        }
+    }
+
+    static func anchor(for table: NSTableView) -> NSRect {
+        let visible = table.visibleRect
+        let row = table.selectedRow
+        guard row >= 0, row < table.numberOfRows else { return .zero }
+        let rect = table.rect(ofRow: row).intersection(visible)
+        return rect.isEmpty ? .zero : rect
     }
 
     func prepareShare(_ file: URL, item: SFTPDragItem) -> NSSharingServicePicker {
@@ -103,7 +145,8 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
     }
 
     func disconnect() {
-        pending?.cancel()
+        pendingExport?.cancel()
+        pendingPreview?.cancel()
         discardShare()
         if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.dataSource === self {
             panel.close()
@@ -132,6 +175,8 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
     }
 
     func end(_ panel: QLPreviewPanel) {
+        pendingPreview?.cancel()
+        sourceTable = nil
         if panel.delegate === self { panel.delegate = nil }
         if panel.dataSource === self { panel.dataSource = nil }
         clear()
@@ -143,7 +188,19 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
         url as NSURL?
     }
 
-    func windowWillClose(_ notification: Notification) { clear() }
+    func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        guard let event, event.type == .keyDown, let table = sourceTable, table.window != nil,
+              event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
+              event.keyCode == 125 || event.keyCode == 126 else { return false }
+        table.keyDown(with: event)
+        return true
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        pendingPreview?.cancel()
+        sourceTable = nil
+        clear()
+    }
 
     private func clear() {
         if let url, let cleanup { Task { await cleanup(url) } }
@@ -151,7 +208,12 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
         cleanup = nil
     }
 
-    isolated deinit { pending?.cancel(); discardShare(); clear() }
+    isolated deinit {
+        pendingPreview?.cancel()
+        pendingExport?.cancel()
+        discardShare()
+        clear()
+    }
 }
 
 /// Sharing services can outlive both the picker and the originating window.
@@ -234,15 +296,22 @@ nonisolated final class SFTPFilePromise: NSObject, NSFilePromiseProviderDelegate
     }
 
     static func copyWithoutReplacing(_ source: URL, to target: URL) throws {
+        // Copy once, then publish the complete file on the same volume.
+        // Finder and other simultaneous promises may claim a name mid-copy.
+        let manager = FileManager.default
+        let staging = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                      appropriateFor: target, create: true)
+        defer { try? manager.removeItem(at: staging) }
+        let staged = staging.appendingPathComponent("payload")
+        try manager.copyItem(at: source, to: staged)
         let base = target.deletingPathExtension().lastPathComponent
         let ext = target.pathExtension.isEmpty ? "" : "." + target.pathExtension
         for index in 1...999 {
             let file = index == 1 ? target : target.deletingLastPathComponent()
                 .appendingPathComponent("\(base) \(index)\(ext)")
-            do {
-                try FileManager.default.copyItem(at: source, to: file)
-                return
-            } catch CocoaError.fileWriteFileExists { continue }
+            if renamex_np(staged.path, file.path, UInt32(RENAME_EXCL)) == 0 { return }
+            let failure = errno
+            guard failure == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO) }
         }
         throw CocoaError(.fileWriteFileExists)
     }

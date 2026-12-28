@@ -36,25 +36,34 @@ nonisolated extension SimctlManager {
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
-    @MainActor static func openInteractiveWindow(udid: String, host: URL) async throws {
+    @MainActor static func runningInteractiveHost(at host: URL) -> NSRunningApplication? {
+        guard let identifier = Bundle(url: host)?.bundleIdentifier else { return nil }
+        let expected = host.resolvingSymlinksInPath().standardizedFileURL
+        return NSRunningApplication.runningApplications(withBundleIdentifier: identifier).first {
+            !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().standardizedFileURL == expected
+        }
+    }
+
+    @discardableResult @MainActor
+    static func openInteractiveWindow(
+        udid: String, host: URL, activate: Bool = true
+    ) async throws -> NSRunningApplication {
         guard let bundle = Bundle(url: host), let executable = bundle.executableURL,
             FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: host.path])
         }
-        if let identifier = bundle.bundleIdentifier,
-            let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-                .first(where: { $0.bundleURL?.standardizedFileURL == host.standardizedFileURL }) {
-            guard running.activate(options: [.activateAllWindows]) else {
+        if let running = runningInteractiveHost(at: host) {
+            guard !activate || running.activate(options: [.activateAllWindows]) else {
                 throw CortaIPCError(code: "HOST_ACTIVATION_FAILED", message: "Could not activate \(host.path).")
             }
-            return
+            return running
         }
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
+        configuration.activates = activate
         if host.lastPathComponent == "Simulator.app" {
             configuration.arguments = ["-CurrentDeviceUDID", udid]
         }
-        _ = try await NSWorkspace.shared.openApplication(at: host, configuration: configuration)
+        return try await NSWorkspace.shared.openApplication(at: host, configuration: configuration)
     }
 
     static func shutdown(udid: String) async throws {
@@ -164,10 +173,41 @@ nonisolated extension SimctlManager {
         return next
     }
 
-    static func restart(udid: String) async throws {
+    enum RestartRoute: String, Sendable {
+        case reboot, legacy, recovery
+    }
+
+    @discardableResult
+    static func restart(udid: String) async throws -> RestartRoute {
         try await SimulatorBootQueue.shared.perform {
-            try await shutdownAndWait(udid: udid)
-            try await bootAndWait(udid: udid, claimOwnership: false)
+            let restart = try await runSimctl(["reboot", udid], timeoutSeconds: 60)
+            if restart.status != 0 {
+                guard rebootUnavailable(restart.stderr) else {
+                    throw simctlError(code: "SIMCTL_REBOOT_FAILED", stderr: restart.stderr,
+                                      fallback: "Failed to restart simulator \(udid).")
+                }
+                try await shutdownAndWait(udid: udid)
+                try await bootAndWait(udid: udid, claimOwnership: false)
+                return .legacy
+            }
+            do {
+                // Do not pass -b. The reboot command already owns the boot.
+                try await waitUntilBooted(udid: udid)
+                return .reboot
+            } catch let error as CortaIPCError where error.code == "SIMCTL_MIGRATION_FAILED" {
+                // Only retry after the health check has failed for 30s.
+                try await shutdownAndWait(udid: udid)
+                try await bootAndWait(udid: udid, claimOwnership: false, retry: false)
+                return .recovery
+            }
+        }
+    }
+
+    static func rebootUnavailable(_ error: Data) -> Bool {
+        let text = String(decoding: error, as: UTF8.self).lowercased()
+        return text.split(whereSeparator: \.isNewline).contains { line in
+            (line.hasPrefix("unrecognized subcommand") || line.hasPrefix("unknown subcommand")
+                || line.hasPrefix("invalid subcommand")) && line.contains("reboot")
         }
     }
 
