@@ -79269,8 +79269,8 @@
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Simulador apagado"
+            "state": "needs_review",
+            "value": "Simulador excluído"
           }
         },
         "zh-Hans": {
@@ -79341,6 +79341,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "已清除模擬器"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.deviceErased.android": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset attempted. Removal unverified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已尝试重置，无法确认删除结果。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已嘗試重置，無法確認刪除結果。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リセットを試みました。削除は未確認です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "초기화를 시도했습니다. 삭제 여부는 확인되지 않았습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zurücksetzen versucht. Löschung ungeprüft."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Réinitialisation tentée. Suppression non vérifiée."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se intentó restablecer. Borrado sin verificar."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Redefinição tentada. Exclusão não verificada."
           }
         }
       }
@@ -79574,6 +79633,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "此模擬器上的所有 App、資料與設定將被清除並回復為預設值。"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.eraseConfirmMessage.android": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corta will try to remove this emulator’s user data, cache and encryption key images, and saved snapshots. Some files may remain."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 将尝试删除此模拟器的用户数据映像、缓存映像、加密密钥映像和已保存的快照。部分文件可能保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 會嘗試刪除此模擬器的使用者資料、快取與加密金鑰映像，以及已儲存的快照。部分檔案可能保留。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "このエミュレータのユーザーデータ、キャッシュ、暗号鍵のイメージと保存済みのスナップショットの削除を試みます。一部のファイルが残る場合があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이 에뮬레이터의 사용자 데이터, 캐시, 암호화 키 이미지와 저장된 스냅샷을 삭제하려고 합니다. 일부 파일은 남을 수 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta versucht, die Abbilder für Nutzerdaten, Cache und Verschlüsselungsschlüssel sowie gespeicherte Snapshots dieses Emulators zu löschen. Einige Dateien können verbleiben."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta tentera de supprimer les images des données utilisateur, du cache et de la clé de chiffrement ainsi que les instantanés enregistrés de cet émulateur. Certains fichiers peuvent subsister."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta intentará eliminar las imágenes de datos de usuario, caché y clave de cifrado y las instantáneas guardadas de este emulador. Pueden quedar archivos."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Corta tentará excluir as imagens de dados do usuário, cache e chave de criptografia e os snapshots salvos deste emulador. Alguns arquivos podem permanecer."
           }
         }
       }

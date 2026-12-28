@@ -47,7 +47,9 @@ extension SimulatorSidebarViewController {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L10n.format("simulator.sidebar.eraseConfirmTitle", target.name)
-        alert.informativeText = L10n.text("simulator.sidebar.eraseConfirmMessage")
+        let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
+        alert.informativeText = L10n.text(isAndroid
+            ? "simulator.sidebar.eraseConfirmMessage.android" : "simulator.sidebar.eraseConfirmMessage")
         alert.addButton(withTitle: L10n.text("simulator.sidebar.eraseConfirmAction"))
         let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
         alert.requireExplicitChoice(cancel: cancel)
@@ -59,7 +61,6 @@ extension SimulatorSidebarViewController {
             guard let self, !SimulatorDeviceRegistry.shared.isStarting(target.udid) else { return }
             self.prepareToErase(target.udid)
             knownOrientations.removeValue(forKey: target.udid.simulatorKey)
-            let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
             if !isAndroid {
                 SimulatorHIDBridge.shared.invalidate(udid: target.udid)
             }
@@ -73,7 +74,9 @@ extension SimulatorSidebarViewController {
                     }
                     await MainActor.run {
                         guard let self else { return }
-                        self.showToast(L10n.text("simulator.sidebar.deviceErased"))
+                        // Android removal is best effort, including directory enumeration.
+                        self.showToast(L10n.text(isAndroid
+                            ? "simulator.sidebar.deviceErased.android" : "simulator.sidebar.deviceErased"))
                         self.refreshDevices(autoAttachBooted: false)
                     }
                 } catch {
