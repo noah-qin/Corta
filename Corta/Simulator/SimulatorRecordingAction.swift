@@ -81,6 +81,12 @@ extension SimulatorSidebarModel {
         isActiveBooted || [.retry, .saving, .stop].contains(recordingAction)
     }
 
+    // Shutdown can finalize a pending export. Never initiate it for another owner.
+    var canShutdownDevice: Bool {
+        guard let target = actionTarget else { return false }
+        return recordings.state(target.udid, owner: recordingOwner) != "busy"
+    }
+
     var recordingBlocksPose: Bool {
         guard let id = device?.udid else { return false }
         return isRecording || recordingRequest != nil

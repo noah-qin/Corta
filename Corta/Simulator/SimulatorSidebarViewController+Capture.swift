@@ -73,10 +73,12 @@ extension SimulatorSidebarViewController {
     }
 
     func captureScreenshotToDesktop() {
-        guard let target = model.actionTarget else { return }
+        let controls = model.deviceControls
+        guard controls.allows(.input), let target = controls.target else { return }
         let udid = target.udid
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         Task { [weak self] in
+            guard let current = self?.model.deviceControls, controls.accepts(.input, current: current) else { return }
             do {
                 let path = isAndroid
                     ? try await AndroidEmulatorManager.captureScreenshotToDesktop(udid: udid)
@@ -237,7 +239,9 @@ extension SimulatorSidebarViewController {
     }
 
     func pressHardwareButton(_ button: SimulatorHIDBridge.HardwareButton) {
-        guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        let controls = model.deviceControls
+        guard controls.allows(.input), let target = controls.target else { return }
+        let udid = target.udid
         if AndroidEmulatorManager.isAndroidUDID(udid) {
             let key: AndroidEmulatorManager.HardwareKey = switch button {
             case .home: .home
@@ -250,6 +254,7 @@ extension SimulatorSidebarViewController {
         }
         SimulatorHIDBridge.shared.pressButton(udid: udid, button: button) { [weak self] message in
             Task { @MainActor [weak self] in
+                guard self?.model.actionTarget == target else { return }
                 self?.model.hidError = message
             }
         }
@@ -278,8 +283,10 @@ extension SimulatorSidebarViewController {
         _ key: AndroidEmulatorManager.HardwareKey,
         action: AndroidEmulatorMessages.KeyAction = .press
     ) {
-        guard let udid = model.device?.udid, model.isActiveBooted else { return }
-        AndroidEmulatorManager.press(udid: udid, key, action: action)
+        let controls = model.deviceControls
+        guard let target = controls.target, target.isAndroid,
+            action == .up || controls.allows(.input) else { return }
+        AndroidEmulatorManager.press(udid: target.udid, key, action: action)
         if action != .down { refreshPreviewSoon() }
     }
 

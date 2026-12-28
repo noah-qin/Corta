@@ -142,12 +142,15 @@ struct SimulatorRecordingActionTests {
         other.model.device = first
         other.model.recordings = recorder
         #expect(other.model.recordingAction == .busy)
+        #expect(!other.model.canShutdownDevice)
         other.toggleRecording()
         #expect(recorder.finishes.isEmpty)
         #expect(!other.model.recordingHelp.contains(recorder.file.path))
 
         model.device = first
+        #expect(model.canShutdownDevice)
         model.device?.state = "Shutdown"
+        #expect(!model.canShutdownDevice)
         #expect(model.showsRecordingControl)
         #expect(model.recordingAction == .retry)
         #expect(model.recordingHelp.contains(recorder.file.path))
