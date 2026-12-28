@@ -149,6 +149,9 @@ extension ConfigurationUpgradeReliabilityTests {
         let model = SettingsModel(store: store)
         #expect(model.saveStatus.kind == .failed)
         #expect(model.saveStatus.secondaryActionTitle == L10n.text("common.cancel"))
+        #expect(model.saveStatus.message == L10n.text("settings.status.configConflict"))
+        let quitMessage = await store.unsavedSettingsReason(until: .now())
+        #expect(quitMessage == model.saveStatus.message)
         model.retryWrite()
         await store.waitForIdle()
         #expect(!store.hasConflict)
@@ -256,7 +259,7 @@ extension ConfigurationUpgradeReliabilityTests {
         app.layoutPersistenceSuspended = true
         store.enqueueUpdate { $0.fontSize = 19 }
         let reason = await store.unsavedSettingsReason(until: .now())
-        #expect(reason == POSIXError(.ETIMEDOUT).localizedDescription)
+        #expect(reason == L10n.format("settings.status.writeFailed", L10n.text("settings.status.configTimedOut")))
         await store.waitForIdle()
         var replies: [Bool] = []
         var reasons: [String] = []
@@ -266,7 +269,8 @@ extension ConfigurationUpgradeReliabilityTests {
         }, reply: { replies.append($0) })
         #expect(response == .terminateLater)
         await waitUntil("quit cancelled after settings failure") { !replies.isEmpty }
-        #expect(reasons == [POSIXError(.ENOSPC).localizedDescription])
+        let detail = L10n.format("settings.status.writeOutOfSpace", file.path)
+        #expect(reasons == [L10n.format("settings.status.writeFailed", detail)])
         #expect(replies == [false])
         #expect(!app.isTerminating)
         #expect(!app.isAskingToTerminate)

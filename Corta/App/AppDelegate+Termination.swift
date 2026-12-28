@@ -165,8 +165,7 @@ extension AppDelegate {
     }
 
     private static func confirmUnsavedSettingsQuit(_ reason: String) -> Bool {
-        let detail = L10n.format("settings.status.writeFailed", reason)
-        return confirmQuit(title: L10n.text("settings.config.title"), detail: detail)
+        confirmQuit(title: L10n.text("settings.config.title"), detail: reason)
     }
 
     private static func confirmUnsavedQuit(_ outcome: WorkspaceQuitSave.Outcome) -> Bool {
