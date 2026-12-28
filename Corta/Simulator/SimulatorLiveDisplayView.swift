@@ -78,6 +78,7 @@ final class SimulatorMetalSurfaceView: NSView {
     /// SwiftUI supplies the fitted screen in physical pixels, including
     /// magnification. Re-rounding the AppKit frame in points can add a row.
     var requestedPixelSize: CGSize = .zero
+    var filtersTablet = false
 
     var currentDrawableSize: CGSize {
         if requestedPixelSize.width > 0, requestedPixelSize.height > 0 { return requestedPixelSize }
@@ -142,7 +143,9 @@ final class SimulatorMetalSurfaceView: NSView {
             metalLayer.device = renderer?.device ?? MTLCreateSystemDefaultDevice()
         }
         metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.framebufferOnly = true
+        // Only iPad opts in to writable drawables for direct Lanczos scaling.
+        let filterChanged = metalLayer.framebufferOnly == filtersTablet
+        if filterChanged { metalLayer.framebufferOnly = !filtersTablet }
         metalLayer.isOpaque = true
         metalLayer.displaySyncEnabled = true
         metalLayer.maximumDrawableCount = Self.drawableCount
@@ -151,7 +154,7 @@ final class SimulatorMetalSurfaceView: NSView {
         if metalLayer.drawableSize != drawableSize, drawableSize.width >= 1, drawableSize.height >= 1 {
             metalLayer.drawableSize = drawableSize
         }
-        renderer?.updateDrawableSize(drawableSize)
+        renderer?.updateDrawableSize(drawableSize, force: filterChanged)
     }
 }
 
@@ -159,16 +162,20 @@ final class SimulatorMetalSurfaceView: NSView {
 struct SimulatorLiveDisplayView: NSViewRepresentable {
     let controller: SimulatorLiveDisplayController
     let pixelSize: CGSize
+    let filtersTablet: Bool
 
     func makeNSView(context: Context) -> SimulatorMetalSurfaceView {
         let view = SimulatorMetalSurfaceView(frame: .zero)
         view.requestedPixelSize = pixelSize
+        view.filtersTablet = filtersTablet
+        view.refreshDrawableSize()
         controller.attach(view)
         return view
     }
 
     func updateNSView(_ nsView: SimulatorMetalSurfaceView, context: Context) {
         nsView.requestedPixelSize = pixelSize
+        nsView.filtersTablet = filtersTablet
         if nsView.renderer !== controller.renderer { controller.attach(nsView) }
         nsView.refreshDrawableSize()
     }
