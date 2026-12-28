@@ -25,6 +25,7 @@ import {
   href,
   metadata as makeMetadata,
   manifest,
+  repository,
 } from "@/lib/site";
 export async function generateMetadata({
   params,
@@ -41,6 +42,7 @@ export default async function Home({
 }) {
   const { lang } = await params;
   const d = dictionary(lang);
+  const guide = manifest.guides[lang];
   const home = manifest.home[lang as keyof typeof manifest.home];
   const Features = content[`${lang}/home`];
   const Provenance = content[`${lang}/provenance`];
@@ -69,9 +71,23 @@ export default async function Home({
               <a className="button" href={download}>
                 {d.download} <span aria-hidden="true">↓</span>
               </a>
-              <a className="text-link" href={href(lang, "user-guide")}>
-                {d.guide} <span aria-hidden="true">→</span>
-              </a>
+              <div className="guide-links">
+                {guide ? (
+                  <a
+                    className="text-link"
+                    href={`${repository}/blob/v${manifest.release}/${guide}`}
+                  >
+                    {d.releaseGuide} v{manifest.release}
+                  </a>
+                ) : (
+                  <a className="text-link" href={`${repository}/releases`}>
+                    {d.releases}
+                  </a>
+                )}
+                <a className="text-link" href={href(lang, "user-guide")}>
+                  {d.developmentGuide} (main)
+                </a>
+              </div>
             </div>
             <p className="release">
               <a href={href(lang, "changelog")}>v{manifest.release}</a>

@@ -237,6 +237,24 @@ for (const language of manifest.languages) {
         appIcon,
         `${lang}: unexpected homepage icon`,
       );
+      const repo = "https://github.com/noah-qin/Corta";
+      const guidePath =
+        lang === "en"
+          ? "docs/USER-GUIDE.md"
+          : `docs/i18n/${lang}/USER-GUIDE.md`;
+      const actions = html.match(/<div class="actions">([\s\S]*?)<\/div>/)?.[1];
+      assert.ok(actions, `${lang}: download actions missing`);
+      assert.deepEqual(
+        elements(actions, "a").map((link) => link.href),
+        [
+          `${repo}/releases/latest`,
+          manifest.guides[lang]
+            ? `${repo}/blob/v${manifest.release}/${guidePath}`
+            : `${repo}/releases`,
+          pagePath(lang, "user-guide"),
+        ],
+        `${lang}: release and main guide targets`,
+      );
       const video = elements(html, "video")[0];
       assert.ok(video, `${lang}: product video missing`);
       assert.ok(
@@ -267,10 +285,14 @@ for (const language of manifest.languages) {
       );
       assert.ok(demo, `${lang}: README static screenshot missing`);
       assert.equal(demo.width, "960", `${lang}: README display width`);
-      assert.ok(
-        elements(html, "a").some(
-          (link) => link.href === `https://corta.noahqin.dev/${lang}/#demo`,
-        ),
+      const screenshots = [
+        ...html.matchAll(/<a\b[^>]*>\s*<img\b[^>]*>\s*<\/a>/gi),
+      ]
+        .filter(([markup]) => elements(markup, "img")[0].src === demo.src)
+        .map(([markup]) => elements(markup, "a")[0].href);
+      assert.deepEqual(
+        screenshots,
+        [`${pagePath(lang)}#demo`],
         `${lang}: README screenshot must link to the localized website demo`,
       );
       assert.equal(
