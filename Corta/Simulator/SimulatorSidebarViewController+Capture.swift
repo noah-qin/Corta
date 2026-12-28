@@ -115,7 +115,7 @@ extension SimulatorSidebarViewController {
                     self.model.isRecording = false
                     switch result {
                     case .success:
-                        self.model.hidError = nil
+                        if self.model.actionIssue?.context == .record { self.model.hidError = nil }
                         self.showToast(L10n.text("simulator.sidebar.recordingSaved"))
                     case .failure(let error):
                         self.model.showIssue(SimulatorIssue(error, context: .record))

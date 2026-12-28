@@ -33,6 +33,7 @@ final class SimulatorSidebarModel {
 
     func invalidateActions() {
         session = UUID()
+        if actionIssue != nil { hidError = nil }
         toastMessage = nil
         isShowingApps = false
     }
@@ -165,13 +166,13 @@ final class SimulatorSidebarModel {
     var isShowingApps = false
     var lastError: String?
     var hidError: String? {
-        didSet { actionDetails = nil }
+        didSet { actionIssue = nil }
     }
-    private(set) var actionDetails: String?
+    private(set) var actionIssue: SimulatorIssue?
 
     func showIssue(_ issue: SimulatorIssue) {
         hidError = issue.summary
-        actionDetails = issue.details
+        actionIssue = issue
     }
 
     var toastMessage: String?

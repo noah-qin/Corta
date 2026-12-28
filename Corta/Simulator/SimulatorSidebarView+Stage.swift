@@ -331,14 +331,14 @@ extension SimulatorSidebarView {
 
     var footer: some View {
         VStack(spacing: 6) {
-            if let summary = model.hidError, let details = model.actionDetails {
-                SimulatorIssueView(issue: SimulatorIssue(summary, details: details))
-                    .id(details)
+            if let issue = model.actionIssue {
+                SimulatorIssueView(issue: issue)
+                    .id(issue.details)
             } else if let error = model.hidError ?? model.lastError {
                 Text(error)
                     .font(.system(size: 11))
                     .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(3)
                     .help(error)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

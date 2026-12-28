@@ -23,17 +23,20 @@ struct SimulatorIssue {
         case apps, create, inspector, record
     }
 
+    let context: Context
     let summary: String
     let details: String?
     let installedWithoutLaunch: Bool
 
-    init(_ summary: String, details: String? = nil) {
+    init(_ summary: String) {
+        context = .inspector
         self.summary = summary
-        self.details = details
+        details = nil
         installedWithoutLaunch = false
     }
 
     init(_ error: any Error, context: Context) {
+        self.context = context
         let ipc = error as? CortaIPCError
         installedWithoutLaunch = ipc?.code == "INSTALLED_PACKAGE_UNKNOWN"
         let key = switch ipc?.code {

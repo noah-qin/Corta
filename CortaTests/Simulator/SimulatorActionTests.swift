@@ -176,9 +176,9 @@ extension SimulatorActionTests {
             let error = CortaIPCError(code: code, message: diagnostic)
             model.showIssue(SimulatorIssue(error, context: .record))
             #expect(model.hidError == L10n.text("simulator.error." + key))
-            #expect(model.actionDetails == diagnostic)
+            #expect(model.actionIssue?.details == diagnostic)
             model.hidError = nil
-            #expect(model.actionDetails == nil)
+            #expect(model.actionIssue == nil)
         }
     }
 }
