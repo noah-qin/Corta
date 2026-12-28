@@ -34,6 +34,7 @@ struct SimulatorDevicePickerPopover: View {
     let onDelete: () -> Void
     let onRefresh: () -> Void
 
+    @FocusState private var searchFocused: Bool
     @State private var searchText = ""
     @State private var iosExpanded = true
     @State private var androidExpanded = true
@@ -80,18 +81,20 @@ struct SimulatorDevicePickerPopover: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     TextField(L10n.text("simulator.picker.searchPlaceholder"), text: $searchText)
+                        .accessibilityLabel(L10n.text("simulator.picker.searchPlaceholder"))
+                        .focused($searchFocused)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
                     if !searchText.isEmpty {
-                        Button {
+                        CortaContentIconButton(
+                            symbol: "xmark.circle.fill", help: L10n.text("settings.search.clear"),
+                            size: CortaDesign.Metrics.compactTarget, iconSize: 11.5
+                        ) {
                             searchText = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.tertiary)
+                            searchFocused = true
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 10)
