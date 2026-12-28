@@ -3017,55 +3017,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Imported tabs and their tasks will continue in this workspace and are saved with it automatically. Any closed source workspaces keep their own layouts."
+            "value": "Imported tabs and their tasks keep running here. The workspace layout is saved automatically. Closed source workspaces keep their own layouts."
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "导入的标签页及任务会在这个工作区继续运行，并自动保存到该工作区。被关闭的源工作区会保留各自原有的布局。"
+            "state": "needs_review",
+            "value": "移入的标签页及其中的任务会在此工作区继续运行。工作区布局会自动保存。被关闭的源工作区会保留原有布局。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "匯入的標籤頁和工作會在此工作區繼續執行，並自動儲存至該工作區。被關閉的來源工作區會保留各自原有的佈局。"
+            "state": "needs_review",
+            "value": "移入的標籤頁及其中的工作會在此工作區繼續執行。工作區佈局會自動儲存。關閉的來源工作區會保留原有佈局。"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "移動したタブとタスクはこのワークスペースで動作を続け、自動的に保存されます。閉じられた元のワークスペースのレイアウトはそのまま保持されます。"
+            "state": "needs_review",
+            "value": "移動したタブとそこで実行中のタスクは、このワークスペースで動作を続けます。ワークスペースのレイアウトは自動で保存されます。閉じた元のワークスペースのレイアウトはそのまま保持されます。"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "가져온 탭과 작업은 이 작업 공간에서 계속 실행되며 자동으로 저장됩니다. 닫힌 원본 작업 공간은 기존 레이아웃을 유지합니다."
+            "state": "needs_review",
+            "value": "가져온 탭과 실행 중인 작업은 이 작업 공간에서 계속 실행됩니다. 작업 공간 레이아웃은 자동으로 저장됩니다. 닫힌 원본 작업 공간은 기존 레이아웃을 유지합니다."
           }
         },
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Importierte Tabs und Aufgaben laufen in diesem Arbeitsbereich weiter und werden automatisch mit ihm gespeichert. Geschlossene Quellarbeitsbereiche behalten ihr bisheriges Layout."
+            "state": "needs_review",
+            "value": "Importierte Tabs und laufende Aufgaben werden hier fortgesetzt. Das Layout des Arbeitsbereichs wird automatisch gespeichert. Geschlossene Quellarbeitsbereiche behalten ihr bisheriges Layout."
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Les onglets importés et leurs tâches continueront dans cet espace de travail et y seront enregistrés automatiquement. Les espaces source fermés conservent leur disposition."
+            "state": "needs_review",
+            "value": "Les onglets importés et leurs tâches continuent de fonctionner ici. La disposition de l’espace de travail est enregistrée automatiquement. Les espaces source fermés conservent leur disposition."
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Las pestañas importadas y sus tareas seguirán en este espacio y se guardarán automáticamente en él. Los espacios de origen cerrados conservan su disposición."
+            "state": "needs_review",
+            "value": "Las pestañas importadas y sus tareas siguen en ejecución aquí. La disposición del espacio se guarda automáticamente. Los espacios de origen cerrados conservan su disposición."
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "As abas importadas e suas tarefas continuarão neste espaço e serão salvas automaticamente nele. Os espaços de origem fechados mantêm seus próprios layouts."
+            "state": "needs_review",
+            "value": "As abas importadas e as tarefas em execução continuam neste espaço. O layout do espaço de trabalho é salvo automaticamente. Os espaços de origem fechados mantêm seus próprios layouts."
           }
         }
       }
@@ -6692,8 +6692,8 @@
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "開くたびにホストまたはプリセットを選びます。保存するのは位置、起動の種類、任意のローカルフォルダです。ホスト、プリセット名、引数、環境変数は保存しません。"
+            "state": "needs_review",
+            "value": "開くたびにホストまたはプリセットを選びます。保存されるのは位置と起動の種類、そして指定した場合のみローカルの代替フォルダです。ホスト、プリセット名、引数、環境変数は保存されません。"
           }
         },
         "ko": {
@@ -6704,26 +6704,26 @@
         },
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Host oder Voreinstellung beim Öffnen wählen. Nur Position, Starttyp und optionaler lokaler Ordner werden gesichert. Hosts, Namen der Voreinstellungen, Argumente und Umgebungsvariablen bleiben außen vor."
+            "state": "needs_review",
+            "value": "Wähle beim Öffnen erneut den Host oder die Voreinstellung. Gespeichert werden nur die Position, der Starttyp und gegebenenfalls ein lokaler Ersatzordner. Hosts, Namen der Voreinstellungen, Argumente und Umgebungsvariablen bleiben außen vor."
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "À l’ouverture, choisissez à nouveau l’hôte ou le préréglage. Seuls la position, le type de démarrage et le dossier local facultatif sont enregistrés. Les hôtes, noms de préréglage, arguments et variables d’environnement sont exclus."
+            "state": "needs_review",
+            "value": "À l’ouverture, choisissez à nouveau l’hôte ou le préréglage. Seuls la position, le type de démarrage et, le cas échéant, un dossier local de secours sont enregistrés. Les hôtes, noms de préréglage, arguments et variables d’environnement sont exclus."
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Elige el servidor o preajuste al abrir. Solo se guardan la posición, el tipo de inicio y la carpeta local opcional. Se omiten servidores, nombres de preajuste, argumentos y variables de entorno."
+            "state": "needs_review",
+            "value": "Al abrir, vuelve a elegir el servidor o el preajuste. Solo se guardan la posición, el tipo de inicio y, si se eligió, una carpeta local alternativa. No se guardan los servidores, los nombres de preajustes, los argumentos ni las variables de entorno."
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Escolha o host ou a predefinição ao abrir. Salve apenas a posição, o tipo de início e a pasta local opcional. Hosts, nomes de predefinição, argumentos e variáveis de ambiente ficam de fora."
+            "state": "needs_review",
+            "value": "Ao abrir, escolha novamente o host ou a predefinição. O Corta salva apenas a posição, o tipo de início e, se definida, a pasta local alternativa. Hosts, nomes de predefinições, argumentos e variáveis de ambiente ficam de fora."
           }
         }
       }
@@ -11849,8 +11849,8 @@
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Guarda una copia local antes de decidir en el diálogo de conflicto si quieres sobrescribir el archivo remoto."
+            "state": "needs_review",
+            "value": "Antes de decidir en el diálogo de conflicto si quieres sobrescribir el archivo remoto, haz una copia de seguridad del archivo local editado."
           }
         },
         "pt-BR": {
@@ -18951,13 +18951,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "句点"
+            "value": "点号（.）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "句點"
+            "value": "點號（.）"
           }
         },
         "ja": {
@@ -74696,7 +74696,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear all command records for this session, including filtered results?"
+            "value": "Clear all command history for this session, including entries hidden by the current filters?"
           }
         },
         "zh-Hans": {
@@ -74726,7 +74726,7 @@
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Alle Befehle dieser Sitzung einschließlich ausgeblendeter Einträge löschen?"
+            "value": "Den gesamten Befehlsverlauf dieser Sitzung löschen, einschließlich der durch Filter ausgeblendeten Einträge?"
           }
         },
         "fr": {
@@ -82240,7 +82240,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Buscar painéis, pastas, áreas de trabalho ou ramos"
+            "value": "Buscar painéis, pastas, espaços de trabalho ou branches do Git"
           }
         }
       }
@@ -82476,7 +82476,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Abrir área de trabalho"
+            "value": "Abrir espaço de trabalho"
           }
         }
       }
@@ -85089,49 +85089,49 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "隐藏疑似密钥和主目录路径，请在分享前核对。"
+            "value": "隐藏疑似敏感信息和主目录路径。请在分享前核对预览。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "隱藏疑似密鑰和個人目錄路徑，請在分享前核對。"
+            "value": "隱藏疑似敏感資訊和個人目錄路徑。分享前請先檢查預覽。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "機密情報とホームパスを隠す。共有前に要確認。"
+            "value": "機密情報と思われる内容とホームディレクトリのパスを隠します。共有前にプレビューを確認してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "민감한 값과 홈 경로 숨기기. 공유 전에 검토하세요."
+            "value": "민감한 정보로 보이는 내용과 홈 디렉터리 경로를 숨깁니다. 공유 전에 미리보기를 검토하세요."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Geheimnisse und Heimverzeichnisse verbergen. Vorschau prüfen."
+            "value": "Potenziell vertrauliche Angaben und Pfade zu Benutzerordnern ausblenden. Prüfe die Vorschau vor dem Teilen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Masquer les secrets et chemins personnels. Vérifiez l’aperçu."
+            "value": "Masquer les données potentiellement sensibles et les chemins des dossiers personnels. Vérifiez l’aperçu avant de partager."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ocultar secretos y rutas personales. Revisa la vista previa."
+            "value": "Ocultar posibles datos confidenciales y rutas de directorios personales. Revisa la vista previa antes de compartir."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ocultar segredos e caminhos pessoais. Revise a prévia."
+            "value": "Ocultar possíveis dados confidenciais e caminhos de pastas pessoais. Revise a prévia antes de compartilhar."
           }
         }
       }
@@ -87231,7 +87231,7 @@
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "확인할 수 있는 열린 창이 없습니다"
+            "value": "확인할 수 있는 열린 패널이 없습니다"
           }
         },
         "de": {
@@ -87290,7 +87290,7 @@
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "최근 실패는 열려 있는 일반 터미널 창에서만 수집됩니다."
+            "value": "최근 실패는 열려 있는 일반 터미널 패널에서만 수집됩니다."
           }
         },
         "de": {
@@ -87349,7 +87349,7 @@
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "확인한 열린 창의 최근 기록에 실패가 보고되지 않았습니다."
+            "value": "확인한 열린 패널의 최근 기록에 실패가 보고되지 않았습니다."
           }
         },
         "de": {
@@ -88859,55 +88859,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No rule matches “%@”. Unverified changes still require confirmation."
+            "value": "No rule matches “%@”. Pasting into an unverified remote session still requires confirmation."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "没有规则匹配“%@”。未验证的主机变更仍需确认。"
+            "value": "没有规则匹配“%@”。向未核实的远程会话粘贴时仍需确认。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "沒有規則比對「%@」。未驗證的主機變更仍需確認。"
+            "value": "沒有規則符合「%@」。貼到未驗證的遠端工作階段時仍須確認。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "“%@” に一致するルールはありません。未確認の変更には引き続き確認が必要です。"
+            "value": "「%@」に一致するルールはありません。未確認のリモートセッションに貼り付ける場合は、引き続き確認が必要です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "“%@”과(와) 일치하는 규칙이 없습니다. 확인되지 않은 변경에는 여전히 확인이 필요합니다."
+            "value": "“%@”과(와) 일치하는 규칙이 없습니다. 확인되지 않은 원격 세션에 붙여넣을 때는 여전히 확인이 필요합니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Keine Regel für „%@“. Nicht verifizierte Änderungen erfordern weiterhin Bestätigung."
+            "value": "Keine Regel für „%@“. Beim Einfügen in eine nicht verifizierte Remotesitzung ist weiterhin eine Bestätigung erforderlich."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Aucune règle ne correspond à « %@ ». Les changements non vérifiés exigent toujours confirmation."
+            "value": "Aucune règle ne correspond à « %@ ». Le collage dans une session distante non vérifiée exige toujours une confirmation."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ninguna regla coincide con “%@”. Los cambios no verificados siguen requiriendo confirmación."
+            "value": "Ninguna regla coincide con «%@». Pegar en una sesión remota sin verificar sigue requiriendo confirmación."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Nenhuma regra corresponde a “%@”. Mudanças não verificadas ainda exigem confirmação."
+            "value": "Nenhuma regra corresponde a “%@”. Colar em uma sessão remota não verificada ainda exige confirmação."
           }
         }
       }
@@ -89119,7 +89119,7 @@
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "마스킹이 꺼져 있습니다. 민감한 정보와 홈 경로가 미리보기 그대로 초안에 포함됩니다。"
+            "value": "마스킹이 꺼져 있습니다. 민감한 정보와 홈 경로가 미리보기 그대로 초안에 포함됩니다."
           }
         },
         "de": {
@@ -89980,55 +89980,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An update check is already in progress."
+            "value": "Checking for updates is temporarily unavailable."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "正在检查更新。"
+            "value": "暂时无法检查更新。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "正在檢查更新。"
+            "value": "暫時無法檢查更新。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "現在アップデートの確認中です。"
+            "value": "現在、アップデートを確認できません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "업데이트 확인이 이미 진행 중입니다."
+            "value": "지금은 업데이트를 확인할 수 없습니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Eine Update-Prüfung läuft bereits."
+            "value": "Die Suche nach Updates ist vorübergehend nicht verfügbar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Une recherche de mise à jour est déjà en cours."
+            "value": "La recherche de mises à jour est temporairement indisponible."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ya hay una comprobación de actualizaciones en curso."
+            "value": "La búsqueda de actualizaciones no está disponible temporalmente."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Já existe uma verificação de atualização em andamento."
+            "value": "A verificação de atualizações está temporariamente indisponível."
           }
         }
       }
