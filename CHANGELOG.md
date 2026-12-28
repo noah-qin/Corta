@@ -265,6 +265,8 @@ Versioning for compatibility changes.
 
 - Settings offers Retry after an update check fails. Check for Updates
   stays available when Corta cannot read the configuration file.
+- Dismissing an SFTP conflict sheet no longer skips the next transfer
+  awaiting a decision.
 - Automatic wrapping preserves spaces between words in compressed
   scrollback, including around wide glyphs. Resizing no longer joins
   those words during search or copy.

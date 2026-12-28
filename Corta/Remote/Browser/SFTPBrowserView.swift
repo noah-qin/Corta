@@ -98,17 +98,13 @@ struct SFTPBrowserView: View {
         }
     }
 
-    /// The first queued conflict prompt; dismissing the sheet without a
-    /// choice (Escape) is a Skip, so a dismissed sheet never silently
-    /// starts the transfer it was asking about.
-    private var conflictBinding: Binding<SFTPBrowserModel.ConflictPrompt?> {
-        Binding(
+    /// Dismissal skips only the presented conflict. A button may have
+    /// already answered it and advanced the queue before the nil write.
+    var conflictBinding: Binding<SFTPBrowserModel.ConflictPrompt?> {
+        let presented = model.conflictPrompts.first?.id
+        return Binding(
             get: { model.conflictPrompts.first },
-            set: { newValue in
-                if newValue == nil, let first = model.conflictPrompts.first {
-                    model.resolveConflict(first.id, choice: .skip)
-                }
-            })
+            set: { if $0 == nil, let presented { model.resolveConflict(presented, choice: .skip) } })
     }
 
     private var deleteBinding: Binding<SFTPBrowserModel.DeleteConfirmation?> {
