@@ -25,58 +25,25 @@ extension SimulatorSidebarViewController {
     func restartActiveDevice() {
         onTargetChange?()
         guard let active = model.device, model.isActiveBooted else { return }
-        stopActiveRecordingIfNeeded()
-        setKeyboardCapture(false)
         model.isShowingTextInput = false
         model.isShowingDevicePicker = false
         model.isShowingInspector = false
         model.isShowingApps = false
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(active.udid)
-        bootTask?.cancel()
-        stopLiveStream(animateSidebar: true)
-        stopPolling()
-        clearTransitionOverlay()
         knownOrientations.removeValue(forKey: active.udid.simulatorKey)
         if !isAndroid { SimulatorHIDBridge.shared.invalidate(udid: active.udid) }
-        model.isBooting = true
-        model.previewImage = nil
-        model.lastError = nil
-        model.hidError = nil
         model.isSlowAnimationsEnabled = false
-
-        bootTask = Task { [weak self] in
-            do {
-                if isAndroid {
-                    try await AndroidEmulatorManager.restart(udid: active.udid)
-                } else {
-                    try await SimctlManager.restart(udid: active.udid)
-                }
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    guard let self else { return }
-                    var booted = active
-                    booted.state = "Booted"
-                    self.model.device = booted
-                    self.model.isBooting = false
-                    if !isAndroid {
-                        SimulatorHIDBridge.shared.warmUp(udid: booted.udid)
-                    }
-                    self.startLiveStream(for: booted.udid)
-                    self.refreshDevices(autoAttachBooted: false)
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    guard let self else { return }
-                    self.model.isBooting = false
-                    self.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                }
+        SimulatorDeviceRegistry.shared.launch(active) {
+            if isAndroid {
+                try await AndroidEmulatorManager.restart(udid: active.udid)
+            } else {
+                try await SimctlManager.restart(udid: active.udid)
             }
         }
     }
 
     func confirmAndEraseSelectedDevice() {
-        guard let target = model.selectedDevice else { return }
+        guard let target = model.selectedDevice, !model.isBooting else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L10n.format("simulator.sidebar.eraseConfirmTitle", target.name)
@@ -89,7 +56,7 @@ extension SimulatorSidebarViewController {
         }
 
         let performErase: @MainActor () -> Void = { [weak self] in
-            guard let self else { return }
+            guard let self, !SimulatorDeviceRegistry.shared.isStarting(target.udid) else { return }
             self.prepareToErase(target.udid)
             knownOrientations.removeValue(forKey: target.udid.simulatorKey)
             let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
@@ -180,7 +147,7 @@ extension SimulatorSidebarViewController {
     }
 
     func confirmAndDeleteSelectedDevice() {
-        guard let target = model.selectedDevice else { return }
+        guard let target = model.selectedDevice, !model.isBooting else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L10n.format("simulator.sidebar.deleteConfirmTitle", target.name)
@@ -193,7 +160,7 @@ extension SimulatorSidebarViewController {
         }
 
         let performDelete: @MainActor () -> Void = { [weak self] in
-            guard let self else { return }
+            guard let self, !SimulatorDeviceRegistry.shared.isStarting(target.udid) else { return }
             if self.model.device?.udid.simulatorKey == target.udid.simulatorKey {
                 self.stopActiveRecordingIfNeeded()
                 self.stopLiveStream(animateSidebar: true)

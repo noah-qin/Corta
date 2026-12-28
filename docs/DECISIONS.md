@@ -202,8 +202,9 @@ Dock ships, execution does not (`SECURITY.md` §4.6).
 **Mobile display amendment (2026-12-26).** Use the locally installed
 Apple DeviceKit view for Duo's live Device frame. This private interface
 can change between Xcode releases. Keep Screen only available, verify
-the active display after hinge commands and preserve the user’s screen
-orientation across the two differently mounted panels. Android can use
+the active display after hinge commands and let DeviceKit handle the
+two differently mounted panels. Once the native controls own rotation
+and folding, Corta must not send a second pose or rotate the texture. Android can use
 a matching local SDK skin or a built-in frame. Neither path downloads
 artwork. The [Android measurements](PERFORMANCE.md#android-emulator-measurements)
 support the lower guest memory default. CPU savings were not established.

@@ -12,6 +12,7 @@
 > [Arbeitsbereiche · English](../../USER-GUIDE.md#workspaces)
 > Die Hinweise zu SFTP-Verbindungen, Teilen, Fortsetzen und zur Rückkehr zum früheren Fensterlayout folgen der englischen Fassung `1ed577c6`.
 > App-Sprache · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
+> Der Abschnitt [Mobile Simulatoren](../../USER-GUIDE.md#mobile-simulators) entspricht dem englischen Stand von Commit `7bef5a2d222173ead842bcbe96bc84a4e9db1bb2`.
 
 Alles, was Corta kann, und wie du es erreichst. Jeder Abschnitt sagt, wo die Funktion zu finden ist – ein Menü, ein
 Kurzbefehl, eine Einstellung – und verweist auf die Referenz mit den Details. Die Kurzbefehle sind die Standardwerte,
@@ -302,11 +303,17 @@ Arbeitsbereiche aus V2 werden nicht konvertiert und zuvor laufende Prozesse nich
 <a id="mobile-simulators"></a>
 ## Mobile Simulatoren
 
-Klicke auf das Telefonsymbol und wähle ein Gerät oder „Neuer Simulator“. iOS braucht eine passende Xcode-Laufzeit, Android das SDK, den Emulator und ein Systemabbild. Beim gestarteten iPhone Duo findest du „Aufklappen“ und „Zuklappen“ unter der Vorschau. Mit einer kompatiblen Xcode-Version zeigt „Geräterahmen“ die native Ansicht von Device Hub. Beende die Aufnahme vor dem Displaywechsel und starte danach eine neue.
+Klicke auf das Telefonsymbol und wähle ein Gerät oder „Neuer Simulator“. iOS braucht eine passende Xcode-Laufzeit, Android das SDK, den Emulator und ein Systemabbild. Mit einer kompatiblen Xcode-Version bietet der Geräterahmen des iPhone Duo die Originalsteuerung von Apple zum Drehen, Zuklappen, teilweisen Öffnen und Aufklappen. Ohne Rahmen stehen „Aufklappen“ und „Zuklappen“ zur Verfügung. Beende die Aufnahme vor dem Displaywechsel und starte danach eine neue.
+
+Die vier Duo-Tasten sind gleich breit. Ihre Symbole bleiben aufrecht. Zeige auf den Gerätenamen, um den Status zu sehen. Orange bedeutet, dass das Gerät startet oder das erste Bild aussteht. Bei unterstützten Pixel- oder Launcher3-Startbildschirmen schließt ein kurzer, schneller Wisch nach unten bei 1× die App-Übersicht. Außer im Energiesparmodus nutzt die Vorschau zusätzliche Bildpunkte für kleine Schrift.
+
+Bei kompatiblen Versionen erscheint das zugeklappte Gerät größer. Die Auflösung von Bildschirmfotos bleibt gleich. Unter iOS 27.3 kann der Bildschirm beim Wechsel kurz schwarz werden. Nach dem Zuklappen im Querformat kann der Inhalt zunächst auf dem Kopf stehen. Warte vor dem Tippen oder Aufnehmen, bis der Text lesbar ist. Nach zwei Drehungen kann der Inhalt beim Zuklappen seitlich ausgerichtet bleiben.
 
 Rufen Sie nach dem Drehen oder Falten mit `find` die aktuelle Position des Steuerelements ab. Die CLI verwendet für Tipp- und Wischgesten die linke obere Ecke des sichtbaren Displays als Ursprung.
 
 Android fordert standardmäßig 2 GiB Gast-RAM an und behält Auflösung und Bildwiederholrate bei. Für Skripte und KI-Agenten aktiviere das standardmäßig ausgeschaltete `simulator-cli` und öffne einen neuen Bereich.
+
+Wenn `corta sim capabilities` den Eintrag `pinch` enthält, vergrößert `corta sim pinch out` die Ansicht in der iOS-App und `corta sim pinch in` verkleinert sie. Auf dem Trackpad zoomt die Geste die Vorschau.
 
 Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger. Prüfen Sie nach dem Verschieben eines Arbeitsbereichsordners den vorgeschlagenen Pfad vor dem Bestätigen.
 

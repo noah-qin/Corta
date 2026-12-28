@@ -459,21 +459,28 @@ For iOS, choose **Device Hub** on a supported single-screen device to
 try Xcode's live view. Screenshots select the active integrated panel.
 Preview snapshots use a black mask and exported PNGs use an alpha mask.
 
-On a booted iPhone Duo, choose **Unfold** or **Fold** next to Rotate
-below the preview. The button follows the active display, including on
-renamed simulators. The sidebar sends the hinge angle and panel-relative
-orientation to Xcode's simulator HID service. CoreDevice reports the
-actual active display. An app may restrict orientation.
+On iPhone Duo, **Device frame** embeds Xcode's private DeviceKit view.
+With the verified DeviceKit 290.3 build from Xcode 27.3, the sidebar
+hosts Apple's own rotation and hinge controls. The three hinge
+positions close the device, hold it partly open, or open it flat.
+Apple controls the animation. Rotation alone leaves the zoom unchanged.
+On the tested CoreDevice 699.4 build, the native camera enlarges the
+folded phone by up to 24% as the hinge closes. If angle updates are
+unavailable, the preview reserves room for the open phone. The inner
+display can be wider than it is
+tall even when the cover was upright. Apps can restrict rotation.
 
-Duo starts in **Device frame**. This mode embeds Xcode's private
-DeviceKit view for the live preview. The preview makes room for the
-moving frame during the turn, then fits the device to the sidebar again.
-Compatibility depends on the local
-Xcode installation. The implementation checks for Xcode 27-series
-DeviceKit, its Apple signature and the expected Swift entry points.
-If those checks fail, the sidebar selects **Screen only**. You can also
-select it manually. Snapshot fallback shows the guest screen alone.
-Use Xcode's Device Hub controls for an intermediate hinge angle.
+If the native controls are unavailable, use **Fold** and **Unfold**.
+If the view is unavailable, Corta selects **Screen only**. You can also
+select this mode manually. A snapshot shows the guest screen alone.
+The active integrated display and its orientation come from structured
+`devicectl` output. A device name, a prior frame or a cached touch
+target cannot identify the screen to record.
+
+The orientation returned by `rotate` is the result of the physical
+orientation request. An app can still display its original layout. Use
+`status` and a fresh screenshot before tapping a location that depends
+on the new layout. Corta never compensates by rotating the device again.
 
 On dual-screen devices, start a recording after the display switch
 finishes. The recording stays on the panel selected at the start. Stop
@@ -527,6 +534,13 @@ iOS checks the active integrated display after the hinge request.
 Android acknowledges a posture request before the app necessarily
 finishes resizing. Wait for a layout-specific element before tapping
 or taking the next screenshot.
+
+If `capabilities` includes `pinch` on iOS, open a zoomable view. Run
+`corta sim pinch out --x 0.5 --y 0.4 --udid "$DEVICE"` to spread two
+fingers or use `pinch in` to bring them together. Both coordinates
+are normalized to the visible screen and must be between 0.1 and 0.9.
+Omit both to use the center. This requires input permission. Use
+`assert`, `wait` or a screenshot to check that the app responded.
 
 Use points in the visible screenshot for `tap` and `swipe`. On iOS the
 CLI reads the active panel and converts both pixel and normalized points

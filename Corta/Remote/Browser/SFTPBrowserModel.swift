@@ -408,15 +408,20 @@ extension SFTPBrowserModel {
         dragCopies.append(copy)
         let remotePath = Self.joinPath(directory, entry.name)
         let local = FileDropStorage.destination(in: staging).appendingPathComponent(Self.localFileName(entry.name))
-        let url: URL = try await withCheckedThrowingContinuation { continuation in
-            transferQueue.enqueue(
-                SFTPTransferQueue.Plan(
-                    isUpload: false, remotePath: remotePath, localURL: local,
-                    sourceSize: entry.size, sourceModified: entry.modified)
-            ) { [weak self] result in
-                if case .failure = result { self?.removeDragCopy(staging) }
-                continuation.resume(with: result.mapError { $0 as any Error })
+        let id = UUID()
+        let url: URL = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                transferQueue.enqueue(
+                    SFTPTransferQueue.Plan(
+                        isUpload: false, remotePath: remotePath, localURL: local,
+                        sourceSize: entry.size, sourceModified: entry.modified), id: id
+                ) { [weak self] result in
+                    if case .failure = result { self?.removeDragCopy(staging) }
+                    continuation.resume(with: result.mapError { $0 as any Error })
+                }
             }
+        } onCancel: { [weak self] in
+            Task { @MainActor in self?.transferQueue.cancelTransfer(id) }
         }
         return SFTPDragItem.Download(url: url, copy: copy)
     }

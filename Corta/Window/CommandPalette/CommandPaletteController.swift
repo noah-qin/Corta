@@ -138,6 +138,17 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
         }
         showWindow(sender)
         window.makeKeyAndOrderFront(sender)
+        DispatchQueue.main.async { [weak window] in
+            guard let window, window.isKeyWindow, let root = window.contentView else { return }
+            var views = [root]
+            while let candidate = views.popLast() {
+                if let field = candidate as? NSSearchField, !field.isHiddenOrHasHiddenAncestor {
+                    if field.currentEditor() == nil { window.makeFirstResponder(field) }
+                    break
+                }
+                views.append(contentsOf: candidate.subviews)
+            }
+        }
     }
 
     /// Escape or a command: the palette hands the keyboard back to the
@@ -163,6 +174,14 @@ final class CommandPaletteController: NSWindowController, NSWindowDelegate {
     /// app. The palette goes, and that window keeps it: handing it back here
     /// put the opening window over the one just clicked.
     func windowDidResignKey(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window, window.isVisible, !window.isKeyWindow else { return }
+            if NSApp.isActive && WorkspaceKeys.isComposing(window.firstResponder) { return }
+            self.dismissAfterResigningKey()
+        }
+    }
+
+    private func dismissAfterResigningKey() {
         window?.orderOut(nil)
         invokingWindow = nil
         model.clearAgentPanePicker()

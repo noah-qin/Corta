@@ -28,6 +28,7 @@ nonisolated extension SimulatorHIDBridge {
     /// queue, coalescing rapid `.moved` events (<18 ms) and enforcing a minimum
     /// 45 ms tap dwell before `.ended` so iOS recognizes quick clicks reliably.
     func enqueueTouch(
+        session: SimulatorInputSession, panel: SimulatorIntegratedPanel,
         udid: String,
         normalizedPoint: CGPoint,
         phase: TouchPhase,
@@ -35,36 +36,40 @@ nonisolated extension SimulatorHIDBridge {
         onSuccess: (@Sendable () -> Void)? = nil
     ) {
         let key = udid.uppercased()
-        touchQueue.async { [weak self] in
-            guard let self else { return }
+        session.queue.async { [weak self] in
+            guard let self, !session.isCancelled else { return }
+            if phase == .began { session.lift() }
+            if phase != .began, session.held?.panel != panel { session.lift(); return }
             let now = DispatchTime.now().uptimeNanoseconds
             switch phase {
             case .began:
-                self.lastBeganUptime = now
-                self.lastMovedUptime = now
+                session.lastBeganUptime = now
+                session.lastMovedUptime = now
             case .moved:
-                if self.lastMovedUptime != 0, now &- self.lastMovedUptime < Self.minMoveIntervalNs {
+                if session.lastMovedUptime != 0, now &- session.lastMovedUptime < Self.minMoveIntervalNs {
                     return
                 }
-                self.lastMovedUptime = now
+                session.lastMovedUptime = now
             case .ended:
-                if self.lastBeganUptime != 0 {
-                    let elapsed = now &- self.lastBeganUptime
+                if session.lastBeganUptime != 0 {
+                    let elapsed = now &- session.lastBeganUptime
                     if elapsed < Self.minTapDwellNs {
                         let remaining = Self.minTapDwellNs - elapsed
                         Thread.sleep(forTimeInterval: Double(remaining) / 1_000_000_000)
                     }
                 }
-                self.lastBeganUptime = 0
-                self.lastMovedUptime = 0
+                session.lastBeganUptime = 0
+                session.lastMovedUptime = 0
             }
 
             do {
+                guard !session.isCancelled else { return }
                 try self.sendTouch(
                     udid: key,
                     normalizedPoint: normalizedPoint,
                     phase: phase,
-                    onAsyncError: onError)
+                    panel: panel, onAsyncError: onError)
+                session.held = phase == .ended ? nil : .init(id: key, panel: panel, point: normalizedPoint)
                 onSuccess?()
             } catch {
                 let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
@@ -79,18 +84,22 @@ nonisolated extension SimulatorHIDBridge {
         udid: String,
         normalizedPoint: CGPoint,
         phase: TouchPhase,
+        panel: SimulatorIntegratedPanel? = nil,
         onAsyncError: (@Sendable (String) -> Void)? = nil
     ) throws {
         var point = CGPoint(
             x: min(max(normalizedPoint.x, 0), 1),
             y: min(max(normalizedPoint.y, 0), 1))
+        guard let route = panel ?? resolveTouchPanel(for: udid) else {
+            throw CortaIPCError(code: "DISPLAY_UNAVAILABLE", message: "No confirmed input display.")
+        }
         if SimulatorDTUHIDClient.isRequired {
             try SimulatorDTUHIDClient.shared.sendTouch(
-                udid: udid, point: point, phase: phase)
+                udid: udid, point: point, phase: phase, panel: route)
             return
         }
         let (symbols, client) = try ensureClient(for: udid)
-        let target = resolveTouchPanel(for: udid)?.touchTarget ?? Self.fallbackTouchTarget
+        let target = route.touchTarget
         let screenSize = CGSize(width: 1, height: 1)
         guard let message = symbols.makeMouse(
             &point, nil, target, phase.eventType, screenSize, 0)
@@ -113,29 +122,37 @@ nonisolated extension SimulatorHIDBridge {
     }
 
     /// Performs a tap at `normalizedPoint` (`0...1`).
-    func tap(udid: String, normalizedPoint: CGPoint) async throws {
-        try sendTouch(udid: udid, normalizedPoint: normalizedPoint, phase: .began)
+    func tap(udid: String, normalizedPoint: CGPoint, panel: SimulatorIntegratedPanel) async throws {
+        try sendTouch(udid: udid, normalizedPoint: normalizedPoint, phase: .began, panel: panel)
         try? await Task.sleep(for: .milliseconds(45))
-        try sendTouch(udid: udid, normalizedPoint: normalizedPoint, phase: .ended)
+        try sendTouch(udid: udid, normalizedPoint: normalizedPoint, phase: .ended, panel: panel)
     }
 
     /// Performs a smooth swipe from `from` to `to` (`0...1`) over `duration` seconds.
-    func swipe(udid: String, from: CGPoint, to: CGPoint, duration: Double = 0.28) async throws {
+    func swipe(
+        udid: String, from: CGPoint, to: CGPoint, duration: Double = 0.28, panel: SimulatorIntegratedPanel
+    ) async throws {
         let clampedDuration = min(max(duration, 0.08), 5.0)
         let steps = max(8, min(30, Int((clampedDuration * 50).rounded())))
         let stepNs = UInt64((clampedDuration / Double(steps)) * 1_000_000_000)
 
-        try sendTouch(udid: udid, normalizedPoint: from, phase: .began)
+        try sendTouch(udid: udid, normalizedPoint: from, phase: .began, panel: panel)
+        var held: CGPoint? = from
+        defer {
+            if let held { try? sendTouch(udid: udid, normalizedPoint: held, phase: .ended, panel: panel) }
+        }
         for step in 1..<steps {
             let progress = Double(step) / Double(steps)
             let point = CGPoint(
                 x: from.x + (to.x - from.x) * progress,
                 y: from.y + (to.y - from.y) * progress)
-            try? await Task.sleep(nanoseconds: stepNs)
-            try sendTouch(udid: udid, normalizedPoint: point, phase: .moved)
+            try await Task.sleep(nanoseconds: stepNs)
+            try sendTouch(udid: udid, normalizedPoint: point, phase: .moved, panel: panel)
+            held = point
         }
-        try? await Task.sleep(nanoseconds: stepNs)
-        try sendTouch(udid: udid, normalizedPoint: to, phase: .ended)
+        try await Task.sleep(nanoseconds: stepNs)
+        try sendTouch(udid: udid, normalizedPoint: to, phase: .ended, panel: panel)
+        held = nil
     }
 
     /// Resolves and returns the underlying `SimDevice` proxy for `udid`,
@@ -224,6 +241,35 @@ nonisolated extension SimulatorHIDBridge {
             var error: NSError?
             _ = unregIMP(symbols.deviceSet, unregSel, token, &error)
             Self.logger.info("Unregistered SimDeviceSet notification observer (token=\(token))")
+        }
+    }
+}
+
+nonisolated extension SimulatorDTUHIDClient {
+    /// Both fingers travel in the same digitizer event and use one panel
+    /// transform for the whole gesture. Always lift on request cancellation.
+    func pinch(udid: String, panel: SimulatorIntegratedPanel, around center: CGPoint, outward: Bool) async throws {
+        let radius = min(0.195, 0.8 * min(center.x, 1 - center.x))
+        func fingers(_ step: Int, _ phase: SimulatorHIDBridge.TouchPhase) throws {
+            let fraction = CGFloat(outward ? step : 30 - step) / 30
+            let dx = radius * (0.23 + 0.77 * fraction)
+            let left = CGPoint(x: center.x - dx, y: center.y)
+            let right = CGPoint(x: center.x + dx, y: center.y)
+            try sendTouch(udid: udid, point: panel.digitizerPoint(left),
+                second: panel.digitizerPoint(right), phase: phase, panel: panel)
+        }
+        try Task.checkCancellation()
+        try fingers(0, .began)
+        var last = 0
+        do {
+            for step in 1...30 {
+                try await Task.sleep(for: .milliseconds(18))
+                try fingers(step, step < 30 ? .moved : .ended)
+                last = step
+            }
+        } catch {
+            try? fingers(last, .ended)
+            throw error
         }
     }
 }

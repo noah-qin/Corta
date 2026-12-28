@@ -41,8 +41,6 @@ final class SimulatorLiveDisplayController {
     func attach(_ view: SimulatorMetalSurfaceView) {
         surfaceView = view
         view.renderer = renderer
-        renderer.attach(layer: view.metalLayer)
-        renderer.updateDrawableSize(view.currentDrawableSize)
     }
 
     func update(surface: IOSurface?) {

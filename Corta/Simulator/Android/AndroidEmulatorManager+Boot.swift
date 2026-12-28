@@ -41,6 +41,10 @@ nonisolated enum AndroidPerformance: String, CaseIterable, Sendable {
 nonisolated extension AndroidEmulatorManager {
     @discardableResult
     static func bootIfNeeded(udid: String) async throws -> String {
+        try await SimulatorBootQueue.shared.perform { try await startAVD(udid: udid) }
+    }
+
+    private static func startAVD(udid: String) async throws -> String {
         guard let sdk = AndroidSDKLocator.locate() else {
             throw CortaIPCError(code: "ANDROID_SDK_MISSING", message: "Android SDK (adb/emulator) was not found.")
         }
@@ -73,7 +77,9 @@ nonisolated extension AndroidEmulatorManager {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: sdk.emulatorPath)
         let profile = await MainActor.run { ConfigurationStore.shared.configuration.androidPerformance }
-        process.arguments = launchArguments(avdName: targetName, profile: profile)
+        let metadata = metadata(for: udid)
+        process.arguments = launchArguments(avdName: targetName, profile: profile,
+            resizable: metadata?.deviceName == "resizable" || (metadata?.modeSizes.count ?? 0) > 1)
         process.environment = sdk.environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
@@ -89,7 +95,9 @@ nonisolated extension AndroidEmulatorManager {
         defer {
             if Task.isCancelled && process.isRunning { process.terminate() }
         }
-        return try await waitForBoot(process, udid: udid, sdk: sdk, targetName: targetName)
+        let serial = try await waitForBoot(process, udid: udid, sdk: sdk, targetName: targetName)
+        if process.isRunning { await SimulatorLifecycleTracker.shared.markBootedByCorta(udid: udid) }
+        return serial
     }
 
     private static func waitForBoot(
@@ -154,10 +162,13 @@ nonisolated extension AndroidEmulatorManager {
 
     /// `-accel on` refuses to start without the host hypervisor. `-gpu host`
     /// selects the Mac GPU, which on Apple silicon is the Metal backend.
-    static func launchArguments(avdName: String, profile: AndroidPerformance = .standard) -> [String] {
-        [
-            "-avd", avdName,
-            "-no-window",
+    static func launchArguments(
+        avdName: String, profile: AndroidPerformance = .standard, resizable: Bool = false
+    ) -> [String] {
+        // Emulator 37 acknowledges setDisplayMode with -no-window but lacks
+        // the Qt display controller. Keep that controller hidden on resizable AVDs.
+        let display = resizable ? ["-qt-hide-window", "-no-mouse-reposition"] : ["-no-window"]
+        return ["-avd", avdName] + display + [
             "-grpc", "0", "-grpc-use-jwt",
             "-accel", "on",
             "-gpu", "host",

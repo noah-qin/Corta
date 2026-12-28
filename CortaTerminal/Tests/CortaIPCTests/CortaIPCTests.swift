@@ -21,6 +21,19 @@ import Testing
 
 @Suite("CortaIPC")
 struct CortaIPCTests {
+    @Test func selectedDeviceGuardsAndHinge() throws {
+        let arguments = ["sim", "hinge", "130", "--selection-epoch", "42", "--expect-udid", "test-id", "--json"]
+        guard case .operation(.simHinge, let params, true) = try CortaCLICommand.parse(arguments).get() else {
+            Issue.record("Expected a guarded hinge request")
+            return
+        }
+        #expect(params.expectedUDID == "test-id" && params.selectionEpoch == 42 && params.operation == "130")
+        for values in [["hinge", "181"], ["hinge", "-1"], ["hinge", "NaN"], ["hinge", "90.5"],
+                       ["home", "--selection-epoch", "-1"], ["tap", "1", "1", "--expect-udid"]] {
+            #expect(throws: (any Error).self) { try CortaCLICommand.parse(["sim"] + values).get() }
+        }
+    }
+
     @Test("request and response round-trip as single-line NDJSON")
     func ndjsonRoundTrip() throws {
         let request = CortaIPCRequest(
@@ -135,11 +148,25 @@ struct CortaIPCTests {
                 == .simClose(shutdown: true, json: true))
     }
 
+    @Test func pinchCenterAndDirection() throws {
+        let command = try CortaCLICommand.parse(["sim", "pinch", "out", "--x", "0.4", "--y", "0.3", "--json"]).get()
+        guard case .operation(.simPinch, let params, true) = command else {
+            Issue.record("Pinch should use the authorized operation path")
+            return
+        }
+        #expect(params.x == 0.4 && params.y == 0.3 && params.operation == "out")
+        _ = try CortaCLICommand.parse(["sim", "pinch", "in"]).get()
+    }
+
     @Test("CLI parser rejects unknown commands and missing flag values")
     func cliParserErrors() {
         for badArgs in [
             ["unknown"],
             ["sim", "bogus"],
+            ["sim", "pinch", "zoom"],
+            ["sim", "pinch", "in", "--x", "0.2"],
+            ["sim", "pinch", "out", "--x", "nan", "--y", "0.3"],
+            ["sim", "pinch", "out", "--x", "0", "--y", "0.3"],
             ["sim", "run", "--device"],
             ["sim", "run", "--app"],
             ["sim", "screenshot", "--out"],

@@ -180,11 +180,7 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
     let sendQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-hid")
     let touchQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-touch", qos: .userInteractive)
     let buttonQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-button", qos: .userInteractive)
-    let screenEnumQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-screen-enum", qos: .userInteractive)
     let notifyQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-notify", qos: .utility)
-    // Accessed strictly on `touchQueue`.
-    var lastBeganUptime: UInt64 = 0
-    var lastMovedUptime: UInt64 = 0
 
     /// Normalizes coordinates to `[0, 1] x [0, 1]`. Values already inside
     /// `0...1` are kept as normalized; values `> 1` are divided by `screenSize`
@@ -206,7 +202,9 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
 
     /// Resolves the active Xcode developer directory, falling back to the
     /// standard `/Applications/Xcode.app/Contents/Developer` location.
-    static func resolveDeveloperDirectory() -> String {
+    static func resolveDeveloperDirectory() -> String { selectedDeveloperDirectory }
+
+    private static let selectedDeveloperDirectory: String = {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
         process.arguments = ["-p"]
@@ -222,7 +220,7 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
             }
         }
         return "/Applications/Xcode.app/Contents/Developer"
-    }
+    }()
 
     /// Drops the cached HID client and touch target for `udid` (for example after shutdown or error).
     func invalidate(udid: String) {
@@ -245,9 +243,7 @@ nonisolated final class SimulatorHIDBridge: @unchecked Sendable {
     func warmUp(udid: String) {
         let key = udid.uppercased()
         if SimulatorDTUHIDClient.isRequired {
-            DispatchQueue.global(qos: .userInitiated).async {
-                SimulatorDTUHIDClient.shared.warmUp(udid: key)
-            }
+            SimulatorDTUHIDClient.shared.warmUp(udid: key)
             return
         }
         touchQueue.async { [weak self] in

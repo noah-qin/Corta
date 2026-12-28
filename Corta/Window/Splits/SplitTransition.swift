@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import QuartzCore
 
 /// Drives the divider rather than scaling a Metal layer: glyphs keep their
 /// native size. The child PTYs receive only the settled grid, not spring samples.
@@ -37,12 +38,12 @@ final class SplitTransition {
         self.completion = completion
         isRunning = true
         let dividerThickness = node.dividerThickness
-        let began = ProcessInfo.processInfo.systemUptime
+        let began = CACurrentMediaTime()
         node.setPosition(start, ofDividerAt: 0)
         timer = AnimationDisplayLink(view: node, duration: 0.36) { [weak self] _ in
             guard let self else { return }
             guard let node = self.node else { self.finish(); return }
-            let elapsed = ProcessInfo.processInfo.systemUptime - began
+            let elapsed = CACurrentMediaTime() - began
             guard elapsed < 0.36, node.window != nil, !node.inLiveResize else {
                 self.finish()
                 return

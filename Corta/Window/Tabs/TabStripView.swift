@@ -83,6 +83,24 @@ protocol TabStripDelegate: AnyObject {
 /// public API only; it sits in a toolbar item.
 final class TabStripView: NSView {
     static let height: CGFloat = 28
+    static let pasteboardType = NSPasteboard.PasteboardType("dev.noahqin.Corta.tab")
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard let source = sender.draggingSource as? TabStripView,
+              source.dragSession != nil, source.drag != nil, window?.isOnActiveSpace == true,
+              sender.draggingSourceOperationMask.contains(.move) else { return [] }
+        return .move
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        // Commit once in the source's endedAt callback after AppKit releases the preview.
+        draggingUpdated(sender) == .move
+    }
+
     weak var delegate: TabStripDelegate?
     private(set) var items: [TabStripItem] = []
     private(set) var selectedIndex = 0
@@ -133,6 +151,7 @@ final class TabStripView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        registerForDraggedTypes([Self.pasteboardType])
         wantsLayer = true
         track.wantsLayer = true
         track.isHidden = true
@@ -177,9 +196,13 @@ final class TabStripView: NSView {
         let changed = items != self.items || selectedIndex != self.selectedIndex
         let selectionMoved = selectedIndex != self.selectedIndex
         if selectedIndex != self.selectedIndex || items.count != self.items.count { revealsSelection = true }
-        // A tab closed under a drag: the dragged view no longer means the
-        // same index. Drop the drag; the tabs settle where they are.
-        if items.count != self.items.count { cancelDrag() }
+        if let current = drag {
+            if let id = self.items[safe: current.index]?.id, let index = items.firstIndex(where: { $0.id == id }) {
+                drag?.index = index
+            } else {
+                cancelDrag()
+            }
+        }
         self.items = items
         self.selectedIndex = selectedIndex
         // The first tab, and a restored window's tabs, are simply there.

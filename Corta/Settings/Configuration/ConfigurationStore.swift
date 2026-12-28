@@ -228,7 +228,8 @@ extension ConfigurationStore {
     /// pending mutation so Retry replays it. Returns whether it persisted.
     @discardableResult
     func update(_ mutate: @escaping (inout Configuration) -> Void) -> Bool {
-        let window = NSApp?.keyWindow
+        var window = NSApp?.keyWindow
+        while let parent = window?.sheetParent { window = parent }
         return update(
             undoManager: window?.identifier?.rawValue == "Corta.Settings" ? window?.undoManager : nil,
             mutate)
@@ -278,9 +279,16 @@ extension ConfigurationStore {
     func registerUndo(in manager: UndoManager, expected: Configuration, restore: Configuration) {
         manager.registerUndo(withTarget: self) { [weak manager] store in
             _ = store.update(undoManager: manager) { current in
-                if current == expected { current = restore }
+                guard current == expected else {
+                    store.noteWriteResult(NSError(domain: "Corta.Settings", code: 1, userInfo: [
+                        NSLocalizedDescriptionKey: L10n.text("settings.status.undoConflict"),
+                    ]))
+                    return
+                }
+                current = restore
             }
         }
+        manager.setActionName(L10n.text("settings.config.title"))
     }
 
     /// Creates the file with current values, for Reveal in Finder and a

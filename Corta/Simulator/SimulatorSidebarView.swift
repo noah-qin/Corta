@@ -31,6 +31,7 @@ struct SimulatorSidebarView: View {
     @State var isDropTargeted = false
     @State private var textInput = ""
     @State private var narrow = false
+    @State private var interactiveHost: URL?
 
     var canvasForeground: Color {
         PaneSurfaceView.isLightCanvas ? .black : .white
@@ -45,6 +46,11 @@ struct SimulatorSidebarView: View {
             header
             connectionStatus
             previewStage
+                .task {
+                    interactiveHost = await Task.detached(priority: .utility) {
+                        SimctlManager.interactiveHost()
+                    }.value
+                }
             if model.isActiveBooted {
                 floatingActionBar
             }
@@ -100,7 +106,7 @@ struct SimulatorSidebarView: View {
                     model.isShowingInspector = true
                 }.disabled(!model.isActiveBooted)
             }
-            if !model.isAndroid, let host = SimctlManager.interactiveHost() {
+            if !model.isAndroid, let host = interactiveHost {
                 let name = host.lastPathComponent == "Simulator.app" ? "Simulator" : "Device Hub"
                 Button(L10n.format("simulator.sidebar.openHost", name), systemImage: "arrow.up.forward.app") {
                     guard let id = model.device?.udid else { return }
@@ -321,7 +327,8 @@ extension SimulatorSidebarView {
             in: .capsule,
             opaque: reduceTransparency,
             increaseContrast: contrast == .increased)
-        .help(model.selectedDevice.map { "\($0.name) · \($0.runtime)\n\($0.udid)" }
+        .accessibilityValue(statusDescription)
+        .help(model.selectedDevice.map { "\(statusDescription)\n\($0.name) · \($0.runtime)\n\($0.udid)" }
               ?? L10n.text("simulator.sidebar.chooseDevice"))
         .popover(isPresented: $model.isShowingDevicePicker, arrowEdge: .bottom) {
             SimulatorDevicePickerPopover(
@@ -359,9 +366,21 @@ extension SimulatorSidebarView {
         }
     }
 
+    private var statusDescription: String {
+        guard let device = model.selectedDevice else { return L10n.text("simulator.sidebar.chooseDevice") }
+        switch statusDotState {
+        case .running: return L10n.text("simulator.picker.runningBadge")
+        case .idle: return L10n.text("simulator.settings.stopped")
+        case .booting:
+            return model.isBooting
+                ? L10n.format("simulator.sidebar.booting", device.name)
+                : L10n.text("simulator.sidebar.waiting")
+        }
+    }
+
     private var statusDotState: CortaStatusDot.State {
         if model.isBooting { return .booting }
-        if model.hasLiveStream || model.isPolling { return .running }
+        if model.isPresenting || (model.isPolling && model.previewImage != nil) { return .running }
         if model.isActiveBooted { return .booting }
         return .idle
     }

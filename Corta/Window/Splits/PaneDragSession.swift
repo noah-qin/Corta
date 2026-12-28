@@ -51,6 +51,19 @@ final class PaneDragSession: NSObject, NSDraggingSource {
     private weak var surface: PaneDropSurface?
     private var dwellTask: Task<Void, Never>?
 
+    private var abandoned = false
+
+    @objc private func spaceChanged(_ note: Notification) {
+        guard !window.isOnActiveSpace else { return }
+        abandoned = true
+        dwellTask?.cancel()
+        dwellTab = nil
+        over = .nothing
+        clearPreview()
+        surface?.session = nil
+        surface?.removeFromSuperview()
+    }
+
     func track(from event: NSEvent, source: NSView) {
         guard let content = window.contentView else { return }
         let target = PaneDropSurface(frame: content.bounds)
@@ -59,6 +72,9 @@ final class PaneDragSession: NSObject, NSDraggingSource {
         target.registerForDraggedTypes([PaneDropSurface.type])
         content.addSubview(target, positioned: .above, relativeTo: nil)
         surface = target
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(spaceChanged(_:)),
+                name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         begin()
         let token = NSPasteboardItem()
         token.setData(Data(), forType: PaneDropSurface.type)
@@ -76,22 +92,26 @@ final class PaneDragSession: NSObject, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        guard !abandoned, window.isOnActiveSpace, !pane.didTeardown else { return }
         let point = window.convertPoint(fromScreen: screenPoint)
         update(atWindowPoint: point)
         dwellTask?.cancel()
         guard dwellTab != nil else { return }
         dwellTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(Self.dwell)) } catch { return }
-            self?.update(atWindowPoint: point)
+            guard let self, !self.abandoned, self.window.isOnActiveSpace, !self.pane.didTeardown else { return }
+            self.update(atWindowPoint: point)
         }
     }
 
     func draggingSession(
         _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
     ) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         dwellTask?.cancel()
         surface?.session = nil
         surface?.removeFromSuperview()
+        guard !abandoned, window.isOnActiveSpace else { return clearPreview() }
         guard operation.contains(.move), !pane.didTeardown, window.attachedSheet == nil else {
             cancel()
             return
@@ -191,31 +211,32 @@ final class PaneDragSession: NSObject, NSDraggingSource {
     /// shown on the way was only ever a look.
     func cancel() {
         clearPreview()
+        guard !pane.didTeardown else { return }
         if controller.selectedTab !== sourceTab, controller.tabs.contains(where: { $0 === sourceTab }) {
             controller.selectTab(sourceTab)
         }
-        pane.splitController?.takeFocus(pane)
+        if pane.view.window === window { pane.splitController?.takeFocus(pane) }
     }
 
     func finish() {
         clearPreview()
-        guard let split = pane.splitController else { return }
-        // The commands act on the focused pane, and this one may be in a tab
-        // no longer showing, focused or not.
-        split.noteFocus(pane)
+        guard !pane.didTeardown, let split = pane.splitController else { return }
         switch over {
         case .nothing:
             cancel()
         case .tab(let id):
             guard let target = controller.tabs.first(where: { $0.id == id }) else { return cancel() }
+            split.noteFocus(pane)
             split.moveFocusedPane(to: target)
         case .pane(.none):
             cancel()
         case .pane(.center(let id)):
             guard let other = paneShowing(id) else { return cancel() }
+            split.noteFocus(pane)
             split.swapFocusedPane(with: other)
         case .pane(.edge(let id, let direction)):
             guard let other = paneShowing(id) else { return cancel() }
+            split.noteFocus(pane)
             split.moveFocusedPane(beside: other, direction: direction)
         }
         // A move refused (nothing beside, no room) leaves the tab it was left on.

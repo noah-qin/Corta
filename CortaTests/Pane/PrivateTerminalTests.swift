@@ -187,7 +187,7 @@ struct PrivateTerminalTests {
         let input = authorization.effective(config, at: now)
         let expired = authorization.effective(config, at: now.advanced(by: .seconds(900)))
         let other = SimulatorAuthorization().effective(config)
-        for action in [CortaIPCAction.simFold, .simUnfold] {
+        for action in [CortaIPCAction.simFold, .simUnfold, .simHinge, .simPinch] {
             #expect(!CortaIPCRouter.allows(action, params, configuration: capture))
             #expect(CortaIPCRouter.allows(action, params, configuration: input))
             #expect(!CortaIPCRouter.allows(action, params, configuration: expired))
@@ -195,9 +195,11 @@ struct PrivateTerminalTests {
         }
     }
 
-    @Test func basicSimulatorStatusOmitsRecordingAndDisplayDetails() async throws {
+    @Test(arguments: ["android", "ios"])
+    func basicSimulatorStatusOmitsRecordingAndDisplayDetails(platform: String) async throws {
         let device = CortaIPCDevice(
-            udid: "android:synthetic", name: "Synthetic", runtime: "37", state: "Booted", platform: "android")
+            udid: platform == "ios" ? "synthetic" : "android:synthetic",
+            name: "Synthetic", runtime: "37", state: "Booted", platform: platform)
         let status = try await CortaIPCRouter.status(
             CortaIPCData(udid: device.udid), device: device, pane: "fixture", sidebar: nil, canCapture: false)
         #expect(status.udid == device.udid)

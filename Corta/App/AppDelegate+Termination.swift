@@ -108,6 +108,7 @@ extension AppDelegate {
         }
         // Shut down simulators that Corta itself booted without interrupting
         // externally managed Xcode/DeviceHub instances.
+        SimulatorDeviceRegistry.shared.cancelLaunchesOnQuit()
         let ownedUDIDs = SimulatorLifecycleTracker.shared.drainOwnedUDIDs()
         for udid in ownedUDIDs {
             if !AndroidEmulatorManager.isAndroidUDID(udid) {

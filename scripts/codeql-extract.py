@@ -126,6 +126,9 @@ def verify_coverage(language, database):
     if language == "swift":
         expected = [p.relative_to(ROOT).as_posix() for folder in (ROOT / "Corta", PACKAGE / "Sources")
                     for p in folder.rglob("*.swift")]
+        # The optional adapter is compiled by an Xcode script build phase.
+        # Compile-only declarations emit import metadata, never executable code.
+        expected.extend(["scripts/device-kit/Actions.swift", "scripts/device-kit/Canvas.swift"])
     else:
         expected = native_sources()
     with zipfile.ZipFile(archive) as source_archive:

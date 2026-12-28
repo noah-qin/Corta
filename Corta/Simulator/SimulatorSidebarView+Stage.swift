@@ -27,7 +27,7 @@ extension SimulatorSidebarView {
             if let overlay = model.transitionOverlay {
                 SimulatorSwitchOverlayView(state: overlay)
                     .id(overlay.id)
-            } else if model.hasLiveStream || model.previewImage != nil {
+            } else if model.isPresenting || model.previewImage != nil {
                 GeometryReader { proxy in
                     SimulatorScrollView(zoom: $model.zoom, size: proxy.size) {
                         previewContent.id(model.device?.udid)
@@ -110,10 +110,9 @@ extension SimulatorSidebarView {
 
     @ViewBuilder
     private var previewContent: some View {
-        if model.hasLiveStream, !model.isAndroid,
-            model.frameStyle == .native || (model.isDualScreenIOS && model.frameStyle == .device),
-            let udid = model.device?.udid {
+        if let udid = model.nativeDisplayID {
             SimulatorDeviceKitPreview(udid: udid, model: model)
+                .id(model.nativeSession)
         } else {
             SimulatorDeviceStage(model: model, liveDisplayController: liveDisplayController)
         }
@@ -202,36 +201,48 @@ extension SimulatorSidebarView {
                     opaque: reduceTransparency,
                     increaseContrast: contrast == .increased)
 
-                if let hinge = model.hingeAction {
-                    hingeButton(hinge).id(hinge.rawValue)
-                } else if model.hasAndroidHinge, let posture = model.androidPosture {
-                    hingeButton(posture == .closed ? .unfold : .fold)
+                if model.isDualScreenIOS, model.frameStyle == .device, model.nativeDisplayID != nil,
+                    let udid = model.device?.udid {
+                    SimulatorDeviceKitActions(udid: udid, model: model) {
+                        orientationButtons
+                    }
+                    .id(model.nativeSession)
+                } else {
+                    orientationButtons
                 }
-
-                Button {
-                    let direction: SimctlManager.RotationDirection =
-                        NSEvent.modifierFlags.contains(.option) ? .left : .right
-                    model.onRotate?(direction)
-                } label: {
-                    Image(systemName: "rectangle.portrait.rotate")
-                        .font(.system(size: 13, weight: .medium))
-                        .frame(
-                            width: CortaDesign.Metrics.circularButtonRegular,
-                            height: CortaDesign.Metrics.circularButtonRegular)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.primary)
-                .cortaInteractiveGlass(
-                    in: .circle,
-                    opaque: reduceTransparency,
-                    increaseContrast: contrast == .increased)
-                .disabled(model.waitingForDisplay)
-                .help(L10n.text("simulator.sidebar.rotate"))
             }
         }
         .padding(.top, 4)
         .padding(.bottom, 6)
+    }
+
+    @ViewBuilder private var orientationButtons: some View {
+        if let hinge = model.hingeAction {
+            hingeButton(hinge).id(hinge.rawValue)
+        } else if model.hasAndroidHinge, let posture = model.androidPosture {
+            hingeButton(posture == .closed ? .unfold : .fold)
+        }
+
+        Button {
+            let direction: SimctlManager.RotationDirection =
+                NSEvent.modifierFlags.contains(.option) ? .left : .right
+            model.onRotate?(direction)
+        } label: {
+            Image(systemName: "rectangle.portrait.rotate")
+                .font(.system(size: 13, weight: .medium))
+                .frame(
+                    width: CortaDesign.Metrics.circularButtonRegular,
+                    height: CortaDesign.Metrics.circularButtonRegular)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .cortaInteractiveGlass(
+            in: .circle,
+            opaque: reduceTransparency,
+            increaseContrast: contrast == .increased)
+        .disabled(model.waitingForDisplay)
+        .help(L10n.text("simulator.sidebar.rotate"))
     }
 
     private func hingeButton(_ action: SimulatorHingeAction) -> some View {

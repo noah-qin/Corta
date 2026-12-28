@@ -23,6 +23,7 @@ import CortaIPC
 /// `windowShouldClose` is where the "still running" confirmation lives.
 final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private(set) var isPrivate = false
+    let simulatorContextID = UUID()
     var simulatorRequestID = UUID()
     /// The mask every terminal window has from creation. Content runs under
     /// the titlebar; the grid's top inset follows the chrome

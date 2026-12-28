@@ -83,20 +83,26 @@ final class ScrollPositionIndicator: NSButton {
     /// signal at all to a reader who cannot separate the two colours — the
     /// same rule `PaneFailureView` follows.
     func update(linesBack: Int, hasNewOutput: Bool) {
+        let styleChanged = icon.image == nil || self.hasNewOutput != hasNewOutput
+        guard styleChanged || (!hasNewOutput && lastLineCount != linesBack) else { return }
+        lastLineCount = linesBack
         let text =
             hasNewOutput
             ? L10n.text("scrollback.newOutput")
             : L10n.format("scrollback.position", Self.formatted(linesBack))
         label.stringValue = text
-        icon.image = NSImage(
-            systemSymbolName: hasNewOutput ? "arrow.down.circle.fill" : "arrow.down.to.line",
-            accessibilityDescription: nil)
-        self.hasNewOutput = hasNewOutput
-        applyColors()
+        if styleChanged {
+            icon.image = NSImage(
+                systemSymbolName: hasNewOutput ? "arrow.down.circle.fill" : "arrow.down.to.line",
+                accessibilityDescription: nil)
+            self.hasNewOutput = hasNewOutput
+            applyColors()
+        }
         setAccessibilityLabel("\(text). \(L10n.text("scrollback.returnToBottom"))")
         toolTip = L10n.text("scrollback.returnToBottom")
     }
 
+    private var lastLineCount: Int?
     private(set) var hasNewOutput = false
 
     /// Grouped digits, because "12,340 lines back" is a number a person reads
@@ -116,6 +122,10 @@ final class ScrollPositionIndicator: NSButton {
     }
 
     private func applyColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance { resolveColors() }
+    }
+
+    private func resolveColors() {
         // The accent colour carries "there is something new" *in addition to*
         // the words; the resting state is the ordinary control material so
         // the pill does not compete with the terminal's own text.

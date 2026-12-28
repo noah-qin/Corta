@@ -177,6 +177,7 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
         ]
         if !paneID.isEmpty {
             variables[CortaIPCProtocol.paneIDVariable] = paneID
+            variables["CORTA_SIMULATOR_CLI"] = "1"
         }
         let binDir = Self.bundledCLIBinDirectory()
         return (variables, binDir)

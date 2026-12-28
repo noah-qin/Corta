@@ -46,9 +46,30 @@ nonisolated enum SimulatorCommand {
             throw CortaIPCError(code: "EXEC_FAILED", message: "Cannot configure subprocess pipes.")
         }
         try process.run()
-        defer {
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        do {
+            return try await collect(process, out: out, err: err, stdin: stdin, input: input,
+                                     timeout: timeout, timeoutCode: timeoutCode)
+        } catch {
+            // Reap before releasing the query slot. A cancelled task cannot
+            // sleep for a grace period, so wait on a dedicated blocking queue.
+            await withCheckedContinuation { done in
+                DispatchQueue.global(qos: .utility).async {
+                    if process.isRunning {
+                        process.terminate()
+                        for _ in 0..<20 where process.isRunning { usleep(10_000) }
+                        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                    }
+                    process.waitUntilExit()
+                    done.resume()
+                }
+            }
+            throw error
         }
+    }
+
+    private static func collect(
+        _ process: Process, out: Int32, err: Int32, stdin: Pipe, input: Data?, timeout: Double, timeoutCode: String
+    ) async throws -> Output {
         if let input {
             try stdin.fileHandleForWriting.write(contentsOf: input)
             try stdin.fileHandleForWriting.close()

@@ -85,6 +85,10 @@ struct LicenseHeaderRuleTests {
             ("Corta/Acknowledgements/Sparkle-LICENSE.txt", .reuse),
             ("AppIcon.icon/icon.json", .reuse),
             ("Corta.xcodeproj/project.pbxproj", .reuse),
+            ("scripts/simulator-runner/CortaProbe.xcodeproj/project.pbxproj", .reuse),
+            ("scripts/simulator-runner/CortaProbe.xcodeproj/xcshareddata/xcschemes/CortaProbe.xcscheme", .reuse),
+            ("scripts/simulator-runner/android/AndroidManifest.xml", .reuse),
+            ("scripts/simulator-runner/android/Probe.java", .header(.slashes)),
             ("LICENSE", .excluded),
             ("LICENSES/LicenseRef-Corta-Brand.txt", .excluded),
         ])

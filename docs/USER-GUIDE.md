@@ -400,6 +400,24 @@ type and runtime. For Android, install the SDK emulator, platform tools
 and a system image. You can use an existing Android Virtual Device (AVD).
 An SDK skin is optional.
 
+You can select another device while a simulator starts or restarts.
+The picker shows a spinner on each pending device. Return to it to
+see progress or use the running device when it is ready.
+
+Corta keeps the last frame when you briefly switch Spaces. A short pause
+can resume without a new connection. Closing a sidebar leaves a simulator
+booted by another tool running. A device still attached to another Corta
+window also stays running.
+
+For resizable Android devices, start the AVD from Corta to use the hidden
+display controller. The display menu offers sizes reported by the guest
+and declared by the AVD. Older or externally started emulators may require
+a restart in Corta before a change takes effect. The menu does not use
+Android's persistent resolution overrides. Hold Space and drag to pan a
+magnified preview. Android keeps its resolution while scrolling. Power
+saver and high system temperatures reduce preview sampling. Screenshots
+still use the guest's full resolution.
+
 1. Boot the device and wait for the preview. Drag a simulator `.app` or
    an Android `.apk` onto the matching preview to install it. Use the
    app list to launch an installed app.
@@ -410,11 +428,22 @@ An SDK skin is optional.
    Screenshots keep the device resolution at any zoom. Control-Escape
    releases keyboard capture. Click Rotate for clockwise rotation or
    Option-click for the other direction. Apps can lock orientation.
-3. On a booted **iPhone Duo**, choose **Unfold** below the cover or
-   **Fold** below the inner screen. Wait for the opposite action to
-   appear. Device frame uses the local Xcode Device Hub renderer on
-   compatible installations. Screen only keeps the display visible
-   when the native view is unavailable.
+   When you return from Device Hub, Corta checks the iOS display again.
+   On Android, the frame and live display turn together. Enable Reduce
+   Motion in macOS to skip the preview animation.
+3. On **iPhone Duo**, use the three controls below the native preview
+   to close the hinge, hold it partly open or open it flat. Rotate turns
+   the model. All four icons stay upright and have the same size. The
+   highlighted pose follows the hinge. On first connection a small
+   spinner replaces the controls until the screen and hinge input are
+   ready. If the hinge stays still after you click, Corta retries the
+   selected pose once. If native input is unavailable, Corta offers the fallback
+   controls. Compatible versions enlarge the folded phone without
+   changing screenshot size. On iOS 27.3 the
+   new screen may go black during a switch. The app can rotate again
+   or remain sideways. Check the [Duo troubleshooting steps](TROUBLESHOOTING.md)
+   before tapping or capturing if this happens. On other Xcode builds or in **Screen only**,
+   use **Fold** and **Unfold**.
 4. Use the capture controls to save a screenshot or recording to the
    Desktop. The files contain the guest display without the surrounding
    frame or hinge animation. Stop recording before switching panels,
@@ -424,10 +453,27 @@ An SDK skin is optional.
    visible display.
 
 For repeatable tests, enable only the [simulator permissions](SECURITY.md#410-local-simulator-ipc-simulator-cli)
-you need. Open a new pane, run `corta sim list --json` and follow the
+you need. Open a new pane, run `corta sim status --json` and follow the
 [CLI walkthrough](CONFIGURATION.md#simulator-testing). A coding agent
 started in that pane inherits those permissions. Use disposable accounts
 and avoid real secrets in commands, logs and recordings.
+
+The status response identifies this window, pane and selected device.
+Use `data.selectedDevice.udid` and `data.selectedDevice.selectionEpoch`
+with `--expect-udid` and `--selection-epoch` to guard a command against
+a change of selection. On `DEVICE_CHANGED`, check status again. Use
+`corta sim list --booted --json` to see all running devices and their
+`attachedToCurrentWindow` flags. You can install the optional Antigravity
+CLI (agy) rule through Corta’s AI settings.
+
+On a Duo, `orientation` refers to the physical pose. The active screen's
+pixel dimensions can change when you fold it. The native controls work
+without a test session. For an intermediate angle such as
+`corta sim hinge 130`, see the [optional iOS test runner](../scripts/simulator-runner/README.md).
+
+When `corta sim capabilities` lists `pinch`, use `corta sim pinch out`
+to spread two fingers in an iOS app or `corta sim pinch in` to bring
+them together. A trackpad pinch on the sidebar zooms the preview itself.
 
 See [troubleshooting](TROUBLESHOOTING.md#mobile-simulators) if a device,
 button or frame is missing.
@@ -445,6 +491,16 @@ turn. Choose **Use auto-rotate** to release the lock. A guest app can
 restrict rotation. Option-drag sends a second, mirrored finger. At the
 default zoom, the wheel scrolls in Android. Pinch to enlarge the preview
 and scroll to pan it.
+
+Hover over the device name for its status. Orange means the device is
+starting or the preview is waiting for its first frame. On supported
+Pixel and Launcher3 home screens, flick down inside the open app drawer
+at normal zoom to close it. Corta checks the focused launcher before
+extending a short flick. Scrolling inside an app is unaffected.
+
+The preview samples extra pixels for small text when space permits.
+Power saver requests a stream close to the visible pixel size. Screenshots
+use the active device resolution in either mode.
 
 ## Text, fonts and themes
 

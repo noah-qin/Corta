@@ -18,10 +18,11 @@ import AVFoundation
 import CortaIPC
 import Darwin
 import Foundation
+import Observation
 
 /// One native recorder per device. A failed export keeps its original and can
 /// be retried by the owner without starting another capture.
-@MainActor
+@Observable @MainActor
 final class SimulatorRecordings {
     static let shared = SimulatorRecordings()
 
@@ -54,6 +55,7 @@ final class SimulatorRecordings {
     private var saved: [String: (String, URL)] = [:]
     private var quitting = false
     private var changingDisplays: Set<String> = []
+    private var nativeChanges: [String: Task<Void, Never>] = [:]
 
     func isBusy(_ id: String) -> Bool { sessions[id] != nil }
 
@@ -74,7 +76,7 @@ final class SimulatorRecordings {
         let path = out ?? desktop.appendingPathComponent("Corta-\(UUID().uuidString.prefix(12)).mp4").path
         let destination = try SimulatorTempStorage.validateOutputPath(path, fileExtension: "mp4")
         try Task.checkCancellation()
-        guard !changingDisplays.contains(udid) else {
+        guard !changingDisplays.contains(udid), nativeChanges[udid] == nil else {
             throw CortaIPCError(code: "DEVICE_BUSY", message: "Wait for the display change to finish.")
         }
         guard !quitting, sessions[udid] == nil, sessions.count < 8 else {
@@ -135,7 +137,7 @@ final class SimulatorRecordings {
 
     private func displayArguments(udid: String, androidSerial: String?) async throws -> [String] {
         guard let serial = androidSerial else {
-            return try await SimulatorHIDBridge.shared.captureDisplayArguments(for: udid)
+            return try await SimulatorIntegratedPanel.confirmed(udid: udid).displayArguments
         }
         let id = try await AndroidEmulatorManager.captureDisplayID(udid: udid, serial: serial)
         return id.map { ["--display-id", String($0)] } ?? []
@@ -302,8 +304,29 @@ extension SimulatorRecordings {
         guard !isBusy(id) else {
             throw CortaIPCError(code: "RECORD_BUSY", message: "Stop recording before switching panels.")
         }
-        guard changingDisplays.insert(id).inserted else {
+        guard nativeChanges[id] == nil, changingDisplays.insert(id).inserted else {
             throw CortaIPCError(code: "DEVICE_BUSY", message: "Hinge is moving.")
+        }
+    }
+
+    func blocksPose(_ id: String) -> Bool {
+        isBusy(id) || changingDisplays.contains(id)
+    }
+
+    /// The native control has no public "settled" callback. Protect only
+    /// concurrent capture and CLI requests, never block the next native tap.
+    func nativeInteraction(_ id: String, recovery: SimulatorPoseRecovery? = nil) {
+        guard !blocksPose(id) else { return }
+        nativeChanges[id]?.cancel()
+        nativeChanges[id] = Task { [weak self] in
+            let deadline = ContinuousClock.now + .milliseconds(1600)
+            if let recovery {
+                do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+                await recovery.check(udid: id)
+            }
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.nativeChanges[id] = nil
         }
     }
 

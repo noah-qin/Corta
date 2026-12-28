@@ -19,16 +19,19 @@ import Foundation
 /// Sequence gaps at the emulator source. A gap is independent of GPU presentation.
 nonisolated struct AndroidStreamStatistics: Sendable {
     private var generation: Int?
-    private(set) var sequence: UInt32?
+    private(set) var sequence: UInt64?
     private(set) var timestampUs: UInt64 = 0
     private(set) var skipped: UInt64 = 0
     private(set) var received: UInt64 = 0
 
     mutating func record(_ frame: AndroidEmulatorMessages.Frame, generation: Int) {
-        guard let current = UInt32(exactly: frame.sequence) else { return }
+        let current = frame.sequence
         if self.generation == generation, let previous = sequence {
-            let delta = current &- previous
-            if delta > 1, delta < UInt32.max / 2 { skipped &+= UInt64(delta - 1) }
+            // Emulator 37 publishes uint32. Preserve its wrap while allowing
+            // wider counters from a future producer.
+            let delta = current < previous && previous <= UInt32.max
+                ? UInt64(UInt32(truncatingIfNeeded: current) &- UInt32(previous)) : current &- previous
+            if delta > 1, delta < UInt32.max / 2 { skipped &+= delta - 1 }
         }
         self.generation = generation
         received &+= 1

@@ -22,7 +22,7 @@ struct CommandSearchField: NSViewRepresentable {
     @Binding var text: String
     let prompt: String
     let size: CGFloat
-    var focusOnOpen = false
+    var focusOnOpen = true
     var move: ((Int) -> Void)?
     var submit: (() -> Void)?
     var cancel: (() -> Void)?
@@ -48,18 +48,42 @@ struct CommandSearchField: NSViewRepresentable {
     }
 
     func updateNSView(_ field: NSSearchField, context: Context) {
-        context.coordinator.owner = self
-        if field.stringValue != text, !WorkspaceKeys.isComposing(field.currentEditor()) {
+        let coordinator = context.coordinator
+        coordinator.owner = self
+        if WorkspaceKeys.isComposing(field.currentEditor()) {
+            if coordinator.committed != text { coordinator.pendingExternal = text }
+            return
+        }
+        coordinator.pendingExternal = nil
+        coordinator.committed = text
+        if field.stringValue != text {
             field.stringValue = text
         }
     }
 
     final class Coordinator: NSObject, NSSearchFieldDelegate {
         var owner: CommandSearchField
-        init(_ owner: CommandSearchField) { self.owner = owner }
+        var pendingExternal: String?
+        var committed: String
+        init(_ owner: CommandSearchField) {
+            self.owner = owner
+            committed = owner.text
+        }
 
         func controlTextDidChange(_ note: Notification) {
-            if let field = note.object as? NSSearchField { owner.text = field.stringValue }
+            guard let field = note.object as? NSSearchField, !WorkspaceKeys.isComposing(field.currentEditor()) else {
+                return
+            }
+            if let pendingExternal {
+                self.pendingExternal = nil
+                field.stringValue = pendingExternal
+            }
+            committed = field.stringValue
+            if owner.text != committed { owner.text = committed }
+        }
+
+        func controlTextDidEndEditing(_ note: Notification) {
+            if pendingExternal != nil { controlTextDidChange(note) }
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {

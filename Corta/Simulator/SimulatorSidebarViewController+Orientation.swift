@@ -41,7 +41,7 @@ extension SimulatorSidebarViewController {
                 from: model.rotationDegrees)
         }
         if model.rotationDegrees != nextDegrees {
-            if animated {
+            if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                 withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
                     model.rotationDegrees = nextDegrees
                 }
@@ -55,7 +55,7 @@ extension SimulatorSidebarViewController {
         }
         let shouldAnimateSidebar = animateSidebar ?? animated
         if landscapeChanged || forceNotify {
-            reportedLandscape = target.isLandscape != naturalLandscape
+            reportedLandscape = !model.usesNativeDuo && (target.isLandscape != naturalLandscape)
             onOrientationChanged?(reportedLandscape, shouldAnimateSidebar)
         }
     }
@@ -77,6 +77,21 @@ extension SimulatorSidebarViewController {
     }
 
     func stopLiveStream(resetOrientation: Bool = true, animateSidebar: Bool = false) {
+        panelTask?.cancel()
+        panelTask = nil
+        geometryTask?.cancel()
+        geometryTask = nil
+        connectionTask?.cancel()
+        connectionTask = nil
+        rotationTask?.cancel()
+        rotationTask = nil
+        firstFrameTask?.cancel()
+        suspensionTask?.cancel()
+        softPaused = false
+        isSuspended = false
+        model.nativeDisplayID = nil
+        inputSession.cancel()
+        inputSession = SimulatorInputSession()
         hingeTask?.cancel()
         hingeTask = nil
         model.isChangingHinge = false
@@ -87,7 +102,7 @@ extension SimulatorSidebarViewController {
         liveDisplayController.renderer.beginSession()
         screenStream?.stop()
         screenStream = nil
-        pendingIOSStreamUDID = nil
+        model.activeIOSPanel = nil
         rotationGeneration &+= 1
         isRotatingLocally = false
         clearWaitingPlaceholder()

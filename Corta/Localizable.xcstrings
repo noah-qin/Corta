@@ -79226,55 +79226,403 @@
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Der Bildschirm hat nicht gewechselt. Versuche es in Device Hub."
+            "value": "Der aktive Bildschirm konnte nicht bestätigt werden. Versuche es erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The display didn’t switch. Try the controls in Device Hub."
+            "value": "Couldn’t confirm the active display. Try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "La pantalla no ha cambiado. Prueba los controles de Device Hub."
+            "value": "No se pudo confirmar la pantalla activa. Vuelve a intentarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "L’écran n’a pas changé. Essayez les commandes de Device Hub."
+            "value": "Impossible de confirmer l’écran actif. Réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "画面が切り替わりませんでした。Device Hub で操作してください。"
+            "value": "使用中の画面を確認できませんでした。もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "화면이 전환되지 않았습니다. Device Hub에서 시도하세요."
+            "value": "활성 화면을 확인할 수 없습니다. 다시 시도하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "A tela não mudou. Tente os controles do Device Hub."
+            "value": "Não foi possível confirmar a tela ativa. Tente novamente."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "屏幕未切换，请在 Device Hub 中尝试折叠或展开。"
+            "value": "暂时无法确认当前屏幕，请重试。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "螢幕未切換，請在 Device Hub 中嘗試摺疊或展開。"
+            "value": "暫時無法確認目前的螢幕，請再試一次。"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.migrationWarning": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Simulator ist nach einer Migrationswarnung bereit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator ready after a data migration warning."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El simulador está listo tras una advertencia de migración."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulateur prêt après un avertissement de migration."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移行の警告がありましたが、シミュレータは使用できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마이그레이션 경고 후 시뮬레이터가 준비되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulador pronto após um aviso de migração."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器已就绪，启动时出现过数据迁移警告。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器已就緒，啟動時曾出現資料移轉警告。"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.displayMode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzeigemodus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display Mode"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo de pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode d’affichage"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示モード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디스플레이 모드"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo de exibição"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示模式"
+          }
+        }
+      }
+    },
+    "settings.status.undoConflict": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Einstellungen wurden extern geändert. Rückgängig wurde abgebrochen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings changed outside Corta. Undo was cancelled."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los ajustes cambiaron fuera de Corta. Se canceló la acción de deshacer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les réglages ont changé hors de Corta. Annulation impossible."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定が外部で変更されたため、取り消しを中止しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "외부에서 설정이 변경되어 실행 취소를 중단했습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os ajustes mudaram fora do Corta. O desfazer foi cancelado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置已被外部修改，已取消撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定已被外部修改，已取消復原。"
+          }
+        }
+      }
+    },
+    "sftp.drag.useDownload": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Ordner „Laden“ verwenden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Download for folders."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa Descargar para carpetas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisez Télécharger pour les dossiers."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダには「ダウンロード」を使ってください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더에는 다운로드를 사용하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Baixar para pastas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请使用“下载”保存文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請使用「下載」儲存檔案夾。"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.modeUnchanged": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android hat die Auflösung nicht geändert. Starte das AVD in Corta neu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android did not change resolution. Restart the AVD in Corta."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android no cambió la resolución. Reinicia el AVD en Corta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android n’a pas changé de résolution. Redémarrez l’AVD dans Corta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android の解像度が変わりませんでした。Corta で AVD を再起動してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 해상도가 바뀌지 않았습니다. Corta에서 AVD를 다시 시작하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Android não mudou de resolução. Reinicie o AVD no Corta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 没有切换分辨率。请在 Corta 中重新启动此虚拟设备。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 沒有切換解析度。請在 Corta 中重新啟動此虛擬裝置。"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.migrationFailed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datenmigration im Simulator ist fehlgeschlagen. Warte, bis der Startbildschirm erscheint, und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator data migration failed. Wait for the Home Screen to appear, then retry."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La migración de datos del simulador ha fallado. Espera a que aparezca la pantalla de inicio y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La migration des données du simulateur a échoué. Attendez l’affichage de l’écran d’accueil, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレータのデータ移行に失敗しました。ホーム画面が表示されるまで待ってから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터 데이터 마이그레이션에 실패했습니다. 홈 화면이 표시되면 다시 시도하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A migração de dados do simulador falhou. Aguarde a tela de início aparecer e tente novamente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器数据迁移失败。请等主屏幕出现后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器資料移轉失敗。請等主畫面出現後再試一次。"
           }
         }
       }

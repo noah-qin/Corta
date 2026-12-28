@@ -111,12 +111,11 @@ extension SFTPTransferQueue {
     /// `onFinish` hears the outcome once: the local file for a finished
     /// download (or the source for an upload), a failure otherwise. Without
     /// a connection it hears the failure at once.
-    func enqueue(_ plan: Plan, onFinish: ((Result<URL, TransferFailure>) -> Void)?) {
+    func enqueue(_ plan: Plan, id: UUID = UUID(), onFinish: ((Result<URL, TransferFailure>) -> Void)?) {
         guard let host, client != nil else {
             onFinish?(.failure(TransferFailure(message: L10n.format("sftp.error.connectionLost", host ?? ""))))
             return
         }
-        let id = UUID()
         resetProgress(id)
         if let onFinish { finishHandlers[id] = onFinish }
         let name = SFTPBrowserModel.displayName(

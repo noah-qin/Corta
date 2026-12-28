@@ -162,20 +162,19 @@ extension SimctlManagerTests {
         #expect(!primary.buttons.contains { $0.id.lowercased().contains("camera") })
     }
 
-    @Test("The lit integrated panel owns the live stream, captures and touch target")
+    @Test("The selected screen ID maps the active touch digitizer and simctl display precisely")
     func activePanel() throws {
         let outer = SimulatorIntegratedPanel(id: 1, type: 0, orientation: 1, lit: false)
         let inner = SimulatorIntegratedPanel(id: 3, type: 0, orientation: 1, lit: true)
         let external = SimulatorIntegratedPanel(id: 2, type: 1, orientation: 1, lit: true)
-        let selected = try #require(SimulatorIntegratedPanel.preferred(in: [external, outer, inner]))
-        #expect(selected == inner)
+        let selected = inner
+        #expect(selected.displayArguments == ["--display=3"])
         #expect(selected.touchTarget == 0x4000_0003)
         #expect(selected.digitizerTarget == 3)
         #expect(outer.digitizerTarget == 0)
         #expect(external.digitizerTarget == 0)
-        #expect(SimulatorIntegratedPanel.preferred(in: [external, outer])?.touchTarget == 0x4000_0001)
-        #expect(SimulatorIntegratedPanel.preferred(in: [external])?.touchTarget == 1)
-        #expect(SimulatorIntegratedPanel.preferred(in: []) == nil)
+        #expect(outer.touchTarget == 0x4000_0001)
+        #expect(external.touchTarget == 1)
     }
 
     @Test("SimulatorDeviceChrome parses multi-display iPhone Duo and matches active screen")
@@ -199,10 +198,12 @@ extension SimctlManagerTests {
             {"displayId":3,"type":{"integrated":{}},"active":true,"currentOrientation":"rot90"}
         ]}}
         """
-        let inner = SimulatorIntegratedPanel(id: 3, type: 0, orientation: 3, lit: true)
+        let inner = SimulatorIntegratedPanel(id: 3, type: 0, orientation: 3, lit: true, integratedIDs: [1, 3])
         #expect(SimulatorIntegratedPanel.activeDisplay(in: Data(json.utf8)) == inner)
         let both = json.replacingOccurrences(of: "false", with: "true")
         #expect(SimulatorIntegratedPanel.activeDisplay(in: Data(both.utf8)) == nil)
+        let unknown = json.replacingOccurrences(of: #""active":false,"#, with: "")
+        #expect(SimulatorIntegratedPanel.activeDisplay(in: Data(unknown.utf8)) == nil)
         #expect(SimulatorIntegratedPanel.activeDisplay(in: Data()) == nil)
     }
 
@@ -214,13 +215,13 @@ extension SimctlManagerTests {
         model.hasLiveStream = true
         model.liveSurfaceSize = CGSize(width: 1398, height: 2034)
         #expect(model.hingeAction == nil)
-        model.chromeProfile = try fixtureProfile(displays: [
-            ["displayType": "integrated", "screenID": 1, "scale": 3, "width": 1398, "height": 2034,
-             "chromeIdentifier": "outer"],
-            ["displayType": "tvOut", "screenID": 2, "width": 720, "height": 480],
-            ["displayType": "integrated", "screenID": 3, "scale": 3, "width": 2007, "height": 2853,
-             "chromeIdentifier": "inner"],
-        ])
+        model.chromeProfile = try duoHingeProfile()
+        #expect(model.hingeAction == nil)
+        let closed = SimulatorIntegratedPanel(
+            id: 1, type: 0, orientation: 1, lit: true, integratedIDs: [3, 1], primaryID: 1)
+        let opened = SimulatorIntegratedPanel(
+            id: 3, type: 0, orientation: 3, lit: true, integratedIDs: [3, 1], primaryID: 1)
+        model.activeIOSPanel = closed
         #expect(model.hingeAction == .unfold)
         #expect(model.hingeAction?.rawValue == 180)
         #expect(model.frameStyle == .device)
@@ -229,6 +230,7 @@ extension SimctlManagerTests {
         model.isChangingHinge = true
         #expect(model.waitingForDisplay)
         model.liveSurfaceSize = CGSize(width: 2853, height: 2007)
+        model.activeIOSPanel = opened
         #expect(model.hingeAction == .fold)
         #expect(!model.waitingForDisplay)
         #expect(model.isChangingHinge)
@@ -237,16 +239,21 @@ extension SimctlManagerTests {
         model.isChangingHinge = true
         #expect(model.waitingForDisplay)
         model.liveSurfaceSize = CGSize(width: 1398, height: 2034)
+        model.activeIOSPanel = closed
         #expect(model.hingeAction == .unfold)
         #expect(!model.waitingForDisplay)
         model.isChangingHinge = false
         model.liveSurfaceSize = CGSize(width: 2853, height: 2007)
+        model.activeIOSPanel = opened
         #expect(model.hingeAction?.rawValue == 0)
         model.hasLiveStream = false
         #expect(model.hingeAction == nil)
+        model.activeIOSPanel = closed
         model.previewImage = NSImage(size: CGSize(width: 466, height: 678))
         #expect(model.hingeAction == .unfold)
         model.previewImage = NSImage(size: CGSize(width: 669, height: 951))
+        #expect(model.hingeAction == .unfold)
+        model.activeIOSPanel = opened
         #expect(model.hingeAction == .fold)
         model.device?.state = "Shutdown"
         #expect(model.hingeAction == nil)
@@ -254,15 +261,32 @@ extension SimctlManagerTests {
         #expect(model.hingeAction == nil)
     }
 
-    @Test("Duo preserves all four display orientations across the hinge")
-    func duoPose() {
-        let orientations: [SimctlManager.PhysicalOrientation] = [
-            .portrait, .landscapeRight, .portraitUpsideDown, .landscapeLeft,
-        ]
-        let outer = orientations.map { SimulatorIntegratedPanel.pose(for: $0, inner: false) }
-        let inner = orientations.map { SimulatorIntegratedPanel.pose(for: $0, inner: true) }
-        #expect(outer == ["portrait", "landscape-right", "pud", "landscape-left"])
-        #expect(inner == ["landscape-left", "portrait", "landscape-right", "pud"])
+    private func duoHingeProfile() throws -> SimulatorDeviceChromeProfile {
+        try fixtureProfile(displays: [
+            ["displayType": "integrated", "screenID": 1, "scale": 3, "width": 1398, "height": 2034,
+             "chromeIdentifier": "outer"],
+            ["displayType": "tvOut", "screenID": 2, "width": 720, "height": 480],
+            ["displayType": "integrated", "screenID": 3, "scale": 3, "width": 2007, "height": 2853,
+             "chromeIdentifier": "inner"],
+        ])
+    }
+
+    @Test("Duo keeps physical orientation independent of its active display")
+    func duoPose() throws {
+        let json = """
+        {"result":{"orientation":{"currentDeviceOrientation":"portrait","currentDeviceOrientationLocked":true},
+        "displays":[
+            {"displayId":3,"type":{"integrated":{}},"active":true,"currentOrientation":"rot90","primary":false},
+            {"displayId":1,"type":{"integrated":{}},"active":false,"currentOrientation":"rot0","primary":true}
+        ]}}
+        """
+        let panel = try #require(SimulatorIntegratedPanel.activeDisplay(in: Data(json.utf8)))
+        #expect(panel.orientation == SimctlManager.PhysicalOrientation.landscapeRight.rawValue)
+        #expect(panel.deviceOrientation == .portrait)
+        #expect(panel.hingeAction == .fold)
+        #expect(panel.rotationLocked)
+        let duplicate = json.replacingOccurrences(of: #"displayId":1"#, with: #"displayId":3"#)
+        #expect(SimulatorIntegratedPanel.activeDisplay(in: Data(duplicate.utf8)) == nil)
     }
 
     @Test("DeviceKit iPhone Duo metadata matches both active screens", .enabled(if: installedProfile("iPhone Duo")))

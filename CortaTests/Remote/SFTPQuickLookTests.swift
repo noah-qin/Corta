@@ -97,7 +97,7 @@ struct SFTPQuickLookTests {
     }
 
     enum Handoff: CaseIterable, Sendable {
-        case closeBeforeCopy, closeAfterCopy, occupiedDestination, itemProvider
+        case closeBeforeCopy, closeAfterCopy, occupiedDestination, missingParent, itemProvider
     }
 
     @Test("A drop keeps only its own file until the receiver finishes",
@@ -129,7 +129,8 @@ struct SFTPQuickLookTests {
 
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let destination = root.appendingPathComponent(item.name)
+        let parent = handoff == .missingParent ? root.appendingPathComponent("absent") : root
+        let destination = parent.appendingPathComponent(item.name)
         let existing = Data("already there".utf8)
         if handoff == .itemProvider {
             let answer = await withCheckedContinuation { reply in
@@ -140,7 +141,7 @@ struct SFTPQuickLookTests {
             #expect(answer == bytes)
         } else {
             if handoff == .occupiedDestination { try existing.write(to: destination) }
-            try await checkPromise(item, to: destination, occupied: handoff == .occupiedDestination)
+            try await checkPromise(item, to: destination, missingParent: handoff == .missingParent)
         }
         let url = try #require(source.withLock { $0 })
         await waitUntil("only the promised file was delivered and released") {
@@ -150,12 +151,22 @@ struct SFTPQuickLookTests {
         model.disconnect()
         model.removeDragStaging()
         #expect(!FileManager.default.fileExists(atPath: other.path))
-        if handoff != .itemProvider {
-            #expect(try Data(contentsOf: destination) == (handoff == .occupiedDestination ? existing : bytes))
+        try verifyCopy(handoff, destination: destination, existing: existing)
+    }
+
+    private func verifyCopy(_ handoff: Handoff, destination: URL, existing: Data) throws {
+        let root = destination.deletingLastPathComponent()
+        if handoff == .missingParent {
+            #expect(!FileManager.default.fileExists(atPath: destination.path))
+        } else if handoff == .occupiedDestination {
+            #expect(try Data(contentsOf: destination) == existing)
+            #expect(try Data(contentsOf: root.appendingPathComponent("sample 2.txt")) == bytes)
+        } else if handoff != .itemProvider {
+            #expect(try Data(contentsOf: destination) == bytes)
         }
     }
 
-    private func checkPromise(_ item: SFTPDragItem, to destination: URL, occupied: Bool) async throws {
+    private func checkPromise(_ item: SFTPDragItem, to destination: URL, missingParent: Bool) async throws {
         let provider = SFTPFilePromise.provider(for: item)
         let writer = try #require(provider.userInfo as? SFTPFilePromise)
         let error = await withCheckedContinuation { reply in
@@ -163,8 +174,8 @@ struct SFTPQuickLookTests {
                 reply.resume(returning: error)
             }
         }
-        if occupied {
-            #expect((error as? CocoaError)?.code == .fileWriteFileExists)
+        if missingParent {
+            #expect(error != nil)
         } else {
             #expect(error == nil)
         }

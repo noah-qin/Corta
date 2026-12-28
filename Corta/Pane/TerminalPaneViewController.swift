@@ -411,6 +411,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         // view at its placeholder size would strand blank rows under the
         // prompt. The session is born at the target size, so nothing is lost.
         guard didSizeWindow, session != nil, let terminalRenderer, view.window != nil,
+            (splitController?.parent as? TabContainerViewController)?.defersTerminalResize != true,
             splitController?.splitTransition.isRunning != true,
             splitController?.isRearrangingPanes != true
         else { return }

@@ -24,6 +24,7 @@ extension TabContainerViewController {
     final class SidebarResizeDividerView: NSView {
         var currentWidth: (() -> CGFloat)?
         var onDrag: ((CGFloat) -> Void)?
+        var onEndDrag: (() -> Void)?
         var onDoubleClick: (() -> Void)?
 
         private var isHovered = false
@@ -98,6 +99,7 @@ extension TabContainerViewController {
                 NSCursor.arrow.set()
                 window.invalidateCursorRects(for: self)
                 isDragging = false
+                onEndDrag?()
                 needsDisplay = true
             }
             while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {

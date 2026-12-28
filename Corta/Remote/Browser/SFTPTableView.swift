@@ -45,9 +45,29 @@ final class SFTPTableView: NSTableView {
         prompt.drawsBackground = true
         prompt.alignment = .center
         prompt.lineBreakMode = .byTruncatingMiddle
-        let width = min(max(0, visibleRect.width - 12), prompt.intrinsicContentSize.width + 24)
-        prompt.frame = NSRect(x: visibleRect.midX - width / 2, y: visibleRect.minY + 8, width: width, height: 24)
-        if prompt.superview == nil { addSubview(prompt) }
+        guard let scroll = enclosingScrollView else { return }
+        let area = scroll.contentView.frame
+        let width = min(max(0, area.width - 12), prompt.intrinsicContentSize.width + 24)
+        prompt.frame = NSRect(x: area.midX - width / 2, y: scroll.isFlipped ? area.minY + 8 : area.maxY - 32,
+                              width: width, height: 24)
+        if prompt.superview !== scroll { scroll.addSubview(prompt) }
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        showDrop(nil)
+        super.draggingEnded(sender)
+    }
+
+    nonisolated override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        MainActor.assumeIsolated { owner?.preview.numberOfPreviewItems(in: nil) == 1 }
+    }
+
+    nonisolated override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { if let panel { owner?.preview.begin(panel) } }
+    }
+
+    nonisolated override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { if let panel { owner?.preview.end(panel) } }
     }
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {

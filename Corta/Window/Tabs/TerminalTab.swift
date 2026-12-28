@@ -105,6 +105,22 @@ final class TabContainerViewController: NSViewController {
     private var sidebarWidthTimer: AnimationDisplayLink?
     private var sidebarPresentationTimer: AnimationDisplayLink?
     private var onSidebarHidden: (() -> Void)?
+    private var draggingSidebar = false
+    var defersTerminalResize: Bool {
+        draggingSidebar || sidebarWidthTimer != nil || sidebarPresentationTimer != nil
+    }
+
+    private func settleSidebar() {
+        guard !defersTerminalResize, view.window != nil, !view.inLiveResize else { return }
+        view.layoutSubtreeIfNeeded()
+        for case let split as SplitViewController in children {
+            for pane in split.panes where !pane.didTeardown {
+                pane.resizeSessionToFitView(coalesce: false)
+                pane.endLiveResize()
+            }
+        }
+    }
+
     private var sidebarDivider: SidebarResizeDividerView?
 
     private var effectiveMinSidebarWidth: CGFloat {
@@ -214,21 +230,25 @@ extension TabContainerViewController {
             onSidebarHidden = nil
             isSimulatorSidebarVisible = true
             syncSidebarTargetWidths()
-            if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            if animated, view.window != nil, !view.inLiveResize,
+            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                 animateSidebarPresentation(to: 1, response: 0.38, dampingRatio: 0.78, duration: 0.52)
             } else {
                 sidebarPresentation = 1
                 layoutContent()
+                settleSidebar()
             }
         } else {
             cancelSidebarWidthAnimation()
             isSimulatorSidebarVisible = false
             onSidebarHidden = onHidden
-            if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, sidebarPresentation > 0.01 {
+            if animated, view.window != nil, !view.inLiveResize,
+            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, sidebarPresentation > 0.01 {
                 animateSidebarPresentation(to: 0, response: 0.24, dampingRatio: 0.94, duration: 0.28)
             } else {
                 sidebarPresentation = 0
                 layoutContent()
+                settleSidebar()
                 let callback = onSidebarHidden
                 onSidebarHidden = nil
                 callback?()
@@ -242,8 +262,13 @@ extension TabContainerViewController {
             divider.currentWidth = { [weak self] in
                 self?.preferredSimulatorSidebarWidth ?? SimulatorSidebarViewController.defaultWidth
             }
+            divider.onEndDrag = { [weak self] in
+                self?.draggingSidebar = false
+                self?.settleSidebar()
+            }
             divider.onDrag = { [weak self] proposed in
                 guard let self else { return }
+                self.draggingSidebar = true
                 self.cancelSidebarWidthAnimation()
                 let clamped = self.clampedSidebarWidth(proposed)
                 self.currentSidebarWidth = clamped
@@ -320,10 +345,11 @@ extension TabContainerViewController {
         sidebarPresentationTimer = AnimationDisplayLink(view: view, duration: duration) { [weak self] _ in
             guard let self else { return }
             let elapsed = CACurrentMediaTime() - startTime
-            if elapsed >= duration {
+            if elapsed >= duration || self.view.window == nil || self.view.inLiveResize {
                 self.sidebarPresentation = target
                 self.cancelSidebarPresentationAnimation()
                 self.layoutContent()
+                self.settleSidebar()
                 if target == 0 {
                     let callback = self.onSidebarHidden
                     self.onSidebarHidden = nil
@@ -346,10 +372,12 @@ extension TabContainerViewController {
     private func animateSidebarWidth(to target: CGFloat, animated: Bool) {
         cancelSidebarWidthAnimation()
         let end = clampedSidebarWidth(target)
-        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+        guard animated, view.window != nil, !view.inLiveResize,
+            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               abs(end - currentSidebarWidth) > 0.5 else {
             currentSidebarWidth = end
             layoutContent()
+            settleSidebar()
             return
         }
         let start = currentSidebarWidth
@@ -358,10 +386,11 @@ extension TabContainerViewController {
         sidebarWidthTimer = AnimationDisplayLink(view: view, duration: duration) { [weak self] _ in
             guard let self else { return }
             let elapsed = CACurrentMediaTime() - startTime
-            if elapsed >= duration {
+            if elapsed >= duration || self.view.window == nil || self.view.inLiveResize {
                 self.currentSidebarWidth = end
                 self.cancelSidebarWidthAnimation()
                 self.layoutContent()
+                self.settleSidebar()
                 return
             }
             let progress = Self.springProgress(

@@ -190,7 +190,7 @@ struct SimulatorDevicePickerPopover: View {
                     .fixedSize()
                     .accessibilityLabel(L10n.text("simulator.preview.more"))
                     .help(L10n.text("simulator.preview.more"))
-                    .disabled(selectedDevice == nil)
+                    .disabled(selectedDevice == nil || selectedDevice?.state == "Booting")
 
                     CortaCircularGlassButton(
                         symbol: "arrow.trianglehead.2.clockwise",
@@ -291,7 +291,7 @@ private struct DeviceRow: View {
     var body: some View {
         Button(action: onSelect) {
             HStack(spacing: 8) {
-                CortaStatusDot(state: isBooted ? .running : .idle)
+                CortaStatusDot(state: item.state == "Booting" ? .booting : (isBooted ? .running : .idle))
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: item.name)
@@ -309,7 +309,10 @@ private struct DeviceRow: View {
                 if isSelected {
                     Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
                 }
-                if isBooted {
+                if item.state == "Booting" {
+                    ProgressView().controlSize(.small)
+                        .accessibilityLabel(L10n.format("simulator.sidebar.booting", item.name))
+                } else if isBooted {
                     Text(L10n.text("simulator.picker.runningBadge"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(CortaDesign.Colors.statusRunning)

@@ -112,6 +112,23 @@ nonisolated extension SimctlManager {
     }
 
     static func bootIfNeeded(udid: String) async throws {
+        try await SimulatorBootQueue.shared.perform {
+            try await bootAndWait(udid: udid, claimOwnership: true)
+        }
+    }
+
+    static func shutdownAndWait(udid: String) async throws {
+        try await shutdown(udid: udid)
+        let deadline = ContinuousClock.now + .seconds(20)
+        repeat {
+            let state = try await listDevices().first { $0.udid.simulatorKey == udid.simulatorKey }?.state
+            if state == "Shutdown" { return }
+            try await Task.sleep(for: .milliseconds(300))
+        } while ContinuousClock.now < deadline
+        throw CortaIPCError(code: "SIMCTL_SHUTDOWN_TIMEOUT", message: "Shutdown did not complete.")
+    }
+
+    static func bootAndWait(udid: String, claimOwnership: Bool, retry: Bool = true) async throws {
         let boot = try await runSimctl(["boot", udid], timeoutSeconds: 30)
         if boot.status != 0 {
             let stderrText = String(decoding: boot.stderr, as: UTF8.self).lowercased()
@@ -122,12 +139,34 @@ nonisolated extension SimctlManager {
                     fallback: "Failed to boot simulator \(udid).")
             }
         }
-        try await waitUntilBooted(udid: udid)
+        if boot.status == 0, claimOwnership {
+            await SimulatorLifecycleTracker.shared.markBootedByCorta(udid: udid)
+        }
+        do {
+            try await waitUntilBooted(udid: udid)
+        } catch let error as CortaIPCError where error.code == "SIMCTL_MIGRATION_FAILED" && retry && boot.status == 0 {
+            try await shutdownAndWait(udid: udid)
+            try await bootAndWait(udid: udid, claimOwnership: claimOwnership, retry: false)
+        }
     }
 
     static func waitUntilBooted(udid: String) async throws {
-        let status = try await runSimctl(["bootstatus", udid, "-b"], timeoutSeconds: 90)
-        if status.status != 0 || bootReportedFailure(status.stdout) || bootReportedFailure(status.stderr) {
+        let status = try await runSimctl(["bootstatus", udid], timeoutSeconds: 90)
+        if bootReportedFailure(status.stdout) || bootReportedFailure(status.stderr) {
+            let deadline = ContinuousClock.now + .seconds(30)
+            repeat {
+                try await Task.sleep(for: .seconds(3))
+                if let devices = try? await listDevices(),
+                    devices.contains(where: { $0.udid.simulatorKey == udid.simulatorKey && $0.state == "Booted" }),
+                    let panel = await SimulatorIntegratedPanel.current(udid: udid), panel.nativeSize != nil {
+                    await SimulatorLifecycleTracker.shared.noteMigrationWarning(udid)
+                    return
+                }
+            } while ContinuousClock.now < deadline
+            throw CortaIPCError(
+                code: "SIMCTL_MIGRATION_FAILED", message: L10n.text("simulator.sidebar.migrationFailed"))
+        }
+        if status.status != 0 {
             throw simctlError(
                 code: "SIMCTL_BOOT_TIMEOUT",
                 stderr: status.stderr,
@@ -137,7 +176,11 @@ nonisolated extension SimctlManager {
 
     // Some simctl builds report a terminal migration failure with exit 0.
     static func bootReportedFailure(_ data: Data) -> Bool {
-        String(decoding: data, as: UTF8.self).contains("Data Migration Failed")
+        String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).contains {
+            let line = $0.trimmingCharacters(in: .whitespaces)
+            return !line.hasPrefix("Monitoring boot status for ")
+                && line.range(of: #"\bData Migration Failed\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
     }
 
     static func installAndLaunch(udid: String, appPath: String, bundleId: String?) async throws -> String {
@@ -178,19 +221,26 @@ nonisolated extension SimctlManager {
         try await captureScreenshot(udid: udid, outputPath: uniqueDesktopURL(extension: "png").path).path
     }
 
-    static func capturePreviewImage(udid: String) async throws -> NSImage? {
-        let png = try await screenPNG(udid: udid, preview: true)
+    static func panelPreview(udid: String) async throws -> (NSImage?, SimulatorIntegratedPanel?) {
+        let (displayID, panel) = try await SimulatorPreviewDisplay.shared.resolve(udid)
+        let png = try await screenPNG(udid: udid, displayID: displayID, mask: .black)
         _ = try SimulatorTempStorage.dimensions(png)
-        return NSImage(data: png)
+        return (NSImage(data: png), panel)
     }
 
+    enum ScreenMask: String { case alpha, black, ignored }
+
     static func screenPNG(udid: String, preview: Bool = false) async throws -> Data {
+        let panel = try await SimulatorIntegratedPanel.confirmed(udid: udid)
+        return try await screenPNG(udid: udid, displayID: panel.id, mask: preview ? .black : .alpha)
+    }
+
+    static func screenPNG(udid: String, displayID: UInt32, mask: ScreenMask) async throws -> Data {
         // Some simctl versions treat "-" as a literal file name despite the help text.
         let url = try SimulatorTempStorage.shared.makeFrameURL()
         defer { try? FileManager.default.removeItem(at: url) }
-        let display = try await SimulatorHIDBridge.shared.captureDisplayArguments(for: udid)
-        let mask = [preview ? "--mask=black" : "--mask=alpha"]
-        let arguments = ["io", udid, "screenshot", "--type=png"] + display + mask + [url.path]
+        let arguments = ["io", udid, "screenshot", "--type=png", "--display=\(displayID)"]
+            + ["--mask=" + mask.rawValue, url.path]
         let output = try await runSimctl(arguments, timeoutSeconds: 20)
         guard output.status == 0 else {
             throw simctlError(code: "SIMCTL_SCREENSHOT_FAILED", stderr: output.stderr, fallback: "Screenshot failed.")

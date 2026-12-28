@@ -32,6 +32,15 @@ nonisolated enum AndroidEmulatorMessages {
         var rotation: Int?
         var folded: CGRect?
         var mode: Mode?
+        var modeSize: CGSize?
+
+        mutating func resolveMode(using sizes: [Mode: CGSize]) {
+            guard !sizes.isEmpty else { return }
+            // Proto3 omits the zero-valued PHONE enum.
+            if mode == nil && sizes[.phone] != nil { mode = .phone }
+            modeSize = mode.flatMap { sizes[$0] }
+        }
+
         var orientation: SimctlManager.PhysicalOrientation? {
             switch rotation {
             case 0: .portrait
@@ -125,6 +134,15 @@ nonisolated enum AndroidEmulatorMessages {
             }
         }
         return !reader.failed
+    }
+
+    static func displayMode(_ data: [UInt8]) -> Mode? {
+        guard let values = fields(data[...]), data.isEmpty || values[1] != nil else { return nil }
+        return Mode(rawValue: values[1] ?? 0)
+    }
+
+    static func displayModeRequest(_ mode: Mode) -> [UInt8] {
+        mode == .phone ? [] : field(1, varint: mode.rawValue)
     }
 
     private static func fields(_ data: ArraySlice<UInt8>) -> [UInt64: UInt64]? {

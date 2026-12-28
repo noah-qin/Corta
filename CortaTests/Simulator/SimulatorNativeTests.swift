@@ -53,14 +53,11 @@ struct SimulatorNativeTests {
             probes += 1
             return probes == 2 ? inner : nil
         }
-        let single = try await SimulatorIntegratedPanel.capturePanel(knownCount: 1, probe: probe, multiple: { false })
-        #expect(single == nil)
-        #expect(probes == 0)
-        let current = try await SimulatorIntegratedPanel.capturePanel(knownCount: 2, probe: probe, multiple: { false })
+        let current = try await SimulatorIntegratedPanel.confirm(probe: probe)
         #expect(current == inner)
         #expect(probes == 2)
         do {
-            _ = try await SimulatorIntegratedPanel.capturePanel(knownCount: nil, probe: probe, multiple: { true })
+            _ = try await SimulatorIntegratedPanel.confirm(probe: probe)
             Issue.record("Should not record the previous display when both probes fail")
         } catch let error as CortaIPCError {
             #expect(error.code == "DISPLAY_UNAVAILABLE")
@@ -68,16 +65,26 @@ struct SimulatorNativeTests {
         #expect(probes == 4)
     }
 
+    @Test func onlySupportedSuccessfulDeviceResponsesCanSelectAPanel() {
+        func valid(_ version: Int, _ outcome: String) -> Bool {
+            let response = #"{"info":{"outcome":"\#(outcome)","jsonVersion":\#(version)}}"#
+            return DeviceControlJSON.valid(Data(response.utf8))
+        }
+        #expect(valid(6, "success"))
+        #expect(!valid(7, "success"))
+        #expect(!valid(6, "cancelled"))
+        #expect(!DeviceControlJSON.valid(Data("portrait".utf8)))
+    }
+
     @Test func lockedDisplayKeepsItsPoseAfterFolding() throws {
         let json = """
             {"result":{"orientation":{"currentDeviceOrientationLocked":true},
             "displays":[{"active":true,"displayId":1,"type":{"integrated":{}},"currentOrientation":"rot270"}]}}
             """
-        var panel = try #require(SimulatorIntegratedPanel.activeDisplay(in: Data(json.utf8)))
-        #expect(!panel.needsCorrection(to: .portrait))
-        panel.rotationLocked = false
-        #expect(panel.needsCorrection(to: .portrait))
-        #expect(!panel.needsCorrection(to: .landscapeLeft))
+        let panel = try #require(SimulatorIntegratedPanel.activeDisplay(in: Data(json.utf8)))
+        #expect(panel.rotationLocked)
+        #expect(panel.deviceOrientation == nil)
+        #expect(panel.orientation == SimctlManager.PhysicalOrientation.landscapeLeft.rawValue)
     }
 
     @Test func screenshotCoordinatesFollowTheActiveDigitizer() throws {
@@ -123,19 +130,47 @@ struct SimulatorNativeTests {
         }
         let panels = [screen(1, width: 466, height: 678), screen(3, width: 669, height: 951)]
         let available = CGSize(width: 560, height: 720)
-        let portrait = SimulatorDeviceKitPreview.foldingScale(
-            displays: panels, landscape: false, available: available)
-        let landscape = SimulatorDeviceKitPreview.foldingScale(
-            displays: panels.reversed(), landscape: true, available: available)
-        #expect(abs(portrait * 951 - 704) < 0.001)
-        #expect(abs(landscape * 951 - 544) < 0.001)
         for width in [CGFloat(332), 560, 720] {
-            let viewport = CGSize(width: width, height: 720)
-            for rotated in [true, false] {
-                let moving = SimulatorDeviceKitPreview.foldingScale(
-                    displays: panels, landscape: rotated, available: viewport, moving: true)
-                #expect(abs(moving * 951 - (width - 16)) < 0.001)
-            }
+            let viewport = CGSize(width: width, height: available.height)
+            let scale = SimulatorDeviceKitPreview.foldingScale(displays: panels, available: viewport)
+            #expect(abs(scale * 951 * 1.035 - (width - 16)) < 0.001)
+            #expect(scale == SimulatorDeviceKitPreview.foldingScale(displays: panels.reversed(), available: viewport))
+        }
+    }
+
+    @Test func nativePreviewDisablesImplicitClipboardSharingPerDevice() throws {
+        let target = UUID()
+        let other = UUID().uuidString
+        let original: [String: Any] = [
+            "AppleLocale": "zh_CN",
+            "DevicePreferences": [
+                target.uuidString: ["pasteboardSyncEnabled": true, "preserve": true],
+                other: ["pasteboardSyncEnabled": true],
+            ],
+        ]
+        let isolated = SimulatorDeviceKit.clipboardArguments(for: target, preserving: original)
+        let devices = try #require(isolated["DevicePreferences"] as? [String: [String: Bool]])
+        #expect(devices[target.uuidString]?["pasteboardSyncEnabled"] == false)
+        #expect(devices[target.uuidString.lowercased()]?["pasteboardSyncEnabled"] == false)
+        #expect(devices[target.uuidString]?["preserve"] == true)
+        #expect(devices[other]?["pasteboardSyncEnabled"] == true)
+        #expect(isolated["AppleLocale"] as? String == "zh_CN")
+    }
+
+    @Test func nativeZoomOnlyTracksThePhysicalHinge() {
+        let zoom = SimulatorDeviceKitPreview.canvasZoom
+        for angle: Double in [0, 6, 12] {
+            #expect(zoom(angle) == 1.24)
+        }
+        for angle: Double in [-1, 107, 130, 180, 181, .infinity, .nan] {
+            #expect(zoom(angle) == 1)
+        }
+        let opening = (0...180).map { zoom(Double($0)) }
+        #expect(zip(opening, opening.dropFirst()).allSatisfy { first, second in
+            first >= second && first - second < 0.004
+        })
+        for angle: Double in [0, 55, 130, 30, 180, 0, 175, 20] {
+            #expect(zoom(angle) == opening[Int(angle)])
         }
     }
 
@@ -249,6 +284,8 @@ struct SimulatorNativeTests {
 
     @Test func successfulTerminationAloneDoesNotImplyBooted() {
         #expect(SimctlManager.bootReportedFailure(Data("Data Migration Failed".utf8)))
+        #expect(SimctlManager.bootReportedFailure(Data("Status=3\n\tData Migration Failed\n".utf8)))
+        #expect(!SimctlManager.bootReportedFailure(Data("Monitoring boot status for Data Migration Failed.".utf8)))
         #expect(!SimctlManager.bootReportedFailure(Data("Finished".utf8)))
     }
 }

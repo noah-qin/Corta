@@ -23,45 +23,11 @@ import UniformTypeIdentifiers
 
 extension SimulatorSidebarViewController {
     func startObservingDeviceSet() {
-        if studioWatcher == nil {
-            studioWatcher = AndroidEmulatorManager.startStudioSyncWatcher { [weak self] in
-                Task { @MainActor [weak self] in
-                    self?.scheduleExternalSyncRefresh()
-                }
-            }
-        } else {
-            studioWatcher?.rearm()
-        }
-        guard deviceSetObserverToken == nil, !isRegisteringObserver else { return }
-        isRegisteringObserver = true
-        SimulatorHIDBridge.shared.registerDeviceSetObserver(
-            onChange: { [weak self] in
-                Task { @MainActor [weak self] in
-                    self?.scheduleExternalSyncRefresh()
-                }
-            },
-            completion: { [weak self] token in
-                Task { @MainActor [weak self] in
-                    guard let self else {
-                        if let token { SimulatorHIDBridge.shared.unregisterDeviceSetObserver(token) }
-                        return
-                    }
-                    self.isRegisteringObserver = false
-                    if let existing = self.deviceSetObserverToken, let token {
-                        SimulatorHIDBridge.shared.unregisterDeviceSetObserver(token)
-                        self.deviceSetObserverToken = existing
-                    } else {
-                        self.deviceSetObserverToken = token
-                    }
-                }
-            })
+        SimulatorDeviceRegistry.shared.attach(self)
     }
 
     func stopObservingDeviceSet() {
-        isRegisteringObserver = false
-        guard let token = deviceSetObserverToken else { return }
-        deviceSetObserverToken = nil
-        SimulatorHIDBridge.shared.unregisterDeviceSetObserver(token)
+        SimulatorDeviceRegistry.shared.detach(self)
     }
 
     func scheduleExternalSyncRefresh() {
@@ -88,6 +54,7 @@ extension SimulatorSidebarViewController {
             onTabletChange?(cached.isTablet)
             if model.chromeProfile != cached {
                 model.chromeProfile = cached
+                if !model.isAndroid { synchronizePipeline() }
             }
             return
         }
@@ -112,6 +79,7 @@ extension SimulatorSidebarViewController {
                 self.onTabletChange?(resolved.isTablet)
                 if self.model.chromeProfile != resolved {
                     self.model.chromeProfile = resolved
+                    if !self.model.isAndroid { self.synchronizePipeline() }
                 }
             }
         }
@@ -126,7 +94,7 @@ extension SimulatorSidebarViewController {
         model.showsWaitingPlaceholder = false
         waitingPlaceholderTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(1500))
-            guard let self, !Task.isCancelled, !self.model.hasLiveStream, self.model.isActiveBooted else { return }
+            guard let self, !Task.isCancelled, !self.model.isPresenting, self.model.isActiveBooted else { return }
             self.model.showsWaitingPlaceholder = true
         }
     }

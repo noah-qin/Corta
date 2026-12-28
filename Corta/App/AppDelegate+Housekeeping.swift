@@ -132,6 +132,10 @@ extension AppDelegate {
                 }
             }
         }
+        // Enqueue after the last workspace saves have scheduled their bookmarks.
+        WorkspaceStore.writeQueue.async(group: writes) {
+            WorkspaceStore.bookmarkQueue.async(group: writes) {}
+        }
         DirectoryHistoryStore.shared.flush(into: writes, deadline: deadline)
         RecentHostsStore.flushSharedAtQuit(into: writes, deadline: deadline)
         RemoteEditStore.flushSharedAtQuit(into: writes)

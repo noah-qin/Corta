@@ -37,7 +37,20 @@ nonisolated extension SimctlManager {
     }
 
     @MainActor static func openInteractiveWindow(udid: String, host: URL) async throws {
+        guard let bundle = Bundle(url: host), let executable = bundle.executableURL,
+            FileManager.default.isExecutableFile(atPath: executable.path) else {
+            throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: host.path])
+        }
+        if let identifier = bundle.bundleIdentifier,
+            let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+                .first(where: { $0.bundleURL?.standardizedFileURL == host.standardizedFileURL }) {
+            guard running.activate(options: [.activateAllWindows]) else {
+                throw CortaIPCError(code: "HOST_ACTIVATION_FAILED", message: "Could not activate \(host.path).")
+            }
+            return
+        }
         let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
         if host.lastPathComponent == "Simulator.app" {
             configuration.arguments = ["-CurrentDeviceUDID", udid]
         }
@@ -57,17 +70,71 @@ nonisolated extension SimctlManager {
         }
     }
 
+    /// A successful relative devicectl rotation can be overwritten on the
+    /// next motion sample on Duo. Move the actual picker, then read back
+    /// the same panel. The native DeviceKit toolbar owns its own controls.
+    private static func rotateDuo(
+        udid: String, panel: SimulatorIntegratedPanel, direction: RotationDirection
+    ) async throws -> PhysicalOrientation {
+        guard let pose = panel.chassisOrientation, !panel.rotationLocked else {
+            throw CortaIPCError(code: "ROTATION_UNAVAILABLE", message: "The device pose is locked or unknown.")
+        }
+        let requested = pose.rotated(direction)
+        try SimulatorDTUHIDClient.shared.setChassis(requested, udid: udid)
+        await SimulatorPreviewDisplay.shared.invalidate(udid)
+        for delay in [120, 240] {
+            try await Task.sleep(for: .milliseconds(delay))
+            guard let current = await SimulatorIntegratedPanel.current(udid: udid) else { continue }
+            guard current.id == panel.id else { break }
+            if current.chassisOrientation == requested { return requested }
+        }
+        try Task.checkCancellation()
+        throw CortaIPCError(code: "ROTATION_UNVERIFIED", message: "The simulator did not retain the requested pose.")
+    }
+
     static func rotate(udid: String, direction: RotationDirection) async throws -> PhysicalOrientation? {
+        if SimulatorDTUHIDClient.isRequired, let panel = await SimulatorIntegratedPanel.current(udid: udid),
+           panel.hingeAction != nil {
+            return try await rotateDuo(udid: udid, panel: panel, direction: direction)
+        }
+        return try await changeOrientation(udid: udid, operation: "rotate", value: direction.rawValue)
+    }
+
+    /// A verified single screen has no hinge to resolve. Absolute requests
+    /// also let several taps during one command converge in one more command.
+    static func setSingleScreenPose(udid: String, pose: PhysicalOrientation) async throws -> PhysicalOrientation {
+        let value: String = switch pose {
+        case .portrait: "portrait"
+        case .portraitUpsideDown: "portraitUpsideDown"
+        case .landscapeLeft: "landscapeLeft"
+        case .landscapeRight: "landscapeRight"
+        }
+        if let result = try await changeOrientation(udid: udid, operation: "set", value: value) {
+            return result
+        }
+        let panel = try await SimulatorIntegratedPanel.confirmed(udid: udid)
+        guard let actual = panel.chassisOrientation else {
+            throw CortaIPCError(code: "ROTATION_UNVERIFIED", message: "Could not confirm simulator orientation.")
+        }
+        return actual
+    }
+
+    private static func changeOrientation(
+        udid: String, operation: String, value: String
+    ) async throws -> PhysicalOrientation? {
+        try Task.checkCancellation()
         let output = try await runXcrun(
-            ["devicectl", "device", "orientation", "rotate", "--device", udid, direction.rawValue,
+            ["devicectl", "device", "orientation", operation, "--device", udid, value,
              "--json-output", "-", "--quiet"],
             timeoutSeconds: 10)
         guard output.status == 0 else {
             throw simctlError(
                 code: "DEVICECTL_ROTATE_FAILED",
                 stderr: output.stderr,
-                fallback: "Failed to rotate simulator \(direction.rawValue).")
+                fallback: "Failed to rotate simulator (\(value)).")
         }
+        await SimulatorPreviewDisplay.shared.invalidate(udid)
+        guard DeviceControlJSON.valid(output.stdout) else { return nil }
         return PhysicalOrientation.parse(json: output.stdout)
     }
 
@@ -77,6 +144,7 @@ nonisolated extension SimctlManager {
             timeoutSeconds: 5),
             output.status == 0
         else { return nil }
+        guard DeviceControlJSON.valid(output.stdout) else { return nil }
         return PhysicalOrientation.parse(json: output.stdout)
     }
 
@@ -97,12 +165,10 @@ nonisolated extension SimctlManager {
     }
 
     static func restart(udid: String) async throws {
-        let result = try await runSimctl(["reboot", udid], timeoutSeconds: 60)
-        guard result.status == 0 else {
-            throw simctlError(code: "SIMCTL_REBOOT_FAILED", stderr: result.stderr,
-                              fallback: "Failed to restart simulator.")
+        try await SimulatorBootQueue.shared.perform {
+            try await shutdownAndWait(udid: udid)
+            try await bootAndWait(udid: udid, claimOwnership: false)
         }
-        try await waitUntilBooted(udid: udid)
     }
 
     static func erase(udid: String) async throws {

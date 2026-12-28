@@ -23,6 +23,7 @@ struct SimulatorDeviceStage: View {
     @Bindable var model: SimulatorSidebarModel
     let liveDisplayController: SimulatorLiveDisplayController
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
@@ -30,6 +31,9 @@ struct SimulatorDeviceStage: View {
             let surfaceSize = activeSurfaceSize
             let display = profile.display(matching: surfaceSize)
             let isTurned = model.hasLiveStream && !model.isAndroid && model.orientation.isLandscape
+            let missingShell = !model.isAndroid && model.frameStyle == .device
+                && display.shell.flatMap { SimulatorShellImages.image($0) } == nil
+            let style: SimulatorFrameStyle = missingShell ? .compact : model.frameStyle
             let layout = SimulatorDeviceStageLayout(
                 panelAspectSize: panelAspectSize(surfaceSize: surfaceSize, display: display),
                 availableSize: proxy.size,
@@ -38,15 +42,26 @@ struct SimulatorDeviceStage: View {
                 isTablet: profile.isTablet,
                 display: display,
                 androidCornerRadiiPixels: profile.androidCornerRadiiPixels,
-                androidPanelSize: profile.androidPanelSize, style: model.isDualScreenIOS ? .screen : model.frameStyle)
+                androidPanelSize: profile.androidPanelSize, style: style, backingScale: displayScale)
             let rotationDegrees = model.hasLiveStream && !model.isAndroid ? model.rotationDegrees : 0
+            let turn = model.isAndroid && model.hasLiveStream && !reduceMotion
+                ? model.androidTurnDegrees : rotationDegrees
             let pixels = layout.pixelSize(scale: displayScale * previewZoom(layout))
 
+            // Keep the Metal layer, SDK rim and mask on one backing grid.
+            // An odd drawable width needs a half-pixel center.
+            let origin = CGPoint(x: (proxy.size.width - layout.screenSize.width) / 2,
+                                 y: (proxy.size.height - layout.screenSize.height) / 2)
+            let center = CGPoint(
+                x: (origin.x * displayScale).rounded() / displayScale + layout.screenSize.width / 2,
+                y: (origin.y * displayScale).rounded() / displayScale + layout.screenSize.height / 2)
             deviceMockup(layout: layout, display: display, pixels: pixels)
                 .animation(nil, value: layout)
                 .animation(nil, value: rotationDegrees)
-                .rotationEffect(.degrees(rotationDegrees))
-                .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                .modifier(SimulatorPreviewTurn(
+                    angle: turn, destination: turn, device: layout.outerSize,
+                    viewport: proxy.size, rotatesSurface: !model.isAndroid))
+                .position(model.isAndroid ? center : CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2))
                 .onChange(of: pixels, initial: true) {
                     if model.isAndroid {
                         model.onAndroidDisplaySize?(pixels)
@@ -59,7 +74,7 @@ struct SimulatorDeviceStage: View {
 
     private func previewZoom(_ layout: SimulatorDeviceStageLayout) -> CGFloat {
         let native = model.isAndroid
-            ? model.androidDisplay.folded?.size ?? model.chromeProfile.androidPanelSize
+            ? model.androidDisplay.folded?.size ?? model.androidDisplay.modeSize ?? model.chromeProfile.androidPanelSize
             : model.liveSurfaceSize
         return layout.previewZoom(model.zoom, backingScale: displayScale, panel: native)
     }
@@ -84,7 +99,7 @@ struct SimulatorDeviceStage: View {
         guard surfaceSize.width > 0, surfaceSize.height > 0 else {
             return display.logicalSize
         }
-        if !model.hasLiveStream && model.hingeAction != nil {
+        if !model.hasLiveStream && !model.isAndroid {
             // simctl has already turned the screenshot into display coordinates.
             return surfaceSize
         }
@@ -122,7 +137,8 @@ struct SimulatorDeviceStage: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            displaySurface(layout, pixels: pixels, hasShell: shell != nil || android != nil)
+            displaySurface(layout, pixels: pixels, hasShell: shell != nil || android != nil,
+                           android: android)
             if let android {
                 android.foreground.allowsHitTesting(false).accessibilityHidden(true)
             }
@@ -152,21 +168,11 @@ struct SimulatorDeviceStage: View {
     }
 
     private func displaySurface(
-        _ layout: SimulatorDeviceStageLayout, pixels: CGSize, hasShell: Bool
+        _ layout: SimulatorDeviceStageLayout, pixels: CGSize, hasShell: Bool, android: AndroidStageFrame?
     ) -> some View {
-        let radii = layout.screenCornerRadii
-        let screenShape = UnevenRoundedRectangle(
-            topLeadingRadius: radii.topLeading,
-            bottomLeadingRadius: radii.bottomLeading,
-            bottomTrailingRadius: radii.bottomTrailing,
-            topTrailingRadius: radii.topTrailing,
-            style: .continuous)
-        let outerShape = UnevenRoundedRectangle(
-            topLeadingRadius: layout.outerCornerRadii.topLeading,
-            bottomLeadingRadius: layout.outerCornerRadii.bottomLeading,
-            bottomTrailingRadius: layout.outerCornerRadii.bottomTrailing,
-            topTrailingRadius: layout.outerCornerRadii.topTrailing,
-            style: .continuous)
+        let radii = android?.screenClipRadii ?? layout.screenCornerRadii
+        let screenShape = Self.screenShape(radii)
+        let outerShape = Self.screenShape(layout.outerCornerRadii)
 
         return ZStack {
             if model.hasLiveStream {
@@ -186,6 +192,13 @@ struct SimulatorDeviceStage: View {
         // SwiftUI `.mask` snapshots NSViewRepresentable Metal layers, so
         // later IOSurface frames never reach the screen. Always clip.
         .clipShape(screenShape)
+        .background {
+            if android?.skin != nil {
+                // One backing pixel seals the antialiased edge against
+                // the rim without scaling the guest or its touch target.
+                screenShape.fill(.black).padding(-1 / displayScale)
+            }
+        }
         .padding(layout.bezel)
         .background(
             LinearGradient(
@@ -203,6 +216,13 @@ struct SimulatorDeviceStage: View {
                     lineWidth: 1)
                 .opacity(!hasShell && layout.bezel > 0 ? 1 : 0)
         }
+    }
+
+    private static func screenShape(_ radii: SimulatorCornerRadii) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: radii.topLeading, bottomLeadingRadius: radii.bottomLeading,
+            bottomTrailingRadius: radii.bottomTrailing, topTrailingRadius: radii.topTrailing,
+            style: .continuous)
     }
 
     private func androidButtons(_ android: AndroidStageFrame) -> some View {

@@ -24,6 +24,21 @@ struct AndroidSidebarControls: View {
     @Bindable var model: SimulatorSidebarModel
 
     var body: some View {
+        if let id = model.device?.udid, let sizes = AndroidEmulatorManager.metadata(for: id)?.modeSizes,
+            sizes.count > 1 {
+            Menu(L10n.text("simulator.sidebar.displayMode")) {
+                ForEach(sizes.keys.sorted(by: { $0.rawValue < $1.rawValue }), id: \.rawValue) { mode in
+                    if let size = sizes[mode], model.androidGeometry?.supports(size) != false {
+                        let title = "\(String(describing: mode).capitalized)  \(Int(size.width)) × \(Int(size.height))"
+                        Button(title) {
+                            model.applyAndroidControl {
+                                try await AndroidEmulatorControl.setDisplayMode(mode, serial: $0, udid: id)
+                            }
+                        }.disabled(model.androidDisplay.mode == mode)
+                    }
+                }
+            }
+        }
         if model.hasAndroidHinge {
             let closed = model.androidPosture == .closed
             Button(L10n.text(closed ? "simulator.sidebar.unfold" : "simulator.sidebar.fold")) {
@@ -77,7 +92,8 @@ extension SimulatorSidebarModel {
             do {
                 try await work(serial)
             } catch {
-                if model.device?.udid == id { model.hidError = error.localizedDescription }
+                guard model.device?.udid == id else { return }
+                model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
             }
         }
     }

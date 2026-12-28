@@ -69,6 +69,90 @@ struct AndroidSkinTests {
         #expect(AndroidDeviceSkin.resolve(metadata: metadata(root, name: "../example"), panel: size, sdk: root) == nil)
     }
 
+    @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_TEST_PIXEL_SOURCE"] == "1"))
+    func pixelSourceAndSeams() async throws {
+        let id = AndroidEmulatorManager.makeUDID(avdName: "Corta_Test_Pixel_10")
+        let devices = await AndroidEmulatorManager.listDevices()
+        let device = try #require(devices.first { $0.udid == id && $0.state == "Booted" })
+        let serial = try #require(await AndroidEmulatorManager.resolvedSerial(for: id))
+        let controller = SimulatorLiveDisplayController()
+        let renderer = controller.renderer
+        let stream = AndroidScreenStream(
+            udid: id, serial: serial, displaySize: panel,
+            onSurfaceUpdate: { renderer.update(surface: $0, lease: $1) },
+            onFailure: { _ in Issue.record("Android stream stopped") })
+        stream.setDisplayPixelSize(CGSize(width: 566, height: 1262))
+        stream.start()
+        defer { stream.stop() }
+        try await Task.sleep(for: .seconds(2))
+        let initial = stream.metrics
+        for _ in 0..<40 {
+            // Repeated SwiftUI layout while a 60 Hz guest is active.
+            stream.setDisplayPixelSize(CGSize(width: 566, height: 1262))
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let final = stream.metrics
+        let image = try #require(renderer.captureCurrentSnapshotImage(maxLongEdge: panel.height))
+        print("Corta Pixel source", image.size, final.received - initial.received,
+              "gaps", final.skipped - initial.skipped)
+        #expect(image.size == panel)
+        let model = SimulatorSidebarModel()
+        defer { model.device = nil }
+        model.device = device
+        model.chromeProfile = SimulatorDeviceChrome.resolve(udid: id, deviceTypeIdentifier: nil)
+        model.chromeProfile.androidCornerRadiiPixels = .uniform(153)
+        try #require(model.chromeProfile.androidSkin?.mask != nil)
+        // With a black guest, any green inside the rim is the canvas
+        // leaking through the joint between the live view and the skin.
+        for landscape in [false, true] {
+            let size = landscape ? CGSize(width: panel.height, height: panel.width) : panel
+            model.orientation = landscape ? .landscapeRight : .portrait
+            model.previewImage = NSImage(size: size, flipped: false) { rect in
+                NSColor.black.setFill()
+                rect.fill()
+                return true
+            }
+            try checkSeams(model: model, controller: controller, landscape: landscape)
+        }
+    }
+
+    @MainActor private func checkSeams(
+        model: SimulatorSidebarModel, controller: SimulatorLiveDisplayController, landscape: Bool
+    ) throws {
+        let size = landscape ? CGSize(width: 690, height: 662) : CGSize(width: 662, height: 690)
+        let stage = SimulatorDeviceStage(model: model, liveDisplayController: controller)
+            .frame(width: size.width, height: size.height)
+            .background(Color.green)
+            .environment(\.displayScale, 2)
+        let renderer = ImageRenderer(content: stage)
+        renderer.scale = 2
+        let result = try #require(renderer.cgImage)
+        let width = result.width, height = result.height
+        let bitmap = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        bitmap.draw(result, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = try #require(bitmap.data?.assumingMemoryBound(to: UInt8.self))
+        var leaks = 0
+        var rows = 0
+        // Search each row between the black inner rails. Skip the silver
+        // exterior and start/end outside the screen on the round corners.
+        for row in 0..<height {
+            let base = row * width * 4
+            let black = { (x: Int) in bytes[base + x * 4 + 1] < 20 }
+            guard let left = (0..<width).first(where: black), let right = (0..<width).last(where: black),
+                  right - left > width / 5 else { continue }
+            rows += 1
+            for column in left...right {
+                let offset = base + column * 4
+                if Int(bytes[offset + 1]) > max(Int(bytes[offset]), Int(bytes[offset + 2])) + 30 { leaks += 1 }
+            }
+        }
+        print("Corta Pixel seams", landscape, rows, "rows,", leaks, "leaking pixels")
+        #expect(rows > height / 3)
+        #expect(leaks == 0)
+    }
+
     @Test("Missing, malformed, linked or mismatched masks invalidate even a previously cached skin")
     func incompleteSkin() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -194,6 +278,8 @@ struct AndroidSkinTests {
         model.chromeProfile.androidSkin = AndroidDeviceSkin.resolve(metadata: metadata(root), panel: size, sdk: root)
         let official = try #require(AndroidStageFrame(model: model, layout: layout))
         #expect(official.skin != nil && official.camera == nil)
+        #expect(plain.screenClipRadii == layout.screenCornerRadii)
+        #expect(official.screenClipRadii == .uniform(official.screen.width * 4 / size.width))
         model.frameStyle = .screen
         #expect(AndroidStageFrame(model: model, layout: layout) == nil)
         model.device = CortaIPCDevice(udid: "android:other", name: "Other", runtime: "37",

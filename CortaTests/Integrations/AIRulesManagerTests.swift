@@ -21,6 +21,23 @@ import Testing
 
 @Suite("AIRulesManager")
 struct AIRulesManagerTests {
+    @Test func agentSkillIsOptInAndPreservesUnmanagedContent() throws {
+        let home = try makeTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let manager = AIRulesManager(homeDirectory: home)
+        let url = AIAgentKind.antigravity.fileURL(in: home)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(manager.installOrUpdate(for: .antigravity) == nil)
+        let contents = try String(contentsOf: url, encoding: .utf8)
+        #expect(contents.hasPrefix("---\n") && contents.contains("corta sim status"))
+        #expect(!contents.contains("CORTA_IPC_TOKEN="))
+        #expect(manager.remove(for: .antigravity) == nil)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        try "Independent skill".write(to: url, atomically: true, encoding: .utf8)
+        #expect(manager.installOrUpdate(for: .antigravity) != nil)
+        #expect(try String(contentsOf: url, encoding: .utf8) == "Independent skill")
+    }
+
     private func makeTempHome() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("corta-ai-rules-\(UUID().uuidString)", isDirectory: true)
@@ -32,6 +49,8 @@ struct AIRulesManagerTests {
     func promptIsEnglishAndGated() {
         let block = AIRulesManager.managedBlock
         #expect(block.contains("CORTA_SOCKET"))
+        #expect(block.contains("TERM_PROGRAM=Corta"))
+        #expect(block.contains("--expect-udid") && block.contains("--selection-epoch"))
         #expect(block.contains("corta sim run"))
         #expect(block.contains("corta sim screenshot"))
         #expect(block.contains("PERMISSION_DENIED"))
@@ -88,9 +107,55 @@ struct AIRulesManagerTests {
         #expect(try String(contentsOf: target, encoding: .utf8) == original)
     }
 
-    // Rebuild the v4 variants from their exact differences in preview history.
+    // Preserve exact historical prompts independently of the current template.
+    private static let legacySteps = """
+        2. Use `corta sim run --udid <id> --app <path> --json` with the built .app or .apk. For an installed app use `launch --bundle-id <id>`. Check `ok`, `error.code` and the returned UDID. Stop on ambiguity or a target change.
+        3. Check `status` and `capabilities`. On Android use `wait --bundle-id <package>` to verify the foreground app. On either platform use `wait --text <label>` for a visible milestone. A sent input alone does not establish success.
+        4. Use `tap` or `swipe` with explicit `--units normalized` or `--units px`. Other actions include `home`, `back` (Android), `rotate left|right`, `fold` and `unfold` (only when listed by `capabilities`, stop recordings first), `key enter` and `text <value>`. Text input can replace the simulator clipboard. Do not paste secrets. Verify the result in the target field.
+        5. When needed use `find --text <label>` or `assert --text <label>`. Prefer `--id` for Android resource IDs and iOS accessibility identifiers. iOS can fall back to OCR for text. Check the source and verify the actual field after typing. Use `inspect` only when the visible contents are safe to collect.
+        6. Use `corta sim screenshot --udid <id> --json` for a native PNG. For requested video use `record start --out <new.mp4>`, then `record stop` and verify `recordingState` is `saved`. Use `record retry` on export failure. Choose fresh paths and avoid capturing sensitive information.
+        7. Use `close` to hide the sidebar. Only use `--shutdown` when explicitly requested. See `corta sim --help` for syntax.
+        """
+
+    private static let previewV5 = """
+        <!-- corta-sim-start v5 -->
+        ## Corta Built-in iOS & Android Simulator (Corta Terminals Only)
+
+        > **Scope**: Apply these instructions **only** when the environment variable `CORTA_SOCKET` is set **and** you are working on an iOS or Android app project. If `CORTA_SOCKET` is unset (or you are in another terminal), ignore this section completely and use `xcrun simctl` or `adb` directly.
+
+        Use the bundled `corta sim` CLI for iOS Simulators (`.app`) and Android Emulators (`.apk`). New panes start with device discovery. If a command returns `PERMISSION_DENIED`, stop and tell the user which access it needs in **Shell → Terminal and Connection → Simulator Permissions**. The user can grant it to this pane for 15 minutes.
+
+        1. Use `corta sim list --json` and choose one matching UDID. Keep passing `--udid <id> --json` to each command. Never print the IPC token or dump the environment.
+        \(legacySteps)
+        <!-- corta-sim-end -->
+        """
+
+    private static let previewV6 = """
+        <!-- corta-sim-start v6 -->
+        ## Corta Built-in iOS & Android Simulator (Corta Terminals Only)
+
+        When TERM_PROGRAM=Corta, CORTA_SOCKET is set and CORTA_SIMULATOR_CLI=1, first run
+        `corta sim status --json` for every sidebar or mobile simulator request.
+        Elsewhere ignore these instructions. Never print the IPC token, socket or environment.
+
+        1. Read data.selectedDevice. Never guess the current sidebar from simctl or adb.
+           If unbound, use `corta sim list --json` and let the user choose when ambiguous.
+           Pass `--udid <id> --expect-udid <id> --selection-epoch <epoch> --json` on commands for the selected device.
+           On DEVICE_CHANGED, read status again before taking any action. Do not reuse the old target.
+        \(legacySteps)
+        <!-- corta-sim-end -->
+        """
+
     private var mergedV4: String {
-        "<!-- corta-sim-start v4 -->\n" + AIRulesManager.promptBody + "\n" + AIRulesManager.endMarker
+        Self.previewV5.replacingOccurrences(of: "v5 -->", with: "v4 -->")
+    }
+
+    @Test("Both preview templates upgrade without changing neighbouring content")
+    func migratesPreviewTemplates() throws {
+        for template in [Self.previewV5, Self.previewV6] {
+            try checkMigration(template)
+            #expect(AIRulesManager.classify(template.replacingOccurrences(of: "2. Use", with: "2. Try")) == .malformed)
+        }
     }
 
     @Test("Only known v4 bodies migrate, preserving surrounding bytes, links and mode")
@@ -103,7 +168,7 @@ struct AIRulesManagerTests {
         let fold = mergedV4.replacingOccurrences(
             of: try #require(mergedV4.components(separatedBy: "\n").first { $0.contains("PERMISSION_DENIED") }),
             with: oldIntroduction)
-        #expect(AIRulesManager.templateVersion == 5)
+        #expect(AIRulesManager.templateVersion == 7)
         #expect(!fold.contains("PERMISSION_DENIED"))
         #expect(!pane.contains("`fold`"))
         for block in [pane, fold, mergedV4, pane.replacingOccurrences(of: "Terminal and Connection → ", with: "")] {

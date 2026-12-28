@@ -92,6 +92,22 @@ class CoverageTests(unittest.TestCase):
             self.assertIn("terminated by signal 11", diagnostic.getvalue())
             self.assertNotIn("command: omitted", diagnostic.getvalue())
 
+    def test_swift_archive_includes_the_embedded_adapter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(extract, "ROOT", root), patch.object(extract, "PACKAGE", root / "Package"):
+                with zipfile.ZipFile(root / "src.zip", "w"):
+                    pass
+                with self.assertRaisesRegex(RuntimeError, "scripts/device-kit/Actions.swift"):
+                    extract.verify_coverage("swift", root)
+                with zipfile.ZipFile(root / "src.zip", "a") as archive:
+                    archive.writestr("repo/scripts/device-kit/Actions.swift", "source")
+                with self.assertRaisesRegex(RuntimeError, "scripts/device-kit/Canvas.swift"):
+                    extract.verify_coverage("swift", root)
+                with zipfile.ZipFile(root / "src.zip", "a") as archive:
+                    archive.writestr("repo/scripts/device-kit/Canvas.swift", "source")
+                extract.verify_coverage("swift", root)
+
     def test_missing_native_file_fails_coverage(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory)

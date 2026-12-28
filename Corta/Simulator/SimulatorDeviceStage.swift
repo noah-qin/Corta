@@ -107,7 +107,8 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
         display: SimulatorDisplaySpec,
         androidCornerRadiiPixels: SimulatorCornerRadii? = nil,
         androidPanelSize: CGSize = .zero,
-        style: SimulatorFrameStyle = .compact
+        style: SimulatorFrameStyle = .compact,
+        backingScale: CGFloat = 0
     ) {
         let hasButtons = style != .screen && !isAndroid && !display.buttons.isEmpty
         let padding: CGFloat = hasButtons ? 10 : 6
@@ -121,8 +122,14 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
         let regular: CGFloat = isAndroid ? (isTablet ? 0.024 : 0.028) : display.bezelRatio
         let ratio = style == .device ? display.shell?.marginRatio ?? regular : regular
 
-        let (fittedScreen, bezelWidth) = Self.fitScreen(
-            aspect, in: targetBox, ratio: ratio, style: style)
+        let (fit, bezelWidth) = Self.fitScreen(aspect, in: targetBox, ratio: ratio, style: style)
+        let fittedScreen: CGSize
+        if isAndroid, backingScale > 0 {
+            fittedScreen = CGSize(width: (fit.width * backingScale).rounded() / backingScale,
+                                  height: (fit.height * backingScale).rounded() / backingScale)
+        } else {
+            fittedScreen = fit
+        }
 
         let screenShort = min(fittedScreen.width, fittedScreen.height)
         let screenRadii: SimulatorCornerRadii

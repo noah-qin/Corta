@@ -12,6 +12,7 @@
 > [Espaces de travail · English](../../USER-GUIDE.md#workspaces)
 > Les indications sur les connexions SFTP, le partage, la reprise des transferts et le retour à l’ancienne disposition des fenêtres suivent la version anglaise `1ed577c6`.
 > Langue de l’app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
+> La section [Simulateurs mobiles](../../USER-GUIDE.md#mobile-simulators) suit le texte anglais du commit `7bef5a2d222173ead842bcbe96bc84a4e9db1bb2`.
 
 Tout ce que fait Corta, et comment y accéder. Chaque section indique où se trouve la fonctionnalité — un menu, un
 raccourci, un réglage — et renvoie à la référence qui donne les détails. Les raccourcis sont ceux par défaut, et tous
@@ -301,11 +302,17 @@ ne convertit pas les espaces de travail de la V2 et ne rétablit pas les process
 <a id="mobile-simulators"></a>
 ## Simulateurs mobiles
 
-Cliquez sur le téléphone dans la barre d’outils et choisissez un appareil ou « Nouveau simulateur ». iOS nécessite un environnement Xcode compatible. Pour Android, installez le SDK, l’émulateur et une image système. Une fois l’iPhone Duo démarré, cliquez sur « Déplier » ou « Replier » sous l’aperçu. Avec une version compatible de Xcode, « Cadre de l’appareil » affiche la vue native de Device Hub. Arrêtez l’enregistrement avant de changer d’écran et relancez-le ensuite.
+Cliquez sur le téléphone dans la barre d’outils et choisissez un appareil ou « Nouveau simulateur ». iOS nécessite un environnement Xcode compatible. Pour Android, installez le SDK, l’émulateur et une image système. Avec une version compatible de Xcode, le cadre de l’iPhone Duo intègre les commandes Apple pour pivoter, replier, entrouvrir et déplier l’appareil. Sans cadre, utilisez « Déplier » ou « Replier ». Arrêtez l’enregistrement avant de changer d’écran et relancez-le ensuite.
+
+Les quatre boutons du Duo ont la même largeur et leurs icônes restent droites. Survolez le nom de l’appareil pour afficher son état. La couleur orange indique le démarrage ou l’attente de la première image. À 1×, un bref glissement rapide vers le bas ferme le tiroir d’applications des lanceurs Pixel et Launcher3 compatibles. Hors mode économie d’énergie, l’aperçu utilise davantage de pixels pour les petits caractères.
+
+Avec les versions compatibles, le téléphone replié apparaît plus grand sans modifier la résolution des captures. Sous iOS 27.3, l’écran peut devenir noir pendant le changement de dalle. Après la fermeture en mode paysage, le contenu peut apparaître à l’envers. Attendez que le texte soit lisible avant de toucher l’écran ou de faire une capture. Si vous repliez l’appareil après deux rotations, le contenu peut rester de côté.
 
 Après une rotation ou un pliage, utilisez `find` pour actualiser la position du contrôle. Les coordonnées des gestes dans la CLI ont pour origine le coin supérieur gauche de l’écran visible.
 
 Android demande par défaut 2 Gio de mémoire pour le système invité et conserve la résolution et la fréquence de rafraîchissement. Pour les scripts et agents IA, activez `simulator-cli`, désactivé par défaut, puis ouvrez un nouveau volet.
+
+Si `corta sim capabilities` affiche `pinch`, utilisez `corta sim pinch out` pour agrandir le contenu dans l’app iOS et `corta sim pinch in` pour le réduire. Le pincement sur le trackpad règle le zoom de l’aperçu.
 
 Sur Android avec capteur de charnière, choisissez la position ou l’angle dans les options d’affichage. La rotation préserve le verrouillage de l’écran. Faites glisser avec Option pour simuler deux doigts. Après le déplacement d’un dossier d’espace de travail, vérifiez le chemin proposé avant de confirmer.
 

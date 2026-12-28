@@ -610,6 +610,29 @@ System Settings ▸ General ▸ Language & Region ▸ Applications.
 
 ## Mobile simulators
 
+**The device indicator is orange.** Hover over the device picker. The
+tooltip distinguishes a device still starting up from a running device
+waiting for an image. If the CLI reports `SIMCTL_MIGRATION_FAILED`,
+Xcode reported a data migration failure, even if the boot process exited
+with code zero. Check the Home Screen and retry the action once the
+device is ready. Launching an app later does not prove migration succeeded.
+
+**A short Android swipe does not dismiss the app drawer.** The gesture
+helper is limited to a focused Pixel or Launcher3 app drawer at 1× zoom.
+It checks for a fast downward drag inside the drawer. It does not issue a
+Back command. Other launchers, a long press, a reversal, or a failed
+launcher check leave the gesture under Android's control.
+
+**The Duo screen goes black or turns again during a fold.** On iOS
+27.3 the target screen can still be blank after the hinge stops moving.
+In landscape the cover can also show inverted app content before the
+system rotates it. Wait for the label to become readable before tapping
+or taking a screenshot. An active display ID alone cannot confirm this.
+A second consecutive turn followed by a fold can also leave the cover
+sideways. This also occurred with the embedded native controls.
+If the issue persists, include the starting orientation, hinge position
+and runtime build when reporting it.
+
 **Duo is missing from the list.** The picker shows created devices.
 Choose **New Simulator…** and select a compatible iOS runtime. Check
 `xcode-select -p`, `xcrun simctl list devicetypes` and
@@ -617,13 +640,22 @@ Choose **New Simulator…** and select a compatible iOS runtime. Check
 profile and a compatible runtime. Renaming a regular iPhone cannot add
 a second display.
 
-**Fold or Unfold is missing, or the screen looks sideways.** Wait for
-the live preview and look beside Rotate below the device. The label
-describes the next action. Try **Screen only**, check the app's rotation
-lock and compare the active display in
-`xcrun devicectl device info displays --device "$DEVICE"`. Device Hub
-and the guest can report different orientations. A native view that
-stays blank after an Xcode update can be bypassed with **Screen only**.
+**Fold or Unfold is missing, or the screen looks sideways.** On
+compatible Xcode builds, look beside Rotate for Apple's closed, partly
+open and open positions. In **Screen only**, the button describes the
+next action. Stop recording before changing displays.
+
+The device pose, the panel's axes and an app's supported orientations
+can differ. Check the rotation lock and compare the active integrated
+display with `result.orientation` in the JSON from
+`xcrun devicectl device info displays --device "$DEVICE" --json-output - --quiet`.
+On a fresh boot both device orientation fields may read `unknown`.
+The panel angle alone cannot tell you which way the phone faces.
+On iOS 27.3 we observed a black interval of more than two seconds on
+unfold. The app can also turn again after the hinge has closed.
+Check the text and camera position before capturing. If the model stays blank after an Xcode update,
+try **Screen only**. When display discovery fails, retry after the
+simulator finishes booting. Corta does not guess which display to record.
 
 **Android does not fold or rotate.** Check the selected AVD's hinge
 sensor and the local emulator controller. A hardware profile without

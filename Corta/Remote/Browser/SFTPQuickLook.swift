@@ -53,8 +53,11 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
                 }
                 if share {
                     let picker = self.prepareShare(file, item: item, model: model)
-                    picker.show(relativeTo: table.visibleRect, of: table, preferredEdge: .maxY)
+                    let row = table.selectedRow
+                    let rect = row >= 0 ? table.rect(ofRow: row).intersection(table.visibleRect) : .zero
+                    picker.show(relativeTo: rect.isEmpty ? table.visibleRect : rect, of: table, preferredEdge: .maxY)
                 } else {
+                    table.window?.makeFirstResponder(table)
                     self.show(file, item: item)
                 }
             } catch {
@@ -118,10 +121,21 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
     private func show(_ file: URL, item: SFTPDragItem) {
         preparePreview(file, item: item)
         guard let panel = QLPreviewPanel.shared() else { clear(); return }
+        panel.updateController()
+        panel.makeKeyAndOrderFront(nil)
+        if panel.dataSource === self { panel.reloadData() }
+    }
+
+    func begin(_ panel: QLPreviewPanel) {
         panel.delegate = self
         panel.dataSource = self
         panel.reloadData()
-        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func end(_ panel: QLPreviewPanel) {
+        if panel.delegate === self { panel.delegate = nil }
+        if panel.dataSource === self { panel.dataSource = nil }
+        clear()
     }
 
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { url == nil ? 0 : 1 }
@@ -209,12 +223,26 @@ nonisolated final class SFTPFilePromise: NSObject, NSFilePromiseProviderDelegate
             do {
                 try await item.deliver { source in
                     do {
-                        try FileManager.default.copyItem(at: source, to: url)
+                        try Self.copyWithoutReplacing(source, to: url)
                         completion.reply(nil)
                     } catch { completion.reply(error) }
                 }
             } catch { completion.reply(error) }
         }
+    }
+
+    static func copyWithoutReplacing(_ source: URL, to target: URL) throws {
+        let base = target.deletingPathExtension().lastPathComponent
+        let ext = target.pathExtension.isEmpty ? "" : "." + target.pathExtension
+        for index in 1...999 {
+            let file = index == 1 ? target : target.deletingLastPathComponent()
+                .appendingPathComponent("\(base) \(index)\(ext)")
+            do {
+                try FileManager.default.copyItem(at: source, to: file)
+                return
+            } catch CocoaError.fileWriteFileExists { continue }
+        }
+        throw CocoaError(.fileWriteFileExists)
     }
 
     // AppKit's promise completion is invoked once on the file operation queue.

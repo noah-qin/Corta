@@ -5,12 +5,30 @@
 Performance is the first priority (`DESIGN.md` §1). This document states
 the targets, the rules that protect them, and how they are measured.
 
-**Embedded simulators.** The measurements below concern the terminal.
+## Measuring the simulator preview
+
 For the sidebar, follow the [simulator measurement procedure](TESTING.md#simulator-presentation-and-cli-verification).
 Compute displayed frame intervals from nonzero presentation timestamps
 while the sidebar is visible. Report guest updates, offscreen GPU
 completions and unpresented frames separately. Include device model,
 platform, resolution, workload and whether the window was occluded.
+
+Set `CORTA_SIMULATOR_METRICS=1` for a diagnostic run and capture stderr.
+Use `python3 scripts/simulator/frames.py trace.log` on a single-window run.
+A positive Metal drawable presentation timestamp counts as a displayed
+frame. A zero timestamp counts as a discarded submission. The summary
+reports first-to-last frame rate and p50, p95 and p99 times for display
+intervals, submission to presentation and GPU execution. Idle content
+produces no continuous frame stream. Separate idle and animated intervals.
+
+Android additionally records stream generations, source sequence numbers,
+input events and local transport completion. A transport completion only
+confirms the host write. Use an instrumented guest with a visible response
+to identify the frame caused by a specific input event. Apple's native
+DeviceView owns its renderer and does not contribute Metal timing events
+to this trace. See [live test setup](../scripts/simulator-runner/README.md).
+
+## Performance goals
 
 **The language is not the bottleneck.** Every modern GPU terminal —
 Ghostty, Alacritty, kitty — shares the same architecture: a glyph atlas
@@ -2226,6 +2244,47 @@ refresh rate at 30 Hz and requests two cores. Repeat the
 [presentation test](TESTING.md#simulator-presentation-and-cli-verification)
 on the target machine before comparing smoothness or energy use.
 
+### Android preview sampling
+
+A 2026-12-27 offscreen comparison used a two-core, 2 GiB, 2208 × 1840
+foldable AVD. Each sample included eight alternating launcher swipes
+over seven seconds. CPU is per core, sampled with ps. RSS is resident
+memory, measured separately for QEMU and the stream receiver. The
+receiver uses Corta's production gRPC and IOSurface code. The test
+excluded window rendering.
+
+| Requested long edge | Received frames | Sequence gaps | QEMU CPU | Receiver CPU | Receiver RSS |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1024 | 299 | 0 | 58.9% | 2.6% | 38 MiB |
+| 1280 | 292 | 0 | 59.2% | 4.0% | 44 MiB |
+| 1536, two samples | 297 each | 0 | 63.5–65.7% | 6.1–6.7% | 47 MiB |
+| 1920 | 296 | 0 | 72.1% | 10.9% | 56 MiB |
+
+QEMU RSS averaged 4199–4254 MiB across these runs. Other host activity
+varied. These short samples do not establish energy use or presentation
+rate. In a separate Metal test, a 960 × 800 drawable scored 0.9926 SSIM
+with a 1024 request and the previous filter, and 0.9953 with a 1536
+request and the revised filter. The reference was the same launcher
+scene at panel resolution downsampled with Lanczos. The result depends
+on the scene and the output size.
+
+Standard and Low memory request up to 2.5 times the backing-pixel edge,
+rounded up in 128-pixel steps. Extra sampling stops at 3072 pixels and
+never exceeds the panel resolution. For example, a 1262-pixel preview
+can use the full 1344 × 2992 Pixel panel. Motion keeps the same source.
+Power saver and serious or critical thermal pressure skip extra sampling.
+Frame export bypasses preview scaling.
+
+A Pixel 10 Pro XL test delivered 1344 × 2992 pixels to a 571 × 1272
+drawable. Across 11.917 seconds, Metal presented 703 frames (58.91 FPS)
+and dropped six. This window measurement preceded the final pixel alignment
+and first-subscription changes. Two subsequent offscreen runs with repeated
+layout each used one full-resolution subscription and received 402 and
+400 consecutive frames. Neither run measures presentation timing.
+With the SDK skin over a solid black screen, the green background was
+absent from the area between the bezel rails on 1220 portrait and 519
+landscape scan lines.
+
 ### Android frame copies and rotation
 
 Four local microbenchmark runs used a 590 × 1280 RGBA buffer. Values
@@ -2249,6 +2308,139 @@ The guest's automatic rotation setting stayed on. To inspect message
 counts, gaps and the last emulator timestamp at stream shutdown, set
 `CORTA_SIMULATOR_METRICS=1`. Visible frame rate requires presentation
 timestamps.
+
+Android's image stream already includes the turn. The sidebar carries
+the orientation on the same lease as the image, including transfers that
+wait for a free surface. On a new orientation it animates the remaining
+angle to zero in 340 ms and fits the projected frame to the viewport.
+The camera mask, rim and Metal display share one transform. A Pixel 10
+Pro XL window test also measures the two diagonal spans. Testing only
+width and height missed an earlier jump followed by a scale animation.
+
+On iOS, the physical pose can change before the active display rotates.
+Raw previews check the active display when the app regains focus and
+when a paused stream resumes, even if no display callback arrived.
+A retained surface can paint while the panel is being confirmed.
+
+### Native iPhone Duo controls
+
+DeviceKit can report the starting angle before either screen is visible.
+A visible screen also does not imply that the input service is ready.
+During one cold connection, the first raw digitizer took 20.018 s to
+activate. The button and native input channels followed serially.
+DeviceKit reported a 10 s hinge feedback timeout while the model was
+edge-on. Those intervals overlap. Neither measures a display frame time.
+
+Native previews now skip raw touch and button warmup. Corta mounts
+Apple's controls early and waits for both a visible screen layer for
+120 ms and a barrier on the vendor input channel. The barrier runs off
+the main actor without sending a pose or a touch. The eight-second
+layer discovery limit does not bypass the input check. If native
+input is unavailable or the barrier stalls for 30 s, the sidebar
+offers the compatibility controls. A new attachment has its own
+readiness state.
+
+A separate cold run reached the barrier and displayed the cover, yet
+after 2.4 s the sensor still reported open. The center row went from
+1,094 px to 131 px. A connection check alone cannot catch this failure.
+Corta observes the end of a tap on the native pose selector. If 650 ms
+pass without a mechanical pose change, it opens the compatibility
+channel, checks the session and pose revision again, then requests
+the same absolute target once. Rotation, a new tap, attachment changes,
+recording and actual movement invalidate a pending correction. In the
+missing-input test, both closed and open recovered on the real guest.
+The preceding four working native taps sent no correction.
+
+In a 670 × 820 point panel on iOS 27.1 with Safari, the barrier took
+466 ms. All four native close/open commands reached the expected screen.
+Minimum spans on the first close were 547 px horizontally and 765 px
+vertically at 2×. Sampling both axes covers an edge-on stop with either
+chassis orientation. This run did not reproduce the 20 s system delay.
+
+In separate offscreen tests of the compatibility path, opening a fresh
+vendor connection stalled on the third hinge command in two runs.
+Reusing a per-device connection until disconnect or invalidation allowed
+two new test hosts to complete four transitions each. Each change was
+checked against the active panel and the Metal rendering of the layer
+tree. This measures neither the native button's latency nor display FPS.
+
+In a separate offscreen Corta run on iOS 27.1, the Apple pose provider
+received 19 presses across a 336-point light preview and a 560-point
+dark preview. Eleven hinge movements produced the first measured
+CoreDevice angle change after 87–166 ms. For the eight rotations the
+first observed motion events were about 860 ms on the first press
+in each host and 34–42 ms on subsequent presses. These intervals
+measure device events. They exclude display scanout and the time to
+restore the guest content. Some unfolding frames were black.
+
+On iOS 27.3 (24C64), the embedded controls completed 9 presses at 336
+points and 10 at 560 points. Time from mouse down to the first detected
+change in the outline was 827–907 ms for each host's first rotation,
+110–236 ms for later rotations and 129–171 ms for full hinge transitions.
+The outline test cannot reliably detect the partly open preset. The
+display center went dark for 135–650 ms in the narrow run and 712–2134 ms
+in the wide run. The runs used different apps and system loads. They
+cannot establish that sidebar width caused the difference. A later
+change added a fixed inset to protect diagonal movement.
+
+We then sampled both guest framebuffers and the embedded panel from
+before the first press until the last resting frame. The fixture used a
+blue button above center and a green label, making flipped content visible.
+The two guest samples completed a median of 9.2 ms after the panel
+sample in the new 560-point run. Measurements include test overhead.
+
+| 560-point dark sidebar on iOS 27.3 | Before | Native canvas and input preparation |
+| --- | ---: | ---: |
+| First rotation, input to motion event | 1461 ms | 61 ms |
+| First rotation, input to visible change | 1708 ms | 314 ms |
+| First rotation, input to stable label and outline | 2134 ms | 892 ms |
+| Folded portrait shell in the 1× capture | 236 × 328 | 292 × 404 |
+| Minimum inset during open rotation | 12 px | 12 px |
+| First landscape unfold, visible dark interval | 2461 ms | 1831 ms |
+| First landscape fold, visible inverted interval | 690 ms | 675 ms |
+
+Each column describes one new host with a booted device. The first
+press followed attachment and discovery. An immediate press during
+connection setup may still wait. The camera uses the actual hinge angle
+and reserves the open diagonal for rotations. At 336 points in light
+appearance, the smallest observed inset was about 8 px. The test sampled
+a 130° preset and both horizontal orientations. Changing to the opposite
+portrait orientation left this phone app sideways on the cover.
+
+**Visual acceptance remains open.** The hinge first reached 180° in
+352 ms, yet the inner surface was still dark at 2229 ms. When closing,
+the cover's button was on the wrong side from 1785 to 2488 ms.
+The sidebar showed the same inversion from 1775 to 2450 ms. The
+guest logged a 0.6-second interface rotation after the hinge closed.
+The observations also occurred with Corta's auxiliary framebuffer
+subscription stopped. Host load differed between runs. These figures
+do not establish an improvement in guest switching time, performance
+in a foreground Device Hub window or displayed FPS. The longest
+sampling gaps were 197 ms at 560 points and 227 ms at 336 points.
+
+In a later run, `bootstatus -b` returned `Finished`. Corta disabled
+automatic pasteboard sharing before opening the view. The 560-point
+panel yielded 1,360 samples over 52.91 seconds, with a maximum gap of
+211 ms. On the first landscape unfold the hinge reached 180° at 355 ms.
+The visible dark interval ran from 378 to 2528 ms. On closing, the
+cover marker was inverted from 1295 to 1798 ms, turned while the shell
+was tilted, then faced the right way before the shell finished moving.
+The original panel also showed the marker on the opposite side from
+1304 to 1907 ms. A separate public XCUIHinge run had a portrait close
+where the source marker settled about 1.15 seconds before the sidebar.
+That delay remains unexplained. The measurements do not assign all
+of the delay to the guest or to the host.
+
+During the final 25.8 seconds of the earlier wide run, 46 samples of the debug
+host averaged 42.3% CPU (one core is 100%) and 547.2 MiB RSS. Peak RSS
+was 672.1 MiB. These samples include frame readback and image storage.
+They cannot predict release resource usage or physical presentation FPS.
+
+On iOS 27.3, a separate UI test took 357–600 ms to observe the requested
+hinge angle and app frame over six changes. A setter can return while
+the old angle is still visible. Treat runner startup, guest layout,
+display verification and native rendering as separate measurements.
+Do not compare these observations as if they measured the same event.
 
 ### Folding Android preview at two sizes
 
@@ -2323,6 +2515,27 @@ the Android renderer. In a later functional retest, a test-only
 window reported itself visible to the offscreen view tree. This let
 DeviceKit animate and accept input on both panels. That retest did
 not measure presentation on a physical display.
+
+### Duo display changes on iOS 27.3
+
+A separate run used iOS 27.3 (24C64), Xcode 27.3 (27C47) and a
+560-point-wide offscreen sidebar. The camera and hinge belong to
+DeviceKit. A test app displayed an asymmetric label and a button.
+Time zero is the press in each row. Ranges cover consecutive dark
+or inverted samples. A gap between samples limits timing precision.
+
+| Native action after a single rotation | Target surface dark | Sidebar dark | Sidebar inverted | Readable in sidebar |
+| --- | --- | --- | --- | --- |
+| Open | 52–1494 ms | 297–1485 ms | None observed | 1619 ms |
+| Close | 43–805 ms | 312–839 ms | 972–1553 ms | 1771 ms |
+
+With the auxiliary stream and test surface observer stopped, the
+native view still showed 1644 ms of black while opening and 583 ms
+of inverted text after closing. The largest gap between observations
+in this separate run was 185 ms. In a 336-point light sidebar a
+second rotation followed by closing left the text sideways at the
+last sample, 7.9 seconds after the press. These cases failed visual
+acceptance. This test did not open the standalone Device Hub app.
 
 ### 5.33 Terminal V2 measurements
 

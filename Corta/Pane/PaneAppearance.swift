@@ -132,8 +132,11 @@ final class PaneAppearance: NSObject {
     /// canvas, so they follow the palette on screen, not the theme it is
     /// headed for; light or dark, which programs are told, turns only once
     /// the blend has landed (`AppearanceController.sessionIsDark`).
-    @objc func paletteStepped() {
+    @objc func paletteStepped(_ note: Notification? = nil) {
         guard let host else { return }
+        if let window = note?.object as? NSWindow {
+            guard host.view.window === window, !host.view.isHiddenOrHasHiddenAncestor else { return }
+        }
         let variant = TerminalColorPalette.activeVariant
         let controller = AppearanceController.shared
         session?.updateTheme(colors: variant.dynamicColors, isDark: controller.sessionIsDark ?? controller.isDark)
@@ -150,7 +153,9 @@ final class PaneAppearance: NSObject {
         host.refreshFocusAppearance()
         terminalView?.applyCanvasBackground()
         invalidateDisplay()
-        terminalView?.drawNow()
+        if host.view.window?.occlusionState.contains(.visible) == true, !host.view.isHiddenOrHasHiddenAncestor {
+            terminalView?.drawNow()
+        }
     }
 
     // MARK: - Font size

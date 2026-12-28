@@ -26,7 +26,7 @@ extension SimulatorSidebarViewController {
         guard canStream, let active = model.device,
             active.state == "Booted",
             !model.isBooting,
-            !model.hasLiveStream,
+            !model.isPresenting,
             !isCapturing,
             view.window?.occlusionState.contains(.visible) != false
         else { return }
@@ -35,14 +35,16 @@ extension SimulatorSidebarViewController {
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         captureTask = Task { [weak self] in
             do {
-                let image = isAndroid
-                    ? try await AndroidEmulatorManager.capturePreviewImage(udid: udid)
-                    : try await SimctlManager.capturePreviewImage(udid: udid)
+                let (image, selection): (NSImage?, SimulatorIntegratedPanel?) = if isAndroid {
+                    (try await AndroidEmulatorManager.capturePreviewImage(udid: udid), nil)
+                } else {
+                    try await SimctlManager.panelPreview(udid: udid)
+                }
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard let self else { return }
                     self.isCapturing = false
-                    if let image, self.canStream, self.model.device?.udid == udid, !self.model.hasLiveStream {
+                    if let image, self.canStream, self.model.device?.udid == udid, !self.model.isPresenting {
                         if isAndroid, let panel = AndroidEmulatorManager.cachedGeometry(for: udid)?.activePanel,
                             self.model.chromeProfile.androidPanelSize != panel
                         {
@@ -50,7 +52,8 @@ extension SimulatorSidebarViewController {
                         }
                         self.model.previewImage = image
                         self.model.lastError = nil
-                        self.applyPreviewOrientation(from: image)
+                        if isAndroid { self.applyPreviewOrientation(from: image) }
+                        self.applyPreviewSelection(selection)
                     }
                 }
             } catch {
@@ -64,6 +67,11 @@ extension SimulatorSidebarViewController {
         }
     }
 
+    private func applyPreviewSelection(_ panel: SimulatorIntegratedPanel?) {
+        guard let panel, !model.isChangingHinge, !isRotatingLocally else { return }
+        applyDisplay(panel)
+    }
+
     func captureScreenshotToDesktop() {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
@@ -74,7 +82,7 @@ extension SimulatorSidebarViewController {
                     : try await SimctlManager.captureScreenshotToDesktop(udid: udid)
                 await MainActor.run {
                     guard self?.model.device?.udid == udid, self?.isPanelOpen == true else { return }
-                    if self?.model.hasLiveStream == false {
+                    if self?.model.isPresenting == false {
                         self?.updatePreview(from: path)
                     }
                     self?.showToast(L10n.text("simulator.sidebar.savedToDesktop"))
@@ -136,28 +144,37 @@ extension SimulatorSidebarViewController {
                 udid: udid,
                 normalizedPoint: normalizedPoint,
                 phase: phase, display: model.androidDisplay)
-            if !model.hasLiveStream, phase == .ended {
+            if !model.isPresenting, phase == .ended {
                 refreshPreviewSoon()
             }
             return
         }
+        let session = inputSession
+        let route = model.hasLiveStream ? screenStream?.confirmedPanel : model.activeIOSPanel
+        guard let panel = route, !model.isChangingHinge, !isRotatingLocally,
+            panel.id == model.activeIOSPanel?.id else {
+            session.queue.async { session.lift() }
+            if phase == .began { showToast(L10n.text("simulator.sidebar.waiting")) }
+            return
+        }
         SimulatorHIDBridge.shared.enqueueTouch(
-            udid: udid,
-            normalizedPoint: normalizedPoint,
+            session: session, panel: panel, udid: udid,
+            normalizedPoint: panel.digitizerPoint(normalizedPoint, surfaceLocal: model.hasLiveStream),
             phase: phase,
             onError: { [weak self] message in
                 Task { @MainActor [weak self] in
+                    guard self?.inputSession === session else { return }
                     self?.model.hidError = message
                 }
             },
             onSuccess: { [weak self] in
                 Task { @MainActor [weak self] in
-                    if self?.model.hidError != nil {
+                    if self?.inputSession === session, self?.model.hidError != nil {
                         self?.model.hidError = nil
                     }
                 }
             })
-        guard !model.hasLiveStream else { return }
+        guard !model.isPresenting else { return }
         switch phase {
         case .began:
             lastDragRefresh = .now
@@ -194,7 +211,7 @@ extension SimulatorSidebarViewController {
                 self?.model.hidError = message
             }
         }
-        if !model.hasLiveStream {
+        if !model.isPresenting {
             refreshPreviewSoon()
         }
     }
@@ -210,7 +227,7 @@ extension SimulatorSidebarViewController {
                 self?.model.hidError = message
             }
         }
-        if !model.hasLiveStream {
+        if !model.isPresenting {
             refreshPreviewSoon()
         }
     }
@@ -232,6 +249,7 @@ extension SimulatorSidebarViewController {
             }
             return
         }
+        let session = inputSession
         SimulatorHIDBridge.shared.setHIDUsage(
             udid: udid,
             usagePage: usagePage,
@@ -239,18 +257,19 @@ extension SimulatorSidebarViewController {
             down: down,
             onError: { [weak self] message in
                 Task { @MainActor [weak self] in
+                    guard self?.inputSession === session else { return }
                     self?.model.hidError = message
                 }
             },
             onSuccess: { [weak self] in
                 Task { @MainActor [weak self] in
-                    if self?.model.hidError != nil {
+                    if self?.inputSession === session, self?.model.hidError != nil {
                         self?.model.hidError = nil
                     }
                 }
             }
         )
-        if !down, !model.hasLiveStream {
+        if !down, !model.isPresenting {
             refreshPreviewSoon()
         }
     }

@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Cocoa
+import CortaIPC
 import Synchronization
 import UserNotifications
 
@@ -189,17 +190,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 workspaces.detach(controller)
             }
             if let controller = window.windowController as? TerminalWindowController {
-                let udid = controller.currentSimulatorUDID()
-                let isUsedElsewhere = udid.map { target in
-                    terminalWindowControllers.contains { other in
-                        other !== controller
-                            && other.currentSimulatorUDID()?.simulatorKey == target.simulatorKey
-                    }
-                } ?? false
-                let shouldShutdown = udid.map {
-                    !isUsedElsewhere && SimulatorLifecycleTracker.shared.isOwnedByCorta(udid: $0)
-                } ?? false
-                controller.closeSimulatorSidebar(shutdown: shouldShutdown)
+                if let sidebar = controller.container.simulatorSidebar {
+                    let model = sidebar.model
+                    let shutdown = model.device.map {
+                        SimulatorLifecycleTracker.shared.canClose($0.udid, releasing: model.windowID)
+                    } ?? false
+                    SimulatorLifecycleTracker.shared.attach(nil, window: model.windowID)
+                    controller.closeSimulatorSidebar(shutdown: shutdown)
+                }
             }
             for split in window.terminalSplits { split.teardown() }
         }

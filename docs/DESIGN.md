@@ -350,10 +350,19 @@ the Android client reads the local emulator stream. Both feed a Metal
 preview. Android artwork is resolved against the active panel dimensions
 and cached independently from live frames.
 
-On Duo, the device profile identifies the integrated panels. The
-active CoreDevice display supplies the orientation and digitizer target.
-`SimulatorDeviceKitPreview` hosts the Xcode view in the SwiftUI sidebar
-for Device frame. That view handles its own drawing and hit testing.
+On Duo, `devicectl device info displays` identifies the active built-in
+screen and its rotation. Physical pose, screen orientation and digitizer
+coordinates have separate roles. `SimulatorDeviceKitPreview` hosts Apple's
+device model. When the installed DeviceKit build matches, its pose control
+provider supplies the SwiftUI controls as well. A native click goes directly
+to the provider. Guest orientation changes never trigger corrective turns.
+The viewport keeps its scale and sidebar width through a turn.
+On supported builds, an optional adapter prepares Apple's existing
+vendor input channel with a barrier. It sends no orientation or angle.
+The native canvas consumes the latest valid hinge angle. A closed
+device gets up to 24% extra magnification, easing back to the diagonal
+fit by 107°. A button press alone cannot resize it. This subscription
+has no role in selecting a display, mapping touches or routing capture.
 Screen only uses Corta's Metal preview and gesture mapping. A screenshot
 or recording reads guest pixels directly. See [the switching checks](TESTING.md#simulator-presentation-and-cli-verification).
 

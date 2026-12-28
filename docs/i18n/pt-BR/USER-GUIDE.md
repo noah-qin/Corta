@@ -12,6 +12,7 @@
 > [Espaços de trabalho · English](../../USER-GUIDE.md#workspaces)
 > As orientações sobre conexão SFTP, compartilhamento, retomada de transferências e restauração do layout anterior das janelas seguem a versão em inglês `1ed577c6`.
 > Idioma do app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
+> A seção [Simuladores móveis](../../USER-GUIDE.md#mobile-simulators) acompanha a versão em inglês do commit `7bef5a2d222173ead842bcbe96bc84a4e9db1bb2`.
 
 Tudo o que o Corta faz e como chegar lá. Cada seção diz onde o recurso fica — um menu, um atalho, um ajuste — e aponta
 para a referência com os detalhes. Os atalhos são os padrões, e todos, exceto Buscar próxima e Buscar anterior, podem ser
@@ -292,11 +293,17 @@ de trabalho da V2 nem recupera os processos que estavam em execução.
 <a id="mobile-simulators"></a>
 ## Simuladores móveis
 
-Clique no telefone na barra de ferramentas e escolha um dispositivo ou “Novo Simulador”. O iOS requer um ambiente de execução compatível do Xcode. Para Android, instale o SDK, o emulador e uma imagem do sistema. Quando o iPhone Duo iniciar, clique em “Desdobrar” ou “Dobrar” abaixo da prévia. Com um Xcode compatível, “Moldura do dispositivo” exibe a visualização nativa do Device Hub. Pare a gravação antes de trocar de tela e inicie outra em seguida.
+Clique no telefone na barra de ferramentas e escolha um dispositivo ou “Novo Simulador”. O iOS requer um ambiente de execução compatível do Xcode. Para Android, instale o SDK, o emulador e uma imagem do sistema. Com uma versão compatível do Xcode, a moldura do iPhone Duo mostra os controles da Apple para girar, dobrar, abrir parcialmente e desdobrar o aparelho. Sem a moldura, use “Desdobrar” ou “Dobrar”. Pare a gravação antes de trocar de tela e inicie outra em seguida.
+
+Os quatro botões do Duo têm a mesma largura e os ícones ficam na posição vertical. Passe o cursor sobre o nome do dispositivo para ver o estado. A cor laranja indica que o dispositivo está iniciando ou aguardando a primeira imagem. Com zoom de 1×, deslize rapidamente para baixo na gaveta de apps para fechá-la nos launchers Pixel e Launcher3 compatíveis. Fora do modo de economia de energia, a prévia usa mais pixels para deixar letras pequenas mais nítidas.
+
+Nas versões compatíveis, a prévia amplia o aparelho fechado sem alterar a resolução das capturas. No iOS 27.3, a tela pode ficar preta durante a troca de painel ou mostrar o conteúdo de cabeça para baixo ao fechar o aparelho na horizontal. Espere o texto ficar legível antes de tocar na tela ou fazer uma captura. Ao fechar o dispositivo após duas rotações, o conteúdo pode ficar de lado.
 
 Depois de girar ou dobrar o dispositivo, use `find` para consultar a nova posição do controle. As coordenadas de toques e gestos de deslizar na CLI partem do canto superior esquerdo da tela visível.
 
 Por padrão, o Android solicita 2 GiB de RAM para o sistema convidado e mantém a resolução e a taxa de atualização. Para usar scripts e agentes de IA, ative `simulator-cli`, desativado por padrão, e abra um novo painel.
+
+Se `corta sim capabilities` incluir `pinch`, use `corta sim pinch out` para ampliar o conteúdo no app do iOS e `corta sim pinch in` para reduzi-lo. O gesto no trackpad ajusta a prévia.
 
 No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos. Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
 

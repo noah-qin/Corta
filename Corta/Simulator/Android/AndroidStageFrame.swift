@@ -30,13 +30,15 @@ struct AndroidStageFrame {
         guard model.isAndroid, model.frameStyle == .device else { return nil }
         let profile = model.chromeProfile
         let panel = profile.androidPanelSize
-        let rotated = model.orientation.isLandscape
+        let orientation = model.hasLiveStream
+            ? model.androidDisplay.orientation ?? model.orientation : model.orientation
+        let rotated = orientation.isLandscape
         let size = layout.screenSize
         let natural = rotated ? CGSize(width: size.height, height: size.width) : size
         self.layout = layout
         screen = natural
         tablet = model.androidDisplay.mode.map { $0 == .tablet || $0 == .desktop } ?? profile.isTablet
-        degrees = SimulatorSidebarViewController.canonicalDegrees(for: model.orientation)
+        degrees = SimulatorSidebarViewController.canonicalDegrees(for: orientation)
         // A resized or folding panel may no longer match the AVD's original
         // shape. Never stretch a different screen's mask over the new one.
         let matches = panel.width > 0 && panel.height > 0 &&
@@ -48,6 +50,15 @@ struct AndroidStageFrame {
         } else {
             camera = nil
         }
+    }
+
+    // The SDK mask contains the finished glass edge. The live surface
+    // must extend *under* that edge. Applying the larger OS squircle here
+    // too leaves a crescent of the window visible on the Pixel 10 Pro XL.
+    var screenClipRadii: SimulatorCornerRadii {
+        guard let skin, skin.mask != nil, let corners = skin.corners else { return layout.screenCornerRadii }
+        return corners.scaled(by: screen.width / skin.asset.screen.width,
+                              maxRadius: min(screen.width, screen.height) / 2)
     }
 
     var outer: CGSize {
