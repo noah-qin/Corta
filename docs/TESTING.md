@@ -574,10 +574,11 @@ prompt did not load. Their shared launcher also isolates `HOME` and
 
 ### Running app suites without a window
 
-For the pure-policy and offscreen Metal suites, a test host built with
-`CORTA_HEADLESS_TESTS` starts no window, shell, menus or
-secure-input monitoring and never activates. It is a compile-time flag,
-never set for a shipping build:
+The hosted Unit job builds its test host with `CORTA_HEADLESS_TESTS`.
+The host installs the command menu for menu tests and skips the initial
+window, login shell, update checks and secure-input monitoring. This
+compile-time flag does not apply to shipping builds. To run a subset
+of the offscreen suites locally, use the following commands.
 
 ```sh
 xcodebuild build-for-testing -project Corta.xcodeproj -scheme Corta \
@@ -592,9 +593,8 @@ xcodebuild test-without-building -project Corta.xcodeproj -scheme Corta \
 Under `Benchmark` the flag is `BENCHMARK CORTA_HEADLESS_TESTS`, and the
 Release plan's offscreen suites (`FrameCPUBaselineTests`,
 `InstanceUploadBenchmarkTests`, `RenderAllocationTests`) run the same way.
-Without menus, the checks that read `NSApp.mainMenu` fail; window, focus
-and UI tests are not made safe to run unattended, and nothing here
-satisfies D14.
+Tests can still create their own windows. Real focus changes and
+interactive UI behavior need separate validation for D14.
 
 ### Terminal feedback regression (#213)
 

@@ -319,11 +319,15 @@ jobs:
         env:
           TEST_RUNNER_CORTA_TEST_TIMEOUT_SCALE: "3"
         run: |
+          # The hosted unit run needs the command tree, but no initial shell,
+          # update UI or interactive quit prompt. Keep the full Unit plan.
           xcodebuild test \
             -project Corta.xcodeproj \
             -scheme Corta \
             -destination 'platform=macOS' \
-            -testPlan Unit \
+            -testPlan Unit -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG CORTA_HEADLESS_TESTS' \
             -derivedDataPath "$RUNNER_TEMP/corta-unit" \
             -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
             -hideShellScriptEnvironment -showBuildTimingSummary \
