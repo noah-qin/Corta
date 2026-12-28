@@ -136,6 +136,64 @@ extension SFTPTransferTests {
         #expect(rig.fileSystem.file(new)?.data == Array("NEW".utf8))
     }
 
+    enum Replacement: CaseIterable, Sendable {
+        case file, edit, directory
+    }
+
+    @Test("cancellation during rollback reports any copies needing recovery",
+        arguments: Replacement.allCases, [true, false])
+    func cancelledRollback(kind: Replacement, restores: Bool) async throws {
+        let rig = try await makeRig()
+        defer { teardown(rig) }
+        let source = try localFile(rig, "file", contents: [3, 4])
+        let path = "/dest/file"
+        rig.fileSystem.createFile(path, data: [1, 2])
+        let attributes = try await rig.session.lstat(path: path)
+        let rollingBack = Mutex(false)
+        let release = DispatchSemaphore(value: 0)
+        rig.server.interceptor = { message in
+            guard case .rename(let from, let to) = message.payload, to == Array(path.utf8) else { return .proceed }
+            if String(decoding: from, as: UTF8.self).hasPrefix(path + ".corta-old-") {
+                rollingBack.withLock { $0 = true }
+                _ = release.wait(timeout: .now() + testTimeoutInterval(5))
+                if restores { return .proceed }
+            }
+            return .reply(.status(SFTPStatus(code: .failure)))
+        }
+        let task = Task {
+            switch kind {
+            case .file:
+                try await rig.engine.upload(from: source, to: path, policy: .overwrite, partialDisposition: .remove)
+            case .edit:
+                try await rig.engine.uploadEdit(from: source, to: path, expecting: .existing(attributes) { _ in true })
+            case .directory:
+                try await rig.engine.uploadDirectory(from: rig.directory, to: "/dest", policy: .overwrite)
+            }
+        }
+        defer { task.cancel(); release.signal() }
+        try #require(try await waitForFlag(rollingBack))
+        task.cancel()
+        release.signal()
+        guard case .failure(let error) = await task.result else {
+            Issue.record("failed replacement reported success")
+            return
+        }
+        if restores {
+            #expect(error as? SFTPError == .cancelled)
+            #expect(rig.fileSystem.file(path)?.data == [1, 2])
+            #expect(rig.fileSystem.children(of: "/dest") == ["file"])
+            return
+        }
+        guard case .replaceIncomplete(let destination, let previous, let new) = error as? SFTPError else {
+            Issue.record("expected recovery paths, got \(error)")
+            return
+        }
+        #expect(destination == path)
+        #expect(!rig.fileSystem.exists(path))
+        #expect(rig.fileSystem.file(previous)?.data == [1, 2])
+        #expect(rig.fileSystem.file(new)?.data == [3, 4])
+    }
+
     /// Two overwrites of one path shared its partial: the second truncated
     /// and committed it while the first still wrote through its own handle,
     /// so a destination reported done went on changing.

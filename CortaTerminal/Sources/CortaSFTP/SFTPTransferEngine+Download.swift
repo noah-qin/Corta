@@ -36,11 +36,10 @@ extension SFTPTransferEngine {
         let resolution = try resolve(
             policy: transfer.policy, conflict: conflict, destinationPath: destinationPath,
             permitsExistingPartial: configuration.restartsManagedDownloadPartials)
-        let offset =
-            resolution == .resume
-            ? Self.downloadResumeOffset(partial: partialInfo, source: sourceAttributes) : 0
+        let offset = try Self.downloadResumeOffset(
+            partial: resolution == .resume ? partialInfo : nil, path: partialPath, source: sourceAttributes)
 
-        let start: PartialStart = offset != 0 ? .resume : partialInfo != nil ? .replace : .fresh
+        let start: PartialStart = offset != 0 ? .resume(offset) : partialInfo != nil ? .replace : .fresh
         let (handle, descriptor) = try await openDownloadEnds(
             remotePath: remotePath, partialPath: partialPath, start: start, session: session,
             ownedPartial: ownedPartial)
@@ -87,19 +86,19 @@ extension SFTPTransferEngine {
         }
     }
 
-    /// Opens the remote source, then the local partial. Remote first: a
-    /// refused OPEN must leave no local partial behind, and nothing open to
-    /// leak.
     /// How a download's local partial starts.
     enum PartialStart {
-        /// Appended to, from its confirmed length.
-        case resume
+        /// Appended to after checking the prefix of this length.
+        case resume(UInt64)
         /// Created, where none stands.
         case fresh
         /// Created in place of one that stands.
         case replace
     }
 
+    /// Opens the remote source, then the local partial. Remote first: a
+    /// refused OPEN must leave no local partial behind, and nothing open to
+    /// leak.
     private func openDownloadEnds(
         remotePath: String, partialPath: String, start: PartialStart, session: SFTPSession,
         ownedPartial: borrowing Mutex<LocalPartialIdentity?>
@@ -109,9 +108,9 @@ extension SFTPTransferEngine {
         // name is removed and a new one created exclusively, so whoever
         // still holds the old one open writes into a file nothing commits,
         // never into this transfer's.
-        if start == .replace { Darwin.unlink(partialPath) }
+        if case .replace = start { Darwin.unlink(partialPath) }
         do throws(SFTPError) {
-            let opened = try Self.openPrivatePartial(partialPath, fresh: start != .resume)
+            let opened = try await openPrivatePartial(partialPath, start: start, handle: handle, session: session)
             ownedPartial.withLock { $0 = opened.identity }
             return (handle, opened.descriptor)
         } catch {
@@ -149,44 +148,54 @@ extension SFTPTransferEngine {
         return conflict
     }
 
-    /// Where a download the user chose to resume picks up. The partial is
-    /// trustworthy only if the source still has the size and mtime the
-    /// partial recorded in its own mtime when the interrupted transfer
-    /// started. Otherwise it is a fragment of a different file and the
-    /// transfer restarts at zero.
-    private static func downloadResumeOffset(partial: LocalFileInfo?, source: SFTPAttributes) -> UInt64 {
+    /// A known stale date still restarts from zero. Without source
+    /// metadata leave the partial for an explicit overwrite decision.
+    private static func downloadResumeOffset(
+        partial: LocalFileInfo?, path: String, source: SFTPAttributes
+    ) throws(SFTPError) -> UInt64 {
         guard let partial else { return 0 }
-        let sourceUnchanged = source.modificationTime == partial.modificationSeconds
-            && (source.size.map { $0 >= partial.size } ?? true)
-        return sourceUnchanged ? partial.size : 0
+        guard let time = source.modificationTime, let size = source.size else {
+            throw .destinationConflict(path: path)
+        }
+        return time == partial.modificationSeconds && size >= partial.size ? partial.size : 0
     }
 
     /// A download's partial, opened for writing and made private: created
-    /// exclusively when `fresh`, so a stale holder of the old name writes
+    /// exclusively from zero, so a stale holder of the old name writes
     /// into a file nothing commits. Its identity is how a retry recognises it.
-    private static func openPrivatePartial(
-        _ path: String, fresh: Bool
-    ) throws(SFTPError) -> (descriptor: Int32, identity: LocalPartialIdentity) {
-        let descriptor = Darwin.open(
-            path, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW | (fresh ? O_EXCL : 0), 0o600)
+    private func openPrivatePartial(
+        _ path: String, start: PartialStart, handle: SFTPHandle, session: SFTPSession
+    ) async throws(SFTPError) -> (descriptor: Int32, identity: LocalPartialIdentity) {
+        let flags = switch start {
+        case .resume: O_RDWR | O_NONBLOCK
+        case .fresh, .replace: O_WRONLY | O_CREAT | O_EXCL
+        }
+        let descriptor = Darwin.open(path, flags | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else {
             let code = errno
             if code == EEXIST { throw .destinationConflict(path: path) }
             throw .localIOFailed(operation: "open", code: code)
         }
-        // Resumed partials from older builds also become private before use.
-        let code = makeOwnerOnly(descriptor: descriptor)
-        guard code == 0 else {
+        do throws(SFTPError) {
+            var openedStat = Darwin.stat()
+            guard Darwin.fstat(descriptor, &openedStat) == 0 else {
+                throw .localIOFailed(operation: "fstat partial", code: errno)
+            }
+            if case .resume(let offset) = start {
+                guard openedStat.st_mode & S_IFMT == S_IFREG, openedStat.st_size == offset else {
+                    throw .destinationConflict(path: path)
+                }
+                try await verifyResumePrefix(
+                    offset, partialPath: path, descriptor: descriptor, handle: handle, session: session)
+            }
+            // Adopt a partial only after validation, before writing into it.
+            let code = makeOwnerOnly(descriptor: descriptor)
+            guard code == 0 else { throw .localIOFailed(operation: "private download permissions", code: code) }
+            return (descriptor, LocalPartialIdentity(device: openedStat.st_dev, inode: openedStat.st_ino))
+        } catch {
             Darwin.close(descriptor)
-            throw .localIOFailed(operation: "private download permissions", code: code)
+            throw error
         }
-        var openedStat = Darwin.stat()
-        guard Darwin.fstat(descriptor, &openedStat) == 0 else {
-            let code = errno
-            Darwin.close(descriptor)
-            throw .localIOFailed(operation: "fstat partial", code: code)
-        }
-        return (descriptor, LocalPartialIdentity(device: openedStat.st_dev, inode: openedStat.st_ino))
     }
 
     /// Renames a finished partial over the destination atomically — or, when
@@ -319,9 +328,9 @@ extension SFTPTransferEngine {
             throw .localIOFailed(operation: "download size limit", code: EFBIG)
         }
         try writeAll(descriptor: descriptor, bytes: data, at: read.offset)
-        // The partial's mtime is the resume-validation record, but every
+        // The partial's mtime is the first resume check, but every
         // pwrite bumps it — restamp after each block so an interruption at
-        // any point leaves a self-validating partial.
+        // any point leaves a candidate for verification.
         if let seconds = sourceModificationSeconds {
             stampModificationTime(descriptor, seconds: seconds)
         }

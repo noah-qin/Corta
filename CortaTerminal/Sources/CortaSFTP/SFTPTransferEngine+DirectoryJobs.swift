@@ -109,14 +109,11 @@ extension SFTPTransferEngine {
 
             while next < initialJobs { enqueue() }
             while let (index, result) = await group.next() {
-                if Task.isCancelled {
-                    group.cancelAll()
-                    return .failure(.cancelled)
-                }
                 switch result {
                 case .failure(let error):
-                    group.cancelAll()
-                    return .failure(error)
+                    return await Self.stopTransfers(&group, with: error)
+                case .success where Task.isCancelled:
+                    return await Self.stopTransfers(&group, with: .cancelled)
                 case .success(let file):
                     if let file {
                         receipt.filesTransferred += 1
@@ -134,6 +131,20 @@ extension SFTPTransferEngine {
             return .success(())
         }
         try outcome.get()
+    }
+
+    /// A cancelled sibling can still be rolling back a replacement.
+    /// Drain outstanding jobs so its recovery paths reach the caller.
+    private static func stopTransfers(
+        _ group: inout TaskGroup<FileResult>, with error: SFTPError
+    ) async -> Result<Void, SFTPError> {
+        group.cancelAll()
+        if error.isIncompleteReplacement { return .failure(error) }
+        let failure: SFTPError = Task.isCancelled ? .cancelled : error
+        while let (_, result) = await group.next() {
+            if case .failure(let other) = result, other.isIncompleteReplacement { return .failure(other) }
+        }
+        return .failure(failure)
     }
 
     /// Carry the slot with the completed listing. The caller zips these
