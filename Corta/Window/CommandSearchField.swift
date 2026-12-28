@@ -22,6 +22,7 @@ struct CommandSearchField: NSViewRepresentable {
     @Binding var text: String
     let prompt: String
     let size: CGFloat
+    var showsSearchButton = true
     var focusOnOpen = true
     var move: ((Int) -> Void)?
     var submit: (() -> Void)?
@@ -37,6 +38,12 @@ struct CommandSearchField: NSViewRepresentable {
         field.drawsBackground = false
         field.focusRingType = .none
         field.sendsSearchStringImmediately = true
+        // VoiceOver can land on the editable cell inside the hosting view.
+        field.setAccessibilityLabel(prompt)
+        if let cell = field.cell as? NSSearchFieldCell {
+            cell.setAccessibilityLabel(prompt)
+            if !showsSearchButton { cell.searchButtonCell = nil }
+        }
         field.delegate = context.coordinator
         if focusOnOpen {
             DispatchQueue.main.async { [weak field] in
