@@ -11,6 +11,7 @@
 > Die Änderungen zu Einfügen, Links und Fernzugriff wurden mit diesem englischen Commit abgeglichen: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > [Arbeitsbereiche · English](../../USER-GUIDE.md#workspaces)
 > Die Hinweise zu SFTP-Verbindungen, Teilen, Fortsetzen und zur Rückkehr zum früheren Fensterlayout folgen der englischen Fassung `1ed577c6`.
+> App-Sprache · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
 
 Alles, was Corta kann, und wie du es erreichst. Jeder Abschnitt sagt, wo die Funktion zu finden ist – ein Menü, ein
 Kurzbefehl, eine Einstellung – und verweist auf die Referenz mit den Details. Die Kurzbefehle sind die Standardwerte,
@@ -492,9 +493,10 @@ Ohne die Integration behält die Shell ihr eigenes Tab-Verhalten.
 
 ### Sprache
 
-Die App folgt der bevorzugten Sprache, die macOS für Corta festlegt: Englisch, vereinfachtes und traditionelles
-Chinesisch, Japanisch, Koreanisch, Deutsch, Französisch, Spanisch und brasilianisches Portugiesisch. Starte Corta neu,
-nachdem du seine App-Sprache in macOS geändert hast. Zahlenformate folgen der aktuellen Region.
+Unter **Einstellungen ▸ Allgemein ▸ App-Sprache** stehen Englisch, vereinfachtes und traditionelles Chinesisch,
+Japanisch, Koreanisch, Deutsch, Französisch, Spanisch und brasilianisches Portugiesisch zur Wahl.
+**Systemeinstellung folgen** übernimmt die von macOS für Corta gewählte Sprache. Beende Corta und öffne die App
+erneut, um die Änderung zu übernehmen. Die Region in macOS und die Spracheinstellungen der Shell bleiben unverändert.
 
 <a id="when-a-session-ends"></a>
 

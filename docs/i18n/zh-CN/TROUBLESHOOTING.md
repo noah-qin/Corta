@@ -8,6 +8,7 @@
 > [`68169b9`](https://github.com/noah-qin/Corta/blob/68169b98164d5780f2959377a810eaf1be55e524/docs/TROUBLESHOOTING.md)。
 > 此后英文版如有更新，或两者有出入，以英文版为准。macOS 的提示文字以英文原文为准，中文为对照译文。
 > 本次粘贴、链接和远程工作相关更新已同步至英文提交 [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
+> 界面语言 · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
 
 Corta 装不上、打不开，或者做了你以前的终端不会做的事时，该怎么办。每一条都说明你会看到什么、原因是什么、
 如何修复——最后一节说明如果都没用，如何干净地回到你原来的终端，因为一份“我换回去了，原因是这样”的报告
@@ -380,8 +381,8 @@ Corta 在后台检查报告的本地目录。如果挂载很慢，或已有两�
 
 ### 界面语言不对
 
-Corta 跟随 macOS 为它选择的语言（系统设置 ▸ 通用 ▸ 语言与地区 ▸ 应用程序）。修改后请重新启动 Corta。
-数字格式跟随地区，可能与语言不同。
+打开设置（⌘,），搜索 `app-language`，按语言的原名选择，例如“简体中文”。退出并重新打开 Corta。
+如果选了“跟随系统”，请检查系统设置 ▸ 通用 ▸ 语言与地区 ▸ 应用程序。
 
 ---
 

@@ -11,6 +11,7 @@
 > Les modifications concernant le collage, les liens et le travail distant suivent ce commit anglais : [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > [Espaces de travail · English](../../USER-GUIDE.md#workspaces)
 > Les indications sur les connexions SFTP, le partage, la reprise des transferts et le retour à l’ancienne disposition des fenêtres suivent la version anglaise `1ed577c6`.
+> Langue de l’app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
 
 Tout ce que fait Corta, et comment y accéder. Chaque section indique où se trouve la fonctionnalité — un menu, un
 raccourci, un réglage — et renvoie à la référence qui donne les détails. Les raccourcis sont ceux par défaut, et tous
@@ -494,9 +495,10 @@ recevoir la touche Tab. Sans l’intégration, le shell garde son propre comport
 
 ### Langue
 
-L’app suit la langue préférée que macOS choisit pour Corta : anglais, chinois simplifié et traditionnel, japonais,
-coréen, allemand, français, espagnol et portugais du Brésil. Redémarrez Corta après avoir changé sa langue dans macOS.
-Le format des nombres suit la région actuelle.
+Dans **Réglages ▸ Général ▸ Langue de l’app**, choisissez l’anglais, le chinois simplifié ou traditionnel,
+le japonais, le coréen, l’allemand, le français, l’espagnol ou le portugais du Brésil. **Suivre le système** utilise
+la langue choisie par macOS pour Corta. Quittez et rouvrez Corta pour appliquer ce choix.
+La région de macOS et les paramètres régionaux du shell restent inchangés.
 
 <a id="when-a-session-ends"></a>
 

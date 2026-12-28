@@ -11,6 +11,7 @@
 > 本次粘贴、链接和远程工作相关更新已同步至英文提交 [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > [工作区 · English](../../USER-GUIDE.md#workspaces)
 > SFTP 连接、共享、续传和窗口布局回退说明以英文版 `1ed577c6` 为准。
+> 界面语言 · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
 
 Corta 能做的一切，以及从哪里找到它。每一节都会说明功能在哪里——菜单、快捷键还是设置——
 并链接到包含细节的参考文档。文中的快捷键是默认值，除“查找下一个”和“查找上一个”外都可以修改
@@ -421,8 +422,8 @@ macOS 版本、芯片、核心数和总内存。即使在 SSH 窗格中，状态
 
 ### 语言
 
-应用跟随 macOS 为 Corta 选择的首选语言：英文、简体中文、繁体中文、日文、韩文、德文、法文、西班牙文和巴西葡萄牙文。
-在 macOS 中更改 Corta 的应用语言后，请重新启动 Corta。数字格式跟随当前地区设置。
+在**设置 ▸ 通用 ▸ 界面语言**中，可选英语、简体中文、繁体中文、日语、韩语、德语、法语、西班牙语或巴西葡萄牙语。
+默认的**跟随系统**使用 macOS 为 Corta 选择的语言。退出并重新打开 Corta 后生效。切换界面语言不会改变 macOS 的地区设置或终端的语言环境。
 
 <a id="when-a-session-ends"></a>
 

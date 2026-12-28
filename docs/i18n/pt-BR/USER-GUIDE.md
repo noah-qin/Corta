@@ -11,6 +11,7 @@
 > As mudanças de colagem, links e trabalho remoto foram atualizadas conforme este commit em inglês: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > [Espaços de trabalho · English](../../USER-GUIDE.md#workspaces)
 > As orientações sobre conexão SFTP, compartilhamento, retomada de transferências e restauração do layout anterior das janelas seguem a versão em inglês `1ed577c6`.
+> Idioma do app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
 
 Tudo o que o Corta faz e como chegar lá. Cada seção diz onde o recurso fica — um menu, um atalho, um ajuste — e aponta
 para a referência com os detalhes. Os atalhos são os padrões, e todos, exceto Buscar próxima e Buscar anterior, podem ser
@@ -473,9 +474,9 @@ comportamento de Tab.
 
 ### Idioma
 
-O app segue o idioma preferido que o macOS escolhe para o Corta: inglês, chinês simplificado e tradicional, japonês,
-coreano, alemão, francês, espanhol e português do Brasil. Reinicie o Corta depois de mudar o idioma do app no macOS. A
-formatação de números segue a região atual.
+Em **Ajustes ▸ Geral ▸ Idioma do app**, escolha inglês, chinês simplificado ou tradicional, japonês, coreano,
+alemão, francês, espanhol ou português do Brasil. **Seguir o sistema** usa o idioma que o macOS escolhe para o Corta.
+Encerre e abra o Corta novamente para aplicar a alteração. A região do macOS e as configurações regionais do shell permanecem as mesmas.
 
 <a id="when-a-session-ends"></a>
 

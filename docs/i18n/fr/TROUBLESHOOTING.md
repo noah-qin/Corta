@@ -9,6 +9,7 @@
 > Si la version anglaise a changé depuis, ou si les deux diffèrent, la version anglaise fait foi.
 > Les messages de macOS sont accompagnés de leur texte anglais d’origine.
 > Les modifications concernant le collage, les liens et le travail distant suivent ce commit anglais : [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
+> Langue de l’app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
 
 Que faire quand Corta ne s’installe pas, ne démarre pas, ou fait quelque chose que votre terminal précédent ne faisait
 pas. Chaque entrée dit ce que vous verrez, pourquoi, et la solution — et la dernière section explique comment revenir
@@ -461,8 +462,9 @@ pendant que l’éditeur était ouvert, fermez et rouvrez l’éditeur avant d�
 
 ### L’interface est dans la mauvaise langue
 
-Corta suit la langue que macOS choisit pour lui (Réglages Système ▸ Général ▸ Langue et région ▸ Applications).
-Redémarrez Corta après l’avoir changée. Le format des nombres suit la région et peut différer de la langue.
+Recherchez `app-language` dans Réglages (⌘,). Chaque langue est indiquée dans sa propre langue.
+Sélectionnez-la, puis quittez et rouvrez Corta. Si **Suivre le système** est activé, vérifiez Réglages Système ▸
+Général ▸ Langue et région ▸ Applications.
 
 ---
 

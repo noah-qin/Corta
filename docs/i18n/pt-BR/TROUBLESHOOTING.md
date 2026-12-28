@@ -9,6 +9,7 @@
 > Se a versão em inglês mudou desde então, ou se as duas divergirem, vale a versão em inglês.
 > As mensagens do macOS vêm acompanhadas do texto original em inglês.
 > As mudanças de colagem, links e trabalho remoto foram atualizadas conforme este commit em inglês: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
+> Idioma do app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
 
 O que fazer quando o Corta não instala, não abre ou faz algo que o seu terminal anterior não fazia. Cada entrada diz o que
 você vai ver, por quê, e como resolver — e a última seção explica como voltar de forma limpa para o seu terminal antigo se
@@ -447,8 +448,9 @@ estava aberto, feche e reabra o editor antes de salvar, para não sobrescrever e
 
 ### A interface está no idioma errado
 
-O Corta segue o idioma que o macOS escolhe para ele (Ajustes do Sistema ▸ Geral ▸ Idioma e Região ▸ Aplicativos). Reinicie
-o Corta depois de mudar. A formatação de números segue a região e pode ser diferente do idioma.
+Busque `app-language` em Ajustes (⌘,). Cada idioma aparece com seu nome original. Escolha um, encerre o Corta e
+abra o app novamente. Se você escolheu **Seguir o sistema**, confira Ajustes do Sistema ▸ Geral ▸ Idioma e Região ▸
+Aplicativos.
 
 ---
 
