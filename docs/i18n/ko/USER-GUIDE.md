@@ -40,7 +40,7 @@ Corta가 할 수 있는 모든 것과 그 위치입니다. 각 절은 기능이 
 - [원격 작업: SSH와 SFTP](#remote-work-ssh-and-sftp)
   - [프로덕션 및 스테이징 서버 표시](#mark-a-production-or-staging-server)
 - [터미널 속 이미지](#images-in-the-terminal)
-- [시뮬레이터](#simulators)
+- [기기 생성 및 앱 검색](#simulators)
 - [명령 팔레트](#the-command-palette)
 - [macOS 연동](#macos-integration)
 - [속도와 배터리](#speed-and-battery)
@@ -271,6 +271,8 @@ V2 작업 공간을 변환하거나 실행 중이던 프로세스를 복원할 �
 
 <a id="mobile-simulators"></a>
 ## 모바일 시뮬레이터
+
+[기기 생성 및 앱 검색](#simulators)
 
 도구 막대의 휴대폰 아이콘을 눌러 기기를 선택하거나 ‘새 시뮬레이터’를 엽니다. iOS에는 호환되는 Xcode 런타임이 필요하며 Android에는 SDK, 에뮬레이터, 시스템 이미지가 필요합니다. 호환되는 Xcode를 사용하면 iPhone Duo의 기기 프레임에서 Apple의 회전, 접기, 반쯤 열기, 펼치기 제어기를 사용할 수 있습니다. 화면만 표시할 때는 ‘펼치기’와 ‘접기’를 사용하세요. 화면을 전환하기 전에 녹화를 중지하고 전환 후 다시 시작하세요.
 
@@ -817,7 +819,11 @@ kitten icat --transfer-mode=stream picture.png
 
 <a id="simulators"></a>
 
-## 시뮬레이터
+<a id="시뮬레이터"></a>
+
+## 기기 생성 및 앱 검색
+
+iPad를 생성하려면 선택한 Xcode에 iOS 런타임이 설치되어 있고 호환되는 iPad 모델이 있어야 합니다.
 
 보기 메뉴에서 **시뮬레이터 사이드바 보기 전환**을 선택합니다. 기기를 선택하거나 **새 시뮬레이터**를 클릭합니다. Android의 경우 API 수준, 아키텍처 및 시스템 이미지 종류를 확인합니다.
 

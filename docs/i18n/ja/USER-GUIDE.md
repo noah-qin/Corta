@@ -40,7 +40,7 @@ Corta にできることのすべてと、その使い方です。各節では�
 - [リモート作業：SSH と SFTP](#remote-work-ssh-and-sftp)
   - [本番サーバとステージングサーバの指定](#mark-a-production-or-staging-server)
 - [ターミナル内の画像](#images-in-the-terminal)
-- [シミュレータ](#simulators)
+- [デバイスの作成とアプリの検索](#simulators)
 - [コマンドパレット](#the-command-palette)
 - [macOS との連携](#macos-integration)
 - [速度とバッテリー](#speed-and-battery)
@@ -276,6 +276,8 @@ Corta を終了し、`~/Library/Application Support/Corta/` を開きます。`s
 
 <a id="mobile-simulators"></a>
 ## モバイルシミュレータ
+
+[デバイスの作成とアプリの検索](#simulators)
 
 ツールバーのスマートフォンをクリックし、デバイスを選ぶか「新規シミュレータ」を開きます。iOS には対応する Xcode ランタイム、Android には SDK、エミュレータ、システムイメージが必要です。対応する Xcode では、iPhone Duo の「デバイスの外観」に Apple の回転、閉じる、半開き、開くの各コントロールが表示されます。画面のみの場合は「開く」「閉じる」で切り替えます。画面を切り替える前に録画を停止し、切り替え後に再開してください。
 
@@ -843,7 +845,11 @@ kitten icat --transfer-mode=stream picture.png
 
 <a id="simulators"></a>
 
-## シミュレータ
+<a id="シミュレータ"></a>
+
+## デバイスの作成とアプリの検索
+
+iPad を作成するには、選択中の Xcode に iOS ランタイムがインストールされ、対応する iPad モデルが選択できる必要があります。
 
 「表示」メニューで「シミュレータのサイドバーを切り替える」を選び、デバイスを選択するか、「新規シミュレータ」をクリックします。Android の場合は API レベル、アーキテクチャ、システムイメージの種類を確認します。
 

@@ -31,7 +31,7 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 - [Remote work: SSH and SFTP](#remote-work-ssh-and-sftp)
   - [Mark a production or staging server](#mark-a-production-or-staging-server)
 - [Images in the terminal](#images-in-the-terminal)
-- [Simulators](#simulators)
+- [Create a device and find apps](#simulators)
 - [The command palette](#the-command-palette)
 - [macOS integration](#macos-integration)
 - [Speed and battery](#speed-and-battery)
@@ -407,6 +407,8 @@ from the legacy state blocks replacement of that state. Corta keeps both
 files. See [app-owned state](CONFIGURATION.md#8-config-file-vs-app-owned-state).
 
 ## Mobile simulators
+
+[Create a device and find apps](#simulators)
 
 Click the phone in the toolbar. Select an existing device or choose
 **New Simulator…**. For iOS, the selected Xcode needs a compatible device
@@ -1426,7 +1428,11 @@ long as they send the image itself: Corta refuses by design to read a file
 path a program names, and animation is not supported. A picture larger than the
 pane is scaled to fit it.
 
-## Simulators
+<a id="simulators"></a>
+
+## Create a device and find apps
+
+For an iPad, the selected Xcode must offer an installed iOS runtime and a compatible iPad model.
 
 In View, choose **Toggle Simulator Sidebar**. Select a device or use **New Simulator**. For Android, check the API level, architecture and image variant before creating the device.
 

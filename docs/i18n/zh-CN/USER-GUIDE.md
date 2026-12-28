@@ -40,7 +40,7 @@ Corta 能做的一切，以及从哪里找到它。每一节都会说明功能�
 - [远程工作：SSH 与 SFTP](#remote-work-ssh-and-sftp)
   - [标记生产和预发布服务器](#mark-a-production-or-staging-server)
 - [终端里的图片](#images-in-the-terminal)
-- [模拟器](#simulators)
+- [创建设备和查找应用](#simulators)
 - [命令面板](#the-command-palette)
 - [macOS 集成](#macos-integration)
 - [速度与电池](#speed-and-battery)
@@ -267,6 +267,8 @@ Corta 不会创建 Git 工作树或移动项目文件。
 
 <a id="mobile-simulators"></a>
 ## 移动设备模拟器
+
+[创建设备和查找应用](#simulators)
 
 点工具栏的手机图标，选择设备或点「新建模拟器」。iOS 需要兼容的 Xcode 运行时，Android 需要 SDK、模拟器及系统镜像。在支持的 Xcode 版本中，iPhone Duo 的「设备外观」直接显示苹果的旋转、合拢、半开和展开控件。切到「仅屏幕」后，可用「展开」或「合拢」。换屏前先停止录屏，切换后重新开始。
 
@@ -812,7 +814,11 @@ kitten icat --transfer-mode=stream picture.png
 
 <a id="simulators"></a>
 
-## 模拟器
+<a id="模拟器"></a>
+
+## 创建设备和查找应用
+
+要创建 iPad 模拟器，当前选用的 Xcode 需提供已安装的 iOS 运行时和兼容的 iPad 机型。
 
 在“显示”菜单中选择“显示或隐藏模拟器侧边栏”，选取设备或点“新建模拟器”。创建 Android 设备前，核对 API 级别、架构和镜像版本。
 

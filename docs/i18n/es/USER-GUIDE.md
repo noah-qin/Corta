@@ -40,7 +40,7 @@ Buscar anterior se pueden cambiar ([Atajos de teclado](#keyboard-shortcuts)).
 - [Trabajo remoto: SSH y SFTP](#remote-work-ssh-and-sftp)
   - [Marcar servidores de producción y preproducción](#mark-a-production-or-staging-server)
 - [Imágenes en el terminal](#images-in-the-terminal)
-- [Simuladores](#simulators)
+- [Crear un dispositivo y buscar apps](#simulators)
 - [La paleta de comandos](#the-command-palette)
 - [Integración con macOS](#macos-integration)
 - [Velocidad y batería](#speed-and-battery)
@@ -298,6 +298,8 @@ no convierte los espacios de trabajo de la V2 ni recupera los procesos que estab
 
 <a id="mobile-simulators"></a>
 ## Simuladores móviles
+
+[Crear un dispositivo y buscar apps](#simulators)
 
 Pulsa el teléfono en la barra de herramientas y elige un dispositivo o «Nuevo simulador». iOS requiere un entorno de ejecución de Xcode compatible. Para Android instala el SDK, el emulador y una imagen del sistema. Con una versión compatible de Xcode, el marco del iPhone Duo incluye los controles de Apple para girar, plegar, abrir parcialmente y desplegar el dispositivo. Sin marco puedes pulsar «Plegar» o «Desplegar». Detén la grabación antes de cambiar de pantalla y empieza otra después.
 
@@ -921,7 +923,11 @@ para que quepa.
 
 <a id="simulators"></a>
 
-## Simuladores
+<a id="simuladores"></a>
+
+## Crear un dispositivo y buscar apps
+
+Para crear un iPad, el Xcode seleccionado debe ofrecer un entorno de ejecución de iOS instalado y un modelo de iPad compatible.
 
 En el menú Visualización, elige **Mostrar u ocultar la barra de simuladores**. Selecciona un dispositivo o pulsa **Nuevo simulador**. En Android, comprueba el nivel de API, la arquitectura y la variante de la imagen.
 

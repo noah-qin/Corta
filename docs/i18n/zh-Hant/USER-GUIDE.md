@@ -40,7 +40,7 @@ Corta 能做的一切，以及從哪裡找到它。每一節都會說明功能�
 - [遠端工作：SSH 與 SFTP](#remote-work-ssh-and-sftp)
   - [標示正式與預備環境的伺服器](#mark-a-production-or-staging-server)
 - [終端機裡的圖片](#images-in-the-terminal)
-- [模擬器](#simulators)
+- [建立裝置與尋找 App](#simulators)
 - [命令面板](#the-command-palette)
 - [macOS 整合](#macos-integration)
 - [速度與電池](#speed-and-battery)
@@ -256,6 +256,8 @@ Corta 也會記住自訂的標籤頁名稱、分割比例、視窗大小、選�
 
 <a id="mobile-simulators"></a>
 ## 行動裝置模擬器
+
+[建立裝置與尋找 App](#simulators)
 
 按工具列的手機圖示，選取裝置或按「新增模擬器」。iOS 需要相容的 Xcode 執行環境，Android 需要 SDK、模擬器和系統映像檔。在支援的 Xcode 版本中，iPhone Duo 的「裝置外觀」直接顯示 Apple 的旋轉、闔上、半開與展開控制項。只顯示螢幕時，仍可按「展開」或「闔上」。切換螢幕前請先停止錄影，再於另一個螢幕重新開始。
 
@@ -783,7 +785,11 @@ kitten icat --transfer-mode=stream picture.png
 
 <a id="simulators"></a>
 
-## 模擬器
+<a id="模擬器"></a>
+
+## 建立裝置與尋找 App
+
+若要建立 iPad 模擬器，目前選用的 Xcode 必須提供已安裝的 iOS 執行環境和相容的 iPad 機型。
 
 在「檢視」選單中選擇「顯示或隱藏模擬器側邊欄」，選取裝置或按一下「新增模擬器」。建立 Android 裝置前，請核對 API 等級、架構和映像檔版本。
 

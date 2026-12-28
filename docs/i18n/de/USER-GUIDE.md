@@ -40,7 +40,7 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 - [Arbeiten aus der Ferne: SSH und SFTP](#remote-work-ssh-and-sftp)
   - [Produktions- und Staging-Server kennzeichnen](#mark-a-production-or-staging-server)
 - [Bilder im Terminal](#images-in-the-terminal)
-- [Simulatoren](#simulators)
+- [Geräte erstellen und Apps finden](#simulators)
 - [Die Befehlspalette](#the-command-palette)
 - [macOS-Integration](#macos-integration)
 - [Geschwindigkeit und Akku](#speed-and-battery)
@@ -306,6 +306,8 @@ Arbeitsbereiche aus V2 werden nicht konvertiert und zuvor laufende Prozesse nich
 
 <a id="mobile-simulators"></a>
 ## Mobile Simulatoren
+
+[Geräte erstellen und Apps finden](#simulators)
 
 Klicke auf das Telefonsymbol und wähle ein Gerät oder „Neuer Simulator“. iOS braucht eine passende Xcode-Laufzeit, Android das SDK, den Emulator und ein Systemabbild. Mit einer kompatiblen Xcode-Version bietet der Geräterahmen des iPhone Duo die Originalsteuerung von Apple zum Drehen, Zuklappen, teilweisen Öffnen und Aufklappen. Ohne Rahmen stehen „Aufklappen“ und „Zuklappen“ zur Verfügung. Beende die Aufnahme vor dem Displaywechsel und starte danach eine neue.
 
@@ -937,7 +939,11 @@ Bereich ist, wird passend skaliert.
 
 <a id="simulators"></a>
 
-## Simulatoren
+<a id="simulatoren"></a>
+
+## Geräte erstellen und Apps finden
+
+Für ein iPad muss das ausgewählte Xcode eine installierte iOS-Laufzeit und ein damit kompatibles iPad-Modell anbieten.
 
 Wähle im Menü „Darstellung“ den Eintrag **Simulator-Seitenleiste ein-/ausblenden**. Wähle ein Gerät oder **Neuer Simulator**. Prüfe bei Android die API-Stufe, die Architektur und die Variante des Systemabbilds.
 
