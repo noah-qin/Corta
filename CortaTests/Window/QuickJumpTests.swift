@@ -165,6 +165,16 @@ struct QuickJumpTests {
         var announcements: [(String, NSAccessibilityPriorityLevel)] = []
         var attempts: [String] = []
         panel.announce = { announcements.append(($0, $1)) }
+        for code: UInt16 in [126, 125, 125, 126, 126] {
+            let arrow = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                isARepeat: false, keyCode: code))
+            #expect(panel.handle(arrow, requireVisible: false))
+        }
+        #expect(announcements.map { $0.0 } == [
+            survivor.title + ", " + survivor.subtitle, stale.title + ", " + stale.subtitle,
+        ])
         panel.activateItem = { id in
             attempts.append(id)
             return model.activate(id) { _ in false }

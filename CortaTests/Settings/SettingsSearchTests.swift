@@ -108,6 +108,7 @@ struct SettingsSearchTests {
         try await key("\u{f701}", 125, in: editor)
         try await key("\u{f701}", 125, in: editor)
         try await key("\u{f700}", 126, in: editor)
+        try await key("\u{f700}", 126, in: editor)
         #expect(announcements == [results[0].label, results[1].label, results[0].label])
         try await key("\r", 36, in: editor)
         #expect(navigation.destination == results[0])

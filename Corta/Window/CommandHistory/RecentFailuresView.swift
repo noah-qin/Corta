@@ -103,9 +103,6 @@ struct RecentFailuresView: View {
             .padding(.horizontal, CortaDesign.Spacing.section).padding(.vertical, CortaDesign.Spacing.item)
         }
         .background(.regularMaterial)
-        .onChange(of: selection.summary.counts) { _, counts in
-            AccessibilityNotification.Announcement(counts).post()
-        }
     }
 
     private var hasHistory: Bool {

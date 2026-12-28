@@ -132,7 +132,9 @@ final class QuickJumpPanel: NSPanel, NSWindowDelegate {
               event.modifierFlags.isDisjoint(with: [.option, .control, .command, .shift]) else { return false }
         switch event.keyCode {
         case 125, 126:
+            let previous = model.selection
             model.move(event.keyCode == 125 ? 1 : -1)
+            guard model.selection != previous else { return true }
             if let selected = model.rows.first(where: { $0.id == model.selection }) {
                 postAnnouncement(selected.title + ", " + selected.subtitle, priority: .medium)
             }
