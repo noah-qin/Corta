@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import ObjectiveC
 import Quartz
 import UniformTypeIdentifiers
 
@@ -26,7 +27,8 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
     private var cleanup: (@Sendable (URL) async -> Void)?
     private var pending: Task<Void, Never>?
     private var picker: NSSharingServicePicker?
-    private var pendingShare: (file: URL, item: SFTPDragItem)?
+    private var pendingShare: SFTPShareDelegate.Share?
+    private var chosenService: ObjectIdentifier?
 
     func present(_ entry: SFTPBrowserModel.Entry, model: SFTPBrowserModel, table: NSTableView, share: Bool) {
         if !share, QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
@@ -43,16 +45,14 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
             do {
                 let file = try await item.export()
                 guard !Task.isCancelled, let self, let table, table.window != nil,
-                    model?.connectionGeneration == generation, model?.connectionState == .connected,
+                    let model, model.connectionGeneration == generation, model.connectionState == .connected,
                     let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
                     values.isRegularFile == true, values.isSymbolicLink != true else {
                     await item.delivered(file)
                     return
                 }
                 if share {
-                    // Services can read after the picker closes. The browser
-                    // owns the staging directory until window teardown.
-                    let picker = self.prepareShare(file, item: item)
+                    let picker = self.prepareShare(file, item: item, model: model)
                     picker.show(relativeTo: table.visibleRect, of: table, preferredEdge: .maxY)
                 } else {
                     self.show(file, item: item)
@@ -63,27 +63,40 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
         }
     }
 
-    func prepareShare(_ file: URL, item: SFTPDragItem) -> NSSharingServicePicker {
+    func prepareShare(_ file: URL, item: SFTPDragItem, model: SFTPBrowserModel) -> NSSharingServicePicker {
         discardShare()
         let picker = NSSharingServicePicker(items: [file])
-        pendingShare = (file, item)
+        pendingShare = .init(file: file, copy: model.dragCopy(for: file), delivered: item.delivered)
         self.picker = picker
         picker.delegate = self
         return picker
     }
 
     func sharingServicePicker(_ sender: NSSharingServicePicker, didChoose service: NSSharingService?) {
-        guard sender === picker else { return }
-        if service == nil { discardShare() }
-        // A chosen service may read later. Keep the exported copy under
-        // the browser's ownership until teardown.
-        pendingShare = nil
-        picker = nil
+        guard sender === picker, chosenService == nil else { return }
+        guard let service else { discardShare(); return }
+        // AppKit can ask for the service delegate after notifying us of
+        // the choice. Without that request, keep the browser's fallback.
+        chosenService = ObjectIdentifier(service)
+    }
+
+    func sharingServicePicker(
+        _ sender: NSSharingServicePicker, delegateFor service: NSSharingService
+    ) -> (any NSSharingServiceDelegate)? {
+        guard sender === picker, let share = pendingShare,
+            chosenService == nil || chosenService == ObjectIdentifier(service) else { return nil }
+        resetPicker()
+        return SFTPShareDelegate.tracking(share, for: service)
     }
 
     private func discardShare() {
-        if let (file, item) = pendingShare { Task { await item.delivered(file) } }
+        if chosenService == nil { pendingShare?.finish() }
+        resetPicker()
+    }
+
+    private func resetPicker() {
         pendingShare = nil
+        chosenService = nil
         picker = nil
     }
 
@@ -126,6 +139,48 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
     }
 
     isolated deinit { pending?.cancel(); discardShare(); clear() }
+}
+
+/// AppKit's delegate is weak. Tie it to the service so closing the
+/// browser cannot interrupt a read. A reused service can have several
+/// exports of the same filename, each with its own staging URL.
+@MainActor
+private final class SFTPShareDelegate: NSObject, NSSharingServiceDelegate {
+    struct Share {
+        let file: URL
+        // Keep the pinned directory alive even after the model releases it.
+        let copy: SFTPBrowserModel.DragCopy?
+        let delivered: @Sendable (URL) async -> Void
+
+        func finish() {
+            Task { [delivered, file] in await delivered(file) }
+        }
+    }
+
+    private static let key = NSObject()
+    private var shares: [URL: Share] = [:]
+
+    static func tracking(_ share: Share, for service: NSSharingService) -> SFTPShareDelegate {
+        let key = Unmanaged.passUnretained(Self.key).toOpaque()
+        let delegate = objc_getAssociatedObject(service, key) as? SFTPShareDelegate ?? SFTPShareDelegate()
+        objc_setAssociatedObject(service, key, delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        delegate.shares[share.file] = share
+        return delegate
+    }
+
+    func sharingService(_ service: NSSharingService, didShareItems items: [Any]) {
+        finish(items)
+    }
+
+    func sharingService(_ service: NSSharingService, didFailToShareItems items: [Any], error: any Error) {
+        finish(items)
+    }
+
+    private func finish(_ items: [Any]) {
+        for case let file as URL in items {
+            shares.removeValue(forKey: file)?.finish()
+        }
+    }
 }
 
 /// The provider advertises a promise without exposing a local URL at hover.

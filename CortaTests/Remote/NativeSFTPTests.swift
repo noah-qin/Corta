@@ -89,7 +89,7 @@ struct NativeSFTPTests {
         preview.preparePreview(copy, item: item)
         #expect(preview.numberOfPreviewItems(in: nil) == 1)
         let shared = try await item.export()
-        let picker = preview.prepareShare(shared, item: item)
+        let picker = preview.prepareShare(shared, item: item, model: model)
         picker.delegate?.sharingServicePicker?(picker, didChoose: nil)
         await waitUntil("cancelled picker copy removed") { !FileManager.default.fileExists(atPath: shared.path) }
         #expect(try Data(contentsOf: copy) == bytes)

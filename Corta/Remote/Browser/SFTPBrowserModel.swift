@@ -350,11 +350,22 @@ final class SFTPBrowserModel {
 
     // MARK: - Drags to Finder
 
-    /// Staging folders made for drags to Finder. Each goes when its file has
-    /// been handed over or its transfer has failed; the controller removes the
-    /// rest when the window closes.
     @ObservationIgnored weak var preview: SFTPQuickLook?
-    private(set) var dragStagingDirectories: [URL] = []
+
+    /// A service can keep a single download alive past browser teardown.
+    /// The last owner removes the pinned directory, including on failure.
+    nonisolated final class DragCopy {
+        let directory: URL
+        init(_ directory: URL) { self.directory = directory }
+        deinit { FileDropStorage.remove(directory) }
+    }
+
+    private var dragCopies: [DragCopy] = []
+    var dragStagingDirectories: [URL] { dragCopies.map(\.directory) }
+
+    func dragCopy(for file: URL) -> DragCopy? {
+        dragCopies.first { file.path.hasPrefix($0.directory.path + "/") }
+    }
 
     /// `entry` as a drag, with the folder and connection it was picked up in:
     /// the browser may have moved on by the time something asks for the file.
@@ -380,7 +391,7 @@ final class SFTPBrowserModel {
             Self.isPlainEntryName(entry.name)
         else { throw SFTPTransferQueue.TransferFailure(message: L10n.text("sftp.drag.unavailable")) }
         let staging = try FileDropStorage.makeDirectory(in: FileDropStorage.dragRoot)
-        dragStagingDirectories.append(staging)
+        dragCopies.append(DragCopy(staging))
         let remotePath = Self.joinPath(directory, entry.name)
         let local = FileDropStorage.destination(in: staging).appendingPathComponent(Self.localFileName(entry.name))
         return try await withCheckedThrowingContinuation { continuation in
@@ -397,20 +408,16 @@ final class SFTPBrowserModel {
 
     /// The system has its own copy once the provider's completion returns.
     private func removeDeliveredDragCopy(_ url: URL) {
-        guard let staging = dragStagingDirectories.first(where: { url.path.hasPrefix($0.path + "/") }) else { return }
-        removeDragCopy(staging)
+        if let copy = dragCopy(for: url) { removeDragCopy(copy.directory) }
     }
 
     private func removeDragCopy(_ staging: URL) {
-        guard let index = dragStagingDirectories.firstIndex(of: staging) else { return }
-        dragStagingDirectories.remove(at: index)
-        FileDropStorage.remove(staging)
+        dragCopies.removeAll { $0.directory == staging }
     }
 
-    /// Removes the drag staging folders; the window is closing.
+    /// Release the browser's ownership when its window closes.
     func removeDragStaging() {
-        for folder in dragStagingDirectories { FileDropStorage.remove(folder) }
-        dragStagingDirectories.removeAll()
+        dragCopies.removeAll()
     }
 }
 
