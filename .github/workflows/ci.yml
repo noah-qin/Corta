@@ -196,7 +196,7 @@ jobs:
         if: needs.changes.outputs.core == 'true' && github.event_name != 'pull_request'
         run: >-
           swift test --package-path CortaTerminal -c release
-          --filter 'HotPathAllocationTests|snapshotIsolationAcrossCompaction'
+          --filter 'HotPathAllocationTests|snapshotIsolationAcrossCompaction|SFTPTransferTests/siblingListings'
 
       # The step above skips the real-OpenSSH suite: it needs an sshd. This
       # one starts a throwaway sshd on 127.0.0.1 with its own keys and config
