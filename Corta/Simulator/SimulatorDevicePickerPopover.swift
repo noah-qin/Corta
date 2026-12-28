@@ -34,6 +34,7 @@ struct SimulatorDevicePickerPopover: View {
     let onDelete: () -> Void
     let onRefresh: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var searchFocused: Bool
     @State private var searchText = ""
     @State private var iosExpanded = true
@@ -124,12 +125,7 @@ struct SimulatorDevicePickerPopover: View {
                                 title: "iOS",
                                 symbol: "iphone",
                                 items: iosDevices,
-                                isExpanded: isSearching ? true : iosExpanded
-                            ) {
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                    iosExpanded.toggle()
-                                }
-                            }
+                                expanded: $iosExpanded)
                         }
 
                         if !androidDevices.isEmpty {
@@ -137,12 +133,7 @@ struct SimulatorDevicePickerPopover: View {
                                 title: "Android",
                                 symbol: "smartphone",
                                 items: androidDevices,
-                                isExpanded: isSearching ? true : androidExpanded
-                            ) {
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                    androidExpanded.toggle()
-                                }
-                            }
+                                expanded: $androidExpanded)
                         }
                     }
                     .padding(.vertical, 2)
@@ -230,16 +221,22 @@ struct SimulatorDevicePickerPopover: View {
         }
     }
 
+    private func toggle(_ expanded: Binding<Bool>) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.85)) {
+            expanded.wrappedValue.toggle()
+        }
+    }
+
     private func platformSection(
         title: String,
         symbol: String,
         items: [CortaIPCDevice],
-        isExpanded: Bool,
-        onToggle: @escaping () -> Void
+        expanded: Binding<Bool>
     ) -> some View {
+        let isExpanded = isSearching || expanded.wrappedValue
         let bootedCount = items.filter { $0.state == "Booted" }.count
         return VStack(alignment: .leading, spacing: 4) {
-            Button(action: onToggle) {
+            Button { toggle(expanded) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9.5, weight: .bold))
@@ -272,6 +269,7 @@ struct SimulatorDevicePickerPopover: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .disabled(isSearching)
 
             if isExpanded {
                 VStack(spacing: 2) {
