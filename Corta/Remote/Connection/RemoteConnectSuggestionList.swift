@@ -102,7 +102,7 @@ struct RemoteConnectSuggestionList: View {
     private func suggestionRow(_ suggestion: Suggestion, symbol: String) -> some View {
         let isPicked = picked == suggestion
         let isHovered = hovered == suggestion
-        let details = details(for: suggestion)
+        let details = Self.details(for: suggestion)
         return Button {
             onPick(suggestion)
         } label: {
@@ -130,7 +130,7 @@ struct RemoteConnectSuggestionList: View {
         }
         .padding(.horizontal, 6)
         .buttonStyle(.plain)
-        .help(details.full.isEmpty ? suggestion.name : suggestion.name + "\n" + details.full)
+        .help(suggestion.description(with: details.full))
         .accessibilityLabel(suggestion.name)
         .accessibilityValue(details.full)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
@@ -190,7 +190,7 @@ struct RemoteConnectSuggestionList: View {
         }
     }
 
-    private func details(for suggestion: Suggestion) -> (summary: String, full: String) {
+    static func details(for suggestion: Suggestion) -> (summary: String, full: String) {
         guard case .recent(let target) = suggestion else { return ("", "") }
         let lastUsed = RecentHostsStore.shared.lastUsed(target)
         return Self.recentDetails(target, lastUsed: lastUsed, now: Date())
@@ -234,6 +234,16 @@ struct RemoteConnectSuggestionList: View {
 }
 
 extension RemoteConnectForm {
+    static func changedSuggestion(
+        in suggestions: [Suggestion], from picked: Suggestion?, by delta: Int
+    ) -> Suggestion? {
+        guard !suggestions.isEmpty else { return nil }
+        let current = picked.flatMap { suggestions.firstIndex(of: $0) }
+        let next = current.map { min(max($0 + delta, 0), suggestions.count - 1) }
+            ?? (delta > 0 ? 0 : suggestions.count - 1)
+        return suggestions[next] == picked ? nil : suggestions[next]
+    }
+
     static func matching(_ suggestions: [Suggestion], _ filter: String) -> [Suggestion] {
         guard !filter.isEmpty else { return suggestions }
         return suggestions.filter { $0.name.localizedCaseInsensitiveContains(filter) }
@@ -251,6 +261,10 @@ extension RemoteConnectForm {
             case .recent(let target): target.displayName
             case .alias(let name): name
             }
+        }
+
+        func description(with detail: String) -> String {
+            detail.isEmpty ? name : name + "\n" + detail
         }
 
         var fields: SSHTargetFields {
