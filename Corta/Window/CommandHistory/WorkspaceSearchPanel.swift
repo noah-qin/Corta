@@ -259,16 +259,13 @@ private struct WorkspaceSearchView: View {
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(search.rows) { row in
+                    ForEach(search.rows.enumerated(), id: \.element.id) { offset, row in
+                        let actions = WorkspaceResultActions(offset: offset)
                         HStack(spacing: 4) {
                             result(row, selected: row.id == search.selected)
+                                .accessibilityHint(actions.revealHint)
                             if row.command != nil {
-                                Button { search.copy(row.id) } label: {
-                                    Image(systemName: search.copying ? "clock" : "doc.on.doc")
-                                }
-                                .buttonStyle(.borderless).disabled(search.copying)
-                                .help(L10n.text("context.copyCommandOutput"))
-                                .accessibilityLabel(L10n.text("context.copyCommandOutput"))
+                                actions.copyButton(copying: search.copying) { search.copy(row.id) }
                             }
                         }
                     }
@@ -304,7 +301,9 @@ private struct WorkspaceSearchView: View {
                     Text(highlighted(row)).font(.system(.body, design: .monospaced)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if selected { Image(systemName: "return").foregroundStyle(.secondary) }
+                if selected {
+                    Image(systemName: "return").foregroundStyle(.secondary).accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(selected ? Color.accentColor.opacity(0.14) : .clear,
@@ -314,5 +313,21 @@ private struct WorkspaceSearchView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+/// Line numbers can repeat across panes. Use the visible result order so
+/// action labels never need to repeat paths, command text or output.
+struct WorkspaceResultActions {
+    let offset: Int
+
+    var revealHint: String { L10n.format("workspaceFind.revealResult", offset + 1) }
+
+    func copyButton(copying: Bool, action: @escaping () -> Void) -> CortaContentIconButton {
+        CortaContentIconButton(
+            symbol: copying ? "clock" : "doc.on.doc",
+            help: L10n.format("workspaceFind.copyResultOutput", offset + 1),
+            disabled: copying,
+            action: action)
     }
 }
