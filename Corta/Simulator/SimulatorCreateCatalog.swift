@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import Observation
 
 /// The two catalogs load independently. A retry may leave cached choices visible,
