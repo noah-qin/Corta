@@ -46,22 +46,15 @@ struct SimulatorDeviceStage: View {
             let rotationDegrees = model.hasLiveStream && !model.isAndroid ? model.rotationDegrees : 0
             let turn = model.isAndroid && model.hasLiveStream && !reduceMotion
                 ? model.androidTurnDegrees : rotationDegrees
-            let pixels = layout.pixelSize(scale: displayScale * previewZoom(layout))
+            let pixels = previewPixels(layout)
 
-            // Keep the Metal layer, SDK rim and mask on one backing grid.
-            // An odd drawable width needs a half-pixel center.
-            let origin = CGPoint(x: (proxy.size.width - layout.screenSize.width) / 2,
-                                 y: (proxy.size.height - layout.screenSize.height) / 2)
-            let center = CGPoint(
-                x: (origin.x * displayScale).rounded() / displayScale + layout.screenSize.width / 2,
-                y: (origin.y * displayScale).rounded() / displayScale + layout.screenSize.height / 2)
             deviceMockup(layout: layout, display: display, pixels: pixels)
                 .animation(nil, value: layout)
                 .animation(nil, value: rotationDegrees)
                 .modifier(SimulatorPreviewTurn(
                     angle: turn, destination: turn, device: layout.outerSize,
                     viewport: proxy.size, rotatesSurface: !model.isAndroid))
-                .position(model.isAndroid ? center : CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2))
+                .position(layout.center)
                 .onChange(of: pixels, initial: true) {
                     if model.isAndroid {
                         model.onAndroidDisplaySize?(pixels)
@@ -72,11 +65,19 @@ struct SimulatorDeviceStage: View {
         .padding(.vertical, 8)
     }
 
-    private func previewZoom(_ layout: SimulatorDeviceStageLayout) -> CGFloat {
+    private func previewPixels(_ layout: SimulatorDeviceStageLayout) -> CGSize {
         let native = model.isAndroid
             ? model.androidDisplay.folded?.size ?? model.androidDisplay.modeSize ?? model.chromeProfile.androidPanelSize
             : model.liveSurfaceSize
-        return layout.previewZoom(model.zoom, backingScale: displayScale, panel: native)
+        let zoom = layout.previewZoom(model.zoom, backingScale: displayScale, panel: native)
+        let pixels = layout.pixelSize(scale: displayScale * zoom)
+        // A rounded short edge can otherwise miss the panel by a pixel
+        // when magnification reaches native resolution.
+        if !model.isAndroid, model.chromeProfile.isTablet, model.hasLiveStream, model.zoom > 1,
+           native.width > 0, native.height > 0, pixels.height >= max(native.width, native.height) {
+            return CGSize(width: min(native.width, native.height), height: max(native.width, native.height))
+        }
+        return pixels
     }
 
     private var activeSurfaceSize: CGSize {
@@ -176,7 +177,9 @@ struct SimulatorDeviceStage: View {
 
         return ZStack {
             if model.hasLiveStream {
-                SimulatorLiveDisplayView(controller: liveDisplayController, pixelSize: pixels)
+                SimulatorLiveDisplayView(
+                    controller: liveDisplayController, pixelSize: pixels,
+                    filtersTablet: !model.isAndroid && model.chromeProfile.isTablet)
                     .frame(width: layout.screenSize.width, height: layout.screenSize.height)
                     .allowsHitTesting(false)
             } else if let image = model.previewImage {

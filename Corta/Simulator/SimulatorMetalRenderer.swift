@@ -35,102 +35,6 @@ import SwiftUI
 nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
     static let logger = Logger(subsystem: "dev.noahqin.Corta", category: "simulator-stream")
 
-    private static let shaderSource = """
-    #include <metal_stdlib>
-    using namespace metal;
-
-    struct VertexOut {
-        float4 position [[position]];
-        float2 uv;
-    };
-
-    struct RenderUniforms {
-        float2 texelSize;
-        float2 pixelScale;
-        float footprintScale;
-    };
-
-    vertex VertexOut simVertex(uint vid [[vertex_id]]) {
-        float2 positions[3] = {
-            float2(-1.0,  1.0),
-            float2( 3.0,  1.0),
-            float2(-1.0, -3.0)
-        };
-        float2 baseUVs[3] = {
-            float2(0.0, 0.0),
-            float2(2.0, 0.0),
-            float2(0.0, 2.0)
-        };
-        VertexOut out;
-        out.position = float4(positions[vid], 0.0, 1.0);
-        out.uv = baseUVs[vid];
-        return out;
-    }
-
-    fragment float4 simFragment(
-        VertexOut in [[stage_in]],
-        texture2d<float> tex [[texture(0)]],
-        constant RenderUniforms& u [[buffer(0)]]
-    ) {
-        constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
-        // Preserve exact texels at 1:1. For fractional Android resampling use
-        // separable Catmull-Rom with a local clamp to prevent ringing on text.
-        float scale = max(u.pixelScale.x, u.pixelScale.y);
-        if (u.footprintScale < 1.0 && scale < 1.5 && any(abs(u.pixelScale - 1.0) > 0.001)) {
-            float2 px = in.uv / u.texelSize - 0.5;
-            float2 t = fract(px), a = 1.0 - t;
-            float2 w0 = -0.5 * t * a * a;
-            float2 w3 = -0.5 * a * t * t;
-            float2 w1 = 1.0 + t * t * (1.5 * t - 2.5);
-            float2 w2 = 1.0 - w0 - w1 - w3;
-            float2 weights[4] = {w0, w1, w2, w3};
-            float3 result = 0.0, lo = 1.0, hi = 0.0;
-            for (int y = 0; y < 4; y++) {
-                for (int x = 0; x < 4; x++) {
-                    float2 uv = (floor(px) + float2(x, y) - 0.5) * u.texelSize;
-                    float3 sample = tex.sample(s, uv).rgb;
-                    result += sample * weights[x].x * weights[y].y;
-                    if (x >= 1 && x <= 2 && y >= 1 && y <= 2) {
-                        lo = min(lo, sample);
-                        hi = max(hi, sample);
-                    }
-                }
-            }
-            return float4(clamp(result, lo, hi), 1.0);
-        }
-        if (scale <= 1.15) {
-            float4 c = tex.sample(s, in.uv);
-            return float4(c.rgb * c.a, 1.0);
-        }
-
-        int tapsX = u.pixelScale.x <= 1.15 ? 1 : clamp(int(ceil(u.pixelScale.x * 0.6)), 2, 4);
-        int tapsY = u.pixelScale.y <= 1.15 ? 1 : clamp(int(ceil(u.pixelScale.y * 0.6)), 2, 4);
-        float2 footprint = u.pixelScale * u.texelSize * u.footprintScale;
-        float2 stepUV = float2(
-            tapsX > 1 ? footprint.x / float(tapsX) : 0.0,
-            tapsY > 1 ? footprint.y / float(tapsY) : 0.0
-        );
-        float2 startUV = in.uv - 0.5 * float2(float(tapsX - 1), float(tapsY - 1)) * stepUV;
-
-        float3 accum = float3(0.0);
-        for (int y = 0; y < tapsY; ++y) {
-            for (int x = 0; x < tapsX; ++x) {
-                float2 sampleUV = startUV + float2(float(x), float(y)) * stepUV;
-                float4 c = tex.sample(s, sampleUV);
-                accum += c.rgb * c.a;
-            }
-        }
-        float3 rgb = accum / float(tapsX * tapsY);
-        return float4(rgb, 1.0);
-    }
-    """
-
-    private struct RenderUniforms {
-        var texelSize: SIMD2<Float>
-        var pixelScale: SIMD2<Float>
-        var footprintScale: Float
-    }
-
     private struct RenderState {
         var surface: IOSurface?
         var textures: [(IOSurface, MTLTexture)] = []
@@ -154,46 +58,26 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
 
     let device: MTLDevice?
     private let commandQueue: MTLCommandQueue?
-    private let pipelineState: MTLRenderPipelineState?
+    private let scaler: SimulatorFrameScaler?
     private let renderQueue = DispatchQueue(label: "dev.noahqin.Corta.sim-metal", qos: .userInteractive)
     private let lock = NSLock()
     private var state = RenderState()
 
     var isAvailable: Bool {
-        device != nil && commandQueue != nil && pipelineState != nil
+        device != nil && commandQueue != nil && scaler != nil
     }
 
     init() {
         let device = MTLCreateSystemDefaultDevice()
         self.device = device
         self.commandQueue = device?.makeCommandQueue()
-        self.pipelineState = device.flatMap { Self.makePipelineState(device: $0) }
+        self.scaler = device.flatMap { SimulatorFrameScaler(device: $0) }
     }
 
     /// iOS simulator surfaces are BGRA. Android frames stay RGBA so the
     /// screenshot buffer can be copied without a channel swap.
     static func textureFormat(for surface: IOSurface) -> MTLPixelFormat {
         surface.pixelFormat == kCVPixelFormatType_32RGBA ? .rgba8Unorm : .bgra8Unorm
-    }
-
-    private static func makePipelineState(device: MTLDevice) -> MTLRenderPipelineState? {
-        do {
-            let library = try device.makeLibrary(source: shaderSource, options: nil)
-            guard let vertexFn = library.makeFunction(name: "simVertex"),
-                let fragmentFn = library.makeFunction(name: "simFragment")
-            else {
-                logger.error("Failed to locate simVertex/simFragment in compiled Metal library")
-                return nil
-            }
-            let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.vertexFunction = vertexFn
-            descriptor.fragmentFunction = fragmentFn
-            descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-            return try device.makeRenderPipelineState(descriptor: descriptor)
-        } catch {
-            logger.error("Failed to compile simulator Metal pipeline: \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
     }
 
     var hasPresented: Bool { lock.withLock { state.presented } }
@@ -226,10 +110,10 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         }
     }
 
-    func updateDrawableSize(_ size: CGSize) {
+    func updateDrawableSize(_ size: CGSize, force: Bool = false) {
         let shouldRender = lock.withLock { () -> Bool in
             let rounded = CGSize(width: max(0, size.width.rounded()), height: max(0, size.height.rounded()))
-            guard state.drawableSize != rounded else { return false }
+            guard force || state.drawableSize != rounded else { return false }
             state.drawableSize = rounded
             return !state.paused && state.surface != nil && rounded.width >= 1 && rounded.height >= 1
         }
@@ -358,7 +242,7 @@ nonisolated extension SimulatorMetalRenderer {
         layer: CAMetalLayer,
         reusableTexture: MTLTexture?, lease: AndroidFrameLease?, session: UUID
     ) {
-        guard let device, let commandQueue, let pipelineState else { return }
+        guard let device, let commandQueue, let scaler else { return }
 
         guard let texture = reusableTexture ?? wrap(surface, device: device, limit: lease == nil ? 4 : 3) else {
             return
@@ -369,48 +253,14 @@ nonisolated extension SimulatorMetalRenderer {
         let seed = IOSurfaceGetSeed(surface)
 
         guard let drawable = layer.nextDrawable() else {
-            let retry = lock.withLock { () -> UUID? in
-                guard state.surface === surface, !state.paused, !state.retriedDrawable else { return nil }
-                state.retriedDrawable = true
-                return state.session
-            }
-            if let retry {
-                renderQueue.asyncAfter(deadline: .now() + .milliseconds(16)) { [weak self] in
-                    guard let self, self.lock.withLock({ self.state.session == retry }) else { return }
-                    self.scheduleRender(force: true)
-                }
-            }
+            retryDrawable(for: surface)
             return
         }
         guard let commandBuffer = commandQueue.makeCommandBuffer(),
             lock.withLock({ state.session == session && state.layer === layer && !state.paused }) else { return }
 
-        let passDescriptor = MTLRenderPassDescriptor()
-        passDescriptor.colorAttachments[0].texture = drawable.texture
-        passDescriptor.colorAttachments[0].loadAction = .dontCare
-        passDescriptor.colorAttachments[0].storeAction = .store
-
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: passDescriptor) else {
-            return
-        }
-        // The Android stream is already filtered once by the emulator.
-        // Narrow the box for modest reductions. Restore the full footprint
-        // at 2x and above to avoid aliasing, and for every iOS frame.
-        let scale = max(Float(texture.width) / Float(max(1, drawable.texture.width)),
-                        Float(texture.height) / Float(max(1, drawable.texture.height)))
-        var uniforms = RenderUniforms(
-            texelSize: SIMD2<Float>(
-                1.0 / Float(max(1, texture.width)),
-                1.0 / Float(max(1, texture.height))),
-            pixelScale: SIMD2<Float>(
-                Float(texture.width) / Float(max(1, drawable.texture.width)),
-                Float(texture.height) / Float(max(1, drawable.texture.height))),
-            footprintScale: lease == nil ? 1 : min(1, max(0.78, scale - 1)))
-        encoder.setRenderPipelineState(pipelineState)
-        encoder.setFragmentTexture(texture, index: 0)
-        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<RenderUniforms>.stride, index: 0)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
+        guard scaler.encode(texture, into: drawable.texture, buffer: commandBuffer, isAndroid: lease != nil)
+        else { return }
 
         guard let ticket = lock.withLock({ () -> (UInt64, Bool)? in
             guard state.session == session, state.layer === layer, !state.paused else { return nil }
@@ -428,6 +278,20 @@ nonisolated extension SimulatorMetalRenderer {
             if state.session == session, state.surface === surface {
                 state.retriedDrawable = false
                 state.lastSeed = seed
+            }
+        }
+    }
+
+    private func retryDrawable(for surface: IOSurface) {
+        let retry = lock.withLock { () -> UUID? in
+            guard state.surface === surface, !state.paused, !state.retriedDrawable else { return nil }
+            state.retriedDrawable = true
+            return state.session
+        }
+        if let retry {
+            renderQueue.asyncAfter(deadline: .now() + .milliseconds(16)) { [weak self] in
+                guard let self, self.lock.withLock({ self.state.session == retry }) else { return }
+                self.scheduleRender(force: true)
             }
         }
     }

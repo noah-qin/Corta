@@ -91,6 +91,7 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
     }
 
     let screenSize: CGSize
+    let center: CGPoint
     let bezel: CGFloat
     let outerSize: CGSize
     let screenCornerRadii: SimulatorCornerRadii
@@ -123,13 +124,9 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
         let ratio = style == .device ? display.shell?.marginRatio ?? regular : regular
 
         let (fit, bezelWidth) = Self.fitScreen(aspect, in: targetBox, ratio: ratio, style: style)
-        let fittedScreen: CGSize
-        if isAndroid, backingScale > 0 {
-            fittedScreen = CGSize(width: (fit.width * backingScale).rounded() / backingScale,
-                                  height: (fit.height * backingScale).rounded() / backingScale)
-        } else {
-            fittedScreen = fit
-        }
+        let (fittedScreen, position) = Self.placement(
+            fit, in: availableSize, isTurned: isTurned, scale: isAndroid || isTablet ? backingScale : 0)
+        center = position
 
         let screenShort = min(fittedScreen.width, fittedScreen.height)
         let screenRadii: SimulatorCornerRadii
@@ -164,6 +161,25 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
         self.outerCornerRadii = screenRadii.inset(by: bezelWidth)
         self.hasHardwareButtons = hasButtons
         self.edgePadding = padding
+    }
+
+    // AppKit rounds the two edges of an embedded view independently.
+    // Snap both the extent and the displayed origin, or an odd height
+    // can stretch a 1173-row drawable to 1174 rows after compositing.
+    private static func placement(
+        _ fit: CGSize, in viewport: CGSize, isTurned: Bool, scale: CGFloat
+    ) -> (CGSize, CGPoint) {
+        guard scale > 0 else { return (fit, CGPoint(x: viewport.width / 2, y: viewport.height / 2)) }
+        let size = CGSize(width: (fit.width * scale).rounded() / scale,
+                          height: (fit.height * scale).rounded() / scale)
+        func centered(_ length: CGFloat, in available: CGFloat) -> CGFloat {
+            let start = ((available - length) * scale / 2).rounded() / scale
+            return start + length / 2
+        }
+        let center = CGPoint(
+            x: centered(isTurned ? size.height : size.width, in: viewport.width),
+            y: centered(isTurned ? size.width : size.height, in: viewport.height))
+        return (size, center)
     }
 
     private static func fitScreen(
