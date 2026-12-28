@@ -29,6 +29,18 @@ extract = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(extract)
 
 
+class TracedBuildTests(unittest.TestCase):
+    def test_app_build_bounds_concurrent_swift_extraction(self):
+        with patch.object(extract, "run") as run:
+            extract.build_app(Path("derived-data"))
+        run.assert_called_once()
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index("-jobs") + 1], "1")
+        flags = next(arg for arg in command if str(arg).startswith("OTHER_SWIFT_FLAGS="))
+        tokens = flags.split()
+        self.assertEqual(tokens[tokens.index("-driver-batch-size-limit") + 1], "8")
+
+
 class SupplementalTargetsTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
