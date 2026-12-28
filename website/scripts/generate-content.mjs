@@ -35,6 +35,7 @@ import {
   descriptionFromIntroduction,
   latestRelease,
   sourceDates,
+  taggedGuides,
 } from "./content-metadata.mjs";
 
 const website = path.resolve(
@@ -108,13 +109,15 @@ export async function generate() {
     "manifest.json",
     "image-cache.json",
   ]);
+  const release = latestRelease(read("CHANGELOG.md"));
   const metadata = {
     languages,
     documents,
     pages: {},
     home: {},
     images: {},
-    release: latestRelease(read("CHANGELOG.md")),
+    release,
+    guides: taggedGuides(contentRoot, release, languages),
   };
   let imports = "",
     registry = "";

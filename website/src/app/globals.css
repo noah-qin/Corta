@@ -245,8 +245,13 @@ img {
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 28px;
   align-items: center;
+}
+.guide-links {
+  display: grid;
+  justify-items: start;
 }
 .text-link {
   font-size: 14px;
@@ -924,7 +929,6 @@ figcaption a {
     font-size: 20px;
   }
   .actions {
-    flex-wrap: wrap;
     gap: 12px;
   }
   .actions .button {

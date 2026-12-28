@@ -81,3 +81,34 @@ export function sourceDates(root) {
 export function latestRelease(changelog) {
   return changelog.match(/^## \[(\d+\.\d+\.\d+)\]/m)?.[1] || "";
 }
+
+// A changelog entry alone does not establish that a manual was published.
+export function taggedGuides(root, release, languages) {
+  if (!/^\d+\.\d+\.\d+$/.test(release)) return {};
+  const paths = languages.map(({ code }) => [
+    code,
+    code === "en" ? "docs/USER-GUIDE.md" : `docs/i18n/${code}/USER-GUIDE.md`,
+  ]);
+  try {
+    const tree = execFileSync(
+      "git",
+      [
+        "ls-tree",
+        `refs/tags/v${release}^{commit}`,
+        "--",
+        ...paths.map(([, file]) => file),
+      ],
+      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+    const files = new Set(
+      tree
+        .split("\n")
+        .filter((line) => /^100644 blob /.test(line))
+        .map((line) => line.split("\t")[1]),
+    );
+    return Object.fromEntries(paths.filter(([, file]) => files.has(file)));
+  } catch {
+    // Archives and shallow checkouts may have no local release tag.
+    return {};
+  }
+}

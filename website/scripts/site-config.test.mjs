@@ -26,6 +26,7 @@ import {
   descriptionFromIntroduction,
   latestRelease,
   sourceDates,
+  taggedGuides,
 } from "./content-metadata.mjs";
 
 function config(env) {
@@ -143,4 +144,42 @@ test("download version ignores Unreleased, titles and dates", () => {
   assert.equal(latestRelease(`## [Unreleased]\n${legacy}`), "1.8.2");
   assert.equal(latestRelease(`## [Unreleased]\n${named}\n${legacy}`), "1.9.0");
   assert.equal(latestRelease("## [Unreleased]"), "");
+});
+
+test("manual links require the exact tag and a regular file in that tag", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "corta-guides-"));
+  const git = (...args) => execFileSync("git", args, { cwd: root });
+  const languages = ["en", "zh-Hant", "de"].map((code) => ({ code }));
+  const guides = (release) => taggedGuides(root, release, languages);
+  try {
+    git("init", "-q");
+    const files = {
+      en: "docs/USER-GUIDE.md",
+      "zh-Hant": "docs/i18n/zh-Hant/USER-GUIDE.md",
+    };
+    for (const file of Object.values(files)) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), "# Guide");
+    }
+    git("add", "docs");
+    git(
+      "-c",
+      "user.name=Website test",
+      "-c",
+      "user.email=website-test@example.invalid",
+      "commit",
+      "-qm",
+      "Manuals",
+    );
+    git("branch", "v3.0.0");
+    assert.deepEqual(guides("3.0.0"), {});
+    git("tag", "v3.0.0");
+    fs.mkdirSync(path.join(root, "docs/i18n/de"));
+    fs.writeFileSync(path.join(root, "docs/i18n/de/USER-GUIDE.md"), "# New");
+    assert.deepEqual(guides("3.0.0"), files);
+    assert.deepEqual(guides("3.0.1"), {});
+    assert.deepEqual(guides(""), {});
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
