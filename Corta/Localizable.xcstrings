@@ -13924,6 +13924,242 @@
         }
       }
     },
+    "settings.importWriteFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the import. %@ Fix the problem and import again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法保存导入的设置。%@ 请解决问题后重新导入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法儲存匯入的設定。%@ 請解決問題後重新匯入。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定を保存できません。%@ 問題を解決して再度読み込んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "가져온 설정을 저장할 수 없습니다. %@ 문제를 해결하고 다시 가져오세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Import konnte nicht gespeichert werden. %@ Beheben Sie das Problem und importieren Sie erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Impossible d’enregistrer l’importation. %@ Corrigez le problème puis relancez l’importation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se pudo guardar la importación. %@ Corrige el problema y vuelve a importar."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível salvar a importação. %@ Corrija o problema e importe novamente."
+          }
+        }
+      }
+    },
+    "settings.importStale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration changed after preview. Import again to review the latest changes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "预览后配置已更改。请重新导入以查看最新更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "預覽後設定已變更。請重新匯入以查看最新變更。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "プレビュー後に設定が変更されました。再度読み込んで変更を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "미리 보기 후 설정이 변경되었습니다. 다시 가져와 변경 사항을 확인하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die Konfiguration wurde nach der Vorschau geändert. Erneut importieren und Änderungen prüfen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La configuration a changé depuis l’aperçu. Relancez l’importation pour vérifier les modifications."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La configuración cambió tras la vista previa. Vuelve a importar para revisar los cambios."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A configuração mudou após a prévia. Importe novamente para revisar as alterações."
+          }
+        }
+      }
+    },
+    "settings.importRestored": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import undone. Previous settings restored."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已撤销导入并恢复之前的设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已還原匯入前的設定。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "読み込みを取り消し、元の設定に戻しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "가져오기를 취소하고 이전 설정을 복원했습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Import rückgängig gemacht. Vorherige Einstellungen wiederhergestellt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Importation annulée. Réglages précédents restaurés."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Importación deshecha. Se han restaurado los ajustes anteriores."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Importação desfeita. Ajustes anteriores restaurados."
+          }
+        }
+      }
+    },
+    "settings.importApplied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings imported. You can undo this import until you edit the configuration or quit Corta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已导入设置。修改配置或退出 Corta 前可撤销此次导入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已匯入設定。修改設定或結束 Corta 前可還原此次匯入。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定を読み込みました。設定を編集するか Corta を終了するまで取り消せます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "설정을 가져왔습니다. 설정을 편집하거나 Corta를 종료하기 전까지 취소할 수 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Einstellungen importiert. Sie können den Import rückgängig machen, bis Sie die Konfiguration ändern oder Corta beenden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Réglages importés. Vous pouvez annuler l’importation jusqu’à la prochaine modification de la configuration ou la fermeture de Corta."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ajustes importados. Puedes deshacer la importación hasta que edites la configuración o salgas de Corta."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ajustes importados. Você pode desfazer a importação até editar a configuração ou sair do Corta."
+          }
+        }
+      }
+    },
     "settings.clearHosts": {
       "extractionState": "manual",
       "localizations": {
