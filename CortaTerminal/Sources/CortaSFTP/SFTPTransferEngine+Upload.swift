@@ -526,12 +526,20 @@ extension SFTPTransferEngine {
         do throws(SFTPError) {
             try await session.rename(from: partialPath, to: destinationPath)
         } catch {
-            do throws(SFTPError) {
-                try await session.rename(from: aside, to: destinationPath)
-            } catch {
+            // Once the old name has moved, cancellation must not abandon
+            // the rollback or its reply. Apply the same deadline as CLOSE.
+            let restored = Mutex(false)
+            await cleanUpRemote {
+                do {
+                    try await session.rename(from: aside, to: destinationPath)
+                    restored.withLock { $0 = true }
+                } catch {}
+            }
+            guard restored.withLock({ $0 }) else {
                 throw .replaceIncomplete(
                     destination: destinationPath, previousCopy: aside, newCopy: partialPath)
             }
+            if Task.isCancelled { throw .cancelled }
             throw error
         }
         // The new content is in place; the old copy is only clutter now,
