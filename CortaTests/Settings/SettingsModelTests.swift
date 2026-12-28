@@ -337,3 +337,37 @@ extension SettingsModelTests {
         #expect(!SettingsModel.validPresetName("a b"))
     }
 }
+
+@MainActor
+struct HistoryClearTests {
+    @Test func onlyConfirmedUnchangedDataIsClearedOnce() async {
+        let dialog = HistoryClearConfirmation()
+        var items: [String]? = []
+        var writes = 0
+        var prompts = 0
+        var refreshes = 0
+
+        @MainActor func request(_ accepted: Bool, replace: Bool = false) async {
+            await dialog.request(
+                title: "History", count: { String($0) }, snapshot: { items },
+                clear: { writes += 1 }, refresh: { refreshes += 1 },
+                confirm: { title, count in
+                    #expect(title == "History" && count == "1")
+                    prompts += 1
+                    await request(true)
+                    if replace { items = ["new"] }
+                    return accepted
+                })
+        }
+        await request(true)
+        items = nil
+        await request(true)
+        #expect(prompts == 0)
+        items = ["old"]
+        await request(false)
+        await request(true, replace: true)
+        #expect(writes == 0)
+        await request(true)
+        #expect(writes == 1 && prompts == 3 && refreshes == 5)
+    }
+}

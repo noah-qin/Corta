@@ -153,7 +153,8 @@ extension SettingsModel {
     func refreshDirectoryHistoryStatus() {
         let store = DirectoryHistoryStore.shared
         let count = store.history.entries.count
-        let canClear = count > 0 && !store.isClearing && !store.preservesNewerFile && !store.preservesUnreadableFile
+        let canClear = store.isLoaded && count > 0 && !store.isClearing
+            && !store.preservesNewerFile && !store.preservesUnreadableFile
         if let error = store.persistenceError {
             directoryHistoryStatus = RowStatus(
                 kind: .failed, message: L10n.format("settings.status.writeFailed", error.localizedDescription),
@@ -166,12 +167,21 @@ extension SettingsModel {
     }
 
     func clearDirectoryHistory() {
-        Task { [weak self] in
-            let store = DirectoryHistoryStore.shared
-            guard !store.isClearing else { return }
-            self?.directoryHistoryStatus.actionTitle = nil
-            await store.clear()
-            self?.refreshDirectoryHistoryStatus()
+        let store = DirectoryHistoryStore.shared
+        Task {
+            await historyClear.request(
+                title: L10n.text("settings.clearDirectories"),
+                count: { L10n.format("settings.status.directoryHistoryCount", $0) },
+                snapshot: { () -> [String: DirectoryHistory.Entry]? in
+                    guard store.isLoaded, !store.isClearing, !store.preservesNewerFile,
+                          !store.preservesUnreadableFile else { return nil }
+                    return store.history.entries
+                },
+                clear: { [weak self] in
+                    self?.directoryHistoryStatus.actionTitle = nil
+                    await store.clear()
+                },
+                refresh: { [weak self] in self?.refreshDirectoryHistoryStatus() })
         }
     }
 
@@ -182,7 +192,8 @@ extension SettingsModel {
     func refreshRecentHostsStatus() {
         let store = RecentHostsStore.shared
         let count = store.targets.count
-        let canClear = count > 0 && !store.isClearing && !store.preservesNewerFile && !store.preservesUnreadableFile
+        let canClear = store.isLoaded && count > 0 && !store.isClearing
+            && !store.preservesNewerFile && !store.preservesUnreadableFile
         if let error = store.persistenceError {
             recentHostsStatus = RowStatus(
                 kind: .failed, message: L10n.format("settings.status.writeFailed", error.localizedDescription),
@@ -195,12 +206,21 @@ extension SettingsModel {
     }
 
     func clearRecentHosts() {
-        Task { [weak self] in
-            let store = RecentHostsStore.shared
-            guard !store.isClearing else { return }
-            self?.recentHostsStatus.actionTitle = nil
-            await store.clear()
-            self?.refreshRecentHostsStatus()
+        let store = RecentHostsStore.shared
+        Task {
+            await historyClear.request(
+                title: L10n.text("settings.clearHosts"),
+                count: { L10n.format("settings.recentHosts.count", $0) },
+                snapshot: { () -> [SSHTarget]? in
+                    guard store.isLoaded, !store.isClearing, !store.preservesNewerFile,
+                          !store.preservesUnreadableFile else { return nil }
+                    return store.targets
+                },
+                clear: { [weak self] in
+                    self?.recentHostsStatus.actionTitle = nil
+                    await store.clear()
+                },
+                refresh: { [weak self] in self?.refreshRecentHostsStatus() })
         }
     }
 
@@ -372,6 +392,42 @@ extension SettingsModel {
                         kind: .failed,
                         message: L10n.format("simulator.aiRules.removeFailed", failures.joined(separator: ", ")))
                 }
+            }
+        }
+    }
+}
+
+/// A sheet can outlive the data it describes. Recheck the whole selection,
+/// including same-count replacements, before starting the store's deletion.
+@MainActor
+final class HistoryClearConfirmation {
+    private var pending = false
+
+    func request<Items: Collection & Equatable>(
+        title: String, count: (Int) -> String, snapshot: @escaping () -> Items?,
+        clear: @MainActor () async -> Void, refresh: () -> Void,
+        confirm: @MainActor (String, String) async -> Bool = HistoryClearConfirmation.confirm
+    ) async {
+        guard !pending else { return }
+        pending = true
+        defer {
+            pending = false
+            refresh()
+        }
+        guard let items = snapshot(), !items.isEmpty,
+              await confirm(title, count(items.count)), snapshot() == items else { return }
+        await clear()
+    }
+
+    private static func confirm(title: String, count: String) async -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = count
+        alert.addButton(withTitle: L10n.text("common.cancel"))
+        alert.addButton(withTitle: L10n.text("settings.action.clear")).hasDestructiveAction = true
+        return await withCheckedContinuation { continuation in
+            alert.present(for: NSApp.keyWindow) { response in
+                continuation.resume(returning: response == .alertSecondButtonReturn)
             }
         }
     }

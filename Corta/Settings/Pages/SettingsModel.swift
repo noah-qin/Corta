@@ -83,6 +83,7 @@ final class SettingsModel {
     /// What the row's Retry button repeats: the action that failed or did
     /// not finish in time. Nil while the row offers its ordinary action.
     var shellIntegrationRetry: (@Sendable (ShellIntegration) -> [String])?
+    let historyClear = HistoryClearConfirmation()
     var directoryHistoryStatus = RowStatus()
     var recentHostsStatus = RowStatus()
     var droppedCopiesStatus = RowStatus()
