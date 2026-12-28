@@ -649,6 +649,13 @@ Une fois les hooks chargés, automatiquement ou via le fichier de démarrage :
   **Instantané de la sortie de la commande en cours** (ce qu’un build a affiché jusqu’ici),
   **Exporter la sortie de la commande…** vers un fichier, et
   **Ouvrir la référence de fichier dans la sortie de la commande**, qui ouvre le dernier `path:line` affiché.
+
+<a id="search-output-across-windows"></a>
+
+### Rechercher des sorties dans plusieurs fenêtres
+
+L’accès rapide retrouve les volets et les projets. L’historique recherche des commandes et ⌘F parcourt le contenu du volet actif.
+
 - **Rechercher dans l’espace de travail.** Dans une fenêtre de terminal, choisissez **Fenêtre ▸ Rechercher dans l’espace de
   travail…**. Un espace de travail enregistré recherche dans ses volets actifs ; une fenêtre ordinaire dans ses propres onglets.
   Saisissez une chaîne littérale et appuyez sur Retour. La recherche ignore la casse, suit les retours à la ligne automatiques et

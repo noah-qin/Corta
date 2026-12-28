@@ -997,6 +997,11 @@ With the hooks loaded, automatically or through startup-file installation:
   **Send Last Command Output to Agent Pane** to add the copied range to an
   agent’s compose draft. Right-click an earlier command’s output and choose
   **Send Command Output to Agent Pane** to use that command instead.
+
+### Search output across windows
+
+Quick Jump finds panes and projects. Command History searches commands. ⌘F searches this pane’s scrollback.
+
 - **Find in Workspace.** In a terminal window, choose **Window ▸ Find
   in Workspace…**. A saved workspace searches that workspace’s live
   panes; an ordinary window searches its own tabs. Type a literal phrase

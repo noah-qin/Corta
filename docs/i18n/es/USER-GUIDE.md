@@ -632,6 +632,13 @@ Con los hooks cargados, de forma automática o mediante el archivo de inicio:
   **Instantánea de la salida del comando en ejecución** (lo que una compilación ha impreso hasta ahora),
   **Exportar salida del comando…** a un archivo, y **Abrir referencia de archivo en la salida del comando**, que abre el
   último `path:line` que imprimió.
+
+<a id="search-output-across-windows"></a>
+
+### Buscar salida en varias ventanas
+
+Salto rápido localiza paneles y proyectos. El historial busca comandos y ⌘F busca en el búfer del panel actual.
+
 - **Buscar en el espacio de trabajo.** En una ventana de terminal, elige **Ventana ▸ Buscar en el espacio de trabajo…**. Un
   espacio de trabajo guardado busca en sus paneles activos; una ventana normal busca en sus propias pestañas. Escribe una frase
   literal y pulsa Retorno. La búsqueda no distingue mayúsculas de minúsculas, sigue los ajustes de línea suaves y funciona aunque

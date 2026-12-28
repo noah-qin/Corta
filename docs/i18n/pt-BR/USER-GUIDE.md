@@ -623,6 +623,13 @@ Com os hooks carregados, automaticamente ou pelo arquivo de inicialização:
 - **A saída de um comando.** Na paleta de comandos: **Copiar a saída do último comando**,
   **Snapshot da saída do comando em execução** (o que um build imprimiu até agora), **Exportar saída do comando…** para um
   arquivo, e **Abrir referência de arquivo na saída do comando**, que abre o último `path:line` impresso.
+
+<a id="search-output-across-windows"></a>
+
+### Buscar saídas em várias janelas
+
+O Acesso rápido localiza painéis e projetos. O histórico busca comandos e ⌘F pesquisa o conteúdo do painel atual.
+
 - **Buscar no espaço de trabalho.** Em uma janela de terminal, escolha **Janela ▸ Buscar no espaço de trabalho…**. Um espaço de
   trabalho salvo busca em seus painéis ativos; uma janela comum busca nas próprias abas. Digite uma expressão literal e pressione
   Return. A busca ignora maiúsculas e minúsculas, acompanha quebras automáticas de linha e funciona mesmo quando o shell não

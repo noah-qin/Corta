@@ -79,7 +79,7 @@ This section covers the development branch. The download above points to the lat
 
 | | |
 | :--- | :--- |
-| **Quick Jump** | **V2 is in development.** Press ⇧⌘J to [find a pane, workspace or Git worktree](docs/USER-GUIDE.md#quick-jump-and-git-worktrees). Search output across windows by host, directory or program. |
+| **Quick Jump** | **V2 is in development.** Press ⇧⌘J to [find a pane, workspace or Git worktree](docs/USER-GUIDE.md#quick-jump-and-git-worktrees). [Search output across windows by host, directory or program.](docs/USER-GUIDE.md#search-output-across-windows) |
 | **Simulators** | Run an iOS simulator or Android emulator beside your terminal. Search installed apps by name or identifier. |
 | **Native Mac input** | AppKit handles CJK composition, Core Text font fallback, VoiceOver and Secure Keyboard Entry. Set each Option key separately, bind two-stroke shortcuts or recall an open, non-private window with a global shortcut. |
 | **Fast, with evidence** | Resizing reuses unchanged scrollback and compresses rewrapped rows in batches. Short keystrokes can go straight to an idle PTY. |

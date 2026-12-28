@@ -645,6 +645,13 @@ Mit geladenen Hooks, ob automatisch oder über die Startdatei:
 - **Die Ausgabe eines Befehls.** Aus der Befehlspalette: **Ausgabe des letzten Befehls kopieren**,
   **Schnappschuss der laufenden Befehlsausgabe** (was ein Build bisher ausgegeben hat), **Befehlsausgabe exportieren…**
   in eine Datei und **Dateiverweis in Befehlsausgabe öffnen**, der das letzte ausgegebene `path:line` öffnet.
+
+<a id="search-output-across-windows"></a>
+
+### Ausgaben in mehreren Fenstern suchen
+
+Der Schnellwechsel findet Bereiche und Projekte, der Befehlsverlauf Befehle. ⌘F durchsucht den Verlauf des aktuellen Bereichs.
+
 - **Im Arbeitsbereich suchen.** Wähle in einem Terminalfenster **Fenster ▸ Im Arbeitsbereich suchen…**. Ein gespeicherter
   Arbeitsbereich durchsucht seine laufenden Bereiche; ein normales Fenster durchsucht seine eigenen Tabs. Gib den genauen Text
   ein und drücke Return. Die Suche ignoriert Groß- und Kleinschreibung, folgt weichen Zeilenumbrüchen und funktioniert auch ohne
