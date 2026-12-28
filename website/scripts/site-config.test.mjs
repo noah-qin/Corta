@@ -125,6 +125,7 @@ test("lastmod is a committed source date; dirty, new and non-Git sources omit it
       "-c",
       "user.email=website-test@example.invalid",
       "commit",
+      "--no-gpg-sign",
       "-qm",
       "Fixture source",
     );
@@ -168,12 +169,13 @@ test("manual links require the exact tag and a regular file in that tag", () => 
       "-c",
       "user.email=website-test@example.invalid",
       "commit",
+      "--no-gpg-sign",
       "-qm",
       "Manuals",
     );
     git("branch", "v3.0.0");
     assert.deepEqual(guides("3.0.0"), {});
-    git("tag", "v3.0.0");
+    git("tag", "--no-sign", "v3.0.0");
     fs.mkdirSync(path.join(root, "docs/i18n/de"));
     fs.writeFileSync(path.join(root, "docs/i18n/de/USER-GUIDE.md"), "# New");
     assert.deepEqual(guides("3.0.0"), files);
