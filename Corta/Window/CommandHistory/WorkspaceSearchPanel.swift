@@ -39,7 +39,7 @@ final class WorkspaceSearchPanel: NSPanel, NSWindowDelegate {
 
     init(scope: any WorkspaceSearchScope, name: String) {
         search = WorkspaceSearch(scope: scope)
-        let size = NSSize(width: 580, height: 434)
+        let size = NSSize(width: 680, height: 486)
         super.init(contentRect: NSRect(origin: .zero, size: size),
                    styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         isRestorable = false
@@ -55,7 +55,7 @@ final class WorkspaceSearchPanel: NSPanel, NSWindowDelegate {
             search: search, reveal: { [weak self] in self?.reveal($0) }))
         content.sizingOptions = []
         contentViewController = content
-        contentMinSize = NSSize(width: 432, height: 292)
+        contentMinSize = NSSize(width: 488, height: 334)
         setContentSize(size)
     }
 
@@ -129,7 +129,7 @@ final class WorkspaceSearchPanel: NSPanel, NSWindowDelegate {
                                                 .priority: NSAccessibilityPriorityLevel.medium.rawValue])
             }
         case 36, 76:
-            guard !event.isARepeat, !search.running else { return true }
+            guard !event.isARepeat else { return true }
             WorkspaceKeys.consumeUntilRelease(event)
             if let row = search.current { reveal(row.id) } else { search.start() }
         case 53:
@@ -152,7 +152,9 @@ private struct WorkspaceSearchView: View {
             HStack(spacing: 10) {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     TextField(L10n.text("workspaceFind.placeholder"), text: $search.query)
+                        .accessibilityLabel(L10n.text("workspaceFind.placeholder"))
                         .textFieldStyle(.plain).focused($editing).focusEffectDisabled()
                         .autocorrectionDisabled().accessibilityIdentifier("workspaceFind.field")
                 }
@@ -168,27 +170,19 @@ private struct WorkspaceSearchView: View {
                     }
                 }
                 if search.running {
-                    Button(L10n.text("common.cancel")) { search.reset() }.buttonStyle(.glass)
+                    Button(L10n.text("common.cancel")) { search.reset() }.cortaSecondaryGlassButton()
                 } else {
                     Button(L10n.text("search.placeholder")) { search.start() }
-                        .buttonStyle(.glassProminent).tint(.blue)
+                        .cortaPrimaryGlassButton()
                         .disabled(!search.canSearch).accessibilityIdentifier("workspaceFind.submit")
                 }
             }
             .padding(14)
+            filters
             Divider()
             if search.rows.isEmpty {
-                VStack(spacing: 14) {
-                    if search.running {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "text.magnifyingglass")
-                            .font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    status.multilineTextAlignment(.center).frame(maxWidth: 344)
-                }
-                .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+                emptyState
+                    .accessibilityIdentifier("workspaceFind.status")
             } else {
                 results
             }
@@ -199,14 +193,69 @@ private struct WorkspaceSearchView: View {
                     Spacer(minLength: 0)
                     if search.hasOlder {
                         Button(L10n.text("workspaceFind.older")) { search.nextPage() }
-                            .buttonStyle(.glass).layoutPriority(1).accessibilityIdentifier("workspaceFind.older")
+                            .cortaSecondaryGlassButton().layoutPriority(1)
+                                .accessibilityIdentifier("workspaceFind.older")
                     }
                 }
                 .padding(12)
             }
         }
-        .buttonBorderShape(.capsule)
         .onAppear { editing = true }
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        switch search.zeroResultState {
+        case .expired:
+            CortaEmptyState(symbol: "arrow.trianglehead.2.clockwise", message: search.status) {
+                Button(L10n.text("workspaceFind.searchAgain")) { search.start() }
+                    .cortaSecondaryGlassButton()
+                    .disabled(!search.canSearch)
+            }
+        case .hasOlder:
+            CortaEmptyState(
+                symbol: "text.magnifyingglass",
+                title: L10n.text("search.noResults"),
+                message: search.status)
+        case .filteredOut:
+            CortaEmptyState(
+                symbol: "line.3.horizontal.decrease.circle",
+                title: L10n.text("search.noResults"),
+                message: L10n.text("workspaceFind.filteredOut")
+            ) {
+                Button(L10n.text("commandHistory.resetFilters")) { search.clearFiltersAndSearch() }
+                    .cortaSecondaryGlassButton()
+            }
+        case .partialSources:
+            CortaEmptyState(
+                symbol: "exclamationmark.triangle",
+                title: L10n.text("workspaceFind.partialZero"),
+                message: search.status)
+        case .noMatches:
+            CortaEmptyState(
+                symbol: "text.magnifyingglass",
+                title: L10n.text("search.noResults"),
+                message: search.status)
+        case .none:
+            CortaEmptyState(symbol: "text.magnifyingglass", message: search.status, busy: search.running)
+        }
+    }
+
+    private var filters: some View {
+        HStack(spacing: 10) {
+            Toggle(L10n.text("workspaceFind.allWindows"), isOn: $search.allWindows)
+                .toggleStyle(.checkbox)
+            Picker(L10n.text("workspaceFind.output"), selection: $search.output) {
+                ForEach(WorkspaceOutput.Filter.allCases, id: \.self) { option in
+                    Text(verbatim: L10n.text("workspaceFind." + option.rawValue)).tag(option)
+                }
+            }.labelsHidden().fixedSize()
+            TextField(L10n.text("workspaceFind.metadata"), text: $search.metadata)
+                .accessibilityLabel(L10n.text("workspaceFind.metadata"))
+                .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                .accessibilityIdentifier("workspaceFind.metadata")
+        }
+        .padding(.horizontal, 14).padding(.bottom, 12)
     }
 
     private var status: some View {
@@ -220,7 +269,17 @@ private struct WorkspaceSearchView: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(search.rows) { row in
-                        result(row, selected: row.id == search.selected)
+                        HStack(spacing: 4) {
+                            result(row, selected: row.id == search.selected)
+                            if row.command != nil {
+                                Button { search.copy(row.id) } label: {
+                                    Image(systemName: search.copying ? "clock" : "doc.on.doc")
+                                }
+                                .buttonStyle(.borderless).disabled(search.copying)
+                                .help(L10n.text("context.copyCommandOutput"))
+                                .accessibilityLabel(L10n.text("context.copyCommandOutput"))
+                            }
+                        }
                     }
                 }.padding(8)
             }
@@ -257,7 +316,8 @@ private struct WorkspaceSearchView: View {
                 if selected { Image(systemName: "return").foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(selected ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 9))
+            .background(selected ? Color.accentColor.opacity(0.14) : .clear,
+                in: RoundedRectangle(cornerRadius: CortaDesign.Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

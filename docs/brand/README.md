@@ -25,6 +25,8 @@ README in every language.
 | `remote-projects.png` | A saved host alias and a remote folder, captured in an isolated development build using synthetic test data |
 | `workspace-switcher.png` | Open and closed workspaces with saved folder suffixes, from a staged development build |
 | `recent-failures.png` | Two same-named tabs in different workspaces, from an isolated development build with synthetic command records |
+| `quick-jump.png` | Quick Jump showing two local worktrees and their branch names |
+| `agent-draft.png` | Local draft preview with a synthetic credential masked and source included |
 | `native-tab-icon.png` | The tab strip in the titlebar row, with single-pane and split-pane program icons, from an isolated development build |
 | `screenshot.png` | Three-pane still from the interaction demo, 1920 × 1176 PNG |
 | `interaction-demo@2x.gif` | Optional interaction loop, 1920 × 1176, 10 seconds; not embedded in READMEs |
@@ -41,6 +43,13 @@ The scripts that make these images live in `scripts/brand/`:
 `compose-screenshot.swift` clips a window capture to the window's continuous
 corner, then adds the shadow and margin on a transparent canvas, and
 `social-preview.swift` renders the social preview card.
+
+For the V2 Quick Jump, Recent Failures and draft panels, use the
+[offscreen test fixtures](../TESTING.md#running-app-suites-without-a-window).
+Their `jump.png`, `failures.png` and `agent-true-false.png` attachments
+provide the three images above. The fixtures use synthetic project names
+and command output. A hidden window has no desktop behind its glass, so
+these captures show the system background and inactive window controls.
 
 ## Exporting the app icons
 
@@ -74,6 +83,12 @@ The card is uploaded by hand: repository **Settings** ▸ **General** ▸
 **Social preview**.
 
 ## Taking the screenshot
+
+For published UI captures, preserve the original color profile and record
+the appearance, build and window state. Use synthetic content without
+personal paths, credentials or real host names. Keep offscreen review
+captures with their [test evidence](../TESTING.md). An inactive window can
+mute a prominent button and a view-only snapshot can omit the Metal layer.
 
 Never point the app at the machine's real shell or configuration for this —
 a prompt carries a username and a hostname, and `launchctl setenv SHELL`

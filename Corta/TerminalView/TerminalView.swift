@@ -36,6 +36,12 @@ final class TerminalView: NSView, CALayerDelegate {
     /// Mouse-moved tracking for ⌘-hover link feedback; `.inVisibleRect`
     /// keeps it glued to the visible area across resizes.
     private var mouseTrackingArea: NSTrackingArea?
+    weak var activeCopyMode: PaneKeyboardCopy? {
+        didSet {
+            pendingSequence = .init()
+            resetDeliveredKeys()
+        }
+    }
     /// The toast (`showToast`) and its dismissal; stored so a second toast
     /// replaces the first rather than stacking.
     var toastLayer: CALayer?
@@ -84,15 +90,15 @@ final class TerminalView: NSView, CALayerDelegate {
         frameScheduler.attach(to: window)
     }
 
-    var onKeyBytes: (([UInt8]) -> Void)?
-    /// The key event the input context is handling right now: set around
-    /// `handleEvent`, so a command the IME answers it with is encoded from
-    /// the key itself (`doCommand(by:)`).
+    /// Primary delivery callback returning whether the active session accepted the bytes.
+    var onKeyWrite: (([UInt8]) -> Bool)?
+    /// Identifies the session receiving key events so releases never cross sessions.
+    var keySessionID: (() -> UUID?)?
+    /// The key event the input context is handling right now.
     var keyEventInInputContext: NSEvent?
-    /// Keys whose press reached the child, so a kitty release report is
-    /// never sent for a press something else consumed (the search bar's
-    /// Escape, an IME composition).
-    var keyCodesDelivered: Set<UInt16> = []
+    /// Kitty-releasable presses whose bytes were actually accepted by the active session.
+    var deliveredKeyPresses: [UInt16: DeliveredKeyPress] = [:]
+    var focusObservers: [NSObjectProtocol] = []
 
     var onScroll: ((ScrollGesture) -> Void)?
 
@@ -139,6 +145,8 @@ final class TerminalView: NSView, CALayerDelegate {
 
     /// ⌥ as Meta (ESC prefix) rather than composing.
     var optionAsMeta: (() -> Bool)?
+    var optionBehavior: ((NSEvent.ModifierFlags) -> Bool)?
+    var pendingSequence = ShortcutSequence.State()
 
     /// The shortcut table in force. Keys `keyDown` handles itself (paste,
     /// scrollback jumps) match against it, never a literal.
@@ -289,10 +297,12 @@ final class TerminalView: NSView, CALayerDelegate {
     /// comes. Whatever is owed stays owed; showing the view asks for a frame.
     override func viewDidHide() {
         super.viewDidHide()
+        resetDeliveredKeys()
         frameScheduler.isPaused = true
     }
 
     func stopRendering() {
+        removeFocusObservers()
         for observer in inputGeometryObservers { NotificationCenter.default.removeObserver(observer) }
         inputGeometryObservers.removeAll()
         if let occlusionObserver {
@@ -305,6 +315,8 @@ final class TerminalView: NSView, CALayerDelegate {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        resetDeliveredKeys()
+        removeFocusObservers()
         for observer in inputGeometryObservers { NotificationCenter.default.removeObserver(observer) }
         inputGeometryObservers.removeAll()
         if let occlusionObserver {
@@ -314,6 +326,7 @@ final class TerminalView: NSView, CALayerDelegate {
         refreshFrameDriver()
         renderPolicy = nil
         guard let window else { return }
+        installFocusObservers(for: window)
         updateDrawableSize()
         for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification,
             NSWindow.didChangeScreenNotification] {
@@ -345,6 +358,7 @@ final class TerminalView: NSView, CALayerDelegate {
     }
 
     isolated deinit {
+        for observer in focusObservers { NotificationCenter.default.removeObserver(observer) }
         if let occlusionObserver {
             NotificationCenter.default.removeObserver(occlusionObserver)
         }

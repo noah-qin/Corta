@@ -1,0 +1,152 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Testing
+
+@testable import Corta
+
+@MainActor
+struct AIRuleGuideTests {
+    private let success = SimulatorRuleResult(
+        targets: [.codex], failures: [:], statuses: [.codex: .installed])
+
+    private func start(_ selected: Set<AIAgentKind> = [.codex]) -> SimulatorRuleGuide {
+        var guide = SimulatorRuleGuide()
+        guide.advance(ready: true)
+        guide.selected = selected
+        return guide
+    }
+
+    private func begin(_ guide: inout SimulatorRuleGuide) throws -> AIRuleOperation {
+        let operation = guide.begin(ready: true)
+        return try #require(operation)
+    }
+
+    @Test func retryOnlyFailedFile() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let blocked = AIAgentKind.codex.fileURL(in: home)
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+
+        var guide = start([.codex, .claudeCode])
+        let first = try begin(&guide)
+        let batch = SimulatorRuleBatch([.claudeCode, .codex])
+        let partial = batch.run(AIRulesManager(homeDirectory: home, operation: first))
+        #expect(guide.writing)
+        guide.back()
+        guide.skip(ready: true)
+        #expect(guide.step == .aiRules)
+        guide.finish(partial, for: first, ready: true)
+        #expect(guide.notice.kind == .failed)
+        #expect(guide.notice.message.contains("Claude Code"))
+        #expect(guide.notice.message.contains("Codex"))
+        #expect(guide.selected == [.codex])
+        #expect(guide.applied == ["Claude Code"])
+
+        try FileManager.default.removeItem(at: blocked)
+        let retry = try begin(&guide)
+        let result = SimulatorRuleBatch(Array(guide.selected)).run(
+            AIRulesManager(homeDirectory: home, operation: retry))
+        #expect(result.completed == [.codex])
+        guide.finish(result, for: retry, ready: true)
+        #expect(guide.step == .ready)
+        #expect(!guide.skipped)
+        #expect(guide.applied == ["Claude Code", "Codex"])
+        #expect(guide.selected.isEmpty)
+        guide.back()
+        #expect(guide.step == .aiRules)
+        #expect(guide.selected.isEmpty)
+    }
+
+    @Test func interruptedBatchRetainsOnlyFreshReadbacks() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let manager = AIRulesManager(homeDirectory: home)
+        try #require(manager.installOrUpdate(for: .geminiCLI) == nil)
+        let batch = SimulatorRuleBatch([.geminiCLI, .codex])
+        let paused = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        let finished = DispatchSemaphore(value: 0)
+        let operation = AIRuleOperation {
+            paused.signal()
+            resume.wait()
+        }
+        defer { resume.signal() }
+        PathProbe.run {
+            _ = batch.run(AIRulesManager(homeDirectory: home, operation: operation))
+            finished.signal()
+        }
+        try #require(paused.wait(timeout: .now() + 5) == .success)
+        operation.cancel()
+        let timeout = batch.result(timedOut: true)
+        #expect(timeout.completed == [.geminiCLI])
+        #expect(!timeout.succeeded)
+        #expect(manager.installOrUpdate(for: .codex) == nil)
+        resume.signal()
+        try #require(finished.wait(timeout: .now() + 5) == .success)
+        #expect(batch.result(timedOut: true).completed == [.geminiCLI])
+    }
+
+    @Test func timeoutKeepsVerifiedFilesAndRejectsLateReplies() throws {
+        var guide = start([.codex, .geminiCLI])
+        let first = try begin(&guide)
+        let timeout = SimulatorRuleResult(
+            targets: [.geminiCLI, .codex], failures: [:], statuses: [.geminiCLI: .installed], timedOut: true)
+        guide.finish(timeout, for: first, ready: true)
+        #expect(guide.step == .aiRules)
+        #expect(guide.notice.kind == .failed)
+        #expect(guide.selected == [.codex])
+        let retry = try begin(&guide)
+        guide.finish(success, for: first, ready: true)
+        #expect(guide.writing)
+        #expect(guide.selected == [.codex])
+        guide.finish(success, for: retry, ready: true)
+        guide.finish(.timeout, for: first, ready: true)
+        #expect(guide.step == .ready)
+        #expect(guide.notice.kind == .adjusted)
+    }
+
+    @Test func cancelDisownsTheWriteAndItsCallback() throws {
+        var guide = start()
+        let operation = try begin(&guide)
+        guide.cancel()
+        #expect(operation.isCancelled)
+        guide.finish(success, for: operation, ready: true)
+        #expect(!guide.writing)
+        #expect(guide.step == .aiRules)
+        #expect(guide.applied.isEmpty)
+        #expect(guide.selected == [.codex])
+    }
+
+    @Test func serviceLossBlocksSuccessAndNavigation() throws {
+        var guide = start()
+        let operation = try begin(&guide)
+        guide.finish(success, for: operation, ready: false)
+        #expect(guide.step == .aiRules)
+        #expect(guide.notice.kind == .failed)
+        #expect(guide.selected.isEmpty)
+        guide.skip(ready: false)
+        #expect(guide.step == .aiRules)
+        guide.back()
+        guide.advance(ready: false)
+        #expect(guide.step == .overview)
+        guide.advance(ready: true)
+        guide.skip(ready: true)
+        #expect(guide.skipped)
+        #expect(guide.step == .ready)
+    }
+}

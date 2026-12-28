@@ -52,7 +52,7 @@ struct WorkspacesSettingsView: View {
         SettingsSection(
             L10n.text("workspace.savedLayouts"),
             summary: L10n.text("workspace.explanation"),
-            action: SettingsSectionAction(
+            action: items.isEmpty ? nil : SettingsSectionAction(
                 title: L10n.text("settings.action.new"),
                 symbol: "plus.circle",
                 identifier: "workspaces-settings-new",
@@ -66,7 +66,7 @@ struct WorkspacesSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if items.isEmpty {
-                VStack(spacing: 12) {
+                VStack(spacing: CortaDesign.Spacing.row) {
                     Image(systemName: "square.grid.2x2")
                         .font(.system(size: 30, weight: .light))
                         .foregroundStyle(.secondary)
@@ -75,9 +75,16 @@ struct WorkspacesSettingsView: View {
                     Button(action: createWorkspace) {
                         Label(L10n.text("workspace.newAction"), systemImage: "plus")
                     }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
                     .disabled(!snapshot.isWritable)
                     .accessibilityIdentifier("workspaces.new")
+                    if !snapshot.isWritable {
+                        Button(action: refreshAll) {
+                            Label(L10n.text("sftp.action.refresh"), systemImage: "arrow.clockwise")
+                        }
+                        .cortaSecondaryGlassButton()
+                        .accessibilityIdentifier("workspaces.refresh")
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 20)
@@ -100,7 +107,7 @@ struct WorkspacesSettingsView: View {
                     .disabled(!snapshot.isWritable || snapshot.records.isEmpty)
                     .accessibilityIdentifier("workspaces.clear")
                 }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
             }
         }
         .settingTarget(.savedWorkspaces)
@@ -108,14 +115,14 @@ struct WorkspacesSettingsView: View {
 
     private var remoteProjectsSection: some View {
         SettingsSection(L10n.text("project.title"), summary: L10n.text("project.localDataHelp")) {
-            HStack(spacing: 12) {
+            HStack(spacing: CortaDesign.Spacing.row) {
                 Text(L10n.format("workspace.linkedRemoteCount", remoteProjects.projects.count))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 12)
                 Button(L10n.text("project.command")) {
                     app?.showRemoteProjects(for: nil)
                 }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
                 .accessibilityIdentifier("workspaces.remoteProjects")
             }
         }
@@ -123,7 +130,7 @@ struct WorkspacesSettingsView: View {
     }
 
     private func row(_ item: WorkspaceItem) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: CortaDesign.Spacing.row) {
             Image(systemName: symbol(for: item))
                 .foregroundStyle(item.action.isLive ? Color.accentColor : Color.secondary)
                 .frame(width: 18)
@@ -156,7 +163,7 @@ struct WorkspacesSettingsView: View {
             Button(item.action.isLive ? L10n.text("workspace.switchTo") : L10n.text("workspace.open")) {
                 app?.workspaces.request(item.id)
             }
-            .buttonStyle(.glass)
+            .cortaSecondaryGlassButton()
             .fixedSize()
             Menu {
                 Button(L10n.text("workspace.inspect")) { inspectingID = item.id }
@@ -164,7 +171,7 @@ struct WorkspacesSettingsView: View {
                     performRowIntent(intent, item: item)
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "ellipsis.circle").cortaIconTarget()
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

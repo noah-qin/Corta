@@ -14,194 +14,211 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import AppKit
+import CortaTerminal
 import SwiftUI
 
-/// A single choice with a capsule track and one crisp `NSGlassEffectView` pill
-/// driven by Core Animation for a sharp, 120fps slide with no glass-merging
-/// bleed. Keep the native segmented picker as the accessibility representation.
+/// Describes what an SSH connection will replace (or that it can only open a
+/// new window), captured when the dialog opens.
+nonisolated struct RemoteConnectTarget: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case replacePane(label: String, hasOutput: Bool, requiresConfirmation: Bool, isConnected: Bool)
+        case newWindowOnly
+    }
+
+    let kind: Kind
+
+    static let newWindowOnly = Self(kind: .newWindowOnly)
+
+    var canReplacePane: Bool {
+        if case .replacePane = kind { return true }
+        return false
+    }
+
+    func summary(inNewWindow: Bool) -> String {
+        guard !inNewWindow, case .replacePane(let label, let hasOutput, let requiresConfirmation, _) = kind else {
+            return L10n.text("ui.connect.dest.newWindow")
+        }
+        if requiresConfirmation {
+            return L10n.format("ui.connect.dest.replaceConfirm", label)
+        }
+        if hasOutput {
+            return L10n.format("ui.connect.dest.replaceWithOutput", label)
+        }
+        return L10n.format("ui.connect.dest.replaceIdle", label)
+    }
+}
+
+/// Single source of truth connecting the active mode, button label, enabled
+/// state, Return default action, and actual destination.
+nonisolated enum RemoteConnectPrimaryAction: Equatable, Sendable {
+    case browsePaneFiles
+    case browseEnteredHost
+    case connectInPaneChoice
+    case connectReplacingPane
+    case connectInNewWindow
+}
+
+nonisolated enum RemoteConnectRouting {
+    struct Context: Equatable, Sendable {
+        let mode: RemoteConnectMode
+        let fields: SSHTargetFields
+        let hasPaneFiles: Bool
+        let inNewWindow: Bool
+        let target: RemoteConnectTarget
+        let isPaneChoice: Bool
+    }
+
+    struct Resolution: Equatable, Sendable {
+        let action: RemoteConnectPrimaryAction
+        let enabled: Bool
+        let buttonTitle: String
+    }
+
+    struct ExecutionCallbacks {
+        var openPaneFiles: () -> Void
+        var openSFTP: (SSHTarget) -> Void
+        var selectPanePreset: (Preset) -> Void
+        var replacePane: (Preset) -> Void
+        var openNewWindow: (Preset) -> Void
+    }
+
+    static func resolve(_ context: Context) -> Resolution {
+        switch context.mode {
+        case .sftp:
+            if context.fields.isEmpty {
+                let enabled = context.hasPaneFiles && !context.fields.hasInvalidPort
+                return Resolution(
+                    action: .browsePaneFiles,
+                    enabled: enabled,
+                    buttonTitle: L10n.text("ui.connect.browsePaneFiles"))
+            }
+            return Resolution(
+                action: .browseEnteredHost,
+                enabled: context.fields.inputProblem == nil,
+                buttonTitle: L10n.text("ui.connect.action.browseFiles"))
+        case .ssh:
+            let enabled = !context.fields.isEmpty && context.fields.inputProblem == nil
+            if context.isPaneChoice {
+                return Resolution(
+                    action: .connectInPaneChoice,
+                    enabled: enabled,
+                    buttonTitle: L10n.text("sftp.host.connect"))
+            }
+            let opensNewWindow = context.inNewWindow || !context.target.canReplacePane
+            return Resolution(
+                action: opensNewWindow ? .connectInNewWindow : .connectReplacingPane,
+                enabled: enabled,
+                buttonTitle: L10n.text(
+                    opensNewWindow ? "ui.connect.action.connectNewWindow" : "sftp.host.connect"))
+        }
+    }
+
+    static func execute(
+        _ context: Context, capturedPaneExists: Bool = false, callbacks: ExecutionCallbacks
+    ) -> SSHTarget.Problem? {
+        let resolution = resolve(context)
+        guard resolution.enabled else {
+            return context.fields.isEmpty ? .host : context.fields.inputProblem
+        }
+        if resolution.action == .browsePaneFiles {
+            callbacks.openPaneFiles()
+            return nil
+        }
+        let parsed: SSHTarget
+        switch context.fields.target {
+        case .success(let value): parsed = value
+        case .failure(let problem): return problem
+        }
+        switch resolution.action {
+        case .browsePaneFiles:
+            callbacks.openPaneFiles()
+        case .browseEnteredHost:
+            callbacks.openSFTP(parsed)
+        case .connectInPaneChoice:
+            callbacks.selectPanePreset(SSHDestination.preset(for: parsed))
+        case .connectReplacingPane:
+            // The dialog holds the original pane weakly. Passing a missing
+            // pane to the replacement path would target the current focus.
+            let open = capturedPaneExists ? callbacks.replacePane : callbacks.openNewWindow
+            open(SSHDestination.preset(for: parsed))
+        case .connectInNewWindow:
+            callbacks.openNewWindow(SSHDestination.preset(for: parsed))
+        }
+        return nil
+    }
+}
+
+/// Keeps the primary button width stable when toggling Terminal and Files.
+struct RemoteConnectSubmitLabel: View {
+    let title: String
+    let reserveModeTitles: Bool
+    let minWidth: CGFloat
+
+    var body: some View {
+        if reserveModeTitles {
+            ZStack {
+                Text(L10n.text("sftp.host.connect")).opacity(0).accessibilityHidden(true)
+                Text(L10n.text("ui.connect.action.browseFiles")).opacity(0).accessibilityHidden(true)
+                Text(L10n.text("ui.connect.action.connectNewWindow")).opacity(0).accessibilityHidden(true)
+                Text(title)
+            }
+            .frame(minWidth: minWidth)
+        } else {
+            Text(title).frame(minWidth: minWidth)
+        }
+    }
+}
+
 struct RemoteConnectModePicker: View {
     @Binding var selection: RemoteConnectMode
     let isCompact: Bool
 
-    @FocusState private var focused: RemoteConnectMode?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.layoutDirection) private var direction
-
     var body: some View {
-        let terminal = L10n.text("ui.connect.mode.terminal")
-        let files = L10n.text("ui.connect.mode.files")
-        let right = direction == .leftToRight ? selection == .sftp : selection == .ssh
-        HStack(spacing: 0) {
-            segment(.ssh, title: terminal)
-            segment(.sftp, title: files)
-        }
-        .background {
-            SlidingGlassPill(
-                right: right,
-                reduceMotion: reduceMotion,
-                reduceTransparency: reduceTransparency
-            )
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .padding(2)
-        .background(.fill.tertiary, in: .capsule)
-        .overlay {
-            Capsule()
-                .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        CortaGlassSegmentedControl(
+            selection: $selection,
+            options: [
+                .init(selection: .ssh, title: L10n.text("ui.connect.mode.terminal")),
+                .init(selection: .sftp, title: L10n.text("ui.connect.mode.files")),
+            ],
+            accessibilityLabel: L10n.text("ui.connect.modeLabel"),
+            identifier: "connect-mode",
+            height: isCompact ? CortaDesign.Metrics.compactTarget : 24,
+            font: (isCompact ? Font.body : .title3).weight(.medium))
         .frame(maxWidth: isCompact ? 224 : 240)
-        .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
-            let leading = direction == .leftToRight ? KeyEquivalent.leftArrow : .rightArrow
-            selection = press.key == leading ? .ssh : .sftp
-            focused = selection
-            return .handled
-        }
-        .accessibilityRepresentation {
-            Picker(L10n.text("ui.connect.modeLabel"), selection: $selection) {
-                Text(terminal).tag(RemoteConnectMode.ssh)
-                Text(files).tag(RemoteConnectMode.sftp)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .accessibilityIdentifier("connect-mode")
-        }
-    }
-
-    private func label(_ title: String, selected: Bool) -> some View {
-        Text(title)
-            .font(isCompact ? .body : .title3)
-            .fontWeight(.medium)
-            .lineLimit(1)
-            .foregroundStyle(selected ? Color.white : Color.primary)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selection)
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: isCompact ? 20 : 24)
-            .contentShape(.capsule)
-    }
-
-    private func segment(_ mode: RemoteConnectMode, title: String) -> some View {
-        Button {
-            selection = mode
-        } label: {
-            label(title, selected: selection == mode)
-        }
-        .buttonStyle(.plain)
-        .buttonBorderShape(.capsule)
-        .focused($focused, equals: mode)
     }
 }
 
-private struct SlidingGlassPill: NSViewRepresentable {
-    let right: Bool
-    let reduceMotion: Bool
-    let reduceTransparency: Bool
+/// Reserve the same height for either mode, with a distinct destination
+/// for Files and no hidden interactive control in the tab order.
+struct RemoteConnectDestination: View {
+    let mode: RemoteConnectMode
+    @Binding var inNewWindow: Bool
+    var target: RemoteConnectTarget = .newWindowOnly
 
-    func makeNSView(context: Context) -> TrackView {
-        let view = TrackView()
-        view.update(right: right, animated: false, reduceTransparency: reduceTransparency)
-        return view
-    }
-
-    func updateNSView(_ view: TrackView, context: Context) {
-        view.update(right: right, animated: !reduceMotion, reduceTransparency: reduceTransparency)
-    }
-
-    final class TrackView: NSView {
-        private let glass = NSGlassEffectView()
-        private let opaquePill = NSView()
-        private var lastSize: CGSize = .zero
-        private var right = false
-
-        override init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            wantsLayer = true
-            glass.wantsLayer = true
-            glass.style = .regular
-            glass.tintColor = .controlAccentColor
-            opaquePill.wantsLayer = true
-            addSubview(glass)
-            addSubview(opaquePill)
-            refreshColors()
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidChangeEffectiveAppearance() {
-            super.viewDidChangeEffectiveAppearance()
-            refreshColors()
-        }
-
-        private func refreshColors() {
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                glass.tintColor = .controlAccentColor
-                opaquePill.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+    var body: some View {
+        ZStack(alignment: .leading) {
+            HStack(spacing: 8) {
+                Toggle(L10n.text("ui.connect.inNewWindow"), isOn: $inNewWindow)
+                    .disabled(!target.canReplacePane)
+                    .fixedSize()
+                    .accessibilityIdentifier("connect-new-window")
+                Text(target.summary(inNewWindow: inNewWindow))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(target.summary(inNewWindow: inNewWindow))
+                    .accessibilityIdentifier("connect-destination-summary")
             }
+            .modifier(RemoteConnectModeVisibility(visible: mode == .ssh))
+            Label(L10n.text("ui.connect.sftp.title"), systemImage: "folder")
+                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                .modifier(RemoteConnectModeVisibility(visible: mode == .sftp))
         }
-
-        override func layout() {
-            super.layout()
-            guard !bounds.isEmpty, bounds.size != lastSize else { return }
-            lastSize = bounds.size
-            let half = bounds.width / 2
-            let target = CGRect(x: right ? half : 0, y: 0, width: half, height: bounds.height)
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            glass.layer?.removeAnimation(forKey: "slide")
-            opaquePill.layer?.removeAnimation(forKey: "slide")
-            glass.cornerRadius = bounds.height / 2
-            opaquePill.layer?.cornerRadius = bounds.height / 2
-            glass.frame = target
-            opaquePill.frame = target
-            CATransaction.commit()
-        }
-
-        func update(right: Bool, animated: Bool, reduceTransparency: Bool) {
-            glass.isHidden = reduceTransparency
-            opaquePill.isHidden = !reduceTransparency
-            guard right != self.right else {
-                if !animated {
-                    glass.layer?.removeAnimation(forKey: "slide")
-                    opaquePill.layer?.removeAnimation(forKey: "slide")
-                }
-                return
-            }
-            self.right = right
-            guard !bounds.isEmpty else { return }
-            let activeLayer = (reduceTransparency ? opaquePill : glass).layer
-            let startX = (activeLayer?.presentation() ?? activeLayer)?.position.x
-            let half = bounds.width / 2
-            let target = CGRect(x: right ? half : 0, y: 0, width: half, height: bounds.height)
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            defer { CATransaction.commit() }
-            glass.layer?.removeAnimation(forKey: "slide")
-            opaquePill.layer?.removeAnimation(forKey: "slide")
-            glass.frame = target
-            opaquePill.frame = target
-            let endX = activeLayer?.position.x
-            guard animated, window?.isVisible == true,
-                let startX, let endX, abs(startX - endX) > 0.5
-            else { return }
-            let slide = CASpringAnimation(keyPath: "position.x")
-            slide.fromValue = startX
-            slide.toValue = endX
-            slide.mass = 1
-            slide.stiffness = 380
-            slide.damping = 32
-            slide.duration = slide.settlingDuration
-            if let rate = window?.screen?.maximumFramesPerSecond, rate >= 60 {
-                slide.preferredFrameRateRange = .init(minimum: 60, maximum: Float(rate), preferred: Float(rate))
-            }
-            glass.layer?.add(slide, forKey: "slide")
-            opaquePill.layer?.add(slide, forKey: "slide")
-        }
+        // Shorter translations can leave a gap after the last suggestion.
+        // Give that space to the destination row and yield it before scrolling hosts.
+        .frame(maxHeight: CortaDesign.Metrics.target, alignment: .leading)
+        .layoutPriority(-2)
     }
 }
 

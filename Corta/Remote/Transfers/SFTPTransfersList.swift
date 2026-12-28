@@ -69,8 +69,7 @@ struct SFTPTransfersList: View {
                 Text(L10n.text("sftp.transfers.title")).font(.headline)
                 Spacer()
                 Button(L10n.text("sftp.transfers.clear")) { model.clearFinishedTransfers() }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
+                    .cortaSecondaryGlassButton()
                     .disabled(!model.transfers.contains(where: \.isFinished))
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
@@ -171,7 +170,7 @@ private struct DirectoryDetails: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 7))
+        .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: CortaDesign.Radius.control))
     }
 }
 
@@ -179,6 +178,7 @@ private struct TransferRow: View {
     let transfer: SFTPBrowserModel.Transfer
     let model: SFTPBrowserModel
     @State private var expanded = false
+    @State private var showError = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -209,7 +209,9 @@ private struct TransferRow: View {
                 .truncationMode(.middle)
             if case .active(let completed, let total) = transfer.state {
                 Group {
-                    if let total, total > 0 {
+                    if let progress = model.transferQueue.progressByID[transfer.id], progress.totalUnitCount > 0 {
+                        ProgressView(progress)
+                    } else if let total, total > 0 {
                         ProgressView(value: Double(min(completed, total)), total: Double(total))
                     } else {
                         ProgressView()
@@ -257,12 +259,17 @@ private struct TransferRow: View {
             Text(L10n.text("sftp.transfer.skipped")).font(.caption).foregroundStyle(.secondary)
         case .failed(let message, _):
             // A symbol and the words, never the colour alone.
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.red)
-                .lineLimit(3)
-                .help(message)
-                .textSelection(.enabled)
+            DisclosureGroup(isExpanded: $showError) {
+                Text(verbatim: message).font(.callout)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } label: {
+                Label(showError ? L10n.text("panel.details") : message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(CortaDesign.Colors.statusError)
+                    .lineLimit(3)
+                    .help(message)
+            }
         }
     }
 
@@ -275,7 +282,11 @@ private struct TransferRow: View {
         switch transfer.state {
         case .queued, .active:
             iconButton("xmark.circle.fill", L10n.text("common.cancel")) {
-                model.cancelTransfer(transfer.id)
+                if let progress = model.transferQueue.progressByID[transfer.id] {
+                    progress.cancel()
+                } else {
+                    model.cancelTransfer(transfer.id)
+                }
             }
         case _ where transfer.canRetry:
             iconButton("arrow.clockwise.circle.fill", L10n.text("sftp.retry")) {
@@ -292,12 +303,12 @@ private struct TransferRow: View {
 
     private func iconButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 17))
+            Image(systemName: symbol).font(.system(size: 17)).cortaIconTarget()
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
         .help(title)
-        .accessibilityLabel(title)
+        .accessibilityLabel(title + " · " + transfer.label)
     }
 }
 
@@ -312,23 +323,40 @@ private struct TransferRow: View {
 /// for the file, which then downloads under the transfer queue with its
 /// progress, cancellation and errors.
 nonisolated struct SFTPDragItem: Sendable {
+    struct Download: Sendable {
+        let url: URL
+        let copy: SFTPBrowserModel.DragCopy
+    }
+
     let name: String
-    let export: @Sendable () async throws -> URL
+    let download: @Sendable () async throws -> Download
     /// The file has been handed over: the provider's completion has returned,
     /// and it is the system's copy from here on.
     var delivered: @Sendable (URL) async -> Void = { _ in }
+
+    /// A preview stays under the browser's ownership. A chosen sharing
+    /// service takes its own reference when the picker hands it the file.
+    func export() async throws -> URL {
+        try await download().url
+    }
+
+    /// A provider may still be reading after the browser closes. Pin only
+    /// this download through the synchronous copy and its completion callback.
+    func deliver(to receiver: (URL) -> Void) async throws {
+        let file = try await download()
+        withExtendedLifetime(file.copy) { receiver(file.url) }
+        await delivered(file.url)
+    }
 
     func itemProvider() -> NSItemProvider {
         let provider = NSItemProvider()
         provider.suggestedName = name
         provider.registerFileRepresentation(
             forTypeIdentifier: UTType.data.identifier, fileOptions: [], visibility: .all
-        ) { [export, delivered] completion in
+        ) { completion in
             Task.detached {
                 do {
-                    let url = try await export()
-                    completion(url, false, nil)
-                    await delivered(url)
+                    try await self.deliver { completion($0, false, nil) }
                 } catch {
                     completion(nil, false, error)
                 }

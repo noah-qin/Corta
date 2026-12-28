@@ -34,6 +34,13 @@ security report.
 
 ### What to include
 
+For a privacy or clipboard report, say which window was private and how
+the text moved between panes or apps. Use synthetic hostnames, paths
+and credentials. Check attachments separately. Corta's
+[sharing preview](docs/USER-GUIDE.md#private-sessions-and-sharing)
+only masks the text sent to the agent draft. Screenshots, exported
+files and ordinary copies can still contain the original values.
+
 - The Corta commit you tested.
 - The exact byte sequence or input that triggers the problem — a hex dump
   or a `printf` line beats a screenshot.

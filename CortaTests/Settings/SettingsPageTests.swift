@@ -84,7 +84,7 @@ struct SettingsPageTests {
     }
 
     @Test("settings write through to the configuration, with no second store")
-    func newControlsWriteTheConfiguration() {
+    func newControlsWriteTheConfiguration() async {
         let model = SettingsModel()
         let original = model.configuration
         defer {
@@ -97,17 +97,19 @@ struct SettingsPageTests {
         model.set(\.agentStatus, false)
         model.set(\.notifyFromPrograms, false)
         model.set(\.pasteWarning, .always)
-        model.set(\.copyOnSelectLocalOnly, true)
+        model.set(\.copyOnSelectLocalOnly, false)
         #expect(model.warnsOnPaste)
-        #expect(model.copyOnSelectLocalOnly)
+        #expect(!model.copyOnSelectLocalOnly)
+        await model.waitForPendingEdits()
         let store = ConfigurationStore.shared.configuration
         #expect(!store.agentStatus)
         #expect(!store.notifyFromPrograms)
         #expect(store.pasteWarning == .always)
         model.setAgentProcesses("agent-one")
+        await model.waitForPendingEdits()
         let file = (try? String(contentsOf: AppPaths.configFileURL, encoding: .utf8)) ?? ""
         for line in ["agent-status = false", "notify-from-programs = false", "paste-warning = always",
-            "copy-on-select-local-only = true", "agent-processes = agent-one"]
+            "copy-on-select-local-only = false", "agent-processes = agent-one"]
         {
             #expect(file.contains(line), "\(line) reaches the config file")
         }
@@ -146,7 +148,7 @@ struct SettingsPageTests {
             "settings.label.scrollback", "settings.label.bell", "settings.label.optionAsMeta",
             "settings.label.copyOnSelect", "settings.label.openLinksWith",
             "settings.label.allowClipboardCopy", "settings.label.openFileCommand",
-            "settings.label.shellIntegration", "settings.label.newWindow",
+            "settings.label.shellIntegration", "settings.label.newWindow", "settings.label.appLanguage",
             "settings.label.restoreWindows", "settings.label.restoreSSHDestinations",
             "settings.label.confirmClose",
             "settings.label.notifyOnLongTasks", "settings.label.longerThan",

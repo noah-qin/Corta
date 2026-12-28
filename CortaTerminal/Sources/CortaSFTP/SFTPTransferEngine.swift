@@ -46,11 +46,10 @@ import Synchronization
 /// - **Resumable partials.** The partial file's own mtime stores the
 ///   *source's* mtime at the moment the transfer started — restamped after
 ///   every block of a download, and when an interrupted upload is cleaned
-///   up, because every WRITE moves a server's mtime on. Resuming takes
-///   the partial's size as the offset and validates the endpoints: if the
-///   source's size or mtime no longer matches what the partial recorded,
-///   the partial is stale and the transfer restarts from zero instead of
-///   splicing two different files together.
+///   up, because every WRITE moves a server's mtime on. Size and date
+///   select a candidate. Resuming checks every byte of the saved prefix
+///   against the source, in blocks, before appending. This also applies
+///   to automatic retries. Validation reads do not count as progress.
 ///
 /// - **Typed failures.** Everything throws `SFTPError`. A server STATUS is
 ///   a definitive answer and is never retried; only transport-class
@@ -137,9 +136,10 @@ public final class SFTPTransferEngine: @unchecked Sendable {
         case fail
         /// Replace the destination.
         case overwrite
-        /// Continue a partial if one is present and still matches the
-        /// source; otherwise (and when none exists) transfer from zero and
-        /// replace the destination.
+        /// Continue a verified partial. Start from zero if absent or
+        /// known stale by size or date. Missing metadata or mismatched
+        /// bytes leave the partial in place and report its path as a
+        /// conflict. Choose a new name or explicitly overwrite to restart.
         case resume
         /// The caller decides per transfer, from what the engine found.
         case decide(@Sendable (SFTPConflict) -> ConflictResolution)
@@ -250,6 +250,7 @@ public final class SFTPTransferEngine: @unchecked Sendable {
         var policy: ConflictPolicy
         var partialDisposition: PartialDisposition
         var progress: ProgressHandler?
+        var editCondition: EditCondition?
     }
 
     struct LocalPartialIdentity: Equatable, Sendable {
@@ -296,17 +297,19 @@ public final class SFTPTransferEngine: @unchecked Sendable {
         partialDisposition: PartialDisposition = .automatic,
         progress: ProgressHandler? = nil
     ) async throws(SFTPError) -> SFTPTransferReceipt {
-        let claim = remoteClaim(remotePath)
+        try await upload(FileTransfer(
+            localPath: localSource.path, remotePath: remotePath, policy: policy,
+            partialDisposition: partialDisposition, progress: progress))
+    }
+
+    func upload(_ transfer: FileTransfer) async throws(SFTPError) -> SFTPTransferReceipt {
+        let claim = remoteClaim(transfer.remotePath)
         try await SFTPDestinationLocks.shared.acquire(claim)
         defer { SFTPDestinationLocks.shared.release(claim) }
         try await acquireTransferSlot()
         defer { releaseTransferSlot() }
         return try await withAttempts { (session: SFTPSession) async throws(SFTPError) in
-            try await self.uploadOnce(
-                FileTransfer(
-                    localPath: localSource.path, remotePath: remotePath, policy: policy,
-                    partialDisposition: partialDisposition, progress: progress),
-                session: session)
+            try await self.uploadOnce(transfer, session: session)
         }
     }
 

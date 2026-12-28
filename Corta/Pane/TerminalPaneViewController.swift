@@ -38,6 +38,8 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     var terminalView: TerminalView!
     var terminalRenderer: TerminalRenderer!
     var session: TerminalSession!
+    private(set) var isPrivate = false
+    let simulatorAuthorization = SimulatorAuthorization()
     var workspacePaneID: UUID?
     var isWorkspaceImport = false
     var pendingWorkspaceStart: WorkspacePaneStart?
@@ -55,12 +57,13 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     private var lastWorkspaceDirectory: String?
     var defersInitialShellSpawn = false
     private var restoredShellSpawn: Task<Void, Never>?
-    private var restoredInput: [UInt8] = []
+    private var restoredInput: RestoredInput?
     lazy var agents = PaneAgents(host: self)
     private var readerDemotion: DispatchWorkItem?
     private var idleGlyphTrim: DispatchWorkItem?
     private var didTrimIdleGlyphs = false
     private var readerHiddenSince: TimeInterval?
+    private var readerPassiveSince: TimeInterval?
     private var readerLastInput: TimeInterval?
 
     /// Decides when a frame is owed and draws it; the pane supplies the
@@ -131,6 +134,8 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     /// Runs once, as the first frame with output is prepared.
     var onFirstOutputFrame: (() -> Void)?
     var selection: TerminalSelection?
+    private(set) lazy var keyboardCopy = PaneKeyboardCopy(self)
+    var outputReviewPending = false
     /// Non-nil exactly when `isOperable` is false.
     var failureView: PaneFailureView?
     /// Shown from the moment this pane's session ends until a new one
@@ -190,15 +195,6 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         }
     }
 
-    /// The child sees the final size now, not after the debounce.
-    func endLiveResize() { resizeDebouncer?.flush() }
-
-    /// Read per pane, not at launch: a config change applies to the next
-    /// window, the only moment an initial size can apply.
-    private var configuredGridSize: TerminalSize {
-        let configuration = ConfigurationStore.shared.configuration
-        return TerminalSize(rows: UInt16(configuration.rows), columns: UInt16(configuration.columns))
-    }
     /// Frame minus content layout rect — the only measure that follows a tab
     /// bar appearing. Before the window exists, the titlebar alone.
     var windowChrome: CGFloat {
@@ -301,16 +297,19 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
     /// shell would run on as an orphan.
     func teardown() {
         guard !didTeardown else { return }
+        simulatorAuthorization.reset()
         didTeardown = true
         if pendingWorkspaceStart != nil { workspaceRecovery.dismiss() }
         restoredShellSpawn?.cancel()
         restoredShellSpawn = nil
-        restoredInput.removeAll()
+        restoredInput?.cancel()
+        restoredInput = nil
         terminalView?.discardComposition()
         focus.stop()
         inputSourceIndicator.stop()
         windowTitle.stop()
         search.close()
+        keyboardCopy.discard()
         composer.detach()
         commands.stop()
         agents.reset()
@@ -388,14 +387,6 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         return Self.actionOwnerClasses.contains { $0.instancesRespond(to: aSelector) }
     }
 
-    /// Every owner of an item's action gets its say; one that does not own
-    /// it answers yes.
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        actionOwners.allSatisfy {
-            ($0 as? NSMenuItemValidation)?.validateMenuItem(menuItem) ?? true
-        }
-    }
-
     /// Only what the pane itself does not answer: `NSObject`'s and
     /// `NSResponder`'s own selectors stay the pane's. Actions are sent on the
     /// main thread; one sent from another would not be forwarded, and the
@@ -420,6 +411,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         // view at its placeholder size would strand blank rows under the
         // prompt. The session is born at the target size, so nothing is lost.
         guard didSizeWindow, session != nil, let terminalRenderer, view.window != nil,
+            (splitController?.parent as? TabContainerViewController)?.defersTerminalResize != true,
             splitController?.splitTransition.isRunning != true,
             splitController?.isRearrangingPanes != true
         else { return }
@@ -437,6 +429,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         // selection or offset would name the wrong text. A row-only change is
         // ordinary growth, already handled.
         if lastRequestedSize.map({ $0.columns != size.columns }) ?? false {
+            keyboardCopy.discard()
             selection = nil
             scrollOffset = 0
         }
@@ -456,6 +449,19 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
 }
 
 extension TerminalPaneViewController {
+    /// Every owner of an item's action gets its say; one that does not own
+    /// it answers yes.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(reuseArgument(_:)) { return canReuseArgument }
+        if menuItem.action == #selector(toggleKeyboardCopy(_:)) {
+            return keyboardCopy.isActive || (isOperable && sessionEndedPanel == nil && !composer.isOpen
+                && terminalView?.hasMarkedText() == false)
+        }
+        return actionOwners.allSatisfy {
+            ($0 as? NSMenuItemValidation)?.validateMenuItem(menuItem) ?? true
+        }
+    }
+
     func updateReaderPriority(input: Bool = false) {
         guard let session, !didTeardown else { return }
         readerDemotion?.cancel()
@@ -474,15 +480,19 @@ extension TerminalPaneViewController {
             if readerHiddenSince == nil { readerHiddenSince = now }
             scheduleIdleGlyphTrim()
         }
+        let focused = splitController?.focusedPane == nil || isFocusedPane
+        terminalView?.renderPolicy?.paneFocusChanged(focused)
+        let selected = focused && window?.isKeyWindow == true
+        readerPassiveSince = visible && selected ? nil : (readerPassiveSince ?? now)
         let priority = ReaderPriorityPolicy.priority(
-            visible: visible, selected: true,
-            hiddenSince: readerHiddenSince, lastInput: readerLastInput, now: now)
+            visible: visible, selected: selected,
+            hiddenSince: readerPassiveSince, lastInput: readerLastInput, now: now)
         session.setReaderPriority(priority)
-        if priority == .interactive, !visible {
+        if priority == .interactive, let passive = readerPassiveSince {
             let work = DispatchWorkItem { [weak self] in self?.updateReaderPriority() }
             readerDemotion = work
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + ReaderPriorityPolicy.grace, execute: work)
+            let deadline = max(passive, readerLastInput ?? 0) + ReaderPriorityPolicy.grace
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline - now), execute: work)
         }
     }
 
@@ -612,10 +622,6 @@ extension TerminalPaneViewController {
             defersInitialShellSpawn = false
             installPaneViews(sizingView: grid == nil)
             installKeyboardModes(on: terminalView)
-            terminalView.onKeyBytes = { [weak self] bytes in
-                guard let self, bytes.count <= 4_096 - self.restoredInput.count else { return }
-                self.restoredInput.append(contentsOf: bytes)
-            }
             startRestoredShell(configuration: configuration, restore: restore)
             return
         }
@@ -703,17 +709,21 @@ extension TerminalPaneViewController {
     }
 
     private func startRestoredShell(configuration: Configuration, restore: RestoredRemoteAction) {
+        let input = RestoredInput()
+        restoredInput = input
+        terminalView.onKeyWrite = input.append
         let directory = inheritedWorkingDirectory
         let checked = inheritedDirectoryChecked
         inheritedDirectoryChecked = false
         let preset = preset
+        let origin = spawnOrigin
         restoredShellSpawn = Task { [weak self] in
             // This task begins after the synchronous layout restoration.
             guard !Task.isCancelled, let size = self?.restoredGridSize() else { return }
             guard let result = await PaneSpawn.startRestored(
                 size: size, directory: directory, directoryChecked: checked,
-                configuration: configuration, preset: preset) else { return }
-            guard !Task.isCancelled, let self, !self.didTeardown else {
+                configuration: configuration, preset: preset, origin: origin) else { return }
+            guard !Task.isCancelled, let self, !self.didTeardown, self.restoredInput === input else {
                 if case .success(let started) = result {
                     started.discard()
                 }
@@ -726,14 +736,13 @@ extension TerminalPaneViewController {
                 self.startReader(configuration: configuration, restore: restore)
                 self.updateReaderPriority()
                 self.resizeSessionToFitView(coalesce: false)
-                if !self.restoredInput.isEmpty {
-                    self.sendKeyBytes(self.restoredInput, from: self.terminalView)
-                }
+                input.replay { _ = self.sendKeyBytes($0, from: self.terminalView) }
             case .failure(let error):
-                self.terminalView.onKeyBytes = nil
+                input.cancel()
+                self.terminalView.onKeyWrite = nil
                 self.presentSpawnFailure(error, takesFocus: self.holdsWindowFocus)
             }
-            self.restoredInput.removeAll()
+            self.restoredInput = nil
         }
     }
 
@@ -807,7 +816,7 @@ extension TerminalPaneViewController {
             if strictRespawn, let command = remote.reconnectCommand {
                 return try PaneSpawn.respawn(
                     command, size: size, configuration: configuration, preset: preset,
-                    workingDirectory: inheritedWorkingDirectory)
+                    workingDirectory: inheritedWorkingDirectory, origin: spawnOrigin)
             }
             defer { inheritedDirectoryChecked = false }
             return try PaneSpawn.start(
@@ -815,7 +824,8 @@ extension TerminalPaneViewController {
                 scrollbackLimit: configuration.scrollbackLines,
                 commandHistoryLimit: configuration.commandHistoryLimit, preset: preset,
                 directoryCompletion: configuration.directoryCompletion,
-                historySuggestions: configuration.historySuggestions)
+                historySuggestions: configuration.historySuggestions,
+                origin: spawnOrigin)
         } catch {
             presentSpawnFailure(error)
             return nil
@@ -835,6 +845,7 @@ extension TerminalPaneViewController {
     /// Makes `started` this pane's session, coloured by the current theme.
     private func adopt(_ started: PaneSpawn.Started, size: TerminalSize) {
         session = started.session
+        terminalView?.resetDeliveredKeys()
         launchDirectory = started.directory
         lastWorkspaceDirectory = started.directory
         removeBootstrapFolder()
@@ -951,6 +962,7 @@ extension TerminalPaneViewController {
     }
 
     private func installTerminalCallbacks(on view: TerminalView) {
+        view.resetDeliveredKeys()
         frameLoop.install(on: view)
         pointer.install(on: view)
         installInputSourceIndicator(on: view)
@@ -958,8 +970,8 @@ extension TerminalPaneViewController {
         view.onEndedSessionKey = { [weak self] event in self?.sessionEnd.focusActions(event) ?? false }
         // `view` weakly too: the closure is stored on it, and a strong capture
         // kept every closed pane's view — and its drawables — alive.
-        view.onKeyBytes = { [weak self, weak view] bytes in
-            self?.sendKeyBytes(bytes, from: view)
+        view.onKeyWrite = { [weak self, weak view] bytes in
+            self?.sendKeyBytes(bytes, from: view) ?? false
         }
         installKeyboardModes(on: view)
         commands.installNativeIntegrations(on: view)
@@ -980,37 +992,42 @@ extension TerminalPaneViewController {
         inputSourceIndicator.start()
     }
 
-    /// A keystroke's bytes, to the child.
-    private func sendKeyBytes(_ bytes: [UInt8], from view: TerminalView?) {
-        guard isOperable else { return }
+    /// A keystroke's bytes, to the child. Returns true only when the active
+    /// session actually accepted the write.
+    @discardableResult
+    private func sendKeyBytes(_ bytes: [UInt8], from view: TerminalView?) -> Bool {
+        guard isOperable else { return false }
         // Reader priority was raised by the view's `noteUserInput`, and
         // by the session's own write.
-        if bytes.contains(0x0D) { taskNotifier.noteCommandSubmitted(in: view?.window) }
+        if !isPrivate, bytes.contains(0x0D) { taskNotifier.noteCommandSubmitted(in: view?.window) }
         pointer.returnToBottomOnInput()
-        // Ctrl-C under a large paste: queued behind it, the interrupt
-        // waited for the whole paste — or, past the back-pressure cap,
-        // was refused. It drops what is left of the paste and goes next,
-        // or, with a write blocked on a child not reading, is delivered
-        // as the signal the terminal would raise for it.
         if Paste.isInterrupt(bytes) {
             let interrupt = session.interruptPendingPaste()
             if interrupt.cancelledPaste {
                 view?.showToast(L10n.text("toast.pasteCancelled"), kind: .warning)
             }
-            if interrupt.signalled { return }
+            if interrupt.signalled { return false }
         }
         switch session.write(bytes) {
-        case .accepted, .failed: break // An async failure has its persistent recovery UI.
+        case .accepted:
+            return true
+        case .failed:
+            return false
         case .backpressured:
             view?.showToast(L10n.text("toast.inputBackpressured"), kind: .warning)
+            return false
         case .stopped:
             view?.showToast(L10n.text("toast.shellExited"), kind: .warning)
+            return false
         }
     }
 
     /// What the key encoder asks per keystroke: the terminal's modes and
     /// the settings that change what a key sends.
     private func installKeyboardModes(on view: TerminalView) {
+        view.keySessionID = { [weak self] in
+            self?.session?.id
+        }
         view.isNewLineMode = { [weak self] in
             self?.session?.isNewLineModeEnabled ?? false
         }
@@ -1023,8 +1040,8 @@ extension TerminalPaneViewController {
         view.applicationKeypad = { [weak self] in
             self?.session?.applicationKeypadEnabled ?? false
         }
-        view.optionAsMeta = {
-            ConfigurationStore.shared.configuration.optionAsMeta
+        view.optionBehavior = { flags in
+            ConfigurationStore.shared.configuration.sendsMeta(flags)
         }
         view.keybindings = {
             ConfigurationStore.shared.configuration.keybindings
@@ -1196,7 +1213,7 @@ extension TerminalPaneViewController {
             windowTitle.invalidateProcessFacts()
             windowTitle.apply()
         }
-        if boundary.hasShellIntegration {
+        if !isPrivate, boundary.hasShellIntegration {
             taskNotifier.noteCommandRunning(
                 boundary.isCommandRunning,
                 exitStatus: finished == nil ? nil : boundary.lastCompletedExitStatus,
@@ -1335,6 +1352,7 @@ extension TerminalPaneViewController {
     @MainActor
     private func noteChildExit(_ exit: ProcessExit, generation: Int) {
         guard !didTeardown, frameLoop.isCurrent(generation) else { return }
+        simulatorAuthorization.reset()
         agents.exited(exit) // Reads the final output itself first.
         // A dead child produces no output to rebuild the title; the `Remote: host`
         // badge would outlive its connection.
@@ -1500,9 +1518,11 @@ extension TerminalPaneViewController {
     }
 
     private func rebuildPane(strictRespawn: Bool, showsReconnectNotice: Bool) {
+        simulatorAuthorization.reset()
         restoredShellSpawn?.cancel()
         restoredShellSpawn = nil
-        restoredInput.removeAll()
+        restoredInput?.cancel()
+        restoredInput = nil
         // The grid it is shown at, while a session still says so; a pane
         // that never built starts from the configured one.
         // A restored connection (#519) has no session but sits in a sized
@@ -1520,6 +1540,7 @@ extension TerminalPaneViewController {
         // Its matches and any sweep in flight read the old session's grid.
         search.close()
         // The field goes with the session it was opened for; its draft stays.
+        keyboardCopy.discard()
         composer.detach()
         taskNotifier.cancel()
         frameLoop.detach()
@@ -1600,5 +1621,25 @@ extension TerminalPaneViewController {
         if let controller = viewIfLoaded?.window?.windowController as? TerminalWindowController {
             controller.workspaceCoordinator?.scheduleAutoSave(for: controller)
         }
+    }
+}
+
+extension TerminalPaneViewController {
+    var ipcPaneID: UUID { simulatorAuthorization.paneID }
+    var spawnOrigin: PaneSpawn.Origin { isPrivate ? .privateSession : .regular(ipcPaneID) }
+
+    convenience init(isPrivate: Bool) {
+        self.init(nibName: nil, bundle: nil)
+        self.isPrivate = isPrivate
+    }
+
+    /// The child sees the final size now, not after the debounce.
+    func endLiveResize() { resizeDebouncer?.flush() }
+
+    /// Read per pane, not at launch: a config change applies to the next
+    /// window, the only moment an initial size can apply.
+    private var configuredGridSize: TerminalSize {
+        let configuration = ConfigurationStore.shared.configuration
+        return TerminalSize(rows: UInt16(configuration.rows), columns: UInt16(configuration.columns))
     }
 }

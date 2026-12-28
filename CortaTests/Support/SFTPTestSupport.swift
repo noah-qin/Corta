@@ -64,6 +64,7 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
     @Guarded var lstatResults: [String: SFTPAttributes] = [:]
     @Guarded var lstatErrors: [String: SFTPError] = [:]
     @Guarded var madeDirectories: [String] = []
+    @Guarded var removalErrors: [String: SFTPError] = [:]
     @Guarded var removed: [String] = []
     @Guarded var removedDirectories: [String] = []
     @Guarded var renamed: [(from: String, to: String)] = []
@@ -118,8 +119,16 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
     }
 
     func makeDirectory(path: String) async throws(SFTPError) { $madeDirectories.mutate { $0.append(path) } }
-    func remove(path: String) async throws(SFTPError) { $removed.mutate { $0.append(path) } }
-    func removeDirectory(path: String) async throws(SFTPError) { $removedDirectories.mutate { $0.append(path) } }
+
+    func remove(path: String) async throws(SFTPError) {
+        $removed.mutate { $0.append(path) }
+        if let error = removalErrors[path] { throw error }
+    }
+
+    func removeDirectory(path: String) async throws(SFTPError) {
+        $removedDirectories.mutate { $0.append(path) }
+        if let error = removalErrors[path] { throw error }
+    }
 
     func rename(from oldPath: String, to newPath: String) async throws(SFTPError) {
         $renamed.mutate { $0.append((oldPath, newPath)) }
@@ -172,6 +181,17 @@ final class FakeSFTPClient: SFTPClient, @unchecked Sendable {
                 isUpload: true, remotePath: remotePath, localPath: localSource.path,
                 policy: Self.policyName(policy), disposition: partialDisposition),
             progress: progress)
+    }
+
+    @Guarded var editCondition: SFTPTransferEngine.EditCondition?
+
+    func uploadEdit(
+        from snapshot: URL, to remotePath: String, expecting condition: SFTPTransferEngine.EditCondition,
+        progress: SFTPTransferEngine.ProgressHandler?
+    ) async throws(SFTPError) -> SFTPTransferEngine.SFTPTransferReceipt {
+        editCondition = condition
+        return try await upload(
+            from: snapshot, to: remotePath, policy: .overwrite, partialDisposition: .remove, progress: progress)
     }
 
     private func transfer(

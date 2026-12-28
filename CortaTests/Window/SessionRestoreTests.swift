@@ -25,6 +25,38 @@ import Testing
 /// host-filtered can still carry a remote machine's path, and a directory on
 /// a volume that has gone away is just as unusable.
 struct SessionRestoreTests {
+    @Test("SSH restore is opt-in on both write and read", arguments: [false, true], [false, true])
+    func sshDestinationPrivacy(saveSSH: Bool, loadSSH: Bool) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let writer = SessionRestore(directory: root, storesSSHDestinations: saveSSH)
+        let reader = SessionRestore(directory: root, storesSSHDestinations: loadSSH)
+        let key = "fixture-user@fixture-host:25022 -i /fixture/key-file"
+        let slot = WorkspaceSlot(id: UUID())
+        let layout = PaneLayout.split(
+            vertical: false, position: 0.3,
+            first: .pane(directory: nil, presetName: "fixture-user@fixture-host:25022", remote: .target(key)),
+            second: .pane(directory: nil, presetName: "old-alias", isFocused: true, remote: .launcher, workspace: slot))
+        let frame = WindowState.Frame(NSRect(x: 0, y: 0, width: 900, height: 560))
+        writer.save([WindowState(frame: frame, layout: layout)])
+        let raw = try String(contentsOf: writer.fileURL, encoding: .utf8)
+        #expect(!raw.contains("presetName"))
+        #expect(!raw.contains("old-alias"))
+        for part in ["fixture-user", "fixture-host", ":25022", "key-file"] {
+            #expect(raw.contains(part) == saveSSH)
+        }
+        let remote: PaneRemoteRestore = saveSSH && loadSSH ? .target(key) : .launcher
+        let restored = try #require(reader.loadUnchecked().first)
+        #expect(restored.layout == .split(
+            vertical: false, position: 0.3,
+            first: .pane(directory: nil, remote: remote),
+            second: .pane(directory: nil, isFocused: true, remote: .launcher, workspace: slot)))
+
+        // Turning window restoration off clears the file under either SSH policy.
+        reader.clear()
+        #expect(!FileManager.default.fileExists(atPath: writer.fileURL.path))
+    }
+
     @Test("failed restore preserves the layout separately before clearing its marker")
     func failedRestoreIsArchived() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

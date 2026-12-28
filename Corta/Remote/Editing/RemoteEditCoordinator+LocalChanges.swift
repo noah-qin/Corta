@@ -121,18 +121,16 @@ extension RemoteEditCoordinator {
     /// File content I/O never inherits the UI actor, even with approachable
     /// concurrency enabled.
     @concurrent nonisolated func readDigest(at url: URL) async -> String? {
-        guard let before = DigestStamp(url) else { return nil }
-        if let cached = recentDigests.withLock({ $0[url] }), cached.0 == before {
-            return cached.1
-        }
-        guard let digest = RemoteEditStore.sha256Hex(ofFile: url) else { return nil }
-        if DigestStamp(url) == before {
+        try? await Self.coordinatedRead(at: url) { [self] file -> String? in
+            guard let before = DigestStamp(file) else { return nil }
+            if let cached = recentDigests.withLock({ $0[file] }), cached.0 == before { return cached.1 }
+            guard let digest = RemoteEditStore.sha256Hex(ofFile: file), DigestStamp(file) == before else { return nil }
             recentDigests.withLock {
                 if $0.count >= 64 { $0.removeAll(keepingCapacity: true) }
-                $0[url] = (before, digest)
+                $0[file] = (before, digest)
             }
+            return digest
         }
-        return digest
     }
 
     nonisolated struct DigestStamp: Equatable {
@@ -162,6 +160,44 @@ extension RemoteEditCoordinator {
             changedSeconds = info.st_ctimespec.tv_sec
             changedNanoseconds = info.st_ctimespec.tv_nsec
         }
+    }
+
+    /// A discard decision needs a readable, stable file even if the watch
+    /// has a cached digest for this name.
+    @concurrent nonisolated static func redownloadVersion(at url: URL) async throws
+        -> (stamp: CopyStamp, digest: String)
+    {
+        guard let stamp = CopyStamp(url), let digest = RemoteEditStore.sha256Hex(ofFile: url),
+            CopyStamp(url) == stamp else { throw POSIXError(.EIO) }
+        try Task.checkCancellation()
+        return (stamp, digest)
+    }
+
+    /// Coordinating may wait for another writer. Check the identity, size,
+    /// mtime and ctime again inside the accessor, with no actor hop to rename.
+    @concurrent nonisolated static func replaceRedownload(
+        _ incoming: URL, at local: URL, root: URL, expected: CopyStamp
+    ) async throws -> Bool {
+        var coordinationError: NSError?
+        var result: Result<Bool, Error>?
+        NSFileCoordinator().coordinate(
+            writingItemAt: local, options: .forReplacing, error: &coordinationError
+        ) { url in
+            result = Result {
+                guard url.standardizedFileURL == local.standardizedFileURL,
+                    RemoteEditStore.contains(url, in: root) else { throw POSIXError(.EACCES) }
+                try Task.checkCancellation()
+                guard let current = CopyStamp(url) else { throw POSIXError(.EIO) }
+                guard current == expected else { return false }
+                guard Darwin.rename(incoming.path, url.path) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                return true
+            }
+        }
+        if let result { return try result.get() }
+        if let coordinationError { throw coordinationError }
+        throw POSIXError(.EIO)
     }
 
     func setDigest(_ digest: String?, for copyID: String) {

@@ -354,34 +354,38 @@ struct QuadPipelineCacheTests {
     /// `binaryArchiveURL` says. Whether a pipeline was looked up or compiled
     /// is not something Metal exposes to a test.
     @Test func aColdCreationWritesThePipelineArchive() throws {
-        let device = try #require(MTLCreateSystemDefaultDevice())
-        guard let url = QuadPipelineCache.binaryArchiveURL else {
-            Issue.record("No cache directory available in this environment")
-            return
+        try QuadPipelineCache.$exerciseArchive.withValue(true) {
+            let device = try #require(MTLCreateSystemDefaultDevice())
+            guard let url = QuadPipelineCache.binaryArchiveURL else {
+                Issue.record("No cache directory available in this environment")
+                return
+            }
+            #expect(url.lastPathComponent == "QuadPipelines.metallib-archive")
+            try? FileManager.default.removeItem(at: url)
+            QuadPipelineCache.discardPipelines()
+            _ = try Metal4Backend(device: device)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            #expect(!(try Data(contentsOf: url)).isEmpty)
         }
-        #expect(url.lastPathComponent == "QuadPipelines.metallib-archive")
-        try? FileManager.default.removeItem(at: url)
-        QuadPipelineCache.discardPipelines()
-        _ = try Metal4Backend(device: device)
-        #expect(FileManager.default.fileExists(atPath: url.path))
-        #expect(!(try Data(contentsOf: url)).isEmpty)
     }
 
     /// A second backend is a cache hit and builds with an archive already on
     /// disk. Past a launch's first creation the archive is not read back
     /// (`QuadPipelineCache.firstCreationDone` says why).
     @Test func aSecondBackendBuildsWithTheArchiveOnDisk() throws {
-        let device = try #require(MTLCreateSystemDefaultDevice())
-        guard let url = QuadPipelineCache.binaryArchiveURL else {
-            Issue.record("No cache directory available in this environment")
-            return
+        try QuadPipelineCache.$exerciseArchive.withValue(true) {
+            let device = try #require(MTLCreateSystemDefaultDevice())
+            guard let url = QuadPipelineCache.binaryArchiveURL else {
+                Issue.record("No cache directory available in this environment")
+                return
+            }
+            try? FileManager.default.removeItem(at: url)
+            QuadPipelineCache.discardPipelines()
+            let first = try Metal4Backend(device: device)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            let second = try Metal4Backend(device: device)
+            #expect(first.device === second.device)
         }
-        try? FileManager.default.removeItem(at: url)
-        QuadPipelineCache.discardPipelines()
-        let first = try Metal4Backend(device: device)
-        #expect(FileManager.default.fileExists(atPath: url.path))
-        let second = try Metal4Backend(device: device)
-        #expect(first.device === second.device)
     }
 }
 

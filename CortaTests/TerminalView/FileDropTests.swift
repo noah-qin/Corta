@@ -60,12 +60,11 @@ struct FileDropTests {
         defer { pasteboard.releaseGlobally() }
         pasteboard.writeObjects([item])
         let drag = DropDraggingInfo(pasteboard)
-        let view = SFTPDropTargetView(frame: .zero)
-        view.model = model
-        #expect(view.draggingEntered(drag) == .copy)
-        #expect(view.draggingUpdated(drag) == .copy)
+        let view = SFTPListingTable.Coordinator(model)
+        view.path = model.currentPath
+        #expect(view.destination(drag, row: -1, operation: .on) == .current(path: model.currentPath))
         drag.source = NSObject()
-        #expect(view.draggingUpdated(drag).isEmpty)
+        #expect(view.destination(drag, row: -1, operation: .on) == nil)
         #expect(provider.reads.withLock { $0 } == 0)
     }
 
@@ -409,7 +408,7 @@ nonisolated private final class LazyDropProvider: NSObject, NSPasteboardItemData
 }
 
 @MainActor
-private final class DropDraggingInfo: NSObject, NSDraggingInfo {
+final class DropDraggingInfo: NSObject, NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     var source: AnyObject?
     var draggingSource: Any? { source }

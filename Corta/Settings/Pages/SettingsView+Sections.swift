@@ -31,7 +31,8 @@ extension SettingsView {
                     text: Binding(get: { navigation.shortcutSearch }, set: { navigation.editFilter($0) }))
                     .textFieldStyle(.plain).accessibilityIdentifier("shortcuts-search")
                     .onKeyPress(.escape) {
-                        guard !shortcutSearch.isEmpty else { return .ignored }
+                        guard !WorkspaceKeys.isComposing(NSApp.keyWindow?.firstResponder),
+                              !shortcutSearch.isEmpty else { return .ignored }
                         navigation.editFilter("")
                         return .handled
                     }
@@ -39,7 +40,7 @@ extension SettingsView {
                     Button {
                         navigation.editFilter("")
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
+                        Image(systemName: "xmark.circle.fill").cortaIconTarget()
                     }
                     .buttonStyle(.plain).accessibilityLabel(L10n.text("settings.search.clear"))
                 }
@@ -53,20 +54,26 @@ extension SettingsView {
                         ForEach(commands, id: \.self) { command in
                             LabeledContent(command.title) {
                                 HStack(spacing: 6) {
+                                    if let sequence = model.keybindings.sequences[command] {
+                                        Text(sequence.displayText).font(.caption).foregroundStyle(.secondary)
+                                    }
                                     ShortcutRecorder(
+                                        commandTitle: command.title,
                                         value: model.keybindings[command],
                                         onChange: { model.setShortcut($0, for: command) })
                                     // Only where there is something to restore; the
                                     // slot stays, so the recorders line up.
-                                    let isDefault = model.keybindings[command] == command.defaultShortcut
+                                    let isDefault =
+                                        !model.keybindings.hasOverride(command)
+                                        || model.keybindings[command] == command.defaultShortcut
                                     Button {
                                         model.resetShortcut(command)
                                     } label: {
-                                        Image(systemName: "arrow.counterclockwise")
+                                        Image(systemName: "arrow.counterclockwise").cortaIconTarget()
                                     }
                                     .buttonStyle(.borderless)
                                     .help(L10n.text("ui.shortcut.reset"))
-                                    .accessibilityLabel(L10n.text("ui.shortcut.reset"))
+                                    .accessibilityLabel(L10n.text("ui.shortcut.reset") + " · " + command.title)
                                     .opacity(isDefault ? 0 : 1)
                                     .disabled(isDefault)
                                     .accessibilityHidden(isDefault)
@@ -80,6 +87,20 @@ extension SettingsView {
             if matches.isEmpty {
                 ContentUnavailableView.search(text: shortcutSearch)
             }
+        }
+    }
+
+    var languageSection: some View {
+        SettingsSection(summary: model.configuration.appLanguage == L10n.language
+            ? "" : L10n.text("settings.help.appLanguage")) {
+            Picker(L10n.text("settings.label.appLanguage"), selection: bind(\.appLanguage)) {
+                ForEach(AppLanguage.allCases, id: \.self) { language in
+                    Text(verbatim: language.displayName).tag(language)
+                }
+            }
+            .accessibilityIdentifier("app-language")
+            .help(L10n.text("settings.help.appLanguage"))
+            .settingTarget(.appLanguage)
         }
     }
 

@@ -84,8 +84,8 @@ Copying a command from a web page where a hidden element appended
   (and the same feed through `bash <(…)` or `sh -c "$(curl …)"`),
   `sudo`, recursive forced `rm`, backslash-newline continuations and
   `ConcealingScalars`, regardless of bracketed paste. `always` gives the same
-  protection. `off` disables dialogs. The pane-local
-  suppression checkbox lasts only for the pane. The dialog names each risk
+  protection. `off` disables these content warnings. The suppression
+  checkbox lasts only for the pane. The dialog names each risk
   and displays concealed scalars as Unicode codes. Cancel queues no bytes;
   cancellation of an already queued paste still uses `Paste.closing`.
   Deterministic conservative patterns can produce false positives and do
@@ -103,20 +103,23 @@ Copying a command from a web page where a hidden element appended
   the bytes cannot be closed from here.
 - A newline warns even when the child claims `?2004`. Output can turn that
   mode on with nothing behind it that treats the markers as data, such as an
-  old line editor beyond `ssh`. The pane's suppression checkbox still lasts
-  only for that pane; `paste-warning = off` is what disables the dialog.
+  old line editor beyond `ssh`.
+- Production rules (§4.11) add a separate confirmation for each paste to
+  a matching host or an unverified remote destination. Neither the checkbox
+  nor `paste-warning = off` suppresses it. A change of protected destination
+  or foreground process group invalidates the approval.
 - A paste, like any other input, is bound to the session it was asked for. If
   that session has stopped, or the pane has a new one, by the time the warning
   is answered or the scan finishes, nothing is sent.
 
-**Send Selection to Agent Pane** and **Send Last Command Output to Agent
-Pane** enter the same paste path as Compose Text. The user starts the
-transfer between panes of one window, then sends from the agent pane’s
-in-memory draft. Before adding to the draft, review the preview. **Body
-only** removes the generated source header. It leaves any hostnames,
-paths, secrets or instructions in the terminal text itself. Both modes
-wrap the text in a code fence. An agent may still follow instructions
-inside it, just as with a manual paste.
+**Send Selection to Agent Pane**, **Send Last Command Output to Agent
+Pane** and the diagnostic preview target a local agent in the same window.
+Private panes are excluded. The user reviews a local preview before adding
+text to the destination's in-memory draft. **Body only** removes the
+generated source header. Masking is a separate, reversible step (§5).
+Review the remaining text for credentials and instructions. A code fence
+cannot prevent an agent from following instructions inside it. Adding a
+draft sends no input. Pasting the draft uses the Compose Text paste path.
 
 ### 2.4 URLs and hyperlinks
 
@@ -258,9 +261,12 @@ Useful — it is how copying from Neovim on a remote host reaches the local
 clipboard — and genuinely dangerous.
 
 Automatic copies of selected text are separate from OSC 52. With
-`copy-on-select-local-only = true`, Corta asks macOS to keep those copies
+`copy-on-select-local-only = true` (the default), Corta asks macOS to keep those copies
 off Universal Clipboard. Local apps may still read them. Manual copies
-with ⌘C or Copy use the normal clipboard.
+with ⌘C or Copy use the normal clipboard in regular windows. Private
+windows disable automatic selection copies, keep manual terminal copies
+on this Mac and refuse program-initiated clipboard writes even when
+`allow-clipboard-write` is enabled.
 
 - **Write** (remote sets the local clipboard): implemented in M7.11, off
   by default, behind `allow-clipboard-write`. Any output could place
@@ -587,6 +593,11 @@ application is frontmost the lock is open, and the titlebar says so. It is
 a user-facing option rather than a default because it is system-wide and
 also blocks accessibility clients, macro tools and text expanders.
 
+The optional `recall-hotkey` registers a single system shortcut without
+requesting Accessibility or Input Monitoring. It can reveal an existing
+ordinary terminal window, including a minimized one. It skips private
+windows and windows waiting on a sheet or close confirmation.
+
 ### 4.6 External automation is a third trust boundary
 
 Three routes let something *outside* a Corta window open one: Finder's
@@ -751,6 +762,20 @@ replaced, and bounded (`SFTPBrowserModel.peerText`, 2,048 scalars). The name
 sent back to the server stays as it came, which is why a Rename field starts
 from the raw name.
 
+**SFTP files stay remote until requested.** The table resolves file
+icons by extension. Quick Look and Share explicitly request a regular
+file through the transfer queue, check the connection generation and
+use a private staging area. A preview releases its copy when closed.
+Cancelling the share picker releases its staged copy. A service that
+requests a delegate can read the file after the browser closes. Corta
+tracks each shared URL and releases that copy when the service reports
+success or failure. If no delegate is requested, browser teardown releases
+the staged copy. If a service keeps its delegate and never identifies the
+file in a result, its copy can remain staged until the service releases
+the delegate or Corta quits. Other apps can retain their own copies.
+Check the file and the destination before sharing. File coordination during remote editing only coordinates
+local readers and writers. Remote conflict checks still apply.
+
 ### 4.9 Local status and themes cross no boundary
 
 The optional status bar reads local public OS counters and metadata. It neither
@@ -765,7 +790,135 @@ edits before saving. Input-source badges use OS metadata, not keystroke contents
 private IME modes are deliberately left unknown. Neither feature changes the
 execution or clipboard trust boundaries described above.
 
+### 4.10 Local simulator IPC (`simulator-cli`)
+
+The Android controller connects to the local emulator over loopback.
+Corta requests an ephemeral port with JWT authentication on startup.
+The screenshot, sensor, input and notification streams do not require
+opening a remote listener. Keep emulator credentials private.
+
+The sidebar can display the Duo model with the CLI disabled. Device
+frame loads the selected Xcode's DeviceKit into the app process. Corta
+checks that the resolved executable stays within its framework and checks
+the framework's Apple signature and bundle identifier before loading.
+The private API and its plug-ins depend on the local Xcode installation.
+The optional pose adapter is built from local Swift sources. It loads
+from the app’s Frameworks directory only after validating DeviceKit and
+matching its version and Xcode build. The build produces a type module and
+linker stub in the intermediates directory. No Apple framework or device
+asset is copied into the app. A different DeviceKit build retains the
+standard controls. The CLI cannot load an alternative adapter.
+
+The optional canvas adapter has its own load check. It requires the
+tested DeviceKit build plus the Apple signatures, bundle identifiers
+and version 699.4 of CoreDevice and CoreDeviceUtilities. It uses a
+barrier on the selected simulator's existing input channel and reads
+mechanical angle samples for the native view. Its absence leaves the
+pose controls usable. No angle, orientation or touch is sent during
+preparation. Selection of a display for capture stays on the public
+command line path.
+
+On the tested Xcode version, creating a DeviceKit view starts
+bidirectional clipboard sync by default, even in a non-key window.
+Before creating a device view or controls, Corta sets
+`pasteboardSyncEnabled` to false for that simulator in the current
+process's volatile argument domain. The change does not persist in
+Device Hub. This is an Xcode implementation detail. Other simulator
+clients can still sync the clipboard. Explicit paste and text input
+remain separate actions. Recheck the effective setting on newer builds.
+
+The optional iOS `pinch` action uses the same simulator HID service and
+input permission as taps. It targets a single simulator, holds both
+contacts on the original panel and lifts them on cancellation. A
+successful input request does not prove that the app accepted a gesture.
+
+Screenshot and video requests query the active integrated display
+through `devicectl`. They supply its numeric ID to `simctl io`. Two
+failed or ambiguous queries stop the request. Only repeated single-screen
+preview snapshots reuse a short-lived display ID.
+Use a trusted Xcode. Screen only avoids constructing the native view.
+Android frame artwork comes from the local SDK or the built-in fallback.
+Neither mode requires a web service for device skins.
+
+Opening the sidebar or filtering installed apps leaves CLI access off by
+default. **Enable & Continue** in the setup guide applies the selected
+limits on the permissions a user can grant. The following step can write
+instructions for selected tools. Skip it to leave those files alone.
+After partial success, check which
+files were updated before retrying. See [simulator settings](CONFIGURATION.md#simulator-testing).
+
+Enabling the CLI adds `Contents/Resources/bin` to new regular shells and
+exposes a Unix socket in a per-run `0700` directory.
+The socket mode is `0600`. The server checks the effective UID, a random
+32-byte token scoped to the pane and the live pane identity. Child processes
+inherit this bearer credential and share its grants. Enable the CLI only
+in trusted environments. Private panes receive no credential.
+
+Basic access covers discovery and limited status and capability queries.
+Screen details, recording paths and the foreground app require capture
+permission. Installation also requires control. Settings limit which
+purposes the user can grant through **Shell ▸ Terminal and Connection ▸ Simulator Permissions…**.
+Each grant lasts 15 minutes on a monotonic clock and applies to one pane.
+
+Revocation, expiry and narrower settings cancel pending work and stop the
+pane's recordings. Revoking extra permissions leaves basic discovery
+available. Shell exit, pane closure or disabling IPC revokes the credential.
+A replacement shell gets a new identity. Operations already sent to a
+device can take effect, and explicit exports remain on disk.
+
+- Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, fold and unfold on compatible devices, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
+- Input is limited to 64 KiB per request. The server admits 16 clients including running commands. Device mutations are serialized by rejecting concurrent operations. Subprocess pipes, image dimensions and wait durations are bounded.
+- `text` can replace the guest clipboard, which may sync with the host. Arguments may appear in shell history. Inspections, captures and recordings can include sensitive information. Native inspection skips nodes marked as password or secure fields. The iOS helper runs in a separate process with a restricted environment. It receives input text on standard input. Only inspection can retry reading a transient empty tree. Insertion is never replayed by the helper. It uses the simulator accessibility bridge for the foreground guest app. OCR fallback and image captures have no semantic password detection. Inspection is opt-in.
+- Android PNG captures travel over stdout. iOS uses a unique private file, removed after each capture. Private screenshots are pruned on capture by age, count and bytes and removed on disable or quit. Android live frames use a private temporary mapping. A local emulator public key is removed when its registration is released.
+- PNG and MP4 exports use new, owner-only files in home or temporary directories. Android recording uses a unique device file. Successful exports are checked for a playable video track before device cleanup. Failed exports can leave recovery copies on the device or in a private staging directory. Explicit exports persist.
+- A recording reserves its device before asynchronous setup. Revoking
+  a pane during setup cancels the pending recording. The app requests a
+  save after 170 seconds. On iOS the bundled helper accepts a device UUID,
+  a staging UUID and an optional numeric display ID. It runs a fixed
+  `simctl io` command and interrupts its own recorder if Corta exits or
+  180 seconds elapse. A crash can leave an unpublished staging file.
+
+### 4.11 Navigation and production hosts
+
+Quick Jump reads Git metadata off the main thread only for confirmed
+local working directories. It limits the files and entries examined,
+rejects symbolic links at the metadata leaf and requires matching
+pointers for linked checkouts. No Git hook or repository command runs.
+A recent directory is a suggestion from terminal reports. Opening one
+requires an explicit user choice.
+
+Failure inspection, keyboard selection of command output and command-scoped
+workspace search require retained prompt, output-start and completion
+marks. The shell supplies these marks, so they cannot authenticate output.
+**Copy Context** uses the local clipboard. **Reuse Recent Argument…**
+scans the current pane on request and adds a quoted word to its draft
+without keeping a separate history. Review both the text and destination
+before pasting. Credential filters can miss sensitive values.
+
+Server labels are local rules for Corta-initiated SSH targets. Terminal
+reports cannot assign a trusted staging badge or remove a production
+warning. With a production rule active, unverified remote destinations
+require explicit paste consent too. The destination and terminal session
+are checked again after review. Shell commands, jump hosts and same-user
+processes can obscure the actual destination. These labels give context
+and do not authenticate the remote host. The managed editor flags uploads
+to production and defaults to dismissal. These checks do not intercept
+commands typed directly into the shell.
+
+### 4.12 Terminal settings import
+
+The iTerm2 and Ghostty importer accepts regular files up to 1 MiB. It maps
+recognized settings to a limited set of Corta configuration lines and
+shows them before appending. It ignores commands, environment values,
+triggers, connection details and include directives. Conflicting shortcuts
+are skipped. The last import retains one in-memory backup until Corta quits.
+Undo checks the current file first to avoid overwriting subsequent edits.
+
 ## 5. Data at Rest
+
+**Private windows.** Corta keeps the live scrollback and shell integration data in memory. A private pane is excluded from restoration, workspace capture, reopening closed splits, shared search, recent failures, agent transfers and the global waiting queue. It adds no recent directory or SSH host, posts no program notifications, receives no simulator CLI credential and refuses terminal-initiated clipboard writes. Private spawns set `HISTFILE=/dev/null` and `SHELL_SESSIONS_DISABLE=1`. The standard zsh startup wrapper restores this history setting and sets `SAVEHIST=0` after the user’s `.zshrc` and again after `.zlogin` for login shells. Managed remote edits are disabled because they require persistent local copies. An isolated Files browser still permits explicit uploads and downloads. Saving or deleting a Remote Project changes the shared project list even from a private window. Private mode cannot control shell history, SSH files, child processes, remote servers or local clipboard readers. Deliberate exports and downloads persist.
+
+**Clipboard and redaction.** Automatic selection copies use the macOS current-host-only option by default. An explicit `copy-on-select-local-only = false` restores Universal Clipboard eligibility in regular windows. Private windows suppress automatic copies and use local-only terminal copies. Local apps and clipboard managers may still read the clipboard. Agent draft masking is a local, reversible preview of the bounded source snapshot. Rules can miss custom, split or truncated secrets. The text you confirm is the text handed to the destination composer. The terminal buffer, ordinary copies and file exports retain their original text.
 
 **Terminal contents are not automatically persisted.** Scrollback routinely
 contains credentials. Cold scrollback compression and search indexes remain
@@ -785,14 +938,22 @@ the RemoteEdit folder; only that exact name shape, only regular files.
 keeps other accounts out. Directories Corta creates for state are `0700`, and a
 state file an older build left wider is tightened, its ACL cleared, as it loads.
 
+**Moved-folder hints are private to this Mac.** Alongside the library,
+an owner-only `workspace-folders.plist` can hold up to 256 local paths
+and Foundation bookmarks. Treat these as sensitive path metadata. The
+hints are omitted from workspace exports. Resolving a hint suppresses UI
+and mounting. It never authorizes a path change. Review and confirm the
+mapping before saving. Old hints may persist until the background update
+finishes.
+
 **Saved workspaces contain local plaintext metadata.** Corta writes
 `workspaces.json` in Application Support with mode `0600` on explicit
 save, save as, rename, relocation, removal or clear, and auto-saves open
 workspaces (debounced, plus on window close and quit) independently of
 the restore switches. Workspace names, user-assigned tab names and
 confirmed local directories can reveal project information.
-The layout also records identifiers, window size, split proportions,
-initial focus, and manual connection or preset choices with optional
+The layout also records tab and pane IDs, preferred window size, split
+proportions, selected tab, initial focus, and manual connection or preset choices with optional
 local fallback folders. Auto-save only persists kernel-confirmed local
 directories, never creates missing directories or writes when nothing
 changed, preserves pending recovery cards and one-time local overrides
@@ -804,8 +965,10 @@ strictly into the latest record on disk under lock (preserving concurrent
 renames and never resurrecting deleted entries), and omits window
 coordinates, terminal output, commands, drafts, credentials, environment
 variables, host targets and preset definitions. Inspect or remove layouts
-under **Privacy & Security ▸ Local Data**. Removing them keeps other
-stores and running windows intact.
+under **Settings ▸ Workspaces**. Clearing saved workspaces under **Privacy &
+Security ▸ Local Data** also schedules removal of their local folder bookmarks.
+Running windows, restoration files and remote project links are independent.
+Private windows cannot be saved as workspaces.
 
 Opening a saved layout requires the designated local start directory to
 be usable when spawning its shell. An unavailable directory leaves that
@@ -840,11 +1003,20 @@ and waits for explicit action after restoration. The destination
 of a pane the connect sheet opened over SSH (host, user, port, and the identity
 file's path; never the key's contents) is written only when
 `restore-ssh-destinations` is on. Pending workspace slots never store
-preset names or SSH destinations. Setting `restore-windows = false` disables
-restoration, and writes no destination: the state file is cleared instead. A file
-this build cannot read in full is copied to `state.unread.json` before later
-saves resume. The file is
-owner-only (`0600`), as are `directory-history.json` and `recent-hosts.json`.
+preset names or SSH destinations. Version 4 can also retain a pending mapped or pathless local start.
+
+Turning off `restore-windows` stops restoration. The next layout save or
+quit clears the live `state.json` and `restore-in-progress` marker.
+The following recovery copies can still contain private layout metadata.
+
+- `state.failed-restore.json` holds a layout set aside after a failed restore.
+- `state.unread.json` preserves original data Corta could only partly read.
+- `state.pre-v2.json` preserves a readable legacy layout before V2 replaces it.
+  If an existing copy differs, Corta leaves the legacy layout and copy intact.
+
+Clearing saved workspaces or disabling restoration leaves these copies in
+place. No automatic expiry is applied. New state files use owner-only
+permissions (`0600`), as do `directory-history.json` and `recent-hosts.json`.
 Saved directories and host/preset metadata may themselves be sensitive.
 
 This is separate from AppKit restoration. Terminal windows set
@@ -874,14 +1046,17 @@ program notice and cancels pending delivery and expiry.
 at `~/.config/corta/config` with no credential-shaped field, and nothing
 from the terminal stream is ever written into it.
 
-**Remote project links are separate local plaintext records.** Saving a
+**Remote project links are separate local plaintext records.** The
+private project panel opens independent private SSH and SFTP sessions.
+Explicit changes to the project list are shared across windows. Saving a
 link writes the workspace UUID, host or SSH alias, optional username and
 port, alias selection flag and absolute remote directory to
 `remote-projects.json` in Application Support (mode `0600`). The user
 enters these or picks an alias. No pane report, window title or pending
 card supplies a destination. The file contains no key paths, passwords
 or prompt answers. Removing a workspace leaves this independent record
-available for removal under **Local Data ▸ Remote Projects…**. A new
+available for removal under **Settings ▸ Workspaces ▸ Remote Projects…** or
+**Window ▸ Remote Projects…**. A new
 workspace with the same name cannot claim it.
 
 Selecting or typing an alias reads the host list from SSH configuration.

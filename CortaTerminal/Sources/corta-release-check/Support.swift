@@ -67,7 +67,8 @@ func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespace
 
 /// The architectures `lipo` reports for an executable.
 func architectures(_ path: String) -> String {
-    trimmed(run("/usr/bin/lipo", ["-archs", path])?.stdout ?? "")
+    guard let result = run("/usr/bin/lipo", ["-archs", path]), result.status == 0 else { return "" }
+    return trimmed(result.stdout)
 }
 
 // MARK: - Bundle contents

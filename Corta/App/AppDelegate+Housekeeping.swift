@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import OSLog
 
 /// What launch and quit look after besides windows: resuming the saved
 /// arrangement once its file answers, a leftover export reported once, and
@@ -119,14 +120,26 @@ extension AppDelegate {
         pendingLayoutSave?.cancel()
         pendingLayoutSave = nil
         saveWindowStates(completion: writes)
-        if didQueueTerminationSave {
-            WorkspaceStore.writeQueue.async(group: writes) {}
-        } else {
-            workspaces.flushAllAutoSaves(into: writes)
+        if !didQueueTerminationSave {
+            // Direct will-terminate notification: cancellation is no longer
+            // available. Share the existing deadline and report any loss.
+            let batch = workspaces.flushAllAutoSaves()
+            DispatchQueue.global(qos: .userInitiated).async(group: writes) {
+                let outcome = batch.wait(until: deadline)
+                if outcome != .saved {
+                    Logger(subsystem: "dev.noahqin.Corta", category: "workspaces")
+                        .error("Final workspace save: \(String(describing: outcome), privacy: .public)")
+                }
+            }
+        }
+        // Enqueue after the last workspace saves have scheduled their bookmarks.
+        WorkspaceStore.writeQueue.async(group: writes) {
+            WorkspaceStore.bookmarkQueue.async(group: writes) {}
         }
         DirectoryHistoryStore.shared.flush(into: writes, deadline: deadline)
         RecentHostsStore.flushSharedAtQuit(into: writes, deadline: deadline)
         RemoteEditStore.flushSharedAtQuit(into: writes)
+        WorkspaceStore.bookmarkQueue.async(group: writes) {}
         return (writes, deadline)
     }
 

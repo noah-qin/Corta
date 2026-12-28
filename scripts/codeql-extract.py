@@ -27,7 +27,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "CortaTerminal"
-XCODE_TARGETS = {"CortaTerminal", "CortaSFTP", "corta-exec", "corta-image-decoder"}
+XCODE_MODULES = {"CortaTerminal", "CortaSFTP", "CortaPOSIX"}
+XCODE_TARGETS = XCODE_MODULES | {"CortaIPC", "CortaCommandLine", "corta-sim-ax",
+                                 "corta-exec", "corta-image-decoder"}
+SUPPLEMENTAL_TOOLS = ("corta-dump", "corta-bench", "corta-fuzz", "corta-record")
 NATIVE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 
 
@@ -39,14 +42,17 @@ def run(command):
 
 
 def build_app(derived_data):
-    run(["xcodebuild", "clean", "build", "-project", "Corta.xcodeproj", "-scheme", "Corta",
+    # Under the tracer each Swift frontend also extracts its primary files.
+    # Two concurrent ten-file extractions on macos-26 lost a whole batch to
+    # SIGKILL. Serialize only the traced build and cap primary files per job.
+    run(["xcodebuild", "clean", "build", "-jobs", "1", "-project", "Corta.xcodeproj", "-scheme", "Corta",
          "-configuration", "Debug", "-destination", "generic/platform=macOS",
          "-derivedDataPath", derived_data, "-disableAutomaticPackageResolution",
-         "-onlyUsePackageVersionsFromResolvedFile", "CODE_SIGNING_ALLOWED=NO",
+         "-onlyUsePackageVersionsFromResolvedFile", "-skipPackageUpdates", "CODE_SIGNING_ALLOWED=NO",
          "CODE_SIGNING_REQUIRED=NO", "DEVELOPMENT_TEAM=", "EXCLUDED_SOURCE_FILE_NAMES=*.metal",
          "COMPILER_INDEX_STORE_ENABLE=NO", "COMPILATION_CACHE_ENABLE_CACHING=NO",
          "SWIFT_ENABLE_COMPILE_CACHE=NO", "ARCHS=arm64", "ONLY_ACTIVE_ARCH=YES",
-         "-showBuildTimingSummary"])
+         "OTHER_SWIFT_FLAGS=$(inherited) -driver-batch-size-limit 8", "-showBuildTimingSummary"])
 
 
 def native_sources():
@@ -70,10 +76,10 @@ def build_c(derived_data):
 
 def supplemental_layout_supported(manifest, products):
     expected = XCODE_TARGETS | {"LicenseHeaders", "ReleaseCheck", "corta-license", "corta-release-check",
-                                "corta-dump", "corta-bench", "corta-fuzz"}
+                                *SUPPLEMENTAL_TOOLS}
     actual = {t["name"] for t in manifest["targets"] if t["type"] != "test"}
     return (actual == expected and not manifest.get("dependencies") and
-            all((products / (name + ".swiftmodule")).exists() for name in ("CortaTerminal", "CortaSFTP")))
+            all((products / (name + ".swiftmodule")).exists() for name in XCODE_MODULES))
 
 
 def build_swift_tools(derived_data):
@@ -94,12 +100,13 @@ def build_swift_tools(derived_data):
              "--product", product, "--arch", "arm64", "--disable-build-manifest-caching"])
     sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
     version = next(p["version"] for p in manifest["platforms"] if p["platformName"] == "macos")
-    for product in ("corta-dump", "corta-bench", "corta-fuzz"):
+    for product in SUPPLEMENTAL_TOOLS:
         target = next(t for t in manifest["targets"] if t["name"] == product)
         isolation = {"kind": {"defaultIsolation": {"_0": "nonisolated"}}, "tool": "swift"}
+        visibility = {"kind": {"enableUpcomingFeature": {"_0": "MemberImportVisibility"}}, "tool": "swift"}
         if (any(target.get(k) for k in ("path", "sources", "exclude", "resources", "pluginUsages")) or
-            any(s != isolation for s in target.get("settings", [])) or
-            any(d.get("byName", [None])[0] not in XCODE_TARGETS for d in target.get("dependencies", []))):
+            target.get("settings") != [isolation, visibility] or
+            any(d.get("byName", [None])[0] not in XCODE_MODULES for d in target.get("dependencies", []))):
             run(["swift", "build", "--package-path", PACKAGE, "--scratch-path", scratch,
                  "--product", product, "--arch", "arm64", "--disable-build-manifest-caching"])
             continue
@@ -108,6 +115,7 @@ def build_swift_tools(derived_data):
             raise RuntimeError(f"No sources for {product}")
         run(["xcrun", "swiftc", "-c", "-whole-module-optimization", "-Onone", "-swift-version", "6",
              "-D", "SWIFT_PACKAGE", "-D", "DEBUG", "-package-name", "cortaterminal",
+             "-enable-upcoming-feature", "MemberImportVisibility",
              "-module-name", product.replace("-", "_"), "-target", f"arm64-apple-macosx{version}",
              "-sdk", sdk, "-I", products, "-F", products / "PackageFrameworks",
              "-o", scratch / (product + ".o"), *sources])
@@ -118,6 +126,9 @@ def verify_coverage(language, database):
     if language == "swift":
         expected = [p.relative_to(ROOT).as_posix() for folder in (ROOT / "Corta", PACKAGE / "Sources")
                     for p in folder.rglob("*.swift")]
+        # The optional adapter is compiled by an Xcode script build phase.
+        # Compile-only declarations emit import metadata, never executable code.
+        expected.extend(["scripts/device-kit/Actions.swift", "scripts/device-kit/Canvas.swift"])
     else:
         expected = native_sources()
     with zipfile.ZipFile(archive) as source_archive:

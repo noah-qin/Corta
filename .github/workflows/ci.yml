@@ -196,7 +196,7 @@ jobs:
         if: needs.changes.outputs.core == 'true' && github.event_name != 'pull_request'
         run: >-
           swift test --package-path CortaTerminal -c release
-          --filter 'HotPathAllocationTests|snapshotIsolationAcrossCompaction'
+          --filter 'HotPathAllocationTests|snapshotIsolationAcrossCompaction|SFTPTransferTests/siblingListings'
 
       # The step above skips the real-OpenSSH suite: it needs an sshd. This
       # one starts a throwaway sshd on 127.0.0.1 with its own keys and config
@@ -305,27 +305,66 @@ jobs:
       - name: Check signed update-feed fixtures
         run: python3 -B -m unittest discover -s scripts/tests -p test_appcast_formats.py -v
 
+      # Resolve the pinned graph once, outside the build. A slow fetch should
+      # be distinguishable from compilation or a test that stops responding.
+      - name: Resolve app dependencies
+        if: needs.changes.outputs.app == 'true'
+        run: |
+          xcodebuild -resolvePackageDependencies -project Corta.xcodeproj -scheme Corta \
+            -derivedDataPath "$RUNNER_TEMP/corta-unit" -onlyUsePackageVersionsFromResolvedFile
+
       - name: Build and test
         id: tests
         if: needs.changes.outputs.app == 'true'
         env:
           TEST_RUNNER_CORTA_TEST_TIMEOUT_SCALE: "3"
         run: |
+          # A job timeout can discard the result bundle. Sample only this
+          # job's test host, once, if it is still running after two minutes.
+          (
+            host="$RUNNER_TEMP/corta-unit/Build/Products/Debug/CortaDev.app/Contents/MacOS/CortaDev"
+            report="$RUNNER_TEMP/corta-unit-sample.txt"
+            host_pid() {
+              ps -axo pid=,comm= | awk -v host="$host" '$2 == host {print $1; exit}'
+            }
+            pid=""
+            while :; do
+              sleep 10
+              current=$(host_pid)
+              if [[ "$current" != "$pid" ]]; then
+                pid="$current"
+                started=$SECONDS
+              fi
+              [[ -n "$pid" && $((SECONDS - started)) -ge 120 ]] || continue
+              /usr/bin/sample "$pid" 2 10 -file "$report" || exit 0
+              sed -n '/^Call graph:/,/^Total number in stack/p' "$report" | head -n 400
+              break
+            done
+          ) &
+          watcher=$!
+          trap 'kill "$watcher" 2>/dev/null || true' EXIT
+
+          # The hosted unit run needs the command tree, but no initial shell,
+          # update UI or interactive quit prompt. Keep the full Unit plan.
           xcodebuild test \
             -project Corta.xcodeproj \
             -scheme Corta \
             -destination 'platform=macOS' \
-            -testPlan Unit \
+            -testPlan Unit -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG CORTA_HEADLESS_TESTS' \
+            -derivedDataPath "$RUNNER_TEMP/corta-unit" \
+            -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
+            -hideShellScriptEnvironment -showBuildTimingSummary \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGNING_REQUIRED=NO \
             DEVELOPMENT_TEAM="" \
-            -resultBundlePath TestResults.xcresult \
-            -quiet
+            -resultBundlePath TestResults.xcresult
 
-      # `-quiet` hides every per-test line, so a green run says nothing about
-      # what it skipped. On this runner every rendering suite skips — the
-      # capability step above says why — and they used to do so invisibly.
+      # Keep counts next to the detailed build log. The capability step above
+      # explains why rendering suites can skip on the hosted runner.
       # Printing the counts is what keeps "passed" and "never ran" apart in
       # a log nobody downloads the result bundle for.
       - name: Summarise the test run
@@ -336,10 +375,14 @@ jobs:
           # green with no `tests:` line — the one thing keeping "passed" and
           # "never ran" apart, gone, silently. That is the failure class
           # this whole gate exists to remove.
+          # xcodebuild can exit successfully with a recorded failure. Fail
+          # this step too so the next one retains the bundle for diagnosis.
           set -o pipefail
           xcrun xcresulttool get test-results summary \
             --path TestResults.xcresult --format json \
-            | jq -r '"tests: total=\(.totalTestCount) passed=\(.passedTests) failed=\(.failedTests) skipped=\(.skippedTests) expected-failures=\(.expectedFailures)"'
+            | jq -er '
+                "tests: total=\(.totalTestCount) passed=\(.passedTests) failed=\(.failedTests) skipped=\(.skippedTests) expected-failures=\(.expectedFailures)",
+                if .failedTests == 0 then empty else error("Expected zero failed tests in xcresult") end'
 
       # Without the bundle a failed run is a scrolled-off log line. With it
       # the failing test, its message and its attachments come back.

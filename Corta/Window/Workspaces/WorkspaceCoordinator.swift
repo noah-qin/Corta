@@ -38,6 +38,30 @@ final class WorkspaceCoordinator {
         func matches(_ expected: WorkspaceStore.Snapshot) -> Bool { value.withLock { $0 == expected } }
     }
 
+    /// Remains current through the main-queue callback, even after detach.
+    nonisolated final class AutoSave: Sendable {
+        enum State { case queued, saved, failed, superseded }
+        enum FailureReason: Equatable, Sendable { case capacity, readOnly, writeFailed }
+
+        let finished = DispatchGroup()
+        private let status = Mutex(State.queued)
+        private let failure = Mutex<FailureReason?>(nil)
+        var state: State { status.withLock { $0 } }
+        var failureReason: FailureReason? { failure.withLock { $0 } }
+        var isCurrent: Bool { state != .superseded }
+
+        func supersede() { status.withLock { $0 = .superseded } }
+
+        func complete(saved: Bool, reason: FailureReason? = nil) {
+            status.withLock {
+                if $0 == .queued {
+                    $0 = saved ? .saved : .failed
+                    failure.withLock { $0 = saved ? nil : (reason ?? .writeFailed) }
+                }
+            }
+        }
+    }
+
     let store: WorkspaceStore
     private(set) var snapshot = WorkspaceStore.Snapshot()
     nonisolated let snapshotMirror = SnapshotMirror()
@@ -48,8 +72,11 @@ final class WorkspaceCoordinator {
     private var owners: [UUID: Owner] = [:]
     var openOwners: [TerminalWindowController] { owners.values.compactMap(\.controller) }
     var pendingAutoSaves: [UUID: DispatchWorkItem] = [:]
+    var writingAutoSaves: [UUID: AutoSave] = [:]
     var autoSaveSuspensionCount = 0
     var deferredAutoSaves: Set<UUID> = []
+    var renameTasks: [UUID: Task<Void, Never>] = [:]
+    var renameTaskVersions: [UUID: UInt64] = [:]
     private(set) var recent: [UUID] = []
 
     /// A presenter can await a user choice. It must check isCurrent before

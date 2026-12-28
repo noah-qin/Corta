@@ -311,6 +311,16 @@ public final class PTY: @unchecked Sendable {
         return result
     }
 
+    /// One attempt on the O_NONBLOCK primary. Never poll or retry here.
+    /// Return only the committed prefix. The serial writer owns the rest
+    /// and normal error handling, including EIO during a child exit.
+    func tryWritingKey(_ bytes: [UInt8]) -> Int {
+        bytes.withUnsafeBytes { buffer in
+            guard let base = buffer.baseAddress else { return 0 }
+            return descriptor.withNumber { max(0, Darwin.write($0, base, buffer.count)) } ?? 0
+        }
+    }
+
     public func write(_ bytes: UnsafeRawBufferPointer) throws(PTYError) -> Int {
         guard let base = bytes.baseAddress, !bytes.isEmpty else {
             guard !descriptor.isClosed else { throw .closed }
@@ -335,22 +345,14 @@ public final class PTY: @unchecked Sendable {
         return result
     }
 
-    @discardableResult
-    public func writeAll(_ bytes: UnsafeRawBufferPointer) throws(PTYError) -> Int {
-        var written = 0
-        while written < bytes.count {
-            written += try write(UnsafeRawBufferPointer(rebasing: bytes[written...]))
-        }
-        return written
-    }
-
     // MARK: - Window size
 
     /// The kernel raises `SIGWINCH` on the foreground group.
     public func resize(to size: TerminalSize) throws(PTYError) {
         var windowSize = size.winsize
         let code = descriptor.withNumber { fd -> Int32 in
-            ioctl(fd, TIOCSWINSZ, &windowSize) == 0 ? 0 : errno
+            while ioctl(fd, TIOCSWINSZ, &windowSize) != 0 { if errno != EINTR { return errno } }
+            return 0
         }
         guard let code else { throw .closed }
         guard code == 0 else { throw .resizeFailed(code: code) }
@@ -359,7 +361,8 @@ public final class PTY: @unchecked Sendable {
     public func size() throws(PTYError) -> TerminalSize {
         var windowSize = Darwin.winsize()
         let code = descriptor.withNumber { fd -> Int32 in
-            ioctl(fd, TIOCGWINSZ, &windowSize) == 0 ? 0 : errno
+            while ioctl(fd, TIOCGWINSZ, &windowSize) != 0 { if errno != EINTR { return errno } }
+            return 0
         }
         guard let code else { throw .closed }
         guard code == 0 else { throw .resizeFailed(code: code) }
@@ -385,9 +388,7 @@ extension PTY {
     /// The terminal's foreground group is the child's own — the shell is
     /// waiting at its prompt, not a job it started. Read from the kernel, so
     /// no output can forge it, unlike the OSC 133 state. False when unknown.
-    public var isChildInForeground: Bool {
-        foregroundProcessGroup == processIdentifier
-    }
+    public var isChildInForeground: Bool { foregroundProcessGroup == processIdentifier }
 
     public var hasForegroundJob: Bool {
         guard let group = foregroundProcessGroup else { return false }

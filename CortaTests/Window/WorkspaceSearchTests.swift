@@ -176,6 +176,39 @@ struct WorkspaceSearchTests {
         #expect(!search.reveal(replacement))
         #expect(scope.opened == nil)
     }
+
+    @Test func zeroResultStatesDistinguishTrueZeroPartialAndFilteredOut() async throws {
+        let host = SearchTestHost()
+        host.print("alpha beta\n")
+        let scope = TestWorkspaceSearchScope(host)
+        let search = scope.makeSearch()
+        search.query = "missing"
+        search.start()
+        await search.task?.value
+        #expect(search.zeroResultState == .noMatches)
+
+        // Filtered out by output mode preserves query on reset.
+        search.output = .failed
+        search.start()
+        await search.task?.value
+        #expect(search.zeroResultState == .filteredOut(metadataExcluded: 0, outputFilter: .failed))
+        search.clearFiltersAndSearch()
+        await search.task?.value
+        #expect(search.query == "missing" && search.output == .all)
+
+        // Unavailable session reports partialSources.
+        host.searchSessionID = nil
+        search.start()
+        await search.task?.value
+        #expect(search.zeroResultState == .partialSources(unavailable: 1, alternate: 0, skippedLongLines: false))
+
+        // Alternate screen keeps pagination pending (hasOlder).
+        host.searchSessionID = UUID()
+        host.print("\u{1b}[?1049hmissing")
+        search.start()
+        await search.task?.value
+        #expect(search.zeroResultState == .hasOlder)
+    }
 }
 
 extension PaneSearchTests {

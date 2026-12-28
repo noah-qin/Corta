@@ -106,6 +106,9 @@ public final class TerminalSession: @unchecked Sendable {
         var readerSource: ReaderSource?
         /// Replaces the PTY write.
         var writerSink: (@Sendable ([UInt8]) throws -> Void)?
+        /// Replaces `pty.resize(to:)`, receiving the real resize closure so
+        /// tests can inject failures on selected attempts.
+        var resizeSink: (@Sendable (TerminalSize, (TerminalSize) throws(PTYError) -> Void) throws(PTYError) -> Void)?
         /// Runs first in each queued resize, on the resize queue.
         var resizeWorkGate: (@Sendable () -> Void)?
         /// Runs between a resize's unlocked rebuild and its commit.
@@ -143,6 +146,7 @@ public final class TerminalSession: @unchecked Sendable {
 
     /// The newest requested size; older queued resizes are skipped.
     let requestedResize = Mutex<(serial: UInt64, size: TerminalSize)?>(nil)
+    let resizeCompletion = NSCondition()
 
     let resizeWorkGate: (@Sendable () -> Void)?
     let resizeCommitGate: (@Sendable () -> Void)?
@@ -267,6 +271,7 @@ public final class TerminalSession: @unchecked Sendable {
     static let maxResponseBytesPerBatch = 64 * 1024
 
     let writerSink: (@Sendable ([UInt8]) throws -> Void)?
+    let resizeSink: (@Sendable (TerminalSize, (TerminalSize) throws(PTYError) -> Void) throws(PTYError) -> Void)?
 
     /// Shared with the app's other sessions; charged after every slice and
     /// released when this session stops.
@@ -299,6 +304,7 @@ public final class TerminalSession: @unchecked Sendable {
         self.imageBudget = imageBudget
         readerSource = seams.readerSource
         writerSink = seams.writerSink
+        resizeSink = seams.resizeSink
         resizeWorkGate = seams.resizeWorkGate
         resizeCommitGate = seams.resizeCommitGate
         synchronizedOutputTimeout = seams.synchronizedOutputTimeout
@@ -325,8 +331,7 @@ public final class TerminalSession: @unchecked Sendable {
         if let imageBudget {
             state.withLock { current in
                 current.terminal.imageAllowanceProvider = { [weak self] in
-                    guard let self else { return 0 }
-                    return imageBudget.allowance(for: ObjectIdentifier(self))
+                    self.map { imageBudget.allowance(for: ObjectIdentifier($0)) } ?? 0
                 }
             }
         }
@@ -437,8 +442,7 @@ extension TerminalSession {
                         current.terminal.installCompression(result)
                         return true
                     }
-                    if installed { break }
-                    Thread.sleep(forTimeInterval: 0.0005)
+                    if installed || !self.waitOutResize() { break }
                 }
                 self.yieldToStateWaiters()
             }
@@ -485,6 +489,8 @@ extension TerminalSession {
     public enum ReaderPriority: Int, Sendable {
         case interactive = 0
         case background = 1
+        /// Keep visible builds moving while another split owns the keyboard.
+        case unfocused = 2
     }
 
     /// Only the reader changes its pthread QoS. Requests do not wake an idle PTY.
@@ -497,9 +503,12 @@ extension TerminalSession {
     func applyReaderPriority() {
         let requested = requestedReaderPriority.load(ordering: .acquiring)
         guard requested != appliedReaderPriority.load(ordering: .relaxed) else { return }
-        let qos =
-            requested == ReaderPriority.background.rawValue
-            ? QOS_CLASS_UTILITY : QOS_CLASS_USER_INITIATED
+        let qos: qos_class_t
+        switch ReaderPriority(rawValue: requested) ?? .interactive {
+        case .background: qos = QOS_CLASS_UTILITY
+        case .unfocused: qos = QOS_CLASS_DEFAULT
+        case .interactive: qos = QOS_CLASS_USER_INITIATED
+        }
         if pthread_set_qos_class_self_np(qos, 0) == 0 {
             appliedReaderPriority.store(requested, ordering: .releasing)
         }
@@ -577,49 +586,24 @@ extension TerminalSession {
     /// Idempotent. Pending input is discarded; a drain parked in `write(2)`
     /// fails with `EIO` once the child dies, then sees `stopped`.
     public func stop() {
-        let wasStopped = stopped.withLock { already -> Bool in
-            let was = already
-            already = true
-            return was
-        }
+        let wasStopped = stopped.withLock { already -> Bool in defer { already = true }; return already }
         guard !wasStopped else { return }
+        callbacks.withLock { $0.onOutput = nil }
+        wakeResizeWaiters()
         pendingWrites.withLock { $0.removeAll() }
-        // The grid stays readable, but its images no longer count against
-        // panes that are still live. Under `state`, so a slice the reader is
-        // applying cannot report again after this.
         if let imageBudget {
-            // As a waiter, or the reader holds the lock through the rest of
-            // its batch and closing a flooding pane stalls the main thread.
-            registerStateWaiter {
-                state.withLock { _ in imageBudget.release(ObjectIdentifier(self)) }
-            }
+            registerStateWaiter { state.withLock { _ in imageBudget.release(ObjectIdentifier(self)) } }
         }
         pty.terminate()
         pty.close()
     }
 }
 
-/// What the reader loop drains: a blocking read plus a readiness check.
-/// Tests inject a scripted source so exact chunk boundaries are
-/// deterministic; production reads the PTY and asks a zero-timeout `poll`
-/// whether more bytes are immediately available.
-struct ReaderSource {
-    /// Blocking read of up to `buffer.count` bytes; 0 at end of file.
-    var read: (UnsafeMutableRawBufferPointer) throws -> Int
-    /// Whether a read issued right now would return without blocking.
-    var isReadable: () -> Bool
-    /// Optional non-blocking read returning nil on `EAGAIN`, avoiding a
-    /// separate `poll(2)` between consecutive reads in a batch.
-    var readNonBlocking: ((UnsafeMutableRawBufferPointer) throws -> Int?)?
-}
-
 /// Starts the reader thread.
 private final class ReaderBox: NSObject {
     let session: TerminalSession
 
-    init(session: TerminalSession) {
-        self.session = session
-    }
+    init(session: TerminalSession) { self.session = session }
 
     func start() {
         let thread = Thread { [session] in

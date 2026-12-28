@@ -96,6 +96,7 @@ extension SFTPTransferQueue {
             {
                 return
             }
+            updateProgress(id, completed: progress.completedBytes, total: progress.totalBytes)
             transfers[index].state = .active(
                 completed: progress.completedBytes, total: progress.totalBytes)
             transfers[index] = Self.updatedRate(
@@ -118,6 +119,7 @@ extension SFTPTransferQueue {
             }
             transfers[index].filesCompleted = progress.filesCompleted
             transfers[index].filesTotal = progress.filesTotal
+            updateProgress(id, completed: progress.completedBytes, total: progress.totalBytes)
             transfers[index].state = .active(
                 completed: progress.completedBytes, total: progress.totalBytes)
             transfers[index] = Self.updatedRate(
@@ -175,6 +177,11 @@ extension SFTPTransferQueue {
     func setState(_ id: UUID, _ state: TransferState) {
         guard let index = transfers.firstIndex(where: { $0.id == id }) else { return }
         transfers[index].state = state
+        if transfers[index].isFinished {
+            progressByID[id]?.cancellationHandler = nil
+            if case .done(let bytes) = state { updateProgress(id, completed: max(1, bytes), total: max(1, bytes)) }
+            if case .cancelled = state { progressByID[id]?.cancel() }
+        }
         if case .active = state {} else { transfers[index].bytesPerSecond = nil }
         guard transfers[index].isFinished, let handler = finishHandlers.removeValue(forKey: id)
         else { return }
@@ -267,6 +274,7 @@ extension SFTPTransferQueue {
         guard let index = transfers.firstIndex(where: { $0.id == id }), transfers[index].canRetry,
             client != nil, let job = jobs[id]
         else { return }
+        resetProgress(id)
         transfers[index].state = .queued
         transfers[index].sampleTime = nil
         transfers[index].bytesPerSecond = nil

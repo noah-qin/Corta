@@ -31,12 +31,12 @@ extension TerminalSession {
         case failed
     }
 
-    /// Keyboard input only — never PTY output (`SECURITY.md` §6). Enqueues and
-    /// returns; a blocking `write(2)` measured 43 ms per MB once the PTY filled.
+    /// Keyboard input only — never PTY output (`SECURITY.md` §6). A short
+    /// key may go straight to an idle PTY. Never wait for the child.
     @discardableResult
     public func write(_ bytes: [UInt8]) -> WriteOutcome {
         setReaderPriority(.interactive)
-        return enqueueWrite([bytes])
+        return enqueueWrite([bytes], kind: .key)
     }
 
     /// A fixed focus protocol report, not user input. Preserve the reader's
@@ -114,6 +114,7 @@ extension TerminalSession {
     }
 
     enum WriteKind {
+        case key
         case input
         case paste(closing: [UInt8]?)
     }
@@ -123,21 +124,18 @@ extension TerminalSession {
     func enqueueWrite(_ chunks: [[UInt8]], kind: WriteKind = .input) -> WriteOutcome {
         let chunks = chunks.filter { !$0.isEmpty }
         guard !chunks.isEmpty else { return .accepted }
-        guard !stopped.withLock({ $0 }) else { return .stopped }
-        guard ioFailure == nil else { return .failed }
-        guard callbacks.withLock({ $0.childExit == nil }) else { return .stopped }
         var shouldSchedule = false
         let outcome = pendingWrites.withLock { pending -> WriteOutcome in
-            guard !pending.hungUp else { return .stopped }
+            // A direct key never passes through the drain's checks. Check here
+            // so it cannot slip in after stop or failure has cleared the queue.
+            // Both paths release their status locks before taking this lock.
+            let (failed, exited) = callbacks.withLock { ($0.ioFailure != nil, $0.childExit != nil) }
+            guard !stopped.withLock({ $0 }) else { return .stopped }
+            guard !failed else { return .failed }
+            guard !exited, !pending.hungUp else { return .stopped }
             guard Self.fitsWriteBudget(chunks, pendingBytes: pending.bytes) else { return .backpressured }
-            var pasteID: UInt64?
-            if case .paste(let closing) = kind {
-                pending.nextPasteID &+= 1
-                pasteID = pending.nextPasteID
-                pending.pastes[pending.nextPasteID] = PendingWrites.Paste(
-                    remaining: chunks.count, closing: closing)
-            }
-            for chunk in chunks { pending.push(chunk, paste: pasteID) }
+            admit(chunks, kind: kind, to: &pending)
+            guard pending.bytes > 0 else { return .accepted }
             if !pending.isDraining {
                 pending.isDraining = true
                 shouldSchedule = true
@@ -148,6 +146,26 @@ extension TerminalSession {
             writerQueue.async { [self] in drainPendingWrites() }
         }
         return outcome
+    }
+
+    private func admit(_ chunks: [[UInt8]], kind: WriteKind, to pending: inout PendingWrites) {
+        var pasteID: UInt64?
+        if case .paste(let closing) = kind {
+            pending.nextPasteID &+= 1
+            pasteID = pending.nextPasteID
+            pending.pastes[pending.nextPasteID] = PendingWrites.Paste(
+                remaining: chunks.count, closing: closing)
+        }
+        if case .key = kind, chunks.count == 1, !pending.isDraining, writerSink == nil, chunks[0].count <= 64 {
+            // The queue lock serializes admission with pastes and replies.
+            // No write is in flight. Even if only a prefix fits, no later
+            // chunk may overtake the remainder.
+            let sent = pty.tryWritingKey(chunks[0])
+            if sent == chunks[0].count { return }
+            pending.push(sent == 0 ? chunks[0] : Array(chunks[0].dropFirst(sent)))
+        } else {
+            for chunk in chunks { pending.push(chunk, paste: pasteID) }
+        }
     }
 
     private static func fitsWriteBudget(_ chunks: [[UInt8]], pendingBytes: Int) -> Bool {

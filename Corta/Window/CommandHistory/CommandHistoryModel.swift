@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import CoreText
 import CortaTerminal
 import Observation
 
@@ -80,6 +81,13 @@ final class CommandHistoryModel {
     /// successful Fill or Run) wants the window to close, same moment the
     /// AppKit version called `window?.close()` directly.
     var onDismiss: (() -> Void)?
+    /// Latest feedback produced by `run(id:shown:)` / `fill(id:)`, useful
+    /// for tests and inline inspection without coupling to toast layers.
+    private(set) var lastNotice: String?
+
+    enum RunOutcome: Equatable {
+        case unavailable, failed, ran, filledForReview
+    }
 
     private static let timestampFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -103,6 +111,7 @@ final class CommandHistoryModel {
     }
 
     private(set) var knownHosts: [String] = []
+    var hasRecords: Bool { !cachedRecords.isEmpty }
     private var cachedRecords: [CommandRecord] = []
     private var cachedRows: [Row] = []
     private var currentDirectory: String?
@@ -293,6 +302,53 @@ extension CommandHistoryModel {
                 commandText ?? L10n.text("commandHistory.textGone")))
     }
 
+    func resetFilters() {
+        directoryOnly = false
+        projectOnly = false
+        exitFilter = .any
+        hostScope = .any
+        query = ""
+    }
+
+    func clearScopeFilters() {
+        directoryOnly = false
+        projectOnly = false
+        exitFilter = .any
+        hostScope = .any
+    }
+
+    var hasActiveScopeFilters: Bool {
+        directoryOnly || projectOnly || exitFilter != .any || hostScope != .any
+    }
+
+    var hasMatchesOutsideScopeFilters: Bool {
+        guard rows.isEmpty, hasActiveScopeFilters else { return false }
+        return !Self.filter(cachedRows, query: query).isEmpty
+    }
+
+    var unsearchableRecordCount: Int {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        guard !needle.isEmpty else { return 0 }
+        let root = currentDirectory.flatMap { projectRoots[$0] }
+        return zip(cachedRecords, cachedRows).reduce(0) { count, pair in
+            let (record, row) = pair
+            guard row.commandText == nil else { return count }
+            if directoryOnly, let currentDirectory, record.workingDirectory != currentDirectory { return count }
+            switch hostScope {
+            case .any: break
+            case .local: if record.host != nil { return count }
+            case .host(let name): if record.host != name { return count }
+            }
+            if projectOnly, let root, record.workingDirectory.flatMap({ projectRoots[$0] }) != root { return count }
+            switch exitFilter {
+            case .any: break
+            case .succeeded: if record.exitStatus != 0 { return count }
+            case .failed: if !record.didFail { return count }
+            }
+            return count + 1
+        }
+    }
+
     func clearHistory() {
         pane?.session?.clearCommandRecords()
         refresh()
@@ -309,11 +365,18 @@ extension CommandHistoryModel {
 
     func fill(id: Int) {
         guard let pane, let record = record(id: id), let text = pane.shell.commandLineText(for: record)
-        else { return }
-        guard pane.shell.fillPrompt(with: text) else {
-            pane.terminalView?.showToast(L10n.text("toast.cannotFillPrompt"), kind: .warning)
+        else {
+            refresh()
+            lastNotice = L10n.text("toast.cannotFillPrompt")
+            pane?.terminalView?.showToast(lastNotice!, kind: .warning)
             return
         }
+        guard pane.shell.fillPrompt(with: text) else {
+            lastNotice = L10n.text("toast.cannotFillPrompt")
+            pane.terminalView?.showToast(lastNotice!, kind: .warning)
+            return
+        }
+        lastNotice = nil
         onDismiss?()
     }
 
@@ -321,43 +384,104 @@ extension CommandHistoryModel {
     /// - Parameter shown: the text the row drew. The grid is read again
     ///   here, and output can have rewritten the record's row since the
     ///   list last refreshed.
-    func run(id: Int, shown: String?) {
-        guard let pane, let record = record(id: id), let text = pane.shell.commandLineText(for: record)
-        else { return }
+    struct RunActions {
+        let readCommand: (Int) -> String?
+        let fill: (String) -> Bool
+        let fillAndRun: (String) -> Bool
+        let showToast: (String) -> Void
+    }
+
+    @discardableResult
+    func run(id: Int, shown: String?) -> RunOutcome {
+        guard let pane else {
+            lastNotice = L10n.text("toast.cannotFillPrompt")
+            return .unavailable
+        }
+        return performRun(
+            id: id,
+            shown: shown,
+            actions: RunActions(
+                readCommand: { [weak self, weak pane] targetID in
+                    guard let self, let pane, let record = self.record(id: targetID) else { return nil }
+                    return pane.shell.commandLineText(for: record)
+                },
+                fill: { [weak pane] text in pane?.shell.fillPrompt(with: text) ?? false },
+                fillAndRun: { [weak pane] text in pane?.shell.fillAndRunPrompt(with: text) ?? false },
+                showToast: { [weak pane] message in
+                    pane?.terminalView?.showToast(message, kind: .warning)
+                }))
+    }
+
+    @discardableResult
+    func performRun(id: Int, shown: String?, actions: RunActions) -> RunOutcome {
+        guard let text = actions.readCommand(id) else {
+            refresh()
+            let message = L10n.text("toast.cannotFillPrompt")
+            lastNotice = message
+            actions.showToast(message)
+            return .unavailable
+        }
         // The row shows one line, truncated, and a record is OSC 133 marks
         // that any output can forge: what was never on show is filled, read
         // at the prompt, and run by the user's Return.
-        let written =
-            Self.runs(text, shown: shown, shownWidth: shownCommandWidths[id])
-            ? pane.shell.fillAndRunPrompt(with: text) : pane.shell.fillPrompt(with: text)
+        let shouldRun = Self.runs(text, shown: shown, shownWidth: shownCommandWidths[id])
+        let written = shouldRun ? actions.fillAndRun(text) : actions.fill(text)
         guard written else {
-            pane.terminalView?.showToast(L10n.text("toast.cannotFillPrompt"), kind: .warning)
-            return
+            let message = L10n.text("toast.cannotFillPrompt")
+            lastNotice = message
+            actions.showToast(message)
+            return .failed
         }
+        if shouldRun {
+            lastNotice = nil
+            onDismiss?()
+            return .ran
+        }
+        let message = L10n.text("toast.historyFilledNotRun")
+        lastNotice = message
+        actions.showToast(message)
         onDismiss?()
+        return .filledForReview
     }
 
     /// Whether Run may send Return after `text`: the row drew this very
     /// text, and all of it.
     nonisolated static func runs(_ text: String, shown: String?, shownWidth: CGFloat?) -> Bool {
-        text == shown && runsAsShown(text, shownWidth: shownWidth)
+        // A shell can distinguish different byte spellings of the same Unicode path.
+        guard let shown, text.utf8.elementsEqual(shown.utf8) else { return false }
+        return runsAsShown(text, shownWidth: shownWidth)
     }
 
     /// One line that fit where the row drew it. Wider, the row's tail
     /// truncation hid the end — `make test` padded out to a payload — so it
     /// is filled instead. Measured, not counted: a wide character takes two
     /// columns, and the column is as wide as the window leaves it. No width
-    /// reported yet is not shown. A tab is not shown as what it sends either.
+    /// reported yet is not shown. Control, line-separator and concealing
+    /// scalars (including tabs, CR/LF, ANSI escapes, bidi overrides and
+    /// zero-width characters) cannot be verified as displayed.
     nonisolated static func runsAsShown(_ text: String, shownWidth: CGFloat?) -> Bool {
-        guard let shownWidth,
-            !text.unicodeScalars.contains(where: { $0.value == 0x0A || $0.value == 0x0D || $0.value == 0x09 })
+        guard let shownWidth, shownWidth.isFinite, shownWidth > 0, !text.isEmpty,
+            !text.unicodeScalars.contains(where: { scalar in
+                let value = scalar.value
+                return value < 0x20 || value == 0x7F || (0x80...0x9F).contains(value)
+                    || value == 0x2028 || value == 0x2029 || ConcealingScalars.contains(value)
+            })
         else { return false }
-        return commandWidth(text) <= shownWidth
+        let width = commandWidth(text)
+        return width > 0 && width <= shownWidth
     }
 
     /// The row's command text width, as `commandFont` lays it out.
     nonisolated static func commandWidth(_ text: String) -> CGFloat {
-        NSAttributedString(string: text, attributes: [.font: commandFont()]).size().width
+        // Keep the font on the line itself. NSStringDrawing can raise an
+        // exception while copying attributes for a fallback glyph (U+3000).
+        // The typographic advance includes spaces at the end of the row.
+        guard !text.isEmpty, let content = CFAttributedStringCreateMutable(nil, 0) else { return 0 }
+        CFAttributedStringReplaceString(content, CFRange(location: 0, length: 0), text as CFString)
+        let range = CFRange(location: 0, length: CFAttributedStringGetLength(content))
+        CFAttributedStringSetAttribute(content, range, kCTFontAttributeName, commandFont())
+        let line = CTLineCreateWithAttributedString(content)
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
     }
 
     /// The command column's font, one for drawing and measuring.

@@ -39,8 +39,7 @@ nonisolated struct Configuration: Equatable, Sendable {
     enum Appearance: String, CaseIterable, Sendable {
         /// Follow macOS, switching live when the system does.
         case auto
-        case light
-        case dark
+        case light, dark
     }
 
     /// What it takes to open a link.
@@ -137,6 +136,7 @@ nonisolated struct Configuration: Equatable, Sendable {
     var theme: String = Theme.corta.name
     /// The dark appearance's theme when it is not `theme`.
     var darkTheme: String?
+    var appLanguage: AppLanguage = .system
     var appearance: Appearance = .auto
     var scrollbackLines: Int = 10_000
     /// Caps `CommandRecordStore`'s structured command records per session,
@@ -158,7 +158,9 @@ nonisolated struct Configuration: Equatable, Sendable {
     /// default because it is not silent: the pane shows a toast
     /// (`TerminalView.showToast`).
     var copyOnSelect: Bool = true
-    var copyOnSelectLocalOnly = false
+    /// Automatic copies stay on this Mac unless the user explicitly opts out.
+    var copyOnSelectLocalOnly = true
+    var serverEnvironments = ServerEnvironments()
     /// Content warnings also apply when the child enabled bracketed paste.
     var pasteWarning: PasteWarning = .dangerous
 
@@ -196,6 +198,9 @@ nonisolated struct Configuration: Equatable, Sendable {
     /// ⌥ sends ESC plus the base character, as readline expects. Off by
     /// default: on a Mac, Option types é, ø and dead keys.
     var optionAsMeta: Bool = false
+    var leftOption: OptionBehavior = .inherit
+    var rightOption: OptionBehavior = .inherit
+    var recallHotKey: Shortcut?
 
     /// Case-sensitive search. The search bar's toggle writes it, so the choice
     /// survives a restart.
@@ -245,6 +250,16 @@ nonisolated struct Configuration: Equatable, Sendable {
     /// Reopen last run's windows, splits and directories.
     var restoreWindows: Bool = true
     var restoreSSHDestinations = false
+    /// Whether Corta runs its opt-in local Unix socket IPC server and injects
+    /// the bundled `corta` CLI into newly spawned shells' `PATH`. Off by
+    /// default so users who do not need simulator control get zero sockets,
+    /// zero env vars, and zero temporary files.
+    var simulatorCLI: Bool = false
+    var androidPerformance: AndroidPerformance = .compact
+    var simulatorCLICapture = true
+    var simulatorCLIInput = true
+    var simulatorCLIInstall = true
+    var simulatorCLIShutdown = false
     /// Ask before closing a pane with a running child process.
     var confirmClose: Bool = true
     /// Share the room equally as panes open and close, keeping placed dividers.
@@ -310,9 +325,7 @@ nonisolated struct Configuration: Equatable, Sendable {
             notificationMigration.observe(key: key, line: rawLine)
             if Self.retiredKeys.contains(key) { continue }
             if key.hasPrefix("theme.") {
-                if applyThemeKey(key, value: value, drafts: &themeDrafts, order: &themeOrder) {
-                    continue
-                }
+                if applyThemeKey(key, value: value, drafts: &themeDrafts, order: &themeOrder) { continue }
                 unknown.append((key, value))
             } else if key.hasPrefix("preset.") {
                 if let name = applyPresetKey(key, value: value, drafts: &presetDrafts, order: &presetOrder) {
@@ -320,14 +333,8 @@ nonisolated struct Configuration: Equatable, Sendable {
                     continue
                 }
                 unknown.append((key, value))
-            } else if key.hasPrefix("bind.") {
-                if let command = TerminalCommand(rawValue: String(key.dropFirst("bind.".count))) {
-                    // Empty unbinds; malformed keeps the default rather than guess.
-                    configuration.keybindings[command] =
-                        value.isEmpty ? nil : (Shortcut.parse(value) ?? command.defaultShortcut)
-                    continue
-                }
-                unknown.append((key, value))
+            } else if configuration.keybindings.read(key, value: value) {
+                continue
             } else if Self.scalarKeys[key]?.read(&configuration, value) != true {
                 // Not ours, or a value that does not parse: the line survives
                 // verbatim for the user to fix. A parseable out-of-range value
@@ -562,6 +569,7 @@ nonisolated extension Configuration {
                 lines.append("\(command.configurationKey) = \(shortcut?.text ?? "")")
             }
         }
+        lines.append(contentsOf: keybindings.sequenceLines)
         if !unknown.isEmpty {
             lines.append("")
             lines.append("# Written by a different version of Corta and kept verbatim.")

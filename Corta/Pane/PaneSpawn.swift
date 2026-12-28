@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import CortaIPC
 import CortaTerminal
 import Foundation
 import Synchronization
@@ -45,8 +46,11 @@ nonisolated enum PaneSpawn {
         return AppPaths.stageDirectory?.appendingPathComponent("Shell-" + UUID().uuidString, isDirectory: true)
     }()
 
-    private static func shellEnvironment(for preset: Preset?) throws(PTYError) -> [String: String] {
+    private static func shellEnvironment(
+        for preset: Preset?, origin: Origin = .detached
+    ) throws(PTYError) -> (environment: [String: String], cliBinDirectory: String?) {
         var environment: [String: String]
+        var cliBinDirectory: String?
         if let testHome {
             do {
                 try FileManager.default.createDirectory(
@@ -60,10 +64,25 @@ nonisolated enum PaneSpawn {
             ])
         } else {
             environment = ChildEnvironment.default()
+            // Inject opt-in IPC variables after `ChildEnvironment.sanitized`,
+            // which strips inherited `CORTA_*` variables.
+            let ipc = CortaSocketServer.shared.childEnvironment(paneID: origin.paneID ?? "")
+            for (key, value) in ipc.variables {
+                environment[key] = value
+            }
+            if let binDir = ipc.cliBinDirectory {
+                cliBinDirectory = binDir
+                let currentPath = environment["PATH"] ?? ""
+                let segments = currentPath.split(separator: ":").map(String.init)
+                if !segments.contains(binDir) {
+                    environment["PATH"] = currentPath.isEmpty ? binDir : "\(currentPath):\(binDir)"
+                }
+            }
         }
         // A preset adds and overrides, never removes (`SECURITY.md` §4.3).
         for (key, value) in preset?.environment ?? [:] { environment[key] = value }
-        return environment
+        if origin == .privateSession { protectPrivateEnvironment(&environment) }
+        return (environment, cliBinDirectory)
     }
 
     struct Attempt {
@@ -93,8 +112,7 @@ nonisolated enum PaneSpawn {
             if !checked {
                 var budgetExhausted = false
                 let probed = PathProbe.answer(
-                    timeout: timeout, onBudgetExhausted: { budgetExhausted = true }
-                ) { probe(preferred) }
+                    timeout: timeout, onBudgetExhausted: { budgetExhausted = true }, { probe(preferred) })
                 // A skipped probe is unverified, not a timeout and not a miss.
                 let code = budgetExhausted ? EBUSY : (probed ?? ETIMEDOUT)
                 guard code == 0 else { throw .spawnFailed(code: code) }
@@ -141,12 +159,13 @@ nonisolated enum PaneSpawn {
         // Test seams: production callers leave the defaults in place.
         probe: @escaping @Sendable (String) -> Int32 = directoryError,
         beforeSpawn: ((Attempt) throws(PTYError) -> Void)? = nil, exactPreset: Bool = false,
-        requireResolvedDirectory: Bool = false
+        requireResolvedDirectory: Bool = false,
+        origin: Origin = .detached
     ) throws(PTYError) -> Started {
         guard !requireResolvedDirectory || strictDirectory else { throw .spawnFailed(code: EINVAL) }
         guard !strictDirectory || (directory != nil && preset == nil) else { throw .spawnFailed(code: EINVAL) }
         // An uninstalled preset shell degrades to a working terminal.
-        let environment = try shellEnvironment(for: preset)
+        let (environment, cliBinDirectory) = try shellEnvironment(for: preset, origin: origin)
         let configured = preset?.shell ?? configuredShell ?? (testHome == nil
             ? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh" : "/bin/sh")
         let arguments = preset.map { $0.arguments.isEmpty ? ["-l"] : $0.arguments } ?? ["-l"]
@@ -164,21 +183,16 @@ nonisolated enum PaneSpawn {
             else { continue }
             // Only for the preset's own shell; a fallback may not understand them.
             let attemptArguments = attempt.shell == configured ? arguments : ["-l"]
-            let prepared = directoryCompletion || historySuggestions
+            let needsHooks = directoryCompletion || historySuggestions || cliBinDirectory != nil
+            let prepared = needsHooks || origin == .privateSession
                 ? ZshBootstrap.prepare(environment, executable: attempt.shell, arguments: attemptArguments,
-                    directoryCompletion: directoryCompletion, historySuggestions: historySuggestions)
+                    directoryCompletion: directoryCompletion, historySuggestions: historySuggestions,
+                    extraPathDirectory: cliBinDirectory, privateSession: origin == .privateSession)
                 : ZshBootstrap.Prepared(environment: environment)
             do throws(PTYError) {
                 var resolved: ResolvedDirectory?
                 if requireResolvedDirectory {
-                    let path = attempt.directory
-                    let result = PathProbe.answer(timeout: directoryCheckTimeout) {
-                        Result<ResolvedDirectory, PTYError> { () throws(PTYError) in
-                            try ResolvedDirectory(path: path)
-                        }
-                    }
-                    guard let result else { throw PTYError.spawnFailed(code: ETIMEDOUT) }
-                    resolved = try result.get()
+                    resolved = try resolve(attempt.directory, timeout: directoryCheckTimeout)
                 }
                 try beforeSpawn?(attempt)
                 let session = try TerminalSession(
@@ -201,6 +215,16 @@ nonisolated enum PaneSpawn {
         throw lastError
     }
 
+    private static func resolve(_ path: String, timeout: DispatchTimeInterval) throws(PTYError) -> ResolvedDirectory {
+        let result = PathProbe.answer(timeout: timeout) {
+            Result<ResolvedDirectory, PTYError> { () throws(PTYError) in
+                try ResolvedDirectory(path: path)
+            }
+        }
+        guard let result else { throw PTYError.spawnFailed(code: ETIMEDOUT) }
+        return try result.get()
+    }
+
     private static let restoreQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "Corta restored shell startup"
@@ -214,7 +238,7 @@ nonisolated enum PaneSpawn {
     static func startRestored(
         size: TerminalSize, directory: String?, directoryChecked: Bool,
         configuration: Configuration, preset: Preset?, strictDirectory: Bool = false, exactPreset: Bool = false,
-        requireResolvedDirectory: Bool = false
+        requireResolvedDirectory: Bool = false, origin: Origin = .detached
     ) async -> Result<Started, PTYError>? {
         let cancelled = Atomic(false)
         return await withTaskCancellationHandler {
@@ -233,7 +257,8 @@ nonisolated enum PaneSpawn {
                             historySuggestions: configuration.historySuggestions, strictDirectory: strictDirectory,
                             beforeSpawn: { (_) throws(PTYError) in
                                 if cancelled.load(ordering: .relaxed) { throw .spawnFailed(code: ECANCELED) }
-                            }, exactPreset: exactPreset, requireResolvedDirectory: requireResolvedDirectory)
+                            }, exactPreset: exactPreset, requireResolvedDirectory: requireResolvedDirectory,
+                            origin: origin)
                     }
                     continuation.resume(returning: result)
                 }
@@ -248,16 +273,19 @@ nonisolated enum PaneSpawn {
     static func respawn(
         _ command: (executable: String, arguments: [String]),
         size: TerminalSize, configuration: Configuration, preset: Preset?,
-        workingDirectory: String?
+        workingDirectory: String?, origin: Origin = .detached
     ) throws(PTYError) -> Started {
-        var environment = try shellEnvironment(for: preset)
+        let (baseEnvironment, cliBinDirectory) = try shellEnvironment(for: preset, origin: origin)
+        var environment = baseEnvironment
         var folder: URL?
         var token: String?
-        if configuration.directoryCompletion || configuration.historySuggestions {
+        let needsHooks = configuration.directoryCompletion || configuration.historySuggestions || cliBinDirectory != nil
+        if needsHooks || origin == .privateSession {
             let prepared = ZshBootstrap.prepare(
                 environment, executable: command.executable, arguments: command.arguments,
                 directoryCompletion: configuration.directoryCompletion,
-                historySuggestions: configuration.historySuggestions)
+                historySuggestions: configuration.historySuggestions,
+                extraPathDirectory: cliBinDirectory, privateSession: origin == .privateSession)
             environment = prepared.environment
             folder = prepared.folder
             token = prepared.token
@@ -300,4 +328,29 @@ extension ImageMemoryBudget {
     /// Every pane's Kitty images together (`SECURITY.md` §3): one hostile
     /// stream per pane could otherwise retain a pane budget in each.
     nonisolated static let app = ImageMemoryBudget()
+}
+
+extension PaneSpawn {
+    /// A private spawn cannot carry a regular pane's authority. Tests and
+    /// probes that launch without a window have no IPC identity either.
+    nonisolated enum Origin: Sendable, Equatable {
+        case regular(UUID)
+        case privateSession
+        case detached
+
+        var paneID: String? {
+            guard case .regular(let id) = self else { return nil }
+            return id.uuidString
+        }
+    }
+
+    /// Apply after preset overrides, also when the zsh wrapper is unavailable.
+    /// A shell's own scripts and a remote host can still log independently.
+    nonisolated static func protectPrivateEnvironment(_ environment: inout [String: String]) {
+        environment[CortaIPCProtocol.socketVariable] = nil
+        environment[CortaIPCProtocol.tokenVariable] = nil
+        environment[CortaIPCProtocol.paneIDVariable] = nil
+        environment["HISTFILE"] = "/dev/null"
+        environment["SHELL_SESSIONS_DISABLE"] = "1"
+    }
 }

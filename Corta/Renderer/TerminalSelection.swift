@@ -29,4 +29,5 @@ public nonisolated struct TerminalSelection: Equatable, Sendable {
     /// `totalPushed` when recorded; the renderer shifts rows by the growth.
     /// Not `.count`, which saturates and let the highlight drift.
     var baseScrollbackTotal: Int = 0
+    var isRectangular = false
 }

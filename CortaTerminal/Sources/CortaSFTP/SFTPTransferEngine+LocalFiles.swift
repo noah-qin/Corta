@@ -68,19 +68,21 @@ extension SFTPTransferEngine {
 
     // MARK: - Partial cleanup
 
+    static func keepsPartial(_ disposition: PartialDisposition, keepForResume: Bool) -> Bool {
+        switch disposition {
+        case .keepForResume: true
+        case .remove: false
+        case .automatic: keepForResume
+        }
+    }
+
     /// Local partial removal, synchronous (download path).
     func cleanUpPartial(
         _ path: String,
         disposition: PartialDisposition,
         keepForResume: Bool
     ) {
-        let keep: Bool
-        switch disposition {
-        case .keepForResume: keep = true
-        case .remove: keep = false
-        case .automatic: keep = keepForResume
-        }
-        if !keep { Darwin.unlink(path) }
+        if !Self.keepsPartial(disposition, keepForResume: keepForResume) { Darwin.unlink(path) }
     }
 
     /// Only failure cleanup ignores the parent cancellation. The deadline
@@ -108,11 +110,30 @@ extension SFTPTransferEngine {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
             let size = attributes[.size] as? NSNumber
         else { return nil }
-        let date = attributes[.modificationDate] as? Date
+        guard let date = attributes[.modificationDate] as? Date else { return nil }
         return (
             size.uint64Value,
-            UInt32(clamping: Int(date?.timeIntervalSince1970 ?? 0))
+            UInt32(clamping: Int(date.timeIntervalSince1970))
         )
+    }
+
+    /// Size and whole-second dates only identify a candidate. Compare the
+    /// entire prefix on the handles that will carry the suffix. This costs
+    /// one extra read per side, with at most one block per side in memory.
+    func verifyResumePrefix(
+        _ length: UInt64, partialPath: String, descriptor: Int32, handle: SFTPHandle, session: SFTPSession
+    ) async throws(SFTPError) {
+        var offset: UInt64 = 0
+        while offset < length {
+            guard !Task.isCancelled else { throw .cancelled }
+            let count = min(length - offset, UInt64(configuration.blockSize))
+            let remote = try await session.read(handle: handle, offset: offset, length: UInt32(count))
+            guard remote.count <= count else { throw .protocolViolation("READ reply longer than requested") }
+            guard !remote.isEmpty, try readAll(descriptor: descriptor, count: remote.count, at: offset) == remote
+            else { throw .destinationConflict(path: partialPath) }
+            offset += UInt64(remote.count)
+        }
+        guard !Task.isCancelled else { throw .cancelled }
     }
 
     /// Awaits a pipeline task, re-embedding its typed error: the toolchain's
@@ -137,7 +158,7 @@ extension SFTPTransferEngine {
     }
 
     /// Sets the file's mtime without touching its atime — the partial's
-    /// mtime is the resume-validation record, nothing else.
+    /// mtime is a quick check before comparing bytes.
     func stampModificationTime(_ descriptor: Int32, seconds: UInt32) {
         var times = [
             timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),

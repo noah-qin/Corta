@@ -28,8 +28,21 @@ nonisolated enum UserFile {
 
     /// Writes atomically to the final target, creating its directory and
     /// keeping permissions. A dangling link's target is created, and the link
-    /// stays.
-    static func write(_ text: String, to url: URL, shouldCommit: () -> Bool = { true }) throws {
+    /// stays. When `maximumBytes` is set, oversized UTF-8 output is rejected
+    /// before touching the directory or creating a temporary file. When
+    /// `exclusiveCreate` is true, committing fails with `EEXIST` if a file
+    /// appeared at the target concurrently.
+    static func write(
+        _ text: String,
+        to url: URL,
+        maximumBytes: Int? = nil,
+        exclusiveCreate: Bool = false,
+        shouldCommit: () -> Bool = { true }
+    ) throws {
+        let data = Data(text.utf8)
+        if let maximumBytes, data.count > maximumBytes {
+            throw TooLargeError(path: url.path, maximumBytes: maximumBytes)
+        }
         let target = resolvingLinks(url)
         let manager = FileManager.default
         let permissions = (try? manager.attributesOfItem(atPath: target.path))?[.posixPermissions] as? Int
@@ -39,9 +52,20 @@ nonisolated enum UserFile {
         // and a `chmod` after left a `0600` rc file holding exported tokens
         // world-readable in between, and for good if the `chmod` failed.
         let mode = mode_t((permissions ?? 0o600) & 0o777)
-        try PrivateFile.replace(at: target, with: Data(text.utf8), shouldCommit: shouldCommit) { descriptor in
-            fchmod(descriptor, mode) == 0 ? 0 : errno
-        }
+        try PrivateFile.replace(
+            at: target,
+            with: data,
+            shouldCommit: shouldCommit,
+            commit: { temporary, destination in
+                if exclusiveCreate {
+                    try PrivateFile.renameTemporaryExclusively(temporary, to: destination)
+                } else {
+                    try PrivateFile.renameTemporary(temporary, to: destination)
+                }
+            },
+            prepare: { descriptor in
+                fchmod(descriptor, mode) == 0 ? 0 : errno
+            })
     }
 
     /// What reading a user's text file found. `unreadable` — permissions, or
@@ -174,6 +198,15 @@ nonisolated enum PrivateFile {
         try replace(at: url, with: data) { makeOwnerOnly(descriptor: $0) }
     }
 
+    /// Atomic non-overwriting write: fails with `POSIXError(.EEXIST)` if
+    /// `url` already exists instead of replacing an existing recovery copy.
+    static func writeIfAbsent(_ data: Data, to url: URL) throws {
+        try createDirectory(at: url.deletingLastPathComponent())
+        try replace(at: url, with: data, commit: renameTemporaryExclusively) {
+            makeOwnerOnly(descriptor: $0)
+        }
+    }
+
     /// What the file holds, its permissions tightened first: one left by an
     /// older build or a restored backup stays as it came until the next save.
     /// Hardening, not a boundary: `~/Library` already keeps other accounts out.
@@ -250,16 +283,15 @@ nonisolated enum PrivateFile {
     /// by `prepare` (0 or an `errno`) before a byte is written, renamed over
     /// `url`.
     static func replace(
-        at url: URL, with data: Data, shouldCommit: () -> Bool = { true }, prepare: (Int32) -> Int32
+        at url: URL, with data: Data, shouldCommit: () -> Bool = { true },
+        commit: (URL, URL) throws -> Void = renameTemporary, prepare: (Int32) -> Int32
     ) throws {
         let directory = url.deletingLastPathComponent()
         let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
         try writeExclusively(data, at: temporary, prepare: prepare)
         do {
             guard shouldCommit() else { throw POSIXError(.ECANCELED) }
-            guard rename(temporary.path, url.path) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
+            try commit(temporary, url)
         } catch {
             unlink(temporary.path)
             throw error
@@ -270,6 +302,18 @@ nonisolated enum PrivateFile {
         if parent >= 0 {
             _ = fsync(parent)
             close(parent)
+        }
+    }
+
+    static func renameTemporary(_ temporary: URL, to url: URL) throws {
+        guard rename(temporary.path, url.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    static func renameTemporaryExclusively(_ temporary: URL, to url: URL) throws {
+        guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
 

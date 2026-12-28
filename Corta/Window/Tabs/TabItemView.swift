@@ -116,7 +116,7 @@ final class TabItemView: NSView, NSTextFieldDelegate {
                 .foregroundColor: NSColor.secondaryLabelColor,
             ]))
         }
-        text.append(NSAttributedString(string: item.name, attributes: [
+        text.append(NSAttributedString(string: item.displayedName, attributes: [
             .font: NSFont.systemFont(ofSize: 13),
             .foregroundColor: selected ? NSColor.labelColor : NSColor.secondaryLabelColor,
         ]))
@@ -186,7 +186,7 @@ final class TabItemView: NSView, NSTextFieldDelegate {
         // sits 12 in. Whole points, so its edges fall on device pixels.
         icon.frame = NSRect(x: 8, y: ((height - size.height) / 2).rounded(),
                             width: size.width, height: size.height)
-        let closeSide: CGFloat = 16
+        let closeSide = CortaDesign.Metrics.compactTarget
         closeButton.frame = NSRect(x: bounds.width - closeSide - 8, y: (height - closeSide) / 2,
                                    width: closeSide, height: closeSide)
         closeButton.isHidden = !hovering || editor != nil

@@ -21,7 +21,7 @@ import Testing
 
 /// `auto-balance-panes`, `focus-follows-mouse`, `best-fit-split`.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .configurationSerialized)
 struct SplitTweaksTests {
     // MARK: - Shares
 
@@ -119,8 +119,9 @@ struct SplitTweaksTests {
         _ flag: WritableKeyPath<Configuration, Bool>, _ body: () throws -> Void
     ) throws {
         let store = ConfigurationStore.shared
-        _ = store.update { $0[keyPath: flag] = true }
-        defer { _ = store.update { $0[keyPath: flag] = false } }
+        let previous = store.configuration[keyPath: flag]
+        try #require(store.update { $0[keyPath: flag] = true })
+        defer { #expect(store.update { $0[keyPath: flag] = previous }) }
         try body()
     }
 

@@ -74,6 +74,7 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | Key | Values | Default | Notes |
 | --- | --- | --- | --- |
 | `theme` | a theme name, or `light:<name>,dark:<name>` | `corta` | One name serves both appearances; the pair gives light and dark mode a theme each, and a side left out is `corta`; a name with `:` or `,` in it cannot be chosen. Built in: `corta`, `solarized` and `mono`, all offered in the UI (§4). A theme defined in this file wins over a built-in of the same name. |
+| `app-language` | `system`, `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR` | `system` | Settings ▸ General ▸ App Language. Choose a language for Corta’s menus and windows. `system` follows the macOS language preference for Corta. Quit and reopen Corta to apply the change. Plural forms use the chosen language. The macOS region and shell locale stay unchanged. |
 | `appearance` | `auto`, `light`, `dark` | `auto` | Which of the theme's two variants is live. `auto` follows macOS and switches while running. |
 | `status-bar` | boolean | `false` | Show a bottom bar of local system metrics. Click it for local host details. Sampling pauses when every enabled bar is hidden. |
 | `status-items` | comma-separated `cpu`, `load`, `memory`, `network`, `disk`, `thermal` | all six | Choose metrics to collect and display. Empty shows the local-host details button without periodic sampling. |
@@ -114,16 +115,26 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | `input-source-direct-color` | hex color, or empty | *(empty)* | Background for confirmed direct input (`A`). Empty uses quiet text over a faint fill: the theme's text colour when the badge sits beside the prompt, the system's in the toolbar. Accepts `#rgb` / `#rrggbb`; text automatically uses black or white for contrast. |
 | `input-source-ime-color` | hex color, or empty | *(empty)* | Background for a non-Latin keyboard layout or a reported built-in IME mode (`中`, `あ`, `한`). Empty uses a soft indigo tint beside the prompt and gray in the toolbar. Third-party IMEs that do not expose their internal ASCII mode keep a neutral badge, independent of this color. |
 | `option-as-meta` | boolean | `false` | Whether ⌥ acts as Meta — an ESC prefix on the base character, the way a PC keyboard's Alt does — instead of composing the layout's alternate character. Off by default because on macOS ⌥ *is* text input: it types `é`, `ø`, `–`, and starts dead-key sequences, and an international layout needs that. Turn it on when a program wants `M-x` and `M-b`. Special keys are unaffected either way: ⌥ already reaches the child there as the xterm modifier parameter, and an IME still sees every event it would otherwise see. |
+| `left-option` | `inherit`, `meta`, `text` | `inherit` | Left ⌥ follows `option-as-meta`, sends an Esc prefix, or keeps macOS character input, respectively. |
+| `right-option` | `inherit`, `meta`, `text` | `inherit` | The same choice for right ⌥. If a keyboard reports no side, `option-as-meta` applies. |
+| `recall-hotkey` | `off` or a shortcut | `off` | While Corta is running, show the most recent eligible terminal window. Press again in that window to return to the previously active application. |
 | `open-file-command` | string | *(empty)* | The command run when a `path:line` reference in program output is ⌘-clicked. `{file}`, `{line}` and `{column}` are substituted, one argument at a time. The executable must be an **absolute path** and is run directly — never through a shell — so a path containing `;` or `$(…)` stays a path. For both local and remote references, a nonempty editor command is required. Empty disables opening: system default handlers can execute some file types. The hover tooltip names the required setting. The same template is used for the managed local copy the remote-editing flow downloads — `{file}` is the copy, the line and column are the reference's own. |
 | `search-regex` | boolean | `false` | Whether the search field is read as a regular expression (ICU syntax, as `NSRegularExpression` accepts it). The **`*`** button in the search bar writes this key. Three things are reported rather than shown as "no results": a pattern that does not compile, a pattern whose shape makes a backtracking engine take exponential time (`(a+)+`, `(a*)*`, `(a\|a)+`, `(a\|ab)+` — every one has a linear equivalent, and it is refused *before* it runs because ICU's time limit is not reachable from Swift; a repeated group whose iterations are kept apart, such as `(\d+\.)+\d+` or `(foo\|bar)*`, runs), and a sweep that stopped on its 500 ms budget or on a line longer than 64,000 units, which the match count marks with a `+`. |
 | `search-case-sensitive` | boolean | `false` | Whether scrollback search distinguishes case. Off by default: a person searching a log for `error` wants `Error` and `ERROR` too. The **Match Case** button in the search bar writes this key, so the choice survives closing the bar and restarting. |
-| `paste-warning` | `dangerous`, `always`, `off` | `dangerous` | Warns for shell pipes (and `bash <(curl …)` / `sh -c "$(curl …)"` feeds), sudo, recursive forced deletion, backslash continuations, hidden Unicode characters, and line breaks even with bracketed paste enabled. `always` is a legacy synonym for `dangerous`. With `off`, commands may run immediately without a warning. Applies immediately. “Don’t warn again for this pane” lasts until the pane closes. |
-| `copy-on-select` | boolean | `true` | A finished selection goes straight to the clipboard. Set `false` to copy manually with ⌘C or Copy. |
-| `copy-on-select-local-only` | boolean | `false` | Excludes automatic selection copies from Universal Clipboard. Local apps may still read them. Does not affect ⌘C, Copy or the separate `allow-clipboard-write` permission for terminal programs. |
+| `paste-warning` | `dangerous`, `always`, `off` | `dangerous` | Warns for shell pipes (and `bash <(curl …)` / `sh -c "$(curl …)"` feeds), sudo, recursive forced deletion, backslash continuations, hidden Unicode characters, and line breaks even with bracketed paste enabled. `always` is a legacy synonym for `dangerous`. With `off`, commands may run immediately without a warning. Applies immediately. “Don’t warn again for this pane” lasts until the pane closes. Production checks still apply in both cases. |
+| `server-environments` | comma-separated rules or `none` | `none` | Enter `production:api, staging:preview` here or in **Shell ▸ Terminal and Connection ▸ Server Environments…**. Match one exact host or SSH alias per rule, ignoring case, username and port. Production rules require confirmation before each paste to a matching or unverified remote destination. See [server safeguards](USER-GUIDE.md#mark-a-production-or-staging-server) for manual SSH, uploads and limits. |
+| `copy-on-select` | boolean | `true` | In regular windows a finished selection goes straight to the clipboard. Set `false` to copy manually with ⌘C or Copy. Private windows always require a manual copy and keep it local. |
+| `copy-on-select-local-only` | boolean | `true` | New setups exclude automatic selection copies from Universal Clipboard. Upgrades keep a saved `false` value, even when an older release wrote it by default. Local apps may still read them. Does not affect ⌘C, Copy or the separate `allow-clipboard-write` permission for terminal programs. |
 | `mouse-override-modifier` | `option`, `shift`, `control` | `option` | Hold this modifier when beginning a drag to select terminal text while a TUI owns the mouse. Applies immediately. The pane shows a hint on first use; `copy-on-select` controls automatic copying. |
 | `link-activation` | `command`, `click` | `command` | `command` opens a link on ⌘-click. `click` opens a URL on a plain click and underlines it under the pointer; dragging across a URL still selects it. A `path:line` reference takes ⌘ either way, since it starts your editor. |
-| `allow-clipboard-write` | boolean | `false` | Whether OSC 52 may put text on the system clipboard — the only route from inside `tmux` or an `ssh` session. Off by default because *any* output could use it. The **read** direction does not exist under any setting (`SECURITY.md` §6). |
+| `allow-clipboard-write` | boolean | `false` | Let terminal programs, including those inside `tmux` or over `ssh`, write text using OSC 52, iTerm2 Copy or supported OSC 5522 requests in regular windows. Any output may attempt a write. Private windows block writes. Clipboard reads are always denied (`SECURITY.md` §6). |
 | `secure-keyboard-entry` | boolean | `false` | Secure Keyboard Entry: while a Corta terminal window is key and Corta is the active application, the system stops delivering keystrokes to any other process — event taps, keyloggers, macro tools and accessibility clients alike. Shell ▸ Secure Keyboard Entry toggles this key and shows a checkmark; a lock in the titlebar shows when it is *actually engaged*, which is not while another app is frontmost or Settings is key. Off by default because it is system-wide and also silences the tools a person may rely on (`SECURITY.md` §4.5). |
+| `android-performance` | `compact`, `standard`, `power-saver` | `compact` | Controls memory and refresh settings when Corta starts an Android emulator. |
+| `simulator-cli` | boolean | `false` | Exposes the bundled CLI and basic device discovery to new regular shells. The Shell menu grants additional access per pane for 15 minutes. Disabling revokes tokens, cancels pending commands and removes private screenshots. See `SECURITY.md` §4.10. |
+| `simulator-cli-capture` | boolean | `true` | Enables the option to grant inspection, waits, PNG screenshots and MP4 recordings. |
+| `simulator-cli-input` | boolean | `true` | Enables the option to grant control, including opening the sidebar, booting devices, launching apps, typing, rotating, folding, unfolding and gestures. |
+| `simulator-cli-install` | boolean | `true` | Makes installation via `run --app` available for a separate grant. Control is also required. |
+| `simulator-cli-shutdown` | boolean | `false` | Enables the option to grant `close --shutdown` for an unshared device booted by Corta. |
 
 #### Following a file reference
 
@@ -273,7 +284,7 @@ includes command arguments or a program-supplied title (`SECURITY.md` §5).
 | `history-suggestions` | boolean | `true` | Faint suffix from the most recent matching command in local zsh’s in-memory history. Right or End accepts at the end of a nonempty, single-line input; Esc dismisses. Tab, Shift+Tab and Up/Down keep native bindings. `cd ` retains directory-suggestion precedence while `directory-completion` is on. Disabled automatically when zsh-autosuggestions is loaded. No startup-file edits or history-file reads. Restart the shell after enabling. See [History suggestions](USER-GUIDE.md#history-suggestions-zsh). |
 | `directory-completion` | boolean | `true` | Faint folder alternatives below `cd`, with an inline suffix as you narrow the matches in a standard local zsh session. Tab fills the selected path; Left/Right select the previous/next candidate; Esc dismisses. Up/Down retain shell history navigation and Shift+Tab goes to the shell. Set to `false` to disable suggestions and restore native key handling. New sessions load the bundled hooks without editing the user's startup files. Restart the shell after enabling. Bash and fish retain native completion. See [Directory suggestions](USER-GUIDE.md#directory-suggestions-zsh). |
 | `command-status-marks` | boolean | `true` | Show command outcomes in the left margin: green for exit 0, red for other errors, and a split gray line for interruption (exit 130). Hover for the textual outcome. |
-| `directory-history` | boolean | `true` | Whether Corta records the local directories a completed command actually ran in (`OSC 7`). Nothing in the app lists the record yet; Settings ▸ Privacy & Security ▸ History shows its size and clears it. |
+| `directory-history` | boolean | `true` | Record local directories where commands finish in regular panes (`OSC 7`). Find recent folders with **Window ▸ Quick Jump…** (⇧⌘J). **Settings ▸ Privacy & Security ▸ History** shows the count and lets you clear it. |
 
 Not the config file's own state: `directory-history` only gates whether
 `DirectoryHistoryStore` reads and writes its file (Application Support, not
@@ -282,7 +293,7 @@ settings and app-managed state). Turning the key off stops it being read
 *or* written; **Clear** in Settings ▸ Privacy & Security ▸ History empties it (and
 deletes the file) regardless of the setting. Entries are ranked by
 frecency — a visit count that halves every three days — and at most 1,000
-are kept; the ranking has no reader in the app yet.
+are kept. Quick Jump uses the saved directories for its recent folders.
 `DirectoryHistory.projectRoot(for:)` separately finds the nearest ancestor
 directory containing `.git`, for jumping to a project root rather than
 wherever inside it a command happened to run. A directory only ever enters
@@ -332,6 +343,7 @@ shown in their own sections.
 ```ini
 # Appearance
 theme = corta
+app-language = system
 appearance = auto
 font-family = system
 font-family-cjk = auto
@@ -367,17 +379,27 @@ input-source-indicator-position = toolbar
 input-source-direct-color =
 input-source-ime-color =
 option-as-meta = false
+left-option = inherit
+right-option = inherit
+recall-hotkey = off
 open-file-command =
 search-regex = false
 search-case-sensitive = false
 # Warn on multiline or high-risk text, even with bracketed paste.
 paste-warning = dangerous
+server-environments = none
 copy-on-select = true
-copy-on-select-local-only = false
+copy-on-select-local-only = true
 mouse-override-modifier = option
 link-activation = command
 allow-clipboard-write = false
 secure-keyboard-entry = false
+simulator-cli = false
+simulator-cli-capture = true
+simulator-cli-input = true
+simulator-cli-install = true
+simulator-cli-shutdown = false
+android-performance = compact
 
 # Notifications
 notify-from-programs = false
@@ -398,6 +420,141 @@ suggest-applications-folder = true
 ```
 
 ---
+
+### Simulator testing
+
+Choose **View ▸ Toggle Simulator Sidebar** to show or hide the sidebar.
+The sidebar and its app search work with `simulator-cli` off. To
+[create a device](USER-GUIDE.md#simulators), choose an installed iOS
+runtime or an Android image. Android choices show the API level, CPU
+architecture and variant. Hover for the full name. If no matching image
+is installed, creation stays unavailable.
+
+In **Settings ▸ Simulators**, the setup guide's **Enable & Continue** turns
+on `simulator-cli` with the selected limits for each type of access. Open
+a new regular terminal so that the shell inherits access. The next
+step offers optional instructions for selected AI tools. Skipping this
+step leaves their files alone. After a partial write, check the named
+tools and retry the remaining selections. Removing all managed rules
+requires confirmation and leaves other instructions in place.
+
+The Android sidebar starts in **Device frame**. In **Display options**,
+choose **Slim frame** for a narrow bezel or **Screen only** for the raw
+display. Duo keeps its own frame selection for that sidebar.
+
+Corta looks in the local Android SDK for a skin that matches both the
+AVD and the display dimensions. A skin can include separate open and
+closed layouts. If the files are unavailable or incompatible, Corta draws
+a frame locally and only adds a camera hole when Android reports a
+recognised circular cutout. No skin download or Android Studio installation
+is required. Frame artwork stays out of screenshots and recordings.
+
+AVDs that declare a hinge sensor expose the posture and angle commands
+under Display options. Rotate moves the sensor without writing guest
+rotation settings. Only the explicit rotation lock and auto-rotate
+actions change the guest policy. The emulator's local controller must
+be available for live streams, sensors and multi-touch.
+
+For iOS, choose **Device Hub** on a supported single-screen device to
+try Xcode's live view. Screenshots select the active integrated panel.
+Preview snapshots use a black mask and exported PNGs use an alpha mask.
+
+On iPhone Duo, **Device frame** embeds Xcode's private DeviceKit view.
+With the verified DeviceKit 290.3 build from Xcode 27.3, the sidebar
+hosts Apple's own rotation and hinge controls. The three hinge
+positions close the device, hold it partly open, or open it flat.
+Apple controls the animation. Rotation alone leaves the zoom unchanged.
+On the tested CoreDevice 699.4 build, the native camera enlarges the
+folded phone by up to 24% as the hinge closes. If angle updates are
+unavailable, the preview reserves room for the open phone. The inner
+display can be wider than it is
+tall even when the cover was upright. Apps can restrict rotation.
+
+If the native controls are unavailable, use **Fold** and **Unfold**.
+If the view is unavailable, Corta selects **Screen only**. You can also
+select this mode manually. A snapshot shows the guest screen alone.
+The active integrated display and its orientation come from structured
+`devicectl` output. A device name, a prior frame or a cached touch
+target cannot identify the screen to record.
+
+The orientation returned by `rotate` is the result of the physical
+orientation request. An app can still display its original layout. Use
+`status` and a fresh screenshot before tapping a location that depends
+on the new layout. Corta never compensates by rotating the device again.
+
+On dual-screen devices, start a recording after the display switch
+finishes. The recording stays on the panel selected at the start. Stop
+and restart it to capture the other panel. The sidebar and CLI share
+this restriction across panes. A recording that is starting, finishing
+or awaiting a retry also blocks screen changes. Before starting a Duo
+recording or taking a screenshot, Corta asks CoreDevice which panel is
+active. It retries once if the first query fails. If neither query can
+confirm the display, wait for the switch to settle and try again.
+
+The Android performance setting applies the next time **Corta** boots a
+stopped device. Attaching to an existing emulator leaves its settings alone.
+No mode changes the device resolution, density or saved AVD configuration.
+
+- **Low memory** (`compact`, default) requests 2 GiB of guest RAM, preserving
+  the AVD's CPU count and refresh rate.
+- **Standard** (`standard`) uses the AVD's memory and CPU settings. Choose
+  this for memory-intensive apps, device-specific behaviour or Quick Boot.
+- **Power saver** (`power-saver`) requests 2 GiB, two cores and 30 Hz.
+
+Both reduced modes use the emulator's low-RAM option and skip loading a
+snapshot so the previous RAM setting cannot override the request. They can
+change boot time, app behaviour and background process retention. The host
+process also uses memory for graphics, the emulator and device state.
+
+The individual `simulator-cli-*` switches set upper bounds on temporary grants. A disabled purpose is unavailable in the permissions sheet. Turning it back on requires a fresh grant. Before the example using `sim run`, `wait` and `record`, grant control and screen access in the shell running those commands.
+
+Open a new shell after enabling `simulator-cli`. List devices with `corta sim list --booted --json`. For an offline device omit `--booted`. Use the exact UDID, including the case of the Android AVD name. Select another device with `run` before sending commands to it.
+
+```sh
+corta sim run --udid "$DEVICE" --bundle-id "$APP_ID" --json
+corta sim status --udid "$DEVICE" --json
+corta sim wait --udid "$DEVICE" --text "Settings" --timeout 20 --json
+corta sim record start --udid "$DEVICE" --out "$PWD/session.mp4" --json
+corta sim tap --udid "$DEVICE" --units normalized --x 0.5 --y 0.3 --json
+corta sim screenshot --udid "$DEVICE" --out "$PWD/page.png" --json
+corta sim record stop --udid "$DEVICE" --json
+```
+
+On a booted foldable, check `corta sim capabilities --udid "$DEVICE" --json`
+for `fold` and `unfold`. These actions require input permission. Finish
+any recording before switching panels.
+
+```sh
+corta sim unfold --udid "$DEVICE" --json
+corta sim status --udid "$DEVICE" --json
+corta sim fold --udid "$DEVICE" --json
+```
+
+iOS checks the active integrated display after the hinge request.
+Android acknowledges a posture request before the app necessarily
+finishes resizing. Wait for a layout-specific element before tapping
+or taking the next screenshot.
+
+If `capabilities` includes `pinch` on iOS, open a zoomable view. Run
+`corta sim pinch out --x 0.5 --y 0.4 --udid "$DEVICE"` to spread two
+fingers or use `pinch in` to bring them together. Both coordinates
+are normalized to the visible screen and must be between 0.1 and 0.9.
+Omit both to use the center. This requires input permission. Use
+`assert`, `wait` or a screenshot to check that the app responded.
+
+Use points in the visible screenshot for `tap` and `swipe`. On iOS the
+CLI reads the active panel and converts both pixel and normalized points
+to the digitizer axes. After rotating or folding, get fresh bounds with
+`find`. If Corta cannot confirm which of two displays is active it
+returns `DISPLAY_UNAVAILABLE`.
+
+Use `find --id`, `wait --id` or `assert --id` with an iOS accessibility identifier or a full Android resource ID. Check the returned `source`. When native iOS inspection is unavailable, text queries fall back to OCR. ID queries return `ACCESSIBILITY_UNAVAILABLE`. Bounds are in device pixels.
+
+Focus the field before sending `text`. iOS uses hardware keys for short US keyboard strings. For other text it tries to edit the selection in a focused, non-secure accessibility field and verifies the value. After `INPUT_UNVERIFIED`, inspect the field before retrying. Older runtimes can require a working guest clipboard and paste permission. Android supports a restricted ASCII fallback without the emulator clipboard service. Verify the result with `find` or a screenshot. Fields can reject input.
+
+Use fresh filenames under your home or temporary directory. Recordings stop automatically after 170 seconds. Use `record status` to check the result and `record retry --out <new.mp4>` after an export failure. The sidebar saves manual captures on the Desktop. Command-double-click zooms to 2×. Pinch for a fractional zoom and click the magnification in the header to fit again. Scroll to pan and press Control-Escape to release keyboard capture.
+
+`corta sim --help` lists all commands. A wait timeout covers the search, including inspection. Process startup and resolving the device can add time to a command. If a screen has several similar labels, use a stable identifier and read the bounds again after rotation or a fold.
 
 ## 4. Themes
 
@@ -567,11 +724,45 @@ the first matching menu item in menu-bar order wins; where Corta decides,
 the first command in the table below wins. Help ▸ Keyboard Shortcuts shows
 the key against both rows, which is how you spot it.
 
+### Global terminal shortcut
+
+In Settings ▸ Keyboard & Mouse, record a shortcut containing Command or Control, or use Option-Space (`recall-hotkey = alt+space`). To keep the shortcut free in every app, leave it off. The registration uses the physical ANSI key position. It requires neither Accessibility nor Input Monitoring permission. Corta flags a key that is unsupported, already assigned in its menus, reserved by a two-stroke shortcut or refused by macOS.
+
+The shortcut reuses an existing terminal, including a minimized one. It skips private windows and windows blocked by a sheet or close confirmation. If none qualifies, it does nothing. It starts no shell and stores no activation history on disk. The return trip is available when you invoked the shortcut from another app and that app is still running.
+
+### Two-stroke terminal shortcuts
+
+A sequence adds a second way to run a command. Its ordinary `bind.` shortcut stays available. The first stroke must include Command. The following example leaves Control-B available to tmux and Control-[ available to Vim.
+
+```
+sequence.split-right = ctrl+cmd+k > r
+sequence.split-down = ctrl+cmd+k > d
+```
+
+Use the same command names and modifier spellings as `bind.`. Separate the two strokes with `>`. An empty value removes the sequence. The terminal must have focus. An existing single-key binding or fixed menu shortcut takes precedence over the prefix. The sequence waits up to 1.25 seconds for the second stroke. Escape cancels it. An unmatched or late key follows the regular input path. Focus changes, marked input-method text and keyboard copy mode prevent a pending sequence from taking input. Settings ▸ Shortcuts shows configured sequences.
+
+### Importing terminal settings
+
+Choose **Corta ▸ Import Terminal Settings…**, open **Settings ▸ General ▸ Configuration File** or find **Import Terminal Settings…** in the command palette. Choose a Ghostty config, an iTerm2 profile or Dynamic Profiles JSON file, an iTerm2 preferences plist or an `.itermcolors` palette. Corta accepts regular files up to 1 MiB, up to 64 iTerm2 profiles or up to 4,096 nonempty Ghostty lines. Select one profile if the file contains multiple profiles. The default iTerm2 profile appears first when identified.
+
+Review the exact Corta lines before applying. The importer recognizes installed monospaced fonts, point sizes from 10 to 24, cursor style and blinking, selection copying, Option behavior, foreground, background, cursor and ANSI colors 0–15, and a limited set of Command shortcuts. Ghostty’s [private selection buffer](https://ghostty.org/docs/config/reference#copy-on-select) is skipped. Only explicit system clipboard modes (`clipboard` or `both`) enable selection copying. Imported colors use a new theme name, preserving existing themes. A key assigned to another command or a customized binding is skipped. The preview separates conflicts from unsupported entries. Corta never runs commands from the file, follows includes or copies environment values, triggers, connection details or payloads into the configuration.
+
+For a single named Ghostty theme, Corta recognizes its own built-in names or reads the color slots from a regular palette file bundled with the installed Ghostty app. Explicit colors take precedence. Custom paths, symlinks, separate light and dark names and missing palettes are skipped.
+
+Changes are appended to Corta’s configuration only after confirmation. Choose **Corta ▸ Undo Terminal Settings Import** to restore the previous contents. Corta holds one backup in memory until it quits. A subsequent edit to the file blocks rollback to protect that edit. If no configuration existed, undo restores defaults with an empty file.
+
+### Font diagnostics
+
+Run `font-diagnostics` from the command palette or View menu. The report uses the focused pane’s font, zoom, display scale and fallback settings when available. It shows the actual PostScript name, the cell size in pixels and the faces selected by the terminal shaper for Latin, Han, kana, Hangul, emoji and three Nerd Font icon code points. Missing icons indicate a gap for those samples. Coverage of a sample alone cannot identify an entire Nerd Font installation.
+
+The renderer shapes each terminal cell independently. A programming ligature spanning cells would require shaping runs with a stable mapping back to columns for cursor movement, selection and redraw. This release keeps the current cell model.
+
 ### The commands
 
 | `bind.` key | Command | Default |
 | --- | --- | --- |
 | `new-window` | New Window | `cmd+n` |
+| `new-private-window` | New Private Window | `shift+cmd+n` |
 | `new-tab` | New Tab | `cmd+t` |
 | `switch-workspace` | Switch Workspace… | `alt+cmd+p` |
 | `previous-workspace` | Switch to Previous Workspace | `alt+cmd+b` |
@@ -601,6 +792,7 @@ the key against both rows, which is how you spot it.
 | `focus-down` | Move Focus Down | `alt+cmd+down` |
 | `recent-failures` | Recent Failures… | *(none)* |
 | `find-in-workspace` | Find in Workspace… | *(none)* |
+| `quick-jump` | Quick Jump… | `shift+cmd+j` |
 | `next-waiting-pane` | Jump to Next Waiting Pane | `alt+cmd+j` |
 | `grow-pane-horizontally` | Grow Pane Horizontally | `ctrl+cmd+right` |
 | `shrink-pane-horizontally` | Shrink Pane Horizontally | `ctrl+cmd+left` |
@@ -626,8 +818,10 @@ the key against both rows, which is how you spot it.
 | `reset-font-size` | Actual Size | `cmd+0` |
 | `find` | Find… | `cmd+f` |
 | `copy` | Copy | `cmd+c` |
+| `keyboard-copy-mode` | Toggle Keyboard Copy Mode | *(none)* |
 | `paste` | Paste | `cmd+v` |
 | `compose-text` | Compose Text… | `shift+cmd+e` |
+| `reuse-argument` | Reuse Recent Argument… | *(none)* |
 | `select-all` | Select All | `cmd+a` |
 | `scroll-page-up` | Scroll Page Up | `shift+pageup` |
 | `scroll-page-down` | Scroll Page Down | `shift+pagedown` |
@@ -658,8 +852,13 @@ the key against both rows, which is how you spot it.
 | `previous-command` | Previous Command | `cmd+up` |
 | `next-command` | Next Command | `cmd+down` |
 | `secure-keyboard-entry` | Secure Keyboard Entry | *(none)* |
+| `simulator-permissions` | Simulator Permissions… | *(none)* |
+| `server-environments` | Server Environments… | *(none)* |
 | `settings` | Settings… | `cmd+,` |
+| `import-terminal-settings` | Import Terminal Settings… | *(none)* |
+| `undo-terminal-import` | Undo Terminal Settings Import | *(none)* |
 | `command-palette` | Command Palette… | `shift+cmd+p` |
+| `font-diagnostics` | Font Diagnostics… | *(none)* |
 
 `switch-workspace` opens the search field for saved projects. Use
 `previous-workspace` to alternate between live project windows. Ordinary
@@ -669,17 +868,32 @@ can be assigned shortcuts with `bind.<command>` in the same way. In the
 switcher, ⌘I shows the saved layout and full paths, ⌘R opens Rename and
 ⌘Delete asks before removal.
 
-`find-in-workspace` opens a literal text search for the current terminal
-window. A saved workspace searches that workspace’s live panes; an
-ordinary window searches its own tabs. Press Return to search. This works
-without shell integration and uses only the text each live pane still
-holds in its primary screen and scrollback. The command has no default
-shortcut.
+`new-private-window` (⇧⌘N) starts a [private session](USER-GUIDE.md#private-sessions-and-sharing).
+New tabs and splits inherit its privacy. Corta excludes these panes from
+shared search, recent lists and agent transfers. Shell scripts and remote
+services can still keep their own records.
 
-`recent-failures` opens an on-demand list of up to 100 failed commands
-across open windows. It reads up to the last 512 retained OSC 133 records
-per live pane. Setting `command-history-limit` to zero disables recording
-for new sessions. Use ⌘R in the list to refresh the snapshot.
+`quick-jump` (⇧⌘J) searches live panes, saved workspaces, failed commands,
+folders and [Git worktrees](USER-GUIDE.md#quick-jump-and-git-worktrees).
+Select a row with the arrow keys and check its action before pressing Return.
+Recent folders require `directory-history`.
+
+`keyboard-copy-mode` and `reuse-argument` are in **Edit**. Use the
+[keyboard controls](USER-GUIDE.md#keyboard-copy-mode) to select and
+copy text, or review [a recent argument](USER-GUIDE.md#reuse-a-recent-argument)
+before adding one quoted word to the current pane’s draft.
+
+`find-in-workspace` searches literal text on the primary screen and in
+scrollback. It starts in the current workspace or window. Choose **All
+windows** to expand the search. Enter words to filter host, folder and
+foreground program, then press Return. **All output** works without shell
+integration. **Failed commands**, **Last command** and copying a complete
+result to this Mac need retained prompt, output-start and completion marks.
+
+`recent-failures` lists up to 100 failures across regular windows. It reads
+up to the last 512 retained OSC 133 records per live pane.
+`command-history-limit = 0` disables recording for new sessions. Use ⌘R
+to refresh, Return to jump or ⌘I to [inspect the selected command](USER-GUIDE.md#inspect-a-failed-command).
 
 `next-waiting-pane` (Window menu and command palette) cycles through blocked
 panes across tabs and windows, in the order they entered waiting. Each pane
@@ -701,13 +915,15 @@ prompt or continued command is excluded from the output. Integration that
 emits no `C` mark falls back to one row after the prompt; only that fallback
 can include part of a multiline prompt or command.
 
-`send-selection-to-agent` and `send-command-output-to-agent` append a
-selection or the same completed output that Copy Last Command Output would
-copy to an agent pane’s Compose Text draft in the same window. Both commands
-are available from Shell and the command palette. Each transfer previews
-the text with **Include source** selected. Choose **Body only** to omit
-the generated header for this transfer, then choose **Add to Draft**.
-Use ⌘Return in the draft to paste it into the agent’s input.
+`send-selection-to-agent` and `send-command-output-to-agent` preview the
+selection or the last completed command’s output for a local agent in the
+same window. Choose **Shell ▸ Commands and Output** or use the command
+palette. **Include source** adds a header. **Body only** omits it.
+By default Corta masks likely secrets and home paths locally. You can hide
+one additional literal path or turn off masking for this transfer. Check
+the entire preview for missed secrets before choosing **Add to Draft**.
+Use ⌘Return in the draft to paste into the agent’s input. Nothing is
+submitted automatically.
 
 `snapshot-running-command-output` is `copy-last-command-output`'s answer for
 a command that has not finished yet: `copy-last-command-output` needs the
@@ -869,7 +1085,7 @@ search away.
 | `theme`, `appearance`, `font-family`, `font-family-cjk`, `font-weight`, `line-spacing`, `font-fallback`, `emoji-rendering`, `cursor-shape`, `cursor-blink` | Immediately, in every open pane; a change to the cell's size refits the rows and columns to the window. |
 | `ambiguous-width` | Immediately, for output written afterwards; text already on screen keeps its width. |
 | `font-size` | Immediately in panes without temporary font zoom; zoomed windows keep their temporary size until Actual Size (⌘0). New windows use the configured size. |
-| `bell`, `option-as-meta`, `search-case-sensitive`, `search-regex`, `open-file-command`, `paste-warning`, `copy-on-select`, `copy-on-select-local-only`, `mouse-override-modifier`, `link-activation`, `allow-clipboard-write`, `confirm-close`, `directory-history`, notification keys | Immediately — they are read when the behaviour happens. |
+| `bell`, `option-as-meta`, `left-option`, `right-option`, `server-environments`, `search-case-sensitive`, `search-regex`, `open-file-command`, `paste-warning`, `copy-on-select`, `copy-on-select-local-only`, `mouse-override-modifier`, `link-activation`, `allow-clipboard-write`, `confirm-close`, `directory-history`, notification keys | Immediately — they are read when the behaviour happens. |
 | `status-bar`, `status-items`, `status-network-interface`, input-source indicator keys | Immediately; polling follows visible enabled bars. |
 | `command-status-marks` | Immediately; changes the command-outcome overlay without changing terminal text. |
 | `directory-completion`, `history-suggestions` | Disabling immediately hides suggestions and restores native key handling. Enabling requires a new shell to load automatic local zsh hooks; a live shell keeps hooks it already loaded. |
@@ -878,8 +1094,11 @@ search away.
 | `columns`, `rows` | The next window opened. |
 | `scrollback-lines` | Sessions started afterwards; a running shell keeps the history it has. |
 | `command-history-limit` | Sessions started afterwards, same reason as `scrollback-lines`. |
+| `app-language` | The next launch. |
 | `restore-windows` | The next launch. |
 | `secure-keyboard-entry` | Immediately, whenever a terminal window is key. |
+| `recall-hotkey`, `sequence.*` | After a successful configuration reload. A conflicting global shortcut remains unavailable. |
+| `simulator-cli`, `simulator-cli-*` | Open a new regular shell after enabling the CLI. Disabling access revokes it immediately. Use **Shell ▸ Terminal and Connection ▸ Simulator Permissions…** to grant additional rights to a pane for 15 minutes. |
 | `update-auto-check` | Immediately — applied to the live Sparkle updater on every file change. |
 | `suggest-applications-folder` | The next launch. |
 
@@ -895,25 +1114,41 @@ managed remote-edit copies. Their contents are not configuration keys.
 | `Configuration` | `~/.config/corta/config` (this file) | Appearance, terminal behaviour, notifications, shell integration and history *toggles*, updates | **Global preference** — applies to every window and pane until changed again |
 | `Configuration.columns`/`.rows` | same file | The grid a *new* window opens with | **Window-launch default** — read once, at the moment a window is created; changing it does nothing to windows already open |
 | `Configuration.presets` | same file | Named shell/directory/environment combinations | **Pane-launch configuration** — read once, at the moment a pane spawns from that preset; never re-applied afterwards (`docs/CONFIGURATION.md` §4a) |
-| `WorkspaceStore` | `workspaces.json` | Named layouts, tab and pane identifiers, split geometry, selected tab, initial focus and confirmed starts | **Saved workspaces** — change only on explicit saves, updates, renames and removals. Review and clear in Privacy & Security ▸ Local Data. |
-| `SessionRestore` | `state.json`, `state.failed-restore.json` after an interrupted restore, `state.unread.json` after a file this build could not read in full | Window frames, split arrangement, optional workspace identity and unfinished pane choices | **Window/session state** — the most recent failed or unread arrangement is kept separately for recovery |
+| `WorkspaceStore` | `workspaces.json` and `workspace-folders.plist` | Named layouts, tab and pane IDs, tab titles, preferred size, splits, selection, focus, confirmed starts and local folder bookmarks | **Saved workspaces** — explicit changes and automatic saves while open. Manage layouts under **Settings ▸ Workspaces**. Clear them under **Privacy & Security ▸ Local Data**. |
+| `SessionRestore` | `state.json`, `state.failed-restore.json` after an interrupted restore, `state.unread.json` after an incomplete read, `state.pre-v2.json` before replacing a readable legacy layout | Window frames, split arrangement, optional workspace identity and unfinished pane choices | **Window/session state** — the most recent failed or unread arrangement is kept separately for recovery |
 | `DirectoryHistoryStore` | `directory-history.json` | Ranked recent directories | **Temporary interaction history** — gated by `directory-history`; clear it in Privacy & Security ▸ History |
 | `RecentHostsStore` | `recent-hosts.json` | Recently connected SSH/SFTP hosts | **Connection history** — clear it in Privacy & Security ▸ Recent hosts |
 | `FileDropStorage` | `DroppedFiles/` and `SFTPDragStaging/` | Temporary copies of files dropped from other apps and of SFTP rows being dragged out | **Temporary copies** — no setting; removed with their pane, at quit, or after 24 hours once released; empty staging folders are removed automatically, and remaining copies are shown with **Clean Now…** in Privacy & Security ▸ Local Data |
 | `RemoteEditStore` | `RemoteEdit/manifest.json` and managed copies beneath `RemoteEdit/` | Remote baselines, local edits and approved-upload snapshots | **Managed editing state** — review local copies in **Privacy & Security ▸ Local Data**. Only unused copies matching the last transfer and approval qualify for removal. Automatic cleanup also requires 30 days of inactivity and has a work budget. Preserve unuploaded edits before deleting app data. |
 
 A saved [workspace](USER-GUIDE.md#workspaces) is independent of
-`restore-windows` and `restore-ssh-destinations`. Version 1 of
-`workspaces.json` allows up to 256 layouts, with at most 64 tabs and 128
-panes per layout and a 1 MiB limit for the whole file. Saving a window
-does not make its future directory or divider changes permanent. Updates
-require review. A damaged or newer file is protected from replacement.
+`restore-windows` and `restore-ssh-destinations`. `workspaces.json` uses version 1
+for ordinary layouts and version 2 for mapped or deferred folder choices.
+The file holds up to 256 layouts in 1 MiB, with up to 64 tabs and 128 panes
+per layout. Corta protects a damaged file or one in a newer format.
 
-Version 3 of `state.json` retains workspace IDs and pending actions for
-window restoration. Older arrangements open as ordinary windows. An
+Open workspaces save tabs, splits, divider positions, size, titles, selection,
+focus and confirmed local directories after half a second without changes.
+Closing a window or quitting also triggers a save. If a final save fails or
+times out, you can cancel quitting. Remote and preset slots stay manual.
+A one-time folder choice leaves the saved start unchanged.
+
+Version 3 of `state.json` adds workspace IDs and pending actions. Version 4
+also handles a pending mapped folder or a local start without a path.
+Older arrangements open as ordinary windows. An
 unmatched or conflicting workspace ID leaves its window unbound.
 Removing a saved layout leaves window restoration and temporary
 arrangements intact. See [data at rest](SECURITY.md#5-data-at-rest).
+
+**Returning to v1.9.2.** That version skips windows saved in formats 3
+and 4. To recover an earlier layout, quit Corta and look in
+`~/Library/Application Support/Corta/`. If `state.pre-v2.json` is present,
+preserve it and the current `state.json` separately before making changes.
+Move the current `state.json` aside, then copy `state.pre-v2.json` to
+`state.json` and launch v1.9.2 with `restore-windows` enabled. This restores
+the earlier window layout only. It does not convert V2 workspaces or
+recover running processes. A pre-existing backup with different contents
+blocks replacement of the legacy layout on a later upgrade.
 
 `Configuration` is line-oriented text
 specifically so a person can open it in `$EDITOR`, diff it, and understand

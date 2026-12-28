@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import CortaTerminal
 import SwiftUI
 
 /// A user-entered destination becomes argv for system OpenSSH, never shell text.
@@ -65,6 +66,44 @@ struct RemoteConnectPaneFiles {
     var open: () -> Void
 }
 
+/// Panel that lets active IME composition own Return/Enter/Esc/Arrows and
+/// swallows repeated Return/Keypad Enter presses so they never double-submit.
+final class RemoteConnectPanel: NSPanel {
+    @MainActor
+    static func allowAction(consumeReturn: Bool) -> Bool {
+        guard !WorkspaceKeys.isComposing(NSApp.keyWindow?.firstResponder) else { return false }
+        if let event = NSApp.currentEvent, event.type == .keyDown {
+            guard !event.isARepeat else { return false }
+            if consumeReturn, event.keyCode == 36 || event.keyCode == 76 {
+                WorkspaceKeys.consumeUntilRelease(event)
+            }
+        }
+        return true
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let composing = WorkspaceKeys.isComposing(firstResponder)
+        let plain = event.modifierFlags.isDisjoint(with: [.command, .control, .option])
+        if composing, plain, WorkspaceKeys.handles(event.keyCode) { return false }
+        if !composing, event.type == .keyDown, event.keyCode == 36 || event.keyCode == 76, event.isARepeat {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown,
+           !WorkspaceKeys.isComposing(firstResponder),
+           event.keyCode == 36 || event.keyCode == 76,
+           event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
+           event.isARepeat
+        {
+            return
+        }
+        super.sendEvent(event)
+    }
+}
+
 /// The Connect dialog, for a terminal and for files.
 ///
 /// A sheet on the window it was asked from — the toolbar's button, or
@@ -77,10 +116,13 @@ final class RemoteConnectController: NSWindowController {
     static let shared = RemoteConnectController()
     private let draft = RemoteConnectDraft()
     private(set) weak var sourceWindow: NSWindow?
+    private weak var sourcePane: TerminalPaneViewController?
+    private var sourceSessionID: UUID?
+    private var privateSource = false
     private var selectPreset: ((Preset) -> Void)?
 
     private init() {
-        let window = NSPanel(
+        let window = RemoteConnectPanel(
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 260),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -112,7 +154,13 @@ final class RemoteConnectController: NSWindowController {
         sourceWindow = Self.terminalWindow(
             from: (sender as? NSView)?.window ?? NSApp.keyWindow,
             main: NSApp.mainWindow, ordered: NSApp.orderedWindows)
-        draft.reset(mode: mode, paneFiles: paneFiles)
+        let owner = sourceWindow?.windowController as? TerminalWindowController
+        privateSource = owner?.isPrivate == true
+        sourcePane = owner?.selectedTab?.split.focusedPane
+        sourceSessionID = sourcePane?.session?.id
+        let target = Self.describeTarget(pane: sourcePane)
+        draft.reset(mode: mode, paneFiles: paneFiles, target: target)
+        if !target.canReplacePane { draft.inNewWindow = true }
         window.title = L10n.text("ui.connect.title")
         if let parent = NSApp.keyWindow ?? NSApp.mainWindow, parent.isVisible,
             parent.attachedSheet == nil, !(parent is NSPanel)
@@ -141,6 +189,9 @@ final class RemoteConnectController: NSWindowController {
         draft.reset(mode: .ssh)
         draft.isPaneChoice = true
         sourceWindow = parent
+        sourcePane = nil
+        sourceSessionID = nil
+        privateSource = (parent.windowController as? TerminalWindowController)?.isPrivate == true
         selectPreset = selection
         window.title = L10n.text("workspace.connect")
         updateSheetSize(for: parent)
@@ -166,8 +217,30 @@ final class RemoteConnectController: NSWindowController {
         }
     }
 
+    static func describeTarget(pane: TerminalPaneViewController?) -> RemoteConnectTarget {
+        guard let pane, !pane.didTeardown else { return .newWindowOnly }
+        let label = pane.windowTitle.displayedTitle
+        let hasOutput: Bool
+        if let grid = pane.session?.snapshot() {
+            hasOutput = grid.scrollback.count > 0 || grid.cursor.row > 0
+                || grid.line(0).cells.contains { $0.scalar > 0x20 }
+        } else {
+            hasOutput = false
+        }
+        return RemoteConnectTarget(kind: .replacePane(
+            label: label,
+            hasOutput: hasOutput,
+            requiresConfirmation: pane.hasSessionRequiringCloseConfirmation,
+            isConnected: pane.remote.state != .local))
+    }
+
     override func close() {
         selectPreset = nil
+        if privateSource {
+            draft.fields = SSHTargetFields()
+            draft.paneFiles = nil
+            draft.problem = nil
+        }
         if let window, let parent = window.sheetParent {
             parent.endSheet(window)
         } else {
@@ -178,34 +251,42 @@ final class RemoteConnectController: NSWindowController {
     /// Validated here, at the boundary: a problem keeps the dialog open and
     /// is what it shows. Nil once the dialog may close.
     private func connect(mode: RemoteConnectMode, fields: SSHTargetFields) -> SSHTarget.Problem? {
-        if fields.isEmpty, mode == .sftp, let paneFiles = draft.paneFiles {
-            close()
-            paneFiles.open()
-            return nil
-        }
-        let target: SSHTarget
-        switch fields.target {
-        case .success(let value): target = value
-        case .failure(let problem): return problem
-        }
-        if draft.isPaneChoice {
-            let selection = selectPreset
-            close()
-            selection?(SSHDestination.preset(for: target))
-            return nil
-        }
-        close()
-        switch mode {
-        case .ssh:
-            // Recorded once the connection is established, by the pane
-            // (`PaneRemote.watchForEstablishedConnection`).
-            (NSApp.delegate as? AppDelegate)?.launchConnection(
-                SSHDestination.preset(for: target), from: sourceWindow, inNewWindow: draft.inNewWindow)
-        case .sftp:
-            // Recorded once connected, by the browser.
-            SFTPBrowserController.open(target)
-        }
-        return nil
+        let paneFiles = draft.paneFiles
+        let capturedWindow = sourceWindow
+        let capturedPane = sourcePane
+        let capturedSessionID = sourceSessionID
+        let capturedPrivate = privateSource
+        let selection = selectPreset
+        let context = RemoteConnectRouting.Context(
+            mode: mode, fields: fields, hasPaneFiles: paneFiles != nil,
+            inNewWindow: draft.inNewWindow, target: draft.target, isPaneChoice: draft.isPaneChoice)
+        return RemoteConnectRouting.execute(
+            context, capturedPaneExists: capturedPane != nil,
+            callbacks: .init(
+                openPaneFiles: { [weak self] in
+                    self?.close()
+                    paneFiles?.open()
+                },
+                openSFTP: { [weak self] target in
+                    self?.close()
+                    SFTPBrowserController.open(target, isPrivate: capturedPrivate)
+                },
+                selectPanePreset: { [weak self] preset in
+                    self?.close()
+                    selection?(preset)
+                },
+                replacePane: { [weak self] preset in
+                    self?.close()
+                    (NSApp.delegate as? AppDelegate)?.launchConnection(
+                        preset, from: capturedWindow, targetPane: capturedPane,
+                        targetSessionID: capturedSessionID, inNewWindow: false, isPrivate: capturedPrivate)
+                },
+                openNewWindow: { [weak self] preset in
+                    self?.close()
+                    (NSApp.delegate as? AppDelegate)?.launchConnection(
+                        preset, from: capturedWindow, targetPane: nil,
+                        targetSessionID: nil, inNewWindow: true, isPrivate: capturedPrivate)
+                }))
     }
 }
 
@@ -217,6 +298,7 @@ final class RemoteConnectDraft {
     var fields = SSHTargetFields()
     var inNewWindow = false
     var isPaneChoice = false
+    var target: RemoteConnectTarget = .newWindowOnly
     var problem: SSHTarget.Problem?
     var paneFiles: RemoteConnectPaneFiles?
     /// The room available below the parent window's toolbar, if attached.
@@ -224,9 +306,14 @@ final class RemoteConnectDraft {
     /// Bumped on reset, so the host field takes focus again.
     var generation = 0
 
-    func reset(mode: RemoteConnectMode, paneFiles: RemoteConnectPaneFiles? = nil) {
+    func reset(
+        mode: RemoteConnectMode,
+        paneFiles: RemoteConnectPaneFiles? = nil,
+        target: RemoteConnectTarget = .newWindowOnly
+    ) {
         self.mode = mode
         self.paneFiles = paneFiles
+        self.target = target
         inNewWindow = false
         isPaneChoice = false
         fields = SSHTargetFields()
@@ -245,6 +332,7 @@ private struct RemoteConnectSheet: View {
         RemoteConnectForm(
             mode: draft.mode, modeSelection: draft.isPaneChoice ? nil : $draft.mode, fields: $draft.fields,
             paneFiles: draft.paneFiles, inNewWindow: draft.isPaneChoice ? nil : $draft.inNewWindow,
+            target: draft.target,
             error: draft.problem.map(RemoteConnectForm.message),
             focusGeneration: draft.generation, sheetSize: draft.sheetSize,
             onCancel: { RemoteConnectController.shared.close() },

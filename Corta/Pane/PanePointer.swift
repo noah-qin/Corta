@@ -317,6 +317,6 @@ extension TerminalSelection {
         self.init(
             start: GridPosition(row: range.start.row, column: range.start.column),
             end: GridPosition(row: range.end.row, column: range.end.column),
-            baseScrollbackTotal: baseScrollbackTotal)
+            baseScrollbackTotal: baseScrollbackTotal, isRectangular: range.isRectangular)
     }
 }

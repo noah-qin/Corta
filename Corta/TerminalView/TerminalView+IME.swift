@@ -47,6 +47,7 @@ extension TerminalView: NSTextInputClient {
     /// paste funnel's warning. One typed key costs a walk over its bytes.
     func insertText(_ string: Any, replacementRange: NSRange) {
         clearMarkedText()
+        guard activeCopyMode == nil else { return }
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
         guard !text.isEmpty else { return }
         var bytes = Array(text.utf8)
@@ -62,11 +63,14 @@ extension TerminalView: NSTextInputClient {
         }
         noteUserInput()
         if let event = NSApp.currentEvent { noteKeystrokeForMetrics(at: event.timestamp) }
-        InputLatencySignposts.measure(.keyDown) { onKeyBytes?(bytes) }
+        InputLatencySignposts.measure(.keyDown) { _ = deliverKeyBytes(bytes) }
     }
 
     /// Repositions and redraws the overlay; an empty string cancels.
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        pendingSequence = .init()
+        resetDeliveredKeys()
+        guard activeCopyMode == nil else { return }
         let attributed: NSAttributedString =
             switch string {
             case let attributed as NSAttributedString: attributed
@@ -91,6 +95,8 @@ extension TerminalView: NSTextInputClient {
     /// Losing focus mid-composition discards the preedit — never commits
     /// half-composed input to the PTY.
     override func resignFirstResponder() -> Bool {
+        pendingSequence = .init()
+        resetDeliveredKeys()
         discardComposition()
         let accepted = super.resignFirstResponder()
         onInputContextChange?()
@@ -228,7 +234,7 @@ extension TerminalView: NSTextInputClient {
         guard let bytes else { return }
         noteUserInput()
         if let event = NSApp.currentEvent { noteKeystrokeForMetrics(at: event.timestamp) }
-        InputLatencySignposts.measure(.keyDown) { onKeyBytes?(bytes) }
+        InputLatencySignposts.measure(.keyDown) { _ = deliverKeyBytes(bytes) }
     }
 }
 

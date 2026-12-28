@@ -86,12 +86,14 @@ extension SFTPBrowserModel {
         connectionState = .connecting
         listingError = nil
         updateTitle()
-        let client = makeClient(name)
+        connectionGeneration += 1
+        let generation = connectionGeneration
+        let client = makeClient(name) { [weak self] asking in
+            await self?.ask(asking, host: name, generation: generation)
+        }
         self.client = client
         transferQueue.client = client
         transferQueue.host = name
-        connectionGeneration += 1
-        let generation = connectionGeneration
         transferQueue.onUploadFinished = { [weak self] directory in
             self?.cleanUploadedDropCopies()
             guard let self, generation == connectionGeneration else { return }
@@ -107,9 +109,26 @@ extension SFTPBrowserModel {
     ) async {
         defer { if generation == connectionGeneration { connectDeadline?.cancel() } }
         guard generation == connectionGeneration else { return }
+        guard await validateProject(client: client, host: name, generation: generation) else { return }
+        do {
+            armConnectDeadline(client: client, host: name, generation: generation)
+            _ = try await client.connect()
+            guard generation == connectionGeneration else { client.close(); return }
+            try await openFirstDirectory(client: client, host: name, generation: generation, resumePath: resumePath)
+            guard generation == connectionGeneration, connectionState == .connected else { return }
+            onConnected?(name)
+            await refreshVolume()
+        } catch {
+            guard generation == connectionGeneration else { return }
+            connectionFailed(Self.sftpError(error), client: client, host: name)
+        }
+        updateTitle()
+    }
+
+    private func validateProject(client: any SFTPClient, host name: String, generation: Int) async -> Bool {
         if projectSelection != nil {
             let aliases = await projectAliases()
-            guard generation == connectionGeneration else { return }
+            guard generation == connectionGeneration else { return false }
             // Re-read after suspension: switching projects on the same host
             // updates `projectSelection` without bumping `connectionGeneration`.
             if var current = projectSelection {
@@ -130,23 +149,11 @@ extension SFTPBrowserModel {
                         body: message, details: current.target.displayName)
                     failConnection(message, client: client, host: name)
                     updateTitle()
-                    return
+                    return false
                 }
             }
         }
-        do {
-            armConnectDeadline(client: client, host: name, generation: generation)
-            _ = try await client.connect()
-            guard generation == connectionGeneration else { client.close(); return }
-            try await openFirstDirectory(client: client, host: name, generation: generation, resumePath: resumePath)
-            guard generation == connectionGeneration, connectionState == .connected else { return }
-            onConnected?(name)
-            await refreshVolume()
-        } catch {
-            guard generation == connectionGeneration else { return }
-            connectionFailed(Self.sftpError(error), client: client, host: name)
-        }
-        updateTitle()
+        return true
     }
 
     /// A different project may be chosen during the server request or
@@ -300,6 +307,7 @@ extension SFTPBrowserModel {
     /// Closes the session and abandons every transfer. Called by the
     /// controller when the window closes.
     func disconnect() {
+        preview?.disconnect()
         connectionGeneration += 1
         connectDeadline?.cancel()
         connectDeadline = nil
@@ -374,12 +382,26 @@ extension SFTPBrowserModel {
         changeHost()
     }
 
+    /// A grant can outlive the window or finish after a retry. Check both
+    /// sides of the suspension before touching this attempt's state.
+    private func ask(_ asking: SSHAskpass.Asking, host name: String, generation: Int) async -> String? {
+        guard generation == connectionGeneration, client != nil, !Task.isCancelled,
+            let presentQuestion else { return nil }
+        openQuestions += 1
+        let reply = await presentQuestion(asking)
+        guard generation == connectionGeneration else { return nil }
+        openQuestions -= 1
+        guard client != nil, !Task.isCancelled else { return nil }
+        if reply == nil, asking.refusalEndsConnection {
+            passwordRefused(host: name)
+        }
+        return reply
+    }
+
     /// The password for this connection was refused: its ssh is being ended
     /// (`SSHAskpassBroker`), which is the user's cancel, not a failure.
     func passwordRefused(host refused: String) {
-        guard connectionState == .connecting, let host,
-            SSHTarget.displayName(forKey: host) == refused
-        else { return }
+        guard connectionState == .connecting, host == refused else { return }
         cancelConnect()
     }
 

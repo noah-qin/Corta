@@ -17,6 +17,8 @@
 import Foundation
 import Testing
 
+@testable import Corta
+
 /// Holds whole suites against each other.
 ///
 /// `.serialized` orders the tests *inside* one suite; it does nothing about
@@ -43,7 +45,7 @@ import Testing
 ///   mid-test (#590). Every suite that writes the shared store takes turns.
 ///
 /// Applied alongside `.serialized`, not instead of it: `@MainActor
-/// @Suite(.serialized, .metalSerialized)`. No suite takes both gates.
+/// @Suite(.serialized, .metalSerialized)`. Each case takes at most one gate.
 struct SuiteSerializationTrait: SuiteTrait, TestTrait, TestScoping {
 
     let gate: SuiteGate
@@ -65,8 +67,16 @@ struct SuiteSerializationTrait: SuiteTrait, TestTrait, TestScoping {
         do {
             try await function()
         } catch {
-            await gate.release()
+            await finish()
             throw error
+        }
+        await finish()
+    }
+
+    private func finish() async {
+        // A deferred settings reset may still be writing when the test returns.
+        if gate === SuiteGate.configuration {
+            await ConfigurationStore.shared.waitForIdle()
         }
         await gate.release()
     }
@@ -75,6 +85,9 @@ struct SuiteSerializationTrait: SuiteTrait, TestTrait, TestScoping {
 extension Trait where Self == SuiteSerializationTrait {
     /// See `SuiteSerializationTrait`.
     static var metalSerialized: Self { Self(gate: .metal) }
+
+    /// NSApp has one active key window and WorkspaceKeys has one monitor.
+    static var workspaceKeysSerialized: Self { Self(gate: .workspaceKeys) }
 
     /// See `SuiteSerializationTrait`.
     static var configurationSerialized: Self { Self(gate: .configuration) }
@@ -86,6 +99,7 @@ extension Trait where Self == SuiteSerializationTrait {
 actor SuiteGate {
     static let metal = SuiteGate()
     static let configuration = SuiteGate()
+    static let workspaceKeys = SuiteGate()
 
     private var isHeld = false
     private var waiters: [CheckedContinuation<Void, Never>] = []

@@ -40,6 +40,9 @@ final class AppearanceController: NSObject {
     /// call changes nothing.
     func start() {
         guard appearanceObservation == nil else { return }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(motionChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         // AppKit re-sends this when an accessibility display option such as
         // Increase Contrast changes, even with Light or Dark forced.
         appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -77,7 +80,7 @@ final class AppearanceController: NSObject {
         var start: CFTimeInterval
     }
     private var blend: Blend?
-    private var blendTimer: Timer?
+    private var blendTimers: [AnimationDisplayLink] = []
     /// Light or dark as the sessions are told it (the mode 2031 report).
     /// It turns once the canvas has arrived, not as a blend starts: a
     /// program that re-reads the background (OSC 11) on the report then
@@ -97,11 +100,12 @@ final class AppearanceController: NSObject {
         case .light: forced = NSAppearance(named: .aqua)
         case .dark: forced = NSAppearance(named: .darkAqua)
         }
-        if let previous, previous != variant, NSApp.windows.contains(where: \.isVisible) {
+        if let previous, previous != variant, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            NSApp.windows.contains(where: { $0.isVisible && $0.occlusionState.contains(.visible) }) {
             // Before the appearance flips, so the fade starts from the old chrome.
             crossfadeWindows()
             if sessionIsDark == nil { sessionIsDark = previous.isDarkBackground }
-            beginBlend(to: variant)
+            beginBlend(to: variant, in: (NSApp.keyWindow ?? NSApp.mainWindow)?.contentView)
         } else if previous != variant || blend == nil {
             endBlend()
             TerminalColorPalette.apply(variant)
@@ -117,7 +121,7 @@ final class AppearanceController: NSObject {
     /// picture instead, titlebar included, while `beginBlend` carries the
     /// canvas and the band it shares a colour with across the same span.
     private func crossfadeWindows() {
-        for window in NSApp.windows where window.isVisible {
+        for window in NSApp.windows where window.isVisible && window.occlusionState.contains(.visible) {
             guard let layer = (window.contentView?.superview ?? window.contentView)?.layer else { continue }
             let fade = CATransition()
             fade.type = .fade
@@ -129,35 +133,56 @@ final class AppearanceController: NSObject {
 
     /// Steps the palette from what is on screen to `target`: a jump would
     /// land the canvas a frame apart from the chrome.
-    private func beginBlend(to target: Theme.Variant) {
+    func beginBlend(to target: Theme.Variant, in view: NSView?) {
         blend = Blend(from: TerminalColorPalette.activeVariant, to: target, start: CACurrentMediaTime())
-        guard blendTimer == nil else { return }
-        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stepBlend() }
+        // A new target also needs a new completion deadline on an occluded display.
+        blendTimers.forEach { $0.invalidate() }
+        var views = NSApp.windows.filter { $0.isVisible && $0.occlusionState.contains(.visible) }
+            .compactMap(\.contentView)
+        if views.isEmpty, let view { views = [view] }
+        guard !views.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            return finishBlend(target)
         }
-        RunLoop.main.add(timer, forMode: .common)
-        blendTimer = timer
+        blendTimers = views.map { target in
+            AnimationDisplayLink(view: target, duration: Self.blendDuration) { [weak self, weak target] _ in
+                self?.stepBlend(window: target?.window)
+            }
+        }
     }
 
-    private func stepBlend() {
-        guard let blend else { return endBlend() }
-        let progress = min(1, Float((CACurrentMediaTime() - blend.start) / Self.blendDuration))
-        guard progress < 1 else {
-            endBlend()
-            TerminalColorPalette.apply(blend.to)
-            sessionIsDark = isDark
-            NotificationCenter.default.post(name: Self.didChange, object: nil)
-            return
+    @objc private func motionChanged() {
+        guard NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        for window in NSApp.windows {
+            (window.contentView?.superview ?? window.contentView)?.layer?.removeAnimation(forKey: "corta.appearance")
         }
-        // Ease in and out, as the chrome's fade does.
-        let eased = progress * progress * (3 - 2 * progress)
-        TerminalColorPalette.apply(blend.from.mixed(with: blend.to, by: eased))
-        NotificationCenter.default.post(name: Self.paletteDidStep, object: nil)
+        guard let target = blend?.to else { return }
+        finishBlend(target)
+    }
+
+    static func blendProgress(elapsed: CFTimeInterval) -> Float {
+        let progress = Float(min(1, max(0, elapsed / blendDuration)))
+        return progress * progress * (3 - 2 * progress)
+    }
+
+    private func finishBlend(_ target: Theme.Variant) {
+        endBlend()
+        TerminalColorPalette.apply(target)
+        sessionIsDark = isDark
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
+    }
+
+    private func stepBlend(window: NSWindow?) {
+        guard let blend else { return endBlend() }
+        let elapsed = CACurrentMediaTime() - blend.start
+        guard elapsed < Self.blendDuration else { return finishBlend(blend.to) }
+        guard let window, window.isVisible, window.occlusionState.contains(.visible) else { return }
+        TerminalColorPalette.apply(blend.from.mixed(with: blend.to, by: Self.blendProgress(elapsed: elapsed)))
+        NotificationCenter.default.post(name: Self.paletteDidStep, object: window)
     }
 
     private func endBlend() {
-        blendTimer?.invalidate()
-        blendTimer = nil
+        blendTimers.forEach { $0.invalidate() }
+        blendTimers = []
         blend = nil
     }
 

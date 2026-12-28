@@ -29,19 +29,32 @@ extract = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(extract)
 
 
+class TracedBuildTests(unittest.TestCase):
+    def test_app_build_bounds_concurrent_swift_extraction(self):
+        with patch.object(extract, "run") as run:
+            extract.build_app(Path("derived-data"))
+        run.assert_called_once()
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index("-jobs") + 1], "1")
+        flags = next(arg for arg in command if str(arg).startswith("OTHER_SWIFT_FLAGS="))
+        tokens = flags.split()
+        self.assertEqual(tokens[tokens.index("-driver-batch-size-limit") + 1], "8")
+
+
 class SupplementalTargetsTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.products = Path(self.temp.name)
-        for name in ("CortaTerminal", "CortaSFTP"):
+        for name in ("CortaTerminal", "CortaSFTP", "CortaPOSIX"):
             (self.products / (name + ".swiftmodule")).mkdir()
         self.targets = [{"name": name, "type": "regular", "dependencies": []}
-                        for name in sorted(extract.XCODE_TARGETS)]
+                        for name in ("CortaTerminal", "CortaSFTP", "CortaPOSIX", "CortaIPC",
+                                     "CortaCommandLine", "corta-sim-ax", "corta-exec", "corta-image-decoder")]
 
     def manifest(self):
         extras = ("LicenseHeaders", "ReleaseCheck", "corta-license", "corta-release-check",
-                  "corta-dump", "corta-bench", "corta-fuzz")
+                  "corta-dump", "corta-bench", "corta-fuzz", "corta-record")
         return {"targets": self.targets + [{"name": name, "type": "regular"} for name in extras]}
 
     def test_existing_layout_reuses_fresh_xcode_modules(self):
@@ -78,6 +91,22 @@ class CoverageTests(unittest.TestCase):
             self.assertIn("While type-checking 'loadFonts'", diagnostic.getvalue())
             self.assertIn("terminated by signal 11", diagnostic.getvalue())
             self.assertNotIn("command: omitted", diagnostic.getvalue())
+
+    def test_swift_archive_includes_the_embedded_adapter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(extract, "ROOT", root), patch.object(extract, "PACKAGE", root / "Package"):
+                with zipfile.ZipFile(root / "src.zip", "w"):
+                    pass
+                with self.assertRaisesRegex(RuntimeError, "scripts/device-kit/Actions.swift"):
+                    extract.verify_coverage("swift", root)
+                with zipfile.ZipFile(root / "src.zip", "a") as archive:
+                    archive.writestr("repo/scripts/device-kit/Actions.swift", "source")
+                with self.assertRaisesRegex(RuntimeError, "scripts/device-kit/Canvas.swift"):
+                    extract.verify_coverage("swift", root)
+                with zipfile.ZipFile(root / "src.zip", "a") as archive:
+                    archive.writestr("repo/scripts/device-kit/Canvas.swift", "source")
+                extract.verify_coverage("swift", root)
 
     def test_missing_native_file_fails_coverage(self):
         with tempfile.TemporaryDirectory() as directory:

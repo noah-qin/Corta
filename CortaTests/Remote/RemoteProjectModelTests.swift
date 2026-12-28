@@ -37,7 +37,7 @@ struct RemoteProjectModelTests {
         return model
     }
 
-    private func finish() { try? FileManager.default.removeItem(at: root) }
+    func finish() { try? FileManager.default.removeItem(at: root) }
 
     @Test func onlyExplicitActionsSaveOrConnect() async throws {
         defer { finish() }
@@ -50,8 +50,11 @@ struct RemoteProjectModelTests {
         #expect(model.draft.fields.isEmpty && model.draft.directory.isEmpty)
         model.pick("test-box")
         model.draft.directory = "/srv/My Project"
-        #expect(model.propose(.sftp)?.project.usesAlias == true)
-        #expect(model.propose(.ssh) != nil)
+        let files = try #require(model.propose(.sftp))
+        #expect(files.project.usesAlias)
+        model.cancel(files)
+        let shell = try #require(model.propose(.ssh))
+        model.cancel(shell)
         #expect(!FileManager.default.fileExists(atPath: model.store.fileURL.path))
         #expect(connections.isEmpty)
         model.save()
@@ -84,6 +87,8 @@ struct RemoteProjectModelTests {
         model.open = { _, _ in calls += 1 }
         model.pick("test-box")
         model.draft.directory = "/srv/app"
+        model.save()
+        await waitUntil("saved before switching") { model.activity == nil }
         var release: CheckedContinuation<[String], Never>?
         model.loadAliases = { await withCheckedContinuation { release = $0 } }
         model.approve(try #require(model.propose(.sftp)))
@@ -160,7 +165,9 @@ struct RemoteProjectModelTests {
         #expect(manager.store.load() == updated)
         #expect(launches == 0)
     }
+}
 
+extension RemoteProjectModelTests {
     @Test func returningFromTheFailedBrowserRestoresTheTriedFolderAsAnUnsavedDraft() async throws {
         defer { finish() }
         let model = try await fresh()
@@ -168,11 +175,19 @@ struct RemoteProjectModelTests {
                                   directory: "/srv/renamed", usesAlias: true)
         model.load(prefer: other.id, editing: tried)
         await waitUntil("editing a failed connection") { model.activity == nil }
-        #expect(model.propose(.sftp)?.project == tried)
+        let proposal = try #require(model.propose(.sftp))
+        #expect(proposal.project == tried)
+        model.cancel(proposal)
         #expect(model.saved == nil && model.selected?.id == other.id)
+        model.select(dev.id, editing: tried)
+        #expect(model.draft.directory == tried.directory && model.selection == other.id)
+        model.cancelEditing()
         model.select(dev.id, editing: tried)
         #expect(model.draft.directory.isEmpty && model.draft.fields.isEmpty)
         model.draft.directory = "/srv/stale"
+        model.select(other.id, editing: tried)
+        #expect(model.draft.directory == "/srv/stale" && model.selection == dev.id)
+        model.cancelEditing()
         model.select(other.id, editing: tried)
         #expect(model.draft.directory == "/srv/renamed")
         #expect(!FileManager.default.fileExists(atPath: model.store.fileURL.path))
@@ -272,6 +287,81 @@ struct RemoteProjectModelTests {
         let palette = CommandPaletteModel(agents: { [] })
         palette.query = command.title
         #expect(palette.selectedCommand == command)
+    }
+
+    @Test func privateAndRegularPanelsKeepSeparateDraftsAndConnectionScopes() {
+        let app = AppDelegate()
+        let regular = app.projectPanel(for: .regular)
+        let isolated = app.projectPanel(for: .privateWindow)
+        defer { regular.close(); isolated.close() }
+        #expect(!regular.isVisible && !isolated.isVisible)
+        #expect(RemoteProjectsPanel.Scope(window: regular) == .regular)
+        #expect(RemoteProjectsPanel.Scope(window: isolated) == .privateWindow)
+        #expect(isolated.title.contains(L10n.text("privacy.tab")))
+        isolated.model.draft.fields.host = "private.example"
+        #expect(regular.model.draft.fields.host.isEmpty)
+        #expect(app.projectPanel(for: .privateWindow) === isolated)
+        #expect(app.projectPanel(for: .regular) === regular)
+    }
+
+    @Test func reusingPanelsOnlySwitchesTheCleanScope() async throws {
+        defer { finish() }
+        let app = AppDelegate()
+        let regular = try await fresh()
+        let isolated = RemoteProjectModel(coordinator: regular.coordinator, store: regular.store)
+        isolated.loadAliases = { ["test-box"] }
+        isolated.load(prefer: dev.id)
+        await waitUntil("private panel ready") { isolated.activity == nil }
+        let first = RemoteProjectsPanel(model: regular)
+        let second = RemoteProjectsPanel(model: isolated, scope: .privateWindow)
+        app.projectPanels = [.regular: first, .privateWindow: second]
+        defer { first.close(); second.close() }
+        var calls = 0
+        regular.open = { _, _ in calls += 1 }
+        isolated.open = { _, _ in calls += 1 }
+        regular.pick("test-box")
+        regular.draft.fields.user = "alice"
+        regular.draft.fields.port = "2222"
+        regular.draft.directory = "/srv/work"
+        let draft = regular.draft
+        let incoming = RemoteProject(workspaceID: other.id, target: SSHTarget(host: "incoming"),
+                                     directory: "/incoming", usesAlias: false)
+        app.showRemoteProjects(for: other.id)
+        app.showRemoteProjects(for: dev.id)
+        app.showRemoteProjects(for: other.id, editing: incoming)
+        #expect(regular.draft == draft && regular.selection == dev.id && regular.editingTarget)
+        let proposal = try #require(regular.propose(.ssh))
+        app.showRemoteProjects(for: other.id, editing: incoming)
+        app.showRemoteProjects(for: other.id, editing: incoming, scope: .privateWindow)
+        #expect(regular.pending?.id == proposal.id && isolated.pending == nil)
+        #expect(isolated.selection == other.id && isolated.draft == RemoteProjectModel.Draft(incoming))
+        #expect(regular.draft == draft && regular.selection == dev.id)
+        regular.cancel(proposal)
+        regular.save()
+        await waitUntil("regular saved") { regular.activity == nil }
+        app.showRemoteProjects(for: other.id)
+        app.showRemoteProjects(for: dev.id, scope: .privateWindow)
+        #expect(regular.selection == other.id && regular.draft == RemoteProjectModel.Draft())
+        #expect(isolated.draft == RemoteProjectModel.Draft(incoming) && isolated.editingTarget)
+        #expect(try regular.store.load().projects.map(\.id) == [dev.id])
+        #expect(calls == 0)
+    }
+
+    @Test func privateProjectFilesKeepDirectoryWithoutSharingHostsOrManagedCopies() throws {
+        let project = RemoteProject(workspaceID: dev.id, target: SSHTarget(host: "test-box"),
+                                    directory: "/srv/Private Project", usesAlias: true)
+        let files = try #require(SFTPBrowserController.projectBrowser(project, isPrivate: true))
+        defer { files.close() }
+        let model = files.model
+        #expect(files.window?.isVisible == false)
+        #expect(RemoteProjectsPanel.Scope(window: files.window) == .privateWindow)
+        #expect(model.isPrivate && model.client == nil)
+        #expect(model.projectSelection == project && model.projectDirectory == project.directory)
+        #expect(model.shouldStartConnection == nil && model.onConnected == nil)
+        #expect(model.onEditFile == nil && model.onEditProject != nil)
+        let invalid = RemoteProject(workspaceID: dev.id, target: project.target,
+                                    directory: "/../escape", usesAlias: true)
+        #expect(SFTPBrowserController.projectBrowser(invalid, isPrivate: true) == nil)
     }
 
     @Test func removedTypedAliasStaysBlockedOnRepeatedAttempt() async throws {

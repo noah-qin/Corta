@@ -31,6 +31,25 @@ final class SFTPTransferQueue {
     /// Receives the actual remote parent on the connection the run used.
     var onUploadFinished: ((String) -> Void)?
     var transfers: [Transfer] = []
+    private(set) var progressByID: [UUID: Progress] = [:]
+
+    func resetProgress(_ id: UUID) {
+        let progress = Progress(totalUnitCount: -1)
+        progress.isCancellable = true
+        progress.cancellationHandler = { [weak self, weak progress] in
+            Task { @MainActor [weak self, weak progress] in
+                guard let self, let progress, self.progressByID[id] === progress else { return }
+                self.cancelTransfer(id)
+            }
+        }
+        progressByID[id] = progress
+    }
+
+    func updateProgress(_ id: UUID, completed: UInt64, total: UInt64?) {
+        guard let progress = progressByID[id] else { return }
+        progress.totalUnitCount = total.map { Int64(clamping: $0) } ?? -1
+        progress.completedUnitCount = Int64(clamping: completed)
+    }
     var conflictPrompts: [ConflictPrompt] = []
     /// The clock rates are measured on; a test supplies its own.
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
@@ -51,6 +70,7 @@ final class SFTPTransferQueue {
     func clearFinished() {
         for transfer in transfers where transfer.isFinished {
             jobs[transfer.id] = nil
+            progressByID[transfer.id] = nil
         }
         transfers.removeAll(where: \.isFinished)
     }
@@ -91,12 +111,12 @@ extension SFTPTransferQueue {
     /// `onFinish` hears the outcome once: the local file for a finished
     /// download (or the source for an upload), a failure otherwise. Without
     /// a connection it hears the failure at once.
-    func enqueue(_ plan: Plan, onFinish: ((Result<URL, TransferFailure>) -> Void)?) {
+    func enqueue(_ plan: Plan, id: UUID = UUID(), onFinish: ((Result<URL, TransferFailure>) -> Void)?) {
         guard let host, client != nil else {
             onFinish?(.failure(TransferFailure(message: L10n.format("sftp.error.connectionLost", host ?? ""))))
             return
         }
-        let id = UUID()
+        resetProgress(id)
         if let onFinish { finishHandlers[id] = onFinish }
         let name = SFTPBrowserModel.displayName(
             plan.isUpload

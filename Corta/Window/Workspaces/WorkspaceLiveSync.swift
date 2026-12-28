@@ -81,21 +81,20 @@ enum WorkspaceLiveSync {
 
     static func resolveStart(
         pending: WorkspacePaneStart?,
-        localOverride: Bool,
-        imported: Bool,
+        origin: (localOverride: Bool, imported: Bool),
         isHandTypedRemote: Bool,
         proposal: WorkspaceCapture.Proposal,
         saved: WorkspacePane?
     ) -> WorkspacePaneStart {
         if let pending {
-            if imported, pending.kind.isManual {
+            if origin.imported, pending.kind.isManual {
                 return pending.kind == .remote
                     ? .manualRemote(fallbackDirectory: nil)
                     : .manualPreset(fallbackDirectory: nil)
             }
             return pending
         }
-        if localOverride, let saved { return saved.start }
+        if origin.localOverride, let saved { return saved.start }
         // A hand-typed `ssh` inside a local shell stays transient so it never
         // wipes the pane's saved local project directory.
         if isHandTypedRemote, let saved, saved.start.kind == .local {
@@ -117,8 +116,7 @@ enum WorkspaceLiveSync {
     ) -> WorkspacePaneStart {
         resolveStart(
             pending: pane.pending,
-            localOverride: pane.localOverride,
-            imported: pane.imported,
+            origin: (pane.localOverride, pane.imported),
             isHandTypedRemote: livePane.preset == nil && livePane.restorableRemote == .launcher,
             proposal: pane.proposal,
             saved: saved)
@@ -168,41 +166,51 @@ extension WorkspaceCoordinator {
         DispatchQueue.main.asyncAfter(deadline: .now() + autoSaveDelay, execute: item)
     }
 
-    func flushAutoSave(for controller: TerminalWindowController, completion: DispatchGroup? = nil) {
-        guard let id = controller.workspaceID else {
-            attachBarrier(completion)
-            return
-        }
-        if completion == nil, autoSaveSuspensionCount > 0 || controller.window?.attachedSheet != nil {
-            deferredAutoSaves.insert(id)
-            pendingAutoSaves.removeValue(forKey: id)?.cancel()
-            return
-        }
+    enum AutoSaveReason { case change, close, quit }
+
+    @discardableResult
+    func flushAutoSave(
+        for controller: TerminalWindowController, reason: AutoSaveReason = .change, completion: DispatchGroup? = nil
+    ) -> AutoSave? {
+        guard let id = controller.workspaceID, owner(id) === controller else { return nil }
         pendingAutoSaves.removeValue(forKey: id)?.cancel()
+        if reason == .change, autoSaveSuspensionCount > 0 || controller.window?.attachedSheet != nil {
+            deferredAutoSaves.insert(id)
+            return nil
+        }
         deferredAutoSaves.remove(id)
-        guard owner(id) === controller, snapshot.isWritable, let previous = snapshot[id],
-            !controller.tabs.isEmpty,
+        guard snapshot.isWritable, let previous = snapshot[id], !controller.tabs.isEmpty,
             let draft = WorkspaceLiveSync.capture(controller, previous: previous)
         else {
-            attachBarrier(completion)
-            return
+            if reason != .quit {
+                let key = !snapshot.isWritable ? "workspace.readOnly" : "workspace.cannotSave"
+                controller.window?.terminalSplit?.focusedPane?.terminalView?.showToast(
+                    L10n.text(key), kind: .warning)
+            }
+            return nil
         }
-        guard draft.record != previous else {
+
+        // An earlier save may already have passed its last pre-rename check.
+        // Even a return to the installed layout must follow it on the queue.
+        let unchanged = draft.record == previous && writingAutoSaves[id] == nil
+        if unchanged, reason != .quit {
             stampIfNeeded(draft.capture, in: controller, record: previous)
-            attachBarrier(completion)
-            return
+            return nil
         }
-        writeAutoSave(id: id, draft: draft, controller: controller, completion: completion)
+        return writeAutoSave(id: id, draft: draft, controller: controller,
+                             verifyOnly: unchanged, completion: completion)
     }
 
-    func flushAllAutoSaves(into group: DispatchGroup? = nil) {
-        for controller in openOwners {
-            flushAutoSave(for: controller, completion: group)
-        }
-    }
-
-    private func attachBarrier(_ group: DispatchGroup?) {
-        if let group { WorkspaceStore.writeQueue.async(group: group) {} }
+    func flushAllAutoSaves() -> WorkspaceQuitSave {
+        // A window that just closed can still have a final write on the queue.
+        let closing = writingAutoSaves.filter { owner($0.key) == nil }.map(\.value)
+        let owners = openOwners
+        let writes = owners.compactMap { flushAutoSave(for: $0, reason: .quit) }
+        return WorkspaceQuitSave(
+            requested: closing.count + owners.count,
+            writes: closing + writes,
+            ownerIDs: owners.compactMap(\.workspaceID),
+            defaultFailureReason: !snapshot.isWritable ? .readOnly : .capacity)
     }
 
     private func stampIfNeeded(
@@ -215,40 +223,103 @@ extension WorkspaceCoordinator {
 
     private func writeAutoSave(
         id: UUID, draft: WorkspaceLiveSync.SnapshotDraft,
-        controller: TerminalWindowController, completion: DispatchGroup?
-    ) {
+        controller: TerminalWindowController, verifyOnly: Bool, completion: DispatchGroup?
+    ) -> AutoSave {
         let store = self.store
         let baseSnapshot = snapshot
         let record = draft.record
         let capture = draft.capture
+        let save = AutoSave()
+        writingAutoSaves.updateValue(save, forKey: id)?.supersede()
+        save.finished.enter()
         WorkspaceStore.writeQueue.async(group: completion) { [weak self, weak controller] in
-            let updated: WorkspaceStore.Snapshot?
+            defer { save.finished.leave() }
+            guard save.isCurrent else { return }
+            // An unchanged window must not overwrite an external edit. Check
+            // the actual disk record under the same lock, accepting renames.
+            let writeResult: Result<WorkspaceStore.Snapshot?, any Error>
             do {
-                updated = try store.updateRecord(id, apply: { current in
-                    var next = record
-                    next.name = current.name
-                    return next
-                })
+                let saved = try store.updateRecord(
+                    id, apply: { _ in verifyOnly ? nil : record },
+                    shouldCommit: { save.isCurrent })
+                writeResult = .success(saved)
             } catch {
-                // Silent auto-save skips transient failures; a later change or
-                // close flush will retry without interrupting the user.
-                return
+                writeResult = .failure(error)
             }
+            let updated = (try? writeResult.get()) ?? nil
+            var expected = record
+            expected.name = updated?[id]?.name ?? record.name
+            let didSave = updated?[id] == expected
+            let failureReason = didSave ? nil : Self.classifyAutoSaveFailure(writeResult)
+            save.complete(saved: didSave, reason: failureReason)
             DispatchQueue.main.async { [weak self, weak controller] in
-                guard let self else { return }
-                guard let updated else {
-                    Task { await self.refreshFromDisk() }
-                    return
+                guard let self, self.writingAutoSaves[id] === save else { return }
+                if !didSave, save.isCurrent, let controller, self.owner(id) === controller {
+                    let messageKey = failureReason == .capacity ? "workspace.cannotSave" : "workspace.writeFailed"
+                    controller.window?.terminalSplit?.focusedPane?.terminalView?.showToast(
+                        L10n.text(messageKey), kind: .warning)
                 }
-                if updated != baseSnapshot, !self.install(updated, replacing: baseSnapshot) {
-                    Task { await self.refreshFromDisk() }
+                if let updated, updated == self.snapshot || self.install(updated, replacing: baseSnapshot) {
+                    if self.writingAutoSaves[id] === save { self.writingAutoSaves.removeValue(forKey: id) }
+                } else {
+                    // Another workspace changed the base, or an earlier rename
+                    // may have committed before this write failed. Keep the
+                    // in-flight marker until memory has caught up.
+                    Task {
+                        await self.refreshFromDisk()
+                        if self.writingAutoSaves[id] === save { self.writingAutoSaves.removeValue(forKey: id) }
+                    }
                 }
-                guard let controller, self.owner(id) === controller,
+                guard let updated, save.state == .saved, let controller, self.owner(id) === controller,
                     capture.stillMatches(controller), let saved = updated[id]
                 else { return }
                 capture.stamp(controller, record: saved)
                 WorkspaceLiveSync.clearStaleMappedStarts(in: controller, record: saved)
             }
         }
+        return save
+    }
+    private nonisolated static func classifyAutoSaveFailure(
+        _ result: Result<WorkspaceStore.Snapshot?, any Error>
+    ) -> AutoSave.FailureReason {
+        guard case .failure(let error) = result, let storeError = error as? WorkspaceStore.Failure else {
+            return .writeFailed
+        }
+        switch storeError {
+        case .tooLarge, .invalid: return .capacity
+        case .unreadable: return .readOnly
+        default: return .writeFailed
+        }
+    }
+}
+
+/// One deadline for all final snapshots. A review ahead of these writes can
+/// synchronously consult the main actor, so only a background worker waits.
+nonisolated struct WorkspaceQuitSave: Sendable {
+    enum Outcome { case saved, failed, timedOut }
+
+    let requested: Int
+    let writes: [WorkspaceCoordinator.AutoSave]
+    var ownerIDs: [UUID] = []
+    var defaultFailureReason: WorkspaceCoordinator.AutoSave.FailureReason = .writeFailed
+
+    var failureReason: WorkspaceCoordinator.AutoSave.FailureReason {
+        writes.compactMap(\.failureReason).first ?? defaultFailureReason
+    }
+
+    func result(until deadline: DispatchTime) async -> Outcome {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: wait(until: deadline))
+            }
+        }
+    }
+
+    func wait(until deadline: DispatchTime) -> Outcome {
+        for write in writes where write.finished.wait(timeout: deadline) == .timedOut {
+            return .timedOut
+        }
+        guard requested == writes.count, writes.allSatisfy({ $0.state == .saved }) else { return .failed }
+        return .saved
     }
 }

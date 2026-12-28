@@ -56,19 +56,21 @@ extension AppDelegate {
             object: nil)
     }
 
-    private func makeAppMenu(services: NSMenu) -> NSMenu {
+    func makeAppMenu(services: NSMenu, updater: UpdateController = .shared) -> NSMenu {
         let menu = NSMenu(title: L10n.text("menu.corta"))
         menu.addItem(withTitle: L10n.text("menu.aboutCorta"), action: #selector(showAboutWindow(_:)), target: self)
         // "Check for Updates…" directly under About, where Sparkle apps put it.
-        if UpdateController.isAvailable {
+        if updater.showsEntryPoints {
             let update = menu.addItem(
                 withTitle: L10n.text("menu.checkForUpdates"),
-                action: #selector(UpdateController.checkForUpdates(_:)), target: UpdateController.shared)
+                action: #selector(UpdateController.checkForUpdates(_:)), target: updater)
             update.image = NSImage(
                 systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
         }
         menu.addItem(.separator())
         menu.addItem(item(for: .settings))
+        menu.addItem(item(for: .importTerminalSettings))
+        menu.addItem(item(for: .undoTerminalImport))
         menu.addItem(.separator())
         menu.addSubmenu(services)
         menu.addItem(.separator())
@@ -87,6 +89,7 @@ extension AppDelegate {
     private func makeFileMenu() -> NSMenu {
         let menu = NSMenu(title: L10n.text("menu.file"))
         menu.addItem(item(for: .newWindow))
+        menu.addItem(item(for: .newPrivateWindow))
         menu.addItem(item(for: .newTab))
         menu.addItem(.separator())
         menu.addItem(item(for: .close))
@@ -147,7 +150,10 @@ extension AppDelegate {
         ])
         shell.addItem(.separator())
         shell.addItem(item(for: .clearScreen))
-        group("menu.terminalState", [.clearHistory, .resetTerminal, .reconnectRemote, .killAndReconnectRemote])
+        group("menu.terminalState", [
+            .clearHistory, .resetTerminal, .reconnectRemote, .killAndReconnectRemote,
+            .manageEnvironments, .manageSimulatorPermissions,
+        ])
         shell.addItem(.separator())
         shell.addItem(item(for: .secureKeyboardEntry))
         return shell
@@ -200,8 +206,10 @@ extension AppDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: L10n.text("menu.cut"), action: #selector(NSText.cut(_:)), key: "x")
         menu.addItem(item(for: .copy))
+        menu.addItem(item(for: .toggleKeyboardCopy))
         menu.addItem(item(for: .paste))
         menu.addItem(item(for: .composeText))
+        menu.addItem(item(for: .reuseArgument))
         menu.addItem(withTitle: L10n.text("menu.delete"), action: #selector(NSText.delete(_:)))
         menu.addItem(item(for: .selectAll))
         menu.addItem(.separator())
@@ -242,6 +250,9 @@ extension AppDelegate {
         }
         view.addItem(.separator())
         view.addItem(item(for: .commandPalette))
+        view.addItem(item(for: .showFontDiagnostics))
+        view.addItem(withTitle: L10n.text("simulator.toolbar.toggleHelp"),
+                     action: #selector(TerminalWindowController.toggleSimulatorSidebar(_:)))
         view.addItem(.separator())
 
         view.addSubmenu(makeThemeMenu())
@@ -277,6 +288,7 @@ extension AppDelegate {
         agents.submenu = AgentDirectory.menu()
         menu.addItem(agents)
         menu.addItem(item(for: .nextWaitingPane))
+        menu.addItem(item(for: .quickJump))
         menu.addItem(.separator())
         menu.addItem(item(for: .recentFailures))
         menu.addItem(item(for: .findInWorkspace))
@@ -299,21 +311,6 @@ extension AppDelegate {
             withTitle: L10n.text("ui.demo.title"), action: #selector(showSFTPDevelopmentPreview(_:)), target: self)
         #endif
         return help
-    }
-
-    /// "Corta Help" (⌘?) opens the README, which links on to `docs/`.
-    @objc func showHelpDocumentation(_: Any?) {
-        NSWorkspace.shared.open(Self.helpURL)
-    }
-
-    static let helpURL = URL(string: "https://github.com/noah-qin/Corta#readme")!
-
-    @objc func showShortcutsWindow(_ sender: Any?) {
-        ShortcutsWindowController.shared.show(sender)
-    }
-
-    @objc func showAboutWindow(_ sender: Any?) {
-        AboutWindowController.shared.show(sender)
     }
 
     /// Drops AutoFill and Start Dictation as the Edit menu opens; AppKit
@@ -343,11 +340,7 @@ extension AppDelegate {
         for item in menu.items.reversed() {
             guard !item.title.isEmpty else { continue }
             let identity = "\(item.title)\u{0}\(item.keyEquivalent)\u{0}\(item.keyEquivalentModifierMask.rawValue)"
-            if seen.contains(identity) {
-                menu.removeItem(item)
-            } else {
-                seen.insert(identity)
-            }
+            if !seen.insert(identity).inserted { menu.removeItem(item) }
         }
     }
 

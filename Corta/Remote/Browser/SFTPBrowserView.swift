@@ -28,7 +28,7 @@ import SwiftUI
 /// in a toolbar popover, as Safari's downloads do, so they take no room
 /// while nothing is moving; a status line at the foot. Conflicts are a
 /// sheet, the new-directory and rename prompts a small sheet with one
-/// field, delete an alert — each driven by a piece of model state, so
+/// field, delete a confirmation sheet — each driven by a piece of model state, so
 /// nothing here holds view-local truth the tests cannot reach.
 struct SFTPBrowserView: View {
     @Bindable var model: SFTPBrowserModel
@@ -37,7 +37,6 @@ struct SFTPBrowserView: View {
     @State var editingPath = false
     @State var showingFilter = false
     @FocusState var filterFocused: Bool
-    @State private var sortOrder = [KeyPathComparator(\SFTPBrowserModel.Entry.name)]
     @State private var showFailureDetails = false
 
     var body: some View {
@@ -70,37 +69,49 @@ struct SFTPBrowserView: View {
         .sheet(item: $model.textPrompt) { prompt in
             TextPromptSheet(prompt: prompt, model: model)
         }
-        .alert(
-            model.deleteConfirmation?.title ?? "",
-            isPresented: deleteConfirmationPresented,
-            presenting: model.deleteConfirmation
-        ) { _ in
-            Button(L10n.text("common.cancel"), role: .cancel) {}
-            Button(L10n.text("sftp.action.deleteConfirm"), role: .destructive) {
-                model.confirmDelete()
+        .sheet(item: deleteBinding) { prompt in
+            VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
+                Text(verbatim: prompt.title).font(.headline)
+                ScrollView {
+                    Text(verbatim: prompt.message)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 240)
+                HStack {
+                    Spacer()
+                    Button(L10n.text("common.cancel"), role: .cancel) {
+                        model.cancelDelete(prompt.id)
+                    }
+                    .cortaPrimaryGlassButton()
+                    .keyboardShortcut(.defaultAction)
+                    Button(L10n.text("sftp.action.deleteConfirm"), role: .destructive) {
+                        model.confirmDelete(prompt.id)
+                    }
+                    .cortaSecondaryGlassButton()
+                }
             }
-        } message: { confirmation in
-            Text(confirmation.message)
+            .onExitCommand { model.cancelDelete(prompt.id) }
+            .padding(CortaDesign.Spacing.compactSheet)
+            .frame(width: 460)
         }
     }
 
-    /// The first queued conflict prompt; dismissing the sheet without a
-    /// choice (Escape) is a Skip, so a dismissed sheet never silently
-    /// starts the transfer it was asking about.
-    private var conflictBinding: Binding<SFTPBrowserModel.ConflictPrompt?> {
-        Binding(
+    /// Dismissal skips only the presented conflict. A button may have
+    /// already answered it and advanced the queue before the nil write.
+    var conflictBinding: Binding<SFTPBrowserModel.ConflictPrompt?> {
+        let presented = model.conflictPrompts.first?.id
+        return Binding(
             get: { model.conflictPrompts.first },
-            set: { newValue in
-                if newValue == nil, let first = model.conflictPrompts.first {
-                    model.resolveConflict(first.id, choice: .skip)
-                }
-            })
+            set: { if $0 == nil, let presented { model.resolveConflict(presented, choice: .skip) } })
     }
 
-    private var deleteConfirmationPresented: Binding<Bool> {
-        Binding(
-            get: { model.deleteConfirmation != nil },
-            set: { if !$0 { model.deleteConfirmation = nil } })
+    private var deleteBinding: Binding<SFTPBrowserModel.DeleteConfirmation?> {
+        let presented = model.deleteConfirmation?.id
+        return Binding(
+            get: { model.deleteConfirmation },
+            set: { if $0 == nil, let presented { model.cancelDelete(presented) } })
     }
 
     // MARK: - Host entry, connecting, failure
@@ -145,7 +156,7 @@ struct SFTPBrowserView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 6))
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: CortaDesign.Radius.control))
         }
     }
 
@@ -176,12 +187,11 @@ struct SFTPBrowserView: View {
                         Button(L10n.text(edit)) {
                             model.editConnection()
                         }
-                        .buttonStyle(.glass)
+                        .cortaSecondaryGlassButton()
                         Button(L10n.text("failure.button.retry")) { model.retry() }
-                            .buttonStyle(.glassProminent)
+                            .cortaPrimaryGlassButton()
                             .keyboardShortcut(.defaultAction)
                     }
-                    .buttonBorderShape(.capsule)
                     .controlSize(.large)
                     .padding(.top, 10)
                 }
@@ -189,8 +199,9 @@ struct SFTPBrowserView: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 20)
                 // `PaneStatusPanel`'s card: the same edge and shadow.
-                .background(.background, in: .rect(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.14), lineWidth: 1))
+                .background(.background, in: .rect(cornerRadius: CortaDesign.Radius.card))
+                .overlay(RoundedRectangle(cornerRadius: CortaDesign.Radius.card)
+                    .strokeBorder(.primary.opacity(0.14), lineWidth: 1))
                 .shadow(color: .black.opacity(0.22), radius: 9, y: 6)
                 .accessibilityElement(children: .contain)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
@@ -209,8 +220,7 @@ struct SFTPBrowserView: View {
             Text(L10n.format("sftp.connecting", model.displayHost ?? ""))
                 .foregroundStyle(.secondary)
             Button(L10n.text("common.cancel")) { model.cancelConnect() }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
+                .cortaSecondaryGlassButton()
                 .keyboardShortcut(.cancelAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -228,15 +238,7 @@ extension SFTPBrowserView {
                 directoryFilter
                 Divider()
             }
-            // Reuse the bounded table. Jump to the top when opening another
-            // directory or page, even if its first row shares the same name.
-            ScrollViewReader { proxy in
-                let position = ListingPosition(
-                    path: model.currentPath, page: model.listingPage, filter: model.appliedFilter)
-                listing.onChange(of: position) { _, _ in
-                    if let first = model.listedEntries.first { proxy.scrollTo(first.id, anchor: .top) }
-                }
-            }
+            listing
             if let notice = model.receptionNotice {
                 Divider()
                 Label(notice, systemImage: "exclamationmark.triangle.fill")
@@ -245,6 +247,18 @@ extension SFTPBrowserView {
                     .textSelection(.enabled)
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !model.deleteFailures.isEmpty {
+                Divider()
+                ScrollView {
+                    Text(verbatim: model.deleteFailures.joined(separator: "\n"))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 100)
+                .font(.callout)
+                .foregroundStyle(CortaDesign.Colors.statusError)
+                .padding(8)
             }
             if let listingError = model.listingError {
                 Divider()
@@ -328,7 +342,7 @@ extension SFTPBrowserView {
             }.disabled(model.selectedEntries.count != 1)
             Button(L10n.text("sftp.action.edit")) { model.requestEdit() }.disabled(!model.canEditSelection)
             Button(L10n.text("sftp.action.delete"), role: .destructive) { model.requestDelete(model.selectedEntries) }
-                .disabled(model.selectedEntries.isEmpty)
+                .disabled(model.selectedEntries.isEmpty || model.isLoading || model.isDeleting)
             Divider()
             Button(L10n.text("sftp.action.up")) { model.navigateUp() }
                 .disabled(model.currentPath == "/")
@@ -367,144 +381,15 @@ extension SFTPBrowserView {
 
     // MARK: - Listing
 
-    private struct ListingPosition: Equatable {
-        // periphery:ignore - read by the synthesised ==
-        let path: String
-        // periphery:ignore - read by the synthesised ==
-        let page: Int
-        // periphery:ignore - read by the synthesised ==
-        let filter: String
-    }
-
     private var listing: some View {
-        Table(of: SFTPBrowserModel.Entry.self, selection: $model.selection, sortOrder: $sortOrder) {
-            TableColumn(L10n.text("sftp.column.name"), value: \.name) { entry in
-                HStack(spacing: 6) {
-                    // A fixed slot: a folder glyph is wider than a document's,
-                    // and the names started at two different x positions.
-                    Image(systemName: entry.kind.symbolName)
-                        .foregroundStyle(entry.kind == .directory ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        .frame(width: 18)
-                        .accessibilityHidden(true)
-                    Text(entry.displayName)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+        SFTPListingTable(model: model, rows: Array(model.listedEntries), details: showDetails,
+                         path: model.currentPath, page: model.listingPage, filter: model.appliedFilter,
+                         selection: model.selection, enabled: model.appliedFilter == model.filterText)
+            .overlay {
+                if !model.appliedFilter.isEmpty && model.entries.isEmpty {
+                    ContentUnavailableView(L10n.text("sftp.filter.empty"), systemImage: "magnifyingglass")
+                        .allowsHitTesting(false)
                 }
             }
-            if showDetails {
-                TableColumn(L10n.text("sftp.column.kind")) { entry in Text(entry.kind.title) }.width(70)
-            }
-            // Numbers line up on the right, as Finder sets them.
-            TableColumn(L10n.text("sftp.column.size"), value: \.sortSize) { entry in
-                // A folder's size is its directory entry's, which says nothing
-                // about what it holds; Finder shows "--" there too.
-                Text(
-                    entry.kind == .directory
-                        ? "--" : entry.size.map { SFTPBrowserModel.formattedByteCount($0) } ?? "--")
-                    .monospacedDigit()
-                    .foregroundStyle(entry.kind == .directory ? .secondary : .primary)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .width(min: 60, ideal: 80, max: 120)
-            if showDetails {
-                TableColumn(L10n.text("sftp.column.permissions")) { entry in
-                    Text(entry.permissions ?? "--").font(.system(size: 11, design: .monospaced))
-                }.width(100)
-            }
-            TableColumn(L10n.text("sftp.column.modified"), value: \.sortModified) { entry in
-                Text(entry.modified.map { Self.modified.string(from: $0) } ?? "--")
-                    .foregroundStyle(.secondary)
-            }
-            .width(min: 120, ideal: 170, max: 240)
-        } rows: {
-            // A slice would pin the entire previous directory in SwiftUI.
-            ForEach(Array(model.listedEntries)) { entry in
-                // Keep one row shape for the table. Files publish a promise
-                // that downloads only when dropped, while folders have no provider.
-                TableRow(entry)
-                    .itemProvider(entry.kind == .file ? { model.dragItem(for: entry).itemProvider() } : nil)
-            }
-        }
-        .disabled(model.appliedFilter != model.filterText)
-        .overlay {
-            if !model.appliedFilter.isEmpty && model.entries.isEmpty {
-                ContentUnavailableView(L10n.text("sftp.filter.empty"), systemImage: "magnifyingglass")
-                    .allowsHitTesting(false)
-            }
-        }
-        .background { SFTPHeaderLeadingSeparatorMask() }
-        // The inset table style draws a separator at the leading edge of every
-        // column, so the header has one before **Name**, with no column to its
-        // left (#530). `Table` exposes no header view, and hiding the header
-        // would take sorting and column resizing with it, so the stock header
-        // is clipped from its first column's leading edge instead. The header
-        // is transparent, so the table's own content background shows through.
-        .alternatingRowBackgrounds(.enabled)
-        // Files from Finder: into the folder row they land on, or the
-        // folder shown (`SFTPDropTarget`).
-        .overlay { SFTPDropTarget(model: model) }
-        // Double-click or Return opens a row anywhere in it, not only on its
-        // name; the menu is the same actions the toolbar's ⋯ holds, on what
-        // was clicked.
-        .contextMenu(forSelectionType: SFTPBrowserModel.Entry.ID.self) { ids in
-            rowMenu(for: ids)
-        } primaryAction: { ids in
-            guard ids.count == 1, let entry = model.visibleEntries(for: ids).first
-            else { return }
-            model.navigateInto(entry)
-        }
-        .onChange(of: sortOrder) { _, order in
-            guard let first = order.first else { return }
-            switch first.keyPath {
-            case \SFTPBrowserModel.Entry.sortSize: model.sortColumn = .size
-            case \SFTPBrowserModel.Entry.sortModified: model.sortColumn = .modified
-            default: model.sortColumn = .name
-            }
-            model.sortAscending = first.order == .forward
-        }
     }
-
-    /// The row menu acts on the clicked rows: right-clicking outside the
-    /// selection selects what was clicked first, as Finder does.
-    @ViewBuilder
-    private func rowMenu(for ids: Set<SFTPBrowserModel.Entry.ID>) -> some View {
-        let entries = model.visibleEntries(for: ids)
-        if entries.isEmpty {
-            Button(L10n.text("sftp.action.newDirectory")) { model.requestNewDirectory() }
-            Button(L10n.text("sftp.action.upload")) { model.requestUpload() }
-            Button(L10n.text("sftp.action.refresh")) { model.refresh() }
-        } else {
-            if entries.count == 1, let entry = entries.first, entry.kind == .directory {
-                Button(L10n.text("sftp.action.open")) { model.navigateInto(entry) }
-                Divider()
-            }
-            Button(L10n.text("sftp.action.download")) {
-                model.selection = ids
-                model.requestDownload()
-            }
-            .disabled(!entries.contains { $0.kind == .file || $0.kind == .directory })
-            Button(L10n.text("sftp.action.edit")) {
-                model.selection = ids
-                model.requestEdit()
-            }
-            .disabled(entries.count != 1 || entries.first?.kind != .file)
-            Button(L10n.text("sftp.action.rename")) {
-                if let entry = entries.first { model.requestRename(entry) }
-            }
-            .disabled(entries.count != 1)
-            Divider()
-            Button(L10n.text("sftp.action.delete"), role: .destructive) {
-                model.requestDelete(entries)
-            }
-        }
-    }
-
-    /// Finder's dates: "Today at 20:00", "Yesterday at 09:12", then the date.
-    private static let modified: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        formatter.doesRelativeDateFormatting = true
-        return formatter
-    }()
 }

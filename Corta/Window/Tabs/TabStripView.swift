@@ -17,93 +17,25 @@
 import AppKit
 import CortaTerminal
 
-/// What the strip needs to draw one tab; built by the window controller.
-struct TabStripItem: Equatable {
-    /// The tab's identity (`TerminalTab.id`): what a rename or a menu
-    /// command holds on to while the tabs around it close or move.
-    var id: String
-    var programs: [ProgramIcon]
-    var name: String
-    var context: String
-    var toolTip: String
-    var status: ProgramStatus?
-    var progress: ProgramProgress?
-    /// The tab's position, from 1, shown before its title while another tab
-    /// shows the same title (#528); nil for a title no other tab shares.
-    var number: Int?
-
-    /// Whether `other` is this item with another tooltip: nothing a tab draws
-    /// or lays out changed.
-    func differsOnlyInToolTip(from other: TabStripItem) -> Bool {
-        var same = other
-        same.toolTip = toolTip
-        return same == self && other.toolTip != toolTip
-    }
-
-    /// The title as the tab shows it: the name, then the context.
-    var title: String { context.isEmpty ? name : name + " " + context }
-
-    /// `items` in strip order, each whose title another also shows numbered
-    /// by its position, the rest not (#528). Numbers are positions, not
-    /// counts within a group: the number a tab shows is the one ⌘1–⌘8 select
-    /// it by, and they follow the tabs as they move, open and close.
-    static func numberingDuplicates(_ items: [TabStripItem]) -> [TabStripItem] {
-        var counts: [String: Int] = [:]
-        for item in items { counts[item.title, default: 0] += 1 }
-        return items.enumerated().map { index, item in
-            var numbered = item
-            numbered.number = counts[item.title, default: 0] > 1 ? index + 1 : nil
-            return numbered
-        }
-    }
-}
-
-/// What the strip asks of its window (`TerminalWindowController`).
-@MainActor
-protocol TabStripDelegate: AnyObject {
-    func tabStrip(_: TabStripView, select index: Int)
-    func tabStrip(_: TabStripView, close index: Int)
-    func tabStrip(_: TabStripView, closeOthersThan index: Int)
-    func tabStrip(_: TabStripView, move from: Int, to: Int)
-    /// By identity: an edit can end while the strip is a refresh behind.
-    func tabStrip(_: TabStripView, rename tab: String, to title: String?)
-    func tabStripNewTab(_: TabStripView)
-    /// A tab dragged off the strip and let go at `point`, in screen
-    /// coordinates: into another window's strip, or a window of its own.
-    func tabStrip(_: TabStripView, drop index: Int, atScreenPoint point: NSPoint)
-    /// The tab's context menu: Move Tab to New Window.
-    func tabStrip(_: TabStripView, moveToNewWindow index: Int)
-}
-
 /// Corta's tab bar (D30): a capsule track in the titlebar row, one tab per
 /// slot, titles leading-aligned, the selected tab raised. Plain views and
 /// public API only; it sits in a toolbar item.
 final class TabStripView: NSView {
     static let height: CGFloat = 28
+    static let pasteboardType = NSPasteboard.PasteboardType("dev.noahqin.Corta.tab")
+
     weak var delegate: TabStripDelegate?
     private(set) var items: [TabStripItem] = []
     private(set) var selectedIndex = 0
     /// The tab views in strip order; the drag (`TabStripView+Dragging`)
     /// reorders them as it goes.
     var views: [TabItemView] = []
-    /// A tab under the pointer: where the press began, and whether it has
-    /// moved far enough to be a drag rather than a click.
-    struct Drag {
-        var index: Int
-        var start: NSPoint
-        var moved = false
-        /// Pulled off the strip: a preview follows the pointer, and letting
-        /// go moves the tab to another window or a window of its own.
-        var tornOff = false
-        /// The last pointer position, in strip coordinates, for the edge
-        /// scroll to re-place the tab as the row moves under it.
-        var point: NSPoint = .zero
-    }
     var drag: Drag?
+    var dragKeyMonitor: Any?
     /// The row scrolls while a dragged tab is held at either faded edge.
-    var edgeScroll: Timer?
+    var edgeScroll: AnimationDisplayLink?
     /// The torn-off tab's picture under the pointer.
-    var dragPreview: NSWindow?
+    weak var dragSession: NSDraggingSession?
     /// The capsule behind two or more tabs, and the hairlines between
     /// unselected neighbours: views, so they move with the tabs' animations.
     private let track = NSView()
@@ -130,6 +62,7 @@ final class TabStripView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        registerForDraggedTypes([Self.pasteboardType])
         wantsLayer = true
         track.wantsLayer = true
         track.isHidden = true
@@ -157,12 +90,6 @@ final class TabStripView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// The press that started a drag has nowhere to end once the window goes.
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        if newWindow == nil { cancelDrag() }
-    }
-
     /// Light or dark follows the terminal canvas, whose colour the
     /// titlebar band shows (D24, amended), not the system's appearance.
     private var isLightCanvas: Bool { PaneSurfaceView.isLightCanvas }
@@ -174,9 +101,13 @@ final class TabStripView: NSView {
         let changed = items != self.items || selectedIndex != self.selectedIndex
         let selectionMoved = selectedIndex != self.selectedIndex
         if selectedIndex != self.selectedIndex || items.count != self.items.count { revealsSelection = true }
-        // A tab closed under a drag: the dragged view no longer means the
-        // same index. Drop the drag; the tabs settle where they are.
-        if items.count != self.items.count { cancelDrag() }
+        if let current = drag {
+            if let id = self.items[safe: current.index]?.id, let index = items.firstIndex(where: { $0.id == id }) {
+                drag?.index = index
+            } else {
+                cancelDrag()
+            }
+        }
         self.items = items
         self.selectedIndex = selectedIndex
         // The first tab, and a restored window's tabs, are simply there.

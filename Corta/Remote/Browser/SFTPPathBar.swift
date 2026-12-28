@@ -110,7 +110,14 @@ struct SFTPPathBar: View {
                         .accessibilityHidden(true)
                 }
                 let isLast = index == items.count - 1
-                Button(crumb.title) { model.navigate(to: crumb.path) }
+                Button {
+                    model.navigate(to: crumb.path)
+                } label: {
+                    Text(verbatim: crumb.title)
+                        .frame(minWidth: CortaDesign.Metrics.compactTarget, minHeight: 24)
+                        .contentShape(.rect)
+                }
+                    .help(crumb.path)
                     .buttonStyle(.borderless)
                     .font(.system(size: 12, weight: isLast ? .semibold : .regular, design: .monospaced))
                     .foregroundStyle(isLast ? .primary : .secondary)

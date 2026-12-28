@@ -47,7 +47,7 @@ nonisolated extension Metal4Backend {
         guard
             upload(
                 instances, uniforms: uniforms, atlasRects: atlasRects, atlasRectsVersion: atlasRectsVersion,
-                through: pass.ring)
+                through: pass)
         else { return }
         if let atlas {
             makeResident(atlas, transient: transientTexture)
@@ -80,11 +80,11 @@ nonisolated extension Metal4Backend {
     }
 
     /// Copies the instances, uniforms and — unless the atlas's own table is
-    /// current — its rectangles into this frame's slot of `ring`, and points
+    /// current — its rectangles into the current pass’s ring, and points
     /// the argument table at them. `false` when there was no room.
     private func upload(
         _ instances: ContiguousArray<QuadInstance>, uniforms: QuadUniforms, atlasRects: [SIMD4<UInt16>],
-        atlasRectsVersion: UInt64?, through ring: InstanceBufferRing
+        atlasRectsVersion: UInt64?, through pass: DrawPass
     ) -> Bool {
         var tableAddress: MTLGPUAddress?
         if let atlasRectsVersion, !atlasRects.isEmpty {
@@ -94,14 +94,15 @@ nonisolated extension Metal4Backend {
         let copiedRects = tableAddress == nil ? atlasRects : []
         guard
             let addresses = instances.withUnsafeBytes({ raw -> InstanceBufferRing.UploadAddresses? in
-                ring.append(
-                    instances: raw, uniforms: uniforms, atlasRects: copiedRects, slot: currentSlot
+                pass.ring.append(
+                    instances: raw, uniforms: uniforms, atlasRects: copiedRects, slot: currentSlot,
+                    cached: pass.usesRowCache
                 ) { [self] buffer in
                     retired.append((frame: frameNumber, allocation: buffer))
                 }
             })
         else { return false }
-        uploadedInstanceBytes += MemoryLayout<QuadInstance>.stride * instances.count
+        uploadedInstanceBytes += addresses.copiedBytes
         uploadedRectangleBytes += copiedRects.count * MemoryLayout<SIMD4<UInt16>>.stride
         argumentTable.setAddress(addresses.instances, index: 0)
         argumentTable.setAddress(addresses.uniforms, index: 1)

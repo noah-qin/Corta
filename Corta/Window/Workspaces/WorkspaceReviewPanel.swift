@@ -158,6 +158,9 @@ final class WorkspaceReviewPanel: NSPanel {
                 self.sheetParent?.endSheet(self, returnCode: .OK)
             } catch {
                 self.review.explain(error)
+                if error as? WorkspaceStore.Failure == .stale {
+                    await self.review.coordinator.refreshFromDisk()
+                }
             }
         }
     }

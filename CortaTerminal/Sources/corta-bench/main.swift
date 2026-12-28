@@ -28,6 +28,8 @@ import Foundation
 let arguments = CommandLine.arguments
 
 let modes: [(flag: String, run: () -> Void)] = [
+    ("--interactive", benchmarkInteractiveEcho),
+    ("--stability", benchmarkStability),
     ("--reader-qos", benchmarkReaderQoS),
     ("--cold-history", probeColdHistory),
     ("--profile-cjk", profileCJKFlood),

@@ -53,7 +53,8 @@ struct LegacyStorageCleanupTests {
 
         LegacyStorageCleanup.removeRetiredItems(applicationSupport: support, developmentStage: stage)
 
-        #expect(!exists(space))
+        // Unmigrated space.json must be preserved; empty dev agent/ is still removed.
+        #expect(exists(space))
         #expect(exists(backup))
         #expect(!exists(emptyAgent))
 

@@ -22,7 +22,7 @@ import SwiftUI
 @Observable
 final class WorkspaceCreationModel {
     let coordinator: WorkspaceCoordinator
-    let library: WorkspaceStore.Snapshot
+    var library: WorkspaceStore.Snapshot
     var name: String = ""
     var folder: String = NSHomeDirectory()
     var openAfterCreating = true
@@ -131,8 +131,14 @@ final class WorkspaceCreationModel {
         let record = try Workspace(
             id: UUID(), name: cleanedName, size: windowSize, tabs: [tab], selectedTabIndex: 0
         ).checked()
-        try await coordinator.apply(.create(record), reviewing: library)
-        return record
+        do {
+            try await coordinator.apply(.create(record), reviewing: library)
+            return record
+        } catch WorkspaceStore.Failure.stale {
+            await coordinator.refreshFromDisk()
+            library = coordinator.snapshot
+            throw WorkspaceStore.Failure.stale
+        }
     }
 
     func explain(_ error: Error) {
@@ -143,6 +149,8 @@ final class WorkspaceCreationModel {
             errorMessage = L10n.text("workspace.duplicateName")
         case WorkspaceStore.Failure.invalid:
             errorMessage = L10n.text("workspace.invalidName")
+        case WorkspaceStore.Failure.tooLarge:
+            errorMessage = L10n.text("workspace.cannotSave")
         case WorkspaceStore.Failure.stale:
             errorMessage = L10n.text("workspace.changed")
         default:
@@ -272,6 +280,7 @@ final class WorkspaceCreationPanel: NSPanel, NSWindowDelegate {
                 self.model.explain(error)
                 if error as? WorkspaceStore.Failure == .stale {
                     await self.model.coordinator.refreshFromDisk()
+                    self.model.library = self.model.coordinator.snapshot
                 }
             }
         }
@@ -322,13 +331,13 @@ struct WorkspaceCreationSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: CortaDesign.Spacing.tight) {
                 Text(L10n.text("workspace.newTitle")).font(.title3.weight(.semibold))
                 Text(L10n.text("workspace.newSubtitle"))
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 14)
+            .padding(.horizontal, CortaDesign.Spacing.compactSheet).padding(.top, 18).padding(.bottom, 14)
 
             Divider()
 
@@ -354,7 +363,7 @@ struct WorkspaceCreationSheet: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L10n.text("workspace.startFolder")).font(.subheadline.weight(.medium))
-                    HStack(spacing: 8) {
+                    HStack(spacing: CortaDesign.Spacing.item) {
                         TextField("", text: $model.folder)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.callout, design: .monospaced))
@@ -365,7 +374,7 @@ struct WorkspaceCreationSheet: View {
                                 model.scheduleFolderCheck()
                             }
                         Button(L10n.text("workspace.chooseFolderAction"), action: chooseFolder)
-                            .buttonStyle(.glass)
+                            .cortaSecondaryGlassButton()
                             .fixedSize()
                     }
                     if !model.folderValid || (!model.isChecking && !model.folderAvailable) {
@@ -382,7 +391,7 @@ struct WorkspaceCreationSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 16)
+            .padding(.horizontal, CortaDesign.Spacing.compactSheet).padding(.vertical, CortaDesign.Spacing.section)
 
             Spacer(minLength: 0)
             Divider()
@@ -391,25 +400,24 @@ struct WorkspaceCreationSheet: View {
                 HStack(spacing: 10) {
                     if canSaveLayoutAs {
                         Button(L10n.text("workspace.saveAsTitle"), action: saveLayoutAs)
-                            .buttonStyle(.glass)
+                            .cortaSecondaryGlassButton()
                             .disabled(model.isSaving || !model.library.isWritable)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     Button(L10n.text("common.cancel"), action: cancel)
-                        .buttonStyle(.glass)
+                        .cortaSecondaryGlassButton()
                         .keyboardShortcut(.cancelAction)
                         .disabled(model.isSaving)
                     Button(L10n.text("workspace.newCreate"), action: create)
-                        .buttonStyle(.glassProminent)
+                        .cortaPrimaryGlassButton()
                         .keyboardShortcut(.defaultAction)
                         .disabled(!model.canCreate)
                         .accessibilityIdentifier("workspace.create")
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .padding(.horizontal, CortaDesign.Spacing.compactSheet).padding(.vertical, CortaDesign.Spacing.row)
         }
-        .buttonBorderShape(.capsule)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

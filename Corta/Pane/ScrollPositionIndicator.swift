@@ -32,7 +32,7 @@ import AppKit
 /// anywhere on it — returns to the live screen. It never covers the cursor,
 /// which is on the live screen and therefore not on screen while this is.
 @MainActor
-final class ScrollPositionIndicator: NSView {
+final class ScrollPositionIndicator: NSButton {
     /// Tapped, or Return/Space pressed on it: go back to the live screen.
     var onReturnToBottom: (() -> Void)?
 
@@ -41,6 +41,11 @@ final class ScrollPositionIndicator: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        title = ""
+        isBordered = false
+        target = self
+        action = #selector(returnToBottom)
+        setButtonType(.momentaryChange)
         wantsLayer = true
         layer?.cornerRadius = 11
         layer?.cornerCurve = .continuous
@@ -78,20 +83,26 @@ final class ScrollPositionIndicator: NSView {
     /// signal at all to a reader who cannot separate the two colours — the
     /// same rule `PaneFailureView` follows.
     func update(linesBack: Int, hasNewOutput: Bool) {
+        let styleChanged = icon.image == nil || self.hasNewOutput != hasNewOutput
+        guard styleChanged || (!hasNewOutput && lastLineCount != linesBack) else { return }
+        lastLineCount = linesBack
         let text =
             hasNewOutput
             ? L10n.text("scrollback.newOutput")
             : L10n.format("scrollback.position", Self.formatted(linesBack))
         label.stringValue = text
-        icon.image = NSImage(
-            systemSymbolName: hasNewOutput ? "arrow.down.circle.fill" : "arrow.down.to.line",
-            accessibilityDescription: nil)
-        self.hasNewOutput = hasNewOutput
-        applyColors()
+        if styleChanged {
+            icon.image = NSImage(
+                systemSymbolName: hasNewOutput ? "arrow.down.circle.fill" : "arrow.down.to.line",
+                accessibilityDescription: nil)
+            self.hasNewOutput = hasNewOutput
+            applyColors()
+        }
         setAccessibilityLabel("\(text). \(L10n.text("scrollback.returnToBottom"))")
         toolTip = L10n.text("scrollback.returnToBottom")
     }
 
+    private var lastLineCount: Int?
     private(set) var hasNewOutput = false
 
     /// Grouped digits, because "12,340 lines back" is a number a person reads
@@ -111,6 +122,10 @@ final class ScrollPositionIndicator: NSView {
     }
 
     private func applyColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance { resolveColors() }
+    }
+
+    private func resolveColors() {
         // The accent colour carries "there is something new" *in addition to*
         // the words; the resting state is the ordinary control material so
         // the pill does not compete with the terminal's own text.
@@ -127,8 +142,10 @@ final class ScrollPositionIndicator: NSView {
         applyColors()
     }
 
-    override func mouseDown(with event: NSEvent) {
-        onReturnToBottom?()
+    @objc private func returnToBottom() { onReturnToBottom?() }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
     }
 
     override func accessibilityPerformPress() -> Bool {

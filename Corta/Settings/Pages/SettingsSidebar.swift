@@ -136,7 +136,7 @@ struct SettingsSidebar: View {
                     Button {
                         navigation.editSearch("")
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
+                        Image(systemName: "xmark.circle.fill").cortaIconTarget()
                     }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .accessibilityLabel(L10n.text("settings.search.clear"))
@@ -161,8 +161,21 @@ struct SettingsSidebar: View {
                 }
             }
             .padding(.horizontal, Self.horizontalInset).padding(.top, 6)
-            if results.isEmpty {
-                Text(L10n.text("settings.search.empty")).foregroundStyle(.secondary).padding()
+            if searching && results.isEmpty {
+                VStack(spacing: CortaDesign.Spacing.item) {
+                    Text(L10n.text("settings.search.empty"))
+                        .font(.callout).multilineTextAlignment(.center)
+                    Button(L10n.text("settings.search.clear")) {
+                        navigation.editSearch("")
+                        searchField.window?.makeFirstResponder(searchField)
+                    }
+                    .cortaSecondaryGlassButton()
+                }
+                .padding(.horizontal, Self.horizontalInset)
+                .onAppear {
+                    guard (searchField.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+                    announce(L10n.text("settings.search.empty") + " · " + navigation.selection.title)
+                }
             }
             ScrollViewReader { proxy in
                 List {
@@ -203,7 +216,7 @@ struct SettingsSidebar: View {
 
     private let groups: [[SettingsView.Category]] = [
         [.general, .appearance, .themes], [.terminal, .keyboardMouse, .shortcuts],
-        [.connections, .workspaces, .privacy],
+        [.connections, .workspaces, .simulator, .privacy],
     ]
 
     private func row(_ result: SettingsDestination, searching: Bool) -> some View {
@@ -230,7 +243,7 @@ struct SettingsSidebar: View {
         .foregroundStyle(colorScheme == .dark ? Color(white: 0.9) : Color(white: 0.15))
         .background(
             highlighted == result ? Color.accentColor.opacity(0.16) : selected ? Color.primary.opacity(0.07) : .clear,
-            in: .rect(cornerRadius: 10)
+            in: .rect(cornerRadius: CortaDesign.Radius.control)
         )
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityLabel(result.label)
@@ -272,7 +285,7 @@ final class SettingsSearchTextField: NSTextField {
 
 /// Intercept editing commands in the field editor so arrows, Return and Escape
 /// work without moving focus or interfering with marked text.
-private struct SettingsSearchField: NSViewRepresentable {
+struct SettingsSearchField: NSViewRepresentable {
     let field: NSTextField
     let text: String
     let edit: (String) -> Void
@@ -297,7 +310,9 @@ private struct SettingsSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
-        if field.stringValue != text { field.stringValue = text }
+        if !WorkspaceKeys.isComposing(field.currentEditor()), field.stringValue != text {
+            field.stringValue = text
+        }
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
@@ -309,12 +324,20 @@ private struct SettingsSearchField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            guard !textView.hasMarkedText() else { return false }
+            guard !WorkspaceKeys.isComposing(textView) else { return false }
+            let keyEvent = NSApp.currentEvent.flatMap { $0.type == .keyDown ? $0 : nil }
             switch selector {
             case #selector(NSResponder.moveDown(_:)): parent.move(1)
             case #selector(NSResponder.moveUp(_:)): parent.move(-1)
-            case #selector(NSResponder.insertNewline(_:)): parent.submit()
-            case #selector(NSResponder.cancelOperation(_:)) where !parent.text.isEmpty: parent.edit("")
+            case #selector(NSResponder.insertNewline(_:)):
+                if let keyEvent {
+                    guard !keyEvent.isARepeat else { return true }
+                    WorkspaceKeys.consumeUntilRelease(keyEvent)
+                }
+                parent.submit()
+            case #selector(NSResponder.cancelOperation(_:)) where !parent.text.isEmpty:
+                if keyEvent?.isARepeat == true { return true }
+                parent.edit("")
             default: return false
             }
             return true

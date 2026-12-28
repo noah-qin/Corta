@@ -96,7 +96,8 @@ struct WorkspaceCapture {
     let selected: Int
 
     init?(_ source: TerminalWindowController, updating record: Workspace?) {
-        guard let parent = source.window, let selected = source.tabs.firstIndex(where: { $0 === source.selectedTab }),
+        guard !source.isPrivate, let parent = source.window,
+            let selected = source.tabs.firstIndex(where: { $0 === source.selectedTab }),
             source.tabs.count <= 64 else { return nil }
         window = ObjectIdentifier(parent)
         workspaceID = source.workspaceID
@@ -117,7 +118,7 @@ struct WorkspaceCapture {
             count += children.count
             guard count <= 128, shape.count == children.count,
                 children.contains(where: { $0 === split.focusedPane }),
-                !children.contains(where: \.didTeardown) else { return nil }
+                !children.contains(where: { $0.didTeardown || $0.isPrivate }) else { return nil }
             // IDs, including IDs on leaves moved to another tab, are the
             // only correspondence. Repeated or imported claims get new IDs.
             let panes = children.map { pane in

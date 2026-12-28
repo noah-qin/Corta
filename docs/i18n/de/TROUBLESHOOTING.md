@@ -9,6 +9,7 @@
 > Wurde die englische Fassung seitdem geändert oder weichen die beiden ab, gilt die englische.
 > Meldungen von macOS stehen zusätzlich im englischen Original.
 > Die Änderungen zu Einfügen, Links und Fernzugriff wurden mit diesem englischen Commit abgeglichen: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
+> App-Sprache · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
 
 Was zu tun ist, wenn Corta sich nicht installieren lässt, nicht startet oder etwas tut, das dein bisheriges Terminal
 nicht getan hat. Jeder Eintrag sagt, was du siehst, warum, und wie es sich beheben lässt – und der letzte Abschnitt
@@ -94,6 +95,14 @@ Um zu prüfen, welchen Chip ein Mac hat, wähle Apple-Menü ▸ Über diesen Mac
 einen Apple-Chip (M1, M2, …), eine Zeile *Prozessor* einen Intel-Prozessor.
 
 ---
+
+<a id="simulators"></a>
+
+## Simulatoren
+
+### Kein neues Gerät möglich oder eine App fehlt
+
+Prüfe, ob in Xcode eine passende iOS-Laufzeit oder im Android SDK ein passendes Systemabbild installiert ist. Leere die App-Suche, blende bei Bedarf System-Apps ein und wähle **App-Liste aktualisieren**. Mit **Geräte aktualisieren** lädst du die Geräteliste neu.
 
 <a id="starting"></a>
 
@@ -204,6 +213,22 @@ eine neue Kandidatenoberfläche könnte es anders weiterleiten.
 Das ist der Standard von macOS, und Corta behält ihn bei. Setze `option-as-meta = true`, damit ⌥ `ESC` + Taste sendet, wie
 die Alt-Taste einer PC-Tastatur. Sondertasten (Pfeile, Funktionstasten) tragen ⌥ so oder so als xterm-Modifikator.
 
+Mit `left-option = meta` und `right-option = text` bleibt die rechte ⌥ für Sonderzeichen frei. Bei `inherit` oder
+wenn die Seite unbekannt ist, gilt `option-as-meta`.
+
+### Ein Tastenkürzel reagiert nicht
+
+Das globale Kürzel ist standardmäßig aus. Öffne ein normales Fenster, schließe seine Dialoge und probiere ein freies
+Kürzel wie `recall-hotkey = alt+space`. Bei einer Folge muss das Terminal den Fokus haben. Schließe die Eingabe mit
+der Eingabemethode ab und drücke die zweite Kombination innerhalb von 1,25 Sekunden. Prüfe beide auf Konflikte.
+
+### Beim Import aus iTerm2 oder Ghostty fehlen Einstellungen
+
+Wähle mit ⇧⌘P **Terminaleinstellungen importieren…** und öffne eine reguläre Datei bis 1 MiB. Die Vorschau zeigt
+Konflikte und übersprungene Einträge. Shell-Befehle und Verweise auf weitere Dateien werden ignoriert.
+**Import der Terminaleinstellungen rückgängig machen** gilt nur für den letzten Import, bis du Corta beendest oder
+die Datei änderst. Fehlen Zeichen, starte **Schriftdiagnose…** im betroffenen Bereich.
+
 ### Farben oder `TERM` sehen über ssh falsch aus
 
 Corta meldet bewusst `TERM=xterm-256color` (`docs/DECISIONS.md` D08). Denselben TERM-Wert zu teilen bedeutet keine
@@ -255,18 +280,63 @@ Standardmäßige lokale zsh-Sitzungen mit den automatischen Hooks erhalten die m
 
 ## Verhalten, das sich von anderen Terminals unterscheidet
 
+### Ein privates Fenster wurde nicht wiederhergestellt
+
+Mit ⇧⌘N geöffnete private Fenster sind von Wiederherstellung, bereichsübergreifender Suche und Übertragung an
+Agenten ausgeschlossen. Die verwaltete Fernbearbeitung ist deaktiviert, weil sie eine dauerhafte lokale Kopie
+erfordert. Eigene Downloads, der von anderen Tools geführte Shell-Verlauf und Serverprotokolle können erhalten
+bleiben.
+
+### Ein Arbeitsbaum oder eine Befehlsausgabe fehlt
+
+Wechsle in einem normalen Bereich in den lokalen Arbeitsbaum. Warte, bis die Shell das Verzeichnis meldet, und
+drücke erneut ⇧⌘J. Bei verknüpften Arbeitsbäumen müssen die Git-Verweise in beide Richtungen stimmen. Wähle in
+**Im Arbeitsbereich suchen…** die Option **Alle Fenster** und lösche die Filter.
+
+Wenn ⌘I in **Zuletzt fehlgeschlagene Befehle…** oder `[`, `]` und `o` im Tastaturkopiermodus keine Ausgabe finden,
+prüfe die Shell-Integration. Die OSC-133-Marken für Prompt, Ausgabebeginn und Befehlsende müssen noch vorhanden
+sein. Esc beendet den Modus ohne Kopieren.
+
+### Nach dem Hinzufügen zum Entwurf wurde nichts gesendet
+
+Wähle einen lokalen Agenten im selben Fenster. **Nur Text** entfernt nur die Herkunftsangabe. Schalte die Maskierung
+zum Vergleich um, blende bei Bedarf einen weiteren Pfad aus und prüfe den Text auf verbliebene Geheimnisse.
+**Letztes Argument wiederverwenden …** überspringt Zeilen mit üblichen Kennzeichen für Zugangsdaten und fügt ein
+Argument in Anführungszeichen in den Entwurf des aktuellen Bereichs ein. Prüfe den Entwurf und füge ihn mit ⌘Return
+ein.
+
+### Einfügen erfordert weiterhin eine Bestätigung
+
+Prüfe **Shell ▸ Terminal und Verbindung ▸ Serverumgebungen…**. Sobald eine Produktionsregel besteht, ist die Bestätigung für passende
+Produktionsziele und ungeklärte Fernziele auch bei `paste-warning = off` nötig. Prüfe das Ziel erneut, falls es oder
+der Vordergrundprozess wechselt. Der verwaltete Editor warnt auch vor dem Hochladen in die Produktion.
+
+### Ein SFTP-Ordnerdownload stoppt wegen eines `.corta-part`-Konflikts
+
+Prüfe, ob lokal ein unvollständiger Download liegt oder auf dem Server etwa `app` und `app.corta-part` nebeneinander
+stehen. Das Überschreiben des Ordners löst den Konflikt nicht. Behalte die Teildatei und lade die betroffene Datei
+einzeln an einen neuen Ort herunter.
+
+### `corta sim list` funktioniert, Bildschirmaufnahmen scheitern
+
+Öffne nach Aktivierung von `simulator-cli` eine neue normale Shell. In ihrem Bereich kannst du unter
+**Shell ▸ Terminal und Verbindung ▸ Simulatorberechtigungen…** Zugriff gewähren oder entziehen. Die Einstellungen begrenzen die Auswahl. Zur
+Installation ist auch die Steuerung nötig. Prozesse mit denselben Zugangsdaten des Bereichs teilen die Freigabe für
+15 Minuten. Ein Neustart der Shell beendet sie.
+Wähle für Bildschirmfotos **Bildschirm lesen und aufnehmen**.
+
 ### Kopiert wird, sobald ich mit dem Auswählen fertig bin
 
-`copy-on-select` ist standardmäßig an und bestätigt mit einer Beschriftung in der Ecke des Bereichs. Setze es auf `false`,
-um nur mit ⌘C zu kopieren.
-
-Mit `copy-on-select-local-only = true` bleiben automatische Kopien von der geräteübergreifenden Zwischenablage ausgeschlossen. ⌘C und OSC 52 bleiben unverändert.
+`copy-on-select` und `copy-on-select-local-only` stehen standardmäßig auf `true`. Setze die erste Option für
+manuelles Kopieren auf `false` oder die zweite auf `false`, um automatische Kopien für die allgemeine Zwischenablage
+freizugeben. In normalen Fenstern nutzt ⌘C die übliche Zwischenablage. Private Fenster kopieren nur manuell und nur
+auf diesem Mac. Lokale Apps können die Kopien weiterhin lesen.
 
 ### Ein Programm sagte, es habe in meine Zwischenablage kopiert, und nichts wurde kopiert
 
-OSC 52 *Schreiben* ist standardmäßig aus: Sonst könnte jede beliebige Programmausgabe Text in die Zwischenablage legen,
-den du später einfügst. `allow-clipboard-write = true` schaltet es ein, und genau das brauchen `tmux` und eine entfernte
-`ssh`-Sitzung. Die *Lese*richtung existiert unter keiner Einstellung.
+Jede Terminalausgabe könnte die Zwischenablage überschreiben. Deshalb ist das Schreiben per OSC 52 standardmäßig
+deaktiviert. Verwende `allow-clipboard-write = true` nur bei vertrauenswürdigen Quellen. Private Fenster lehnen
+solche Schreibzugriffe immer ab. Lesen per OSC 52 ist immer deaktiviert.
 
 ### Beim Schließen eines Fensters werde ich gefragt, ob ich sicher bin
 
@@ -392,10 +462,19 @@ der Editor offen war, schließe den Editor und öffne ihn erneut, bevor du speic
 
 ### Die Oberfläche ist in der falschen Sprache
 
-Corta folgt der Sprache, die macOS dafür wählt (Systemeinstellungen ▸ Allgemein ▸ Sprache & Region ▸ Programme).
-Starte Corta nach einer Änderung neu. Zahlenformate folgen der Region und können von der Sprache abweichen.
+Suche in den Einstellungen (⌘,) nach `app-language`. Wähle die Sprache anhand ihres Eigennamens und starte Corta neu.
+Bei **Systemeinstellung folgen** prüfe Systemeinstellungen ▸ Allgemein ▸ Sprache & Region ▸ Programme.
 
 ---
+
+<a id="mobile-simulators"></a>
+## Mobile Simulatoren
+
+Fehlt das Duo, prüfe die Gerätetypen von Xcode mit `xcrun simctl list devicetypes`. Die Liste enthält nur angelegte Geräte. Die Klappfunktion erscheint neben der Drehfunktion, sobald die Vorschau bereit ist. Wähle „Nur Bildschirm“, falls die native Ansicht ausfällt. Android verwendet ohne passenden SDK-Skin den integrierten Rahmen.
+
+Falls ein Steuerelement beim Start fehlt, kurz warten und `source` in der Ausgabe von `inspect` prüfen. Die Texterkennung kann Beschriftungen falsch lesen und liefert keine IDs. Aufnahmen enden nach 170 Sekunden. Bei einem Exportfehler im selben Bereich `record retry` mit einem neuen Dateinamen ausführen.
+
+[Mobile Simulatoren](USER-GUIDE.md#mobile-simulators) · [Konfiguration und Befehle](../../CONFIGURATION.md#simulator-testing)
 
 <a id="updating"></a>
 

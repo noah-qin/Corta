@@ -25,6 +25,25 @@ struct WorkspaceStoreTests {
 
     private func removeFixture() { try? FileManager.default.removeItem(at: store.directory) }
 
+    @Test func bookmarkSuggestsMovedFolderWithoutRewritingTheWorkspace() throws {
+        defer { removeFixture() }
+        let folder = store.directory.appendingPathComponent("project", isDirectory: true)
+        let moved = store.directory.appendingPathComponent("new", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var record = example()
+        record.tabs[0].layout = .pane(.init(isFocused: true, start: .localDirectory(folder.path)))
+        let saved = try store.replace([record], reviewing: store.load())
+        let original = try PrivateFile.read(store.fileURL)
+        WorkspaceStore.bookmarkQueue.sync {}
+        try FileManager.default.moveItem(at: folder, to: moved)
+        let hint = try #require(store.movedFolder(for: folder.path))
+        #expect(URL(fileURLWithPath: hint).resolvingSymlinksInPath().path == moved.resolvingSymlinksInPath().path)
+        #expect(try PrivateFile.read(store.fileURL) == original)
+        _ = try store.replace([], reviewing: saved)
+        WorkspaceStore.bookmarkQueue.sync {}
+        #expect(store.movedFolder(for: folder.path) == nil)
+    }
+
     private func example(_ name: String = "Dev") -> Workspace {
         Workspace(
             name: name, size: .init(width: 893.5, height: 559),

@@ -108,7 +108,11 @@ struct RenderOwnershipTests {
         #expect(
             ReaderPriorityPolicy.priority(
                 visible: true, selected: false,
-                hiddenSince: 0, lastInput: nil, now: 10) == .background)
+                hiddenSince: 0, lastInput: nil, now: 10) == .unfocused)
+        #expect(
+            ReaderPriorityPolicy.priority(
+                visible: true, selected: false,
+                hiddenSince: 0, lastInput: 9, now: 10) == .interactive)
         #expect(
             ReaderPriorityPolicy.priority(
                 visible: false, selected: true,

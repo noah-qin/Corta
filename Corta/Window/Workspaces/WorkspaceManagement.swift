@@ -46,8 +46,7 @@ extension WorkspaceCoordinator {
         let pending = records
         let store = self.store
         let mirror = snapshotMirror
-        let next = try await withCheckedThrowingContinuation {
-            (continuation: CheckedContinuation<WorkspaceStore.Snapshot, Error>) in
+        let next: WorkspaceStore.Snapshot = try await withCheckedThrowingContinuation { continuation in
             WorkspaceStore.writeQueue.async {
                 do {
                     let result = try store.replace(pending, reviewing: previous, shouldCommit: {
@@ -60,7 +59,7 @@ extension WorkspaceCoordinator {
             }
         }
         if !install(next, replacing: previous) {
-            Task { await refreshFromDisk() }
+            await refreshFromDisk()
         }
         (NSApp.delegate as? AppDelegate)?.noteLayoutChanged()
     }
@@ -118,14 +117,21 @@ enum WorkspaceManagement {
     static func clear(using coordinator: WorkspaceCoordinator, in parent: NSWindow) {
         let records = coordinator.snapshot.records
         guard !records.isEmpty else { return }
-        let title = L10n.format("workspace.clearTitle", records.count)
+        let alert = clearConfirmation(names: records.map(\.name))
+        confirm(.clear(Set(records.map(\.id))), alert: alert, using: coordinator, in: parent)
+    }
+
+    static func clearConfirmation(names: [String]) -> NSAlert {
+        let title = names.count == 1
+            ? L10n.text("workspace.clearSingleTitle")
+            : L10n.format("workspace.clearTitle", names.count)
         let alert = confirmation(title: title, detail: L10n.text("workspace.clearBody"), clear: true)
-        let sorted = records.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let sorted = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let lines = sorted.reduce(0) { $0 + max(1, ($1.count + 29) / 30) }
         alert.accessoryView = WorkspaceAlert.list(
             sorted.joined(separator: "\n"), label: L10n.text("workspace.savedLayouts"),
             height: CGFloat(min(144, 16 * lines + 16)))
-        confirm(.clear(Set(records.map(\.id))), alert: alert, using: coordinator, in: parent)
+        return alert
     }
 
     static func confirmation(title: String, detail: String, clear: Bool) -> NSAlert {
@@ -135,10 +141,7 @@ enum WorkspaceManagement {
         let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
         let remove = alert.addButton(withTitle: L10n.text(clear ? "settings.action.clear" : "settings.action.remove"))
         remove.hasDestructiveAction = true
-        remove.keyEquivalent = ""
-        cancel.keyEquivalent = "\r"
-        alert.window.defaultButtonCell = cancel.cell as? NSButtonCell
-        alert.window.initialFirstResponder = cancel
+        alert.requireExplicitChoice(cancel: cancel)
         return alert
     }
 
@@ -156,6 +159,111 @@ enum WorkspaceManagement {
         }
     }
 
+    static func registerRename(
+        restoring old: Workspace, expected: String, in undo: UndoManager, using coordinator: WorkspaceCoordinator,
+        onFailure: @escaping (String) -> Void
+    ) {
+        RenameAction(id: old.id, onFailure: onFailure)
+            .register(expected: expected, restore: old.name, in: undo, using: coordinator)
+    }
+
+    /// UndoManager needs its inverse synchronously, before the disk result is
+    /// known. Give each rename a distinct target so a failed write can withdraw
+    /// just its own inverse, even if another edit has since entered the stack.
+    private final class RenameAction {
+        let id: UUID
+        let onFailure: (String) -> Void
+        private var requested: String?
+
+        init(id: UUID, onFailure: @escaping (String) -> Void) {
+            self.id = id
+            self.onFailure = onFailure
+        }
+
+        func register(expected: String, restore: String, in undo: UndoManager, using owner: WorkspaceCoordinator) {
+            // UndoManager holds its target weakly. The handler owns this action.
+            undo.registerUndo(withTarget: self) { [self, weak undo, weak owner] _ in
+                guard let undo, let owner else { return }
+                let before = owner.snapshot
+                let priorTask = owner.renameTasks[id]
+                guard requested != nil || priorTask != nil || before[id]?.name == expected else {
+                    onFailure(L10n.text("workspace.renameConflict"))
+                    return
+                }
+                register(expected: restore, restore: expected, in: undo, using: owner)
+                // A rapid Redo on the same RenameAction coalesces via `requested`.
+                let pending = requested != nil
+                requested = restore
+                guard !pending else { return }
+                owner.suspendAutoSave()
+                let version = (owner.renameTaskVersions[id] ?? 0) &+ 1
+                owner.renameTaskVersions[id] = version
+                let chained = Task { @MainActor in
+                    defer {
+                        if owner.renameTaskVersions[id] == version {
+                            owner.renameTasks.removeValue(forKey: id)
+                            owner.renameTaskVersions.removeValue(forKey: id)
+                        }
+                    }
+                    if let priorTask { await priorTask.value }
+                    let current = owner.snapshot
+                    guard current[id]?.name == expected else {
+                        requested = nil
+                        owner.resumeAutoSave()
+                        undo.removeAllActions(withTarget: self)
+                        onFailure(L10n.text("workspace.renameConflict"))
+                        return
+                    }
+                    await apply(restore, reviewing: current, in: undo, using: owner)
+                }
+                owner.renameTasks[id] = chained
+            }
+            undo.setActionName(L10n.text("workspace.rename"))
+        }
+
+        private func apply(
+            _ name: String, reviewing snapshot: WorkspaceStore.Snapshot,
+            in undo: UndoManager, using owner: WorkspaceCoordinator
+        ) async {
+            defer {
+                requested = nil
+                owner.resumeAutoSave()
+            }
+            do {
+                var next = name
+                var previous = snapshot
+                while true {
+                    try await owner.apply(.rename(id, next), reviewing: previous)
+                    previous = owner.snapshot
+                    guard previous[id]?.name == next else { throw WorkspaceStore.Failure.stale }
+                    guard let requested, requested != next else { return }
+                    next = requested
+                }
+            } catch {
+                undo.removeAllActions(withTarget: self)
+                await owner.refreshFromDisk()
+                onFailure(WorkspaceManagement.failureMessage(error, undoingRename: true))
+            }
+        }
+    }
+
+    private static func failureMessage(_ error: Error, undoingRename: Bool = false) -> String {
+        switch error {
+        case WorkspaceStore.Failure.duplicateName: L10n.text("workspace.duplicateName")
+        case WorkspaceStore.Failure.invalid: L10n.text("workspace.invalidName")
+        case WorkspaceStore.Failure.tooLarge: L10n.text("workspace.cannotSave")
+        case WorkspaceStore.Failure.stale: L10n.text(undoingRename ? "workspace.renameConflict" : "workspace.changed")
+        default: L10n.text("workspace.writeFailed")
+        }
+    }
+
+    private static func showFailure(_ message: String, in parent: NSWindow?) {
+        guard let parent, parent.isVisible else { return }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.present(for: parent) { _ in }
+    }
+
     private static func commit(
         _ edit: WorkspaceCoordinator.Edit, previous: WorkspaceStore.Snapshot,
         using coordinator: WorkspaceCoordinator, in parent: NSWindow
@@ -164,20 +272,17 @@ enum WorkspaceManagement {
             defer { coordinator.resumeAutoSave() }
             do {
                 try await coordinator.apply(edit, reviewing: previous)
+                if case let .rename(id, name) = edit, let old = previous[id], let undo = parent?.undoManager {
+                    guard coordinator.snapshot[id]?.name == name else { throw WorkspaceStore.Failure.stale }
+                    registerRename(
+                        restoring: old, expected: name, in: undo, using: coordinator
+                    ) { [weak parent] message in
+                        showFailure(message, in: parent)
+                    }
+                }
             } catch {
-                let key: String
-                switch error {
-                case WorkspaceStore.Failure.duplicateName: key = "workspace.duplicateName"
-                case WorkspaceStore.Failure.invalid: key = "workspace.invalidName"
-                case WorkspaceStore.Failure.stale: key = "workspace.changed"
-                default: key = "workspace.writeFailed"
-                }
-                if let parent, parent.isVisible {
-                    let alert = NSAlert()
-                    alert.messageText = L10n.text(key)
-                    alert.present(for: parent) { _ in }
-                }
-                if key == "workspace.changed" { await coordinator.refreshFromDisk() }
+                if case WorkspaceStore.Failure.stale = error { await coordinator.refreshFromDisk() }
+                showFailure(failureMessage(error), in: parent)
             }
         }
     }

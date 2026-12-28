@@ -42,13 +42,18 @@ extension SFTPBrowserModel {
             initialText: entry.name)
     }
 
+    nonisolated static func validPromptName(_ text: String) -> Bool {
+        let name = text.trimmingCharacters(in: .whitespaces)
+        return !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\0")
+    }
+
     /// The text sheet's confirm. A name that is empty, `.`/`..`, or
     /// contains `/` is rejected before the server ever hears about it.
     func commitTextPrompt(_ text: String) {
         guard let prompt = textPrompt else { return }
         textPrompt = nil
         let name = text.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else {
+        guard Self.validPromptName(name) else {
             listingError = L10n.text("sftp.name.invalid")
             return
         }
@@ -74,64 +79,155 @@ extension SFTPBrowserModel {
         }
     }
 
-    /// Composes the delete confirmation: host and path always, and for a
-    /// directory the number of entries inside it (best-effort — the count
-    /// is a courtesy, the server's own answer is authoritative; rmdir
-    /// refuses a non-empty directory and that refusal is shown as such).
+    // MARK: - Delete
+
+    func resetDeleteState(disconnected: Bool) {
+        invalidateDelete()
+        deleteFailures = []
+        if disconnected { isDeleting = false }
+    }
+
+    /// A new request supersedes even a listing whose server ignores cancellation.
+    func invalidateDelete() {
+        deletePreparation?.cancel()
+        deletePreparation = nil
+        deleteConfirmation = nil
+    }
+
+    func cancelDelete(_ id: UUID) {
+        if deleteConfirmation?.id == id { invalidateDelete() }
+    }
+
     func requestDelete(_ entries: [Entry]) {
-        guard connectionState == .connected, !entries.isEmpty, let client, let host = displayHost else { return }
+        invalidateDelete()
+        guard connectionState == .connected, !isLoading, !isDeleting,
+            let client, let host = displayHost, !entries.isEmpty, matchesListing(entries)
+        else { return }
         let directory = currentPath
         let connection = connectionGeneration
-        Task {
-            var contained = 0
-            for entry in entries where entry.kind == .directory {
-                if let listing = try? await client.listDirectory(
-                    path: Self.joinPath(directory, entry.name))
-                {
-                    contained += max(0, listing.count - 2)  // "." and ".."
-                }
-            }
-            let title = L10n.format("sftp.delete.title", host)
-            let message: String
-            if entries.count == 1, let entry = entries.first {
-                let path = Self.peerText(Self.joinPath(directory, entry.name))
-                message =
-                    entry.kind == .directory
-                    ? L10n.format("sftp.delete.message.directory", path, host, contained)
-                    : L10n.format("sftp.delete.message.file", path, host)
+        let generation = directoryGeneration
+        deletePreparation = Task {
+            let multiple = entries.count > 1
+            var lines: [String]
+            if multiple {
+                lines = [L10n.format("sftp.delete.message.multiple", entries.count, host), Self.peerText(directory)]
             } else {
-                message = L10n.format("sftp.delete.message.multiple", entries.count, host)
+                let path = Self.joinPath(directory, entries[0].name)
+                lines = [L10n.format("sftp.delete.message.file", Self.peerText(path), host)]
             }
+            if entries.contains(where: { $0.kind == .directory }) {
+                lines.insert(L10n.text("sftp.delete.emptyOnly"), at: 1)
+            }
+            for entry in entries {
+                guard !Task.isCancelled else { return }
+                let name = multiple ? Self.peerText(entry.name) : ""
+                guard entry.kind == .directory else {
+                    if multiple { lines.append(name) }
+                    continue
+                }
+                let path = Self.joinPath(directory, entry.name)
+                guard let detail = await childCountMessage(path: path, client: client) else { return }
+                lines.append(multiple ? "\(name) — \(detail)" : detail)
+            }
+            guard !Task.isCancelled, matchesListing(entries) else { return }
             deleteConfirmation = DeleteConfirmation(
-                entries: entries, directory: directory, connection: connection,
-                title: title, message: message)
+                entries: entries, directory: directory, connection: connection, generation: generation,
+                title: L10n.format("sftp.delete.title", host), message: lines.joined(separator: "\n"))
         }
     }
 
-    func confirmDelete() {
-        guard let confirmation = deleteConfirmation else { return }
-        deleteConfirmation = nil
-        guard let client, let host, confirmation.connection == connectionGeneration else { return }
-        // The directory the message named, not wherever the listing is now:
-        // navigating while the count loaded made the same name another file.
-        let directory = confirmation.directory
+    /// READDIR may include either, both or neither dot entry. Even names
+    /// that the table cannot display are still children of this directory.
+    private func childCountMessage(path: String, client: any SFTPClient) async -> String? {
+        do {
+            let listing = try await client.listDirectory(path: path)
+            guard !Task.isCancelled else { return nil }
+            let count = listing.count { child in
+                !child.filename.elementsEqual(".".utf8) && !child.filename.elementsEqual("..".utf8)
+            }
+            return L10n.format("sftp.delete.message.directory", count)
+        } catch {
+            guard !Task.isCancelled else { return nil }
+            let failure = Self.sftpError(error)
+            switch failure {
+            case .transport, .protocolViolation:
+                lostConnection(failure, client: client)
+                return nil
+            default:
+                return L10n.text("sftp.delete.unknown")
+            }
+        }
+    }
+
+    /// Swift equates canonically equivalent names. The remote filesystem can
+    /// distinguish their bytes, so compare the original names as well.
+    private func matchesListing(_ targets: [Entry]) -> Bool {
+        let names = Set(targets.map(\.id))
+        let visible = visibleEntries(for: names)
+        return names.count == targets.count && visible.count == targets.count
+            && zip(visible, targets).allSatisfy { $0 == $1 && $0.name.utf8.elementsEqual($1.name.utf8) }
+    }
+
+    private func isCurrent(_ prompt: DeleteConfirmation) -> Bool {
+        connectionState == .connected && prompt.connection == connectionGeneration
+            && prompt.generation == directoryGeneration && currentPath.utf8.elementsEqual(prompt.directory.utf8)
+    }
+
+    /// SFTP v3 has no atomic remove-if-unchanged operation. Compare the
+    /// attributes from the original row immediately before each removal.
+    private func unchanged(_ entry: Entry, attributes: SFTPAttributes) -> Bool {
+        let date = attributes.modificationTime.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        return entry.kind == Self.kind(ofPermissions: attributes.permissions)
+            && entry.permissions == attributes.permissions.map(Self.permissionString)
+            && entry.size == attributes.size && entry.modified == date
+    }
+
+    func confirmDelete(_ id: UUID) {
+        guard let prompt = deleteConfirmation, prompt.id == id else { return }
+        invalidateDelete()
+        guard let client, let host, isCurrent(prompt), matchesListing(prompt.entries) else { return }
+        isDeleting = true
+        deleteFailures = []
         Task {
-            for entry in confirmation.entries {
-                guard confirmation.connection == connectionGeneration else { return }
-                do {
-                    let path = Self.joinPath(directory, entry.name)
-                    if entry.kind == .directory {
-                        try await client.removeDirectory(path: path)
-                    } else {
-                        try await client.remove(path: path)
-                    }
-                } catch {
-                    guard confirmation.connection == connectionGeneration else { return }
-                    reportOperationError(Self.sftpError(error), client: client, host: host)
+            defer { if prompt.connection == connectionGeneration { isDeleting = false } }
+            await deleteConfirmedEntries(prompt, client: client, host: host)
+        }
+    }
+
+    private func deleteConfirmedEntries(_ prompt: DeleteConfirmation, client: any SFTPClient, host: String) async {
+        var failures: [String] = []
+        for entry in prompt.entries {
+            guard isCurrent(prompt) else { return }
+            let path = Self.joinPath(prompt.directory, entry.name)
+            do {
+                // LSTAT checks the link itself. Never follow it or change
+                // the operation to suit a replacement at the same path.
+                let attributes = try await client.lstat(path: path)
+                guard isCurrent(prompt) else { return }
+                guard unchanged(entry, attributes: attributes) else {
+                    failures.append(L10n.format("sftp.delete.changed", Self.peerText(path)))
+                    continue
+                }
+                if entry.kind == .directory {
+                    try await client.removeDirectory(path: path)
+                } else {
+                    try await client.remove(path: path)
+                }
+            } catch {
+                guard isCurrent(prompt) else { return }
+                let failure = Self.sftpError(error)
+                switch failure {
+                case .transport, .protocolViolation:
+                    lostConnection(failure, client: client)
+                    return
+                default:
+                    failures.append(Self.peerText(path) + " — " + Self.errorMessage(failure, host: host))
                 }
             }
-            refresh()
         }
+        guard isCurrent(prompt) else { return }
+        refresh()
+        deleteFailures = failures
     }
 
     private func reportOperationError(_ error: SFTPError, client: any SFTPClient, host: String) {
@@ -238,7 +334,7 @@ extension SFTPBrowserModel {
     /// purpose: whether the copy should track the link or its target is a
     /// question the UI has no answer for yet, so it does not pretend.
     var canEditSelection: Bool {
-        selectedEntries.count == 1 && selectedEntries.first?.kind == .file
+        !isPrivate && selectedEntries.count == 1 && selectedEntries.first?.kind == .file
     }
 
     /// The Edit button. The coordinator call itself is the controller's

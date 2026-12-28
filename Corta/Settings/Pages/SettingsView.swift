@@ -26,7 +26,7 @@ struct SettingsView: View {
 
     enum Category: String, CaseIterable, Identifiable {
         case general, appearance, themes, terminal, keyboardMouse, shortcuts
-        case connections, workspaces, privacy
+        case connections, workspaces, simulator, privacy
         var id: String { rawValue }
 
         var title: String { L10n.text(titleKey) }
@@ -41,6 +41,7 @@ struct SettingsView: View {
             case .shortcuts: "settings.tab.shortcuts"
             case .connections: "ui.category.connections"
             case .workspaces: "workspace.group"
+            case .simulator: "simulator.settings.tab"
             case .privacy: "settings.tab.privacy"
             }
         }
@@ -56,6 +57,7 @@ struct SettingsView: View {
             case .shortcuts: .orange
             case .connections: .green
             case .workspaces: .indigo
+            case .simulator: .teal
             case .privacy: .blue
             }
         }
@@ -71,6 +73,7 @@ struct SettingsView: View {
             case .shortcuts: "command"
             case .connections: "network"
             case .workspaces: "square.grid.2x2"
+            case .simulator: "iphone"
             case .privacy: "hand.raised.fill"
             }
         }
@@ -90,7 +93,6 @@ struct SettingsView: View {
             .id(category)
             .environment(navigation)
             .safeAreaInset(edge: .top, spacing: 0) { saveBanner }
-            .buttonBorderShape(.capsule)
             .frame(minWidth: 480, minHeight: 400)
             .sheet(item: $themeEditor) { editor in
                 ThemeEditorView(editor: editor, preview: model.preview)
@@ -114,8 +116,7 @@ struct SettingsView: View {
                     HStack {
                         Spacer()
                         Button(L10n.text("common.close")) { navigation.showHostDetails = false }
-                            .buttonStyle(.glass)
-                            .buttonBorderShape(.capsule)
+                            .cortaSecondaryGlassButton()
                             .keyboardShortcut(.cancelAction)
                     }
                     .padding(.horizontal, 20).padding(.vertical, 12)
@@ -134,6 +135,7 @@ struct SettingsView: View {
         case .shortcuts: shortcutsPage
         case .connections: PresetSettingsView(model: model)
         case .workspaces: WorkspacesSettingsView(model: model)
+        case .simulator: SimulatorSettingsView(model: model)
         case .privacy: privacyPage
         }
     }
@@ -143,7 +145,10 @@ struct SettingsView: View {
         if model.saveStatus.kind == .failed || model.saveStatus.kind == .adjusted {
             StatusRowView(
                 status: model.saveStatus,
-                action: Self.action(if: model.saveStatus.kind == .failed) { model.retryWrite() }
+                action: Self.action(if: model.saveStatus.kind == .failed) { model.retryWrite() },
+                secondaryAction: Self.action(if: model.saveStatus.secondaryActionTitle != nil) {
+                    model.cancelPendingWrite()
+                }
             )
             .padding(.horizontal, 24).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -252,6 +257,7 @@ extension SettingsView {
                 )
                 .help(L10n.text("settings.help.optionAsMeta"))
                 .settingTarget(.optionAsMeta)
+                KeyboardOptionsView(model: model)
                 Picker(L10n.text("settings.label.pasteWarning"), selection: bind(\.warnsOnPaste)) {
                     Text(L10n.text("settings.pasteWarning.dangerous")).tag(true)
                     Text(L10n.text("settings.pasteWarning.off")).tag(false)
@@ -342,6 +348,7 @@ extension SettingsView {
 
     private var generalPage: some View {
         SettingsPage {
+            languageSection
             windowSection
             SettingsSection(L10n.text("settings.section.closing")) {
                 Toggle(
@@ -362,12 +369,20 @@ extension SettingsView {
                     .settingTarget(.bestFitSplit)
             }
             notificationsSection
-            if UpdateController.isAvailable {
+            if model.showsUpdateSettings {
                 SettingsSection(L10n.text("ui.section.updates")) {
                     Toggle(L10n.text("ui.update.auto"), isOn: bind(\.updateAutoCheck))
                         .settingTarget(.updateAutoCheck)
                     Toggle(L10n.text("ui.update.applications"), isOn: bind(\.suggestApplicationsFolder))
                         .settingTarget(.suggestApplicationsFolder)
+                    if model.updateStatus.kind != .none {
+                        StatusRowView(
+                            status: model.updateStatus,
+                            action: Self.action(if: model.updateStatus.actionTitle != nil) {
+                                model.retryUpdateRecovery()
+                            },
+                            maximumLines: nil)
+                    }
                 }
             }
             configurationSection
@@ -430,11 +445,33 @@ extension SettingsView {
                 Text(model.pathLabel).font(.callout).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).help(model.pathLabel)
                     .accessibilityLabel(L10n.text("settings.footer.pathLabel"))
+                    .accessibilityValue(model.pathLabel)
+                    .textSelection(.enabled)
                 Spacer(minLength: 12)
+                CortaContentIconButton(symbol: "doc.on.doc", help: L10n.text("context.copyPath")) {
+                    AppPasteboard.clipboard.clearContents()
+                    AppPasteboard.clipboard.setString(model.pathLabel, forType: .string)
+                }
                 Button(L10n.text("settings.footer.reveal")) { model.revealConfigFile() }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
             }
             .settingTarget(.config)
+            LabeledContent {
+                HStack(spacing: 8) {
+                    if model.canUndoTerminalImport {
+                        Button(TerminalCommand.undoTerminalImport.title) {
+                            NSApp.sendAction(TerminalCommand.undoTerminalImport.action, to: nil, from: nil)
+                        }
+                        .cortaSecondaryGlassButton()
+                    }
+                    Button(TerminalCommand.importTerminalSettings.title) {
+                        NSApp.sendAction(TerminalCommand.importTerminalSettings.action, to: nil, from: nil)
+                    }
+                    .cortaSecondaryGlassButton()
+                }
+            } label: {
+                Text(verbatim: "iTerm2 · Ghostty")
+            }
         }
     }
 }

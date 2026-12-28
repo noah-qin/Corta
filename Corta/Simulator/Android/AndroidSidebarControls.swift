@@ -1,0 +1,100 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import CortaIPC
+import SwiftUI
+
+/// Physical rotation changes the emulated sensor. Only the separate
+/// WindowManager lock actions explicitly change the guest's rotation policy.
+struct AndroidSidebarControls: View {
+    @Bindable var model: SimulatorSidebarModel
+
+    var body: some View {
+        if let id = model.device?.udid, let sizes = AndroidEmulatorManager.metadata(for: id)?.modeSizes,
+            sizes.count > 1 {
+            Menu(L10n.text("simulator.sidebar.displayMode")) {
+                ForEach(sizes.keys.sorted(by: { $0.rawValue < $1.rawValue }), id: \.rawValue) { mode in
+                    if let size = sizes[mode], model.androidGeometry?.supports(size) != false {
+                        let title = "\(String(describing: mode).capitalized)  \(Int(size.width)) × \(Int(size.height))"
+                        Button(title) {
+                            model.applyAndroidControl {
+                                try await AndroidEmulatorControl.setDisplayMode(mode, serial: $0, udid: id)
+                            }
+                        }.disabled(model.androidDisplay.mode == mode)
+                    }
+                }
+            }
+        }
+        if model.hasAndroidHinge {
+            let closed = model.androidPosture == .closed
+            Button(L10n.text(closed ? "simulator.sidebar.unfold" : "simulator.sidebar.fold")) {
+                model.toggleAndroidHinge()
+            }
+            Button(L10n.text("simulator.sidebar.halfOpen")) {
+                model.applyAndroidControl { try await AndroidEmulatorControl.setPosture(.halfOpen, serial: $0) }
+            }
+            Menu(L10n.text("simulator.sidebar.hingeAngle")) {
+                ForEach([0, 30, 45, 60, 90, 120, 135, 150, 180], id: \.self) { value in
+                    Button("\(value)°") {
+                        model.applyAndroidControl { try await AndroidEmulatorControl.hinge(Double(value), serial: $0) }
+                    }
+                }
+            }
+        }
+        Menu(L10n.text("simulator.sidebar.rotationLock")) {
+            ForEach(0..<4) { quarter in
+                Button("\(quarter * 90)°") { lock(quarter) }
+            }
+            Button(L10n.text("simulator.sidebar.autoRotate")) { lock(nil) }
+        }
+    }
+
+    private func lock(_ quarter: Int?) {
+        guard let id = model.device?.udid else { return }
+        let failure = L10n.text("simulator.sidebar.rotationLock")
+        model.applyAndroidControl { _ in
+            let args = quarter.map { ["lock", String($0)] } ?? ["free"]
+            try await AndroidEmulatorManager.runADBSetting(
+                udid: id, shellArgs: ["wm", "user-rotation"] + args, fallbackError: failure)
+        }
+    }
+}
+
+extension SimulatorSidebarModel {
+    func toggleAndroidHinge() {
+        let closed = androidPosture == .closed
+        applyAndroidControl { try await AndroidEmulatorControl.setPosture(closed ? .open : .closed, serial: $0) }
+    }
+
+    func applyAndroidControl(_ work: @escaping @Sendable (String) async throws -> Void) {
+        let model = self
+        guard let id = model.device?.udid, model.isActiveBooted,
+            let serial = AndroidEmulatorManager.cachedSerial(for: id), model.beginDisplayChange(id) else { return }
+        Task {
+            defer {
+                SimulatorRecordings.shared.endDisplayChange(id)
+                if model.device?.udid == id { model.isChangingHinge = false }
+            }
+            do {
+                try await work(serial)
+            } catch {
+                guard model.device?.udid == id else { return }
+                model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            }
+        }
+    }
+}

@@ -118,6 +118,7 @@ final class SFTPBrowserModel {
         /// The connection the message named: a host change before the
         /// confirm must not run it against another machine.
         let connection: Int
+        let generation: Int
         let title: String
         let message: String
     }
@@ -162,8 +163,15 @@ final class SFTPBrowserModel {
         get { fields.host }
         set { fields.host = newValue }
     }
-    var connectionGeneration = 0
-    var directoryGeneration = 0
+    var connectionGeneration = 0 {
+        didSet {
+            openQuestions = 0
+            resetDeleteState(disconnected: true)
+        }
+    }
+    var directoryGeneration = 0 {
+        didSet { resetDeleteState(disconnected: false) }
+    }
 
     var connectionState: ConnectionState
     /// What a failed connection is shown as: a sentence for the kind of
@@ -193,7 +201,9 @@ final class SFTPBrowserModel {
     @ObservationIgnored var entryPreparation: Task<Void, Never>?
     @ObservationIgnored var entryGeneration = 0
     var hiddenEntries = 0
-    var selection: Set<String> = []
+    var selection: Set<String> = [] {
+        didSet { if selection != oldValue { invalidateDelete() } }
+    }
     /// The table's sort, applied on every listing and whenever it changes.
     var sortColumn: SortColumn = .name { didSet { applyVisibleEntries() } }
     var sortAscending = true { didSet { applyVisibleEntries() } }
@@ -230,6 +240,9 @@ final class SFTPBrowserModel {
     /// The prompt states the view renders as sheets/alerts.
     var textPrompt: TextPrompt?
     var deleteConfirmation: DeleteConfirmation?
+    @ObservationIgnored var deletePreparation: Task<Void, Never>?
+    var isDeleting = false
+    var deleteFailures: [String] = []
     var conflictPrompts: [ConflictPrompt] { transferQueue.conflictPrompts }
 
     // MARK: - Wiring (set by the controller; the model never sees AppKit)
@@ -243,6 +256,7 @@ final class SFTPBrowserModel {
     /// local copy (`RemoteEditCoordinator` owns download, watch and the
     /// upload-back decision). Set by the controller; any error wording is
     /// handed back for the listing's error line.
+    var isPrivate = false
     var onEditFile: ((Entry) -> Void)?
     /// Called with the window's title text whenever it should change.
     var onTitleChange: ((String) -> Void)?
@@ -255,7 +269,9 @@ final class SFTPBrowserModel {
     /// under a different name — so the registry stops routing it here.
     var onHostAbandoned: ((String) -> Void)?
 
-    let makeClient: @Sendable (String) -> any SFTPClient
+    @ObservationIgnored var makeClient: (String, @escaping SSHAskpassBroker.Prompter) -> any SFTPClient
+    @ObservationIgnored var presentQuestion: ((SSHAskpass.Asking) async -> String?)?
+    @ObservationIgnored var openQuestions = 0
     var client: (any SFTPClient)?
     var startDirectory: String?
     /// Only the Remote Project form sets this. An explicit destination
@@ -270,8 +286,8 @@ final class SFTPBrowserModel {
     /// How long each step of connecting may go unanswered, not counting a
     /// question on screen (`ConnectionDeadline`).
     var connectTimeout = ConnectionDeadline.timeout
-    /// Whether a sign-in question for this host is on screen. A test's own.
-    var isAskingHost: (String) -> Bool = { SSHAskpassPrompter.isAsking(host: $0) }
+    /// Tests may substitute a clock probe. Only this attempt can pause its deadline.
+    @ObservationIgnored lazy var isAskingHost: (String) -> Bool = { [weak self] _ in (self?.openQuestions ?? 0) > 0 }
     @ObservationIgnored var connectDeadline: Task<Void, Never>?
     /// The listing being loaded: a newer one replaces it.
     @ObservationIgnored var loadTask: Task<Void, Never>?
@@ -300,7 +316,9 @@ final class SFTPBrowserModel {
         self.startDirectory = startDirectory
         self.suggestedHost = host == nil ? suggestedHost : nil
         if host == nil, let suggestedHost { fields = SSHTargetFields(host: suggestedHost) }
-        self.makeClient = makeClient ?? { SFTPConnection.forApp(key: $0) }
+        self.makeClient = { name, prompt in
+            makeClient?(name) ?? SFTPConnection.forApp(key: name, prompter: prompt)
+        }
         connectionState = host == nil ? .needsHost : .connecting
     }
 
@@ -339,10 +357,25 @@ final class SFTPBrowserModel {
 
     // MARK: - Drags to Finder
 
-    /// Staging folders made for drags to Finder. Each goes when its file has
-    /// been handed over or its transfer has failed; the controller removes the
-    /// rest when the window closes.
-    private(set) var dragStagingDirectories: [URL] = []
+    @ObservationIgnored weak var preview: SFTPQuickLook?
+
+    private var dragCopies: [DragCopy] = []
+}
+
+extension SFTPBrowserModel {
+    /// A service can keep a single download alive past browser teardown.
+    /// The last owner removes the pinned directory, including on failure.
+    nonisolated final class DragCopy: Sendable {
+        let directory: URL
+        init(_ directory: URL) { self.directory = directory }
+        deinit { FileDropStorage.remove(directory) }
+    }
+
+    var dragStagingDirectories: [URL] { dragCopies.map(\.directory) }
+
+    func dragCopy(for file: URL) -> DragCopy? {
+        dragCopies.first { file.path.hasPrefix($0.directory.path + "/") }
+    }
 
     /// `entry` as a drag, with the folder and connection it was picked up in:
     /// the browser may have moved on by the time something asks for the file.
@@ -363,42 +396,48 @@ final class SFTPBrowserModel {
     /// answers the file once it has landed. The system then copies it to
     /// wherever it was dropped. Files only; a folder is downloaded with
     /// Download, where its destination is chosen.
-    func exportForDrag(_ entry: Entry, from directory: String, connection: Int) async throws -> URL {
+    private func exportForDrag(_ entry: Entry, from directory: String, connection: Int) async throws
+        -> SFTPDragItem.Download {
         guard connectionState == .connected, connection == connectionGeneration, entry.kind == .file,
             Self.isPlainEntryName(entry.name)
         else { throw SFTPTransferQueue.TransferFailure(message: L10n.text("sftp.drag.unavailable")) }
         let staging = try FileDropStorage.makeDirectory(in: FileDropStorage.dragRoot)
-        dragStagingDirectories.append(staging)
+        // Keep an owner across the suspension. The window can close between
+        // the queue completing and the provider resuming on another thread.
+        let copy = DragCopy(staging)
+        dragCopies.append(copy)
         let remotePath = Self.joinPath(directory, entry.name)
         let local = FileDropStorage.destination(in: staging).appendingPathComponent(Self.localFileName(entry.name))
-        return try await withCheckedThrowingContinuation { continuation in
-            transferQueue.enqueue(
-                SFTPTransferQueue.Plan(
-                    isUpload: false, remotePath: remotePath, localURL: local,
-                    sourceSize: entry.size, sourceModified: entry.modified)
-            ) { [weak self] result in
-                if case .failure = result { self?.removeDragCopy(staging) }
-                continuation.resume(with: result.mapError { $0 as any Error })
+        let id = UUID()
+        let url: URL = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                transferQueue.enqueue(
+                    SFTPTransferQueue.Plan(
+                        isUpload: false, remotePath: remotePath, localURL: local,
+                        sourceSize: entry.size, sourceModified: entry.modified), id: id
+                ) { [weak self] result in
+                    if case .failure = result { self?.removeDragCopy(staging) }
+                    continuation.resume(with: result.mapError { $0 as any Error })
+                }
             }
+        } onCancel: { [weak self] in
+            Task { @MainActor in self?.transferQueue.cancelTransfer(id) }
         }
+        return SFTPDragItem.Download(url: url, copy: copy)
     }
 
     /// The system has its own copy once the provider's completion returns.
     private func removeDeliveredDragCopy(_ url: URL) {
-        guard let staging = dragStagingDirectories.first(where: { url.path.hasPrefix($0.path + "/") }) else { return }
-        removeDragCopy(staging)
+        if let copy = dragCopy(for: url) { removeDragCopy(copy.directory) }
     }
 
     private func removeDragCopy(_ staging: URL) {
-        guard let index = dragStagingDirectories.firstIndex(of: staging) else { return }
-        dragStagingDirectories.remove(at: index)
-        FileDropStorage.remove(staging)
+        dragCopies.removeAll { $0.directory == staging }
     }
 
-    /// Removes the drag staging folders; the window is closing.
+    /// Release the browser's ownership when its window closes.
     func removeDragStaging() {
-        for folder in dragStagingDirectories { FileDropStorage.remove(folder) }
-        dragStagingDirectories.removeAll()
+        dragCopies.removeAll()
     }
 }
 

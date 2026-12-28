@@ -23,7 +23,21 @@ enum AgentPaneTargets {
         configured: String, read: @MainActor (TerminalPaneViewController) -> ForegroundProgram? = readProgram
     ) -> [TerminalPaneViewController] {
         window.tabs.flatMap { $0.split.panes }.filter { pane in
-            pane !== source && isEligible(read(pane), configured: configured)
+            !source.isPrivate && !pane.isPrivate && pane !== source && isEligible(read(pane), configured: configured)
+        }
+    }
+
+    /// Several agents often share a tab name or a checkout. Use the same
+    /// spatial label in the picker and confirmation, never as the identity.
+    static func pickerTargets(for candidates: [TerminalPaneViewController]) -> [CommandPaletteModel.AgentPaneTarget] {
+        let visible = candidates.filter { !$0.isPrivate && $0.splitController?.tab?.controller?.isPrivate == false }
+        return visible.map { pane in
+            var title = pane.windowTitle.notificationTitle
+            if visible.count > 1 {
+                let location = AgentDirectory.breadcrumb(for: pane, forFailure: true)
+                title = pane.splitController?.tab?.customTitle == nil ? location + " · " + title : location
+            }
+            return .init(id: pane.taskNotifier.paneID, title: title)
         }
     }
 
@@ -44,7 +58,7 @@ enum AgentPaneTargets {
     ) -> TerminalPaneViewController? {
         guard let pane = window.tabs.lazy.flatMap({ $0.split.panes }).first(where: {
             $0.taskNotifier.paneID == id
-        }), pane.session?.id == sessionID, isEligible(read(pane), configured: configured)
+        }), !pane.isPrivate, pane.session?.id == sessionID, isEligible(read(pane), configured: configured)
         else { return nil }
         return pane
     }
@@ -114,7 +128,30 @@ extension PaneCommands {
     private func sendToAgent(
         grid: Grid, range: SelectionRange, hostName: String?, directory: String?, record: CommandRecord? = nil
     ) {
-        guard let source = host as? TerminalPaneViewController, let sourceSession = source.session?.id,
+        prepareAgentTransfer(needsOutput: record != nil) { paneName in
+            AgentPanePayload.make(
+                range: range, in: grid, paneName: paneName, host: hostName, directory: directory,
+                command: PaneShellIntegration.commandLineText(grid: grid, record: record),
+                exitStatus: record?.exitStatus)
+        }
+    }
+
+    /// The diagnostics sheet already masked and displayed this excerpt.
+    /// Never add the full command line, output, host or working directory.
+    func offerDiagnosticToAgent(
+        _ entry: FailureDiagnostics.Entry, status: Int, isCurrent: @escaping @MainActor () -> Bool
+    ) {
+        prepareAgentTransfer(needsOutput: true, isCurrent: isCurrent) { paneName in
+            entry.agentPayload(paneName: paneName, status: status)
+        }
+    }
+
+    private func prepareAgentTransfer(
+        needsOutput: Bool, isCurrent: @escaping @MainActor () -> Bool = { true },
+        makePayload: @escaping @Sendable (String) -> AgentPanePayload?
+    ) {
+        guard let source = host as? TerminalPaneViewController, !source.isPrivate, isCurrent(),
+            let sourceSession = source.session?.id,
             let window = source.splitController?.tab?.controller
         else { return }
         let configured = ConfigurationStore.shared.configuration.agentProcesses
@@ -124,10 +161,7 @@ extension PaneCommands {
             return
         }
 
-        let targets = candidates.map {
-            CommandPaletteModel.AgentPaneTarget(
-                id: $0.taskNotifier.paneID, title: $0.windowTitle.notificationTitle)
-        }
+        let targets = AgentPaneTargets.pickerTargets(for: candidates)
         let sessions = Dictionary(uniqueKeysWithValues: candidates.compactMap { pane in
             pane.session.map { (pane.taskNotifier.paneID, $0.id) }
         })
@@ -136,30 +170,29 @@ extension PaneCommands {
         largeTextTaskGeneration &+= 1
         let generation = largeTextTaskGeneration
         largeTextTask = Task.detached(priority: .userInitiated) { [weak self, weak window] in
-            let payload = AgentPanePayload.make(
-                range: range, in: grid, paneName: paneName, host: hostName, directory: directory,
-                command: PaneShellIntegration.commandLineText(grid: grid, record: record),
-                exitStatus: record?.exitStatus)
+            let payload = makePayload(paneName)
             await MainActor.run {
                 guard let self, self.largeTextTaskGeneration == generation else { return }
                 self.largeTextTask = nil
                 guard !Task.isCancelled, let window, let hostWindow = window.window,
-                    self.hasAgentSource(in: window, sessionID: sourceSession, generation: generation)
+                    self.hasAgentSource(in: window, sessionID: sourceSession, generation: generation), isCurrent()
                 else { return }
                 guard let payload else {
-                    if record != nil { self.showMissingCommandOutput() }
+                    if needsOutput { self.showMissingCommandOutput() }
                     return
                 }
                 AgentPaneTargets.pick(targets, in: hostWindow) { [weak self, weak window] id in
                     guard let self, let window, let parent = window.window, let sessionID = sessions[id],
-                        let target = targets.first(where: { $0.id == id }),
-                        self.hasAgentSource(in: window, sessionID: sourceSession, generation: generation)
+                        let target = targets.first(where: { $0.id == id })?.title,
+                        self.hasAgentSource(in: window, sessionID: sourceSession, generation: generation),
+                        isCurrent()
                     else { return }
-                    AgentPanePreview.present(payload, to: target.title, in: parent) { [weak self, weak window] text in
+                    AgentPanePreview.present(payload, to: target, in: parent) { [weak self, weak window] text, name in
                         guard let self, let window,
-                            self.hasAgentSource(in: window, sessionID: sourceSession, generation: generation)
+                            self.hasAgentSource(in: window, sessionID: sourceSession, generation: generation),
+                            isCurrent()
                         else { return }
-                        self.deliver(text, from: payload.sourceName, to: id, sessionID: sessionID, in: window)
+                        self.deliver(text, from: name, to: id, sessionID: sessionID, in: window)
                     }
                 }
             }
@@ -168,7 +201,7 @@ extension PaneCommands {
 
     func hasAgentSource(in window: TerminalWindowController, sessionID: UUID, generation: Int) -> Bool {
         guard let source = host as? TerminalPaneViewController else { return false }
-        return largeTextTaskGeneration == generation && !source.didTeardown && source.isOperable
+        return !source.isPrivate && largeTextTaskGeneration == generation && !source.didTeardown && source.isOperable
             && source.session?.id == sessionID && source.session?.isStopped == false
             && source.splitController?.tab?.controller === window
     }

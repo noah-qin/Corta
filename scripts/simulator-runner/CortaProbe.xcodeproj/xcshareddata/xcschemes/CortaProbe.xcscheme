@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2730" version="1.7">
+<BuildAction parallelizeBuildables="NO" buildImplicitDependencies="YES">
+<BuildActionEntries>
+<BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="00000000000000000000000C" BuildableName="CortaProbe.app" BlueprintName="CortaProbe" ReferencedContainer="container:CortaProbe.xcodeproj" />
+</BuildActionEntry>
+</BuildActionEntries>
+</BuildAction>
+<TestAction buildConfiguration="Debug" shouldUseLaunchSchemeArgsEnv="YES">
+<Testables>
+<TestableReference skipped="NO" parallelizable="NO">
+<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000018" BuildableName="CortaProbeTests.xctest" BlueprintName="CortaProbeTests" ReferencedContainer="container:CortaProbe.xcodeproj" />
+</TestableReference>
+</Testables>
+</TestAction>
+<LaunchAction buildConfiguration="Debug">
+<BuildableProductRunnable runnableDebuggingMode="0">
+<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="00000000000000000000000C" BuildableName="CortaProbe.app" BlueprintName="CortaProbe" ReferencedContainer="container:CortaProbe.xcodeproj" />
+</BuildableProductRunnable>
+</LaunchAction>
+</Scheme>

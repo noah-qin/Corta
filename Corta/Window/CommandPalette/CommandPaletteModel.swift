@@ -222,7 +222,7 @@ final class CommandPaletteModel {
         let selectedWorkspace = selectedRowID?.hasPrefix("workspace-") == true
         let shortcuts = ConfigurationStore.shared.configuration.keybindings
         func row(_ command: TerminalCommand, recent: Bool = false) -> Row {
-            .command(command, recent: recent, shortcut: shortcuts[command]?.displayText ?? "",
+            .command(command, recent: recent, shortcut: shortcuts.displayText(for: command) ?? "",
                      enabled: commandIsEnabled(command))
         }
         rows =

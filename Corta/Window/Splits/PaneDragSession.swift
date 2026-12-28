@@ -20,15 +20,13 @@ import AppKit
 /// preview is drawn, so a cancel leaves every child's size alone, whichever tab
 /// it ended up showing on the way.
 @MainActor
-final class PaneDragSession {
+final class PaneDragSession: NSObject, NSDraggingSource {
     enum Over: Equatable {
         case nothing
         case pane(PaneDropPlan.Target<ObjectIdentifier>)
         case tab(String)
     }
 
-    /// A pointer must travel this far before a press on the header is a drag.
-    private static let threshold: CGFloat = 4
     /// How long over another tab before that tab shows.
     private static let dwell: TimeInterval = 0.6
 
@@ -50,54 +48,76 @@ final class PaneDragSession {
         self.window = window
     }
 
-    /// Runs the gesture, as a selection does: its own event loop, ended by the
-    /// button, Esc, or the window or pane going away.
-    func track(from event: NSEvent) {
-        let start = event.locationInWindow
-        var dragging = false
-        defer {
-            if dragging { NSCursor.pop() }
-        }
-        let mask: NSEvent.EventTypeMask = [.leftMouseDragged, .leftMouseUp, .keyDown]
-        while true {
-            let next = window.nextEvent(matching: mask, until: Date(timeIntervalSinceNow: 0.1),
-                inMode: .eventTracking, dequeue: true)
-            guard window.isKeyWindow, !pane.didTeardown, window.attachedSheet == nil else {
-                if dragging { cancel() }
-                return
-            }
-            guard let next else {
-                if dragging { update(atWindowPoint: window.mouseLocationOutsideOfEventStream) }
-                continue
-            }
-            switch next.type {
-            case .leftMouseDragged:
-                let point = next.locationInWindow
-                if !dragging, hypot(point.x - start.x, point.y - start.y) >= Self.threshold {
-                    dragging = true
-                    NSCursor.closedHand.push()
-                    begin()
-                }
-                if dragging { update(atWindowPoint: point) }
-            case .leftMouseUp:
-                if dragging {
-                    update(atWindowPoint: next.locationInWindow)
-                    finish()
-                }
-                return
-            case .keyDown where next.keyCode == 53:
-                if dragging { cancel() }
-                drainUntilMouseUp()
-                return
-            default:
-                break
-            }
+    private weak var surface: PaneDropSurface?
+    private var dwellTask: Task<Void, Never>?
+
+    private var abandoned = false
+
+    @objc private func spaceChanged(_ note: Notification) {
+        guard !window.isOnActiveSpace else { return }
+        abandoned = true
+        dwellTask?.cancel()
+        dwellTab = nil
+        over = .nothing
+        clearPreview()
+        surface?.session = nil
+        surface?.removeFromSuperview()
+    }
+
+    func track(from event: NSEvent, source: NSView) {
+        guard let content = window.contentView else { return }
+        let target = PaneDropSurface(frame: content.bounds)
+        target.autoresizingMask = [.width, .height]
+        target.session = self
+        target.registerForDraggedTypes([PaneDropSurface.type])
+        content.addSubview(target, positioned: .above, relativeTo: nil)
+        surface = target
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(spaceChanged(_:)),
+                name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        begin()
+        let token = NSPasteboardItem()
+        token.setData(Data(), forType: PaneDropSurface.type)
+        let item = NSDraggingItem(pasteboardWriter: token)
+        let point = source.convert(event.locationInWindow, from: nil)
+        item.setDraggingFrame(NSRect(x: point.x - 10, y: point.y - 8, width: 20, height: 16),
+                              contents: NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: nil))
+        let session = source.beginDraggingSession(with: [item], event: event, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = false
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
+        -> NSDragOperation {
+        context == .withinApplication ? .move : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        guard !abandoned, window.isOnActiveSpace, !pane.didTeardown else { return }
+        let point = window.convertPoint(fromScreen: screenPoint)
+        update(atWindowPoint: point)
+        dwellTask?.cancel()
+        guard dwellTab != nil else { return }
+        dwellTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(Self.dwell)) } catch { return }
+            guard let self, !self.abandoned, self.window.isOnActiveSpace, !self.pane.didTeardown else { return }
+            self.update(atWindowPoint: point)
         }
     }
 
-    /// Esc ended the drag with the button still down: the release is not a drop.
-    private func drainUntilMouseUp() {
-        _ = window.nextEvent(matching: .leftMouseUp, until: .distantFuture, inMode: .eventTracking, dequeue: true)
+    func draggingSession(
+        _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
+    ) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        dwellTask?.cancel()
+        surface?.session = nil
+        surface?.removeFromSuperview()
+        guard !abandoned, window.isOnActiveSpace else { return clearPreview() }
+        guard operation.contains(.move), !pane.didTeardown, window.attachedSheet == nil else {
+            cancel()
+            return
+        }
+        update(atWindowPoint: window.convertPoint(fromScreen: screenPoint))
+        finish()
     }
 
     func begin() {
@@ -115,7 +135,7 @@ final class PaneDragSession {
     }
 
     func update(atWindowPoint point: NSPoint, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard let content = window.contentView else { return }
+        guard !abandoned, !pane.didTeardown, let content = window.contentView else { return }
         let tabs = controller.tabs
         if let index = controller.tabStrip.tabIndex(atWindowPoint: point), tabs.indices.contains(index) {
             let tab = tabs[index]
@@ -128,6 +148,9 @@ final class PaneDragSession {
                     controller.selectTab(tab)
                     dwellTab = nil
                 }
+            } else {
+                // Re-entering the previous target must start a fresh dwell.
+                dwellTab = nil
             }
             controller.tabStrip.highlightDropTarget(over == .nothing ? nil : index)
             preview.isHidden = true
@@ -183,6 +206,9 @@ final class PaneDragSession {
     }
 
     private func clearPreview() {
+        dwellTask?.cancel()
+        dwellTask = nil
+        dwellTab = nil
         preview.removeFromSuperview()
         controller.tabStrip.highlightDropTarget(nil)
     }
@@ -191,31 +217,32 @@ final class PaneDragSession {
     /// shown on the way was only ever a look.
     func cancel() {
         clearPreview()
+        guard !pane.didTeardown else { return }
         if controller.selectedTab !== sourceTab, controller.tabs.contains(where: { $0 === sourceTab }) {
             controller.selectTab(sourceTab)
         }
-        pane.splitController?.takeFocus(pane)
+        if pane.view.window === window { pane.splitController?.takeFocus(pane) }
     }
 
     func finish() {
         clearPreview()
-        guard let split = pane.splitController else { return }
-        // The commands act on the focused pane, and this one may be in a tab
-        // no longer showing, focused or not.
-        split.noteFocus(pane)
+        guard !pane.didTeardown, let split = pane.splitController else { return }
         switch over {
         case .nothing:
             cancel()
         case .tab(let id):
             guard let target = controller.tabs.first(where: { $0.id == id }) else { return cancel() }
+            split.noteFocus(pane)
             split.moveFocusedPane(to: target)
         case .pane(.none):
             cancel()
         case .pane(.center(let id)):
             guard let other = paneShowing(id) else { return cancel() }
+            split.noteFocus(pane)
             split.swapFocusedPane(with: other)
         case .pane(.edge(let id, let direction)):
             guard let other = paneShowing(id) else { return cancel() }
+            split.noteFocus(pane)
             split.moveFocusedPane(beside: other, direction: direction)
         }
         // A move refused (nothing beside, no room) leaves the tab it was left on.
@@ -227,12 +254,28 @@ final class PaneDragSession {
     }
 }
 
+/// Restrict pane transfers to the window and source that started the drag.
+private final class PaneDropSurface: NSView {
+    static let type = NSPasteboard.PasteboardType("dev.noahqin.Corta.pane")
+    var session: PaneDragSession?
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        sender.draggingSource as? PaneDragSession === session ? .move : []
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard let session, sender.draggingSource as? PaneDragSession === session else { return false }
+        session.update(atWindowPoint: sender.draggingLocation)
+        return true
+    }
+}
+
 /// Where the pane would land. Never takes a click or the pointer.
 final class PaneDropPreviewView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = CortaDesign.Radius.control
         layer?.borderWidth = 2
         updateLayerColors()
         setAccessibilityElement(false)

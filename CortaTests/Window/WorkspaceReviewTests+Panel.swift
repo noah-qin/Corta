@@ -51,9 +51,15 @@ extension WorkspaceReviewTests {
         }
         let up = try press(window, type: .keyUp)
         defer { NSApp.sendEvent(up) }
+        let held = SuspendingClock.now
         try #require(panel.performKeyEquivalent(with: press(panel)))
         await waitUntil("saved and returned to the running session") {
             window.attachedSheet == nil && source.workspaceID != nil && window.firstResponder === terminal
+        }
+        // Model holding Return beyond the old two-second expiry even
+        // on machines where the workspace finishes saving immediately.
+        if code == 36 {
+            try await Task.sleep(until: held + .milliseconds(2_100), clock: .suspending)
         }
         // NSApp routes synthetic key events to the current key window.
         window.makeKeyAndOrderFront(nil)
@@ -64,6 +70,14 @@ extension WorkspaceReviewTests {
         #expect(bytes.isEmpty)
         NSApp.sendEvent(try press(window))
         #expect(bytes == [13])
+
+        // If another app received the key-up, the next fresh press must
+        // still work. Only repeats of the original press are suppressed.
+        WorkspaceKeys.consumeUntilRelease(try press(window))
+        NSApp.sendEvent(try press(window, repeatKey: true))
+        #expect(bytes == [13])
+        NSApp.sendEvent(try press(window))
+        #expect(bytes == [13, 13])
     }
 
     private func startMenus(in view: NSView) -> [NSPopUpButton] {

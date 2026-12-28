@@ -378,3 +378,25 @@ import Testing
         return dump
     }
 }
+
+extension TerminalSessionTests {
+    @Test func stopWakesAllResizeWaitersWithoutWaitingForCommit() throws {
+        try heldResize { session, _ in
+            let finished = DispatchGroup()
+            let results = Mutex<[Bool]>([])
+            for _ in 0..<2 {
+                finished.enter()
+                DispatchQueue.global().async {
+                    let committed = session.waitOutResize()
+                    results.withLock { $0.append(committed) }
+                    finished.leave()
+                }
+            }
+            #expect(finished.wait(timeout: .now() + 0.02) == .timedOut)
+            session.stop()
+            #expect(finished.wait(timeout: .now() + 2) == .success)
+            #expect(results.withLock { $0 } == [false, false])
+            #expect(!session.waitOutResize())
+        }
+    }
+}

@@ -91,7 +91,7 @@ import Observation
             config.customThemes.append(value)
             if let side { config.setTheme(value.name, dark: side) } else { config.setTheme(value.name) }
         }) else {
-            error = L10n.text("theme.saveFailed")
+            error = store.lastWriteError?.localizedDescription ?? L10n.text("theme.saveFailed")
             return false
         }
         error = nil

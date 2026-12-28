@@ -16,26 +16,27 @@
 
 import AppKit
 import Darwin
+import Synchronization
 import Testing
 
 @testable import Corta
-import CortaTerminal
+@testable import CortaTerminal
 
 /// Every close path (pane, window, quit) must run the same explicit,
 /// idempotent teardown: `TerminalSession.deinit` cannot be relied on because
 /// the reader thread retains the session until its loop exits.
 ///
 /// `.serialized` and real children, for the same reasons as the core's
-/// `TerminalSessionLifecycleTests`: each pane spawns a genuine `zsh -l`, and
-/// the assertions are against real PIDs, file descriptors and Mach threads
-/// of the test-host process.
+/// `TerminalSessionLifecycleTests`. Other suites still run concurrently, so
+/// observe only the child, descriptor and reader owned by this pane.
 @MainActor
 @Suite(.serialized, .enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
 struct PaneTeardownTests {
     /// Loads the pane's view, which builds the renderer and spawns the child
     /// exactly as a window would.
-    private func makePane() -> TerminalPaneViewController {
+    private func makePane(preset: Preset? = nil) -> TerminalPaneViewController {
         let pane = TerminalPaneViewController()
+        pane.preset = preset
         _ = pane.view
         return pane
     }
@@ -122,34 +123,48 @@ struct PaneTeardownTests {
     }
 
     @Test func teardownRecoversFileDescriptorsAndThreads() async throws {
-        // Baselines include the test host's own windows and their sessions;
-        // only the delta this pane adds and then returns matters.
-        let baselineFDs = Self.openFileDescriptorCount()
-        let baselineThreads = Self.threadCount()
-
-        let pane = makePane()
+        // Keep the child alive and idle until teardown, independent of shell startup files.
+        var preset = Preset(name: "reader-teardown")
+        preset.shell = "/bin/sh"
+        preset.arguments = ["-c", "exec /bin/cat"]
+        let pane = makePane(preset: preset)
+        defer { pane.teardown() }
         let session = try #require(pane.session)
+        let pty = session.pty
+        // Wait for a live reader parked on the PTY and its wakeup pipe.
+        try #require(await waitUntilTrue(timeout: .seconds(10)) { pty.readinessWaiters > 0 })
+        let reader = Mutex<Thread?>(nil)
+        let notify = session.onChildExit
+        session.onChildExit = { exit in
+            reader.withLock { $0 = Thread.current }
+            notify?(exit)
+        }
+
+        // Closing the primary removes its watch. A concurrent open can reuse
+        // the number, but cannot inherit a watch in this private queue.
+        let queue = kqueue()
+        try #require(queue >= 0)
+        defer { close(queue) }
+        var watch = kevent(
+            ident: UInt(pty.fileDescriptor), filter: Int16(EVFILT_READ),
+            flags: UInt16(EV_ADD | EV_DISABLE), fflags: 0, data: 0, udata: nil)
+        let added = kevent(queue, &watch, 1, nil, 0, nil)
+        try #require(added == 0, "could not watch the live PTY")
 
         pane.teardown()
-        #expect(await exited(session.pty))
+        #expect(await exited(pty))
+        #expect(pty.isClosed)
+        #expect(await waitUntilTrue(timeout: .seconds(10)) {
+            reader.withLock { $0?.isFinished == true }
+        }, "the pane's reader thread must finish")
+        #expect(pty.callsInFlight == 0)
+        #expect(pty.readinessWaiters == 0)
 
-        // The PTY master closes synchronously in `stop()`; the reader thread
-        // exits once its blocked read observes the closed descriptor, so both
-        // are polled rather than read once. GCD keeps spare worker threads
-        // around, so the thread check allows one of slack — a leaked reader
-        // thread still trips it once the host's own baseline has settled.
-        let recovered = await waitUntilTrue(timeout: .seconds(10)) {
-            Self.openFileDescriptorCount() <= baselineFDs
-                && Self.threadCount() <= baselineThreads + 1
-        }
-        let fdCount = Self.openFileDescriptorCount()
-        let threads = Self.threadCount()
-        #expect(
-            recovered,
-            """
-            teardown must return the PTY descriptor and the reader thread; baselines \
-            fds=\(baselineFDs) threads=\(baselineThreads), now fds=\(fdCount) threads=\(threads)
-            """)
+        watch.flags = UInt16(EV_DELETE)
+        let deleted = kevent(queue, &watch, 1, nil, 0, nil)
+        let code = errno
+        #expect(deleted == -1 && (code == ENOENT || code == EBADF),
+            "the PTY watch survived teardown or could not be checked (result \(deleted), errno \(code))")
     }
 
     /// Whether the child has exited within `timeout` — polled with a
@@ -176,24 +191,5 @@ struct PaneTeardownTests {
             try? await Task.sleep(for: .milliseconds(10))
         }
         return condition()
-    }
-
-    private static func openFileDescriptorCount() -> Int {
-        let byteCount = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nil, 0)
-        guard byteCount > 0 else { return 0 }
-        return Int(byteCount) / MemoryLayout<proc_fdinfo>.size
-    }
-
-    private static func threadCount() -> Int {
-        var threads: thread_act_array_t?
-        var count = mach_msg_type_number_t(0)
-        guard task_threads(mach_task_self_, &threads, &count) == KERN_SUCCESS, let threads
-        else { return 0 }
-        defer {
-            vm_deallocate(
-                mach_task_self_, vm_address_t(bitPattern: threads),
-                vm_size_t(count) * vm_size_t(MemoryLayout<thread_act_t>.stride))
-        }
-        return Int(count)
     }
 }

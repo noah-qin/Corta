@@ -103,14 +103,13 @@ extension SFTPTransferTests {
         }
         #expect(localContents(destination) == contents)
 
-        // The second attempt's READs began exactly at the partial's size
-        // — endpoint validation accepted the partial (its mtime records
-        // the source's mtime of 4242). The lowest offset, not the first
-        // logged: the engine issues a window of READs from concurrent
-        // tasks, and which one the server sees first is the scheduler's
-        // choice, not the engine's promise.
+        // Depth one fixes the order. The first READ verifies the 512
+        // saved bytes. The transfer itself still starts exactly at 512,
+        // with no repeated block or gap, for both file and tree retries.
         let secondLog = try #require(secondServer()?.log)
-        #expect(secondLog.readOffsets.min() == 512)
+        #expect(secondLog.readOffsets.first == 0)
+        #expect(secondLog.readOffsets.dropFirst().min() == 512)
+        #expect(secondLog.readOffsets == [0, 512, 1024, 1536, 2048, 2560, 3072, 3584])
     }
 
     @Test("a changed source invalidates the partial and restarts from zero")

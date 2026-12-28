@@ -9,7 +9,10 @@
 > Se a versão em inglês mudou desde então, ou se as duas divergirem, vale a versão em inglês.
 > Os nomes da interface seguem a interface em português do Corta; chaves de configuração, comandos e código ficam no original.
 > As mudanças de colagem, links e trabalho remoto foram atualizadas conforme este commit em inglês: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
-> A seção [Espaços de trabalho](../../USER-GUIDE.md#workspaces) acompanha a versão em inglês do commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
+> [Espaços de trabalho · English](../../USER-GUIDE.md#workspaces)
+> As orientações sobre conexão SFTP, compartilhamento, retomada de transferências e restauração do layout anterior das janelas seguem a versão em inglês `1ed577c6`.
+> Idioma do app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
+> A seção [Simuladores móveis](../../USER-GUIDE.md#mobile-simulators) acompanha a versão em inglês do commit `7bef5a2d222173ead842bcbe96bc84a4e9db1bb2`.
 
 Tudo o que o Corta faz e como chegar lá. Cada seção diz onde o recurso fica — um menu, um atalho, um ajuste — e aponta
 para a referência com os detalhes. Os atalhos são os padrões, e todos, exceto Buscar próxima e Buscar anterior, podem ser
@@ -18,18 +21,26 @@ alterados ([Atalhos de teclado](#keyboard-shortcuts)).
 - [Instalar e atualizar](#install-and-update)
 - [Vindo de outro terminal](#coming-from-another-terminal)
 - [Janelas, abas e painéis](#windows-tabs-and-panes)
+  - [Salto rápido e árvores de trabalho do Git](#quick-jump-and-git-worktrees)
 - [Espaços de trabalho](#workspaces)
+- [Simuladores móveis](#mobile-simulators)
 - [Texto, fontes e temas](#text-fonts-and-themes)
+- [Sessões privadas e compartilhamento](#private-sessions-and-sharing)
 - [Personalizar o terminal](#personalizing-the-terminal)
 - [Quando uma sessão termina](#when-a-session-ends)
 - [Histórico, busca e seleção](#scrollback-search-and-selection)
+  - [Inspecionar uma falha](#inspect-a-failed-command)
+  - [Modo de cópia pelo teclado](#keyboard-copy-mode)
+  - [Reutilizar um argumento recente](#reuse-a-recent-argument)
 - [Links e referências a arquivos](#links-and-file-references)
 - [Integração com o shell](#shell-integration)
 - [O diretório de trabalho](#the-working-directory)
 - [Sugestões de pastas (zsh)](#directory-suggestions-zsh)
 - [Sugestões do histórico (zsh)](#history-suggestions-zsh)
 - [Trabalho remoto: SSH e SFTP](#remote-work-ssh-and-sftp)
+  - [Marcar servidores de produção e homologação](#mark-a-production-or-staging-server)
 - [Imagens no terminal](#images-in-the-terminal)
+- [Simuladores](#simulators)
 - [A paleta de comandos](#the-command-palette)
 - [Integração com o macOS](#macos-integration)
 - [Velocidade e bateria](#speed-and-battery)
@@ -67,15 +78,21 @@ dia, a menos que `update-auto-check = false`. Uma atualização só é instalada
 
 ## Vindo de outro terminal
 
-O Corta não tem importador: ele lê um único arquivo de texto, `~/.config/corta/config`, e a janela de Ajustes edita esse
-mesmo arquivo. A maioria dos hábitos se transfere com um punhado de chaves. A coluna da esquerda diz onde o hábito fica em
-outros terminais; a da direita, a chave do Corta ([Configuration](../../CONFIGURATION.md), em inglês, tem os valores de cada uma
-e quando se aplica).
+Em **Ajustes ▸ Geral ▸ Arquivo de configuração**, escolha um perfil, uma paleta ou um arquivo de preferências
+do iTerm2 ou uma configuração do Ghostty. Confira as alterações, os conflitos e os itens ignorados na prévia.
+Após a confirmação, o Corta grava apenas os ajustes compatíveis em `~/.config/corta/config`. Os comandos
+do arquivo de origem nunca são executados. Para desfazer a última importação, abra a paleta de comandos
+(⇧⌘P) antes de editar a configuração ou sair do Corta.
+
+**Corta ▸ Importar ajustes do terminal…** também aceita arquivos de até 1 MiB. Se houver vários perfis do iTerm2, escolha um. O Corta ignora inclusões e variáveis de ambiente. **Corta ▸ Desfazer importação dos ajustes do terminal** recupera o único backup mantido na memória.
+
+Você também pode editar esse arquivo diretamente. A tabela indica a chave do Corta para cada recurso comum.
+Consulte [Configuration](../../CONFIGURATION.md) (em inglês) para saber os valores e quando entram em vigor.
 
 | Se você dependia de… | No Corta |
 | :--- | :--- |
 | ⌥ como Meta / Alt (*Left Option key: Esc+* do iTerm2, `macos-option-as-alt` do Ghostty) | `option-as-meta = true`. Desativado por padrão, para que ⌥ digite `é`, `ø` e `–` como o macOS faz. |
-| Copiar ao selecionar | `copy-on-select`, **ativado** por padrão. Use `false` para copiar só com ⌘C. |
+| Copiar ao selecionar | `copy-on-select = true` · [`copy-on-select-local-only = true`](#private-sessions-and-sharing) |
 | Programas que copiam para a área de transferência via `ssh` ou de dentro do `tmux` (OSC 52) | `allow-clipboard-write = true`. Desativado por padrão; ler a área de transferência não é possível em nenhum ajuste. |
 | Ser perguntado antes de fechar uma janela ocupada | `confirm-close`, ativado por padrão. |
 | Janelas que reabrem onde você as deixou | `restore-windows`, ativado por padrão. Layouts, abas e diretórios de trabalho voltam; processos e texto do terminal, não. |
@@ -116,6 +133,8 @@ lado — deslize sobre ela ou gire a roda do mouse em cima — e acompanha a aba
 | Para… | Use |
 | --- | --- |
 | Abrir uma janela / uma aba | ⌘N / ⌘T |
+| Nova janela privada | ⇧⌘N |
+| Acesso rápido… | ⇧⌘J |
 | Aba anterior / próxima | ⇧⌘[ / ⇧⌘], ou ⇧⌃Tab / ⌃Tab |
 | Mostrar a aba 1–8 / a última | ⌘1–⌘8 / ⌘9 |
 | Renomear a aba atual | Clique duas vezes no título da aba, ou clique com o botão direito ▸ Renomear aba… |
@@ -146,6 +165,18 @@ lado — deslize sobre ela ou gire a roda do mouse em cima — e acompanha a aba
   ([Presets](../../CONFIGURATION.md#4a-presets)).
 - Janelas novas abrem com `columns` × `rows` células (120 × 30 por padrão).
 
+Para chamar o terminal de outro app, registre em **Ajustes ▸ Teclado e mouse ▸ Atalho global do terminal** uma combinação com ⌘ ou ⌃, ou use ⌥Espaço (`recall-hotkey = alt+space`). O recurso vem desativado. Se o Corta estiver rodando, ele traz a janela normal mais recente, mesmo minimizada. Ignora janelas privadas ou com diálogos abertos. Sem destino, nada se abre. Pressione de novo na mesma janela para voltar ao app anterior se ainda estiver rodando.
+
+<a id="quick-jump-and-git-worktrees"></a>
+
+### Salto rápido e árvores de trabalho do Git
+
+Pressione ⇧⌘J ou escolha **Janela ▸ Acesso rápido…**. Digite projeto, branch, programa, diretório ou host SSH. Selecione com ↑↓ e pressione Return para executar a ação à direita, como focar um painel, localizar uma falha, abrir um espaço salvo ou iniciar um shell na pasta. Esc fecha a lista.
+
+**Árvores de trabalho Git** restringe a lista às cópias de trabalho detectadas nos diretórios locais confirmados dos painéis ativos. Com HEAD destacado, aparece o ID curto do commit. O Corta lê metadados sem executar o Git. As pastas recentes exigem o histórico de diretórios ativo.
+
+![Árvores de trabalho do Git main e fix/login no salto rápido](../../brand/quick-jump.png)
+
 <a id="workspaces"></a>
 
 ## Espaços de trabalho
@@ -162,7 +193,7 @@ que recebe o foco em cada aba. Você pode manter janelas comuns abertas ao mesmo
 ### Alternar entre projetos
 
 Pressione **⌥⌘P** ou escolha **Janela ▸ Espaços de trabalho**. O menu funciona mesmo com todas as janelas de terminal
-fechadas. Ao salvar o primeiro layout, aparece um botão ao lado de “Conectar” na barra de título.
+fechadas. Por padrão, o botão de espaços de trabalho fica ao lado de “Conectar”.
 Se a janela for estreita, deixe o cursor sobre o botão para ler o nome completo.
 
 ![Dois espaços de trabalho abertos e três fechados na lista](../../brand/workspace-switcher.png)
@@ -191,6 +222,8 @@ na ordem em que entraram na fila.
 Os espaços de trabalho abertos são salvos automaticamente conforme você trabalha (após uma breve pausa e imediatamente ao fechar a janela ou sair).
 Abas adicionadas ou fechadas, divisões, proporções, tamanho da janela, títulos personalizados, aba selecionada, painel em foco e diretórios locais confirmados (`cd`) são mantidos sem atualização manual.
 
+Se o último salvamento falhar ou demorar demais, você pode cancelar a saída e tentar de novo. Se sair, poderá perder as alterações mais recentes.
+
 - **⌘W** fecha o painel ou a aba atual e o remove do espaço. Fechar o último painel fecha a janela mantendo-o.
 - **⇧⌘W** ou o botão de fechar fecha todo o espaço com todas as abas abertas, pronto para reabrir em **⌥⌘P**.
 - Conexões remotas e predefinições continuam manuais; cartões offline, o uso único da pasta de início e um `ssh` digitado manualmente preservam a configuração salva.
@@ -210,8 +243,7 @@ quando a janela é restaurada.
 
 No menu **…** do espaço de trabalho, escolha **Reutilizar layout em outra pasta…**. Selecione a pasta de origem
 e uma pasta de destino que já exista. Clique em **Pré-visualizar alterações** para conferir a pasta
-inicial de cada painel. A prévia usa o último layout salvo. As abas adicionadas depois
-continuam na janela aberta.
+inicial de cada painel. A prévia usa o último layout salvo.
 
 **Abrir temporariamente** abre uma janela comum. **Salvar como novo espaço de trabalho** cria uma cópia independente.
 Se você moveu o projeto, escolha **Alterar caminhos do espaço de trabalho…** e confirme com **Atualizar diretórios iniciais**.
@@ -227,19 +259,57 @@ O Corta não move arquivos.
 
 Arraste uma das abas para fora de uma janela com várias abas para criar uma janela comum. Se for a
 única aba, arrastá-la para um espaço vazio move a janela inteira. Ao soltar a aba em outra janela,
-as tarefas continuam em execução. A janela de origem fecha quando a última aba sai. As abas importadas
-aparecem na próxima revisão do layout.
+as tarefas continuam em execução. Os dois espaços salvam as alterações automaticamente. Quando a última aba sai,
+a janela de origem fecha e mantém o último layout salvo.
 
 **Janela ▸ Juntar todas as janelas** mantém a aba selecionada e pula janelas com caixas de diálogo anexadas.
 Se houver espaços de trabalho, confira a janela de destino e os espaços que serão fechados.
 Com os dois tipos de janela abertos, você pode escolher **Combinar apenas janelas comuns** em uma janela comum.
-Os layouts salvos ficam intactos.
+O espaço de destino salva as abas recebidas automaticamente. Os espaços fechados mantêm os próprios layouts.
 
 No menu **…** da linha ou em **Janela ▸ Espaços de trabalho ▸ Gerenciar espaços de trabalho…**, você pode ver o layout e os caminhos completos (⌘I),
 renomear o espaço (⌘R) ou removê-lo (⌘Delete). Em **Ajustes ▸ Privacidade e Segurança ▸ Dados locais**, confira o total e a lista antes de
 apagar todos os espaços. As janelas abertas continuam como janelas comuns. Os arquivos do projeto,
 a restauração de janelas, o histórico e as cópias de edição remota são preservados.
 Nomes e caminhos locais confirmados ficam em texto simples em `workspaces.json`.
+
+**Layout das janelas antes da atualização.** Antes de substituir pela primeira vez um arquivo `state.json`
+que consiga ler no formato antigo, o Corta salva uma cópia em `state.pre-v2.json`. Se já houver uma cópia
+com conteúdo diferente, o Corta mantém os dois arquivos intactos.
+
+Ao limpar todos os espaços de trabalho, você remove apenas os layouts salvos e os marcadores das pastas
+correspondentes (`workspace-folders.plist`). Se você desativar `restore-windows`, o Corta apagará o
+`state.json` atual e o marcador `restore-in-progress` na próxima vez que salvar o layout das janelas ou
+quando você encerrar o app. Nenhuma dessas ações apaga `state.pre-v2.json`, `state.failed-restore.json`
+ou `state.unread.json`. Essas cópias de recuperação podem conter caminhos confidenciais e não expiram.
+
+**Voltar manualmente para a v1.9.2.** Essa versão ignora janelas salvas nos formatos 3 e 4.
+Encerre o Corta e abra `~/Library/Application Support/Corta/`. Só prossiga se encontrar `state.pre-v2.json`.
+Faça backups separados dele e do `state.json` atual. Mova o `state.json` atual para outra pasta e copie
+`state.pre-v2.json` para a pasta original com o nome `state.json`. Abra a v1.9.2 com `restore-windows`
+ativado. Só é possível restaurar o layout anterior das janelas. Esse procedimento não converte os espaços
+de trabalho da V2 nem recupera os processos que estavam em execução.
+
+<a id="mobile-simulators"></a>
+## Simuladores móveis
+
+Clique no telefone na barra de ferramentas e escolha um dispositivo ou “Novo Simulador”. O iOS requer um ambiente de execução compatível do Xcode. Para Android, instale o SDK, o emulador e uma imagem do sistema. Com uma versão compatível do Xcode, a moldura do iPhone Duo mostra os controles da Apple para girar, dobrar, abrir parcialmente e desdobrar o aparelho. Sem a moldura, use “Desdobrar” ou “Dobrar”. Pare a gravação antes de trocar de tela e inicie outra em seguida.
+
+Os quatro botões do Duo têm a mesma largura e os ícones ficam na posição vertical. Passe o cursor sobre o nome do dispositivo para ver o estado. A cor laranja indica que o dispositivo está iniciando ou aguardando a primeira imagem. Com zoom de 1×, deslize rapidamente para baixo na gaveta de apps para fechá-la nos launchers Pixel e Launcher3 compatíveis. Fora do modo de economia de energia, a prévia usa mais pixels para deixar letras pequenas mais nítidas.
+
+Nas versões compatíveis, a prévia amplia o aparelho fechado sem alterar a resolução das capturas. No iOS 27.3, a tela pode ficar preta durante a troca de painel ou mostrar o conteúdo de cabeça para baixo ao fechar o aparelho na horizontal. Espere o texto ficar legível antes de tocar na tela ou fazer uma captura. Ao fechar o dispositivo após duas rotações, o conteúdo pode ficar de lado.
+
+Depois de girar ou dobrar o dispositivo, use `find` para consultar a nova posição do controle. As coordenadas de toques e gestos de deslizar na CLI partem do canto superior esquerdo da tela visível.
+
+Por padrão, o Android solicita 2 GiB de RAM para o sistema convidado e mantém a resolução e a taxa de atualização. Para usar scripts e agentes de IA, ative `simulator-cli`, desativado por padrão, e abra um novo painel.
+
+Se `corta sim capabilities` incluir `pinch`, use `corta sim pinch out` para ampliar o conteúdo no app do iOS e `corta sim pinch in` para reduzi-lo. O gesto no trackpad ajusta a prévia.
+
+No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos. Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
+
+Para ampliar, clique duas vezes segurando Command ou afaste dois dedos no trackpad. Clique no nível de zoom no topo para ajustar a imagem. A prévia do Android solicita mais pixels até a resolução da tela ativa. As capturas mantêm a resolução do dispositivo.
+
+[Configuração e comandos](../../CONFIGURATION.md#simulator-testing) · [Medições](../../PERFORMANCE.md#android-emulator-measurements)
 
 <a id="text-fonts-and-themes"></a>
 
@@ -278,6 +348,7 @@ Nomes e caminhos locais confirmados ficam em texto simples em `workspaces.json`.
   Solarized claro ao lado de um Corta escuro é `theme = light:solarized,dark:corta`. Uma troca funde a janela nas novas
   cores. Você pode definir seu próprio tema por **Visualização ▸ Editor de temas…** ou no
   arquivo de configuração, ou herdar de um e mudar algumas cores ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Botões.** As ações principais usam a cor de destaque do macOS. O Corta escolhe texto claro ou escuro conforme o fundo. Mudar o tema do terminal não altera a cor dos botões. Em uma janela inativa, um botão pode ficar cinza mesmo quando a ação está disponível. Quando o vidro perde a cor, os segmentos e símbolos selecionados acompanham a aparência clara ou escura da janela.
 - **Unicode.** Texto chinês, japonês e coreano ocupa duas colunas e se alinha com todo o resto; emoji, marcas combinantes,
   bandeiras e sequências de emoji são um agrupamento cada. Caracteres que faltam na fonte vêm das fontes de substituição do
   sistema. Sequências padronizadas de apresentação emoji (um caractere de texto seguido de VS16, como ⚠️ ou ✍️) ocupam duas
@@ -288,6 +359,31 @@ Nomes e caminhos locais confirmados ficam em texto simples em `workspaces.json`.
 - **⌥ como Meta.** Desativado por padrão, para que ⌥ digite os caracteres do layout do teclado. Use
   `option-as-meta = true` para teclas Meta no estilo do Emacs.
 - **Sinal.** Um lampejo do painel (`bell = visual`) ou um som (`bell = audible`).
+
+Em **Ajustes ▸ Teclado e mouse**, as duas teclas ⌥ usam `inherit` e seguem `option-as-meta`, desativado por padrão. Com `left-option = meta`, a esquerda envia um prefixo Esc. Com `right-option = text`, a direita permite digitar acentos.
+
+**Visualização ▸ Diagnóstico de fontes…** mostra o tamanho da célula, as fontes realmente usadas e os glifos ausentes em oito amostras do painel ativo, incluindo caracteres latinos, han, kana, hangul, emoji e três símbolos Nerd Font. Não há suporte a ligaturas entre células.
+
+<a id="private-sessions-and-sharing"></a>
+
+## Sessões privadas e compartilhamento
+
+Escolha **Arquivo ▸ Nova janela privada** (⇧⌘N). Novas abas e divisões continuam privadas. O Corta as exclui da restauração, dos layouts salvos, da reabertura, da busca compartilhada e das falhas recentes. Omite diretórios e hosts SSH recentes, notificações de programas, transferências para agentes e credenciais da CLI do simulador. Pede ao shell que evite gravar o histórico em disco. Scripts e serviços remotos podem manter registros.
+
+Em uma janela privada, **Projetos remotos…** usa um painel separado. SSH e SFTP continuam privados. Salvar ou apagar um projeto explicitamente altera a lista compartilhada. A edição remota gerenciada fica desativada. Downloads e exportações permanecem no disco.
+
+A janela privada tem seu próprio navegador SFTP. Você pode enviar e baixar arquivos manualmente, usar a
+Visualização Rápida e compartilhar arquivos. Fechar a janela não apaga as cópias já salvas por outros apps.
+
+**Ajustes ▸ Privacidade e Segurança ▸ Manter cópias automáticas apenas neste Mac**
+
+Em janelas normais, as cópias automáticas ficam neste Mac por padrão. Para copiar apenas manualmente, use `copy-on-select = false`. `copy-on-select-local-only = false` permite usar a Área de Transferência Universal. Em janelas privadas, a cópia automática e a gravação por programas ficam bloqueadas mesmo com `allow-clipboard-write = true`. ⌘C copia localmente. Outros apps do Mac podem ler a cópia.
+
+Em **Shell ▸ Comandos e saída**, escolha **Enviar seleção ao painel do agente** ou **Enviar a saída do último comando ao painel do agente** e um agente local da mesma janela. A prévia oculta localmente senhas e tokens comuns, URLs com credenciais, chaves privadas e caminhos pessoais. Você pode omitir a origem, ocultar mais um caminho literal ou desativar a proteção para esta transferência. Confira a prévia inteira, pois a detecção pode deixar passar segredos. A confirmação só adiciona o texto ao rascunho, sem enviá-lo.
+
+![Prévia do rascunho para o agente com o token de exemplo oculto](../../brand/agent-draft.png)
+
+A CLI do simulador vem desativada. Ative em **Ajustes ▸ Simuladores** e abra um novo shell normal. Inicialmente, só há descoberta de dispositivos e consulta limitada de estado. No painel da ferramenta, abra **Shell ▸ Terminal e conexão ▸ Permissões do simulador…**, escolha os direitos e clique em **Permitir por 15 min**. A instalação também exige controle. Ali você pode ver o tempo restante e escolher **Revogar acesso**. Os ajustes limitam as opções. Os processos com as credenciais do painel compartilham a autorização. Um novo shell exige nova autorização.
 
 <a id="personalizing-the-terminal"></a>
 
@@ -385,9 +481,9 @@ comportamento de Tab.
 
 ### Idioma
 
-O app segue o idioma preferido que o macOS escolhe para o Corta: inglês, chinês simplificado e tradicional, japonês,
-coreano, alemão, francês, espanhol e português do Brasil. Reinicie o Corta depois de mudar o idioma do app no macOS. A
-formatação de números segue a região atual.
+Em **Ajustes ▸ Geral ▸ Idioma do app**, escolha inglês, chinês simplificado ou tradicional, japonês, coreano,
+alemão, francês, espanhol ou português do Brasil. **Seguir o sistema** usa o idioma que o macOS escolhe para o Corta.
+Encerre e abra o Corta novamente para aplicar a alteração. A região do macOS e as configurações regionais do shell permanecem as mesmas.
 
 <a id="when-a-session-ends"></a>
 
@@ -417,7 +513,7 @@ ou, para uma conexão, **Reconectar**; o texto de erro do sistema fica em **Deta
   configuração (`search-case-sensitive`, `search-regex`). A barra fica no canto superior direito do painel e desce enquanto
   o cursor ou a ocorrência atual ficariam embaixo dela; numa divisão estreita, ela se estreita em vez de cobrir o painel.
   Cada painel tem sua própria barra.
-- **Seleção.** Arraste para selecionar, clique duas vezes para uma palavra, três vezes para uma linha. Uma seleção
+- **Seleção.** Arraste para selecionar, clique duas vezes para uma palavra, três vezes para uma linha. Em uma janela normal, a seleção
   concluída é copiada na hora (`copy-on-select`); ⌘C também copia. Uma cópia é confirmada por uma faixa de luz que
   percorre uma vez o texto copiado (um único brilho suave com Reduzir movimento), ou por um aviso se o texto saiu da
   vista. Dentro de um programa que usa o mouse — `vim`, `htop` —,
@@ -428,11 +524,11 @@ ou, para uma conexão, **Reconectar**; o texto de erro do sistema fica em **Deta
   e semelhantes), sudo, exclusão recursiva forçada, continuação com barra invertida ou caracteres invisíveis /
   bidirecionais. Leia as frases de risco e a pré-visualização do texto antes de escolher **Colar** ou **Cancelar**; caracteres
   ocultos aparecem como códigos do tipo `⟦U+202E⟧`. **Não avisar novamente neste painel** vale até esse painel ser fechado.
-  Defina `paste-warning = always` para avisar a cada colagem de várias linhas, ou `off` para desativar esses diálogos. São
+  O padrão `paste-warning = dangerous` equivale ao antigo `always`. `off` desativa os avisos comuns, mas mantém a confirmação em produção. São
   padrões cautelosos, não um analisador de shell nem uma garantia de que o resto do texto é seguro. Uma colagem grande que o
   shell ainda está processando pode ser cancelada com ⌃C: a parte ainda não enviada é descartada e a interrupção passa direto.
 
-  Colagens acima de 64 KiB são verificadas em segundo plano e a janela continua utilizável. Colar novamente substitui o texto ainda em verificação. Acima de 4 MiB, nada é enviado e o Corta avisa. Um programa pode ativar a colagem delimitada sem realmente entendê-la. Por isso, uma colagem com quebra de linha avisa antes, esteja o modo ativo ou não.
+  Colagens acima de 64 KiB são verificadas em segundo plano e a janela continua utilizável. Colar novamente substitui o texto ainda em verificação. Acima de 4 MiB, nada é enviado e o Corta avisa.
 - **Soltar arquivos.** Solte arquivos, ou arquivos fornecidos por outro app, em um painel para inserir seus caminhos entre aspas pelo canal de colagem, sem Return. Passar por cima não inicia nenhum download. O recebimento é assíncrono e para de esperar após 120 segundos; falhas aparecem no painel. Se a sessão ou o grupo de processos em primeiro plano mudar nesse meio-tempo, o Corta descarta a operação.
 
   **Um arquivo do Finder é usado onde está, e o Corta nunca o remove. Um arquivo que só outro app pode fornecer, como uma foto ou um anexo do Mail, chega como cópia temporária:** salve-o em outro lugar se quiser mantê-lo. A cópia é removida quando seu painel fecha, também junto com a aba ou janela, ou quando o Corta encerra. Um programa ainda em execução não poderá mais lê-la, e um caminho copiado para outro lugar deixa de valer. O mesmo vale para caminhos antigos no histórico de rolagem e do shell, e ⇧⌘T traz um painel de volta sem suas cópias. Mover o painel para outra aba ou janela as mantém. Se outro programa mantiver um arquivo aberto ou houver um instantâneo do sistema, o espaço pode demorar a voltar. **Ajustes ▸ Privacidade e segurança ▸ Dados locais** mostra o espaço e oferece **Limpar agora…**.
@@ -458,6 +554,26 @@ ou, para uma conexão, **Reconectar**; o texto de erro do sistema fica em **Deta
 
   Apagar histórico e Redefinir terminal perguntam antes e dizem quantas linhas descartariam — a menos que o histórico
   esteja vazio, ou que `confirm-close = false` desligue a pergunta.
+
+<a id="inspect-a-failed-command"></a>
+
+### Inspecionar uma falha
+
+Em **Janela ▸ Falhas recentes…**, escolha com ↑↓ e pressione ⌘I (**Ver erros**) para agrupar erros repetidos por arquivo com linha e coluna. Return volta ao comando. **Abrir no editor** usa `open-file-command`. Caminhos relativos partem do diretório local original. Arquivos remotos exigem caminho absoluto e conexão ao mesmo host. **Copiar contexto** copia somente neste Mac. **Rascunho de IA…** mostra o trecho protegido, o nome do painel e o status de saída antes de adicioná-los ao rascunho.
+
+<a id="keyboard-copy-mode"></a>
+
+### Modo de cópia pelo teclado
+
+Conclua a composição e feche **Escrever texto…**. Escolha **Editar ▸ Alternar modo de cópia pelo teclado**. Mova-se com as setas ou `hjkl`, por palavra com `w b`, até as extremidades da linha com `0 $`, do documento com `g G` e por página com Page Up / Down. `v` ou Espaço, ⇧V e ⌃V selecionam por caractere, linha lógica ou retângulo. `t` seleciona URL, referência de arquivo ou palavra. `[`, `]` e `o` selecionam a saída concluída anterior, seguinte ou atual. `y` ou Return copia e sai. Esc ou `q` sai sem copiar. A posição e a seleção ainda disponível são restauradas.
+
+<a id="reuse-a-recent-argument"></a>
+
+### Reutilizar um argumento recente
+
+Com **Editar ▸ Reutilizar argumento recente…**, filtre caminhos, hashes e branches do Git, contêineres, pods, portas e IDs de requisição ou rastreamento do painel. Confira as aspas e clique em **Adicionar ao rascunho**. Um argumento é acrescentado ao rascunho do painel, sem digitar no shell nem criar outro histórico. Linhas com sinais comuns de credenciais são ignoradas.
+
+As duas consultas examinam sob demanda até 2.048 linhas físicas e 384.000 células recentes. Ignoram linhas lógicas incompletas ou acima de 4.096 bytes UTF-8. Exibem até 100 diagnósticos ou 80 argumentos distintos. Se o texto ou a sessão mudar, selecione novamente.
 
 <a id="links-and-file-references"></a>
 
@@ -514,6 +630,8 @@ Com os hooks carregados, automaticamente ou pelo arquivo de inicialização:
   **Buscar em registros anteriores** tenta novamente quando o shell retorna. Linhas longas ignoradas também são informadas. Se o
   texto original mudou ou expirou, busque novamente. Nenhum histórico de busca é salvo.
 
+  **Todas as janelas** inclui outras janelas. Painéis privados são sempre excluídos. Combine palavras para filtrar host, pasta e programa em primeiro plano. **Comandos com falha** e **Último comando** exigem marcas de prompt, início da saída e conclusão. Sem os limites de saída, procure em **Toda a saída**. O botão de cópia de um resultado copia a saída inteira correspondente apenas neste Mac.
+
 - **Falhas recentes.** Escolha **Janela ▸ Falhas recentes…** ou procure a ação na paleta de comandos. Cada linha mostra o espaço
   de trabalho (se houver), a aba, o painel, o status de saída informado e o horário. Quando duas abas têm o mesmo título na mesma
   janela, o número da aba as diferencia. Clique em uma linha ou use ↑, ↓ e Return para exibir o comando em sua aba atual. O
@@ -557,8 +675,8 @@ comandos:
   iniciado ali.
 
 O ícone de pasta na barra de título também é o diretório: arraste-o, ou dê ⌘-clique nele para ver o caminho. Com
-`directory-history` ativado (o padrão), o Corta registra os diretórios locais em que seus comandos rodaram. Nada no app os
-lista ainda; **Ajustes ▸ Privacidade e Segurança ▸ Histórico** mostra quantos são e os apaga.
+`directory-history` ativado (o padrão), o Corta registra os diretórios locais em que seus comandos rodaram. Use ⇧⌘J para localizar os diretórios recentes.
+**Ajustes ▸ Privacidade e Segurança ▸ Histórico** mostra quantos são e os apaga.
 
 <a id="directory-suggestions-zsh"></a>
 
@@ -639,6 +757,27 @@ salva o texto sugerido. Restos com mais de 128 caracteres Unicode são omitidos.
 O Corta usa o OpenSSH do sistema — seu `~/.ssh/config`, suas chaves, seu agente e o `ProxyJump` valem todos — e não tem
 implementação própria de SSH.
 
+<a id="preview-or-share-an-sftp-file"></a>
+
+### Visualizar ou compartilhar um arquivo SFTP
+
+Selecione um único arquivo comum e pressione Espaço para abri-lo na **Visualização Rápida**. Para compartilhá-lo,
+escolha **Compartilhar…** no menu de contexto. As duas ações baixam uma cópia temporária pela fila de transferências.
+Confira antes o tamanho do arquivo e com quem você vai compartilhá-lo. Você pode cancelar o download na lista de transferências.
+
+Fechar a Visualização Rápida libera a cópia usada na prévia. Cancelar a escolha do serviço libera apenas a cópia
+baixada para esse compartilhamento. O serviço escolhido pode continuar lendo o arquivo depois que você fecha o
+navegador SFTP. Se o serviço não informar o resultado, a cópia temporária pode ficar armazenada por mais tempo.
+O Corta não pode apagar as cópias que o destinatário já salvou.
+
+<a id="mark-a-production-or-staging-server"></a>
+
+### Marcar servidores de produção e homologação
+
+Em **Shell ▸ Terminal e conexão ▸ Ambientes de servidor…**, digite `production:api, staging:preview` ou use `server-environments` (padrão `none`). Especifique uma regra exata por host ou apelido SSH. O Corta ignora maiúsculas, usuário e porta. Conexões iniciadas pelo Corta podem exibir produção em vermelho e homologação em laranja.
+
+Confirme cada colagem em produção mesmo que os avisos comuns estejam desativados. Se houver regra de produção, destinos remotos não verificados também pedem confirmação, inclusive certas sessões SSH manuais. Uma mudança do destino protegido ou do grupo de processos em primeiro plano cancela a colagem. O editor remoto gerenciado avisa antes de enviar à produção e sugere cancelar por padrão. Esses controles não abrangem digitação direta ou scripts.
+
 <a id="link-a-remote-project"></a>
 
 ### Vincular um projeto remoto
@@ -652,7 +791,7 @@ implementação própria de SSH.
 
 **Revisar cópias** compara os arquivos locais com as últimas versões remotas conhecidas. Funciona offline, então não detecta uma edição mais nova no servidor. Uma cópia cujo envio foi ignorado ainda pode ter alterações locais. Um arquivo em uso pode já coincidir com o último download. A lista distingue cópias não verificadas, conflitos e transferências. Use os avisos habituais da edição remota para decidir o que enviar. Revise de novo depois de fazer alterações.
 
-**Remover vínculo…** esquece só esta associação. Os vínculos são independentes dos layouts salvos, então você ainda pode remover um depois de apagar o espaço de trabalho. Eles também estão em **Ajustes ▸ Privacidade e Segurança ▸ Dados locais ▸ Projetos remotos…**.
+**Remover vínculo…** esquece só esta associação. Os vínculos são independentes dos layouts salvos, então você ainda pode remover um depois de apagar o espaço de trabalho. Eles também estão em **Ajustes ▸ Espaços de trabalho ▸ Projetos remotos…**.
 
 - **A insígnia do host.** Um painel conectado a outra máquina mostra *Remoto:* no começo do título da janela. Ela nomeia o
   host e a pasta quando o shell remoto os informa (com a integração com o shell instalada lá), e o destino que você digitou
@@ -675,8 +814,8 @@ implementação própria de SSH.
 - **Os arquivos deste painel.** Aberta a partir de um painel conectado a outra máquina, a folha oferece primeiro os
   arquivos desse host; pressione Return ou **Navegar nos arquivos** para abri-los.
 - **Explorar arquivos remotos…** abre um navegador SFTP para o host do painel: listar, enviar, baixar, renomear e apagar.
-  A primeira conexão a um host pede que você confirme o nome dele. As transferências continuam depois de uma interrupção e
-  nunca sobrescrevem um arquivo sem perguntar. O download de uma pasta para se um nome entrar em conflito com um arquivo
+  A primeira conexão a um host pede que você confirme o nome dele. Você pode retomar transferências interrompidas.
+  O Corta pede confirmação antes de substituir um arquivo. O download de uma pasta para se um nome entrar em conflito com um arquivo
   temporário `.corta-part`, preservando o arquivo existente. Escolha outro destino ou resolva esse arquivo individualmente;
   uma sobrescrita da pasta inteira não consegue engolir um arquivo parcial.
 - **No navegador**, como no Finder: ⌘[ e ⌘] voltam e avançam, ⌘↑ vai para a pasta acima, ⌘R atualiza, ⇧⌘G (ou um clique
@@ -698,9 +837,11 @@ implementação própria de SSH.
 
 Quando o servidor pede uma senha, uma frase-senha de chave ou um código de uso único, ou quando um host é novo e a chave
 dele precisa da sua decisão, o navegador pergunta numa caixa de diálogo na janela dele e repassa sua resposta ao OpenSSH;
-nada é salvo, então uma reconexão pergunta de novo. **Cancelar conexão** na caixa da senha encerra essa tentativa de
-conexão e volta ao campo do host — nada é enviado como senha vazia. **Cancelar** na frase-senha de uma chave só pula essa
-chave, e o ssh segue para a próxima forma de entrar. A caixa de diálogo da chave do host mostra a impressão digital e tem
+nada é salvo, então uma reconexão pergunta de novo. Na caixa de diálogo da senha, **Cancelar conexão** interrompe apenas
+a tentativa de conexão dessa janela e leva você de volta ao campo do host. As outras janelas mantêm suas próprias
+solicitações de autenticação, mesmo quando tentam se conectar ao mesmo host.
+Quando o ssh pede a frase-senha de uma chave, **Cancelar** apenas ignora essa chave e passa para a próxima
+forma de entrar. A caixa de diálogo da chave do host mostra a impressão digital e tem
 Cancelar como padrão. Uma chave guardada pelo `ssh-agent` ou pelas Chaves, ou uma conexão `ControlMaster` existente do
 seu terminal, entra sem perguntar.
 
@@ -720,7 +861,18 @@ a [política de dados em repouso](../../SECURITY.md#5-data-at-rest) (em inglês)
 
 Com `ProxyJump` ou `ProxyCommand`, a pergunta pode vir de um host intermediário. O título do diálogo informa isso e a orientação sobre a chave esclarece que a impressão digital não é a do destino. Confira quem pergunta antes de digitar a senha do destino. Cada etapa da conexão tem 30 segundos, sem contar o tempo com o diálogo de autenticação aberto. Depois é possível tentar novamente.
 
-Uma transferência pode ser cancelada até durante a verificação do destino. Cancelar uma transferência retomada preserva o arquivo parcial; o botão de nova tentativa da linha continua dali. Se o disco local não responder em cinco segundos, a linha falha e permite tentar de novo, enquanto a janela continua utilizável. Uma nova transferência do servidor que falhar exibe o erro e oferece de novo a decisão sobre o conflito, mantendo a cópia local. Uma edição salva durante esse download é preservada e pede nova aprovação.
+Você pode cancelar uma transferência até durante a verificação do destino. Se cancelar uma transferência que
+já havia retomado, o arquivo parcial (`.corta-part`) será mantido. Ao clicar em **Tentar novamente** nessa linha,
+o Corta compara os bytes salvos com o início do arquivo de origem antes de acrescentar dados. A comparação pode
+demorar em arquivos grandes. Para retomar um envio, o Corta talvez precise ler o arquivo parcial no servidor.
+Se o conteúdo for diferente, o arquivo parcial fica intacto. Inicie a transferência de novo e escolha
+**Manter ambos** para salvar com outro nome ou **Substituir** para sobrescrever o arquivo parcial e começar do zero.
+
+Se o Corta não conseguir substituir o arquivo no servidor nem restaurar o anterior, confira na mensagem de erro
+os caminhos do arquivo anterior (`.corta-old-…`) e do novo (`.corta-part`). Faça um backup de cada um antes
+de tentar novamente. Não apague nem sobrescreva nenhum dos dois.
+
+Se o disco local não responder em cinco segundos, a linha falha e permite tentar de novo, enquanto a janela continua utilizável. Uma nova transferência do servidor que falhar exibe o erro e oferece de novo a decisão sobre o conflito, mantendo a cópia local. Uma edição salva durante esse download é preservada e pede nova aprovação.
 
 <a id="images-in-the-terminal"></a>
 
@@ -739,6 +891,14 @@ de pixels no total. Outras ferramentas compatíveis com o protocolo, como `timg`
 enviem a própria imagem: o Corta se recusa, por projeto, a ler um caminho de arquivo indicado por um programa, e animação
 não é compatível. Uma imagem maior que o painel é reduzida para caber nele.
 
+<a id="simulators"></a>
+
+## Simuladores
+
+No menu Visualização, escolha **Mostrar ou ocultar a barra de simuladores**. Selecione um dispositivo ou clique em **Novo Simulador**. No Android, confira o nível da API, a arquitetura e a variante da imagem.
+
+Abra **Apps** com o dispositivo em execução e digite parte do nome ou identificador. Ao limpar a busca, o campo continua em foco. Após instalar um app, escolha **Atualizar lista de apps**.
+
 <a id="the-command-palette"></a>
 
 ## A paleta de comandos
@@ -748,6 +908,8 @@ letras e pressione Return. As letras correspondem em ordem, não necessariamente
 nome de um grupo (`panes`) ou o nome de configuração de um comando (`new-tab`) também o encontram. Os comandos executados
 recentemente aparecem primeiro. Clicar em outra janela fecha a paleta e deixa essa janela na frente. É o jeito mais rápido
 de chegar aos comandos que não têm atalho padrão.
+
+Os títulos agrupam os resultados. Ao navegar com as setas, o VoiceOver lê o resultado selecionado e o atalho de teclado, se houver. O foco permanece no campo de busca.
 
 <a id="macos-integration"></a>
 
@@ -779,14 +941,10 @@ O Corta faz sozinho o que é rápido; nada aqui precisa de ajuste. Isto é o que
   uma falha do WindowServer (#380); os números de latência acima não foram medidos nesse sistema.
   (`CORTA_DIRECT_FULLSCREEN=0` no ambiente de inicialização desativa as mudanças de tela cheia, mas não o caminho de
   compatibilidade do macOS 26.)
-- **Ler a saída e exibi-la têm ritmos separados.** O leitor do PTY continua analisando enquanto a tela apresenta o estado
-  mais recente no ritmo da tela. Um benchmark medido da vazão do núcleo chegou a 317,3 MiB/s; esse número exclui E/S do
-  PTY, renderização e exibição, e não é uma velocidade prometida para um log de build real ou para o `yes`.
+- **Leitura e exibição têm ritmos próprios.** O leitor do PTY continua a análise enquanto a tela apresenta o estado mais recente no seu ritmo. [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) separa as medições da V2 por análise, entrada PTY e renderização.
 - **Rolagem e programas em tela cheia só redesenham o que mudou.** vim, less, tmux e uma linha de status rolam deslocando o
   que já está desenhado.
-- **Um histórico longo continua pequeno.** O histórico é comprimido na memória à medida que sai da tela — o aumento de
-  memória medido para 100.000 linhas de 120 colunas foi de cerca de 11 MiB — e busca, cópia e redimensionamento trabalham
-  direto sobre ele.
+- **O histórico é compactado na memória.** Com 100.000 linhas ao passar de 120 para 140 colunas, a mediana da memória física do processo de teste cinco segundos após a recompressão caiu de 277,0 para 10,7 MiB. O uso depende do texto e do tamanho da janela.
 - **Ocioso é ocioso.** Um cursor piscando é animado pelo macOS em vez de redesenhado pelo Corta, um shell ocioso não causa
   despertares periódicos, e uma janela coberta ou minimizada para de desenhar por completo.
 - **Painéis ocultos cedem a vez.** Dois segundos depois que um painel fica oculto — outra aba, uma janela minimizada —, a
@@ -851,6 +1009,8 @@ bind.equalize-panes = ctrl+cmd+e
 bind.close =
 ```
 
+Com `sequence.split-right = ctrl+cmd+k > r`, pressione no terminal ⌃⌘K e depois R em até 1,25 segundo. Esc cancela. A primeira combinação deve estar livre e incluir ⌘. ⌘D continua funcionando. A composição de texto e o modo de cópia pelo teclado têm prioridade.
+
 **Ajuda ▸ Atalhos de teclado** mostra os que estão valendo em colunas alinhadas; comandos sem atalho aparecem como
 **Não definido**. O menu de contexto do terminal mostra os mesmos atalhos configurados.
 
@@ -862,6 +1022,9 @@ Os padrões, nesta versão — [Keyboard shortcuts](../../CONFIGURATION.md#5-key
 | Comando | Atalho |
 | --- | --- |
 | Nova janela / Nova aba | ⌘N / ⌘T |
+| Nova janela privada | ⇧⌘N |
+| Acesso rápido… | ⇧⌘J |
+| Ir para o próximo painel em espera | ⌥⌘J |
 | Fechar | ⌘W |
 | Dividir painel à direita / para baixo | ⌘D / ⇧⌘D |
 | Mover foco | ⌥⌘ + seta |

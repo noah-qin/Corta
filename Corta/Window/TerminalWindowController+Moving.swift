@@ -50,7 +50,7 @@ extension TerminalWindowController {
         let controller = TerminalWindowController(adopting: tab, frame: frame)
         delegate.track(controller)
         if let topLeft {
-            controller.window?.setFrameTopLeftPoint(topLeft)
+            if let target = controller.window { place(target, at: topLeft) }
         } else {
             delegate.cascade(controller)
         }
@@ -65,7 +65,8 @@ extension TerminalWindowController {
     /// A tab dragged here from another window's strip, at `index`. A window
     /// giving up its last tab goes with it.
     func take(_ tab: TerminalTab, from source: TerminalWindowController, at index: Int) {
-        guard source !== self, source.tabs.contains(where: { $0 === tab }) else { return }
+        guard source !== self, isPrivate == source.isPrivate,
+            source.tabs.contains(where: { $0 === tab }) else { return }
         guard !busyForMerge, !source.busyForMerge else {
             NSSound.beep()
             return
@@ -81,6 +82,26 @@ extension TerminalWindowController {
         receive(tab, at: index, select: selectsDrop)
         AgentDirectory.refresh()
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func place(_ window: NSWindow, at point: NSPoint) {
+        let pointer = NSPoint(x: point.x + 120, y: point.y - 18)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? window.screen else {
+            return
+        }
+        let visible = screen.visibleFrame
+        let frame = Self.dropFrame(size: window.frame.size, topLeft: point, in: visible)
+        let proposed = window.constrainFrameRect(frame, to: screen)
+        window.setFrame(Self.dropFrame(size: proposed.size, topLeft: NSPoint(x: proposed.minX, y: proposed.maxY),
+                                       in: visible), display: true)
+    }
+
+    static func dropFrame(size: NSSize, topLeft point: NSPoint, in area: NSRect) -> NSRect {
+        let width = min(area.width, size.width)
+        let height = min(area.height, size.height)
+        let x = min(max(area.minX, point.x), area.maxX - width)
+        let y = min(max(area.minY, point.y - height), area.maxY - height)
+        return NSRect(x: x, y: y, width: width, height: height)
     }
 
     /// Where a torn-off tab lands: another window's strip under the pointer,
@@ -107,7 +128,13 @@ extension TerminalWindowController {
         // was held.
         let topLeft = NSPoint(x: point.x - 120, y: point.y + 18)
         if tabs.count == 1 {
-            window.setFrameTopLeftPoint(topLeft)
+            let behavior = window.collectionBehavior
+            if !window.isOnActiveSpace, !behavior.contains(.canJoinAllSpaces) {
+                window.collectionBehavior.insert(.moveToActiveSpace)
+            }
+            place(window, at: topLeft)
+            window.makeKeyAndOrderFront(nil)
+            window.collectionBehavior = behavior
             return
         }
         moveToNewWindow(tab, topLeft: topLeft)
@@ -120,7 +147,8 @@ extension TerminalWindowController: NSMenuItemValidation {
         case #selector(moveTabToNewWindow(_:)):
             return tabs.count > 1
         case #selector(mergeAllWindows(_:)):
-            return !busyForMerge && ((NSApp.delegate as? AppDelegate)?.terminalWindowControllers.count ?? 0) > 1
+            let all = (NSApp.delegate as? AppDelegate)?.terminalWindowControllers ?? []
+            return !busyForMerge && all.contains { $0 !== self && $0.isPrivate == isPrivate }
         default:
             return true
         }

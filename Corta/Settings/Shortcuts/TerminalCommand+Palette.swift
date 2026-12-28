@@ -27,6 +27,11 @@ nonisolated extension TerminalCommand {
     var category: CommandCategory {
         switch self {
         case .recentFailures, .findInWorkspace: return .window
+        case .newPrivateWindow, .quickJump: return .window
+        case .importTerminalSettings, .undoTerminalImport: return .app
+        case .showFontDiagnostics: return .view
+        case .toggleKeyboardCopy, .reuseArgument: return .edit
+        case .manageSimulatorPermissions, .manageEnvironments: return .terminal
         case .newWindow, .newTab, .previousTab, .nextTab, .renameTab, .close, .selectTab1,
             .selectTab2, .selectTab3, .selectTab4, .selectTab5, .selectTab6, .selectTab7,
             .selectTab8, .selectLastTab, .switchWorkspace, .previousWorkspace, .newWorkspace, .saveWorkspace,
@@ -69,6 +74,15 @@ nonisolated extension TerminalCommand {
         switch self {
         case .newTab: return 0
         case .newWindow: return 1
+        case .newPrivateWindow: return 22
+        case .quickJump: return 25
+        case .importTerminalSettings: return 2
+        case .undoTerminalImport: return 3
+        case .showFontDiagnostics: return 30
+        case .toggleKeyboardCopy: return 6
+        case .reuseArgument: return 7
+        case .manageSimulatorPermissions: return 7
+        case .manageEnvironments: return 8
         case .close: return 2
         case .switchWorkspace: return 3
         case .previousWorkspace: return 16

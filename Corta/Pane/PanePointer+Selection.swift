@@ -25,6 +25,7 @@ extension PanePointer {
     func handleSelectionMouseDown(_ event: NSEvent, in terminalView: TerminalView) {
         guard let window = terminalView.window, session != nil, terminalRenderer != nil
         else { return }
+        terminalView.activeCopyMode?.discard()
         var grid = session.snapshot()
         let gesture = beginSelection(event, in: terminalView, grid: grid)
 
@@ -197,9 +198,10 @@ extension PanePointer {
     /// since `baseScrollbackTotal` (never negative). `totalPushed`, not
     /// `count`, which saturates once the ring evicts.
     func selectionRange(for selection: TerminalSelection, in grid: Grid) -> SelectionRange {
-        let range = SelectionRange(
-            start: SelectionPoint(row: selection.start.row, column: selection.start.column),
-            end: SelectionPoint(row: selection.end.row, column: selection.end.column))
+        let start = SelectionPoint(row: selection.start.row, column: selection.start.column)
+        let end = SelectionPoint(row: selection.end.row, column: selection.end.column)
+        let range = selection.isRectangular
+            ? SelectionRange(rectangleFrom: start, to: end) : SelectionRange(start: start, end: end)
         return range.reanchored(from: selection.baseScrollbackTotal, to: grid.scrollback.totalPushed)
     }
 

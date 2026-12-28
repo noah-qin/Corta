@@ -42,25 +42,16 @@ struct WorkspaceBrowserView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .buttonBorderShape(.capsule)
         .background(.regularMaterial)
     }
 
     private var empty: some View {
-        VStack(spacing: 10) {
-            let isNew = selection.all.isEmpty
-            Image(systemName: isNew ? "square.grid.2x2" : "magnifyingglass")
-                .font(.system(size: 32, weight: .light)).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(verbatim: L10n.text(isNew ? "workspace.empty" : "search.noResults"))
-                .font(.title3.weight(.semibold))
-            if isNew {
-                Text(verbatim: L10n.text("workspace.explanation"))
-                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    .frame(maxWidth: 345).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity)
+        let isNew = selection.all.isEmpty
+        let canSave = selection.footer != nil && !selection.readOnly
+        return CortaEmptyState(
+            symbol: isNew ? "square.grid.2x2" : "magnifyingglass",
+            title: L10n.text(isNew ? "workspace.empty" : "search.noResults"),
+            message: isNew ? L10n.text(canSave ? "workspace.emptyActions" : "workspace.explanation") : nil)
     }
 
     private var results: some View {
@@ -101,7 +92,7 @@ struct WorkspaceBrowserView: View {
                     Label(L10n.text("workspace.newAction"), systemImage: "plus")
                         .lineLimit(1)
                 }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
                 .disabled(selection.readOnly)
                 .help(L10n.text("workspace.newAction"))
                 .accessibilityIdentifier("workspace.new")
@@ -111,14 +102,13 @@ struct WorkspaceBrowserView: View {
                         Label(footer, systemImage: "macwindow")
                             .lineLimit(1).truncationMode(.middle)
                     }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
                     .disabled(selection.readOnly)
                     .help(footer).accessibilityIdentifier("workspace.review")
                 } else {
-                    Button(L10n.text("common.close")) { act(.dismiss) }.buttonStyle(.glass)
+                    Button(L10n.text("common.close")) { act(.dismiss) }.cortaSecondaryGlassButton()
                 }
             }
-            .buttonBorderShape(.capsule)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
     }
@@ -230,7 +220,7 @@ private struct WorkspaceBrowserRow: View {
             .accessibilityIdentifier("workspace.row.\(item.id.uuidString)")
             .contextMenu { actions }
             Menu { actions } label: {
-                Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(Rectangle())
+                Image(systemName: "ellipsis").cortaIconTarget()
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel(L10n.format("workspace.more", item.record.name))
@@ -238,11 +228,12 @@ private struct WorkspaceBrowserRow: View {
         }
         .padding(.horizontal, 10)
         .background {
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: CortaDesign.Radius.control)
                 .fill(selected ? Color.accentColor.opacity(0.15) : Color.clear)
                 .overlay {
                     if differentiate && selected {
-                        RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 1.5)
+                        RoundedRectangle(cornerRadius: CortaDesign.Radius.control)
+                            .strokeBorder(Color.accentColor, lineWidth: 1.5)
                     }
                 }
         }

@@ -174,14 +174,23 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
         textView.scrollRangeToVisible(saved.selection)
     }
 
+    /// An argument is one literal word on the existing line. The same
+    /// shell quoting is used for its preview and for the actual draft.
+    func offerArgument(_ value: String) -> Bool {
+        guard !value.isEmpty, value == ProgramText.clean(value, limit: 512) else { return false }
+        let previous = textView?.string ?? draft
+        let separator = previous.last?.isWhitespace == true ? "" : " "
+        return offer(PaneCommands.shellQuoted(value), separator: separator)
+    }
+
     /// Adds text to the live editor or its saved draft, and gives it focus.
     @discardableResult
-    func offer(_ text: String) -> Bool {
+    func offer(_ text: String, separator: String = "\n\n") -> Bool {
         guard canSend, !text.isEmpty else { return false }
         if let textView {
-            guard !textView.hasMarkedText(), append(text, to: textView) else { return false }
+            guard !textView.hasMarkedText(), append(text, to: textView, separator: separator) else { return false }
         } else {
-            saved.text += draft.isEmpty ? text : "\n\n" + text
+            saved.text += draft.isEmpty ? text : separator + text
             saved.selection = NSRange(location: saved.text.utf16.count, length: 0)
         }
         show()
@@ -193,8 +202,8 @@ final class PaneComposer: NSObject, NSMenuItemValidation {
     }
 
     /// Append through the text system so the user can undo the edit.
-    private func append(_ text: String, to field: NSTextView) -> Bool {
-        let suffix = field.string.isEmpty ? text : "\n\n" + text
+    private func append(_ text: String, to field: NSTextView, separator: String = "\n\n") -> Bool {
+        let suffix = field.string.isEmpty ? text : separator + text
         let end = NSRange(location: field.string.utf16.count, length: 0)
         guard let storage = field.textStorage, field.shouldChangeText(in: end, replacementString: suffix)
         else { return false }

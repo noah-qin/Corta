@@ -67,6 +67,15 @@ public struct Cell: Equatable, Sendable {
     public var attributes: CellAttributes
     public var grapheme: GraphemeID
 
+    /// The renderer can consume an undecorated ASCII cell in one lookup.
+    /// Testing the packed word also rejects every OSC 8 link.
+    @inline(__always)
+    public var plainASCII: (scalar: UInt32, foreground: Color)? {
+        guard packed >= 0x20, packed < 0x7F, attributes.isEmpty, grapheme.isNone,
+            background.isDefault else { return nil }
+        return (packed, foreground)
+    }
+
     @inline(__always)
     public init(
         scalar: UInt32 = 0x20,

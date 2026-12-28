@@ -39,18 +39,30 @@ struct SFTPBrowserHeaderTests {
         }
         let table = try #require(window.contentView.flatMap { Self.table(in: $0) })
         let header = try #require(table.headerView)
-        await waitUntil("the header clip") { header.layer?.mask != nil }
+        #expect(header is SFTPTableHeader)
         #expect(!table.usesAutomaticRowHeights, "single-line rows must not reenter the delegate for heights")
         #expect(table.rowHeight > 0)
         header.layoutSubtreeIfNeeded()
-        let bitmap = try #require(header.bitmapImageRepForCachingDisplay(in: header.bounds))
-        header.cacheDisplay(in: header.bounds, to: bitmap)
+        let bitmap = try Self.snapshot(header)
+        let first = try #require(table.tableColumns.first)
+        let title = first.title
+        #expect(!title.isEmpty)
+        let width = first.width
+        // On a 1× display the vertical stems of a small bold title can
+        // span over half the sampled rows. A real rule stays in place
+        // with the title removed. Keep the cell, sort indicator and style.
+        defer { first.title = title }
+        first.title = ""
+        let unlabelled = try Self.snapshot(header)
+        #expect(first.width == width)
+        #expect(unlabelled.pixelsWide == bitmap.pixelsWide)
         let scale = Double(bitmap.pixelsWide) / Double(header.bounds.width)
         let leadingLimit = Int(Double(bitmap.pixelsWide) * 0.25)
         let dividers = Self.dividerRuns(in: bitmap)
+        let rules = Self.dividerRuns(in: unlabelled)
         #expect(
-            dividers.allSatisfy { $0.lowerBound > leadingLimit },
-            "a vertical divider was drawn left of the first column: \(dividers.prefix(2))")
+            rules.allSatisfy { $0.lowerBound > leadingLimit },
+            "a vertical divider was drawn left of the first column: \(rules.prefix(2))")
 
         // The dividers between Name, Size and Modified still sit on their
         // column boundaries.
@@ -89,6 +101,13 @@ struct SFTPBrowserHeaderTests {
     private static func model(of window: NSWindow) -> SFTPBrowserModel? {
         let hosting = window.contentViewController as? NSHostingController<SFTPBrowserView>
         return hosting?.rootView.model
+    }
+
+    private static func snapshot(_ header: NSTableHeaderView) throws -> NSBitmapImageRep {
+        header.needsDisplay = true
+        let bitmap = try #require(header.bitmapImageRepForCachingDisplay(in: header.bounds))
+        header.cacheDisplay(in: header.bounds, to: bitmap)
+        return bitmap
     }
 
     /// Columns of the header that are a vertical line across most of its
@@ -137,8 +156,8 @@ struct SFTPBrowserHeaderTests {
         return runs
     }
 
-    private static func table(in view: NSView) -> NSOutlineView? {
-        if let table = view as? NSOutlineView { return table }
+    private static func table(in view: NSView) -> SFTPTableView? {
+        if let table = view as? SFTPTableView { return table }
         return view.subviews.lazy.compactMap { table(in: $0) }.first
     }
 }

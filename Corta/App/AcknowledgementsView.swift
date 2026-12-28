@@ -57,7 +57,7 @@ struct AcknowledgementsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
             }
-            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 6))
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: CortaDesign.Radius.control))
         }
         .padding(16)
         .frame(width: 680, height: 520)

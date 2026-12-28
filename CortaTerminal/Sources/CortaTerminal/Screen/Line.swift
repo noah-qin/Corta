@@ -55,8 +55,19 @@ public struct Line: Equatable, Sendable {
     /// editing.
     public private(set) var cells: ContiguousArray<Cell>
 
+    /// A wide glyph can leave a painted, unused column at the margin. Keep
+    /// its background for display without copying it into the logical text.
+    enum Ending: UInt8, Sendable { case hard, soft, paintedMargin }
+    var ending: Ending = .hard
+    var textCount: Int { cells.count - (ending == .paintedMargin ? 1 : 0) }
+
     /// Continued because text reached the margin, not because of a newline.
-    public var wrapped: Bool
+    public var wrapped: Bool {
+        get { ending != .hard }
+        set {
+            if !newValue { ending = .hard } else if ending == .hard { ending = .soft }
+        }
+    }
 
     public var mark: LineMark = .none
 
@@ -67,10 +78,25 @@ public struct Line: Equatable, Sendable {
 
     /// A copy out of `Scrollback`'s shared arena — the read-side cost of the
     /// arena needing no growth headroom.
-    init(wrapped: Bool, mark: LineMark = .none, cells: ArraySlice<Cell>) {
-        self.cells = ContiguousArray(cells)
+    init(wrapped: Bool, mark: LineMark = .none, cells: ArraySlice<Cell>, continuationBlanks: Int = 0) {
+        self.cells = []
         self.wrapped = wrapped
         self.mark = mark
+        if continuationBlanks == 0 {
+            self.cells = ContiguousArray(cells)
+        } else {
+            self.cells.reserveCapacity(cells.count + continuationBlanks)
+            self.cells.append(contentsOf: cells)
+            grow(to: cells.count + continuationBlanks)
+        }
+    }
+
+    /// The unused column before a wide pair wraps is not a typed space.
+    /// Preserve any gap before the margin and any visible erase colour.
+    mutating func endBeforeWideWrap(at column: Int, with template: Cell) {
+        grow(to: column)
+        erase(column..<(column + 1), with: template)
+        if !template.isBlank { ending = .paintedMargin }
     }
 
     mutating func reserveCapacity(_ capacity: Int) { cells.reserveCapacity(capacity) }
@@ -119,6 +145,14 @@ public struct Line: Equatable, Sendable {
     /// per-element bounds checks are redundant.
     mutating func overwriteASCII(_ bytes: ArraySlice<UInt8>, at column: Int, pen: Pen) {
         guard !bytes.isEmpty, column >= 0 else { return }
+        // Appending at the end cannot split a wide pair. Initialize
+        // each new cell once instead of filling and replacing it.
+        if column == cells.count && ending != .paintedMargin {
+            cells.append(addingCapacity: bytes.count) { tail in
+                for byte in bytes { tail.append(pen.cell(UInt32(byte))) }
+            }
+            return
+        }
         let end = column + bytes.count
         if column < cells.count, cells[column].attributes.contains(.wideSpacer), column > 0 {
             cells[column - 1] = pen.eraseCell
@@ -207,7 +241,10 @@ public struct Line: Equatable, Sendable {
         let lower = max(0, range.lowerBound)
         guard range.upperBound > lower else { return }
         if template.isBlank, range.upperBound >= cells.count {
-            if lower < cells.count { cells.removeSubrange(lower...) }
+            if lower < cells.count {
+                if ending == .paintedMargin { ending = .soft }
+                cells.removeSubrange(lower...)
+            }
             return
         }
         fill(template, in: lower..<range.upperBound)
@@ -218,6 +255,7 @@ public struct Line: Equatable, Sendable {
     /// lead would otherwise stand alone in the last column.
     mutating func truncate(toWidth width: Int) {
         guard cells.count > width else { return }
+        if ending == .paintedMargin { ending = .soft }
         cells.removeSubrange(max(0, width)...)
         if let last = cells.indices.last, cells[last].attributes.contains(.wide) {
             cells[last] = .blank
@@ -237,14 +275,15 @@ public struct Line: Equatable, Sendable {
         mark = .none
     }
 
-    /// The arena copies this prefix without triggering copy-on-write.
+    /// Number of cells remaining after trimming a row in place.
     var trimmedCount: Int {
         var end = cells.count
         while end > 0, cells[end - 1].isBlank { end -= 1 }
         return end
     }
 
-    /// Before a row enters scrollback, where it is never edited again.
+    /// Remove padding at the end of a logical line. Soft wraps can end in
+    /// spaces that belong to the text and must survive scrollback storage.
     public mutating func trimTrailingBlanks() {
         let end = trimmedCount
         if end < cells.count { cells.removeSubrange(end...) }
@@ -286,6 +325,8 @@ public struct Line: Equatable, Sendable {
 
     @inline(__always)
     private mutating func grow(to length: Int) {
+        // All overwrites grow to their exclusive end before writing.
+        if ending == .paintedMargin && length >= cells.count { ending = .soft }
         let missing = length - cells.count
         guard missing > 0 else { return }
         cells.append(contentsOf: repeatElement(Cell.blank, count: missing))

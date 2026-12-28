@@ -153,15 +153,16 @@ extension SettingsModel {
     func refreshDirectoryHistoryStatus() {
         let store = DirectoryHistoryStore.shared
         let count = store.history.entries.count
+        let canClear = count > 0 && !store.isClearing && !store.preservesNewerFile && !store.preservesUnreadableFile
         if let error = store.persistenceError {
             directoryHistoryStatus = RowStatus(
                 kind: .failed, message: L10n.format("settings.status.writeFailed", error.localizedDescription),
-                actionTitle: count > 0 && !store.isClearing ? L10n.text("settings.action.clear") : nil)
+                actionTitle: canClear ? L10n.text("settings.action.clear") : nil)
             return
         }
         directoryHistoryStatus = RowStatus(
             kind: .adjusted, message: L10n.format("settings.status.directoryHistoryCount", count),
-            actionTitle: count > 0 && !store.isClearing ? L10n.text("settings.action.clear") : nil)
+            actionTitle: canClear ? L10n.text("settings.action.clear") : nil)
     }
 
     func clearDirectoryHistory() {
@@ -181,15 +182,16 @@ extension SettingsModel {
     func refreshRecentHostsStatus() {
         let store = RecentHostsStore.shared
         let count = store.targets.count
+        let canClear = count > 0 && !store.isClearing && !store.preservesNewerFile && !store.preservesUnreadableFile
         if let error = store.persistenceError {
             recentHostsStatus = RowStatus(
                 kind: .failed, message: L10n.format("settings.status.writeFailed", error.localizedDescription),
-                actionTitle: count > 0 && !store.isClearing ? L10n.text("settings.action.clear") : nil)
+                actionTitle: canClear ? L10n.text("settings.action.clear") : nil)
             return
         }
         recentHostsStatus = RowStatus(
             kind: .adjusted, message: L10n.format("settings.recentHosts.count", count),
-            actionTitle: count > 0 && !store.isClearing ? L10n.text("settings.action.clear") : nil)
+            actionTitle: canClear ? L10n.text("settings.action.clear") : nil)
     }
 
     func clearRecentHosts() {
@@ -220,5 +222,157 @@ extension SettingsModel {
 
     func openSystemNotificationSettings() {
         TaskNotifier.openSystemNotificationSettings()
+    }
+
+    // MARK: - iOS Simulator CLI & AI rules
+
+    var hasAnyInstalledAIRule: Bool {
+        aiRuleStatuses.values.contains { status in
+            status == .installed || status == .outdated || status == .malformed
+        }
+    }
+
+    @discardableResult
+    func refreshSimulatorAvailability() -> Bool {
+        simulatorSocketRunning = CortaSocketServer.shared.isRunning
+        simulatorCLIBundled = CortaSocketServer.bundledCLIBinDirectory() != nil
+        return simulatorReady
+    }
+
+    func refreshSimulatorState() {
+        refreshSimulatorAvailability()
+        guard !isCheckingAIRules else { return }
+        isCheckingAIRules = true
+        let timeout = SettingsModel.shellIntegrationTimeout
+        PathProbe.run { [weak self] in
+            let statuses = PathProbe.answer(timeout: timeout) {
+                let manager = AIRulesManager.current
+                var map: [AIAgentKind: AIRuleStatus] = [:]
+                for agent in AIAgentKind.allCases {
+                    map[agent] = manager.status(for: agent)
+                }
+                return map
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isCheckingAIRules = false
+                if let statuses {
+                    self.aiRuleStatuses = statuses
+                }
+            }
+        }
+    }
+
+    var simulatorReady: Bool {
+        configuration.simulatorCLI && simulatorSocketRunning && simulatorCLIBundled
+    }
+
+    @discardableResult
+    func setSimulatorCLI(_ enabled: Bool) -> Bool {
+        set(\.simulatorCLI, enabled)
+        guard configuration.simulatorCLI == enabled else { return false }
+        if enabled {
+            _ = CortaSocketServer.shared.start()
+        } else {
+            CortaSocketServer.shared.stop()
+        }
+        refreshSimulatorAvailability()
+        return enabled ? simulatorReady : !simulatorSocketRunning
+    }
+
+    func installOrUpdateAIRules(
+        _ agents: [AIAgentKind], operation: AIRuleOperation = AIRuleOperation(),
+        completion: (@MainActor @Sendable (SimulatorRuleResult) -> Void)? = nil
+    ) {
+        guard !agents.isEmpty, !isCheckingAIRules else { return }
+        isCheckingAIRules = true
+        aiRulesNotice = RowStatus()
+        let timeout = SettingsModel.shellIntegrationTimeout
+        PathProbe.run { [weak self] in
+            let batch = SimulatorRuleBatch(agents)
+            let result = operation.answer(timeout: timeout) { batch.run($0) } ?? batch.result(timedOut: true)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isCheckingAIRules = false
+                if let statuses = result.statuses { self.aiRuleStatuses.merge(statuses) { _, fresh in fresh } }
+                let ready = self.refreshSimulatorAvailability()
+                self.aiRulesNotice = completion != nil && !ready && result.succeeded
+                    ? RowStatus(kind: .failed, message: L10n.text("simulator.guide.unavailable"))
+                    : result.notice
+                completion?(result)
+            }
+        }
+    }
+
+    func removeAIRule(_ agent: AIAgentKind) {
+        guard !isCheckingAIRules else { return }
+        isCheckingAIRules = true
+        aiRulesNotice = RowStatus()
+        let timeout = SettingsModel.shellIntegrationTimeout
+        PathProbe.run { [weak self] in
+            let outcome = AIRuleOperation().answer(timeout: timeout) { manager in
+                let failure = manager.remove(for: agent)
+                var statuses: [AIAgentKind: AIRuleStatus] = [:]
+                for item in AIAgentKind.allCases {
+                    statuses[item] = manager.status(for: item)
+                }
+                return (failure, statuses)
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isCheckingAIRules = false
+                guard let (failure, statuses) = outcome else {
+                    self.aiRulesNotice = RowStatus(
+                        kind: .failed,
+                        message: L10n.text("simulator.aiRules.timedOut"))
+                    return
+                }
+                self.aiRuleStatuses = statuses
+                if let failure {
+                    self.aiRulesNotice = RowStatus(kind: .failed, message: failure)
+                } else {
+                    self.aiRulesNotice = RowStatus(
+                        kind: .adjusted,
+                        message: L10n.format("simulator.aiRules.removedOne", agent.displayName))
+                }
+            }
+        }
+    }
+
+    func removeAllAIRules() {
+        guard !isCheckingAIRules else { return }
+        isCheckingAIRules = true
+        aiRulesNotice = RowStatus()
+        let timeout = SettingsModel.shellIntegrationTimeout
+        PathProbe.run { [weak self] in
+            let outcome = AIRuleOperation().answer(timeout: timeout) { manager in
+                let failures = manager.removeAll()
+                var statuses: [AIAgentKind: AIRuleStatus] = [:]
+                for item in AIAgentKind.allCases {
+                    statuses[item] = manager.status(for: item)
+                }
+                return (failures, statuses)
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isCheckingAIRules = false
+                guard let (failures, statuses) = outcome else {
+                    self.aiRulesNotice = RowStatus(
+                        kind: .failed,
+                        message: L10n.text("simulator.aiRules.timedOut"))
+                    return
+                }
+                self.aiRuleStatuses = statuses
+                if failures.isEmpty {
+                    self.aiRulesNotice = RowStatus(
+                        kind: .adjusted,
+                        message: L10n.text("simulator.aiRules.removedAll"))
+                } else {
+                    self.aiRulesNotice = RowStatus(
+                        kind: .failed,
+                        message: L10n.format("simulator.aiRules.removeFailed", failures.joined(separator: ", ")))
+                }
+            }
+        }
     }
 }

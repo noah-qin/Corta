@@ -35,8 +35,8 @@ import ReleaseCheck
 // project declares one, the application category; the
 // build number is an integer; every file carries its license header;
 // CHANGELOG.md has a heading for the version; README.md documents the release
-// download and the minimum macOS for it; the app's executable and
-// corta-exec are arm64 only (D21); the code signature verifies; the app's
+// download and the minimum macOS for it; the app and its embedded
+// executables are arm64 only (D21); the code signature verifies; the app's
 // SU* settings are Sparkle-Info.plist's.
 //
 //     --version V          V (a tag with its `v` stripped) must be the version.
@@ -88,9 +88,8 @@ var sourceRef: String?
 while let argument = arguments.first {
     arguments.removeFirst()
     func value() -> String {
-        guard let value = arguments.first else { usageError("\(argument) needs a value") }
-        arguments.removeFirst()
-        return value
+        guard !arguments.isEmpty else { usageError("\(argument) needs a value") }
+        return arguments.removeFirst()
     }
     switch argument {
     case "--version" where command == "check": expectedVersion = value()
@@ -111,12 +110,6 @@ guard let top = run("/usr/bin/git", ["-C", start, "rev-parse", "--show-toplevel"
     usageError("\(start) is not inside the Corta repository; run from it or pass --root")
 }
 let root = trimmed(top.stdout)
-
-@MainActor func absolute(_ path: String) -> String {
-    URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: fileManager.currentDirectoryPath + "/"))
-        .standardizedFileURL.path
-}
-
 // MARK: - package
 
 if command == "package" {
@@ -149,15 +142,6 @@ var app = absolute(positional[0])
 var diskImageMount: ReleaseCheck.DiskImageMount?
 var failures = 0
 @MainActor func fail(_ message: String) { print("FAIL  \(message)"); failures += 1 }
-@MainActor func pass(_ message: String) { print("ok    \(message)") }
-@MainActor func finish() -> Never {
-    if let diskImageMount, !diskImageMount.close() {
-        fail("could not detach disk image at \(diskImageMount.root.path)")
-    }
-    exit(Int32(min(failures, 125)))
-}
-
-// The app actually inside the signed image is authoritative, not a different
 // build directory supplied by the caller. Release checks below are unchanged.
 if let archivePath {
     do {
@@ -179,22 +163,8 @@ guard let plist = NSDictionary(contentsOf: plistURL) as? [String: Any] else {
     fail("no application bundle at \(app)")
     finish()
 }
-@MainActor func plistValue(_ key: String) -> String { (plist[key] as? String) ?? "" }
-
-/// A file of what this app was built from, as text ("" if it cannot be read).
-@MainActor func sourceText(_ path: String) -> String {
-    String(decoding: ReleaseCheck.sourceFile(path, root: root, ref: sourceRef) ?? Data(), as: UTF8.self)
-}
-
 let pbxproj = sourceText("Corta.xcodeproj/project.pbxproj")
-@MainActor func projectSetting(_ name: String) -> String {
-    let values = ReleaseCheck.projectSetting(name, in: pbxproj)
-    if values.count != 1 {
-        fail("\(name) has \(values.count) values in project.pbxproj: \(values.joined(separator: " "))")
-    }
-    return values.first ?? ""
-}
-
+@MainActor func plistValue(_ key: String) -> String { (plist[key] as? String) ?? "" }
 let projectVersion = projectSetting("MARKETING_VERSION")
 let projectBuild = projectSetting("CURRENT_PROJECT_VERSION")
 let projectTarget = projectSetting("MACOSX_DEPLOYMENT_TARGET")
@@ -304,27 +274,21 @@ if readme.contains("macOS \(bundleTarget)") {
 // Swift package products, so a build that did not pass `ARCHS=arm64` on the
 // command line ships a universal corta-exec beside an arm64 app. Sparkle's
 // own binaries are not ours to thin; the rule covers the executables
-// this project compiles (the app, corta-exec, corta-image-decoder).
+// this project compiles.
 let bundleExecutable = plistValue("CFBundleExecutable")
 let appArchitectures = architectures("\(app)/Contents/MacOS/\(bundleExecutable)")
-let decoderRelativePath = "Contents/Helpers/CortaImageDecoder.app/Contents/MacOS/corta-image-decoder"
-for executable in [bundleExecutable, "corta-exec", "corta-image-decoder"] {
-    let relative = executable == "corta-image-decoder" ? decoderRelativePath : "Contents/MacOS/" + executable
-    let path = "\(app)/\(relative)"
-    guard !executable.isEmpty, fileManager.fileExists(atPath: path) else {
-        fail("no executable at \(relative)")
-        continue
-    }
-    let archs = architectures(path)
-    if archs == "arm64" {
-        pass("\(executable) is arm64 only")
+let checks = ReleaseCheck.executableChecks(
+    in: app, bundleExecutable: bundleExecutable, architectures: architectures)
+for check in checks {
+    if let problem = check.problem {
+        fail(problem)
     } else {
-        fail("\(executable) is built for '\(archs.isEmpty ? "unreadable" : archs)', not arm64 only (D21)")
+        pass("\(check.relativePath) is arm64 only")
     }
 }
 
 let decoderEntitlements = run(
-    "/usr/bin/codesign", ["-d", "--entitlements", "-", "--xml", "\(app)/\(decoderRelativePath)"]
+    "/usr/bin/codesign", ["-d", "--entitlements", "-", "--xml", "\(app)/\(ReleaseCheck.decoderRelativePath)"]
 )?.stdout ?? ""
 if ReleaseCheck.hasIndependentDecoderSandbox(inPlist: Data(decoderEntitlements.utf8)) {
     pass("the image decoder has an independent sandbox with no extra entitlements")

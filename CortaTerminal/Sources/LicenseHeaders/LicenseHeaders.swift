@@ -37,7 +37,7 @@ public enum LicenseHeaders {
     }
 
     public enum CommentStyle: Equatable, Sendable {
-        /// `//` — Swift, Metal, and the website's TypeScript and JavaScript.
+        /// `//` — Swift, Metal, C, Java, and the website's TypeScript and JavaScript.
         case slashes
         /// `#` — shell, Python, YAML, TOML and the dotfiles.
         case hash
@@ -74,6 +74,8 @@ public enum LicenseHeaders {
         ("AppIconDev.icon/**", .reuse),
         ("Corta/Acknowledgements/**", .reuse),
         ("Corta.xcodeproj/**", .reuse),
+        ("scripts/simulator-runner/CortaProbe.xcodeproj/**", .reuse),
+        ("scripts/simulator-runner/android/AndroidManifest.xml", .reuse),
         ("Corta/Assets.xcassets/**", .reuse),
         ("Corta/*.xcstrings", .reuse),
         ("TestPlans/*.xctestplan", .reuse),
@@ -99,6 +101,7 @@ public enum LicenseHeaders {
         ("Corta/SharedMemory.c", .header(.slashes)),
         ("**/*.swift", .header(.slashes)),
         ("**/*.metal", .header(.slashes)),
+        ("scripts/simulator-runner/android/*.java", .header(.slashes)),
         ("website/**/*.ts", .header(.slashes)),
         ("website/**/*.tsx", .header(.slashes)),
         ("website/**/*.mjs", .header(.slashes)),

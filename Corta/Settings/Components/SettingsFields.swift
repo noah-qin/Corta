@@ -80,19 +80,41 @@ struct AgentProcessesField: View {
     }
 
     var body: some View {
-        TextField("", text: $draft, prompt: Text(verbatim: "my-agent, another-agent"))
-            .labelsHidden()
-            .focused($isEditing)
-            .accessibilityIdentifier("agent-processes")
-            .onSubmit(commit)
-            .onChange(of: isEditing) { _, editing in
-                if !editing { commit() }
+        VStack(alignment: .trailing, spacing: 4) {
+            TextField("", text: $draft, prompt: Text(verbatim: "my-agent, another-agent"))
+                .labelsHidden()
+                .focused($isEditing)
+                .accessibilityIdentifier("agent-processes")
+                .onSubmit(commit)
+                .onChange(of: isEditing) { _, editing in
+                    if !editing { commit() }
+                }
+                .onChange(of: model.configuration.agentProcesses) { _, value in
+                    if draft == synced { draft = value }
+                    synced = value
+                }
+                .onDisappear(perform: commit)
+            switch Configuration.validateAgentProcesses(draft) {
+            case .invalid:
+                Text(L10n.text("settings.status.agentProcesses"))
+                    .font(.caption)
+                    .foregroundStyle(CortaDesign.Colors.statusError)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("agent-processes-error")
+            case .valid(_, let longNames) where !longNames.isEmpty:
+                Text(L10n.format(
+                    "settings.warning.agentProcessesMacOSLimit",
+                    longNames.joined(separator: ", ")))
+                    .font(.caption)
+                    .foregroundStyle(CortaDesign.Colors.statusBusy)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("agent-processes-warning")
+            case .valid:
+                EmptyView()
             }
-            .onChange(of: model.configuration.agentProcesses) { _, value in
-                if draft == synced { draft = value }
-                synced = value
-            }
-            .onDisappear(perform: commit)
+        }
     }
 
     private func commit() {

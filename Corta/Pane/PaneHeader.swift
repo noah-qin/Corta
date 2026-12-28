@@ -79,7 +79,7 @@ final class PaneHeader: NSView {
 
     private func makeControls() -> NSStackView {
         let controls = NSStackView()
-        controls.spacing = 2
+        controls.spacing = CortaDesign.Spacing.tight
         controls.setContentHuggingPriority(.required, for: .horizontal)
         let actions: [Command] = [
             .init(symbol: "arrow.up.left.and.arrow.down.right", label: TerminalCommand.zoomPane.title,
@@ -107,7 +107,7 @@ final class PaneHeader: NSView {
             button.toolTip = label
             button.setAccessibilityLabel(label)
             button.widthAnchor.constraint(equalToConstant: 22).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 20).isActive = true
+            button.heightAnchor.constraint(equalToConstant: CortaDesign.Metrics.compactTarget).isActive = true
             controls.addArrangedSubview(button)
             buttons.append(button)
         }
@@ -143,7 +143,8 @@ final class PaneHeader: NSView {
         // when its value changed.
         if title.stringValue != text { title.stringValue = text }
         if title.toolTip != fullTitle { title.toolTip = fullTitle }
-        let textColor: NSColor = pane.isFocusedPane ? .labelColor : .secondaryLabelColor
+        let textColor: NSColor = pane.windowTitle.environment.tint
+            ?? (pane.isFocusedPane ? .labelColor : .secondaryLabelColor)
         if title.textColor != textColor { title.textColor = textColor }
         refreshSymbolTint()
         if zoomButton.isEnabled != split.hasMultiplePanes { zoomButton.isEnabled = split.hasMultiplePanes }
@@ -217,10 +218,21 @@ final class PaneHeader: NSView {
 
     /// Focuses the pane; held and dragged, rearranges it. A button here tracks
     /// its own click and never reaches this.
+    private var dragOrigin: NSPoint?
+
     override func mouseDown(with event: NSEvent) {
         perform { _ in }
-        guard let pane, !pane.didTeardown, let controller = pane.splitController?.tab?.controller else { return }
-        PaneDragSession(pane: pane, controller: controller)?.track(from: event)
+        dragOrigin = event.locationInWindow
+    }
+
+    override func mouseUp(with event: NSEvent) { dragOrigin = nil }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = dragOrigin, let pane, !pane.didTeardown,
+            hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) >= 4,
+            let controller = pane.splitController?.tab?.controller else { return }
+        dragOrigin = nil
+        PaneDragSession(pane: pane, controller: controller)?.track(from: event, source: self)
     }
 }
 

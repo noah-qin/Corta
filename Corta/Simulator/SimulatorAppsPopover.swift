@@ -1,0 +1,343 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import CortaIPC
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Compact Liquid Glass popover listing installed apps on the active simulator
+/// or emulator with quick launch, uninstall, search, system-app filtering, and
+/// `.app` / `.apk` installation.
+struct SimulatorAppsPopover: View {
+    let udid: String
+    let isAndroid: Bool
+    let onLaunchedBundle: (String) -> Void
+    let onToast: (String) -> Void
+    let onAfterChange: () -> Void
+
+    @State private var apps: [SimulatorInstalledApp] = []
+    @State private var searchText = ""
+    @FocusState private var searching: Bool
+    @State private var showSystemApps = false
+    @State private var isLoading = true
+    @State private var busyBundleID: String?
+    @State private var isInstalling = false
+    @State private var pendingUninstall: SimulatorInstalledApp?
+    private var isBusy: Bool { busyBundleID != nil || isInstalling || isLoading }
+    @State private var errorMessage: String?
+
+    private var filteredApps: [SimulatorInstalledApp] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return apps.filter { app in
+            if !showSystemApps && app.isSystem { return false }
+            guard !query.isEmpty else { return true }
+            return app.name.lowercased().contains(query) || app.bundleID.lowercased().contains(query)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Text(L10n.text("simulator.apps.title"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                if isInstalling {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Toggle(isOn: $showSystemApps) {
+                    Text(L10n.text("simulator.apps.showSystem"))
+                        .font(.system(size: 11))
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+
+                GlassEffectContainer(spacing: 6) {
+                    HStack(spacing: 6) {
+                        CortaCircularGlassButton(
+                            symbol: "plus",
+                            help: L10n.text(isAndroid ? "simulator.apps.installAPK" : "simulator.apps.install"),
+                            size: CortaDesign.Metrics.circularButtonSmall,
+                            iconSize: 11,
+                            disabled: isBusy,
+                            action: pickAndInstallApp)
+
+                        CortaCircularGlassButton(
+                            symbol: "arrow.trianglehead.2.clockwise",
+                            help: L10n.text("simulator.apps.refresh"),
+                            size: CortaDesign.Metrics.circularButtonSmall,
+                            iconSize: 11,
+                            disabled: isBusy
+                        ) {
+                            Task { await reloadApps() }
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField(L10n.text("simulator.apps.searchPlaceholder"), text: $searchText)
+                    .accessibilityLabel(L10n.text("simulator.apps.searchPlaceholder"))
+                    .focused($searching)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                if !searchText.isEmpty {
+                    CortaContentIconButton(
+                        symbol: "xmark.circle.fill", help: L10n.text("settings.search.clear"),
+                        size: CortaDesign.Metrics.compactTarget, iconSize: 11.5
+                    ) {
+                        searchText = ""
+                        searching = true
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(CortaDesign.Colors.surfaceFill, in: .capsule)
+            .overlay(Capsule().strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5))
+
+            Divider()
+
+            Group {
+                if isLoading {
+                    VStack {
+                        Spacer()
+                        ProgressView()
+                            .controlSize(.small)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity)
+                } else if filteredApps.isEmpty {
+                    VStack(spacing: 6) {
+                        Spacer()
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.system(size: CortaDesign.Metrics.target, weight: .light))
+                            .foregroundStyle(.tertiary)
+                        Text(L10n.text("simulator.apps.empty"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 4) {
+                            ForEach(filteredApps) { app in
+                                appRow(app).disabled(isBusy)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(height: 224)
+
+            Divider()
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.system(size: 11))
+                    .foregroundStyle(CortaDesign.Colors.statusError)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(L10n.text(isAndroid ? "simulator.apps.dropHintAPK" : "simulator.apps.dropHint"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .frame(width: 332)
+        .alert(
+            L10n.text("simulator.apps.uninstall"),
+            isPresented: Binding(
+                get: { pendingUninstall != nil },
+                set: { if !$0 { pendingUninstall = nil } }
+            ),
+            presenting: pendingUninstall
+        ) { app in
+            Button(L10n.text("simulator.apps.uninstall"), role: .destructive) {
+                guard !isBusy, !app.isSystem, apps.contains(app) else { return }
+                uninstall(app)
+            }
+            Button(L10n.text("common.cancel"), role: .cancel) {}
+        } message: { app in
+            Text(L10n.format("simulator.apps.uninstallConfirm", app.name, app.bundleID))
+        }
+        .task(id: udid) {
+            pendingUninstall = nil
+            await reloadApps()
+        }
+    }
+}
+
+extension SimulatorAppsPopover {
+    private func appRow(_ app: SimulatorInstalledApp) -> some View {
+        let isBusy = busyBundleID == app.bundleID
+        return HStack(spacing: 8) {
+            appLabel(app)
+            Spacer(minLength: 4)
+            if isBusy {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 24, height: 24)
+            } else {
+                HStack(spacing: CortaDesign.Spacing.item) {
+                    CortaContentIconButton(
+                        symbol: "play.fill",
+                        help: L10n.text("simulator.apps.launch") + " " + app.name,
+                        size: CortaDesign.Metrics.target,
+                        iconSize: 9.5
+                    ) {
+                        launch(app)
+                    }
+
+                    if !app.isSystem {
+                        CortaContentIconButton(
+                            symbol: "trash",
+                            help: L10n.text("simulator.apps.uninstall") + " " + app.name,
+                            size: CortaDesign.Metrics.target,
+                            iconSize: 9.5,
+                            role: .destructive
+                        ) {
+                            pendingUninstall = app
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            CortaDesign.Colors.surfaceFill,
+            in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
+    }
+
+    private func appLabel(_ app: SimulatorInstalledApp) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 5) {
+                Text(app.name)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                if let version = app.version {
+                    Text(verbatim: version)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+            }
+            Text(verbatim: app.bundleID)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+    }
+
+    private func reloadApps() async {
+        isLoading = true
+        errorMessage = nil
+        do {
+            apps = isAndroid
+                ? try await AndroidEmulatorManager.listInstalledApps(udid: udid)
+                : try await SimctlManager.listInstalledApps(udid: udid)
+        } catch {
+            errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+        }
+        isLoading = false
+    }
+
+    private func launch(_ app: SimulatorInstalledApp) {
+        busyBundleID = app.bundleID
+        errorMessage = nil
+        Task {
+            do {
+                if isAndroid {
+                    try await AndroidEmulatorManager.launchApp(udid: udid, bundleId: app.bundleID)
+                } else {
+                    try await SimctlManager.launchApp(udid: udid, bundleId: app.bundleID)
+                }
+                onLaunchedBundle(app.bundleID)
+                onAfterChange()
+            } catch {
+                errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            }
+            busyBundleID = nil
+        }
+    }
+
+    private func uninstall(_ app: SimulatorInstalledApp) {
+        busyBundleID = app.bundleID
+        errorMessage = nil
+        Task {
+            do {
+                if isAndroid {
+                    try await AndroidEmulatorManager.uninstallApp(udid: udid, bundleId: app.bundleID)
+                } else {
+                    try await SimctlManager.uninstallApp(udid: udid, bundleId: app.bundleID)
+                }
+                apps.removeAll { $0.bundleID == app.bundleID }
+                onToast(L10n.format("simulator.apps.uninstalledToast", app.name))
+                onAfterChange()
+            } catch {
+                errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            }
+            busyBundleID = nil
+        }
+    }
+
+    private func pickAndInstallApp() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.treatsFilePackagesAsDirectories = false
+        if isAndroid {
+            panel.allowedContentTypes = [UTType(filenameExtension: "apk") ?? .data]
+        } else {
+            panel.allowedContentTypes = [UTType.applicationBundle]
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        isInstalling = true
+        errorMessage = nil
+        Task {
+            do {
+                let bundleID: String
+                if isAndroid {
+                    bundleID = try await AndroidEmulatorManager.installAndLaunch(
+                        udid: udid, apkPath: url.path, packageName: nil)
+                } else {
+                    bundleID = try await SimctlManager.installAndLaunch(
+                        udid: udid, appPath: url.path, bundleId: nil)
+                }
+                onLaunchedBundle(bundleID)
+                onToast(L10n.format("simulator.apps.installedToast", url.lastPathComponent))
+                onAfterChange()
+                await reloadApps()
+            } catch {
+                errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            }
+            isInstalling = false
+        }
+    }
+}

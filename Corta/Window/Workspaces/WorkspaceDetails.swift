@@ -27,7 +27,7 @@ struct WorkspaceDetails: View {
                 Button { act(.back) } label: {
                     Label(L10n.text("settings.toolbar.back"), systemImage: "chevron.left").labelStyle(.iconOnly)
                 }
-                .buttonStyle(.glass)
+                .cortaSecondaryGlassButton()
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: item.record.name).font(.headline)
                         .lineLimit(1).truncationMode(.middle).help(item.record.name)
@@ -38,14 +38,13 @@ struct WorkspaceDetails: View {
                 Menu {
                     WorkspaceEditActions(item: item, readOnly: readOnly, act: act)
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").cortaIconTarget()
                 }
                 .menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize()
                 .accessibilityLabel(L10n.format("workspace.more", item.record.name))
                 .disabled(readOnly)
-                Button(L10n.text("common.close")) { act(.dismiss) }.buttonStyle(.glass)
+                Button(L10n.text("common.close")) { act(.dismiss) }.cortaSecondaryGlassButton()
             }
-            .buttonBorderShape(.capsule)
             .padding(16)
             Divider()
             ScrollView {

@@ -47,7 +47,7 @@ struct WorkspaceMerge: Equatable {
         var busy = [Member]()
         var seen: Set<ObjectIdentifier> = [ObjectIdentifier(receiver)]
         for (index, item) in windows.enumerated() where seen.insert(ObjectIdentifier(item)).inserted {
-            guard !item.tabs.isEmpty, item.window != nil else { continue }
+            guard item.isPrivate == receiver.isPrivate, !item.tabs.isEmpty, item.window != nil else { continue }
             let member = Member(item, index: index)
             if item.busyForMerge { busy.append(member) } else { moving.append(member) }
         }

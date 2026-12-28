@@ -1,0 +1,269 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import CortaIPC
+import Foundation
+import ImageIO
+import Synchronization
+
+nonisolated extension SimctlManager {
+    // MARK: - Live xcrun simctl commands
+
+    static func listDevices() async throws -> [CortaIPCDevice] {
+        let output = try await runSimctl(["list", "devices", "available", "-j"], timeoutSeconds: 30)
+        guard output.status == 0 else {
+            throw simctlError(code: "SIMCTL_LIST_FAILED", stderr: output.stderr, fallback: "simctl list failed.")
+        }
+        return try parseDevicesJSON(output.stdout)
+    }
+
+    static func listDeviceTypes() async throws -> [SimulatorDeviceType] {
+        let output = try await runSimctl(["list", "devicetypes", "-j"], timeoutSeconds: 10)
+        guard output.status == 0 else {
+            throw simctlError(
+                code: "SIMCTL_LIST_FAILED",
+                stderr: output.stderr,
+                fallback: "simctl list devicetypes failed.")
+        }
+        return try parseDeviceTypesJSON(output.stdout)
+    }
+
+    static func listRuntimes() async throws -> [SimulatorRuntime] {
+        let output = try await runSimctl(["list", "runtimes", "-j"], timeoutSeconds: 10)
+        guard output.status == 0 else {
+            throw simctlError(
+                code: "SIMCTL_LIST_FAILED",
+                stderr: output.stderr,
+                fallback: "simctl list runtimes failed.")
+        }
+        return try parseRuntimesJSON(output.stdout)
+    }
+
+    static func createDevice(
+        name: String,
+        deviceTypeIdentifier: String,
+        runtimeIdentifier: String
+    ) async throws -> String {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else {
+            throw CortaIPCError(code: "INVALID_PARAMS", message: "Simulator name cannot be empty.")
+        }
+        let output = try await runSimctl(
+            ["create", trimmedName, deviceTypeIdentifier, runtimeIdentifier],
+            timeoutSeconds: 20)
+        guard output.status == 0 else {
+            throw simctlError(
+                code: "SIMCTL_CREATE_FAILED",
+                stderr: output.stderr,
+                fallback: "Failed to create simulator '\(trimmedName)'.")
+        }
+        let udid = String(decoding: output.stdout, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !udid.isEmpty else {
+            throw CortaIPCError(
+                code: "SIMCTL_CREATE_FAILED",
+                message: "xcrun simctl create did not return a simulator UDID.")
+        }
+        return udid
+    }
+
+    static func deleteDevice(udid: String) async throws {
+        try? await shutdown(udid: udid)
+        let output = try await runSimctl(["delete", udid], timeoutSeconds: 20)
+        guard output.status == 0 else {
+            throw simctlError(
+                code: "SIMCTL_DELETE_FAILED",
+                stderr: output.stderr,
+                fallback: "Failed to delete simulator \(udid).")
+        }
+    }
+
+    /// Best-effort synchronous shutdown used during app termination.
+    static func shutdownBlocking(udid: String, timeoutSeconds: Double = 2.5) {
+        guard FileManager.default.isExecutableFile(atPath: xcrunPath) else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: xcrunPath)
+        process.arguments = ["simctl", "shutdown", udid]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return }
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while process.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        if process.isRunning {
+            process.terminate()
+        }
+    }
+
+    static func bootIfNeeded(udid: String) async throws {
+        try await SimulatorBootQueue.shared.perform {
+            try await bootAndWait(udid: udid, claimOwnership: true)
+        }
+    }
+
+    static func shutdownAndWait(udid: String) async throws {
+        try await shutdown(udid: udid)
+        let deadline = ContinuousClock.now + .seconds(20)
+        repeat {
+            let state = try await listDevices().first { $0.udid.simulatorKey == udid.simulatorKey }?.state
+            if state == "Shutdown" { return }
+            try await Task.sleep(for: .milliseconds(300))
+        } while ContinuousClock.now < deadline
+        throw CortaIPCError(code: "SIMCTL_SHUTDOWN_TIMEOUT", message: "Shutdown did not complete.")
+    }
+
+    static func bootAndWait(udid: String, claimOwnership: Bool, retry: Bool = true) async throws {
+        let boot = try await runSimctl(["boot", udid], timeoutSeconds: 30)
+        if boot.status != 0 {
+            let stderrText = String(decoding: boot.stderr, as: UTF8.self).lowercased()
+            if !stderrText.contains("current state: booted") && !stderrText.contains("already booted") {
+                throw simctlError(
+                    code: "SIMCTL_BOOT_FAILED",
+                    stderr: boot.stderr,
+                    fallback: "Failed to boot simulator \(udid).")
+            }
+        }
+        if boot.status == 0, claimOwnership {
+            await SimulatorLifecycleTracker.shared.markBootedByCorta(udid: udid)
+        }
+        do {
+            try await waitUntilBooted(udid: udid)
+        } catch let error as CortaIPCError where error.code == "SIMCTL_MIGRATION_FAILED" && retry && boot.status == 0 {
+            try await shutdownAndWait(udid: udid)
+            try await bootAndWait(udid: udid, claimOwnership: claimOwnership, retry: false)
+        }
+    }
+
+    static func waitUntilBooted(udid: String) async throws {
+        let status = try await runSimctl(["bootstatus", udid], timeoutSeconds: 90)
+        if bootReportedFailure(status.stdout) || bootReportedFailure(status.stderr) {
+            let deadline = ContinuousClock.now + .seconds(30)
+            repeat {
+                try await Task.sleep(for: .seconds(3))
+                if let devices = try? await listDevices(),
+                    devices.contains(where: { $0.udid.simulatorKey == udid.simulatorKey && $0.state == "Booted" }),
+                    let panel = await SimulatorIntegratedPanel.current(udid: udid), panel.nativeSize != nil {
+                    await SimulatorLifecycleTracker.shared.noteMigrationWarning(udid)
+                    return
+                }
+            } while ContinuousClock.now < deadline
+            throw CortaIPCError(
+                code: "SIMCTL_MIGRATION_FAILED", message: L10n.text("simulator.sidebar.migrationFailed"))
+        }
+        if status.status != 0 {
+            throw simctlError(
+                code: "SIMCTL_BOOT_TIMEOUT",
+                stderr: status.stderr,
+                fallback: "Simulator \(udid) did not finish booting.")
+        }
+    }
+
+    // Some simctl builds report a terminal migration failure with exit 0.
+    static func bootReportedFailure(_ data: Data) -> Bool {
+        String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).contains {
+            let line = $0.trimmingCharacters(in: .whitespaces)
+            return !line.hasPrefix("Monitoring boot status for ")
+                && line.range(of: #"\bData Migration Failed\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+    }
+
+    static func installAndLaunch(udid: String, appPath: String, bundleId: String?) async throws -> String {
+        let appURL = URL(fileURLWithPath: appPath).standardizedFileURL
+        let resolvedBundleId: String
+        if let bundleId, !bundleId.isEmpty {
+            resolvedBundleId = bundleId
+        } else {
+            resolvedBundleId = try readBundleIdentifier(appURL: appURL)
+        }
+
+        let install = try await runSimctl(["install", udid, appURL.path], timeoutSeconds: 60)
+        guard install.status == 0 else {
+            throw simctlError(
+                code: "SIMCTL_INSTALL_FAILED",
+                stderr: install.stderr,
+                fallback: "Failed to install \(appURL.lastPathComponent).")
+        }
+
+        let launch = try await runSimctl(["launch", udid, resolvedBundleId], timeoutSeconds: 30)
+        guard launch.status == 0 else {
+            throw simctlError(
+                code: "SIMCTL_LAUNCH_FAILED",
+                stderr: launch.stderr,
+                fallback: "Failed to launch \(resolvedBundleId).")
+        }
+        return resolvedBundleId
+    }
+
+    static func captureScreenshot(
+        udid: String, outputPath: String?
+    ) async throws -> SimulatorTempStorage.Screenshot {
+        let png = try await screenPNG(udid: udid)
+        return try SimulatorTempStorage.saveScreenshot(png, outputPath: outputPath)
+    }
+
+    static func captureScreenshotToDesktop(udid: String) async throws -> String {
+        try await captureScreenshot(udid: udid, outputPath: uniqueDesktopURL(extension: "png").path).path
+    }
+
+    static func panelPreview(udid: String) async throws -> (NSImage?, SimulatorIntegratedPanel?) {
+        let (displayID, panel) = try await SimulatorPreviewDisplay.shared.resolve(udid)
+        let png = try await screenPNG(udid: udid, displayID: displayID, mask: .black)
+        _ = try SimulatorTempStorage.dimensions(png)
+        return (NSImage(data: png), panel)
+    }
+
+    enum ScreenMask: String { case alpha, black, ignored }
+
+    static func screenPNG(udid: String, preview: Bool = false) async throws -> Data {
+        let panel = try await SimulatorIntegratedPanel.confirmed(udid: udid)
+        return try await screenPNG(udid: udid, displayID: panel.id, mask: preview ? .black : .alpha)
+    }
+
+    static func screenPNG(udid: String, displayID: UInt32, mask: ScreenMask) async throws -> Data {
+        // Some simctl versions treat "-" as a literal file name despite the help text.
+        let url = try SimulatorTempStorage.shared.makeFrameURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let arguments = ["io", udid, "screenshot", "--type=png", "--display=\(displayID)"]
+            + ["--mask=" + mask.rawValue, url.path]
+        let output = try await runSimctl(arguments, timeoutSeconds: 20)
+        guard output.status == 0 else {
+            throw simctlError(code: "SIMCTL_SCREENSHOT_FAILED", stderr: output.stderr, fallback: "Screenshot failed.")
+        }
+        guard let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes <= 32 * 1024 * 1024 else {
+            throw CortaIPCError(code: "INVALID_IMAGE", message: "Oversized iOS screenshot.")
+        }
+        return try Data(contentsOf: url, options: .mappedIfSafe)
+    }
+
+    private static func uniqueDesktopURL(extension ext: String) -> URL {
+        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let stem = "Corta-Simulator-\(formatter.string(from: Date()))"
+        var destinationURL = desktop.appendingPathComponent("\(stem).\(ext)")
+        var counter = 1
+        while FileManager.default.fileExists(atPath: destinationURL.path) {
+            destinationURL = desktop.appendingPathComponent("\(stem)-\(counter).\(ext)")
+            counter += 1
+        }
+        return destinationURL
+    }
+}

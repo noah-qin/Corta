@@ -26,20 +26,20 @@ extension ConfigurationStoreTests {
         defer { removeDirectory() }
         try writeFile("paste-warning = always\n")
         let store = ConfigurationStore(fileURL: file)
-        #expect(!store.configuration.copyOnSelectLocalOnly)
-        #expect(store.update { $0.copyOnSelectLocalOnly = true })
+        #expect(store.configuration.copyOnSelectLocalOnly)
+        #expect(store.update { $0.copyOnSelectLocalOnly = false })
         let saved = try String(contentsOf: file, encoding: .utf8)
-        #expect(saved.contains("copy-on-select-local-only = true"))
+        #expect(saved.contains("copy-on-select-local-only = false"))
         #expect(saved.contains("paste-warning = always"))
-        #expect(Configuration.parse(saved).configuration.copyOnSelectLocalOnly)
+        #expect(!Configuration.parse(saved).configuration.copyOnSelectLocalOnly)
         #expect(!store.configuration.allowClipboardWrite)
-        try writeFile("copy-on-select-local-only = false\nallow-clipboard-write = true\n")
+        try writeFile("copy-on-select-local-only = true\nallow-clipboard-write = true\n")
         store.reload()
-        #expect(!store.configuration.copyOnSelectLocalOnly)
+        #expect(store.configuration.copyOnSelectLocalOnly)
         #expect(store.configuration.allowClipboardWrite)
         try writeFile(saved)
         store.reload()
-        #expect(store.configuration.copyOnSelectLocalOnly)
+        #expect(!store.configuration.copyOnSelectLocalOnly)
         #expect(store.configuration.pasteWarning == .always)
     }
 
@@ -61,7 +61,10 @@ extension ConfigurationStoreTests {
         defer { removeDirectory() }
         let store = ConfigurationStore(fileURL: file)
         #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(store.configuration.copyOnSelectLocalOnly)
         #expect(store.createIfMissing())
         #expect(FileManager.default.fileExists(atPath: file.path))
+        let initial = try String(contentsOf: file, encoding: .utf8)
+        #expect(Configuration.parse(initial).configuration.copyOnSelectLocalOnly)
     }
 }

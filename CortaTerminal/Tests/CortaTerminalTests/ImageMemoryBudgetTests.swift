@@ -205,45 +205,55 @@ struct ImageMemoryBudgetTests {
         withExtendedLifetime(owners) {}
     }
 
-    @Test("a session charges the shared budget for its images and releases it when stopped")
-    func sessionChargesAndReleasesTheSharedBudget() throws {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent("corta-image-budget-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: path) }
-        try Data(Self.pngTransmission(id: 1, bytes: 600)).write(to: path)
-
-        let budget = ImageMemoryBudget(limit: 10_000)
-        let session = try TerminalSession(executable: "/bin/cat", arguments: [path.path], imageBudget: budget)
+    /// A short-lived child can take unread PTY output with it on Darwin.
+    /// Keep the replica open until the reader has parsed the marker after
+    /// the image. Even the rejection test must prove the bytes arrived.
+    private static func withImageSession(
+        budget: ImageMemoryBudget, check: (TerminalSession) -> Void
+    ) async throws {
+        let transmission = String(decoding: pngTransmission(id: 1, bytes: 600), as: UTF8.self)
+        let session = try TerminalSession(
+            executable: "/bin/sh",
+            arguments: ["-c", #"printf '%sIMAGE-END' "$1"; IFS= read -r line"#, "image-budget", transmission],
+            imageBudget: budget)
+        defer { session.stop() }
+        let exited = Mutex(false)
+        session.onChildExit = { _ in exited.withLock { $0 = true } }
         session.start()
-        let deadline = SuspendingClock.now + .seconds(testTimeoutInterval(10))
-        while budget.totalBytes == 0, SuspendingClock.now < deadline { Thread.sleep(forTimeInterval: 0.01) }
-        #expect(budget.totalBytes == 600)
-        session.stop()
+
+        let deadline = SuspendingClock.now + testTimeout(10)
+        while !session.snapshot().dump().contains("IMAGE-END"), SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(session.snapshot().dump().contains("IMAGE-END"))
+        try session.pty.write(text: "\n")
+        while !exited.withLock({ $0 }), SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(exited.withLock { $0 })
+        check(session)
+    }
+
+    @Test("a session charges the shared budget for its images and releases it when stopped")
+    func sessionChargesAndReleasesTheSharedBudget() async throws {
+        let budget = ImageMemoryBudget(limit: 10_000)
+        try await Self.withImageSession(budget: budget) { session in
+            #expect(session.snapshot().imagePlacements.imageCount == 1)
+            #expect(budget.totalBytes == 600)
+        }
         #expect(budget.totalBytes == 0, "a closed pane's images no longer count against the others")
     }
 
     @Test("a session refuses images past what the other sessions left it")
-    func sessionRefusesPastTheSharedBudget() throws {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent("corta-image-budget-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: path) }
-        try Data(Self.pngTransmission(id: 1, bytes: 600)).write(to: path)
-
+    func sessionRefusesPastTheSharedBudget() async throws {
         let budget = ImageMemoryBudget(limit: 1000)
         let otherOwner = NSObject()
         let other = ObjectIdentifier(otherOwner)
         budget.report(500, for: other)
-        let session = try TerminalSession(executable: "/bin/cat", arguments: [path.path], imageBudget: budget)
-        defer { session.stop() }
-        // The exit callback runs after the reader drained the pipe.
-        let exited = Mutex(false)
-        session.onChildExit = { _ in exited.withLock { $0 = true } }
-        session.start()
-        let deadline = SuspendingClock.now + .seconds(testTimeoutInterval(10))
-        while !exited.withLock({ $0 }), SuspendingClock.now < deadline { Thread.sleep(forTimeInterval: 0.01) }
-        #expect(exited.withLock { $0 })
-        #expect(session.snapshot().imagePlacements.imageCount == 0)
-        #expect(budget.totalBytes == 500)
+        try await Self.withImageSession(budget: budget) { session in
+            #expect(session.snapshot().imagePlacements.imageCount == 0)
+            #expect(budget.totalBytes == 500)
+        }
         withExtendedLifetime(otherOwner) {}
     }
 }

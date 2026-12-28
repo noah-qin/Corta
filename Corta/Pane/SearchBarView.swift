@@ -112,12 +112,12 @@ struct SearchBarView: View {
             .padding(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 6))
             // Untinted: a window-background tint matched the terminal's own
             // background and the pill vanished into it.
-            .cortaGlass(in: .rect(cornerRadius: 14), opaque: reduceTransparency)
+            .cortaGlass(in: .rect(cornerRadius: CortaDesign.Radius.card), opaque: reduceTransparency)
             // Glass over a flat terminal background has nothing to refract,
             // so on its own it read as no bar at all: a hairline and a soft
             // shadow lift it off the output. Increase Contrast gets the
             // stronger edge.
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(borderColor, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: CortaDesign.Radius.card).strokeBorder(borderColor, lineWidth: 1))
             .shadow(color: .black.opacity(0.16), radius: 10, y: 3)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -164,6 +164,24 @@ struct SearchBarView: View {
         }
     }
 
+    static func makeField() -> NSSearchField {
+        let field = NSSearchField()
+        let name = L10n.text("search.placeholder")
+        field.placeholderString = name
+        field.setAccessibilityLabel(name)
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 12)
+        if let cell = field.cell as? NSSearchFieldCell {
+            // AppKit exposes the cell as the editable element inside the hosting view.
+            cell.setAccessibilityLabel(name)
+            cell.searchButtonCell = nil
+            cell.cancelButtonCell = nil
+        }
+        return field
+    }
+
     /// The bar as an AppKit view for the pane to place: it sizes itself.
     static func hostingView(model: SearchBarModel, field: NSSearchField) -> NSView {
         let hosting = NSHostingView(rootView: SearchBarView(model: model, field: field))
@@ -175,7 +193,7 @@ struct SearchBarView: View {
 
     private static let symbolFont = Font.system(size: 11, weight: .semibold).leading(.tight)
     /// Each button's square hit area.
-    private static let buttonSide: CGFloat = 20
+    private static let buttonSide = CortaDesign.Metrics.compactTarget
 
     private var secondary: Color {
         increasedContrast ? Color(nsColor: .labelColor) : Color(nsColor: .secondaryLabelColor)
@@ -189,6 +207,7 @@ struct SearchBarView: View {
         Button(action: action) {
             Image(systemName: symbol).font(Self.symbolFont)
                 .frame(width: Self.buttonSide, height: Self.buttonSide)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .foregroundStyle(secondary)
@@ -203,8 +222,12 @@ struct SearchBarView: View {
         Button(action: action) {
             Image(systemName: symbol).font(Self.symbolFont)
                 .frame(width: Self.buttonSide, height: Self.buttonSide)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            if isOn { Capsule().frame(width: 12, height: 2).allowsHitTesting(false) }
+        }
         .foregroundStyle(isOn ? Color.accentColor : secondary)
         .help(label)
         .accessibilityLabel(label)

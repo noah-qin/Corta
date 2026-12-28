@@ -2,6 +2,11 @@
 
 [Documentation index](README.md) · [Contributor guide](../CONTRIBUTING.md)
 
+See [simulator display checks](../scripts/simulator-runner/README.md)
+for opt-in live tests, the isolated XCUI runner and Metal timing traces.
+The rotation tests use a visible, nonactivating test panel. Pixel checks
+both diagonals to distinguish a real turn from a resize.
+
 Run commands from the repository root. Use macOS 26.0 or later and an Xcode
 toolchain with Swift 6.2 or later. Only released Xcode toolchains are supported.
 Every workflow builds with the stable release `.xcode-version` names,
@@ -90,8 +95,10 @@ fall back to the full SwiftPM build. SwiftPM handles the license/release
 tools; the three core-dependent tools reuse the newly compiled Xcode modules.
 Compiled-source archives are checked against every production Swift and C/C++
 source, so an optimization cannot silently remove extraction coverage.
-The app extraction build prints a timing summary and keeps compiler caching
-disabled. Ordinary app tests still compile Metal shaders.
+The app extraction build uses one job with at most eight primary files per
+Swift batch. The Swift scan has a 135-minute limit. Its archive check
+includes the embedded pose adapter. The build prints a timing summary and
+keeps compiler caching disabled. Ordinary app tests still compile Metal shaders.
 
 Release reuses preparation tests only when that CI run succeeded and both
 core/app test steps actually ran, the tested source tree equals the release
@@ -506,8 +513,13 @@ root. Failure, cancellation and auth-required lifecycles need separate
 acceptance; this test does not claim them.
 
 The background-safe checks for this integration are `ProgramSignalsTests`
-(core), `PaneAgentsTests`, `ProgramNotificationTests`, `AgentTabViewTests`
-and the notification routing tests under the headless host described below.
+(core), `PaneAgentsTests`, `AgentWaitGateTests`, `ProgramNotificationTests`,
+`AgentTabViewTests` and the notification routing tests under the headless
+host described below. In pane tests, use `deliverAgentTestOutput` before
+simulating a process exit. A title can change while the reader is still
+identifying the foreground program. The output callback carrying that
+title runs after the reader has finished the check.
+
 Wire fixtures independently transcribe 2.1.310's emitters, including BEL/ST,
 all typed states, optional blocked kind, main plus 32 subtasks, and kitty's
 body packet without `d=0` followed by its empty final packet. These distribution-derived fixtures are distinct from the checked-in,
@@ -567,10 +579,12 @@ prompt did not load. Their shared launcher also isolates `HOME` and
 
 ### Running app suites without a window
 
-For the pure-policy and offscreen Metal suites, a test host built with
-`CORTA_HEADLESS_TESTS` starts no window, shell, menus or
-secure-input monitoring and never activates. It is a compile-time flag,
-never set for a shipping build:
+The hosted Unit job runs the full plan with `CORTA_HEADLESS_TESTS`.
+The Debug host installs the command menu but suppresses activation, the
+initial window and shell, update checks and secure-input monitoring.
+The flag is confined to test builds. If the same host stays alive for
+two minutes, CI logs a stack sample to help diagnose hangs before the
+job timeout. To run selected offscreen suites locally, use these commands.
 
 ```sh
 xcodebuild build-for-testing -project Corta.xcodeproj -scheme Corta \
@@ -585,9 +599,18 @@ xcodebuild test-without-building -project Corta.xcodeproj -scheme Corta \
 Under `Benchmark` the flag is `BENCHMARK CORTA_HEADLESS_TESTS`, and the
 Release plan's offscreen suites (`FrameCPUBaselineTests`,
 `InstanceUploadBenchmarkTests`, `RenderAllocationTests`) run the same way.
-Without menus, the checks that read `NSApp.mainMenu` fail; window, focus
-and UI tests are not made safe to run unattended, and nothing here
-satisfies D14.
+The Benchmark host omits the menus. Select unattended cases individually.
+Tests that order windows or change focus can still affect the desktop.
+Interactive verification is tracked separately under D14.
+
+For V2 panel fixtures, pass `TEST_RUNNER_CORTA_SHOTS=1` to the second
+command above and select `CortaTests/TerminalPanelTests` and
+`CortaTests/PaneComposerTests`. The result bundle includes Quick Jump,
+Recent Failures, workspace search and four draft previews. The capture
+helper checks that the window remains hidden and paints the window
+background behind translucent controls. These fixtures cover content
+and layout. Use a foreground check for material, focus and keyboard
+routing.
 
 ### Terminal feedback regression (#213)
 
@@ -607,6 +630,26 @@ only whether clicking a menu succeeded. It also verifies in-place tab
 rename, Escape cancellation, tab shortcuts, right-click New Tab and theme
 preview. Without the shared stage it reports a skip with the setup reason.
 Remove the printed stage after the development app has exited.
+
+### Measuring input alongside continuous output
+
+Build the Release tool and its PTY helper in the same directory.
+
+```sh
+swift build --package-path CortaTerminal -c release --product corta-exec
+swift build --package-path CortaTerminal -c release --product corta-bench
+bin=$(swift build --package-path CortaTerminal -c release --show-bin-path)
+"$bin/corta-bench" --interactive --passive-neighbours
+"$bin/corta-bench" --interactive --passive-neighbours --paced
+```
+
+The first command after the builds sends the next key on echo. The paced
+run pauses 1 ms before each write, outside the echo timer. Compare the
+per-key percentiles with combined output rows per second. For each
+neighbour the paced run also checks progress every 250 keys. Its last two
+columns give the smallest interval in rows and the number of intervals
+without progress. A single pane has no neighbours and reports zero for
+both. Run both orders on the same Mac and separate busy and quiet samples.
 
 ### Measuring the render loop
 
@@ -635,6 +678,14 @@ optimisation a Release figure exists to see, and every file in
 `CortaTests` needs it. A suite added there can reach only what `Corta`
 declares `public`. `PERFORMANCE.md` §5.8 has the recorded numbers and what
 the figure does and does not include.
+
+For an offscreen comparison, include
+`'SWIFT_ACTIVE_COMPILATION_CONDITIONS=BENCHMARK CORTA_HEADLESS_TESTS'`
+in the build arguments. The large-grid attachment records the median
+instance bytes copied as well as CPU submission times. Check local
+edits, full rebuilds and small panes separately. The Debug suite
+`GlyphUploadTests` checks all three Metal slots and compares the pixels
+of queued edits with a full redraw.
 
 ### Measuring the app
 
@@ -696,7 +747,7 @@ both, with `drawableWait`, beside `gpu` whenever their rings filled, so a
 `gpu` tail can be read as a wait for a drawable, GPU work or a late
 callback (#337, question 3); the header names `CORTA_FRAME_DRIVER`.
 
-Three narrower measurements:
+Additional measurements:
 
 - **A Kitty image to glass.** Place a 4096 × 4096 PNG at
   `measurement/corta-4096.png` under the newly prepared fixture root
@@ -711,6 +762,24 @@ Three narrower measurements:
   through PTYs instead (`--repository <package>`, `--root-find` or
   `--bounded-root-find` choose what they build and walk). Its figures are
   CPU and wall-time proxies, not watts.
+- **Interactive echo.** Run `swift run --package-path CortaTerminal -c release corta-bench --interactive`
+  twice, adding `--passive-neighbours` on the second invocation. Alternate
+  the order on subsequent pairs. The two drivers are a real zsh line
+  editor without user startup files and a raw echo process. Each sends
+  1,000 keys at 1, 4 and 8 panes and verifies the resulting cells. Check
+  errors and the slowest producer's row count alongside p50, p95 and p99.
+  The clock stops when the grid reflects the key. Display latency needs
+  the interactive test in `PERFORMANCE.md` §5.7.
+- **Session endurance.** `swift run --package-path CortaTerminal -c release corta-bench --stability`
+  opens and closes 100 PTYs. Add `--eight-hours` for 480 cycles spaced
+  one minute apart. Check the final cycle number, cumulative errors,
+  descriptors and footprint in the CSV. Each cycle resizes a PTY, checks
+  echo and verifies a marker across resize, compression and search in a
+  long-lived history. The process exits nonzero if any cycle fails.
+  Check for 480 consecutive samples and at least 28,800 elapsed seconds
+  in a single process. Keep interrupted attempts separate. The
+  [eight-hour measurements](PERFORMANCE.md#eight-hour-session-endurance)
+  include the first and last hours and the highest sampled footprint.
 - **GPU resource lifetimes.** `TEST_RUNNER_CORTA_STRESS_SECONDS=300` with
   the whole `CortaTests/ImageMemoryAndTextureTests` suite; check the printed
   cycle count, since a method-only filter can select no Swift Testing case.
@@ -994,9 +1063,10 @@ other development instances and run `./scripts/build-and-run.sh --repair-metal-c
 This stops this checkout's app, backs up only Corta Dev's Metal archive
 usage index, then builds and launches. Metal recreates the index; the
 installed app and settings are untouched. The backup path is printed.
-The archive now keeps one path across rebuilds to avoid adding a usage
-record for every executable timestamp. Scratch stages still have distinct
-paths, so many staged launches can eventually require another repair.
+The published archive and its temporary file both use stable names. A
+disposable XCTest stage builds pipelines in memory unless a test explicitly
+exercises archive persistence. Existing full indexes can still need a repair
+once all development instances are closed.
 
 The system input method can also log `IMKXPCServerProxy` secure-decoding
 warnings and `TextInputUI` ViewBridge cancellation. A BaseBoard task-port
@@ -1012,6 +1082,26 @@ of the launch you control, never through `launchctl setenv`. Then run the
 launched-app check in
 [conformance §4.4](CONFORMANCE.md#44-app-layer-verification-requires-a-launched-app).
 
+**Window-free UI checks.** Use an isolated stage with window restoration
+disabled. Keep the host inactive and windows unordered. Record visible window
+count and process activation with each capture. Render synthetic content and
+read back Metal layers separately when a view snapshot omits the terminal.
+Record which states were injected. Never submit test commands or modify
+devices, credentials or saved workspaces to capture a confirmation.
+
+Inspect the accessibility tree after entering text. Check the editable find
+cell as well as its parent, palette headings, selection and disabled rows.
+With VoiceOver on in a foreground session, use Up and Down in the palette.
+The selected result should be spoken once while the search field keeps focus.
+Check the first and last rows for repeated announcements and verify that
+disabled commands are skipped. For ⌘N listen for both the Command modifier
+and the letter N. Changing the query alone should not trigger
+the arrow-key announcement.
+
+Clear the simulator app filter and check that focus returns. Exercise Return,
+keypad Enter and Escape on a disposable host-key sheet with a stubbed reply.
+Check that workspace clearing has no destructive default.
+
 **Glass under the accessibility settings.** Reduce Transparency and
 Increase Contrast are system settings, so they are not switched to check
 the find bar and the command palette. The development build's
@@ -1024,6 +1114,252 @@ Never change global hotkeys, secure-input state, shell startup files or
 `launchctl` environment variables just to test (D13). Prefer injected
 dependencies and per-process environments. Use temporary directories for
 fixtures and clean up the resources you create.
+
+### Primary button contrast
+
+Compare active windows in light and dark appearance on the same background.
+Use an isolated process per accent. Test the app default and the blue,
+purple, pink, red, orange, yellow, green and graphite system overrides.
+Include a SwiftUI primary button, an AppKit primary button, a selected
+segment and an active circular icon. Keep a secondary action and a disabled
+primary action nearby. Check the disabled state on both sides of the style
+modifier and verify the default and cancel shortcuts.
+
+Record the screenshot profile, scale and modal fill in a rectangle inside
+each control. Compare the label and fill in the same color space. Keep
+the unrounded ratios when screening ordinary text at 4.5 to 1 and
+essential icons at 3 to 1. A screenshot samples one backdrop. Repeat the
+check in a real sheet. Switch focus to a second window and back. In both
+appearances, check that AppKit releases its title color when the accent
+disappears and restores it with the accent. Check the selected segment
+and circular symbol against the untinted background in both light and
+dark windows. Verify separately that a solid selection with Reduce
+Transparency still uses the contrast rule. Check disabled controls for
+a distinct state separately.
+
+### Simulator presentation and CLI verification
+
+The headless `CortaSocketServerTests.cancelOnGrantChange()` test uses a
+local socket. It waits for the request handler to start before revoking
+the grant. Check that the handler sees cancellation, the client receives
+`CANCELLED`, the original credential stays valid for discovery and a
+second pane can still make requests.
+
+Use a staged Release build and a disposable simulator. Enable
+`simulator-cli` only in that stage. Launch with
+`CORTA_SIMULATOR_METRICS=1` and capture standard error. Open a new regular
+pane and grant the required permissions under **Shell ▸ Terminal and
+Connection ▸ Simulator Permissions…**. Grants expire after 15 minutes.
+Run the [simulator CLI examples](CONFIGURATION.md#simulator-testing)
+from that pane against the test UDID. Verify the foreground app on Android.
+Select a form field by its accessibility identifier, enter text, save,
+and assert the new label.
+Also assert an absent label and check for `ASSERTION_FAILED` and a nonzero
+exit. Check that a recording contains decodable, changing frames.
+
+For a cold start, launch a Pixel and select a stopped Duo before Android
+finishes booting. Start the Duo and return to the Pixel. Check both
+spinners in the picker, then check that the Pixel stays selected when
+the Duo finishes. Repeat with a restart. Use a new host process for
+the first fold and capture the width of the native shell throughout
+the transition. Compare the first close with a subsequent close.
+
+Test the four native pose controls at rest and during rotation. Check
+the hit regions as well as the artwork. Keep all icons upright. Verify
+the selected hinge angle when closed, partly open and flat. Record the
+complete interval from before each click until the content is stable.
+Compare both raw panels and the embedded view with asymmetric labels.
+Flag black frames, upside-down text, extra motion after the model stops,
+missing touches, pre-shrink and clipping even if the display ID matches.
+
+For Android, leave another app in the task stack and verify the launcher
+is focused. At 1×, drag down about 22% of the screen in 90–190 ms inside
+the open app drawer. Inspect the returned home screen. Repeat the drag
+inside the app, after a long hold, and while zoomed. Check that only the
+drawer flick receives extra travel. Confirm a newly installed system
+image has finished any one-time window-management tutorial before
+interpreting a successful tap response as an app interaction.
+
+For a disposable iPhone Duo, verify **Unfold** opens the inner panel
+and **Fold** returns to the cover. Check the active integrated display
+using `xcrun devicectl device info displays --device <UDID>` and compare
+the live surface dimensions and orientation. Tap a visible control on
+each panel and verify the change in a new screenshot. Repeat with the
+device renamed and verify a single-screen phone has no hinge control.
+Test both request orders. Start recording in one pane and try to switch
+screens from the sidebar. Then switch screens and try to start recording
+from another pane before the display settles. The first request should
+finish normally, and the second should leave the device and files alone.
+
+Start in portrait, unfold, rotate clockwise, rotate back and fold.
+Repeat under load. For each of the two panels, also test both landscape
+directions. Start with a swipe that changes the app label, then tap an
+off-center button to change it again. Wait for each label and check the
+PNG dimensions. Alternate explicit `px` and `normalized` input. Use a
+second portrait sample after returning to the cover. A nine-pose check
+of this sequence caught a landscape tap that landed beside the button
+even though the input request succeeded.
+
+Verify the resulting orientation after activation,
+including a guest that locks rotation. Compare the target of a tap with
+the resulting UI change. Repeat in Screen only. Check the native
+Device frame in both appearances and inspect the bottom edge for clipped
+shadows. A host view in the hierarchy confirms loading. A guest screenshot
+does not show the native 3D motion. Log visible motion separately.
+
+For Android use a matching SDK skin, then an empty skin directory.
+Exercise the open, half-open, closed and reopened states of a foldable.
+Compare panel IDs and capture dimensions at every step. Keep the AVD
+resolution and test workload fixed across cold boots when comparing
+[memory profiles](PERFORMANCE.md#android-emulator-measurements).
+
+For an agent test, start the agent in a new authorized test pane. Give
+it a disposable device ID, an app and fresh media paths. Compare each
+reported action with the CLI exit status, inspect the PNG and decode
+the MP4. Repeat a denied action with that permission disabled in a new
+pane. Retain the failure and retry results separately.
+
+For a presentation test, keep the app window visible, wait for a live
+connection, then scroll continuously in the guest. Collect idle,
+scrolling and closed-sidebar samples separately. Each `sim-frame` line
+contains the platform, submission time and presentation time. Use the
+nonzero presentation timestamps for frame intervals. Count unpresented
+drawables separately. Measure the host process and the selected emulator
+process tree separately. A hidden or covered sidebar suspends the stream
+and may report `offline` while the guest is still `Booted`. Discard
+occluded intervals from the visible-window comparison. For background
+runs, report guest frame statistics and offscreen GPU completions
+separately from window presentation.
+
+### Native controls and remote files
+
+Run `SimulatorNativeTests` with `AndroidSkinTests` and
+`SimctlManagerTests`. Compare emulator rotation, folded bounds (including
+offsets), mode, sequence and timestamp before and after a turn. Read the
+guest rotation lock before and after using Rotate. Verify a mirrored
+Option-drag, wheel, right click, key, screenshot and GPS request. Verify
+stream shutdown with the recorder active, including early failure.
+
+The background Pixel Fold check used a 1080 × 2092 cover and 2208 × 1840
+inner display with the local SDK skin. At 1×, 2×, 1×, 1.5× and 1× the
+cover drawable widths were 438, 876, 438, 657 and 438 pixels. The inner
+widths were 792, 1584, 792, 1188 and 792. Check actual Metal drawable
+sizes against requests and the incoming stream at each step. Repeat
+without skin resources to exercise the fallback. Check the source size
+separately from the screenshot export.
+
+Use a disposable output directory. Revoke access while starting a
+recording, make the recorder exit early, then interrupt it after capture
+begins. Check both the immediate error and the later save callback. For
+a publish conflict, verify the original bytes and retry with the owner.
+Let the 170-second timer fire without a stop request, and decode a frame
+from each saved movie. On iOS also close a disposable helper parent
+during capture and check that its recorder exits.
+
+For Xcode 27, check DeviceKit loading and the live simulator views
+independently of the CLI. In a local Duo test, the embedded hierarchy
+contained two `SimDisplayRenderableView` instances and a
+`RealityRendererHostView`. Hinge readings went from 0° to 180° to 0°.
+With the native iPhone 17 Pro preview, a 382 × 762.5 point
+frame scaled uniformly to 704 points tall inside a 720-point viewport.
+Check the corners and the island separately. With `--mask=alpha`
+iPhone 14 had a transparent notch while iPhone 17 Pro kept the island
+black and made the outer corners transparent. Repeat with black and
+ignored masks on the same guest screen.
+
+In an offscreen fixture, a window reporting visible to its own view
+tree allowed DeviceKit to advance the native model. On iOS 27.1,
+cover → inner → cover captured 1398 × 2034, 2007 × 2853 and 1398 × 2034.
+The raw surface matched the corresponding screenshot at all three
+stops. A click, drag and Option-drag through the native input view
+produced three distinct guest labels at each stop. Inspect a composited
+frame separately. A CPU snapshot of the host view can miss the screen
+mesh even when the shell and input work. For a background test, render
+the isolated test panel’s own layer tree into a Metal target with
+`CARenderer`. This preserves the DeviceKit screen mesh without recording
+the desktop. After each transition compare the active panel with the
+requested view. The physical orientation command can report portrait
+while the cover still reports `rot270`. Check the output PNG as well.
+
+Check the edge of the frame during motion as well as at rest. Capture
+both directions in a narrow and a wide viewport. At each stop compare
+the next action in the toolbar with the live surface and active screen.
+Run the full sequence again in the opposite appearance. Also repeat
+with frame collection disabled, using the Chinese toolbar at widths of
+336 and 560 points. Send one mouse press and release per action through
+the test panel. Alternate Unfold and Fold six times without retrying a
+missed click. Check all seven resting states against the active display,
+screenshot dimensions and next toolbar action. A completed input task
+alone does not verify the new panel.
+
+Before opening a native test view, disable automatic pasteboard sharing
+in the test process's volatile defaults. Check the device-specific value
+through the installed framework without starting a view. Require the
+test device to report false and verify that the override did not affect
+an unrelated UUID. Confirm that the session log contains no sync start
+or clipboard transfers. Never read the contents of the Mac pasteboard
+for this test.
+
+Capture from before the first press through the last stable, readable
+frame. Keep the original timestamps, including stalls. Compare a
+visible, asymmetric label and a blue button above center on both
+panels with the same markers on the embedded preview. Record the
+time to the first movement separately from the time to usable content.
+A dark interval, inverted label, second turn in a stationary shell,
+preemptive shrink or clipped corner fails visual acceptance even when
+the angle and the active display ID match. Mark sampling gaps explicitly.
+Start from both landscape directions as well as portrait. Include rapid
+reversals, the half-open preset and tapping the visible button after
+each switch. Check the response inside the app.
+
+Keep the toolbar outside the marker search region. The selected open
+pose icon can be the same blue as the test button. Convert the image
+row to a bottom-origin window coordinate once, taking the backing
+scale into account. Record the guest event and the changed label.
+Include a cold start with both device orientations reported as
+`unknown`. Try opening before rotating and repeat after a single
+rotation. Do not initialize tests by forcing the device upright.
+Check for unwanted content rotation during a pause at an intermediate
+tilt as well as at the final resting position. Repeat with both the
+auxiliary screen stream and raw surface observer stopped after setup.
+Keep sampling the embedded native view. See the [observed failures](PERFORMANCE.md#duo-display-changes-on-ios-273).
+
+Delay the first active-display query and check that capture uses the
+confirmed panel on retry. When both probes fail on a dual-screen device,
+expect `DISPLAY_UNAVAILABLE` before writing an image or starting a
+recorder. A cached touch target can still refer to the previous screen.
+
+Repeat the hinge test on the exact installed runtime. The iOS 27.1
+runner rejected both `XCUIHinge` endpoints. With Xcode 27.3 (27C47)
+and iOS 27.3 (24C64), an independent UI test verified 0°, 90°, 180°,
+90°, 0°, 180° and 0° in order. At each stop wait for the angle and
+app frame, tap a counted button, and use `devicectl` to confirm the
+active built-in display. Save the chosen panel via `simctl io` before
+continuing. Both 90° and 180° selected the inner display. This runner
+does not prove that the CLI uses XCUIAutomation. Check the CLI through
+a real pane socket separately. On a device advertising `pinch`, verify
+that input denial blocks both directions. Use a two-finger gesture
+recognizer in the fixture. Require the recognizer's completion label,
+reset it with a drag and repeat in the opposite direction. Verify that
+`record start` fails during a switch without creating an output file.
+
+For the embedded native controls use the actual SwiftUI buttons in an
+isolated panel. Check the camera position through all four rotations
+on the home screen, even when the guest continues to report portrait.
+Try rotating before unfolding. Test interrupted input, changing panels
+during recording, and the reverse order. Check cold start independently
+from later taps. The native partly open preset reached 130° in this
+test, distinct from the explicit 90° UI test request.
+
+Run the SFTP header tests in Aqua and Dark Aqua. Check a promised file
+in Finder, a cancelled transfer and retry, Quick Look on Space, Share
+and a disconnect during download. A moved directory should be suggested
+without altering `workspaces.json`. Confirm the mapping explicitly.
+Try Undo after a rename and after an external configuration edit.
+When testing Command History and the palette, commit IME composition
+before using arrows, Return and Escape. Hold Return across a workspace
+save and sheet dismissal for longer than two seconds. The first new
+Return after release must be the only byte sent to the terminal.
 
 ### SFTP rows dragged to Finder
 
@@ -1086,7 +1422,10 @@ single reader to the code.
 | `CORTA_DIRECT_FULLSCREEN` | unset (default), `0`; in Debug / Benchmark also `1` or a comma-separated subset of `toolbar,mask,overlays,colorspace,present` | all; experimental values Debug / Benchmark only | For a full-screen window with one pane (#285), the default drops the corner mask; on macOS 27 or later it also selects present-by-copy. `0` disables those full-screen changes. On macOS 26 every window presents by copy as a compatibility path for #380, including when this switch is `0`. Debug / Benchmark can explicitly select `present` on later OS versions for controlled re-measurement. |
 | `CORTA_FRAME_DRIVER` | `ondemand` (default), `displaylink` | all | `ondemand` paces with a `CADisplayLink` and acquires its own drawable, presenting an echo at once while the link is parked; `displaylink` is the `CAMetalDisplayLink` driver that was the default until #337, kept for an A/B (`PERFORMANCE.md` §5.7). Both use display synchronization |
 | `CORTA_FRAME_LATENCY` | number ≥ 1 | all | The display link's `preferredFrameLatency` (default 2; `PERFORMANCE.md` §5.7) |
-| `CORTA_MAX_DRAWABLES` | `2` or `3` | all | The Metal layer's drawable count (default 3), for a double-buffering A/B |
+| `CORTA_MAX_DRAWABLES` | `2` or `3` | all | The drawable count for Metal layers (default 3 for the terminal and 2 for simulators) |
+| `CORTA_XCUI_DEVICE` | simulator UUID | all | Opts a single iOS 27.3+ simulator into the separately started CortaProbe runner for posture control and accessibility inspection. |
+| `CORTA_XCUI_BUNDLE` | app bundle identifier | all | Limits the optional CortaProbe hierarchy query to a foreground app on that simulator. |
+| `CORTA_SIMULATOR_METRICS` | `1` | all | Writes simulator submission and Metal presentation times in monotonic seconds to stderr. Zero presentation time means the drawable was not displayed. No screen contents or device identifiers. |
 | `CORTA_RENDER_METRICS` | any; an absolute path also writes there | all | Frame-timing percentiles to the `render-metrics` log category, and to the file until it reaches 16 MiB |
 | `CORTA_RENDER_METRICS_FRAMES` | integer 1–6000 | all | Frames per CPU/GPU summary (default 600); `1` makes idle-cursor frame cessation observable |
 | `CORTA_RENDER_METRICS_KEYSTROKES` | integer > 0 | all | Keystrokes per keypress-to-present summary (default 200) |

@@ -311,6 +311,12 @@ extension TerminalSession {
         registerStateWaiter { state.withLock { ($0.terminal.grid, $0.terminal.gridGeneration) } }
     }
 
+    /// Marks and document coordinates can change together during a resize.
+    /// Copy their value snapshots in one lock, then filter outside it.
+    public func snapshotWithCommands() -> (grid: Grid, records: CommandRecordStore) {
+        registerStateWaiter { state.withLock { ($0.terminal.grid, $0.terminal.commandRecords) } }
+    }
+
     public func visibleScreenSnapshot() -> Grid.VisibleScreen {
         registerStateWaiter { state.withLock { $0.terminal.grid.visibleScreen } }
     }

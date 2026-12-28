@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Cocoa
+import CortaTerminal
 
 /// The Shell menu's list of presets, rebuilt from the config file each
 /// time the menu opens.
@@ -151,21 +152,28 @@ extension AppDelegate {
         // A new window's own first pane is created as its view loads, so the
         // preset goes in with the setup rather than opening a second pane and
         // closing the first — which is what an extra split would be.
-        let controller = makeWindowController(setup: SplitViewController.Setup(preset: preset))
+        let isPrivate = (NSApp.keyWindow?.windowController as? TerminalWindowController)?.isPrivate == true
+        let controller = makeWindowController(setup: .init(isPrivate: isPrivate, preset: preset))
         cascade(controller)
         controller.showWindow(self)
         controller.window?.makeKeyAndOrderFront(self)
     }
 
-    /// SSH connections replace the focused pane in the window that opened the form.
-    /// A closed source or a menu with no terminal window opens a new window.
+    /// SSH connections replace the captured source pane (or the focused pane
+    /// when called without a capture) in the window that opened the form.
+    /// A closed/changed source or a menu with no terminal window opens a new window.
     @discardableResult
     func launchConnection(
-        _ preset: Preset, from source: NSWindow?, inNewWindow: Bool
+        _ preset: Preset, from source: NSWindow?,
+        targetPane: TerminalPaneViewController? = nil,
+        targetSessionID: UUID? = nil,
+        inNewWindow: Bool, isPrivate: Bool = false
     ) -> TerminalWindowController {
         if !inNewWindow, let source, source.isVisible,
             let owner = source.windowController as? TerminalWindowController,
-            let split = owner.selectedTab?.split, let pane = split.focusedPane
+            let pane = Self.resolveReplacementPane(
+                in: owner, capturedPane: targetPane, capturedSessionID: targetSessionID),
+            let split = pane.splitController
         {
             let session = pane.session
             split.confirmClose(
@@ -180,10 +188,27 @@ extension AppDelegate {
             }
             return owner
         }
-        let controller = makeWindowController(setup: .init(preset: preset))
+        let protect = isPrivate || (source?.windowController as? TerminalWindowController)?.isPrivate == true
+        let controller = makeWindowController(setup: .init(isPrivate: protect, preset: preset))
         cascade(controller)
         controller.showWindow(self)
         controller.window?.makeKeyAndOrderFront(self)
         return controller
+    }
+
+    private static func resolveReplacementPane(
+        in owner: TerminalWindowController,
+        capturedPane: TerminalPaneViewController?,
+        capturedSessionID: UUID?
+    ) -> TerminalPaneViewController? {
+        if let capturedPane {
+            guard !capturedPane.didTeardown,
+                  capturedPane.view.window === owner.window,
+                  capturedPane.splitController != nil,
+                  capturedPane.session?.id == capturedSessionID
+            else { return nil }
+            return capturedPane
+        }
+        return owner.selectedTab?.split.focusedPane
     }
 }

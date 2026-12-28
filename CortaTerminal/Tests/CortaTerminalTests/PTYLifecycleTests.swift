@@ -244,69 +244,67 @@ struct PTYLifecycleTests {
 
     // MARK: Repeated open/close stability
 
+    // `.serialized` orders this suite only. Run each process-wide measurement
+    // in its own child so other suites cannot add or hide a descriptor.
+    @Test("the descriptor count follows a single open and close")
+    func descriptorCountTracksOpenAndClose() async {
+        await #expect(processExitsWith: .success) {
+            let baseline = try PTYFixture.openDescriptorCount()
+            do {
+                let descriptor = open("/dev/null", O_RDONLY | O_CLOEXEC)
+                try #require(descriptor >= 0)
+                defer { close(descriptor) }
+                let during = try PTYFixture.openDescriptorCount()
+                #expect(during == baseline + 1)
+            }
+            let after = try PTYFixture.openDescriptorCount()
+            #expect(after == baseline)
+        }
+    }
+
     @Test("repeated spawn and close leaks no descriptors")
-    func repeatedSpawnAndCloseLeaksNoDescriptors() throws {
-        for _ in 0..<3 {
-            let warmup = try PTY.spawn(executable: "/usr/bin/true")
-            _ = try warmup.waitUntilReadable(timeoutMilliseconds: 0)
-            _ = warmup.waitForExit()
-            warmup.close()
+    func repeatedSpawnAndCloseLeaksNoDescriptors() async {
+        await #expect(processExitsWith: .success) {
+            try Self.checkDescriptorRecovery(iterations: 25) {
+                let pty = try PTY.spawn(executable: "/usr/bin/true")
+                _ = try pty.waitUntilReadable(timeoutMilliseconds: 0)
+                _ = pty.waitForExit()
+                pty.close()
+            }
         }
-        let baseline = openDescriptorCount()
-        try #require(baseline > 0)
-
-        for _ in 0..<25 {
-            let pty = try PTY.spawn(executable: "/usr/bin/true")
-            _ = try pty.waitUntilReadable(timeoutMilliseconds: 0)
-            _ = pty.waitForExit()
-            pty.close()
-        }
-
-        let after = openDescriptorCount()
-        // Slack for unrelated transients in the shared test process; a real
-        // leak would grow by one descriptor per iteration.
-        #expect(
-            after <= baseline + 2,
-            "descriptor count grew from \(baseline) to \(after) over 25 spawn/close cycles")
     }
 
     /// No `close()`: the wakeup pipe's `GuardedDescriptor`s close it as the
     /// PTY goes, the same as the primary.
     @Test("a pty dropped without close leaks no wakeup pipe")
-    func droppedPTYClosesItsWakeupPipe() throws {
-        func cycle() throws {
-            let pty = try PTY.spawn(executable: "/usr/bin/true")
-            // The first wait creates the close-wakeup pipe.
-            _ = try pty.waitUntilReadable(timeoutMilliseconds: 0)
-            _ = pty.waitForExit()
+    func droppedPTYClosesItsWakeupPipe() async {
+        await #expect(processExitsWith: .success) {
+            try Self.checkDescriptorRecovery(iterations: 25) {
+                let pty = try PTY.spawn(executable: "/usr/bin/true")
+                // The first wait creates the close-wakeup pipe.
+                _ = try pty.waitUntilReadable(timeoutMilliseconds: 0)
+                _ = pty.waitForExit()
+            }
         }
-        for _ in 0..<3 { try cycle() }
-        let baseline = openDescriptorCount()
-        try #require(baseline > 0)
-        for _ in 0..<25 { try cycle() }
-        let after = openDescriptorCount()
-        // A leaked pipe is two descriptors per iteration.
-        #expect(
-            after <= baseline + 2,
-            "descriptor count grew from \(baseline) to \(after) over 25 dropped ptys")
     }
 
     @Test("a failed spawn leaks no descriptors")
-    func failedSpawnLeaksNoDescriptors() throws {
-        _ = try? PTY.spawn(executable: "/nonexistent/corta-does-not-exist")
-        let baseline = openDescriptorCount()
-        try #require(baseline > 0)
-
-        for _ in 0..<10 {
-            #expect(throws: PTYError.spawnFailed(code: ENOENT)) {
-                try PTY.spawn(executable: "/nonexistent/corta-does-not-exist")
+    func failedSpawnLeaksNoDescriptors() async {
+        await #expect(processExitsWith: .success) {
+            try Self.checkDescriptorRecovery(iterations: 10) {
+                #expect(throws: PTYError.spawnFailed(code: ENOENT)) {
+                    try PTY.spawn(executable: "/nonexistent/corta-does-not-exist")
+                }
             }
         }
+    }
 
-        let after = openDescriptorCount()
-        #expect(
-            after <= baseline + 2,
-            "descriptor count grew from \(baseline) to \(after) over 10 failed spawns")
+    private static func checkDescriptorRecovery(iterations: Int, cycle: () throws -> Void) throws {
+        for _ in 0..<3 { try cycle() }
+        let baseline = try PTYFixture.openDescriptorCount()
+        for _ in 0..<iterations { try cycle() }
+        let after = try PTYFixture.openDescriptorCount()
+        #expect(after == baseline, "descriptor count changed from \(baseline) to \(after) over \(iterations) cycles")
     }
 
     // MARK: Foreground/background tracking
@@ -467,13 +465,6 @@ extension PTYLifecycleTests {
             Thread.sleep(forTimeInterval: 0.01)
         }
         return condition()
-    }
-
-    /// The number of descriptors this process holds, per `proc_pidinfo`.
-    private func openDescriptorCount() -> Int {
-        let bytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nil, 0)
-        guard bytes > 0 else { return -1 }
-        return Int(bytes) / MemoryLayout<proc_fdinfo>.size
     }
 }
 

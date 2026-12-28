@@ -37,7 +37,8 @@ extension PaneShellIntegration {
     }
 
     private func applyClipboardRequest(_ request: ClipboardCopyRequest) {
-        guard ConfigurationStore.shared.configuration.allowClipboardWrite else {
+        guard let host, let session = host.session else { return }
+        guard !host.isPrivate, ConfigurationStore.shared.configuration.allowClipboardWrite else {
             if !request.refusal.isEmpty { session.write(request.refusal) }
             return
         }

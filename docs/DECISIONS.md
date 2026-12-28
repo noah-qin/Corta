@@ -156,7 +156,9 @@ keyed by position, not a new field. `CellTests` asserts the size.
 **Decision.** Selection coordinates are document rows — scrollback counts
 backwards from the screen boundary — never viewport rows. The rules that
 consult the `wrapped` flag live in the core's `Selection.swift`; the
-app stores only the range.
+app stores the range and its selection mode. For a rectangle, the core
+maps the same column interval onto each physical row. Linear copy still
+joins wrapped lines and preserves typed spaces at wrap boundaries.
 
 **Why.** A selection anchored to the viewport moves when output scrolls.
 One that lives in the core follows its text, and can be tested without a
@@ -172,6 +174,11 @@ window". No singletons in the core.
 a renderer that assumed one window would have had to be rewritten for
 the first of them. Written against a `TerminalSession` and a target
 rectangle, a split is "instantiate another session".
+
+**Terminal V2.** Quick Jump and cross-window search live in the app.
+They look up eligible targets by identity and recheck them when a
+result is used. Each pane still owns its session. Private windows take
+no part in these shared indexes.
 
 ## D08 — `$TERM` is `xterm-256color`
 
@@ -191,6 +198,26 @@ Compatibility with AI command-line tools is part of terminal correctness,
 not a feature. Automation that *runs commands* — a "run this" intent or
 URL — is likewise out: opening a window in a folder from Finder or the
 Dock ships, execution does not (`SECURITY.md` §4.6).
+
+**Mobile display amendment (2026-12-26).** Use the locally installed
+Apple DeviceKit view for Duo's live Device frame. This private interface
+can change between Xcode releases. Keep Screen only available, verify
+the active display after hinge commands and let DeviceKit handle the
+two differently mounted panels. Once the native controls own rotation
+and folding, Corta must not send a second pose or rotate the texture. Android can use
+a matching local SDK skin or a built-in frame. Neither path downloads
+artwork. The [Android measurements](PERFORMANCE.md#android-emulator-measurements)
+support the lower guest memory default. CPU savings were not established.
+
+**Preview sizing and capture (2026-12-27).** Fit a single-screen native
+device and its hit target together. For Android, request detail according
+to the backing size at the current zoom, bounded by the panel. This avoids
+running a full-resolution guest stream for a small preview. Screenshots
+and recordings still target the active display at its own size. Corta
+reserves it before starting a recording. A separate helper owns iOS
+recordings so a parent exit can interrupt the recorder.
+
+**Opt-in mobile simulator CLI amendment (2026-12-26).** The bundled `corta` executable controls iOS and Android simulators from Corta terminals over a local authenticated Unix socket. `simulator-cli` defaults to off. A pane-scoped credential authorizes a fixed set of device actions and media exports, documented in `SECURITY.md` §4.10. No system-wide executable or shell startup edit is needed.
 
 ## D10 — One config file is the only settings store
 

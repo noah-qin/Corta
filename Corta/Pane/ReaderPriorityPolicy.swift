@@ -27,6 +27,6 @@ nonisolated enum ReaderPriorityPolicy {
         if visible && selected { return .interactive }
         if let lastInput, now - lastInput < grace { return .interactive }
         guard let hiddenSince, now - hiddenSince >= grace else { return .interactive }
-        return .background
+        return visible ? .unfocused : .background
     }
 }

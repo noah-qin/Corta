@@ -15,12 +15,16 @@ Outside the hot path, the package is ordinary Swift.
 ``TerminalSession`` spawns the child through `corta-exec` (a separate
 executable so `posix_spawn` can launch it; `Spawn.swift` explains why
 this replaced `fork()`) and owns a ``PTY``. A dedicated reader thread
-blocks in `read(2)` and hands each chunk to the session's ``Terminal``.
+waits for input and hands each batch to the session's ``Terminal``.
 Reading is independent of presentation: the reader continues to drain and
 parse PTY output while the app displays the latest grid at the panel's pace.
 Batches are capped and fed under short lock slices; an output-wake gate
 coalesces app notifications to at most one outstanding frame wake. Input
-writes have their own bounded queue and backpressure.
+writes have their own bounded queue and backpressure. A key of up to 64
+bytes can use one nonblocking write when the writer is idle. Any unwritten
+suffix enters the queue before another writer can submit data. A reader
+paused for reflow waits for a signal when the new grid is ready or the
+session stops.
 
 ### 2. The parser
 
@@ -50,6 +54,12 @@ or a hyperlink spills to a side table (``GraphemeTable``,
 search and export all consult the `wrapped` flag, which is why it has been
 there since the first commit (`docs/DECISIONS.md` D03). Damage is tracked
 per line so the renderer redraws only what changed.
+
+When a resize leaves history intact, the new grid shares the packed
+storage and starts a fresh query cache. Otherwise the reflow pass packs
+finished rows in batches and keeps the unresolved tail available for the
+screen. Row metadata distinguishes a typed space at a soft wrap from
+padding before a wide glyph. Search and copy use the same boundary.
 
 ### 5. Reading it back
 

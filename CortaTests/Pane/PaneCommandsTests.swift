@@ -26,6 +26,7 @@ import Testing
 /// (`LargeTextTaskTests`).
 @MainActor
 final class CommandsTestHost: PaneCommandsHost {
+    var isPrivate = false
     let view = NSView()
     var session: TerminalSession! = nil
     var isOperable = false
@@ -39,6 +40,7 @@ final class CommandsTestHost: PaneCommandsHost {
     var isFocusedPane = true
     var effectiveCommand: CommandRecord? { nil }
     let remote = PaneRemote()
+    var protectedDestination: ServerEnvironments.Destination?
     var fontSize: CGFloat = 12
     var isFontSizeZoomed = false
     private let pasteboard: NSPasteboard

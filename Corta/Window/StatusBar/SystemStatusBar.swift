@@ -45,14 +45,13 @@ final class SystemStatusBar: NSView {
         button.toolTip = L10n.text("status.help")
         button.translatesAutoresizingMaskIntoConstraints = false
         addSubview(button)
-        // Allow for the window corners at either end. The borderless
-        // button draws its 11 pt title slightly below its midpoint.
+        // Inset the ends around the window corners, keeping the full bar height clickable.
         let inset = PaneSurfaceView.margin + TerminalLayout.insets.left
         NSLayoutConstraint.activate([
             button.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
             button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
             button.topAnchor.constraint(equalTo: topAnchor),
-            button.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+            button.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         // Resolve the singleton before observing its first-load notification;
         // a non-default config posts during init and must not re-enter shared.

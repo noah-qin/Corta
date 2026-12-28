@@ -24,6 +24,15 @@ nonisolated extension TerminalCommand {
     var defaultShortcut: Shortcut? {
         switch self {
         case .newWindow: return Shortcut("n", .command)
+        case .newPrivateWindow: return Shortcut("n", [.command, .shift])
+        case .quickJump: return Shortcut("j", [.command, .shift])
+        case .importTerminalSettings: return nil
+        case .undoTerminalImport: return nil
+        case .showFontDiagnostics: return nil
+        case .toggleKeyboardCopy: return nil
+        case .reuseArgument: return nil
+        case .manageSimulatorPermissions: return nil
+        case .manageEnvironments: return nil
         case .newTab: return Shortcut("t", .command)
         case .switchWorkspace: return Shortcut("p", [.command, .option])
         case .previousWorkspace: return Shortcut("b", [.command, .option])

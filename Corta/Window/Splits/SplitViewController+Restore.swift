@@ -207,9 +207,10 @@ extension TerminalWindowController {
     /// Read at quit and on every window close: one state per tab, grouped
     /// by a window identity when there is more than one.
     var restorableStates: [WindowState] {
-        guard let window else { return [] }
+        guard !isPrivate, let window else { return [] }
         let group = tabs.count > 1 ? (tabs.first?.id ?? UUID().uuidString) : nil
         return tabs.enumerated().compactMap { index, tab in
+            guard !tab.split.panes.contains(where: \.isPrivate) else { return nil }
             var state = tab.split.windowState(frame: window.frame)
             state?.id = tab.id
             state?.workspaceID = workspaceID

@@ -86,7 +86,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         let view = WorkspaceBrowserView(
             selection: selection, fieldReady: { [weak self] in self?.focusSearch($0) },
             act: { [weak self] in self?.perform($0) })
-        let controller = NSHostingController(rootView: view.clipShape(.rect(cornerRadius: 22)))
+        let controller = NSHostingController(rootView: view.clipShape(.rect(cornerRadius: CortaDesign.Radius.panel)))
         controller.sizingOptions = []
         contentViewController = controller
         setContentSize(size)
@@ -170,7 +170,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         selection.readOnly = !coordinator.snapshot.isWritable
         canSaveCurrentWindow = false
         selection.footer = nil
-        if let source, source.window === host, !source.isConfirmingWorkspaceClose,
+        if let source, source.window === host, !source.isPrivate, !source.isConfirmingWorkspaceClose,
             source.workspaceName == nil {
             selection.footer = L10n.text("workspace.saveAction")
             canSaveCurrentWindow = true
@@ -218,8 +218,9 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
             coordinator.choose(row, from: source)
         case .project(let row):
             guard coordinator.snapshot[row.id] == row.record else { refresh(); return }
+            let scope = RemoteProjectsPanel.Scope(window: host)
             dismiss()
-            (NSApp.delegate as? AppDelegate)?.showRemoteProjects(for: row.id)
+            (NSApp.delegate as? AppDelegate)?.showRemoteProjects(for: row.id, scope: scope)
         case .inspect(let row):
             guard coordinator.snapshot[row.id] == row.record else { refresh(); return }
             defer { fitDetails() }

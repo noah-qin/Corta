@@ -29,16 +29,14 @@ extension AppDelegate {
         // by then: that wait never ended, and the app never quit. Dropping the
         // promise costs nothing if the quit is cancelled: its drag is over.
         AppPasteboard.drag.clearContents()
+        guard !isAskingToTerminate, !isTerminating else { return .terminateCancel }
         let running = windowControllers.flatMap { $0.window?.terminalSplits ?? [] }
             .flatMap(\.panes).filter(\.hasSessionRequiringCloseConfirmation)
         guard let split = windowControllers.first?.window?.terminalSplit,
             split.needsCloseConfirmation(for: running)
         else {
-            beginTerminationSave()
-            return .terminateNow
+            return beginTerminationSave()
         }
-        // Already asking: that sheet answers this quit too.
-        guard !isAskingToTerminate else { return .terminateCancel }
         // A window is already asking whether to close what runs in it: a
         // second, app-wide question on top would ask the same thing twice.
         // Its sheet comes forward and answers first.
@@ -59,8 +57,7 @@ extension AppDelegate {
         else {
             let alert = split.closeAlert(for: running, scope: L10n.text("close.scope.app"))
             if alert.runModal() == .alertFirstButtonReturn {
-                beginTerminationSave()
-                return .terminateNow
+                return beginTerminationSave()
             }
             return .terminateCancel
         }
@@ -73,8 +70,17 @@ extension AppDelegate {
             if let terminal = window.windowController as? TerminalWindowController {
                 terminal.isConfirmingWorkspaceClose = false
             }
-            if confirmed { self?.beginTerminationSave() }
+            if confirmed, self?.beginTerminationSave() == .terminateLater { return }
             NSApp.reply(toApplicationShouldTerminate: confirmed)
+        }
+        return .terminateLater
+    }
+
+    private func finishRecordingsBeforeQuit() -> NSApplication.TerminateReply {
+        guard SimulatorRecordings.shared.hasPending else { return .terminateNow }
+        Task {
+            await SimulatorRecordings.shared.prepareToQuit()
+            NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }
@@ -90,12 +96,33 @@ extension AppDelegate {
         ZshBootstrap.removeGeneratedFiles()
         // The askpass socket and its directory.
         SSHAskpassBroker.shared.stop()
+        // The opt-in simulator CLI socket, its directory, and temp screenshots.
+        CortaSocketServer.shared.stop()
         // The secure-input count must reach zero before exit.
         SecureInput.shared.disengage()
         // Not every quit path reaches `windowWillClose`; tear down explicitly
         // rather than leave children to SIGHUP.
         for controller in windowControllers {
+            (controller as? TerminalWindowController)?.container.simulatorSidebar?.stop()
             for split in controller.window?.terminalSplits ?? [] { split.teardown() }
+        }
+        // Shut down simulators that Corta itself booted without interrupting
+        // externally managed Xcode/DeviceHub instances.
+        SimulatorDeviceRegistry.shared.cancelLaunchesOnQuit()
+        let ownedUDIDs = SimulatorLifecycleTracker.shared.drainOwnedUDIDs()
+        for udid in ownedUDIDs {
+            if !AndroidEmulatorManager.isAndroidUDID(udid) {
+                SimulatorHIDBridge.shared.invalidate(udid: udid)
+            }
+            writes.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                if AndroidEmulatorManager.isAndroidUDID(udid) {
+                    AndroidEmulatorManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
+                } else {
+                    SimctlManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
+                }
+                writes.leave()
+            }
         }
         // Not left to the panes' background removals: the process is ending.
         // The wait starts now, after the teardown, so the time it took does
@@ -105,15 +132,67 @@ extension AppDelegate {
         if writes.wait(timeout: waitDeadline) == .success { AppPaths.removeTestStage() }
     }
 
-    /// Marks quit and writes the live arrangement while workspace identity
-    /// is still on the windows. A later close must not save an empty file
-    /// or a window whose binding was already cleared.
-    private func beginTerminationSave() {
+    /// Resolve workspace and settings writes while AppKit can still cancel quit and service
+    /// a review's main-thread check. Only then start irreversible cleanup.
+    func beginTerminationSave(
+        timeout: DispatchTimeInterval = AppDelegate.quitFlushDeadline,
+        configuration: ConfigurationStore = .shared,
+        confirmFailure: @escaping @MainActor (WorkspaceQuitSave.Outcome) -> Bool = AppDelegate.confirmUnsavedQuit,
+        confirmSettingsFailure: @escaping @MainActor (String) -> Bool = AppDelegate.confirmUnsavedSettingsQuit,
+        reply: @escaping @MainActor (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }
+    ) -> NSApplication.TerminateReply {
+        let deadline = DispatchTime.now() + timeout
+        workspaces.suspendAutoSave()
+        let batch = workspaces.flushAllAutoSaves()
+        guard batch.requested > 0 || configuration.hasPendingEdits else { return commitTermination() }
+        isAskingToTerminate = true
+        Task {
+            let outcome = await batch.result(until: deadline)
+            var confirmed = outcome == .saved || confirmFailure(outcome)
+            if confirmed, let reason = await configuration.unsavedSettingsReason(until: deadline) {
+                confirmed = confirmSettingsFailure(reason)
+            }
+            isAskingToTerminate = false
+            guard confirmed else {
+                for id in batch.ownerIDs { workspaces.deferredAutoSaves.insert(id) }
+                workspaces.resumeAutoSave()
+                reply(false)
+                return
+            }
+            if commitTermination() == .terminateNow { reply(true) }
+        }
+        return .terminateLater
+    }
+
+    private static func confirmUnsavedSettingsQuit(_ reason: String) -> Bool {
+        let detail = L10n.format("settings.status.writeFailed", reason)
+        return confirmQuit(title: L10n.text("settings.config.title"), detail: detail)
+    }
+
+    private static func confirmUnsavedQuit(_ outcome: WorkspaceQuitSave.Outcome) -> Bool {
+        let reason = (NSApp?.delegate as? AppDelegate)?.workspaces.snapshot.isWritable == false
+            ? L10n.text("workspace.readOnly")
+            : L10n.text("workspace.writeFailed")
+        let detail = outcome == .timedOut ? POSIXError(.ETIMEDOUT).localizedDescription : reason
+        return confirmQuit(title: L10n.text("workspace.savedLayouts"), detail: detail)
+    }
+
+    private static func confirmQuit(title: String, detail: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: L10n.text("common.cancel"))
+        alert.addButton(withTitle: L10n.text("menu.quitCorta"))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    /// Preserve the live arrangement before AppKit clears window bindings.
+    private func commitTermination() -> NSApplication.TerminateReply {
         pendingLayoutSave?.cancel()
         pendingLayoutSave = nil
         isTerminating = true
         didQueueTerminationSave = true
         saveWindowStates()
-        workspaces.flushAllAutoSaves()
+        return finishRecordingsBeforeQuit()
     }
 }

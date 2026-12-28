@@ -12,6 +12,168 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Cancelling sign-in in one file browser leaves other attempts to connect
+  to the same host running. Shared SFTP downloads stay available while
+  a sharing service finishes reading them.
+- SFTP transfers compare saved bytes with the source before resuming.
+  When replacing a file and restoring its previous version both fail,
+  Corta reports where to find both copies even after cancellation.
+- The release checker verifies the bundled CLI and simulator helper.
+- The settings page queues edits while the configuration file is busy.
+  Retry keeps earlier failed edits. Import undo checks for external changes,
+  and automatic update checks wait for readable preferences.
+- Explicit shortcuts from older configurations take precedence over new
+  default shortcuts. Existing clipboard preferences are preserved.
+- Before replacing a readable legacy window layout, Corta saves the original
+  as `state.pre-v2.json`. If a different backup already exists, the old
+  layout stays in place. Unreadable history files are left untouched.
+- Workspace saves report failures. Rapid rename undos run in order, and
+  clearing saved layouts removes their folder bookmarks.
+- Continuing a regex search refreshes changed lines. A failed PTY resize
+  keeps the previous grid size. Kitty key releases follow accepted presses.
+
+- Switching between running simulators starts the preview while Corta
+  confirms the input display. Briefly hiding a window retains its last
+  frame. Multiple windows share discovery and keep independent selections.
+  Switching devices leaves any pending boot running in the background.
+- Corta rechecks the iOS display orientation on focus and resume. Duo
+  controls wait for native input as well as the first visible screen.
+- Android resizable devices use a hidden display controller. The mode
+  menu checks the guest's supported resolutions. The live preview
+  retains its detail while scrolling and turns with the frame. Reduce
+  Motion skips the turn animation.
+- Simulator status includes the pane, window and selection revision.
+  Commands can check the expected device before acting. A developer can
+  run the optional iOS 27.3 test companion for intermediate hinge angles.
+- Android foldables offer Fold, Unfold, Half open and hinge angle
+  presets. Rotate changes the virtual sensor. A separate action can lock
+  screen rotation. Touch and keyboard input share an ordered stream.
+- iOS uses Xcode's JSON device and display information, reboot with a
+  readiness check, and screen-specific captures with screenshot masks.
+  Both platforms observe recording process termination. Revoking
+  capture also stops a recording request still starting up.
+- The preview requests additional detail when magnified. Android
+  handles separate cover displays and cropped folding screens, and
+  releases held contacts and keys when closing the input stream.
+- Split, sidebar, theme and tab scrolling animations follow the display.
+  AppKit manages tab and pane drag sessions and the search fields in
+  Command History and the Command Palette.
+- The SFTP listing uses native table drops, file-type icons, Quick Look,
+  Share and cancellable progress. Remote edits coordinate snapshot reads.
+- Workspace mapping can suggest a moved local folder for review. Rename
+  and Settings edits support Undo when the saved value still matches.
+- `corta sim fold` and `corta sim unfold` use the existing input permission.
+  Check `capabilities` first. Stop the current recording before switching
+  panels.
+- Resizing long terminal histories reuses unchanged packed rows and
+  compresses rewrapped rows in batches. On a 100,000-line log widened
+  from 120 to 140 columns, median process footprint five seconds after
+  compression fell from 277.0 to 10.7 MiB in the
+  [core benchmark](docs/PERFORMANCE.md#533-terminal-v2-measurements).
+  Inactive panes request fewer frames while editing and scrolling
+  retain priority.
+- Short keys can reach an idle PTY directly. Searches over compressed
+  history and processing of CJK text and repeated borders have faster paths.
+  Appending a run of ASCII text now initializes each new cell once.
+- Large terminal panes reuse unchanged glyph data on small edits.
+  Scrolling and changes to the number of glyphs on a row still refresh
+  the entire buffer.
+- Agent drafts preview likely secrets and home paths locally with masking
+  enabled. Review the text, hide an additional path or turn masking off
+  for that transfer.
+- Automatic selection copies now stay on this Mac by default. Existing
+  explicit clipboard preferences still apply in regular windows.
+- The optional simulator CLI starts with device discovery. Grant control,
+  screen access, installation or shutdown to one pane for 15 minutes and
+  revoke them from the Shell menu. Installation also requires control.
+- Primary glass buttons use dark or light labels to suit the accent color,
+  including graphite and the default blue. Selected segments and active icons
+  use the same contrast rule. Pane buttons and glass selections return to
+  the system foreground when their window loses focus.
+- Clearing one saved workspace layout now uses a singular prompt. The
+  confirmation lists the affected names and keeps Cancel focused.
+- VoiceOver announces the new command and its shortcut when you move with
+  the arrow keys in the palette. You can keep typing in the search field.
+- Command palette headings, selected commands and unavailable actions now
+  expose distinct accessibility states. Find and search fields keep their
+  names while typing, including the editable pane search cell.
+- The simulator app list names its refresh action in all nine languages.
+  Clearing the filter returns focus to search. Android image choices show
+  the API level, architecture and variant.
+- Recent Failures keeps its actions visible in compact windows and offers
+  Shell Integration when history is missing. Command History separates
+  filling a prompt from running a command.
+- Primary and secondary actions share native glass styles across Settings,
+  workspaces, terminal panels, simulators and remote tools. The light accent,
+  selection marks, icon targets and content surfaces are more consistent.
+- View can toggle the simulator sidebar. Setup asks before enabling local
+  control and reports each rule write after checking the file. Removing all
+  rules, uninstalling a simulator app and clearing history ask for confirmation.
+- Preset, remote project and SFTP name fields flag invalid input before
+  submission. Holding Return through a workspace handoff no longer sends
+  repeats into the terminal when the sheet closes.
+
+- The embedded simulator CLI can inspect and assert on iOS accessibility
+  identifiers and Android resource IDs, enter Unicode in supported iOS
+  fields, and export PNG screenshots and MP4 recordings. Enable
+  `simulator-cli` for new panes and set the permissions described in
+  [Configuration](docs/CONFIGURATION.md).
+- Android previews now use the matching local SDK skin and its camera
+  mask when available. Without a matching skin, Corta draws the device
+  frame offline. Choose **Slim frame** or **Screen only** in Display options
+  to hide the hardware details.
+- The simulator picker now explains its status on hover. The four Duo
+  controls have fixed, equal-size symbols. Chassis orientation and raw
+  panel orientation are tracked separately.
+- Android previews sample extra pixels to preserve small type, respect
+  the power saver budget, and use declared display-mode sizes. A short
+  downward flick can close a supported launcher's open app drawer at 1×.
+- The iPhone Duo sidebar can host Xcode’s own Rotate, Closed, Partly
+  open and Open controls next to the native device view. On compatible
+  builds Corta prepares the controls in the background. Turning the
+  phone keeps its scale. Closing the hinge enlarges the folded model.
+  Corta no longer retries a rotation when an app stays upright.
+- The embedded simulator requests that DeviceKit disable automatic
+  clipboard sharing for the selected simulator inside Corta. This keeps
+  the standalone Device Hub preference unchanged.
+- On supported iOS simulators, `corta sim pinch in` and `pinch out` send
+  two simultaneous contacts around a normalized screen position.
+- Screen only and the CLI still offer Fold and Unfold. iOS captures
+  use the active built-in display reported by `devicectl`. An ambiguous
+  display stops the request before a screenshot or recording is saved.
+- The sidebar and CLI prevent recording and switching screens at the
+  same time, even when different panes target the same device.
+- Holding Return while saving a workspace no longer sends repeated
+  Returns to the terminal when the save takes longer than two seconds.
+- Removed the extra shadow around simulator frames that could leave a
+  dark strip at the bottom of the preview.
+- On dual-screen simulators the sidebar and captures now check which
+  built-in display is active. Recordings use the panel active at the
+  start of the recording.
+- Android emulators started by Corta default to 2 GiB of guest RAM with
+  the device's original CPU count, resolution and refresh rate. Choose
+  Standard in Simulator settings to use the AVD's defaults or Power saver
+  to request two cores and 30 Hz.
+- Android app launches resolve the package's launcher activity before
+  starting it, including activities without a default intent category.
+- The simulator sidebar limits queued Metal frames and can report actual
+  presentation times with `CORTA_SIMULATOR_METRICS=1`.
+- Disposable test runs skip unused Metal archives. Regular launches reuse
+  a stable temporary archive path to limit Metal usage index growth.
+- On single-screen iOS devices, Device frame uses Apple's installed
+  DeviceKit chrome and places the live screen in that chrome's display
+  hole, including the hardware buttons listed in `chrome.json`.
+- The iOS Simulator sidebar keeps the last device list when `simctl`
+  times out, follows the live framebuffer orientation rather than the
+  device accelerometer, and falls back to screenshot preview if the
+  first live frame does not arrive.
+- The iOS Simulator device switcher popover uses an opaque window
+  background so the device list stays readable over the terminal in
+  light and dark appearance.
+- The iOS Simulator sidebar presents live frames from the simulator
+  `IOSurface` through Metal, skips redraws when the surface seed is
+  unchanged, and stops the stream while the window is hidden or the
+  panel is closed.
 - Corta and Corta Dev share a blue icon with two overlapping terminal panes.
   Corta Dev adds a **DEV** badge in the lower-right corner that stays visible
   in clear and tinted appearances.
@@ -25,8 +187,27 @@ Versioning for compatibility changes.
 
 ### Added
 
-- Automatic cleanup at launch removes retired Corta-owned files
-  (`space.json`, empty development `agent/` directories) and stale
+- Choose a language for Corta in Settings ▸ General ▸ App Language. The
+  default follows macOS. Quit and reopen Corta to apply a change.
+- Private windows (⇧⌘N) keep their tabs and splits out of session restore,
+  saved workspaces, shared search and agent lists. They skip recent
+  directory and SSH host writes, automatic clipboard writes and simulator
+  CLI credentials. External programs can still keep their own records.
+- Quick Jump (⇧⌘J) brings live panes, workspaces, agent status, failures,
+  recent folders and Git worktrees into one search.
+- Find in Workspace can include other windows, filter by host, folder
+  or program, and search or copy completed command output.
+- Inspect errors from Recent Failures, use keyboard copy mode with
+  rectangular selection, or add a recent argument to a draft.
+- Recall the terminal with an optional global shortcut and configure
+  left and right Option keys, two-stroke shortcuts and font diagnostics.
+- Import selected iTerm2 and Ghostty settings with a preview and undo.
+- Mark SSH aliases as staging or production. Production rules require
+  explicit paste approval for matching and unverified remote sessions.
+- Test iOS and Android apps with simulator status, input, rotation, screen assertions and native MP4 capture from the bundled CLI. The sidebar adds frame styles, 2× zoom and separate tablet widths.
+
+- Automatic cleanup at launch leaves `space.json` in place. It removes
+  empty development `agent/` directories and stale
   pipeline caches (`<UUID>.metallib`, legacy `QuadPipelines-*` archives,
   and stale `.tmp` files) without following symlinks or touching user
   backups.
@@ -106,6 +287,20 @@ Versioning for compatibility changes.
   ([#680](https://github.com/noah-qin/Corta/issues/680)).
 
 ### Fixed
+
+- Settings offers Retry after an update check fails. Check for Updates
+  stays available when Corta cannot read the configuration file.
+- Dismissing an SFTP conflict sheet no longer skips the next transfer
+  awaiting a decision.
+- Closing an SFTP browser after a drag finishes downloading no longer
+  removes the file while Finder is copying it.
+- Automatic wrapping preserves spaces between words in compressed
+  scrollback, including around wide glyphs. Resizing no longer joins
+  those words during search or copy.
+- Concurrent SFTP downloads keep nested files under the right parent
+  when a sibling is empty. An incomplete listing stops the transfer.
+
+- Simulator previews stop when hidden. Android reuses Metal textures and backs off on connection failures. Simulator commands check the target pane and device, protect existing exports and verify recorded video before reporting success.
 
 - Mapping a saved layout now treats aliases of the same folder as the
   same tree, keeps a reviewed start guarded after the pane launches, and

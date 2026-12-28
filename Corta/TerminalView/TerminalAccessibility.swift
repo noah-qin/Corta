@@ -39,6 +39,9 @@ struct TerminalAccessibilitySnapshot {
     /// The selection clipped to the viewport; empty at the insertion point
     /// when none.
     let selectedRange: NSRange
+    /// Rectangular selections have one range per visible row. Never expose
+    /// the unselected intervening text as part of the selection.
+    let selectedRanges: [NSRange]
     /// Document row `r` is visible row `r + scrollOffset`.
     let scrollOffset: Int
     /// `Grid.Scrollback.totalPushed` when the snapshot was taken. Document
@@ -101,18 +104,17 @@ struct TerminalAccessibilitySnapshot {
             lineStarts: lineStarts, rowBoundaries: rowBoundaries, rowLengths: rowLengths,
             textLength: text.utf16.count, scrollOffset: scrollOffset)
         self.cursorOffset = index.offset(documentRow: grid.cursor.row, column: grid.cursor.column)
-        if let selection {
-            // Both ends of a selection are cells it includes; an NSRange
-            // ends after its last unit. The end is therefore the boundary
-            // after the character in the last selected cell — a whole
-            // grapheme, however many UTF-16 units or columns it takes.
-            let lower = min(selection.start, selection.end)
-            let upper = max(selection.start, selection.end)
-            let start = index.offset(documentRow: lower.row, column: lower.column)
-            let end = index.offset(after: upper.column, documentRow: upper.row)
-            self.selectedRange = NSRange(location: min(start, end), length: abs(end - start))
+        if let selection, selection.isRectangular {
+            let ranges = index.rectangle(selection)
+            self.selectedRanges = ranges
+            self.selectedRange = ranges.first ?? NSRange(location: cursorOffset, length: 0)
+        } else if let selection {
+            let range = index.range(for: selection)
+            self.selectedRange = range
+            self.selectedRanges = range.length == 0 ? [] : [range]
         } else {
             self.selectedRange = NSRange(location: cursorOffset, length: 0)
+            self.selectedRanges = []
         }
     }
 
@@ -123,6 +125,30 @@ struct TerminalAccessibilitySnapshot {
         let rowLengths: [Int]
         let textLength: Int
         let scrollOffset: Int
+
+        func range(for selection: SelectionRange) -> NSRange {
+            // Both ends of a selection are cells it includes; an NSRange
+            // ends after its last unit. The end is therefore the boundary
+            // after the character in the last selected cell — a whole
+            // grapheme, however many UTF-16 units or columns it takes.
+            let lower = min(selection.start, selection.end)
+            let upper = max(selection.start, selection.end)
+            let start = offset(documentRow: lower.row, column: lower.column)
+            let end = offset(after: upper.column, documentRow: upper.row)
+            return NSRange(location: min(start, end), length: abs(end - start))
+        }
+
+        func rectangle(_ selection: SelectionRange) -> [NSRange] {
+            let first = max(-scrollOffset, selection.start.row)
+            let last = min(lineStarts.count - 1 - scrollOffset, selection.end.row)
+            guard first <= last else { return [] }
+            return (first...last).compactMap { row in
+                let start = offset(after: selection.start.column - 1, documentRow: row)
+                let end = offset(after: selection.end.column, documentRow: row)
+                guard end > start else { return nil }
+                return NSRange(location: start, length: end - start)
+            }
+        }
 
         /// Clamps to the viewport's ends and the row's trimmed tail, so an
         /// off-screen selection reports its visible part.

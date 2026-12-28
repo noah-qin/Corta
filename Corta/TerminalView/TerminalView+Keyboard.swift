@@ -29,6 +29,7 @@ extension TerminalView {
     /// ⌃Tab never reaches `keyDown`: AppKit takes it for the key-view loop
     /// first. Claimed here, while this view has the keyboard.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self, handleSequence(event) { return true }
         if window?.firstResponder === self, let step = tabCycleStep(for: event), onCycleTab?(step) == true {
             return true
         }
@@ -36,26 +37,13 @@ extension TerminalView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if onEndedSessionKey?(event) == true { return }
-        // From the bindings, never a literal: a literal fired exactly when the
-        // menu stopped claiming the key, i.e. after a rebind or unbind.
-        let bindings = keybindings?() ?? Keybindings()
-        if onCompletionKey?(event) == true { return }
-        if onSearchKey?(event) == true {
-            return
+        if !event.isARepeat {
+            deliveredKeyPresses.removeValue(forKey: event.keyCode)
         }
-        if let gesture = Self.scrollGesture(for: event, bindings: bindings) {
-            onScroll?(gesture)
-            return
-        }
-        if Self.isPasteShortcut(event, bindings: bindings) {
-            onPaste?()
-            return
-        }
-        if let step = tabCycleStep(for: event), onCycleTab?(step) == true { return }
+        if interceptKeyDown(event) { return }
         // A consumed event ends here; the IME answers via `insertText`, or
         // `doCommand(by:)` while this event is the one it is handling.
-        if Self.routesEventThroughIME(event, optionAsMeta: optionAsMeta?() ?? false),
+        if Self.routesEventThroughIME(event, optionAsMeta: sendsMeta(for: event)),
             let inputContext
         {
             keyEventInInputContext = event
@@ -66,41 +54,70 @@ extension TerminalView {
         deliverBytes(for: event)
     }
 
+    private func interceptKeyDown(_ event: NSEvent) -> Bool {
+        if activeCopyMode?.handle(event) == true { return true }
+        if onEndedSessionKey?(event) == true { return true }
+        if pendingSequence.isWaiting, handleSequence(event) { return true }
+        // From the bindings, never a literal: a literal fired exactly when the
+        // menu stopped claiming the key, i.e. after a rebind or unbind.
+        let bindings = keybindings?() ?? Keybindings()
+        if onCompletionKey?(event) == true { return true }
+        if onSearchKey?(event) == true { return true }
+        if let gesture = Self.scrollGesture(for: event, bindings: bindings) {
+            onScroll?(gesture)
+            return true
+        }
+        if Self.isPasteShortcut(event, bindings: bindings) {
+            onPaste?()
+            return true
+        }
+        return tabCycleStep(for: event).map { onCycleTab?($0) == true } ?? false
+    }
+
     override func keyUp(with event: NSEvent) {
         let enhancements = keyboardEnhancements?() ?? []
-        // A release only for a press the child saw.
-        let pressReachedChild = keyCodesDelivered.remove(event.keyCode) != nil
-        guard enhancements.contains(.reportEventTypes), pressReachedChild,
-            let bytes = Self.bytes(
-                for: event, enhancements: enhancements, newLineMode: isNewLineMode?() ?? false,
-                applicationCursorKeys: applicationCursorKeys?() ?? false,
-                applicationKeypad: applicationKeypad?() ?? false,
-                optionAsMeta: optionAsMeta?() ?? false)
+        let delivered = deliveredKeyPresses.removeValue(forKey: event.keyCode)
+        guard enhancements.contains(.reportEventTypes),
+            let delivered,
+            delivered.sessionID == keySessionID?(),
+            let bytes = Self.releaseBytes(
+                for: delivered.releaseEncoding,
+                modifiers: event.modifierFlags)
         else {
             super.keyUp(with: event)
             return
         }
-        onKeyBytes?(bytes)
+        _ = deliverKeyBytes(bytes)
     }
 
     /// The direct translation, for events the IME never saw or declined.
     func deliverBytes(for event: NSEvent) {
+        let enhancements = keyboardEnhancements?() ?? []
+        let optionAsMeta = sendsMeta(for: event)
         guard
-            let bytes = Self.bytes(
-                for: event, enhancements: keyboardEnhancements?() ?? [],
+            let encoded = Self.encodedKey(
+                for: event, enhancements: enhancements,
                 newLineMode: isNewLineMode?() ?? false,
                 applicationCursorKeys: applicationCursorKeys?() ?? false,
                 applicationKeypad: applicationKeypad?() ?? false,
-                optionAsMeta: optionAsMeta?() ?? false)
+                optionAsMeta: optionAsMeta)
         else {
             super.keyDown(with: event)
             return
         }
-        keyCodesDelivered.insert(event.keyCode)
-        // Starts the keypress-to-pixel trace (`InputLatencySignposts`).
+        let sessionID = keySessionID?()
+        if event.isARepeat, enhancements.contains(.reportEventTypes), encoded.releaseEncoding != nil {
+            guard let delivered = deliveredKeyPresses[event.keyCode],
+                delivered.sessionID == sessionID
+            else { return }
+        }
         noteUserInput()
         noteKeystrokeForMetrics(at: event.timestamp)
-        InputLatencySignposts.measure(.keyDown) { onKeyBytes?(bytes) }
+        let accepted = InputLatencySignposts.measure(.keyDown) { deliverKeyBytes(encoded.bytes) }
+        if accepted, !event.isARepeat, let releaseEncoding = encoded.releaseEncoding {
+            deliveredKeyPresses[event.keyCode] = DeliveredKeyPress(
+                sessionID: sessionID, releaseEncoding: releaseEncoding)
+        }
     }
 
     /// ⌘/⌃ bypass the IME, and so does ⌥ under `option-as-meta` — otherwise
@@ -162,6 +179,7 @@ extension TerminalView {
     /// The Edit menu's Paste; ⌘V arrives via `keyDown`. From
     /// `NSStandardKeyBindingProviding`, not an `NSResponder` override.
     func paste(_: Any?) {
+        guard activeCopyMode == nil else { return }
         onPaste?()
     }
 
@@ -184,54 +202,66 @@ extension TerminalView {
         for event: NSEvent, enhancements: KeyboardEnhancementFlags = [],
         newLineMode: Bool = false, applicationCursorKeys: Bool = false,
         applicationKeypad: Bool = false, optionAsMeta: Bool = false
-    )
-        -> [UInt8]?
-    {
+    ) -> [UInt8]? {
+        encodedKey(
+            for: event, enhancements: enhancements, newLineMode: newLineMode,
+            applicationCursorKeys: applicationCursorKeys,
+            applicationKeypad: applicationKeypad, optionAsMeta: optionAsMeta)?.bytes
+    }
+
+    static func encodedKey(
+        for event: NSEvent, enhancements: KeyboardEnhancementFlags = [],
+        newLineMode: Bool = false, applicationCursorKeys: Bool = false,
+        applicationKeypad: Bool = false, optionAsMeta: Bool = false
+    ) -> (bytes: [UInt8], releaseEncoding: KittyReleaseEncoding?)? {
         let flags = event.modifierFlags
         let eventType = event.type == .keyUp ? 3 : (event.isARepeat ? 2 : 1)
+        let reportsEvents = enhancements.contains(.reportEventTypes)
 
-        // No release encoding unless event types were requested — checked
-        // before disambiguation so a release never sends the press encoding.
-        if event.type == .keyUp, !enhancements.contains(.reportEventTypes) { return nil }
+        if event.type == .keyUp, !reportsEvents { return nil }
 
-        if enhancements.contains(.reportEventTypes),
+        if reportsEvents,
+            let special = event.specialKey,
             let functional = eventTypedFunctionalBytes(for: event, eventType: eventType)
         {
-            return functional
+            return (functional, .functional(special))
         }
 
-        // F13–F35 have no legacy form to collide with, so either flag sends
-        // them as kitty's own numbers.
         if !enhancements.isDisjoint(with: [.disambiguate, .reportEventTypes]),
             let code = kittyFunctionKeyCode(event)
         {
-            return kittyKey(
+            let encoded = kittyKey(
                 code, flags: event.modifierFlags,
-                eventType: enhancements.contains(.reportEventTypes) ? eventType : nil)
+                eventType: reportsEvents ? eventType : nil)
+            return (encoded, reportsEvents ? .csiU(code: code, includeCapsLock: false) : nil)
         }
 
         if enhancements.contains(.disambiguate),
-            let disambiguated = disambiguatedBytes(
+            let disambiguated = disambiguatedKey(
                 for: event,
-                eventType: enhancements.contains(.reportEventTypes) ? eventType : nil,
+                eventType: reportsEvents ? eventType : nil,
                 optionAsMeta: optionAsMeta)
         {
-            return disambiguated
+            let release: KittyReleaseEncoding? =
+                (reportsEvents && disambiguated.reportsRelease)
+                ? .csiU(code: disambiguated.code, includeCapsLock: disambiguated.includeCapsLock)
+                : nil
+            return (disambiguated.bytes, release)
         }
 
-        // Text keys stay legacy UTF-8, with no release form without
-        // reportAllKeysAsEscapeCodes (unsupported).
         if event.type == .keyUp { return nil }
 
         let modifiers = xtermModifiers(flags)
         if let special = event.specialKey,
             let encoded = specialKeyBytes(special, modifiers: modifiers, applicationCursorKeys: applicationCursorKeys)
         {
-            return encoded
+            return (encoded, nil)
         }
-        return legacyBytes(
+        guard let legacy = legacyBytes(
             for: event, modifiers: modifiers, newLineMode: newLineMode,
             applicationKeypad: applicationKeypad, optionAsMeta: optionAsMeta)
+        else { return nil }
+        return (legacy, nil)
     }
 
     /// Arrows, the editing block and F1–F12 in their xterm CSI/SS3 forms.
@@ -398,100 +428,6 @@ extension TerminalView {
         }
     }
 
-    /// The kitty encoding for only the keys legacy encoding collides —
-    /// `disambiguate` doesn't re-encode the keyboard
-    /// (`reportAllKeysAsEscapeCodes`, unclaimed, would). The collisions:
-    /// Ctrl+I/Tab (0x09), Ctrl+M/Return (0x0D), Ctrl+[/Esc (0x1B),
-    /// Ctrl+H/Backspace (0x08); Escape itself, which legacy encoding cannot
-    /// tell from the start of an Alt sequence (`CSI 27 u`); and ⌥ as Meta on
-    /// a text key, whose `ESC` prefix reads as Escape then the key.
-    private static func disambiguatedBytes(
-        for event: NSEvent, eventType: Int?, optionAsMeta: Bool
-    ) -> [UInt8]? {
-        let flags = event.modifierFlags
-        guard !flags.contains(.command) else { return nil }
-        // Lock modifiers are left out of these, as the spec has it without
-        // report-all-keys: Caps Lock must not turn ⌥F into another key.
-        let modifiers = kittyModifiers(flags.subtracting(.capsLock))
-        func encoded(_ code: UInt32) -> [UInt8] {
-            // `CSI code u` when there is nothing to add, as the spec writes it.
-            if modifiers == 1, eventType == nil || eventType == 1 {
-                return Array("\u{1B}[\(code)u".utf8)
-            }
-            let suffix = eventType.map { ":\($0)" } ?? ""
-            return Array("\u{1B}[\(code);\(modifiers)\(suffix)u".utf8)
-        }
-        if event.keyCode == 53 {
-            return encoded(27)
-        }
-        if flags.contains(.option), !flags.contains(.control) {
-            // ⌥ on Return, Tab and Backspace composes nothing, so it is Alt
-            // whatever `option-as-meta` says — `ESC CR` read as Escape, Return.
-            // A Backspace release is reported only with report-all-keys.
-            switch event.keyCode {
-            case 36: return encoded(13)
-            case 48: return encoded(9)
-            case 51: return eventType == 3 ? nil : encoded(127)
-            default: break
-            }
-            if optionAsMeta, !isTerminalKey(event),
-                let base = event.characters(byApplyingModifiers: [])?.lowercased().unicodeScalars.first,
-                (0x20...0x7E).contains(base.value)
-            {
-                return encoded(base.value)
-            }
-        }
-        guard flags.contains(.control),
-            let characters = event.charactersIgnoringModifiers?.lowercased(),
-            let scalar = characters.unicodeScalars.first
-        else { return nil }
-        // Only these four: `0x01` and friends are unambiguous.
-        let ambiguous: Set<UInt32> = [
-            UInt32(UnicodeScalar("i").value),
-            UInt32(UnicodeScalar("m").value),
-            UInt32(UnicodeScalar("h").value),
-            UInt32(UnicodeScalar("[").value),
-        ]
-        guard ambiguous.contains(scalar.value) else { return nil }
-        // `CSI code ; modifiers u`, bitmask shift 1, alt 2, ctrl 4, super 8 —
-        // Caps Lock included here, as this encoding always has.
-        let lockedModifiers = kittyModifiers(flags)
-        let suffix = eventType.map { ":\($0)" } ?? ""
-        return Array("\u{1B}[\(scalar.value);\(lockedModifiers)\(suffix)u".utf8)
-    }
-
-    /// Event-reporting form for keys already sent as escape sequences. Enter,
-    /// Tab and Backspace stay legacy without reportAllKeysAsEscapeCodes.
-    private static func eventTypedFunctionalBytes(for event: NSEvent, eventType: Int) -> [UInt8]? {
-        let modifiers = kittyModifiers(event.modifierFlags)
-        let parameter = "\(modifiers):\(eventType)"
-        switch event.specialKey {
-        case .some(.upArrow): return Array("\u{1B}[1;\(parameter)A".utf8)
-        case .some(.downArrow): return Array("\u{1B}[1;\(parameter)B".utf8)
-        case .some(.rightArrow): return Array("\u{1B}[1;\(parameter)C".utf8)
-        case .some(.leftArrow): return Array("\u{1B}[1;\(parameter)D".utf8)
-        case .some(.home): return Array("\u{1B}[1;\(parameter)H".utf8)
-        case .some(.end): return Array("\u{1B}[1;\(parameter)F".utf8)
-        case .some(.deleteForward): return Array("\u{1B}[3;\(parameter)~".utf8)
-        case .some(.insert): return Array("\u{1B}[2;\(parameter)~".utf8)
-        case .some(.pageUp): return Array("\u{1B}[5;\(parameter)~".utf8)
-        case .some(.pageDown): return Array("\u{1B}[6;\(parameter)~".utf8)
-        case .some(.f1): return Array("\u{1B}[1;\(parameter)P".utf8)
-        case .some(.f2): return Array("\u{1B}[1;\(parameter)Q".utf8)
-        case .some(.f3): return Array("\u{1B}[1;\(parameter)R".utf8)
-        case .some(.f4): return Array("\u{1B}[1;\(parameter)S".utf8)
-        case .some(.f5): return Array("\u{1B}[15;\(parameter)~".utf8)
-        case .some(.f6): return Array("\u{1B}[17;\(parameter)~".utf8)
-        case .some(.f7): return Array("\u{1B}[18;\(parameter)~".utf8)
-        case .some(.f8): return Array("\u{1B}[19;\(parameter)~".utf8)
-        case .some(.f9): return Array("\u{1B}[20;\(parameter)~".utf8)
-        case .some(.f10): return Array("\u{1B}[21;\(parameter)~".utf8)
-        case .some(.f11): return Array("\u{1B}[23;\(parameter)~".utf8)
-        case .some(.f12): return Array("\u{1B}[24;\(parameter)~".utf8)
-        default: return nil
-        }
-    }
-
     /// Cursor keys and Home/End: DECCKM picks SS3 for the unmodified form;
     /// modified is `CSI 1 ; m X` in both modes (terminfo kUP3 and friends).
     private static func cursorKey(
@@ -528,7 +464,7 @@ extension TerminalView {
         return modifiers
     }
 
-    private static func kittyModifiers(_ flags: NSEvent.ModifierFlags) -> Int {
+    static func kittyModifiers(_ flags: NSEvent.ModifierFlags) -> Int {
         var modifiers = 1
         if flags.contains(.shift) { modifiers += 1 }
         if flags.contains(.option) { modifiers += 2 }

@@ -9,7 +9,10 @@
 > Wurde die englische Fassung seitdem geändert oder weichen die beiden ab, gilt die englische.
 > Namen in der Oberfläche folgen Cortas deutscher Oberfläche; Konfigurationsschlüssel, Befehle und Code bleiben im Original.
 > Die Änderungen zu Einfügen, Links und Fernzugriff wurden mit diesem englischen Commit abgeglichen: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
-> Der Abschnitt [Arbeitsbereiche](../../USER-GUIDE.md#workspaces) entspricht dem englischen Stand von Commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
+> [Arbeitsbereiche · English](../../USER-GUIDE.md#workspaces)
+> Die Hinweise zu SFTP-Verbindungen, Teilen, Fortsetzen und zur Rückkehr zum früheren Fensterlayout folgen der englischen Fassung `1ed577c6`.
+> App-Sprache · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
+> Der Abschnitt [Mobile Simulatoren](../../USER-GUIDE.md#mobile-simulators) entspricht dem englischen Stand von Commit `7bef5a2d222173ead842bcbe96bc84a4e9db1bb2`.
 
 Alles, was Corta kann, und wie du es erreichst. Jeder Abschnitt sagt, wo die Funktion zu finden ist – ein Menü, ein
 Kurzbefehl, eine Einstellung – und verweist auf die Referenz mit den Details. Die Kurzbefehle sind die Standardwerte,
@@ -18,18 +21,26 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 - [Installieren und aktualisieren](#install-and-update)
 - [Von einem anderen Terminal umsteigen](#coming-from-another-terminal)
 - [Fenster, Tabs und Bereiche](#windows-tabs-and-panes)
+  - [Schnellsprung und Git-Worktrees](#quick-jump-and-git-worktrees)
 - [Arbeitsbereiche](#workspaces)
+- [Mobile Simulatoren](#mobile-simulators)
 - [Text, Schriften und Themen](#text-fonts-and-themes)
+- [Private Sitzungen und Teilen](#private-sessions-and-sharing)
 - [Das Terminal personalisieren](#personalizing-the-terminal)
 - [Wenn eine Sitzung endet](#when-a-session-ends)
 - [Verlauf, Suche und Auswahl](#scrollback-search-and-selection)
+  - [Fehlgeschlagene Befehle untersuchen](#inspect-a-failed-command)
+  - [Kopieren per Tastatur](#keyboard-copy-mode)
+  - [Ein kürzlich verwendetes Argument übernehmen](#reuse-a-recent-argument)
 - [Links und Dateiverweise](#links-and-file-references)
 - [Shell-Integration](#shell-integration)
 - [Das Arbeitsverzeichnis](#the-working-directory)
 - [Verzeichnisvorschläge (zsh)](#directory-suggestions-zsh)
 - [Verlaufsvorschläge (zsh)](#history-suggestions-zsh)
 - [Arbeiten aus der Ferne: SSH und SFTP](#remote-work-ssh-and-sftp)
+  - [Produktions- und Staging-Server kennzeichnen](#mark-a-production-or-staging-server)
 - [Bilder im Terminal](#images-in-the-terminal)
+- [Simulatoren](#simulators)
 - [Die Befehlspalette](#the-command-palette)
 - [macOS-Integration](#macos-integration)
 - [Geschwindigkeit und Akku](#speed-and-battery)
@@ -67,15 +78,21 @@ Offizielle Releases sind mit Developer ID signiert und notarisiert. Lehnt macOS 
 
 ## Von einem anderen Terminal umsteigen
 
-Corta hat keinen Import: Es liest eine Textdatei, `~/.config/corta/config`, und das Einstellungsfenster bearbeitet
-dieselbe Datei. Die meisten Gewohnheiten lassen sich mit einer Handvoll Schlüssel übernehmen. Die linke Spalte nennt,
-wo die Gewohnheit anderswo zu Hause ist; die rechte den Corta-Schlüssel ([Configuration](../../CONFIGURATION.md), Englisch,
-hat die Werte und wann sie gelten).
+Wähle unter **Einstellungen ▸ Allgemein ▸ Konfigurationsdatei** ein iTerm2-Profil, eine Farbpalette oder
+eine Einstellungsdatei von iTerm2 oder eine Ghostty-Konfiguration aus. Die Vorschau zeigt Änderungen, Konflikte
+und übersprungene Einträge. Erst nach deiner Bestätigung schreibt Corta die unterstützten Einstellungen in
+`~/.config/corta/config`. Befehle aus der Quelldatei werden nicht ausgeführt. Den letzten Import kannst du
+in der Befehlspalette (⇧⌘P) rückgängig machen, bis du die Konfiguration änderst oder Corta beendest.
+
+Auch **Corta ▸ Terminaleinstellungen importieren…** öffnet Dateien bis 1 MiB. Wähle bei mehreren iTerm2-Profilen eines aus. Corta überspringt eingebundene Dateien und Umgebungsvariablen. **Corta ▸ Import der Terminaleinstellungen rückgängig machen** stellt die letzte Sicherung aus dem Arbeitsspeicher wieder her.
+
+Du kannst dieselbe Datei auch direkt bearbeiten. Die Tabelle ordnet vertrauten Funktionen die passenden
+Corta-Schlüssel zu. [Configuration](../../CONFIGURATION.md) (Englisch) beschreibt die Werte und wann sie gelten.
 
 | Wenn du dich verlassen hast auf … | In Corta |
 | :--- | :--- |
 | ⌥ als Meta / Alt (iTerm2: *Left Option key: Esc+*, Ghostty: `macos-option-as-alt`) | `option-as-meta = true`. Standardmäßig aus, damit ⌥ wie unter macOS `é`, `ø` und `–` tippt. |
-| Kopieren beim Auswählen | `copy-on-select`, standardmäßig **an**. Setze `false`, um nur mit ⌘C zu kopieren. |
+| Kopieren beim Auswählen | `copy-on-select = true` · [`copy-on-select-local-only = true`](#private-sessions-and-sharing) |
 | Programme, die über `ssh` oder aus `tmux` in die Zwischenablage kopieren (OSC 52) | `allow-clipboard-write = true`. Standardmäßig aus; Lesen der Zwischenablage ist mit keiner Einstellung möglich. |
 | Nachfrage vor dem Schließen eines beschäftigten Fensters | `confirm-close`, standardmäßig an. |
 | Fenster, die dort wieder aufgehen, wo du sie verlassen hast | `restore-windows`, standardmäßig an. Layouts, Tabs und Arbeitsverzeichnisse kommen zurück; Prozesse und Terminaltext nicht. |
@@ -117,6 +134,8 @@ wische darauf oder dreh das Mausrad darüber – und folgt dem Tab, den du ausw�
 | Um … | Verwende |
 | --- | --- |
 | Ein Fenster / einen Tab öffnen | ⌘N / ⌘T |
+| Neues privates Fenster | ⇧⌘N |
+| Schnellwechsel… | ⇧⌘J |
 | Vorheriger / nächster Tab | ⇧⌘[ / ⇧⌘] oder ⇧⌃Tab / ⌃Tab |
 | Tab 1–8 / letzten Tab zeigen | ⌘1–⌘8 / ⌘9 |
 | Den aktuellen Tab umbenennen | Doppelklick auf den Tabtitel oder Rechtsklick ▸ Tab umbenennen… |
@@ -149,6 +168,18 @@ wische darauf oder dreh das Mausrad darüber – und folgt dem Tab, den du ausw�
   einem eigenen Fenster zu öffnen ([Presets](../../CONFIGURATION.md#4a-presets)).
 - Neue Fenster öffnen sich mit `columns` × `rows` Zellen (standardmäßig 120 × 30).
 
+Lege unter **Einstellungen  ▸ Tastatur & Maus ▸ Globaler Terminalkurzbefehl** eine Kombination mit ⌘ oder ⌃ fest, alternativ ⌥Leertaste (`recall-hotkey = alt+space`). Die Funktion ist standardmäßig aus. Läuft Corta, holt sie das letzte passende normale Fenster zurück, auch ein minimiertes. Private Fenster und Fenster mit offenem Dialog werden übersprungen. Fehlt ein Ziel, öffnet sich nichts. Drücke im selben Fenster erneut, um zur noch laufenden vorherigen App zurückzukehren.
+
+<a id="quick-jump-and-git-worktrees"></a>
+
+### Schnellsprung und Git-Worktrees
+
+Drücke ⇧⌘J oder wähle **Fenster ▸ Schnellwechsel…**. Gib Projekt, Branch, Programm, Verzeichnis oder SSH-Host ein. Wähle mit ↑↓ und bestätige mit Return die rechts angezeigte Aktion. Du kannst einen Bereich fokussieren, zu einem Fehler springen, einen Arbeitsbereich öffnen oder eine Shell im Ordner starten. Esc schließt die Liste.
+
+**Git-Worktrees** zeigt Checkouts aus bestätigten lokalen Arbeitsverzeichnissen laufender Bereiche. Bei losgelöstem HEAD erscheint die kurze Commit-ID. Corta liest nur Metadaten und führt keine Git-Befehle aus. Zuletzt besuchte Ordner erscheinen nur mit aktiviertem Verzeichnisverlauf.
+
+![Die Git-Worktrees main und fix/login im Schnellsprung](../../brand/quick-jump.png)
+
 <a id="workspaces"></a>
 
 ## Arbeitsbereiche
@@ -165,8 +196,8 @@ der in jedem Tab zuerst den Fokus erhält. Normale Fenster kannst du parallel ve
 ### Zwischen Projekten wechseln
 
 Drücke **⌥⌘P** oder wähle **Fenster ▸ Arbeitsbereiche**. Das Menü funktioniert auch, wenn
-alle Terminalfenster geschlossen sind. Sobald du das erste Layout sicherst, erscheint neben
-„Verbinden“ eine Taste für Arbeitsbereiche. In schmalen Fenstern siehst du den vollständigen
+alle Terminalfenster geschlossen sind. Die Taste für Arbeitsbereiche steht standardmäßig neben
+„Verbinden“. In schmalen Fenstern siehst du den vollständigen
 Namen, wenn du den Zeiger auf die Taste bewegst.
 
 ![Die Liste mit zwei geöffneten und drei geschlossenen Arbeitsbereichen](../../brand/workspace-switcher.png)
@@ -199,6 +230,8 @@ Reihenfolge der Anfragen zu den Bereichen, die auf dich warten.
 Geöffnete Arbeitsbereiche werden während der Arbeit automatisch gespeichert (kurz verzögert sowie sofort beim Schließen des Fensters oder Beenden).
 Neue oder geschlossene Tabs, Splits, Trennlinienpositionen, Fenstergröße, eigene Tab-Namen, ausgewählter Tab, fokussierter Bereich und bestätigte lokale Arbeitsverzeichnisse (`cd`) bleiben erhalten — ein manueller Aktualisierungsschritt ist nicht nötig.
 
+Wenn das Speichern beim Beenden fehlschlägt oder zu lange dauert, kannst du den Vorgang abbrechen und es erneut versuchen. Beim Beenden können die letzten Änderungen verloren gehen.
+
 - **⌘W** schließt den aktuellen Bereich oder Tab und entfernt ihn aus dem Arbeitsbereich. Beim letzten Bereich wird das Fenster geschlossen und der Bereich bleibt erhalten.
 - **⇧⌘W** oder der Schließen-Button legt den gesamten Arbeitsbereich samt allen offenen Tabs ab, damit du ihn über **⌥⌘P** wieder öffnen kannst.
 - Remote-Verbindungen und Voreinstellungen bleiben manuell; fehlende Ordner, Einmal-Overrides („Einmalig Benutzerordner verwenden“) und manuell gestartetes `ssh` lassen den gespeicherten Start unverändert.
@@ -219,8 +252,7 @@ unverändert. Offene Entscheidungen bleiben beim Wiederherstellen des Fensters e
 
 Wähle im Menü **…** des Arbeitsbereichs **Layout in anderem Ordner verwenden…**. Gib den bisherigen Ordner und einen
 bereits vorhandenen Zielordner an. Mit **Änderungen ansehen** prüfst du, wo die einzelnen
-Bereiche starten. Die Vorschau verwendet das zuletzt gespeicherte Layout. Zusätzliche Tabs im
-laufenden Fenster bleiben dort.
+Bereiche starten. Die Vorschau verwendet das zuletzt gespeicherte Layout.
 
 **Vorübergehend öffnen** öffnet ein gewöhnliches Fenster. **Als neuen Arbeitsbereich sichern**
 legt eine separate Kopie an. Ist das Projekt umgezogen, wähle **Arbeitsbereichspfade ändern…**
@@ -236,13 +268,13 @@ startet nicht im Benutzerordner und behält das unbestätigte Ziel nicht. Corta 
 
 Ziehst du einen von mehreren Tabs heraus, erhält er ein normales Fenster. Ziehst du den einzigen
 Tab ins Leere, verschiebst du das ganze Fenster. Beim Wechsel in ein anderes Fenster laufen die
-Aufgaben weiter. Verlässt der letzte Tab ein Fenster, schließt es sich. Beim nächsten Aktualisieren
-siehst du, welche Tabs du übernommen hast.
+Aufgaben weiter. Beide Arbeitsbereiche speichern ihre Tabs automatisch. Verlässt der letzte Tab
+das Fenster, schließt es sich und behält sein zuletzt gesichertes Layout.
 
 **Fenster ▸ Alle Fenster zusammenführen** behält den aktuellen Tab ausgewählt und überspringt Fenster mit
 angehängten Dialogen. Sind Arbeitsbereiche beteiligt, prüfe das Zielfenster und die Liste der
 Arbeitsbereiche, die geschlossen werden. Sind beide Fensterarten offen, kannst du aus einem
-normalen Fenster **Nur normale Fenster zusammenführen** wählen. Die gesicherten Layouts bleiben erhalten.
+normalen Fenster **Nur normale Fenster zusammenführen** wählen. Der Zielarbeitsbereich speichert die übernommenen Tabs. Geschlossene Arbeitsbereiche behalten ihr Layout.
 
 Über **…** in der Zeile oder **Fenster ▸ Arbeitsbereiche ▸ Arbeitsbereiche verwalten …** kannst du das Layout und die
 vollständigen Pfade prüfen (⌘I), den Arbeitsbereich umbenennen (⌘R) oder entfernen (⌘Delete).
@@ -250,6 +282,44 @@ Unter **Einstellungen ▸ Datenschutz & Sicherheit ▸ Lokale Daten** kannst du 
 Arbeitsbereiche löschen. Geöffnete Fenster laufen als normale Fenster weiter. Projektdateien,
 Fensterwiederherstellung, Verlauf und lokale Kopien von entfernten Dateien bleiben erhalten.
 Namen und bestätigte lokale Pfade stehen im Klartext in `workspaces.json`.
+
+**Fensterlayout vor dem Upgrade.** Bevor V2 eine lesbare `state.json` im alten Format zum ersten Mal ersetzt,
+sichert Corta das Layout in `state.pre-v2.json`. Hat eine vorhandene Kopie einen anderen Inhalt,
+bleiben beide Dateien unverändert.
+
+Wenn du alle Arbeitsbereiche löschst, entfernst du nur die gespeicherten Layouts und die zugehörigen
+Ordnerlesezeichen (`workspace-folders.plist`). Schaltest du `restore-windows` aus, löscht Corta beim nächsten
+Speichern des Fensterlayouts oder beim Beenden die aktuelle `state.json` und die Markierungsdatei `restore-in-progress`.
+In beiden Fällen bleiben `state.pre-v2.json`, `state.failed-restore.json` und `state.unread.json` erhalten.
+Diese Sicherungskopien können vertrauliche Pfade enthalten und haben kein Ablaufdatum.
+
+**Manuell zu v1.9.2 zurückkehren.** Diese Version überspringt Fenster, die im Format 3 oder 4 gespeichert wurden.
+Beende Corta und öffne `~/Library/Application Support/Corta/`. Fahre nur fort, wenn `state.pre-v2.json` vorhanden ist.
+Sichere diese Datei und die aktuelle `state.json` getrennt. Verschiebe die aktuelle `state.json` an einen
+anderen Ort und kopiere `state.pre-v2.json` unter dem Namen `state.json` in den ursprünglichen Ordner.
+Starte v1.9.2 mit aktiviertem `restore-windows`. So kannst du nur das frühere Fensterlayout wiederherstellen.
+Arbeitsbereiche aus V2 werden nicht konvertiert und zuvor laufende Prozesse nicht wiederhergestellt.
+
+<a id="mobile-simulators"></a>
+## Mobile Simulatoren
+
+Klicke auf das Telefonsymbol und wähle ein Gerät oder „Neuer Simulator“. iOS braucht eine passende Xcode-Laufzeit, Android das SDK, den Emulator und ein Systemabbild. Mit einer kompatiblen Xcode-Version bietet der Geräterahmen des iPhone Duo die Originalsteuerung von Apple zum Drehen, Zuklappen, teilweisen Öffnen und Aufklappen. Ohne Rahmen stehen „Aufklappen“ und „Zuklappen“ zur Verfügung. Beende die Aufnahme vor dem Displaywechsel und starte danach eine neue.
+
+Die vier Duo-Tasten sind gleich breit. Ihre Symbole bleiben aufrecht. Zeige auf den Gerätenamen, um den Status zu sehen. Orange bedeutet, dass das Gerät startet oder das erste Bild aussteht. Bei unterstützten Pixel- oder Launcher3-Startbildschirmen schließt ein kurzer, schneller Wisch nach unten bei 1× die App-Übersicht. Außer im Energiesparmodus nutzt die Vorschau zusätzliche Bildpunkte für kleine Schrift.
+
+Bei kompatiblen Versionen erscheint das zugeklappte Gerät größer. Die Auflösung von Bildschirmfotos bleibt gleich. Unter iOS 27.3 kann der Bildschirm beim Wechsel kurz schwarz werden. Nach dem Zuklappen im Querformat kann der Inhalt zunächst auf dem Kopf stehen. Warte vor dem Tippen oder Aufnehmen, bis der Text lesbar ist. Nach zwei Drehungen kann der Inhalt beim Zuklappen seitlich ausgerichtet bleiben.
+
+Rufen Sie nach dem Drehen oder Falten mit `find` die aktuelle Position des Steuerelements ab. Die CLI verwendet für Tipp- und Wischgesten die linke obere Ecke des sichtbaren Displays als Ursprung.
+
+Android fordert standardmäßig 2 GiB Gast-RAM an und behält Auflösung und Bildwiederholrate bei. Für Skripte und KI-Agenten aktiviere das standardmäßig ausgeschaltete `simulator-cli` und öffne einen neuen Bereich.
+
+Wenn `corta sim capabilities` den Eintrag `pinch` enthält, vergrößert `corta sim pinch out` die Ansicht in der iOS-App und `corta sim pinch in` verkleinert sie. Auf dem Trackpad zoomt die Geste die Vorschau.
+
+Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger. Prüfen Sie nach dem Verschieben eines Arbeitsbereichsordners den vorgeschlagenen Pfad vor dem Bestätigen.
+
+Zum Vergrößern mit gedrückter Befehlstaste doppelklicken oder zwei Finger auf dem Trackpad auseinanderziehen. Ein Klick auf den Zoomfaktor oben setzt die Ansicht zurück. Die Android-Vorschau lädt bei Bedarf mehr Pixel bis zur Auflösung des aktiven Displays. Screenshots behalten die Geräteauflösung.
+
+[Konfiguration und Befehle](../../CONFIGURATION.md#simulator-testing) · [Messwerte](../../PERFORMANCE.md#android-emulator-measurements)
 
 <a id="text-fonts-and-themes"></a>
 
@@ -293,6 +363,7 @@ Namen und bestätigte lokale Pfade stehen im Klartext in `workspaces.json`.
   Ein Wechsel blendet das Fenster sanft in seine neuen Farben über. Über **Darstellung ▸ Themeneditor…** oder in der
   Konfigurationsdatei kannst du ein eigenes Thema definieren oder von einem erben und ein paar Farben ändern
   ([Themes](../../CONFIGURATION.md#4-themes)).
+- **Schaltflächen.** Primäre Aktionen verwenden die Akzentfarbe von macOS. Corta wählt je nach Hintergrund eine helle oder dunkle Beschriftung. Ein Wechsel des Terminalthemas ändert die Akzentfarbe der Schaltflächen nicht. In einem inaktiven Fenster kann eine verfügbare Schaltfläche grau erscheinen. Wenn die Glastönung verschwindet, passen sich ausgewählte Segmente und Symbole dem hellen oder dunklen Fenster an.
 - **Unicode.** Chinesischer, japanischer und koreanischer Text belegt zwei Spalten und richtet sich mit allem anderen aus;
   Emoji, kombinierende Zeichen, Flaggen und Emoji-Sequenzen sind jeweils ein Cluster. Zeichen, die der Schrift fehlen,
   kommen aus den Ersatzschriften des Systems. Standardisierte Emoji-Darstellungssequenzen (ein Textzeichen gefolgt von
@@ -303,6 +374,31 @@ Namen und bestätigte lokale Pfade stehen im Klartext in `workspaces.json`.
 - **⌥ als Meta.** Standardmäßig aus, damit ⌥ die Zeichen der Tastaturbelegung tippt. Setze `option-as-meta = true` für
   Meta-Tasten im Emacs-Stil.
 - **Signalton.** Ein Aufblitzen des Bereichs (`bell = visual`) oder ein Ton (`bell = audible`).
+
+Unter **Einstellungen  ▸ Tastatur & Maus** folgen beide ⌥-Tasten mit `inherit` dem standardmäßig ausgeschalteten `option-as-meta`. Mit `left-option = meta` sendet die linke ein vorangestelltes Esc. Mit `right-option = text` tippst du rechts Akzente.
+
+**Darstellung ▸ Schriftdiagnose…** zeigt Zellgröße, tatsächlich verwendete Schriften und fehlende Glyphen für acht Beispiele im aktiven Bereich. Geprüft werden lateinische Zeichen, Han, Kana, Hangul, Emoji und drei Symbole aus Nerd Fonts. Zellübergreifende Ligaturen werden nicht unterstützt.
+
+<a id="private-sessions-and-sharing"></a>
+
+## Private Sitzungen und Teilen
+
+Wähle **Ablage ▸ Neues privates Fenster** (⇧⌘N). Neue Tabs und geteilte Bereiche bleiben privat. Corta lässt sie beim Wiederherstellen, Speichern von Layouts, erneuten Öffnen, übergreifenden Suchen und bei letzten Fehlern aus. Verzeichnis- und SSH-Verlauf, Programmmeldungen, Agentenübertragungen und Simulator-CLI-Zugangsdaten entfallen. Corta bittet die Shell, den Verlauf nicht zu speichern. Eigene Skripte und entfernte Dienste können weiterhin mitschreiben.
+
+**Entfernte Projekte…** öffnet sich aus einem privaten Fenster in einem eigenen Panel. SSH und SFTP bleiben privat. Bewusstes Speichern oder Löschen ändert die gemeinsame Projektliste. Die verwaltete Fernbearbeitung ist deaktiviert. Downloads und Exporte bleiben erhalten.
+
+Auch im separaten SFTP-Browser eines privaten Fensters kannst du Dateien selbst hoch- und herunterladen,
+in der Übersicht öffnen und teilen. Wenn du das Fenster schließt, bleiben die Kopien anderer Apps erhalten.
+
+**Einstellungen  ▸ Datenschutz & Sicherheit ▸ Automatische Kopien nur auf diesem Mac behalten**
+
+Automatische Kopien bleiben in normalen Fenstern standardmäßig auf diesem Mac. Mit `copy-on-select = false` kopierst du nur noch manuell. `copy-on-select-local-only = false` erlaubt dafür die universelle Zwischenablage. Privat sind automatische Kopien und Schreibzugriffe durch Programme auch mit `allow-clipboard-write = true` gesperrt. ⌘C kopiert lokal. Andere lokale Apps können die Kopie lesen.
+
+Wähle unter **Shell ▸ Befehle und Ausgabe** entweder **Auswahl an Agentenbereich senden** oder **Ausgabe des letzten Befehls an Agentenbereich senden** und einen lokalen Agenten im selben Fenster. Die Vorschau maskiert gängige Passwörter, Tokens, URLs mit Zugangsdaten, private Schlüssel und Pfade im Benutzerordner lokal. Du kannst die Quelle weglassen, einen weiteren Pfad wörtlich maskieren oder die Maskierung einmalig abschalten. Prüfe alles auf übersehene Daten. Bestätigen ergänzt nur den Entwurf, ohne ihn abzuschicken.
+
+![Vorschau des Agentenentwurfs mit maskiertem Beispieltoken](../../brand/agent-draft.png)
+
+Aktiviere die standardmäßig ausgeschaltete Simulator-CLI unter **Einstellungen  ▸ Simulatoren** und öffne eine neue normale Shell. Zunächst sind Geräteerkennung und begrenzte Statusabfragen möglich. Wähle im betreffenden Bereich unter **Shell ▸ Terminal und Verbindung ▸ Simulatorberechtigungen…** die Rechte und dann **15 Minuten erlauben**. Installation erfordert auch Steuerung. Dort siehst du die Restzeit und kannst **Zugriff entziehen** wählen. Die Einstellungen begrenzen die Auswahl. Alle Prozesse mit den Zugangsdaten des Bereichs teilen die Freigabe. Eine neue Shell benötigt eine neue Freigabe.
 
 <a id="personalizing-the-terminal"></a>
 
@@ -404,9 +500,10 @@ Ohne die Integration behält die Shell ihr eigenes Tab-Verhalten.
 
 ### Sprache
 
-Die App folgt der bevorzugten Sprache, die macOS für Corta festlegt: Englisch, vereinfachtes und traditionelles
-Chinesisch, Japanisch, Koreanisch, Deutsch, Französisch, Spanisch und brasilianisches Portugiesisch. Starte Corta neu,
-nachdem du seine App-Sprache in macOS geändert hast. Zahlenformate folgen der aktuellen Region.
+Unter **Einstellungen ▸ Allgemein ▸ App-Sprache** stehen Englisch, vereinfachtes und traditionelles Chinesisch,
+Japanisch, Koreanisch, Deutsch, Französisch, Spanisch und brasilianisches Portugiesisch zur Wahl.
+**Systemeinstellung folgen** übernimmt die von macOS für Corta gewählte Sprache. Beende Corta und öffne die App
+erneut, um die Änderung zu übernehmen. Die Region in macOS und die Spracheinstellungen der Shell bleiben unverändert.
 
 <a id="when-a-session-ends"></a>
 
@@ -437,7 +534,7 @@ oder, bei einer Verbindung, **Neu verbinden**; der Fehlertext des Systems steht 
   Konfigurationsdatei (`search-case-sensitive`, `search-regex`). Die Leiste sitzt oben rechts im Bereich und wandert nach
   unten, solange der Cursor oder der aktuelle Treffer darunter läge; in einer schmalen Teilung wird sie schmaler, statt
   den Bereich zu verdecken. Jeder Bereich hat seine eigene Leiste.
-- **Auswählen.** Ziehen zum Auswählen, Doppelklick für ein Wort, Dreifachklick für eine Zeile. Eine fertige Auswahl wird
+- **Auswählen.** Ziehen zum Auswählen, Doppelklick für ein Wort, Dreifachklick für eine Zeile. In normalen Fenstern wird eine fertige Auswahl
   sofort kopiert (`copy-on-select`); ⌘C kopiert ebenfalls. Eine Kopie bestätigt ein Lichtband, das einmal
   über den kopierten Text gleitet (ein einzelnes sanftes Aufleuchten bei Bewegung reduzieren), oder ein Hinweis, wenn der Text
   aus dem Blick gescrollt ist. In einem Programm, das die Maus verwendet – `vim`, `htop` –,
@@ -448,12 +545,11 @@ oder, bei einer Verbindung, **Neu verbinden**; der Fehlertext des Systems steht 
   (oder `bash <(curl …)` und Verwandten), sudo, erzwungenem rekursivem Löschen, einer Fortsetzung mit Backslash oder
   unsichtbaren / bidirektionalen Zeichen. Prüfe die Risikohinweise und die Textvorschau, bevor du **Einfügen** oder
   **Abbrechen** wählst; versteckte Zeichen erscheinen als Codes wie `⟦U+202E⟧`. **Für diesen Bereich nicht mehr warnen**
-  gilt, bis dieser Bereich geschlossen wird. Mit `paste-warning = always` warnt Corta bei jedem mehrzeiligen Einfügen,
-  mit `off` gar nicht. Das sind vorsichtige Muster, kein Shell-Parser und keine Garantie, dass anderer Text sicher ist.
+  gilt, bis dieser Bereich geschlossen wird. Standard ist `paste-warning = dangerous`. Das ältere `always` wirkt genauso. `off` schaltet nur normale Warnungen aus. Für Produktion bleibt die Bestätigung erforderlich. Das sind vorsichtige Muster, kein Shell-Parser und keine Garantie, dass anderer Text sicher ist.
   Eine große Einfügung, die die Shell noch abarbeitet, lässt sich mit ⌃C abbrechen: Der noch nicht gesendete Teil wird
   verworfen, und der Interrupt geht direkt durch.
 
-  Einfügevorgänge über 64 KiB werden im Hintergrund geprüft; das Fenster bleibt bedienbar. Erneutes Einfügen ersetzt den noch geprüften Text. Über 4 MiB wird nichts gesendet und Corta meldet dies. Ein Programm kann Bracketed Paste einschalten, ohne es tatsächlich zu verstehen. Ein Zeilenumbruch wird deshalb vorher angekündigt, ob der Modus an ist oder nicht.
+  Einfügevorgänge über 64 KiB werden im Hintergrund geprüft; das Fenster bleibt bedienbar. Erneutes Einfügen ersetzt den noch geprüften Text. Über 4 MiB wird nichts gesendet und Corta meldet dies.
 - **Dateien ablegen.** Lege Dateien oder von anderen Apps bereitgestellte Dateien auf einem Bereich ab, um ihre Pfade in Anführungszeichen über den Einfügekanal einzutragen, ohne Return. Beim Überfahren beginnt kein Download. Der Empfang läuft asynchron und wartet höchstens 120 Sekunden; Fehler erscheinen im Bereich. Ändert sich währenddessen die Sitzung oder die Vordergrund-Prozessgruppe, verwirft Corta das Ablegen.
 
   **Eine Datei aus dem Finder wird dort verwendet, wo sie liegt, und Corta entfernt sie nie. Eine Datei, die nur eine andere App liefern kann, etwa aus Fotos oder ein Mail-Anhang, kommt als temporäre Kopie an:** Sichere sie an anderer Stelle, wenn du sie behalten willst. Die Kopie verschwindet, wenn ihr Bereich geschlossen wird, auch mit seinem Tab oder Fenster, oder wenn Corta endet. Ein danach noch laufendes Programm kann sie nicht mehr lesen, und ein anderswohin kopierter Pfad gilt nicht mehr. Das gilt auch für alte Pfade im Verlauf und in der Shell-Historie, und ⇧⌘T bringt einen Bereich ohne seine Kopien zurück. Beim Verschieben des Bereichs in einen anderen Tab oder ein anderes Fenster bleiben sie erhalten. Hält ein anderes Programm eine Datei offen oder gibt es einen System-Snapshot, wird der Platz eventuell erst später frei. **Einstellungen ▸ Datenschutz & Sicherheit ▸ Lokale Daten** zeigt den Platz und bietet **Jetzt entfernen …**.
@@ -480,6 +576,26 @@ oder, bei einer Verbindung, **Neu verbinden**; der Fehlertext des Systems steht 
 
   Verlauf löschen und Terminal zurücksetzen fragen zuerst und sagen, wie viele Zeilen sie verwerfen würden – außer
   der Verlauf ist leer oder `confirm-close = false` schaltet die Frage ab.
+
+<a id="inspect-a-failed-command"></a>
+
+### Fehlgeschlagene Befehle untersuchen
+
+Wähle unter **Fenster ▸ Zuletzt fehlgeschlagene Befehle…** mit ↑↓ einen Befehl. ⌘I (**Fehler prüfen**) gruppiert wiederholte Fehler nach Datei mit Zeile und Spalte. Return springt zum Befehl. **Im Editor öffnen** nutzt `open-file-command`. Relative Pfade beziehen sich auf den ursprünglichen lokalen Ordner. Entfernte Dateien erfordern einen absoluten Pfad und dieselbe aktive Hostverbindung. **Kontext kopieren** kopiert nur auf diesen Mac. **Zum KI-Entwurf …** zeigt den maskierten Ausschnitt, Bereichsnamen und Exit-Status vor dem Hinzufügen zum Entwurf.
+
+<a id="keyboard-copy-mode"></a>
+
+### Kopieren per Tastatur
+
+Beende die Zeicheneingabe und schließe **Text verfassen…**. Wähle **Bearbeiten ▸ Tastatur-Kopiermodus umschalten**. Pfeile oder `hjkl` bewegen den Cursor, `w b` springen wortweise, `0 $` zum Zeilenrand, `g G` zum Dokumentrand, Bild auf/ab seitenweise. `v` oder Leertaste, ⇧V und ⌃V wählen Zeichen, logische Zeilen oder Rechtecke. `t` markiert URL, Dateiverweis oder Wort. `[`, `]` und `o` wählen die vorige, nächste oder aktuelle abgeschlossene Befehlsausgabe. `y` oder Return kopiert und beendet, Esc oder `q` beendet ohne Kopie. Scrollposition und noch vorhandene Auswahl werden wiederhergestellt.
+
+<a id="reuse-a-recent-argument"></a>
+
+### Ein kürzlich verwendetes Argument übernehmen
+
+Filtere unter **Bearbeiten ▸ Letztes Argument wiederverwenden …** Pfade, Git-Hashes und Branches, Container, Pods, Ports sowie Anfrage- und Trace-IDs im aktuellen Bereich. Prüfe die Anführungszeichen. **Zum Entwurf hinzufügen** hängt ein Argument an den Entwurf an. Es erfolgt weder eine Shell-Eingabe noch ein eigener Verlauf. Zeilen mit üblichen Hinweisen auf Zugangsdaten entfallen.
+
+Beide Prüfungen lesen auf Abruf bis zu 2.048 physische Zeilen und 384.000 Zellen. Unvollständige logische Zeilen und solche über 4.096 UTF-8-Bytes entfallen. Die Liste enthält bis zu 100 Diagnosen oder 80 verschiedene Argumente. Wähle bei geänderter Quelle oder Sitzung erneut.
 
 <a id="links-and-file-references"></a>
 
@@ -537,6 +653,8 @@ Mit geladenen Hooks, ob automatisch oder über die Startdatei:
   Zeilen werden ebenfalls gemeldet. Hat sich der ursprüngliche Text geändert oder ist er abgelaufen, suche erneut. Ein Suchverlauf
   wird nicht gespeichert.
 
+  **Alle Fenster** schließt weitere Fenster ein. Private Bereiche bleiben ausgeschlossen. Mehrere Wörter filtern Host, Ordner und Vordergrundprogramm. **Fehlgeschlagene Befehle** und **Letzter Befehl** brauchen erhaltene Markierungen für Prompt, Ausgabebeginn und Abschluss. Ohne Ausgabegrenzen bleibt der Text unter **Alle Ausgaben** auffindbar. Die Kopiertaste am Treffer kopiert die zugehörige Ausgabe vollständig auf diesen Mac.
+
 - **Zuletzt fehlgeschlagene Befehle.** Wähle **Fenster ▸ Zuletzt fehlgeschlagene Befehle…** oder suche die Aktion in der
   Befehlspalette. Jede Zeile zeigt Arbeitsbereich (falls vorhanden), Tab, Bereich, gemeldeten Exit-Status und Uhrzeit. Teilen zwei
   Tabs im selben Fenster denselben Titel, unterscheidet sie die Tab-Nummer. Klicke auf eine Zeile oder nutze ↑, ↓ und Return, um
@@ -584,7 +702,7 @@ Aus der Befehlspalette:
 
 Das Ordnersymbol in der Titelleiste steht ebenfalls für das Verzeichnis: Ziehe es oder ⌘-klicke darauf, um den Pfad zu
 sehen. Ist `directory-history` an (Standard), merkt sich Corta die lokalen Verzeichnisse, in denen deine Befehle liefen.
-Noch listet nichts in der App sie auf; **Einstellungen ▸ Datenschutz & Sicherheit ▸ Verlauf** zeigt, wie viele es sind,
+Mit ⇧⌘J findest du die letzten Verzeichnisse. **Einstellungen ▸ Datenschutz & Sicherheit ▸ Verlauf** zeigt, wie viele es sind,
 und löscht sie.
 
 <a id="directory-suggestions-zsh"></a>
@@ -667,6 +785,27 @@ oder speichert vorgeschlagenen Text nie. Reste mit mehr als 128 Unicode-Zeichen 
 Corta verwendet das OpenSSH des Systems – deine `~/.ssh/config`, Schlüssel, Agent und `ProxyJump` gelten alle – und hat
 keine eigene SSH-Implementierung.
 
+<a id="preview-or-share-an-sftp-file"></a>
+
+### Eine SFTP-Datei ansehen oder teilen
+
+Wähle eine einzelne reguläre Datei aus. Die Leertaste öffnet die **Übersicht**. Zum Teilen wähle **Teilen …**
+im Kontextmenü. In beiden Fällen lädt Corta eine temporäre Kopie über die Warteschlange herunter. Prüfe zuerst
+die Dateigröße und mit wem du die Datei teilst. Du kannst den Download in der Übertragungsliste abbrechen.
+
+Schließt du die Übersicht, gibt Corta die Vorschaukopie frei. Brichst du die Auswahl des Dienstes ab,
+gibt Corta nur die zum Teilen geladene Kopie frei. Der gewählte Dienst kann die Datei noch lesen,
+nachdem du den SFTP-Browser geschlossen hast. Meldet er kein Ergebnis, kann die temporäre Kopie länger
+erhalten bleiben. Corta kann bereits beim Empfänger gespeicherte Kopien nicht zurückholen.
+
+<a id="mark-a-production-or-staging-server"></a>
+
+### Produktions- und Staging-Server kennzeichnen
+
+Trage unter **Shell ▸ Terminal und Verbindung ▸ Serverumgebungen…** etwa `production:api, staging:preview` ein oder nutze `server-environments` (Standard `none`). Pro Hostname oder SSH-Alias gilt eine exakte Regel ohne Beachtung von Großschreibung, Benutzer und Port. Von Corta gestartete Verbindungen können rot für Produktion oder orange für Staging markiert sein.
+
+Bestätige jedes Einfügen in Produktion, auch bei abgeschalteten normalen Warnungen. Mit einer Produktionsregel gilt das auch für ungeklärte entfernte Ziele, etwa manuell gestartetes SSH. Wechselt das geschützte Ziel oder die Vordergrundprozessgruppe, wird das Einfügen abgebrochen. Der verwaltete Remote-Editor warnt vor Produktionsuploads und wählt standardmäßig Abbrechen. Direkte Eingaben und Skripte sind ausgenommen.
+
 <a id="link-a-remote-project"></a>
 
 ### Ein entferntes Projekt verknüpfen
@@ -680,7 +819,7 @@ keine eigene SSH-Implementierung.
 
 **Kopien prüfen** vergleicht lokale Dateien mit den zuletzt bekannten entfernten Versionen. Die Prüfung läuft offline und erkennt keine neuere Serveränderung. Eine übersprungene Übertragung kann weiterhin lokale Änderungen enthalten. Eine Datei in Verwendung kann bereits der letzten Kopie entsprechen. Die Liste kennzeichnet nicht prüfbare Kopien, Konflikte und Übertragungen getrennt. Entscheide in den normalen Hinweisen der entfernten Bearbeitung, was hochgeladen wird. Prüfe nach Änderungen erneut.
 
-**Link entfernen…** vergisst nur diese Zuordnung. Links sind unabhängig von gespeicherten Layouts, daher kannst du einen Link auch nach dem Löschen des Arbeitsbereichs entfernen. Du erreichst sie unter **Einstellungen ▸ Datenschutz & Sicherheit ▸ Lokale Daten ▸ Entfernte Projekte…**.
+**Link entfernen…** vergisst nur diese Zuordnung. Links sind unabhängig von gespeicherten Layouts, daher kannst du einen Link auch nach dem Löschen des Arbeitsbereichs entfernen. Du erreichst sie unter **Einstellungen ▸ Arbeitsbereiche ▸ Entfernte Projekte…**.
 
 - **Das Host-Kennzeichen.** Ein Bereich, der mit einem anderen Rechner verbunden ist, zeigt *Entfernt:* am Anfang des
   Fenstertitels. Es nennt Host und Ordner, wenn die entfernte Shell sie meldet (dort ist die Shell-Integration
@@ -706,7 +845,7 @@ keine eigene SSH-Implementierung.
   zuerst die Dateien dieses Hosts an; drücke Return oder **Dateien durchsuchen**, um sie zu öffnen.
 - **Entfernte Dateien durchsuchen …** öffnet einen SFTP-Browser für den Host des Bereichs: auflisten, hochladen,
   herunterladen, umbenennen und löschen. Die erste Verbindung zu einem Host bittet dich, den Hostnamen zu bestätigen.
-  Übertragungen werden nach einer Unterbrechung fortgesetzt und überschreiben nie ohne Nachfrage eine Datei.
+  Unterbrochene Übertragungen kannst du fortsetzen. Vor dem Überschreiben einer Datei fragt Corta nach.
   Ein Ordner-Download stoppt, wenn ein Name mit einer `.corta-part`-Zwischendatei kollidiert, und bewahrt die vorhandene
   Datei. Wähle ein anderes Ziel oder kläre diese Datei einzeln; ein ordnerweites Überschreiben kann keine Teildatei verschlucken.
 - **Im Browser**, wie im Finder: ⌘[ und ⌘] gehen zurück und vor, ⌘↑ zum übergeordneten Ordner, ⌘R aktualisiert,
@@ -730,8 +869,9 @@ keine eigene SSH-Implementierung.
 Fragt der Server nach einem Passwort, einer Schlüssel-Passphrase oder einem Einmalcode, oder ist ein Host neu und sein
 Schlüssel braucht deine Entscheidung, fragt der Browser in einem Dialog auf seinem Fenster und reicht deine Antwort an
 OpenSSH weiter; nichts wird gespeichert, sodass ein erneutes Verbinden wieder fragt. **Verbindung abbrechen** im
-Passwort-Dialog beendet diesen Verbindungsversuch und kehrt zum Host-Feld zurück – es wird nicht als leeres Passwort
-gesendet. **Abbrechen** bei der Passphrase eines Schlüssels überspringt nur diesen Schlüssel, und ssh versucht die
+Passwortdialog beendet nur den aktuellen Verbindungsversuch dieses Fensters und führt dich zurück zum Host-Feld.
+In anderen Fenstern bleiben die Anmeldedialoge auch bei demselben Host geöffnet.
+**Abbrechen** bei der Passphrase eines Schlüssels überspringt nur diesen Schlüssel, und ssh versucht die
 nächste Anmeldeart. Der Hostschlüssel-Dialog zeigt den Fingerabdruck und hat „Abbrechen“ als Standard. Ein Schlüssel im
 `ssh-agent` oder im Schlüsselbund, oder eine bestehende `ControlMaster`-Verbindung aus deinem Terminal, meldet sich ohne
 Nachfrage an.
@@ -752,7 +892,19 @@ abgebrochen und der Upload erneut angeboten – eine hängende Verbindung hält 
 
 Bei `ProxyJump` oder `ProxyCommand` kann ein Zwischenhost fragen. Der Dialogtitel weist darauf hin, und der Hinweis zum Hostschlüssel sagt, dass der Fingerabdruck nicht zum Ziel gehört. Prüfe den Fragesteller, bevor du das Passwort des Ziels eingibst. Jeder Verbindungsschritt hat 30 Sekunden Zeit; die Anzeige eines Anmeldedialogs zählt nicht mit. Danach ist ein neuer Versuch möglich.
 
-Eine Übertragung lässt sich auch während der Zielprüfung abbrechen. Beim Abbruch einer fortgesetzten Übertragung bleibt die Teildatei erhalten; die Schaltfläche zum Wiederholen setzt dort fort. Antwortet die lokale Festplatte bei der Prüfung nicht binnen fünf Sekunden, schlägt diese Zeile mit Wiederholungsmöglichkeit fehl; das Fenster bleibt bedienbar. Ein fehlgeschlagener erneuter Download meldet den Fehler und bietet die Konfliktentscheidung wieder an, ohne die lokale Kopie zu ändern. Während des Downloads gespeicherte Änderungen bleiben erhalten und benötigen eine neue Freigabe.
+Du kannst eine Übertragung auch während der Zielprüfung abbrechen. Brichst du eine fortgesetzte Übertragung ab,
+bleibt die Teildatei (`.corta-part`) erhalten. Klickst du in der Zeile auf **Wiederholen**, vergleicht Corta
+die gespeicherten Bytes mit dem Anfang der Quelldatei, bevor es Daten anhängt. Bei großen Dateien kann das dauern.
+Bei einem Upload muss Corta dazu unter Umständen die Teildatei auf dem Server lesen.
+Weichen die Daten voneinander ab, bleibt die Teildatei unverändert. Starte die Übertragung erneut und wähle
+**Beide behalten**, um die Datei unter einem neuen Namen zu speichern, oder **Ersetzen**, um die Teildatei zu
+ersetzen und von vorn zu beginnen.
+
+Schlagen beim Hochladen sowohl das Ersetzen der Zieldatei als auch das Wiederherstellen der alten Datei fehl,
+prüfe die in der Fehlermeldung genannten Pfade der alten (`.corta-old-…`) und der neuen Datei (`.corta-part`).
+Sichere beide vor einem erneuten Versuch getrennt. Lösche oder überschreibe keine der beiden Dateien.
+
+Antwortet die lokale Festplatte bei der Prüfung nicht binnen fünf Sekunden, schlägt diese Zeile mit Wiederholungsmöglichkeit fehl; das Fenster bleibt bedienbar. Ein fehlgeschlagener erneuter Download meldet den Fehler und bietet die Konfliktentscheidung wieder an, ohne die lokale Kopie zu ändern. Während des Downloads gespeicherte Änderungen bleiben erhalten und benötigen eine neue Freigabe.
 
 <a id="images-in-the-terminal"></a>
 
@@ -772,6 +924,14 @@ etwa `timg` oder `chafa`, funktionieren ebenfalls, solange sie das Bild selbst s
 von einem Programm genannten Dateipfad zu lesen, und Animation wird nicht unterstützt. Ein Bild, das größer als der
 Bereich ist, wird passend skaliert.
 
+<a id="simulators"></a>
+
+## Simulatoren
+
+Wähle im Menü „Darstellung“ den Eintrag **Simulator-Seitenleiste ein-/ausblenden**. Wähle ein Gerät oder **Neuer Simulator**. Prüfe bei Android die API-Stufe, die Architektur und die Variante des Systemabbilds.
+
+Öffne auf dem laufenden Gerät **Apps** und gib einen Teil des Namens oder der Kennung ein. Nach dem Leeren bleibt der Fokus im Suchfeld. Wähle nach einer Installation **App-Liste aktualisieren**.
+
 <a id="the-command-palette"></a>
 
 ## Die Befehlspalette
@@ -781,6 +941,8 @@ Tippe ein paar Buchstaben und drücke Return. Buchstaben passen in ihrer Reihenf
 (`spr` findet Split Pane Right); auch der Name einer Gruppe (`panes`) oder der Konfigurationsname eines Befehls
 (`new-tab`) findet ihn. Kürzlich ausgeführte Befehle stehen oben. Ein Klick auf ein anderes Fenster schließt die Palette
 und lässt dieses Fenster vorne. Sie ist der schnellste Weg zu den Befehlen ohne Standard-Kurzbefehl.
+
+Die Überschriften gliedern die Treffer. Beim Wechsel mit den Pfeiltasten liest VoiceOver den ausgewählten Eintrag und den zugewiesenen Kurzbefehl vor. Der Fokus bleibt im Suchfeld.
 
 <a id="macos-integration"></a>
 
@@ -814,14 +976,10 @@ erwarten kannst.
   klassische Queue als Kompatibilitätsmaßnahme gegen einen WindowServer-Absturz (#380); die obigen Latenzwerte wurden auf
   diesem System nicht gemessen. (`CORTA_DIRECT_FULLSCREEN=0` in der Startumgebung deaktiviert die Vollbild-Änderungen,
   aber nicht den Kompatibilitätspfad für macOS 26.)
-- **Ausgabe lesen und anzeigen haben getrennte Takte.** Der PTY-Leser parst weiter, während der Bildschirm den neuesten
-  Zustand im Takt des Displays darstellt. Ein gemessener Benchmark des Kerndurchsatzes erreichte 317,3 MiB/s; diese Zahl
-  schließt PTY-I/O, Rendering und Anzeige aus und ist keine versprochene Geschwindigkeit für ein echtes Build-Log oder `yes`.
+- **Lesen und Anzeigen laufen getrennt.** Der PTY-Leser analysiert weiter, während das Display den aktuellen Stand anzeigt. [Performance §5.33](../../PERFORMANCE.md#533-terminal-v2-measurements) trennt die V2-Messungen für Parser, PTY-Eingabe und Darstellung.
 - **Scrollen und Vollbildprogramme zeichnen nur neu, was sich geändert hat.** vim, less, tmux und eine Statuszeile
   scrollen, indem sie bereits Gezeichnetes verschieben.
-- **Langer Verlauf bleibt klein.** Der Verlauf wird im Speicher komprimiert, während er hinausscrollt – der gemessene
-  Speicherzuwachs für 100.000 Zeilen mit 120 Spalten lag bei etwa 11 MiB –, und Suche, Kopieren und Größenänderung
-  arbeiten direkt darauf.
+- **Der Verlauf wird im Speicher komprimiert.** Beim Wechsel von 120 auf 140 Spalten bei 100.000 Zeilen sank fünf Sekunden nach der erneuten Komprimierung der Median des physischen Speicherbedarfs des Benchmark-Prozesses von 277,0 auf 10,7 MiB. Der Bedarf hängt von Text und Fenstergröße ab.
 - **Leerlauf heißt Leerlauf.** Ein blinkender Cursor wird von macOS animiert statt von Corta neu gezeichnet, eine Shell im
   Leerlauf verursacht keine periodischen Aufwachvorgänge, und ein verdecktes oder minimiertes Fenster hört ganz auf zu zeichnen.
 - **Verborgene Bereiche treten zurück.** Zwei Sekunden, nachdem ein Bereich verborgen wurde – ein anderer Tab, ein
@@ -888,6 +1046,8 @@ bind.equalize-panes = ctrl+cmd+e
 bind.close =
 ```
 
+Mit `sequence.split-right = ctrl+cmd+k > r` drückst du im Terminal ⌃⌘K und binnen 1,25 Sekunden R. Esc bricht ab. Die erste Kombination muss frei sein und ⌘ enthalten. ⌘D bleibt aktiv. Laufende Zeicheneingabe und der Tastaturkopiermodus haben Vorrang.
+
 **Hilfe ▸ Tastaturkürzel** zeigt die geltenden Kurzbefehle in ausgerichteten Spalten; Befehle ohne Belegung sind mit
 **Nicht festgelegt** beschriftet. Das Kontextmenü des Terminals zeigt dieselben konfigurierten Kurzbefehle.
 
@@ -901,6 +1061,9 @@ maßgebliche Liste:
 | Befehl | Kurzbefehl |
 | --- | --- |
 | Neues Fenster / Neuer Tab | ⌘N / ⌘T |
+| Neues privates Fenster | ⇧⌘N |
+| Schnellwechsel… | ⇧⌘J |
+| Zum nächsten wartenden Bereich springen | ⌥⌘J |
 | Schließen | ⌘W |
 | Bereich nach rechts / unten teilen | ⌘D / ⇧⌘D |
 | Fokus verschieben | ⌥⌘ + Pfeil |

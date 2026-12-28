@@ -56,17 +56,16 @@ struct SFTPDragProviderTests {
         window.layoutIfNeeded()
         window.contentView?.layoutSubtreeIfNeeded()
         defer { window.close(); model.disconnect(); model.removeDragStaging() }
-        func listing(in view: NSView) -> NSOutlineView? {
-            if let outline = view as? NSOutlineView { return outline }
+        func listing(in view: NSView) -> SFTPTableView? {
+            if let outline = view as? SFTPTableView { return outline }
             return view.subviews.lazy.compactMap { listing(in: $0) }.first
         }
         await waitUntil("the row is listed") {
             window.contentView?.layoutSubtreeIfNeeded()
             return window.contentView.flatMap { listing(in: $0) }?.numberOfRows == 1
         }
-        let outline = try #require(window.contentView.flatMap { listing(in: $0) })
-        let row = try #require(outline.item(atRow: 0))
-        let writer = try #require(outline.dataSource?.outlineView?(outline, pasteboardWriterForItem: row))
+        let table = try #require(window.contentView.flatMap { listing(in: $0) })
+        let writer = try #require(table.dataSource?.tableView?(table, pasteboardWriterForRow: 0))
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         #expect(pasteboard.writeObjects([writer]))

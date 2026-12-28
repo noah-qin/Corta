@@ -52,7 +52,7 @@ struct ComposerView: View {
     }
 
     /// The palette's shape, a little tighter for a smaller surface.
-    private static let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: CortaDesign.Radius.panel, style: .continuous)
 
     var body: some View {
         GlassEffectContainer {
@@ -76,7 +76,7 @@ struct ComposerView: View {
                 HStack(spacing: 12) {
                     if model.canRecover {
                         Button(L10n.text("composer.recover"), action: model.onRecover)
-                            .buttonStyle(.glass)
+                            .cortaSecondaryGlassButton()
                             .accessibilityIdentifier("composer-recover")
                     } else {
                         Text(L10n.text("composer.hint"))
@@ -90,15 +90,14 @@ struct ComposerView: View {
                     Button(action: model.onClose) {
                         Text(L10n.text("common.close")).frame(minWidth: 56)
                     }
-                    .buttonStyle(.glass)
+                    .cortaSecondaryGlassButton()
                     Button(action: model.onSend) {
                         Text(L10n.text("composer.send")).frame(minWidth: 56)
                     }
-                    .buttonStyle(.glassProminent)
+                    .cortaPrimaryGlassButton()
                     .disabled(model.isEmpty)
                     .help(L10n.text("composer.hint"))
                 }
-                .buttonBorderShape(.capsule)
             }
             .padding(12)
             .cortaGlass(in: Self.shape, opaque: accessibility.reduceTransparency)

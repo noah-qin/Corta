@@ -118,8 +118,7 @@ extension WorkspaceLiveSyncTests {
         let savedLocal = WorkspacePane(isFocused: true, start: .localDirectory(root.path))
         let sshResult = WorkspaceLiveSync.resolveStart(
             pending: nil,
-            localOverride: false,
-            imported: false,
+            origin: (localOverride: false, imported: false),
             isHandTypedRemote: true,
             proposal: .init(.manualRemote(fallbackDirectory: nil)),
             saved: savedLocal)
