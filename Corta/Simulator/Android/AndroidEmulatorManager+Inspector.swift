@@ -53,21 +53,25 @@ nonisolated extension AndroidEmulatorManager {
         var state = SimulatorInspectorState()
         if let out = await nightOut, out.status == 0 {
             let text = String(decoding: out.stdout, as: UTF8.self).lowercased()
-            state.appearance = text.contains("yes") ? .dark : .light
+            switch text.trimmingCharacters(in: .whitespacesAndNewlines) {
+            case "night mode: yes", "yes": state.appearance = .dark
+            case "night mode: no", "no": state.appearance = .light
+            default: break
+            }
         }
         if let out = await fontOut, out.status == 0 {
             let text = String(decoding: out.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            if let scale = Double(text) {
+            if let scale = Double(text), scale.isFinite, scale > 0 {
                 state.contentSize = nearestContentSize(forFontScale: scale)
             }
         }
         if let out = await contrastOut, out.status == 0 {
             let text = String(decoding: out.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            state.increaseContrast = (text == "1")
+            if text == "1" || text == "0" { state.increaseContrast = text == "1" }
         }
         if let out = await animOut, out.status == 0 {
             let text = String(decoding: out.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            if let scale = Double(text) {
+            if let scale = Double(text), scale.isFinite, scale >= 0 {
                 state.reduceMotion = (scale == 0)
             }
         }

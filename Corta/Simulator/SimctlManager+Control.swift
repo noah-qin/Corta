@@ -251,13 +251,17 @@ nonisolated extension SimctlManager {
             let value = String(decoding: out.stdout, as: UTF8.self)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased()
-            state.increaseContrast = (value == "enabled")
+            if value == "enabled" || value == "disabled" { state.increaseContrast = value == "enabled" }
         }
         if let out = await reduceMotionOut, out.status == 0 {
             let value = String(decoding: out.stdout, as: UTF8.self)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased()
-            state.reduceMotion = (value == "1" || value == "true" || value == "yes")
+            switch value {
+            case "1", "true", "yes": state.reduceMotion = true
+            case "0", "false", "no": state.reduceMotion = false
+            default: break
+            }
         }
         return state
     }
