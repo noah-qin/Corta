@@ -11849,8 +11849,8 @@
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "Guarda una copia local antes de decidir en el diálogo de conflicto si quieres sobrescribir el archivo remoto."
+            "state": "needs_review",
+            "value": "Antes de decidir en el diálogo de conflicto si quieres sobrescribir el archivo remoto, haz una copia de seguridad del archivo local editado."
           }
         },
         "pt-BR": {
