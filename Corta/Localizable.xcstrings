@@ -82240,7 +82240,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Buscar painéis, pastas, áreas de trabalho ou ramos"
+            "value": "Buscar painéis, pastas, espaços de trabalho ou branches do Git"
           }
         }
       }
@@ -82476,7 +82476,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Abrir área de trabalho"
+            "value": "Abrir espaço de trabalho"
           }
         }
       }
