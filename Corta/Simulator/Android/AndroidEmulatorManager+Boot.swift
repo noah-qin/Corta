@@ -253,7 +253,17 @@ nonisolated extension AndroidEmulatorManager {
         _ = try await bootIfNeeded(udid: udid)
     }
 
-    static func erase(udid: String, avdRootOverride: URL? = nil) async throws {
+    /// Only covers the matching entries from this listing. A failed directory
+    /// removal may already have removed some of its contents.
+    enum EraseResult: Sendable, Equatable {
+        case noMatches, removed, partial, failed, unreadable
+    }
+
+    @discardableResult
+    static func erase(
+        udid: String, avdRootOverride: URL? = nil,
+        remove: @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
+    ) async throws -> EraseResult {
         guard let avdName = avdName(from: udid) else {
             throw CortaIPCError(code: "INVALID_DEVICE", message: "Invalid Android AVD identifier: \(udid)")
         }
@@ -268,19 +278,29 @@ nonisolated extension AndroidEmulatorManager {
         } else {
             throw CortaIPCError(code: "DEVICE_NOT_FOUND", message: "Could not locate AVD directory for \(avdName).")
         }
-        let fileManager = FileManager.default
-        guard let items = try? fileManager.contentsOfDirectory(at: avdDir, includingPropertiesForKeys: nil) else {
-            return
+        let items: [URL]
+        do {
+            items = try FileManager.default.contentsOfDirectory(at: avdDir, includingPropertiesForKeys: nil)
+        } catch {
+            return .unreadable
         }
+        var removed = false
+        var failed = false
         for item in items {
             let name = item.lastPathComponent
-            if name.hasPrefix("userdata-qemu.img")
+            guard name.hasPrefix("userdata-qemu.img")
                 || name.hasPrefix("cache.img")
                 || name.hasPrefix("encryptionkey.img")
                 || name == "snapshots"
-            {
-                try? fileManager.removeItem(at: item)
+            else { continue }
+            do {
+                try remove(item)
+                removed = true
+            } catch {
+                failed = true
             }
         }
+        if failed { return removed ? .partial : .failed }
+        return removed ? .removed : .noMatches
     }
 }
