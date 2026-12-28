@@ -225,7 +225,9 @@ extension PaneSearchTests {
         await search.task?.value
         #expect(left.snapshots == 1 && right.snapshots == 1)
         #expect(search.rows.count == 2 && !search.hasOlder)
-        search.move(1)
+        #expect(!search.move(-1))
+        #expect(search.move(1))
+        #expect(!search.move(1))
         let row = try #require(search.current)
         #expect(search.reveal(row.id))
         #expect(scope.opened == scope.sources?.last?.pane)

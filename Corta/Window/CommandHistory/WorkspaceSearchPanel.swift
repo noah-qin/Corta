@@ -122,7 +122,7 @@ final class WorkspaceSearchPanel: NSPanel, NSWindowDelegate {
               event.modifierFlags.isDisjoint(with: [.option, .control, .command, .shift]) else { return false }
         switch event.keyCode {
         case 125, 126:
-            search.move(event.keyCode == 125 ? 1 : -1)
+            guard search.move(event.keyCode == 125 ? 1 : -1) else { return true }
             if let row = search.current {
                 NSAccessibility.post(element: self, notification: .announcementRequested,
                                      userInfo: [.announcement: label(for: row),

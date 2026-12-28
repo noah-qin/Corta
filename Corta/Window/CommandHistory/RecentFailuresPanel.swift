@@ -39,6 +39,8 @@ final class FailureSelection {
 
     var current: RecentFailures.Row? { summary.rows.first { $0.id == selected } }
 
+    var refreshMessage: String { notice ?? summary.counts }
+
     func refresh(_ value: RecentFailures) {
         let previous = selected
         summary = value
@@ -52,12 +54,15 @@ final class FailureSelection {
         }
     }
 
-    func move(_ step: Int) {
+    @discardableResult
+    func move(_ step: Int) -> Bool {
         let rows = summary.rows
-        guard !rows.isEmpty else { return }
+        guard !rows.isEmpty else { return false }
+        let previous = selected
         let index = rows.firstIndex(where: { $0.id == selected }) ?? (step > 0 ? -1 : rows.count)
         selected = rows[min(rows.count - 1, max(0, index + step))].id
         notice = nil
+        return selected != previous
     }
 
     func report(_ outcome: RecentFailures.Outcome) {
@@ -100,7 +105,7 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
     }
 
     func present() {
-        refresh()
+        selection.refresh(RecentFailures(panes: AgentDirectory.panes))
         if !isVisible {
             let shown = min(6, selection.summary.rows.count)
             var size = Self.initialSize
@@ -114,11 +119,12 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
             }
         }
         makeKeyAndOrderFront(nil)
+        announce(selection.refreshMessage)
     }
 
     func refresh() {
         selection.refresh(RecentFailures(panes: AgentDirectory.panes))
-        announce(selection.notice ?? selection.summary.counts)
+        announce(selection.refreshMessage)
     }
 
     func jump(_ target: RecentFailures.Target, inspect: Bool = false) {
@@ -170,7 +176,7 @@ final class RecentFailuresPanel: NSPanel, NSWindowDelegate {
         guard modifiers.isEmpty else { return false }
         switch event.keyCode {
         case 125, 126:
-            selection.move(event.keyCode == 125 ? 1 : -1)
+            guard selection.move(event.keyCode == 125 ? 1 : -1) else { return true }
             announce(selection.current?.label)
         case 36, 76:
             if !event.isARepeat, let target = selection.current?.id {

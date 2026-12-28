@@ -342,7 +342,7 @@ extension SFTPBrowserView {
             }.disabled(model.selectedEntries.count != 1)
             Button(L10n.text("sftp.action.edit")) { model.requestEdit() }.disabled(!model.canEditSelection)
             Button(L10n.text("sftp.action.delete"), role: .destructive) { model.requestDelete(model.selectedEntries) }
-                .disabled(model.selectedEntries.isEmpty || model.isLoading || model.isDeleting)
+                .disabled(!model.canDeleteSelection)
             Divider()
             Button(L10n.text("sftp.action.up")) { model.navigateUp() }
                 .disabled(model.currentPath == "/")

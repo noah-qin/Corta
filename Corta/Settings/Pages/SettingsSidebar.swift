@@ -120,12 +120,13 @@ struct SettingsSidebar: View {
                     field: searchField, text: navigation.search, edit: navigation.editSearch,
                     move: { delta in
                         guard searching, !results.isEmpty else { return }
+                        let previous = highlighted
                         if let highlighted, let index = results.firstIndex(of: highlighted) {
                             self.highlighted = results[min(max(index + delta, 0), results.count - 1)]
                         } else {
                             highlighted = delta > 0 ? results.first : results.last
                         }
-                        if let highlighted { announce(highlighted.label) }
+                        if let highlighted, highlighted != previous { announce(highlighted.label) }
                     },
                     submit: {
                         guard searching, let result = highlighted ?? results.first,

@@ -465,10 +465,11 @@ extension RemoteConnectForm {
         let shown = visibleSuggestions
         let suggestions = shown.recents + shown.aliases
         guard !suggestions.isEmpty else { return .ignored }
-        let current = picked.flatMap { suggestions.firstIndex(of: $0) }
-        let next = current.map { min(max($0 + delta, 0), suggestions.count - 1) }
-            ?? (delta > 0 ? 0 : suggestions.count - 1)
-        pick(suggestions[next])
+        if let next = Self.changedSuggestion(in: suggestions, from: pickedIsCurrent ? picked : nil, by: delta) {
+            pick(next)
+            let detail = RemoteConnectSuggestionList.details(for: next).full
+            AccessibilityNotification.Announcement(next.description(with: detail)).post()
+        }
         return .handled
     }
 

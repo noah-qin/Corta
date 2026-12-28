@@ -219,10 +219,13 @@ final class WorkspaceSearch {
         expired = true
     }
 
-    func move(_ step: Int) {
-        guard !rows.isEmpty else { return }
+    @discardableResult
+    func move(_ step: Int) -> Bool {
+        guard !rows.isEmpty else { return false }
+        let previous = selected
         let index = rows.firstIndex(where: { $0.id == selected }) ?? (step > 0 ? -1 : rows.count)
         selected = rows[min(rows.count - 1, max(0, index + step))].id
+        return selected != previous
     }
 
     func reveal(_ id: UUID) -> Bool {

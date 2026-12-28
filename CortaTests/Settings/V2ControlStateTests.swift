@@ -22,6 +22,13 @@ import Testing
 
 @MainActor
 struct V2ControlStateTests {
+    @Test func segmentedTrackStrengthensOnlyForIncreasedContrast() {
+        let standard = CortaGlassSegmentedControl<Int>.trackBorder(.standard)
+        let increased = CortaGlassSegmentedControl<Int>.trackBorder(.increased)
+        #expect(standard.width == 0.5 && standard.opacity == 0.08)
+        #expect(increased.width == 1 && increased.opacity == 0.45)
+    }
+
     @Test(arguments: [
         NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
     ])

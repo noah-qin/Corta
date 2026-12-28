@@ -85,8 +85,11 @@ final class SFTPTableView: NSTableView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        contextMenu(forRow: row(at: convert(event.locationInWindow, from: nil)))
+    }
+
+    func contextMenu(forRow row: Int) -> NSMenu? {
         guard isEnabled, let owner else { return nil }
-        let row = row(at: convert(event.locationInWindow, from: nil))
         if row < 0 {
             deselectAll(nil)
         } else if !selectedRowIndexes.contains(row) {
@@ -113,7 +116,7 @@ final class SFTPTableView: NSTableView {
             add("share", enabled: owner.single?.kind == .file)
             add("rename", enabled: owner.single != nil)
             menu.addItem(.separator())
-            add("delete")
+            add("delete", enabled: owner.model.canDeleteSelection)
         }
         return menu
     }

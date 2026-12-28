@@ -213,12 +213,15 @@ final class WorkspaceSelection {
         if rows.contains(where: { $0.id == id }) { selected = id }
     }
 
-    func move(_ step: Int) {
-        guard !rows.isEmpty else { return }
+    @discardableResult
+    func move(_ step: Int) -> Bool {
+        guard !rows.isEmpty else { return false }
+        let previous = selected
         if let index = rows.firstIndex(where: { $0.id == selected }) {
             selected = rows[(index + step + rows.count) % rows.count].id
         } else {
             selected = step > 0 ? rows.first?.id : rows.last?.id
         }
+        return selected != previous
     }
 }

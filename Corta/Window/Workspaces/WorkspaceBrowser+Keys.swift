@@ -89,7 +89,7 @@ extension WorkspaceBrowser {
             firstResponder === editor else { return false }
         switch event.keyCode {
         case 125, 126:
-            selection.move(event.keyCode == 125 ? 1 : -1)
+            guard selection.move(event.keyCode == 125 ? 1 : -1) else { return true }
             announce()
         case 36, 76:
             if !event.isARepeat, let row = selection.current {

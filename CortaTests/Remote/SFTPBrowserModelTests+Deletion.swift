@@ -14,12 +14,65 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import CortaSFTP
 import Foundation
 import Testing
 @testable import Corta
 
 extension SFTPBrowserModelTests {
+    @Test func deleteMenusFollowTheCurrentListingAndRecoverAfterCancel() async throws {
+        let fake = FakeSFTPClient()
+        fake.listings["/srv/app"] = [makeEntry("a"), makeEntry("b")]
+        let model = await connectedModel(fake: fake)
+        defer { model.disconnect() }
+        await model.entryPreparation?.value
+        let owner = SFTPListingTable.Coordinator(model)
+        owner.rows = Array(model.listedEntries)
+        let table = SFTPTableView()
+        table.owner = owner
+        table.dataSource = owner
+        table.delegate = owner
+        table.allowsMultipleSelection = true
+        table.reloadData()
+        try #require(table.numberOfRows == 2)
+        func deleteItem(_ row: Int) -> NSMenuItem? {
+            table.contextMenu(forRow: row)?.items.first { $0.representedObject as? String == "delete" }
+        }
+        #expect(deleteItem(-1) == nil)
+        #expect(!model.canDeleteSelection)
+        #expect(deleteItem(0)?.isEnabled == true)
+        #expect(model.canDeleteSelection)
+        table.selectRowIndexes([0, 1], byExtendingSelection: false)
+        #expect(model.selectedEntries.count == 2)
+        model.isLoading = true
+        #expect(deleteItem(1)?.isEnabled == false)
+        #expect(!model.canDeleteSelection)
+        model.requestDelete(model.selectedEntries)
+        #expect(model.deletePreparation == nil)
+        model.isLoading = false
+        model.isDeleting = true
+        #expect(deleteItem(1)?.isEnabled == false)
+        #expect(!model.canDeleteSelection)
+        model.requestDelete(model.selectedEntries)
+        #expect(model.deletePreparation == nil)
+        model.isDeleting = false
+        #expect(deleteItem(1)?.isEnabled == true)
+        let prompt = try await deletePrompt(model, names: ["a", "b"])
+        model.cancelDelete(prompt.id)
+        #expect(model.deleteConfirmation == nil && model.canDeleteSelection)
+        #expect(deleteItem(0)?.isEnabled == true)
+        #expect(fake.removed.isEmpty)
+        model.filterDirectory("a")
+        #expect(!model.canDeleteSelection)
+        #expect(deleteItem(0)?.isEnabled == false)
+        await model.entryPreparation?.value
+        #expect(model.canDeleteSelection)
+        model.disconnect()
+        #expect(!model.canDeleteSelection)
+        #expect(deleteItem(0)?.isEnabled == false)
+    }
+
     @Test("only exact dot entries are excluded from the direct child count",
           arguments: [[], ["."], [".."], [".", ".."]])
     func directChildren(dots: [String]) async throws {

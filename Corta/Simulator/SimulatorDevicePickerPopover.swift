@@ -34,14 +34,18 @@ struct SimulatorDevicePickerPopover: View {
     let onDelete: () -> Void
     let onRefresh: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var searchFocused: Bool
     @State private var searchText = ""
     @State private var iosExpanded = true
     @State private var androidExpanded = true
     @State private var didInitializeExpansion = false
 
+    private var showsSearch: Bool { devices.count > 6 }
+
     private var filteredDevices: [CortaIPCDevice] {
+        guard isSearching else { return devices }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !query.isEmpty else { return devices }
         return devices.filter {
             $0.name.lowercased().contains(query) || $0.runtime.lowercased().contains(query)
         }
@@ -65,7 +69,7 @@ struct SimulatorDevicePickerPopover: View {
     }
 
     private var isSearching: Bool {
-        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        showsSearch && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var deleteTitle: String {
@@ -75,23 +79,25 @@ struct SimulatorDevicePickerPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if devices.count > 6 {
+            if showsSearch {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     TextField(L10n.text("simulator.picker.searchPlaceholder"), text: $searchText)
+                        .accessibilityLabel(L10n.text("simulator.picker.searchPlaceholder"))
+                        .focused($searchFocused)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
                     if !searchText.isEmpty {
-                        Button {
+                        CortaContentIconButton(
+                            symbol: "xmark.circle.fill", help: L10n.text("settings.search.clear"),
+                            size: CortaDesign.Metrics.compactTarget, iconSize: 11.5
+                        ) {
                             searchText = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.tertiary)
+                            searchFocused = true
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -119,12 +125,7 @@ struct SimulatorDevicePickerPopover: View {
                                 title: "iOS",
                                 symbol: "iphone",
                                 items: iosDevices,
-                                isExpanded: isSearching ? true : iosExpanded
-                            ) {
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                    iosExpanded.toggle()
-                                }
-                            }
+                                expanded: $iosExpanded)
                         }
 
                         if !androidDevices.isEmpty {
@@ -132,12 +133,7 @@ struct SimulatorDevicePickerPopover: View {
                                 title: "Android",
                                 symbol: "smartphone",
                                 items: androidDevices,
-                                isExpanded: isSearching ? true : androidExpanded
-                            ) {
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                    androidExpanded.toggle()
-                                }
-                            }
+                                expanded: $androidExpanded)
                         }
                     }
                     .padding(.vertical, 2)
@@ -206,6 +202,9 @@ struct SimulatorDevicePickerPopover: View {
         .frame(width: 344)
         .background(Color(nsColor: .windowBackgroundColor))
         .presentationBackground(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: showsSearch) { _, visible in
+            if !visible { searchText = "" }
+        }
         .onAppear {
             guard !didInitializeExpansion else { return }
             didInitializeExpansion = true
@@ -222,16 +221,22 @@ struct SimulatorDevicePickerPopover: View {
         }
     }
 
+    private func toggle(_ expanded: Binding<Bool>) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.85)) {
+            expanded.wrappedValue.toggle()
+        }
+    }
+
     private func platformSection(
         title: String,
         symbol: String,
         items: [CortaIPCDevice],
-        isExpanded: Bool,
-        onToggle: @escaping () -> Void
+        expanded: Binding<Bool>
     ) -> some View {
+        let isExpanded = isSearching || expanded.wrappedValue
         let bootedCount = items.filter { $0.state == "Booted" }.count
         return VStack(alignment: .leading, spacing: 4) {
-            Button(action: onToggle) {
+            Button { toggle(expanded) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9.5, weight: .bold))
@@ -264,6 +269,7 @@ struct SimulatorDevicePickerPopover: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .disabled(isSearching)
 
             if isExpanded {
                 VStack(spacing: 2) {

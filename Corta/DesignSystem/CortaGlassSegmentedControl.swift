@@ -35,9 +35,14 @@ struct CortaGlassSegmentedControl<Selection: Hashable>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.layoutDirection) private var layoutDirection
 
     @FocusState private var focus: Selection?
+
+    static func trackBorder(_ contrast: ColorSchemeContrast) -> (opacity: Double, width: CGFloat) {
+        contrast == .increased ? (0.45, 1) : (0.08, 0.5)
+    }
 
     private var selectedIndex: Int {
         options.firstIndex(where: { $0.selection == selection }) ?? 0
@@ -85,8 +90,9 @@ struct CortaGlassSegmentedControl<Selection: Hashable>: View {
         .padding(2)
         .background(.fill.tertiary, in: .capsule)
         .overlay {
+            let border = Self.trackBorder(contrast)
             Capsule()
-                .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
+                .strokeBorder(.primary.opacity(border.opacity), lineWidth: border.width)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
