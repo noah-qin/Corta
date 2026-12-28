@@ -130,18 +130,7 @@ struct SimulatorAppsPopover: View {
                     }
                     .frame(maxWidth: .infinity)
                 } else if filteredApps.isEmpty {
-                    VStack(spacing: 6) {
-                        Spacer()
-                        Image(systemName: "square.stack.3d.up")
-                            .font(.system(size: CortaDesign.Metrics.target, weight: .light))
-                            .foregroundStyle(.tertiary)
-                        Text(L10n.text("simulator.apps.empty"))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity)
+                    Self.emptyState(message: L10n.text("simulator.apps.empty"))
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 4) {
@@ -192,6 +181,10 @@ struct SimulatorAppsPopover: View {
 }
 
 extension SimulatorAppsPopover {
+    static func emptyState(message: String) -> some View {
+        CortaEmptyState(symbol: "square.stack.3d.up", message: message)
+    }
+
     private func appRow(_ app: SimulatorInstalledApp) -> some View {
         let isBusy = busyBundleID == app.bundleID
         return HStack(spacing: 8) {

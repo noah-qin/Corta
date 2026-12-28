@@ -44,7 +44,7 @@ struct PresetSettingsView: View {
                 } label: {
                     Label(TerminalCommand.manageEnvironments.title, systemImage: "server.rack")
                 }
-                .cortaSecondaryGlassButton()
+                .buttonStyle(.borderless)
                 .settingTarget(.serverEnvironments)
             }
             SettingsSection(
@@ -66,7 +66,7 @@ struct PresetSettingsView: View {
                         } label: {
                             Label(L10n.text("ui.presets.add"), systemImage: "plus")
                         }
-                        .cortaSecondaryGlassButton()
+                        .buttonStyle(.borderless)
                         .accessibilityIdentifier("presets-settings-new")
                     }.frame(maxWidth: .infinity).padding(.vertical, 20)
                 }
@@ -81,7 +81,7 @@ struct PresetSettingsView: View {
                         Button(L10n.text("ui.presets.open")) {
                             (NSApp.delegate as? AppDelegate)?.launchPreset(preset, inNewWindow: true)
                         }
-                        .cortaSecondaryGlassButton()
+                        .buttonStyle(.borderless)
                         Menu {
                             Button(L10n.text("ui.presets.edit")) {
                                 editor = PresetDraft(preset: preset, originalName: preset.name)
@@ -118,7 +118,7 @@ struct PresetSettingsView: View {
         } label: {
             Label(L10n.text("ui.ssh.title"), systemImage: "network")
         }
-        .cortaSecondaryGlassButton()
+        .buttonStyle(.borderless)
         .settingTarget(.ssh)
     }
 }

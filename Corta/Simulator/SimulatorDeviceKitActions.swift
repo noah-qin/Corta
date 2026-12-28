@@ -39,6 +39,7 @@ struct SimulatorDeviceKitActions<Fallback: View>: View {
     let udid: String
     let model: SimulatorSidebarModel
     @ViewBuilder var fallback: () -> Fallback
+    @Environment(\.accessibilityReduceTransparency) private var opaque
     @State private var widgets: [AnyView]?
 
     private var displayInteraction: some Gesture {
@@ -90,7 +91,7 @@ struct SimulatorDeviceKitActions<Fallback: View>: View {
 
     private func icon(_ name: String, pose: SimulatorNativePose? = nil) -> some View {
         let selected = pose != nil && displayedPose == pose
-        let foreground: Color = PaneSurfaceView.isLightCanvas ? .black : .white
+        let foreground: Color = opaque ? .primary : (PaneSurfaceView.isLightCanvas ? .black : .white)
         return Image(systemName: name)
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(selected ? Color.accentColor : foreground)
@@ -108,7 +109,7 @@ struct SimulatorDeviceKitActions<Fallback: View>: View {
                     .simultaneousGesture(displayInteraction, including: .all)
                     .padding(.horizontal, 7)
                     .frame(height: 36)
-                    .glassEffect(.regular, in: .capsule)
+                    .cortaCapsuleSurface()
                     // Mount both Apple controls immediately so their services
                     // connect while the native 3D model prepares its screens.
                     .disabled(!model.nativeControlsReady || model.isRecording || model.isChangingHinge

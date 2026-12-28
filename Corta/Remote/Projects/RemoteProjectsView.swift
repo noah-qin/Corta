@@ -89,7 +89,7 @@ struct RemoteProjectsView: View {
                 }.cortaSecondaryGlassButton()
                 Text(L10n.text("project.copies")).font(.headline)
                 Spacer()
-                check
+                check.cortaSecondaryGlassButton()
             } else {
                 workspacePicker
             }
@@ -131,7 +131,7 @@ struct RemoteProjectsView: View {
                 Button(L10n.text("workspace.newAction")) {
                     (NSApp.delegate as? AppDelegate)?.newWorkspace(nil)
                 }
-                .cortaPrimaryGlassButton()
+                .buttonStyle(.borderless).fontWeight(.semibold)
             }
         }
     }
@@ -164,7 +164,7 @@ struct RemoteProjectsView: View {
                 }
                 Spacer(minLength: 2)
                 Button(L10n.text("menu.edit")) { model.editingTarget = true }
-                    .cortaSecondaryGlassButton().accessibilityIdentifier("project.edit")
+                    .buttonStyle(.borderless).accessibilityIdentifier("project.edit")
                 Menu {
                     Button(L10n.text("project.removeAction"), role: .destructive) { confirm(.remove) }
                         .accessibilityIdentifier("project.remove")
@@ -317,7 +317,7 @@ private extension RemoteProjectsView {
                 }
             }
         }
-        .cortaSecondaryGlassButton().disabled(model.activity != nil)
+        .buttonStyle(.borderless).disabled(model.activity != nil)
     }
 
     @ViewBuilder
@@ -336,7 +336,7 @@ private extension RemoteProjectsView {
         }
         if model.canEdit {
             Button(L10n.text("project.save")) { model.save() }
-                .cortaPrimaryGlassButton()
+                .buttonStyle(.borderless).fontWeight(.semibold)
                 .fixedSize()
                 .accessibilityIdentifier("project.save")
                 .disabled(model.missingAlias || model.draft.validationMessage != nil || !model.hasChanges)
@@ -357,7 +357,6 @@ private extension RemoteProjectsView {
 
     var check: some View {
         Button(L10n.text("project.check")) { model.review() }
-            .cortaSecondaryGlassButton()
             .accessibilityIdentifier("project.check")
             .help(L10n.text("project.reviewNote"))
             .disabled(model.activity != nil || model.missingAlias || model.draft.validationMessage != nil)
@@ -368,7 +367,7 @@ private extension RemoteProjectsView {
             HStack {
                 Label(L10n.text("project.copies"), systemImage: "doc.on.doc").font(.headline)
                 Spacer()
-                check
+                check.buttonStyle(.borderless)
             }
             if let copies = model.copies {
                 if copies.isEmpty {

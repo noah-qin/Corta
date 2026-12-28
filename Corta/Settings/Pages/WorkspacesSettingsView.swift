@@ -75,14 +75,14 @@ struct WorkspacesSettingsView: View {
                     Button(action: createWorkspace) {
                         Label(L10n.text("workspace.newAction"), systemImage: "plus")
                     }
-                    .cortaSecondaryGlassButton()
+                    .buttonStyle(.borderless)
                     .disabled(!snapshot.isWritable)
                     .accessibilityIdentifier("workspaces.new")
                     if !snapshot.isWritable {
                         Button(action: refreshAll) {
                             Label(L10n.text("sftp.action.refresh"), systemImage: "arrow.clockwise")
                         }
-                        .cortaSecondaryGlassButton()
+                        .buttonStyle(.borderless)
                         .accessibilityIdentifier("workspaces.refresh")
                     }
                 }
@@ -107,7 +107,7 @@ struct WorkspacesSettingsView: View {
                     .disabled(!snapshot.isWritable || snapshot.records.isEmpty)
                     .accessibilityIdentifier("workspaces.clear")
                 }
-                .cortaSecondaryGlassButton()
+                .buttonStyle(.borderless)
             }
         }
         .settingTarget(.savedWorkspaces)
@@ -122,7 +122,7 @@ struct WorkspacesSettingsView: View {
                 Button(L10n.text("project.command")) {
                     app?.showRemoteProjects(for: nil)
                 }
-                .cortaSecondaryGlassButton()
+                .buttonStyle(.borderless)
                 .accessibilityIdentifier("workspaces.remoteProjects")
             }
         }
@@ -163,7 +163,7 @@ struct WorkspacesSettingsView: View {
             Button(item.action.isLive ? L10n.text("workspace.switchTo") : L10n.text("workspace.open")) {
                 app?.workspaces.request(item.id)
             }
-            .cortaSecondaryGlassButton()
+            .buttonStyle(.borderless)
             .fixedSize()
             Menu {
                 Button(L10n.text("workspace.inspect")) { inspectingID = item.id }

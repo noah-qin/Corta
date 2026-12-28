@@ -175,7 +175,7 @@ private struct QuickJumpView: View {
                         .accessibilityIdentifier("jump.field")
                 }
                 .padding(.horizontal, 12).frame(height: 32)
-                .glassEffect(.regular, in: Capsule())
+                .cortaCapsuleSurface()
                 .contentShape(.capsule).onTapGesture { editing = true }
                 Toggle(L10n.text("jump.worktrees"), isOn: $model.onlyWorktrees)
                     .toggleStyle(.button).controlSize(.regular).fixedSize()

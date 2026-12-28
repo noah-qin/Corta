@@ -225,7 +225,7 @@ private struct WorkspaceStartMenu: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Button {
         let button = Button(frame: .zero, pullsDown: true)
-        button.bezelStyle = .glass
+        button.bezelStyle = .push
         button.imagePosition = .imageLeading
         // AppKit exposes the cell as the menu button to VoiceOver.
         button.cell?.setAccessibilityIdentifier("workspace.chooseStart")

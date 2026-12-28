@@ -32452,6 +32452,124 @@
         }
       }
     },
+    "workspaceFind.revealResult": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jump to result %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "跳转到第 %lld 条结果"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "跳到第 %lld 筆結果"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld 番目の結果に移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld번째 결과로 이동"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zu Ergebnis %lld springen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Accéder au résultat %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ir al resultado %lld"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ir para o resultado %lld"
+          }
+        }
+      }
+    },
+    "workspaceFind.copyResultOutput": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy command output for result %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "复制第 %lld 条结果对应的命令输出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "複製第 %lld 筆結果的指令輸出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld 番目の結果のコマンド出力をコピー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld번째 결과의 명령 출력 복사"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Befehlsausgabe für Ergebnis %lld kopieren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Copier la sortie de la commande du résultat %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Copiar la salida del comando del resultado %lld"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Copiar a saída do comando do resultado %lld"
+          }
+        }
+      }
+    },
     "workspaceFind.row": {
       "extractionState": "manual",
       "localizations": {
@@ -69703,55 +69821,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "⌘Return sends it as a paste, Return starts a new line, Esc closes"
+            "value": "Esc closes and keeps the draft. ⌘Return sends as a paste. Return starts a new line."
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "⌘Return 以粘贴方式发送，Return 换行，Esc 关闭"
+            "state": "needs_review",
+            "value": "Esc 关闭并保留草稿，⌘Return 以粘贴方式发送，Return 换行"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "⌘Return 以貼上方式傳送，Return 換行，Esc 關閉"
+            "value": "Esc 關閉並保留草稿，⌘Return 以貼上方式傳送，Return 換行"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "⌘Return でペーストとして送信、Return で改行、Esc で閉じる"
+            "value": "Esc で下書きを残して閉じる、⌘Return でペーストとして送信、Return で改行"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "⌘Return은 붙여넣기로 보내기, Return은 줄 바꿈, Esc는 닫기"
+            "value": "Esc로 초안을 남기고 닫기, ⌘Return으로 붙여넣기 전송, Return으로 줄 바꿈"
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "⌘Return sendet als Einfügung, Return beginnt eine neue Zeile, Esc schließt"
+            "value": "Esc schließt und behält den Entwurf. ⌘Return sendet als Einfügung. Return beginnt eine neue Zeile."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "⌘Retour envoie comme un collage, Retour crée une ligne, Échap ferme"
+            "value": "Échap ferme et garde le brouillon. ⌘Retour envoie par collage. Retour passe à la ligne."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "⌘Retorno lo envía como pegado, Retorno inicia una línea, Esc cierra"
+            "value": "Esc cierra y conserva el borrador. ⌘Retorno envía como pegado. Retorno inicia una línea."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "⌘Return envia como colagem, Return inicia uma linha, Esc fecha"
+            "value": "Esc fecha e mantém o rascunho. ⌘Return envia como colagem. Return inicia uma linha."
           }
         }
       }
