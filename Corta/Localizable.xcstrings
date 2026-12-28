@@ -18951,13 +18951,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "句点"
+            "value": "点号（.）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "句點"
+            "value": "點號（.）"
           }
         },
         "ja": {
