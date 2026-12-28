@@ -45,9 +45,13 @@ final class SimulatorSidebarModel {
 
     var device: CortaIPCDevice? {
         didSet {
+            if oldValue?.udid != device?.udid || oldValue?.platform != device?.platform
+                || (oldValue?.state == "Booted" && device?.state != "Booted")
+            {
+                invalidateActions()
+            }
             if oldValue?.udid != device?.udid {
                 selectionEpoch &+= 1
-                invalidateActions()
                 SimulatorLifecycleTracker.shared.attach(device?.udid, window: windowID)
                 nativeDisplayID = nil
                 activeIOSPanel = nil
@@ -131,7 +135,11 @@ final class SimulatorSidebarModel {
     var androidTurnDegrees: Double = 0
     var portraitTargetWidth: CGFloat = SimulatorSidebarViewController.defaultWidth
     var landscapeTargetWidth: CGFloat = SimulatorSidebarViewController.defaultLandscapeWidth
-    var isBooting = false
+    var isBooting = false {
+        didSet {
+            if isBooting && !oldValue { invalidateActions() }
+        }
+    }
     var isLoadingDevices = false
     var isRecording = false
     var isChangingHinge = false {

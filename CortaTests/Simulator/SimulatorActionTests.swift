@@ -76,8 +76,14 @@ struct SimulatorActionTests {
         model.device?.platform = "android"
         #expect(model.actionTarget != target)
         model.device = first
-        model.invalidateActions()
         #expect(model.actionTarget != target)
+        let beforeShutdown = try #require(model.actionTarget)
+        model.device?.state = "Shutdown"
+        model.device = first
+        #expect(model.actionTarget != beforeShutdown)
+        let beforeClose = try #require(model.actionTarget)
+        model.invalidateActions()
+        #expect(model.actionTarget != beforeClose)
     }
 }
 
