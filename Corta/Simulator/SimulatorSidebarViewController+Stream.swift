@@ -99,10 +99,11 @@ extension SimulatorSidebarViewController {
         let reportState = Mutex<(hasSurface: Bool, size: CGSize)>((false, .zero))
         let stream = SimulatorScreenStream(
             udid: normalized, initial: initial,
-            onSurfaceUpdate: { [weak self] surface, _ in
+            onSurfaceUpdate: { [weak self] surface, source in
                 let size = surface.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
                 let hasSurface = surface != nil
-                renderer.update(surface: surface, session: session)
+                let panelID = source.integratedIDs.count == 2 ? source.id : nil
+                renderer.update(surface: surface, session: session, panelID: panelID)
                 let changed = reportState.withLock { state -> Bool in
                     if state.hasSurface == hasSurface, state.size == size {
                         return false
@@ -139,8 +140,9 @@ extension SimulatorSidebarViewController {
         scheduleFirstFrameCheck(udid: normalized, epoch: epoch)
     }
 
-    private func reportSurface(_ hasSurface: Bool, size: CGSize) {
+    func reportSurface(_ hasSurface: Bool, size: CGSize) {
         if hasSurface {
+            if model.hasLiveStream, model.isDualScreenIOS { firstFrameTask?.cancel() }
             retryCount = 0
             clearWaitingPlaceholder()
             stopPolling()
@@ -153,9 +155,16 @@ extension SimulatorSidebarViewController {
             }
         } else {
             scheduleExternalSyncRefresh()
-            // DeviceKit owns two independent views. A transient disconnect
-            // of the outgoing raw surface must not recreate the 3D model.
-            if model.usesNativeDuo, model.hasLiveStream, model.isActiveBooted { return }
+            // Keep the same device's last drawable mounted during a handoff.
+            // The renderer has dropped the source and revoked touch readiness.
+            if model.isDualScreenIOS, model.hasLiveStream, model.isActiveBooted {
+                inputSession.cancel()
+                inputSession = SimulatorInputSession()
+                if !model.usesNativeDuo, let id = screenStream?.udid {
+                    scheduleFirstFrameCheck(udid: id, epoch: streamEpoch, recovering: true)
+                }
+                return
+            }
         }
         if model.hasLiveStream != hasSurface {
             model.hasLiveStream = hasSurface
@@ -187,16 +196,21 @@ extension SimulatorSidebarViewController {
         }
     }
 
-    private func scheduleFirstFrameCheck(udid normalized: String, epoch: UUID) {
+    private func scheduleFirstFrameCheck(udid normalized: String, epoch: UUID, recovering: Bool = false) {
         firstFrameTask?.cancel()
         firstFrameTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled, self?.canStream == true else { return }
             guard let self, self.streamEpoch == epoch,
                 self.screenStream?.udid == normalized,
-                !self.model.hasLiveStream,
                 self.model.isActiveBooted
             else { return }
+            // A persistent gap must not leave a frozen panel marked live.
+            if recovering {
+                self.fallBackToSnapshots()
+                return
+            }
+            guard !self.model.hasLiveStream else { return }
             if self.refreshTimer == nil {
                 self.startPolling()
             }

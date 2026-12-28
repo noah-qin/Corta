@@ -178,6 +178,17 @@ extension SimulatorSidebarViewController {
         model.recordings.stopAll(pane: recordingOwner, includeSidebar: false)
     }
 
+    func touchPanel(confirmed: SimulatorIntegratedPanel?, presentedID: UInt32?) -> SimulatorIntegratedPanel? {
+        guard !model.isChangingHinge, !isRotatingLocally, let active = model.activeIOSPanel else { return nil }
+        guard model.hasLiveStream else {
+            if active.integratedIDs.count == 2, !model.isPolling || model.previewImage == nil { return nil }
+            return active
+        }
+        guard let confirmed, confirmed.id == active.id else { return nil }
+        if confirmed.integratedIDs.count == 2, presentedID != confirmed.id { return nil }
+        return confirmed
+    }
+
     func handleTouch(normalizedPoint: CGPoint, phase: SimulatorHIDBridge.TouchPhase) {
         guard let udid = model.device?.udid, model.isActiveBooted else { return }
         if AndroidEmulatorManager.isAndroidUDID(udid) {
@@ -191,9 +202,8 @@ extension SimulatorSidebarViewController {
             return
         }
         let session = inputSession
-        let route = model.hasLiveStream ? screenStream?.confirmedPanel : model.activeIOSPanel
-        guard let panel = route, !model.isChangingHinge, !isRotatingLocally,
-            panel.id == model.activeIOSPanel?.id else {
+        guard let panel = touchPanel(confirmed: screenStream?.confirmedPanel,
+                                     presentedID: liveDisplayController.renderer.presentedPanelID) else {
             session.queue.async { session.lift() }
             if phase == .began { showToast(L10n.text("simulator.sidebar.waiting")) }
             return

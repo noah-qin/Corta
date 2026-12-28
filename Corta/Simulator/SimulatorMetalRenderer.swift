@@ -47,6 +47,7 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         var retriedDrawable = false
         var presentationRetries = 0
         var presented = false
+        var panelID: UInt32?
         var paused = false
         var layer: CAMetalLayer?
         var layerRevision: UInt64 = 0
@@ -81,6 +82,10 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
     }
 
     var hasPresented: Bool { lock.withLock { state.presented } }
+
+    var presentedPanelID: UInt32? {
+        lock.withLock { state.presented ? state.panelID : nil }
+    }
 
     func setPaused(_ paused: Bool) {
         let shouldRender = lock.withLock { () -> Bool in
@@ -124,15 +129,26 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
     func beginSession() -> UUID {
         lock.withLock {
             state.session = UUID()
+            state.panelID = nil
             state.presentationRetries = 0
             state.presented = false
             return state.session
         }
     }
 
-    func update(surface: IOSurface?, lease: AndroidFrameLease? = nil, session: UUID? = nil) {
+    func update(
+        surface: IOSurface?, lease: AndroidFrameLease? = nil, session: UUID? = nil, panelID: UInt32? = nil
+    ) {
         let shouldRender = lock.withLock { () -> Bool in
             if let session, state.session != session { return false }
+            let source = surface == nil ? nil : panelID
+            if state.panelID != source {
+                // A late presentation from the outgoing panel cannot unlock its replacement.
+                state.panelID = source
+                state.layerRevision &+= 1
+                state.presented = false
+                state.presentationRetries = 0
+            }
             if let old = state.surface, let surface, old.width != surface.width || old.height != surface.height {
                 state.textures.removeAll()
             }
@@ -206,6 +222,7 @@ nonisolated extension SimulatorMetalRenderer {
         let texture: MTLTexture?
         let lease: AndroidFrameLease?
         let session: UUID
+        let revision: UInt64
     }
 
     private func renderLoop() {
@@ -226,25 +243,21 @@ nonisolated extension SimulatorMetalRenderer {
                 }
                 let reusable = state.textures.first { $0.0 === surface }?.1
                 return PendingRender(surface: surface, layer: layer, texture: reusable,
-                                 lease: state.lease, session: state.session)
+                                 lease: state.lease, session: state.session, revision: state.layerRevision)
             }
             guard let snapshot else { return }
-            renderOneFrame(
-                surface: snapshot.surface,
-                layer: snapshot.layer,
-                reusableTexture: snapshot.texture,
-                lease: snapshot.lease, session: snapshot.session)
+            renderOneFrame(snapshot)
         }
     }
 
-    private func renderOneFrame(
-        surface: IOSurface,
-        layer: CAMetalLayer,
-        reusableTexture: MTLTexture?, lease: AndroidFrameLease?, session: UUID
-    ) {
+    private func renderOneFrame(_ snapshot: PendingRender) {
+        let surface = snapshot.surface
+        let layer = snapshot.layer
+        let lease = snapshot.lease
+        let session = snapshot.session
         guard let device, let commandQueue, let scaler else { return }
 
-        guard let texture = reusableTexture ?? wrap(surface, device: device, limit: lease == nil ? 4 : 3) else {
+        guard let texture = snapshot.texture ?? wrap(surface, device: device, limit: lease == nil ? 4 : 3) else {
             return
         }
 
@@ -263,7 +276,8 @@ nonisolated extension SimulatorMetalRenderer {
         else { return }
 
         guard let ticket = lock.withLock({ () -> (UInt64, Bool)? in
-            guard state.session == session, state.layer === layer, !state.paused else { return nil }
+            guard state.session == session, state.layer === layer, state.layerRevision == snapshot.revision,
+                !state.paused else { return nil }
             return (state.layerRevision, !state.presented)
         }) else { return }
         if Self.tracePresentation || ticket.1 {
