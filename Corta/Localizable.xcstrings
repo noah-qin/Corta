@@ -74696,7 +74696,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear all command records for this session, including filtered results?"
+            "value": "Clear all command history for this session, including entries hidden by the current filters?"
           }
         },
         "zh-Hans": {
@@ -74726,7 +74726,7 @@
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Alle Befehle dieser Sitzung einschließlich ausgeblendeter Einträge löschen?"
+            "value": "Den gesamten Befehlsverlauf dieser Sitzung löschen, einschließlich der durch Filter ausgeblendeten Einträge?"
           }
         },
         "fr": {
