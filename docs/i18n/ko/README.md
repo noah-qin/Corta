@@ -55,6 +55,8 @@ shasum -a 256 -c Corta-x.y.z.dmg.sha256
 릴리스는 Developer ID로 서명되고 공증을 받았습니다. 이후 업데이트는 **Corta ▸ 업데이트 확인…**을 쓰거나
 새 릴리스를 내려받으세요. 설치 도움말과 제거 방법은 [문제 해결](TROUBLESHOOTING.md)에 있습니다.
 
+[v1.9.2 윈도우 배치로 돌아가려면](USER-GUIDE.md#restore-a-v192-layout)
+
 ## 첫걸음
 
 | 하고 싶은 일 | 방법 |

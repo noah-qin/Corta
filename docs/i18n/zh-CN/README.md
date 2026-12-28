@@ -55,6 +55,8 @@ shasum -a 256 -c Corta-x.y.z.dmg.sha256
 签名和 Apple 公证。之后的更新可以用 **Corta ▸ 检查更新…**，或者下载新版本。
 安装问题和卸载方法见[故障排除](TROUBLESHOOTING.md)。
 
+[恢复 v1.9.2 的窗口布局](USER-GUIDE.md#restore-a-v192-layout)
+
 ## 上手
 
 | 想要… | 操作 |

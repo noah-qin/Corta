@@ -693,7 +693,8 @@ or when the iOS accessibility helper is available.
 
 ## Updating
 
-To [restore the v1.9.2 window layout](USER-GUIDE.md#restore-a-v192-layout), keep both state files. Uninstalling can remove them.
+To [restore the v1.9.2 window layout](USER-GUIDE.md#restore-a-v192-layout), keep both state files.
+Deleting application data during uninstall removes the recovery copy too.
 
 ### Check for Updates… finds nothing
 
@@ -709,6 +710,8 @@ check; the menu item always works.
 ---
 
 ## Going back to your old terminal
+
+[Restore the v1.9.2 window layout](USER-GUIDE.md#restore-a-v192-layout)
 
 Quit Corta before removing its files. Review managed remote-edit copies
 for unsaved work before deleting application data:

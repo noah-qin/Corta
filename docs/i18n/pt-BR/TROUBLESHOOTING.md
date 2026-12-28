@@ -483,6 +483,8 @@ falha ou fica bloqueada pode atrasar a entrega, então espere um pouco depois qu
 
 ## Voltar para o seu terminal antigo
 
+[restaurar a disposição das janelas da v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 Encerre o Corta antes de remover os arquivos dele. Revise as cópias gerenciadas da edição remota em busca de trabalho não
 salvo antes de apagar os dados do app:
 

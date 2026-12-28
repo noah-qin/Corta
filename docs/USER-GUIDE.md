@@ -41,7 +41,8 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 
 ## Install and update
 
-To [restore the v1.9.2 window layout](#restore-a-v192-layout), keep both state files. Uninstalling can remove them.
+To [restore the v1.9.2 window layout](#restore-a-v192-layout), keep both state files.
+Deleting application data during uninstall removes the recovery copy too.
 
 Corta needs **macOS 26.0 or later**, **Apple silicon** and a **Metal 4-capable
 GPU**. A virtual machine with a paravirtual GPU cannot render the terminal.

@@ -57,6 +57,8 @@ signées avec un Developer ID et notarisées. Pour les mises à jour suivantes, 
 **Corta ▸ Rechercher les mises à jour…** ou téléchargez une version plus récente. L’aide à l’installation et les
 instructions de désinstallation se trouvent dans [Dépannage](TROUBLESHOOTING.md).
 
+[retrouver la disposition des fenêtres de la v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 ## Premiers pas
 
 | Pour… | Utilisez |

@@ -56,6 +56,8 @@ Abra a imagem de disco, arraste o **Corta** para **Aplicativos** e depois ejete 
 Developer ID e notarizadas. Para atualizações futuras, use **Corta ▸ Verificar atualizações…** ou baixe uma versão mais
 nova. Ajuda com a instalação e instruções de desinstalação estão em [Solução de problemas](TROUBLESHOOTING.md).
 
+[restaurar a disposição das janelas da v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 ## Primeiros passos
 
 | Para… | Use |

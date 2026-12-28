@@ -56,6 +56,8 @@ use **Corta ▸ Check for Updates…** or download a newer release.
 Installation help and uninstall instructions are in
 [Troubleshooting](docs/TROUBLESHOOTING.md).
 
+[Restore the v1.9.2 window layout](docs/USER-GUIDE.md#restore-a-v192-layout)
+
 ## First steps
 
 | To… | Use |

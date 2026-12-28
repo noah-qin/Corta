@@ -57,6 +57,8 @@ Developer ID signiert und notarisiert. Spätere Updates erhältst du über **Cor
 ein neueres Release herunterlädst. Hilfe zur Installation und Anleitungen zum Deinstallieren findest du unter
 [Fehlerbehebung](TROUBLESHOOTING.md).
 
+[Fensteranordnung aus v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 ## Erste Schritte
 
 | Um … | Verwende |

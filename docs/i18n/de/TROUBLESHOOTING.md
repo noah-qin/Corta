@@ -497,6 +497,8 @@ tägliche Hintergrundprüfung; der Menüpunkt funktioniert immer.
 
 ## Zurück zu deinem alten Terminal
 
+[Fensteranordnung aus v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 Beende Corta, bevor du seine Dateien entfernst. Prüfe verwaltete Kopien aus der Remote-Bearbeitung auf ungesicherte
 Arbeit, bevor du App-Daten löschst:
 

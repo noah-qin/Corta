@@ -56,6 +56,8 @@ shasum -a 256 -c Corta-x.y.z.dmg.sha256
 新しいリリースをダウンロードしてください。インストールの手助けとアンインストール手順は
 [トラブルシューティング](TROUBLESHOOTING.md)にあります。
 
+[v1.9.2 のウインドウ配置に戻す](USER-GUIDE.md#restore-a-v192-layout)
+
 ## はじめの一歩
 
 | やりたいこと | 操作 |

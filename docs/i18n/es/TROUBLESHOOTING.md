@@ -489,6 +489,8 @@ opción de menú siempre funciona.
 
 ## Volver a tu terminal de antes
 
+[recuperar la disposición de ventanas de v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 Sal de Corta antes de eliminar sus archivos. Revisa las copias gestionadas de la edición remota en busca de trabajo sin
 guardar antes de eliminar los datos de la app:
 

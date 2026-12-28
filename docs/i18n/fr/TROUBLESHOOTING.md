@@ -498,6 +498,8 @@ de menu fonctionne toujours.
 
 ## Revenir à votre ancien terminal
 
+[retrouver la disposition des fenêtres de la v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 Quittez Corta avant de supprimer ses fichiers. Examinez les copies gérées de l’édition à distance pour y repérer du travail
 non enregistré avant de supprimer les données de l’app :
 

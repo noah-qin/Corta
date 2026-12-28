@@ -57,6 +57,8 @@ con Developer ID y notarizadas. Para actualizaciones posteriores, usa **Corta �
 versión más reciente. La ayuda con la instalación y las instrucciones para desinstalar están en
 [Solución de problemas](TROUBLESHOOTING.md).
 
+[recuperar la disposición de ventanas de v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 ## Primeros pasos
 
 | Para… | Usa |
