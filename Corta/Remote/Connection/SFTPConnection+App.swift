@@ -29,7 +29,8 @@ extension SFTPConnection {
     /// one, since a server choosing what a ⌘-click fetches could otherwise
     /// fill the disk with no progress row to cancel from.
     static func forApp(
-        key: String, maximumDownloadBytes: UInt64? = nil, restartsManagedDownloadPartials: Bool = false
+        key: String, prompter: SSHAskpassBroker.Prompter? = nil,
+        maximumDownloadBytes: UInt64? = nil, restartsManagedDownloadPartials: Bool = false
     ) -> SFTPConnection {
         var environment = ChildEnvironment.default()
         // Remote bytes landing on this Mac get Gatekeeper's first-open check.
@@ -47,7 +48,7 @@ extension SFTPConnection {
         // connection, which holds it through `onSpawn`.
         var onSpawn: (@Sendable (pid_t) -> Void)?
         // Its dialogs name the place, as the browser window's title does.
-        if let grant = SSHAskpassBroker.shared.grant(host: target.displayName) {
+        if let grant = SSHAskpassBroker.shared.grant(host: target.displayName, prompter: prompter) {
             environment.merge(grant.environment) { _, granted in granted }
             onSpawn = { pid in grant.admit(pid) }
         }

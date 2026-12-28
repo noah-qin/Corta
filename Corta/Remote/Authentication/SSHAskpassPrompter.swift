@@ -23,15 +23,8 @@ import AppKit
 /// and nowhere else: not stored, not logged.
 @MainActor
 enum SSHAskpassPrompter {
-    /// Posted with the host (`SSHTarget.displayName`) when a password is
-    /// refused: the broker ends that connection's ssh, and a window waiting
-    /// on it goes back to its host field rather than reporting a failure.
-    /// Two windows to the same place with different keys share the name and
-    /// both go back — rare, and Connect is one click away.
-    static let refusedNotification = Notification.Name("CortaSSHAskpassRefused")
-
-    /// Questions on screen, by host: a connection's deadline does not run
-    /// while its user is being asked something (`ConnectionDeadline`).
+    /// Remote edits have no browser owner. Only their connection deadlines
+    /// use the host-based count. Each browser tracks its own questions.
     private static var openQuestions: [String: Int] = [:]
 
     static func isAsking(host: String) -> Bool {
@@ -46,35 +39,29 @@ enum SSHAskpassPrompter {
         // question gets a window of its own rather than a silent refusal.
         let found = window(for: host)
         let standalone = found == nil ? makeStandaloneWindow() : nil
-        guard let window = found ?? standalone else {
-            // Refused unasked: the broker still ends the connection.
-            if asking.refusalEndsConnection {
-                NotificationCenter.default.post(name: refusedNotification, object: host)
-            }
-            return nil
-        }
+        guard let window = found ?? standalone else { return nil }
         defer { standalone?.close() }
         openQuestions[host, default: 0] += 1
         defer {
             openQuestions[host, default: 1] -= 1
             if openQuestions[host] == 0 { openQuestions[host] = nil }
         }
+        return await ask(asking, on: window)
+    }
+
+    /// Browser questions always use the window that created the connection.
+    static func ask(_ asking: SSHAskpass.Asking, on window: NSWindow) async -> String? {
+        guard !Task.isCancelled else { return nil }
         // In the background the sheet is out of sight: bounce until the
         // user comes, and stop once the question is gone.
         let attention = NSApp.isActive ? nil : NSApp.requestUserAttention(.criticalRequest)
         defer { if let attention { NSApp.cancelUserAttentionRequest(attention) } }
-        let reply: String?
         if asking.question == .hostKey {
-            reply = await answerHostKey(SSHHostKeyPrompt(asking), on: window)
-        } else {
-            let alert = makeAlert(asking)
-            reply = await answer(
-                alert, field: alert.accessoryView as? NSSecureTextField, question: asking.question, on: window)
+            return await answerHostKey(SSHHostKeyPrompt(asking), on: window)
         }
-        if asking.refusalEndsConnection, reply == nil, !Task.isCancelled {
-            NotificationCenter.default.post(name: refusedNotification, object: host)
-        }
-        return reply
+        let alert = makeAlert(asking)
+        return await answer(
+            alert, field: alert.accessoryView as? NSSecureTextField, question: asking.question, on: window)
     }
 
     static func answer(
@@ -104,25 +91,46 @@ enum SSHAskpassPrompter {
         return prompt.canContinue && response == .OK ? "yes" : nil
     }
 
-    private static func sheetResponse(
+    /// AppKit can deliver the completion after the parent or the asking task
+    /// has gone away. Each presentation owns its own continuation, even when
+    /// another question immediately reuses the same window.
+    @MainActor
+    private final class PendingSheet {
+        var continuation: CheckedContinuation<NSApplication.ModalResponse, Never>?
+
+        func finish(_ response: NSApplication.ModalResponse) {
+            let pending = continuation
+            continuation = nil
+            pending?.resume(returning: response)
+        }
+
+        func cancel(_ sheet: NSWindow, on window: NSWindow) {
+            guard continuation != nil else { return }
+            // endSheet may call back synchronously, later, or never.
+            finish(.cancel)
+            window.endSheet(sheet, returnCode: .cancel)
+        }
+    }
+
+    static func sheetResponse(
         _ sheet: NSWindow, on window: NSWindow,
         present: (@escaping @MainActor (NSApplication.ModalResponse) -> Void) -> Void
     ) async -> NSApplication.ModalResponse {
-        // Closing a parent does not reliably call its sheet's completion.
+        let pending = PendingSheet()
         let closing = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { window.endSheet(sheet, returnCode: .cancel) }
+            MainActor.assumeIsolated { pending.cancel(sheet, on: window) }
         }
         defer { NotificationCenter.default.removeObserver(closing) }
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                present { continuation.resume(returning: $0) }
-                // Cancellation can arrive before the sheet is presented.
-                if Task.isCancelled { window.endSheet(sheet, returnCode: .cancel) }
+            guard !Task.isCancelled else { return .cancel }
+            return await withCheckedContinuation { continuation in
+                pending.continuation = continuation
+                present { pending.finish($0) }
             }
         } onCancel: {
-            Task { @MainActor in window.endSheet(sheet, returnCode: .cancel) }
+            Task { @MainActor in pending.cancel(sheet, on: window) }
         }
     }
 

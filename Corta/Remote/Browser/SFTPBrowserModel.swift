@@ -164,7 +164,10 @@ final class SFTPBrowserModel {
         set { fields.host = newValue }
     }
     var connectionGeneration = 0 {
-        didSet { resetDeleteState(disconnected: true) }
+        didSet {
+            openQuestions = 0
+            resetDeleteState(disconnected: true)
+        }
     }
     var directoryGeneration = 0 {
         didSet { resetDeleteState(disconnected: false) }
@@ -266,7 +269,9 @@ final class SFTPBrowserModel {
     /// under a different name — so the registry stops routing it here.
     var onHostAbandoned: ((String) -> Void)?
 
-    let makeClient: @Sendable (String) -> any SFTPClient
+    @ObservationIgnored var makeClient: (String, @escaping SSHAskpassBroker.Prompter) -> any SFTPClient
+    @ObservationIgnored var presentQuestion: ((SSHAskpass.Asking) async -> String?)?
+    @ObservationIgnored var openQuestions = 0
     var client: (any SFTPClient)?
     var startDirectory: String?
     /// Only the Remote Project form sets this. An explicit destination
@@ -281,8 +286,8 @@ final class SFTPBrowserModel {
     /// How long each step of connecting may go unanswered, not counting a
     /// question on screen (`ConnectionDeadline`).
     var connectTimeout = ConnectionDeadline.timeout
-    /// Whether a sign-in question for this host is on screen. A test's own.
-    var isAskingHost: (String) -> Bool = { SSHAskpassPrompter.isAsking(host: $0) }
+    /// Tests may substitute a clock probe. Only this attempt can pause its deadline.
+    @ObservationIgnored lazy var isAskingHost: (String) -> Bool = { [weak self] _ in (self?.openQuestions ?? 0) > 0 }
     @ObservationIgnored var connectDeadline: Task<Void, Never>?
     /// The listing being loaded: a newer one replaces it.
     @ObservationIgnored var loadTask: Task<Void, Never>?
@@ -311,7 +316,9 @@ final class SFTPBrowserModel {
         self.startDirectory = startDirectory
         self.suggestedHost = host == nil ? suggestedHost : nil
         if host == nil, let suggestedHost { fields = SSHTargetFields(host: suggestedHost) }
-        self.makeClient = makeClient ?? { SFTPConnection.forApp(key: $0) }
+        self.makeClient = { name, prompt in
+            makeClient?(name) ?? SFTPConnection.forApp(key: name, prompter: prompt)
+        }
         connectionState = host == nil ? .needsHost : .connecting
     }
 
