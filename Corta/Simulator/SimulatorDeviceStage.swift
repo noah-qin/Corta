@@ -134,7 +134,7 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
 
         let (fit, bezelWidth) = Self.fitScreen(aspect, in: targetBox, ratio: ratio, style: style)
         let (fittedScreen, position) = Self.placement(
-            fit, in: availableSize, isTurned: isTurned, scale: isAndroid || isTablet ? backingScale : 0)
+            fit, in: availableSize, isTurned: isTurned, scale: backingScale)
         center = position
 
         let screenShort = min(fittedScreen.width, fittedScreen.height)
