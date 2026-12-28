@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -43,7 +44,10 @@ struct AIRuleGuideTests {
         try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
 
         var guide = start([.codex, .claudeCode])
-        let first = try begin(&guide)
+        let commits = Mutex(0)
+        let operation = AIRuleOperation { commits.withLock { $0 += 1 } }
+        let started = guide.begin(ready: true, operation: operation)
+        let first = try #require(started)
         let batch = SimulatorRuleBatch([.claudeCode, .codex])
         let partial = batch.run(AIRulesManager(homeDirectory: home, operation: first))
         #expect(guide.writing)
@@ -57,11 +61,19 @@ struct AIRuleGuideTests {
         #expect(guide.selected == [.codex])
         #expect(guide.applied == ["Claude Code"])
 
+        #expect(commits.withLock { $0 } == 1)
+        guide.skip(ready: true)
+        #expect(guide.summary.count == 2)
+        guide.back()
+        #expect(commits.withLock { $0 } == 1)
         try FileManager.default.removeItem(at: blocked)
-        let retry = try begin(&guide)
+        let next = AIRuleOperation { commits.withLock { $0 += 1 } }
+        let resumed = guide.begin(ready: true, operation: next)
+        let retry = try #require(resumed)
         let result = SimulatorRuleBatch(Array(guide.selected)).run(
             AIRulesManager(homeDirectory: home, operation: retry))
         #expect(result.completed == [.codex])
+        #expect(commits.withLock { $0 } == 2)
         guide.finish(result, for: retry, ready: true)
         #expect(guide.step == .ready)
         #expect(!guide.skipped)
@@ -70,6 +82,34 @@ struct AIRuleGuideTests {
         guide.back()
         #expect(guide.step == .aiRules)
         #expect(guide.selected.isEmpty)
+    }
+
+    @Test func skippingRetainsVerifiedFailedAndUnattemptedTargets() throws {
+        var guide = start([.claudeCode, .codex])
+        let first = try begin(&guide)
+        let partial = SimulatorRuleResult(
+            targets: [.claudeCode, .codex], failures: [.codex: "denied"], statuses: [.claudeCode: .installed])
+        guide.finish(partial, for: first, ready: true)
+        guide.selected.insert(.geminiCLI)
+        guide.skip(ready: true)
+        let summary = guide.summary
+        #expect(summary.count == 3)
+        #expect(summary.first?.contains("Claude Code") == true)
+        #expect(summary.contains(L10n.format("settings.rulesSkipped", "Gemini CLI")))
+        #expect(summary.contains(L10n.format("settings.rulesUnconfirmed", "Codex: denied")))
+        guide.finish(success, for: first, ready: true)
+        #expect(guide.summary == summary)
+        guide.back()
+        guide.selected = [.claudeCode, .codex]
+        let retry = try begin(&guide)
+        #expect(guide.selected == [.codex])
+        guide.finish(success, for: retry, ready: true)
+        #expect(guide.summary.count == 1)
+        #expect(guide.applied == ["Claude Code", "Codex"])
+        guide.back()
+        guide.selected.insert(.codex)
+        let duplicate = guide.begin(ready: true)
+        #expect(duplicate == nil)
     }
 
     @Test func interruptedBatchRetainsOnlyFreshReadbacks() throws {
@@ -110,6 +150,9 @@ struct AIRuleGuideTests {
         #expect(guide.step == .aiRules)
         #expect(guide.notice.kind == .failed)
         #expect(guide.selected == [.codex])
+        guide.skip(ready: true)
+        #expect(guide.summary.contains { $0.contains(L10n.text("simulator.aiRules.timedOut")) })
+        guide.back()
         let retry = try begin(&guide)
         guide.finish(success, for: first, ready: true)
         #expect(guide.writing)

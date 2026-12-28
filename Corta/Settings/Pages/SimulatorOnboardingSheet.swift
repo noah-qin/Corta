@@ -33,7 +33,7 @@ struct SimulatorOnboardingSheet: View {
                     .padding(CortaDesign.Spacing.sheet)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if guide.notice.kind == .failed {
+            if guide.step != .ready && guide.notice.kind == .failed {
                 StatusRowView(status: guide.notice, action: nil, maximumLines: nil)
                     .padding(.horizontal, CortaDesign.Spacing.sheet)
             }
@@ -161,7 +161,7 @@ struct SimulatorOnboardingSheet: View {
                                 agentBadge(status)
                             }
                         }
-                        .disabled(guide.writing || model.isCheckingAIRules
+                        .disabled(guide.writing || guide.completed.contains(agent) || model.isCheckingAIRules
                             || (disabled && !guide.selected.contains(agent)))
                     }
                 }
@@ -207,10 +207,8 @@ struct SimulatorOnboardingSheet: View {
                 } else {
                     Label(L10n.text("simulator.guide.unavailable"), systemImage: "exclamationmark.triangle")
                 }
-                if model.simulatorReady && !guide.skipped && !guide.applied.isEmpty {
-                    Text(L10n.text("simulator.aiRules.updated") + " " + guide.applied.formatted()).font(.callout)
-                } else if model.simulatorReady && guide.applied.isEmpty && guide.notice.kind != .failed {
-                    Text(L10n.text("simulator.guide.skipped")).font(.callout)
+                ForEach(guide.summary, id: \.self) { line in
+                    Text(verbatim: line).font(.callout).textSelection(.enabled)
                 }
 
                 Text(L10n.text("simulator.guide.readyBody"))
