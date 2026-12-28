@@ -60,6 +60,7 @@ type Manifest = {
   pages: Record<string, PageInfo>;
   home: Record<string, HomeInfo>;
   release: string;
+  guides: Record<string, string | undefined>;
   images: {
     screenshot: {
       width: number;

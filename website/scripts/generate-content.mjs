@@ -35,6 +35,7 @@ import {
   descriptionFromIntroduction,
   latestRelease,
   sourceDates,
+  taggedGuides,
 } from "./content-metadata.mjs";
 
 const website = path.resolve(
@@ -108,13 +109,15 @@ export async function generate() {
     "manifest.json",
     "image-cache.json",
   ]);
+  const release = latestRelease(read("CHANGELOG.md"));
   const metadata = {
     languages,
     documents,
     pages: {},
     home: {},
     images: {},
-    release: latestRelease(read("CHANGELOG.md")),
+    release,
+    guides: taggedGuides(contentRoot, release, languages),
   };
   let imports = "",
     registry = "";
@@ -201,6 +204,19 @@ export async function generate() {
               return `${attr}=${q}${rewritten}${q}`;
             },
           );
+        if (n.type === "html" && doc.slug === "overview") {
+          // An English fallback still opens the current locale's homepage.
+          const sourceLang = fileRoutes.get(file).lang;
+          const target = `https://corta.noahqin.dev/${sourceLang}/#demo`;
+          const image = `${basePath}/content-assets/docs/brand/screenshot.png`;
+          n.value = n.value.replace(
+            /<a href="([^"]+)">(\s*)<img src="([^"]+)"/g,
+            (markup, url, space, src) =>
+              url === target && src === image
+                ? `<a href="${basePath}/${lang.code}/#demo">${space}<img src="${src}"`
+                : markup,
+          );
+        }
       });
       const key = `${lang.code}/${doc.slug}`;
       const name = `${lang.code}--${doc.slug}.md`;
