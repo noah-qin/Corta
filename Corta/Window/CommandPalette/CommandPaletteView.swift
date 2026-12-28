@@ -83,11 +83,15 @@ struct CommandPaletteView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
+                // Keep the symbol outside the borderless field's editing rect.
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 CommandSearchField(
                     text: $model.query, prompt: L10n.text("commandPalette.placeholder"), size: 17,
-                    focusOnOpen: true, move: { moveSelection(by: $0) },
+                    showsSearchButton: false, focusOnOpen: true, move: { moveSelection(by: $0) },
                     submit: { model.runSelected() }, cancel: { model.dismiss() })
-                    .accessibilityLabel(L10n.text("commandPalette.placeholder"))
                     .frame(height: 28)
             }
             .padding(.horizontal, 6)

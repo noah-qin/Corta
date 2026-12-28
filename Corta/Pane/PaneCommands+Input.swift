@@ -323,13 +323,15 @@ extension PaneCommands {
         alert.alertStyle = .warning
         alert.messageText = challenge ?? L10n.text("paste.warning.title")
         alert.informativeText = risks.map { L10n.text($0.localizationKey) }.joined(separator: "\n")
-        alert.accessoryView = Self.pastePreview(sanitized)
         if challenge == nil {
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = L10n.text("paste.warning.suppress")
         }
         let paste = alert.addButton(withTitle: L10n.text("common.paste"))
         let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
+        // The app language can differ from the system's Cancel title.
+        cancel.keyEquivalent = "\u{1B}"
+        alert.accessoryView = Self.pastePreview(sanitized, cancel: cancel)
         if challenge != nil {
             paste.hasDestructiveAction = true
             alert.requireExplicitChoice(cancel: cancel)
@@ -380,8 +382,9 @@ extension PaneCommands {
 
     /// The text about to be pasted, its concealed scalars made visible, in a
     /// rounded scrolling box for the warning's accessory view.
-    private static func pastePreview(_ text: String) -> NSView {
-        let preview = NSTextView(frame: NSRect(x: 0, y: 0, width: 460, height: 160))
+    static func pastePreview(_ text: String, cancel: NSButton? = nil) -> NSBox {
+        let preview = PastePreviewTextView(frame: NSRect(x: 0, y: 0, width: 460, height: 160))
+        preview.cancelButton = cancel
         preview.isEditable = false
         preview.drawsBackground = false
         preview.textColor = .labelColor
@@ -391,8 +394,7 @@ extension PaneCommands {
         preview.autoresizingMask = [.width]
         preview.textContainer?.widthTracksTextView = true
         preview.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        preview.string = Paste.visiblePreview(text)
-        let scroll = NSScrollView(frame: preview.frame)
+        let scroll = PastePreviewScrollView(frame: preview.frame)
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.contentView.drawsBackground = false
@@ -413,6 +415,8 @@ extension PaneCommands {
         previewBox.layer?.cornerRadius = CortaDesign.Radius.control
         previewBox.layer?.masksToBounds = true
         previewBox.contentView = scroll
+        // Let the document grow only after the viewport has its fixed size.
+        preview.string = Paste.visiblePreview(text)
         return previewBox
     }
 
@@ -491,6 +495,26 @@ extension PaneCommands {
     /// ?2004: wrap pastes in `ESC[200~`…`ESC[201~`; content risks still warn.
     func bracketedPasteEnabled() -> Bool {
         host?.session?.isBracketedPasteEnabled ?? false
+    }
+}
+
+/// A long document can move the clip view while the alert installs its
+/// accessory. Position it once, leaving later layouts to the reader.
+private final class PastePreviewScrollView: NSScrollView {
+    private var positioned = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, !positioned { needsLayout = true }
+    }
+
+    override func layout() {
+        super.layout()
+        guard !positioned, window != nil, !contentView.bounds.isEmpty,
+            let preview = documentView as? NSTextView else { return }
+        positioned = true
+        preview.setSelectedRange(NSRange(location: 0, length: 0))
+        preview.scrollToBeginningOfDocument(nil)
     }
 }
 
