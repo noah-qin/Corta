@@ -305,6 +305,14 @@ jobs:
       - name: Check signed update-feed fixtures
         run: python3 -B -m unittest discover -s scripts/tests -p test_appcast_formats.py -v
 
+      # Resolve the pinned graph once, outside the build. A slow fetch should
+      # be distinguishable from compilation or a test that stops responding.
+      - name: Resolve app dependencies
+        if: needs.changes.outputs.app == 'true'
+        run: |
+          xcodebuild -resolvePackageDependencies -project Corta.xcodeproj -scheme Corta \
+            -derivedDataPath "$RUNNER_TEMP/corta-unit" -onlyUsePackageVersionsFromResolvedFile
+
       - name: Build and test
         id: tests
         if: needs.changes.outputs.app == 'true'
@@ -316,16 +324,18 @@ jobs:
             -scheme Corta \
             -destination 'platform=macOS' \
             -testPlan Unit \
+            -derivedDataPath "$RUNNER_TEMP/corta-unit" \
+            -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
+            -hideShellScriptEnvironment -showBuildTimingSummary \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGNING_REQUIRED=NO \
             DEVELOPMENT_TEAM="" \
-            -resultBundlePath TestResults.xcresult \
-            -quiet
+            -resultBundlePath TestResults.xcresult
 
-      # `-quiet` hides every per-test line, so a green run says nothing about
-      # what it skipped. On this runner every rendering suite skips — the
-      # capability step above says why — and they used to do so invisibly.
+      # Keep counts next to the detailed build log. The capability step above
+      # explains why rendering suites can skip on the hosted runner.
       # Printing the counts is what keeps "passed" and "never ran" apart in
       # a log nobody downloads the result bundle for.
       - name: Summarise the test run

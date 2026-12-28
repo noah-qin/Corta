@@ -48,7 +48,7 @@ def build_app(derived_data):
     run(["xcodebuild", "clean", "build", "-jobs", "1", "-project", "Corta.xcodeproj", "-scheme", "Corta",
          "-configuration", "Debug", "-destination", "generic/platform=macOS",
          "-derivedDataPath", derived_data, "-disableAutomaticPackageResolution",
-         "-onlyUsePackageVersionsFromResolvedFile", "CODE_SIGNING_ALLOWED=NO",
+         "-onlyUsePackageVersionsFromResolvedFile", "-skipPackageUpdates", "CODE_SIGNING_ALLOWED=NO",
          "CODE_SIGNING_REQUIRED=NO", "DEVELOPMENT_TEAM=", "EXCLUDED_SOURCE_FILE_NAMES=*.metal",
          "COMPILER_INDEX_STORE_ENABLE=NO", "COMPILATION_CACHE_ENABLE_CACHING=NO",
          "SWIFT_ENABLE_COMPILE_CACHE=NO", "ARCHS=arm64", "ONLY_ACTIVE_ARCH=YES",
