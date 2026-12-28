@@ -23,7 +23,7 @@ import UniformTypeIdentifiers
 
 extension SimulatorSidebarViewController {
     func beginDeviceSwitchTransition(toBooted: Bool) {
-        if toBooted || model.frameStyle != .compact || model.zoom != 1
+        if !isPanelOpen || toBooted || model.frameStyle != .compact || model.zoom != 1
             || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             clearTransitionOverlay()
             return

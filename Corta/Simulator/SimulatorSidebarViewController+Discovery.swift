@@ -41,6 +41,10 @@ extension SimulatorSidebarViewController {
 
     func updateChromeProfile(for device: CortaIPCDevice?) {
         chromeTask?.cancel()
+        chromeTask = nil
+        // Selection can outlive the preview. Never load CoreSimulator for a
+        // closed viewer. Both show paths resolve the current selection on open.
+        guard isPanelOpen else { return }
         guard let device else {
             model.chromeProfile = .defaultPhone
             onTabletChange?(false)
@@ -65,23 +69,27 @@ extension SimulatorSidebarViewController {
             }
         }
         chromeTask = Task.detached(priority: .userInitiated) { [weak self] in
+            guard !Task.isCancelled else { return }
             let resolved = SimulatorDeviceChrome.resolve(
                 udid: udid, deviceTypeIdentifier: typeID)
             await MainActor.run { [weak self] in
-                guard let self, !Task.isCancelled,
-                    self.model.selectedDevice?.udid.simulatorKey == udid.simulatorKey
-                else { return }
-                var resolved = resolved
-                if let display = AndroidEmulatorManager.cachedGeometry(for: udid) {
-                    resolved.androidCamera = display.camera
-                    resolved.androidCornerRadiiPixels = display.corners ?? resolved.androidSkin?.corners
-                }
-                self.onTabletChange?(resolved.isTablet)
-                if self.model.chromeProfile != resolved {
-                    self.model.chromeProfile = resolved
-                    if !self.model.isAndroid { self.synchronizePipeline() }
-                }
+                self?.applyChrome(resolved, to: udid)
             }
+        }
+    }
+
+    private func applyChrome(_ profile: SimulatorDeviceChromeProfile, to udid: String) {
+        guard isPanelOpen, !Task.isCancelled,
+            model.selectedDevice?.udid.simulatorKey == udid.simulatorKey else { return }
+        var resolved = profile
+        if let display = AndroidEmulatorManager.cachedGeometry(for: udid) {
+            resolved.androidCamera = display.camera
+            resolved.androidCornerRadiiPixels = display.corners ?? resolved.androidSkin?.corners
+        }
+        onTabletChange?(resolved.isTablet)
+        if model.chromeProfile != resolved {
+            model.chromeProfile = resolved
+            if !model.isAndroid { synchronizePipeline() }
         }
     }
 

@@ -61,6 +61,8 @@ struct SimulatorLaunchTests {
         controller.selectDevice(first)
         #expect(controller.model.isBooting)
         controller.selectDevice(second)
+        #expect(controller.chromeTask == nil)
+        #expect(controller.model.transitionOverlay == nil)
         controller.model.lastError = "B"
         gate.continuation.finish()
         await job.value

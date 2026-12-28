@@ -30,6 +30,8 @@ public final class Probe extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         final boolean animate = getIntent().getBooleanExtra("animate", false);
+        final boolean checkInput = getIntent().getBooleanExtra("checkInput", false);
+        if (checkInput) android.util.Log.i("CortaProbeInput", "ready");
         setContentView(new View(this) {
             private boolean white;
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -50,6 +52,9 @@ public final class Probe extends Activity {
                 }
             }
             @Override public boolean onTouchEvent(MotionEvent event) {
+                if (checkInput) {
+                    android.util.Log.i("CortaProbeInput", MotionEvent.actionToString(event.getActionMasked()));
+                }
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     white = !white;
                     invalidate();
