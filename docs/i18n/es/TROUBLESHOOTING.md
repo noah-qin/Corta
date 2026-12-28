@@ -472,6 +472,8 @@ Si falta un control al iniciar la app, espera a que se estabilice la pantalla y 
 
 ## Actualizaciones
 
+Para [recuperar la disposición de ventanas de v1.9.2](USER-GUIDE.md#restore-a-v192-layout), conserva ambos archivos antes de desinstalar Corta.
+
 ### Buscar actualizaciones… no encuentra nada
 
 Corta compara **números de compilación**, no cadenas de versión, con `appcast.xml` en la rama `main`. Una versión

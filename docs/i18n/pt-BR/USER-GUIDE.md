@@ -54,6 +54,8 @@ alterados ([Atalhos de teclado](#keyboard-shortcuts)).
 
 ## Instalar e atualizar
 
+Para [restaurar a disposição das janelas da v1.9.2](#restore-a-v192-layout), preserve os dois arquivos antes de desinstalar o Corta.
+
 O Corta precisa de **macOS 26.0 ou posterior**, **Apple silicon** e uma **GPU compatível com Metal 4**. Uma máquina virtual
 com GPU paravirtualizada não consegue desenhar o terminal. Baixe o `.dmg` e o arquivo `.sha256` dele em
 [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest), mantenha os dois na mesma pasta e verifique ali a
@@ -282,6 +284,8 @@ correspondentes (`workspace-folders.plist`). Se você desativar `restore-windows
 `state.json` atual e o marcador `restore-in-progress` na próxima vez que salvar o layout das janelas ou
 quando você encerrar o app. Nenhuma dessas ações apaga `state.pre-v2.json`, `state.failed-restore.json`
 ou `state.unread.json`. Essas cópias de recuperação podem conter caminhos confidenciais e não expiram.
+
+<a id="restore-a-v192-layout"></a>
 
 **Voltar manualmente para a v1.9.2.** Essa versão ignora janelas salvas nos formatos 3 e 4.
 Encerre o Corta e abra `~/Library/Application Support/Corta/`. Só prossiga se encontrar `state.pre-v2.json`.

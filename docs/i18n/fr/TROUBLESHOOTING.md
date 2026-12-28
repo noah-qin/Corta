@@ -481,6 +481,8 @@ Si une commande est introuvable au démarrage, attendez que l’écran se stabil
 
 ## Mises à jour
 
+Pour [retrouver la disposition des fenêtres de la v1.9.2](USER-GUIDE.md#restore-a-v192-layout), conservez les deux fichiers avant toute désinstallation.
+
 ### Rechercher les mises à jour… ne trouve rien
 
 Corta compare des **numéros de build**, pas des chaînes de version, avec `appcast.xml` sur la branche `main`. Une version

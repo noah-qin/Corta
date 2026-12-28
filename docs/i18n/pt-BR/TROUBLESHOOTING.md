@@ -467,6 +467,8 @@ Se um controle não aparecer na inicialização, aguarde a tela se estabilizar e
 
 ## Atualização
 
+Para [restaurar a disposição das janelas da v1.9.2](USER-GUIDE.md#restore-a-v192-layout), preserve os dois arquivos antes de desinstalar o Corta.
+
 ### Verificar atualizações… não encontra nada
 
 O Corta compara **números de compilação**, não textos de versão, com o `appcast.xml` no branch `main`. Uma versão marcada e

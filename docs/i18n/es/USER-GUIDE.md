@@ -54,6 +54,8 @@ Buscar anterior se pueden cambiar ([Atajos de teclado](#keyboard-shortcuts)).
 
 ## Instalar y actualizar
 
+Para [recuperar la disposición de ventanas de v1.9.2](#restore-a-v192-layout), conserva ambos archivos antes de desinstalar Corta.
+
 Corta necesita **macOS 26.0 o posterior**, **Apple silicon** y una **GPU compatible con Metal 4**. Una máquina virtual con
 GPU paravirtualizada no puede dibujar el terminal. Descarga el `.dmg` y su archivo `.sha256` desde
 [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest), guarda ambos en la misma carpeta y comprueba allí
@@ -284,6 +286,8 @@ sus carpetas (`workspace-folders.plist`). Si desactivas `restore-windows`, Corta
 ventanas o cuando salgas de la aplicación. Ninguna de las dos acciones elimina `state.pre-v2.json`,
 `state.failed-restore.json` ni `state.unread.json`. Estas copias de recuperación pueden contener rutas
 confidenciales y no caducan.
+
+<a id="restore-a-v192-layout"></a>
 
 **Volver manualmente a v1.9.2.** Esta versión omite las ventanas guardadas en los formatos 3 y 4.
 Sal de Corta y abre `~/Library/Application Support/Corta/`. Continúa solo si encuentras `state.pre-v2.json`. Haz copias

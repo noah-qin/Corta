@@ -41,6 +41,8 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 
 ## Install and update
 
+To [restore the v1.9.2 window layout](#restore-a-v192-layout), keep both state files. Uninstalling can remove them.
+
 Corta needs **macOS 26.0 or later**, **Apple silicon** and a **Metal 4-capable
 GPU**. A virtual machine with a paravirtual GPU cannot render the terminal.
 Download the `.dmg` and its `.sha256` file from
@@ -391,6 +393,18 @@ alone never chooses **Clear**. Removal leaves running windows open as ordinary w
 Project files, automatic window restoration, history and remote edits stay
 intact. Choose names and paths with care, since both are stored locally in
 [plaintext metadata](SECURITY.md#5-data-at-rest).
+
+<a id="restore-a-v192-layout"></a>
+
+**Returning to v1.9.2.** It skips windows saved in formats 3 and 4.
+Quit Corta and look in `~/Library/Application Support/Corta/`. If there
+is no `state.pre-v2.json`, stop. Save separate copies of that file and
+the current `state.json`. Move the current file aside, then copy
+`state.pre-v2.json` to `state.json`. Start v1.9.2 with `restore-windows`
+enabled. This recovers only the earlier window layout. It cannot convert
+V2 workspaces or resume processes. On upgrade, a backup that differs
+from the legacy state blocks replacement of that state. Corta keeps both
+files. See [app-owned state](CONFIGURATION.md#8-config-file-vs-app-owned-state).
 
 ## Mobile simulators
 

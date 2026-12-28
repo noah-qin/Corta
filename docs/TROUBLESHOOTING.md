@@ -693,6 +693,8 @@ or when the iOS accessibility helper is available.
 
 ## Updating
 
+To [restore the v1.9.2 window layout](USER-GUIDE.md#restore-a-v192-layout), keep both state files. Uninstalling can remove them.
+
 ### Check for Updates… finds nothing
 
 Corta compares **build numbers**, not version strings, against

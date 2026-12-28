@@ -54,6 +54,8 @@ Corta 能做的一切，以及從哪裡找到它。每一節都會說明功能�
 
 ## 安裝與更新
 
+如要[還原 v1.9.2 的視窗佈局](#restore-a-v192-layout)，請在解除安裝前分別保留兩份檔案。
+
 Corta 需要 **macOS 26.0 或更新版本**、**Apple 晶片**以及**支援 Metal 4 的 GPU**。
 使用半虛擬化 GPU 的虛擬機器無法算繪終端機。從
 [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest) 下載 `.dmg` 及其
@@ -244,6 +246,8 @@ Corta 也會記住自訂的標籤頁名稱、分割比例、視窗大小、選�
 關閉 `restore-windows` 後，下次儲存視窗佈局或結束 Corta 時，會清除目前的 `state.json` 和 `restore-in-progress` 標記。
 這兩項操作都不會刪除 `state.pre-v2.json`、`state.failed-restore.json` 或 `state.unread.json`。
 這些還原用的副本可能包含敏感路徑，不會自動過期。
+
+<a id="restore-a-v192-layout"></a>
 
 **手動回到 v1.9.2。** 這個版本會略過以格式 3 或 4 儲存的視窗。先結束 Corta，打開 `~/Library/Application Support/Corta/`。
 只有找到 `state.pre-v2.json` 才能依下列步驟還原佈局。先分別備份這個檔案和目前的 `state.json`，

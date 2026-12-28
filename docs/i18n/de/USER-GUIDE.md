@@ -54,6 +54,8 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 
 ## Installieren und aktualisieren
 
+Für die [Fensteranordnung aus v1.9.2](#restore-a-v192-layout) brauchst du die Sicherung. Bewahre beide Dateien auf, bevor du Corta deinstallierst.
+
 Corta braucht **macOS 26.0 oder neuer**, **Apple Silicon** und eine **Metal-4-fähige GPU**. Eine virtuelle Maschine mit
 paravirtualisierter GPU kann das Terminal nicht darstellen. Lade die `.dmg` und ihre `.sha256`-Datei von
 [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest) herunter, lege beide in denselben Ordner und prüfe
@@ -292,6 +294,8 @@ Ordnerlesezeichen (`workspace-folders.plist`). Schaltest du `restore-windows` au
 Speichern des Fensterlayouts oder beim Beenden die aktuelle `state.json` und die Markierungsdatei `restore-in-progress`.
 In beiden Fällen bleiben `state.pre-v2.json`, `state.failed-restore.json` und `state.unread.json` erhalten.
 Diese Sicherungskopien können vertrauliche Pfade enthalten und haben kein Ablaufdatum.
+
+<a id="restore-a-v192-layout"></a>
 
 **Manuell zu v1.9.2 zurückkehren.** Diese Version überspringt Fenster, die im Format 3 oder 4 gespeichert wurden.
 Beende Corta und öffne `~/Library/Application Support/Corta/`. Fahre nur fort, wenn `state.pre-v2.json` vorhanden ist.

@@ -54,6 +54,8 @@ Corta 能做的一切，以及从哪里找到它。每一节都会说明功能�
 
 ## 安装与更新
 
+如需[恢复 v1.9.2 的窗口布局](#restore-a-v192-layout)，请在卸载前分别保留两份文件。
+
 Corta 需要 **macOS 26.0 或更高版本**、**Apple 芯片**以及**支持 Metal 4 的 GPU**。
 使用半虚拟化 GPU 的虚拟机无法渲染终端。从
 [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest) 下载 `.dmg` 及其
@@ -255,6 +257,8 @@ Corta 不会创建 Git 工作树或移动项目文件。
 关闭 `restore-windows` 后，下次保存窗口布局或退出时会清除当前的 `state.json` 和 `restore-in-progress` 标记。
 这两项操作都不会删除 `state.pre-v2.json`、`state.failed-restore.json` 或 `state.unread.json`。
 这些恢复副本可能包含敏感路径，不会自动过期。
+
+<a id="restore-a-v192-layout"></a>
 
 **手动回退到 v1.9.2。** 这个版本会跳过以格式 3 或 4 保存的窗口。先退出 Corta，打开 `~/Library/Application Support/Corta/`。
 只有找到 `state.pre-v2.json` 才能按以下步骤回退布局。先分别备份它和当前的 `state.json`，

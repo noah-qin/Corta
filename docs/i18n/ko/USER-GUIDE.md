@@ -54,6 +54,8 @@ Corta가 할 수 있는 모든 것과 그 위치입니다. 각 절은 기능이 
 
 ## 설치와 업데이트
 
+[v1.9.2 윈도우 배치로 돌아가려면](#restore-a-v192-layout) 제거하기 전에 두 파일을 모두 보관하세요.
+
 Corta에는 **macOS 26.0 이상**, **Apple 실리콘**, **Metal 4를 지원하는 GPU**가 필요합니다.
 반가상화 GPU를 쓰는 가상 머신은 터미널을 렌더링할 수 없습니다.
 [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest)에서 `.dmg`와 그 `.sha256` 파일을 내려받아
@@ -257,6 +259,8 @@ Corta는 파일을 이동하지 않습니다.
 `restore-windows`를 끄면 다음에 윈도우 레이아웃을 저장하거나 Corta를 종료할 때 현재 `state.json`과 `restore-in-progress` 표시 파일이 삭제됩니다.
 어느 경우에도 `state.pre-v2.json`, `state.failed-restore.json`, `state.unread.json`은 삭제되지 않습니다.
 이 복원용 사본에는 민감한 경로가 포함될 수 있으며 보관 기한이 없습니다.
+
+<a id="restore-a-v192-layout"></a>
 
 **수동으로 v1.9.2로 돌아가기.** v1.9.2는 형식 3이나 4로 저장된 윈도우를 건너뜁니다.
 Corta를 종료하고 `~/Library/Application Support/Corta/`를 엽니다. `state.pre-v2.json`이 있을 때만 다음 단계를 진행하세요.

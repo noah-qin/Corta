@@ -54,6 +54,8 @@ sauf Rechercher le suivant et Rechercher le précédent peuvent être modifiés 
 
 ## Installer et mettre à jour
 
+Pour [retrouver la disposition des fenêtres de la v1.9.2](#restore-a-v192-layout), conservez les deux fichiers avant toute désinstallation.
+
 Corta nécessite **macOS 26.0 ou ultérieur**, une **puce Apple** et un **GPU compatible Metal 4**. Une machine virtuelle
 avec un GPU paravirtualisé ne peut pas afficher le terminal. Téléchargez le `.dmg` et son fichier `.sha256` depuis
 [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest), gardez-les dans le même dossier et vérifiez la
@@ -291,6 +293,8 @@ le fichier `state.json` actuel et le marqueur `restore-in-progress` au prochain 
 des fenêtres ou à la fermeture de l’application. Aucune de ces opérations ne supprime `state.pre-v2.json`,
 `state.failed-restore.json` ni `state.unread.json`. Ces copies de secours peuvent contenir des chemins
 confidentiels et n’expirent pas.
+
+<a id="restore-a-v192-layout"></a>
 
 **Revenir manuellement à la v1.9.2.** Cette version ignore les fenêtres enregistrées au format 3 ou 4.
 Quittez Corta et ouvrez `~/Library/Application Support/Corta/`. Ne poursuivez que si `state.pre-v2.json` existe. Sauvegardez

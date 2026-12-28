@@ -54,6 +54,8 @@ Corta にできることのすべてと、その使い方です。各節では�
 
 ## インストールとアップデート
 
+[v1.9.2 のウインドウ配置に戻す](#restore-a-v192-layout)場合は、アンインストールする前に両方のファイルを保存してください。
+
 Corta には **macOS 26.0 以降**、**Apple シリコン**、**Metal 4 対応 GPU** が必要です。
 準仮想化 GPU を使う仮想マシンではターミナルを描画できません。
 [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest) から `.dmg` とその `.sha256` ファイルを
@@ -263,6 +265,8 @@ Corta は自分を `/Applications` に移動するよう提案します（`sugge
 `restore-windows` をオフにすると、次に配置を保存するときか Corta の終了時に、現在の `state.json` と `restore-in-progress` マーカーが削除されます。
 どちらの操作でも `state.pre-v2.json`、`state.failed-restore.json`、`state.unread.json` は残ります。
 これらの復元用コピーには機密情報を含むパスが残ることがあり、保存期限はありません。
+
+<a id="restore-a-v192-layout"></a>
 
 **手動で v1.9.2 に戻す場合。** v1.9.2 は形式 3 と 4 で保存されたウインドウを読み飛ばします。
 Corta を終了し、`~/Library/Application Support/Corta/` を開きます。`state.pre-v2.json` がある場合に限り、次の手順で戻せます。
