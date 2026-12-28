@@ -40,7 +40,7 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 - [Arbeiten aus der Ferne: SSH und SFTP](#remote-work-ssh-and-sftp)
   - [Produktions- und Staging-Server kennzeichnen](#mark-a-production-or-staging-server)
 - [Bilder im Terminal](#images-in-the-terminal)
-- [Simulatoren](#simulators)
+- [Geräte erstellen und Apps finden](#simulators)
 - [Die Befehlspalette](#the-command-palette)
 - [macOS-Integration](#macos-integration)
 - [Geschwindigkeit und Akku](#speed-and-battery)
@@ -53,6 +53,8 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 <a id="install-and-update"></a>
 
 ## Installieren und aktualisieren
+
+Für die [Fensteranordnung aus v1.9.2](#restore-a-v192-layout) brauchst du die Sicherung. Bewahre beide Dateien auf, bevor du Corta deinstallierst.
 
 Corta braucht **macOS 26.0 oder neuer**, **Apple Silicon** und eine **Metal-4-fähige GPU**. Eine virtuelle Maschine mit
 paravirtualisierter GPU kann das Terminal nicht darstellen. Lade die `.dmg` und ihre `.sha256`-Datei von
@@ -257,6 +259,7 @@ Bereiche starten. Die Vorschau verwendet das zuletzt gespeicherte Layout.
 **Vorübergehend öffnen** öffnet ein gewöhnliches Fenster. **Als neuen Arbeitsbereich sichern**
 legt eine separate Kopie an. Ist das Projekt umgezogen, wähle **Arbeitsbereichspfade ändern…**
 und bestätige die neuen Pfade mit **Startordner aktualisieren**.
+Prüfe nach dem Verschieben eines Arbeitsbereichsordners den vorgeschlagenen Pfad vor dem Bestätigen.
 
 Prüfe besonders Verknüpfungen und Pfade außerhalb des Projekts. Fehlt ein Ziel, wähle einen
 anderen Ordner oder **Später auswählen**. Ein wartender lokaler Bereich bietet nur die Ordnerwahl,
@@ -293,6 +296,8 @@ Speichern des Fensterlayouts oder beim Beenden die aktuelle `state.json` und die
 In beiden Fällen bleiben `state.pre-v2.json`, `state.failed-restore.json` und `state.unread.json` erhalten.
 Diese Sicherungskopien können vertrauliche Pfade enthalten und haben kein Ablaufdatum.
 
+<a id="restore-a-v192-layout"></a>
+
 **Manuell zu v1.9.2 zurückkehren.** Diese Version überspringt Fenster, die im Format 3 oder 4 gespeichert wurden.
 Beende Corta und öffne `~/Library/Application Support/Corta/`. Fahre nur fort, wenn `state.pre-v2.json` vorhanden ist.
 Sichere diese Datei und die aktuelle `state.json` getrennt. Verschiebe die aktuelle `state.json` an einen
@@ -302,6 +307,8 @@ Arbeitsbereiche aus V2 werden nicht konvertiert und zuvor laufende Prozesse nich
 
 <a id="mobile-simulators"></a>
 ## Mobile Simulatoren
+
+[Geräte erstellen und Apps finden](#simulators) · [Simulatorberechtigungen](#simulator-cli-permissions)
 
 Klicke auf das Telefonsymbol und wähle ein Gerät oder „Neuer Simulator“. iOS braucht eine passende Xcode-Laufzeit, Android das SDK, den Emulator und ein Systemabbild. Mit einer kompatiblen Xcode-Version bietet der Geräterahmen des iPhone Duo die Originalsteuerung von Apple zum Drehen, Zuklappen, teilweisen Öffnen und Aufklappen. Ohne Rahmen stehen „Aufklappen“ und „Zuklappen“ zur Verfügung. Beende die Aufnahme vor dem Displaywechsel und starte danach eine neue.
 
@@ -315,7 +322,7 @@ Android fordert standardmäßig 2 GiB Gast-RAM an und behält Auflösung und Bil
 
 Wenn `corta sim capabilities` den Eintrag `pinch` enthält, vergrößert `corta sim pinch out` die Ansicht in der iOS-App und `corta sim pinch in` verkleinert sie. Auf dem Trackpad zoomt die Geste die Vorschau.
 
-Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger. Prüfen Sie nach dem Verschieben eines Arbeitsbereichsordners den vorgeschlagenen Pfad vor dem Bestätigen.
+Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger.
 
 Zum Vergrößern mit gedrückter Befehlstaste doppelklicken oder zwei Finger auf dem Trackpad auseinanderziehen. Ein Klick auf den Zoomfaktor oben setzt die Ansicht zurück. Die Android-Vorschau lädt bei Bedarf mehr Pixel bis zur Auflösung des aktiven Displays. Screenshots behalten die Geräteauflösung.
 
@@ -398,7 +405,14 @@ Wähle unter **Shell ▸ Befehle und Ausgabe** entweder **Auswahl an Agentenbere
 
 ![Vorschau des Agentenentwurfs mit maskiertem Beispieltoken](../../brand/agent-draft.png)
 
-Aktiviere die standardmäßig ausgeschaltete Simulator-CLI unter **Einstellungen  ▸ Simulatoren** und öffne eine neue normale Shell. Zunächst sind Geräteerkennung und begrenzte Statusabfragen möglich. Wähle im betreffenden Bereich unter **Shell ▸ Terminal und Verbindung ▸ Simulatorberechtigungen…** die Rechte und dann **15 Minuten erlauben**. Installation erfordert auch Steuerung. Dort siehst du die Restzeit und kannst **Zugriff entziehen** wählen. Die Einstellungen begrenzen die Auswahl. Alle Prozesse mit den Zugangsdaten des Bereichs teilen die Freigabe. Eine neue Shell benötigt eine neue Freigabe.
+<a id="simulator-cli-permissions"></a>
+
+**Simulatorberechtigungen**
+
+Die Seitenleiste funktioniert auch ohne CLI (standardmäßig aus). Lege unter **Einstellungen ▸ Simulatoren** die Grenzen fest und aktiviere die CLI im Assistenten. Aufnahme, Steuerung und Installation sind standardmäßig freigebbar, Ausschalten ist deaktiviert. Überspringe optionale KI-Regeln, um keine Dateien der Tools zu ändern. Prüfe Geräteerkennung und eingeschränkten Status in einem neuen normalen Bereich mit `corta sim status --json`. Für `run --app` sind Steuerung und Installation nötig.
+Gib den absoluten Pfad zu einer vorhandenen `.app` für den iOS-Simulator oder einer Android-`.apk` an.
+
+Wähle im betreffenden Bereich unter **Shell ▸ Terminal und Verbindung ▸ Simulatorberechtigungen…** die Rechte und dann **15 Minuten erlauben**. Dort siehst du die Restzeit und kannst **Zugriff entziehen** wählen. Die Einstellungen begrenzen die Auswahl. Alle Prozesse mit den Zugangsdaten des Bereichs teilen die Freigabe. Eine neue Shell benötigt eine neue Freigabe.
 
 <a id="personalizing-the-terminal"></a>
 
@@ -641,6 +655,13 @@ Mit geladenen Hooks, ob automatisch oder über die Startdatei:
 - **Die Ausgabe eines Befehls.** Aus der Befehlspalette: **Ausgabe des letzten Befehls kopieren**,
   **Schnappschuss der laufenden Befehlsausgabe** (was ein Build bisher ausgegeben hat), **Befehlsausgabe exportieren…**
   in eine Datei und **Dateiverweis in Befehlsausgabe öffnen**, der das letzte ausgegebene `path:line` öffnet.
+
+<a id="search-output-across-windows"></a>
+
+### Ausgaben in mehreren Fenstern suchen
+
+Der Schnellwechsel findet Bereiche und Projekte, der Befehlsverlauf Befehle. ⌘F durchsucht den Verlauf des aktuellen Bereichs.
+
 - **Im Arbeitsbereich suchen.** Wähle in einem Terminalfenster **Fenster ▸ Im Arbeitsbereich suchen…**. Ein gespeicherter
   Arbeitsbereich durchsucht seine laufenden Bereiche; ein normales Fenster durchsucht seine eigenen Tabs. Gib den genauen Text
   ein und drücke Return. Die Suche ignoriert Groß- und Kleinschreibung, folgt weichen Zeilenumbrüchen und funktioniert auch ohne
@@ -926,7 +947,11 @@ Bereich ist, wird passend skaliert.
 
 <a id="simulators"></a>
 
-## Simulatoren
+<a id="simulatoren"></a>
+
+## Geräte erstellen und Apps finden
+
+Für ein iPad muss das ausgewählte Xcode eine installierte iOS-Laufzeit und ein damit kompatibles iPad-Modell anbieten.
 
 Wähle im Menü „Darstellung“ den Eintrag **Simulator-Seitenleiste ein-/ausblenden**. Wähle ein Gerät oder **Neuer Simulator**. Prüfe bei Android die API-Stufe, die Architektur und die Variante des Systemabbilds.
 

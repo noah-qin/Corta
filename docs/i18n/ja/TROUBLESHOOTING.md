@@ -421,6 +421,8 @@ Duo が見つからない場合は `xcrun simctl list devicetypes` で Xcode の
 
 ## アップデート
 
+[v1.9.2 のウインドウ配置に戻す](USER-GUIDE.md#restore-a-v192-layout)場合は、アンインストールする前に両方のファイルを保存してください。
+
 ### アップデートを確認… で何も見つからない
 
 Corta は、`main` ブランチの `appcast.xml` と、バージョン文字列ではなく **ビルド番号** を比べます。タグが付いて下書きはできているが
@@ -434,6 +436,8 @@ Corta は、`main` ブランチの `appcast.xml` と、バージョン文字列�
 <a id="going-back-to-your-old-terminal"></a>
 
 ## 元のターミナルに戻る
+
+[v1.9.2 のウインドウ配置に戻す](USER-GUIDE.md#restore-a-v192-layout)
 
 ファイルを削除する前に Corta を終了してください。アプリのデータを削除する前に、管理されているリモート編集のコピーに
 未保存の作業がないか確認してください：

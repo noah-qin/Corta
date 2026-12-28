@@ -467,6 +467,8 @@ Se um controle não aparecer na inicialização, aguarde a tela se estabilizar e
 
 ## Atualização
 
+Para [restaurar a disposição das janelas da v1.9.2](USER-GUIDE.md#restore-a-v192-layout), preserve os dois arquivos antes de desinstalar o Corta.
+
 ### Verificar atualizações… não encontra nada
 
 O Corta compara **números de compilação**, não textos de versão, com o `appcast.xml` no branch `main`. Uma versão marcada e
@@ -480,6 +482,8 @@ falha ou fica bloqueada pode atrasar a entrega, então espere um pouco depois qu
 <a id="going-back-to-your-old-terminal"></a>
 
 ## Voltar para o seu terminal antigo
+
+[restaurar a disposição das janelas da v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
 
 Encerre o Corta antes de remover os arquivos dele. Revise as cópias gerenciadas da edição remota em busca de trabalho não
 salvo antes de apagar os dados do app:

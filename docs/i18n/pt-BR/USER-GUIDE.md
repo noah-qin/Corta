@@ -40,7 +40,7 @@ alterados ([Atalhos de teclado](#keyboard-shortcuts)).
 - [Trabalho remoto: SSH e SFTP](#remote-work-ssh-and-sftp)
   - [Marcar servidores de produção e homologação](#mark-a-production-or-staging-server)
 - [Imagens no terminal](#images-in-the-terminal)
-- [Simuladores](#simulators)
+- [Criar um dispositivo e buscar apps](#simulators)
 - [A paleta de comandos](#the-command-palette)
 - [Integração com o macOS](#macos-integration)
 - [Velocidade e bateria](#speed-and-battery)
@@ -53,6 +53,8 @@ alterados ([Atalhos de teclado](#keyboard-shortcuts)).
 <a id="install-and-update"></a>
 
 ## Instalar e atualizar
+
+Para [restaurar a disposição das janelas da v1.9.2](#restore-a-v192-layout), preserve os dois arquivos antes de desinstalar o Corta.
 
 O Corta precisa de **macOS 26.0 ou posterior**, **Apple silicon** e uma **GPU compatível com Metal 4**. Uma máquina virtual
 com GPU paravirtualizada não consegue desenhar o terminal. Baixe o `.dmg` e o arquivo `.sha256` dele em
@@ -247,6 +249,7 @@ inicial de cada painel. A prévia usa o último layout salvo.
 
 **Abrir temporariamente** abre uma janela comum. **Salvar como novo espaço de trabalho** cria uma cópia independente.
 Se você moveu o projeto, escolha **Alterar caminhos do espaço de trabalho…** e confirme com **Atualizar diretórios iniciais**.
+Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
 
 Confira os links e os caminhos que saem da pasta do projeto. Se uma pasta de destino
 não existir, escolha outra ou use **Deixar pendente**. Um painel local pendente oferece só
@@ -283,6 +286,8 @@ correspondentes (`workspace-folders.plist`). Se você desativar `restore-windows
 quando você encerrar o app. Nenhuma dessas ações apaga `state.pre-v2.json`, `state.failed-restore.json`
 ou `state.unread.json`. Essas cópias de recuperação podem conter caminhos confidenciais e não expiram.
 
+<a id="restore-a-v192-layout"></a>
+
 **Voltar manualmente para a v1.9.2.** Essa versão ignora janelas salvas nos formatos 3 e 4.
 Encerre o Corta e abra `~/Library/Application Support/Corta/`. Só prossiga se encontrar `state.pre-v2.json`.
 Faça backups separados dele e do `state.json` atual. Mova o `state.json` atual para outra pasta e copie
@@ -292,6 +297,8 @@ de trabalho da V2 nem recupera os processos que estavam em execução.
 
 <a id="mobile-simulators"></a>
 ## Simuladores móveis
+
+[Criar um dispositivo e buscar apps](#simulators) · [Permissões do simulador](#simulator-cli-permissions)
 
 Clique no telefone na barra de ferramentas e escolha um dispositivo ou “Novo Simulador”. O iOS requer um ambiente de execução compatível do Xcode. Para Android, instale o SDK, o emulador e uma imagem do sistema. Com uma versão compatível do Xcode, a moldura do iPhone Duo mostra os controles da Apple para girar, dobrar, abrir parcialmente e desdobrar o aparelho. Sem a moldura, use “Desdobrar” ou “Dobrar”. Pare a gravação antes de trocar de tela e inicie outra em seguida.
 
@@ -305,7 +312,7 @@ Por padrão, o Android solicita 2 GiB de RAM para o sistema convidado e mantém 
 
 Se `corta sim capabilities` incluir `pinch`, use `corta sim pinch out` para ampliar o conteúdo no app do iOS e `corta sim pinch in` para reduzi-lo. O gesto no trackpad ajusta a prévia.
 
-No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos. Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
+No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos.
 
 Para ampliar, clique duas vezes segurando Command ou afaste dois dedos no trackpad. Clique no nível de zoom no topo para ajustar a imagem. A prévia do Android solicita mais pixels até a resolução da tela ativa. As capturas mantêm a resolução do dispositivo.
 
@@ -383,7 +390,14 @@ Em **Shell ▸ Comandos e saída**, escolha **Enviar seleção ao painel do agen
 
 ![Prévia do rascunho para o agente com o token de exemplo oculto](../../brand/agent-draft.png)
 
-A CLI do simulador vem desativada. Ative em **Ajustes ▸ Simuladores** e abra um novo shell normal. Inicialmente, só há descoberta de dispositivos e consulta limitada de estado. No painel da ferramenta, abra **Shell ▸ Terminal e conexão ▸ Permissões do simulador…**, escolha os direitos e clique em **Permitir por 15 min**. A instalação também exige controle. Ali você pode ver o tempo restante e escolher **Revogar acesso**. Os ajustes limitam as opções. Os processos com as credenciais do painel compartilham a autorização. Um novo shell exige nova autorização.
+<a id="simulator-cli-permissions"></a>
+
+**Permissões do simulador**
+
+A barra lateral funciona sem a CLI, desativada por padrão. Em **Ajustes ▸ Simuladores**, defina os limites e ative a CLI pelo assistente. Por padrão, é possível autorizar captura, controle e instalação. O desligamento fica desativado. Pule as regras opcionais de IA para preservar os arquivos das ferramentas. Em um novo painel comum, confira a descoberta e o estado limitado com `corta sim status --json`. Para `run --app`, autorize controle e instalação.
+Use o caminho absoluto de um pacote existente, `.app` para o simulador de iOS ou `.apk` para Android.
+
+No painel da ferramenta, abra **Shell ▸ Terminal e conexão ▸ Permissões do simulador…**, escolha os direitos e clique em **Permitir por 15 min**. Ali você pode ver o tempo restante e escolher **Revogar acesso**. Os ajustes limitam as opções. Os processos com as credenciais do painel compartilham a autorização. Um novo shell exige nova autorização.
 
 <a id="personalizing-the-terminal"></a>
 
@@ -619,6 +633,13 @@ Com os hooks carregados, automaticamente ou pelo arquivo de inicialização:
 - **A saída de um comando.** Na paleta de comandos: **Copiar a saída do último comando**,
   **Snapshot da saída do comando em execução** (o que um build imprimiu até agora), **Exportar saída do comando…** para um
   arquivo, e **Abrir referência de arquivo na saída do comando**, que abre o último `path:line` impresso.
+
+<a id="search-output-across-windows"></a>
+
+### Buscar saídas em várias janelas
+
+O Acesso rápido localiza painéis e projetos. O histórico busca comandos e ⌘F pesquisa o conteúdo do painel atual.
+
 - **Buscar no espaço de trabalho.** Em uma janela de terminal, escolha **Janela ▸ Buscar no espaço de trabalho…**. Um espaço de
   trabalho salvo busca em seus painéis ativos; uma janela comum busca nas próprias abas. Digite uma expressão literal e pressione
   Return. A busca ignora maiúsculas e minúsculas, acompanha quebras automáticas de linha e funciona mesmo quando o shell não
@@ -893,7 +914,11 @@ não é compatível. Uma imagem maior que o painel é reduzida para caber nele.
 
 <a id="simulators"></a>
 
-## Simuladores
+<a id="simuladores"></a>
+
+## Criar um dispositivo e buscar apps
+
+Para criar um iPad, o Xcode selecionado precisa oferecer um runtime do iOS instalado e um modelo de iPad compatível.
 
 No menu Visualização, escolha **Mostrar ou ocultar a barra de simuladores**. Selecione um dispositivo ou clique em **Novo Simulador**. No Android, confira o nível da API, a arquitetura e a variante da imagem.
 

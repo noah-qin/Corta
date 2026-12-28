@@ -56,6 +56,8 @@ use **Corta ▸ Check for Updates…** or download a newer release.
 Installation help and uninstall instructions are in
 [Troubleshooting](docs/TROUBLESHOOTING.md).
 
+[Restore the v1.9.2 window layout](docs/USER-GUIDE.md#restore-a-v192-layout)
+
 ## First steps
 
 | To… | Use |
@@ -79,11 +81,11 @@ This section covers the development branch. The download above points to the lat
 
 | | |
 | :--- | :--- |
-| **Quick Jump** | **V2 is in development.** Press ⇧⌘J to [find a pane, workspace or Git worktree](docs/USER-GUIDE.md#quick-jump-and-git-worktrees). Search output across windows by host, directory or program. |
+| **Quick Jump** | **V2 is in development.** Press ⇧⌘J to [find a pane, workspace or Git worktree](docs/USER-GUIDE.md#quick-jump-and-git-worktrees). [Search output across windows by host, directory or program.](docs/USER-GUIDE.md#search-output-across-windows) |
 | **Simulators** | Run an iOS simulator or Android emulator beside your terminal. Search installed apps by name or identifier. |
 | **Native Mac input** | AppKit handles CJK composition, Core Text font fallback, VoiceOver and Secure Keyboard Entry. Set each Option key separately, bind two-stroke shortcuts or recall an open, non-private window with a global shortcut. |
 | **Fast, with evidence** | Resizing reuses unchanged scrollback and compresses rewrapped rows in batches. Short keystrokes can go straight to an idle PTY. |
-| **Remote work built in** | Use your system OpenSSH configuration, filter SFTP files with ⌘F and edit them locally with conflict checks. Mark production hosts to require confirmation before pasting. |
+| **Remote work built in** | Use your system OpenSSH configuration, filter SFTP files with ⌘F and edit them locally with conflict checks. Mark production hosts to require confirmation before pasting. [Press Space for Quick Look or use Share to send a downloaded copy.](docs/USER-GUIDE.md#preview-or-share-an-sftp-file) |
 | **Find a setting** | Search by config key or shortcut name. Preview supported iTerm2 or Ghostty settings and choose which ones to import. |
 | **Review agent drafts** | Inspect an error from a failed command or reuse a recent argument in a draft. Before sharing output with an agent, review the masked preview for missed secrets. Adding a draft never submits it. |
 | **Control local copies** | Copy a rectangular selection with the keyboard. Automatic selection copies stay on this Mac by default. Review pending remote edits before removing local copies. |
@@ -123,9 +125,7 @@ positions in the sidebar. On compatible builds the preview enlarges
 the folded phone as the hinge closes. Use **Fold** and **Unfold** in Screen only
 or on supported Android foldables.
 Android also offers half-open and hinge angle controls under Display
-options. A local SDK skin is optional. The SFTP browser supports Space
-to preview a remote file and Share to send a downloaded copy through
-the macOS share sheet.
+options. A local SDK skin is optional.
 
 ## Make it yours
 

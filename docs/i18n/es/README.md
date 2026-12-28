@@ -57,6 +57,8 @@ con Developer ID y notarizadas. Para actualizaciones posteriores, usa **Corta �
 versión más reciente. La ayuda con la instalación y las instrucciones para desinstalar están en
 [Solución de problemas](TROUBLESHOOTING.md).
 
+[recuperar la disposición de ventanas de v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 ## Primeros pasos
 
 | Para… | Usa |
@@ -78,11 +80,11 @@ Esta sección describe la rama de desarrollo. El enlace de descarga de arriba ll
 
 | | |
 | :--- | :--- |
-| **Salto rápido** | **La V2 está en desarrollo.** Pulsa ⇧⌘J para [buscar un panel, un espacio de trabajo o un árbol de trabajo de Git](USER-GUIDE.md#quick-jump-and-git-worktrees). Busca en la salida de varias ventanas y filtra por host, directorio o programa. |
+| **Salto rápido** | **La V2 está en desarrollo.** Pulsa ⇧⌘J para [buscar un panel, un espacio de trabajo o un árbol de trabajo de Git](USER-GUIDE.md#quick-jump-and-git-worktrees). [Busca en la salida de varias ventanas y filtra por host, directorio o programa.](USER-GUIDE.md#search-output-across-windows) |
 | **Simuladores** | Usa un simulador de iOS o un emulador de Android junto al terminal. Busca apps instaladas por nombre o identificador. |
 | **Entrada nativa de Mac** | AppKit ofrece composición CJK mediante IME, fuentes de respaldo de Core Text, VoiceOver y entrada de teclado segura. Configura cada tecla Opción por separado, asigna atajos en dos pasos o usa un atajo global para volver a una ventana normal abierta. |
 | **Rápido, con pruebas** | Al cambiar el tamaño, Corta reutiliza el historial sin cambios y comprime por lotes las líneas redistribuidas. Las secuencias cortas de teclas pueden llegar directamente a una PTY libre. |
-| **Trabajo remoto integrado** | Usa la configuración OpenSSH del sistema, filtra archivos SFTP con ⌘F y edítalos localmente. Corta comprueba los conflictos antes de subirlos y pide confirmación antes de pegar en los servidores marcados como producción. |
+| **Trabajo remoto integrado** | Usa la configuración OpenSSH del sistema, filtra archivos SFTP con ⌘F y edítalos localmente. Corta comprueba los conflictos antes de subirlos y pide confirmación antes de pegar en los servidores marcados como producción. [Pulsa Espacio para previsualizar o comparte una copia descargada.](USER-GUIDE.md#preview-or-share-an-sftp-file) |
 | **Buscar ajustes** | Busca por clave de configuración o nombre del atajo. Revisa los ajustes compatibles de iTerm2 o Ghostty y elige cuáles importar. |
 | **Borradores para agentes** | Examina los errores de un comando fallido o añade un argumento reciente a un borrador. Antes de compartir la salida con un agente, revisa la vista previa por si quedan datos sensibles sin ocultar. El borrador no se envía automáticamente. |
 | **Gestionar copias locales** | Copia una selección rectangular con el teclado. Por omisión, las selecciones copiadas automáticamente se quedan en este Mac. Revisa las modificaciones pendientes antes de borrar copias locales. |

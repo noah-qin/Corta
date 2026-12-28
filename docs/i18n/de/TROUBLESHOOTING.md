@@ -480,6 +480,8 @@ Falls ein Steuerelement beim Start fehlt, kurz warten und `source` in der Ausgab
 
 ## Aktualisieren
 
+Für die [Fensteranordnung aus v1.9.2](USER-GUIDE.md#restore-a-v192-layout) brauchst du die Sicherung. Bewahre beide Dateien auf, bevor du Corta deinstallierst.
+
 ### „Nach Updates suchen…“ findet nichts
 
 Corta vergleicht **Build-Nummern**, nicht Versionszeichenketten, mit `appcast.xml` im Branch `main`. Ein Release, das
@@ -494,6 +496,8 @@ tägliche Hintergrundprüfung; der Menüpunkt funktioniert immer.
 <a id="going-back-to-your-old-terminal"></a>
 
 ## Zurück zu deinem alten Terminal
+
+[Fensteranordnung aus v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
 
 Beende Corta, bevor du seine Dateien entfernst. Prüfe verwaltete Kopien aus der Remote-Bearbeitung auf ungesicherte
 Arbeit, bevor du App-Daten löschst:

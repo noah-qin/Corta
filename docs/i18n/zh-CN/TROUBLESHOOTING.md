@@ -399,6 +399,8 @@ Corta 在后台检查报告的本地目录。如果挂载很慢，或已有两�
 
 ## 更新
 
+如需[恢复 v1.9.2 的窗口布局](USER-GUIDE.md#restore-a-v192-layout)，请在卸载前分别保留两份文件。
+
 ### 检查更新… 什么也没找到
 
 Corta 比较的是 **构建号**，而不是版本字符串，比较对象是 `main` 分支上的 `appcast.xml`。
@@ -411,6 +413,8 @@ Corta 比较的是 **构建号**，而不是版本字符串，比较对象是 `m
 <a id="going-back-to-your-old-terminal"></a>
 
 ## 回到原来的终端
+
+[恢复 v1.9.2 的窗口布局](USER-GUIDE.md#restore-a-v192-layout)
 
 删除 Corta 的文件前请先退出 Corta。删除应用数据前，请检查托管的远程编辑副本中有没有未保存的工作：
 

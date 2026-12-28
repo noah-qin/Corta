@@ -31,7 +31,7 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 - [Remote work: SSH and SFTP](#remote-work-ssh-and-sftp)
   - [Mark a production or staging server](#mark-a-production-or-staging-server)
 - [Images in the terminal](#images-in-the-terminal)
-- [Simulators](#simulators)
+- [Create a device and find apps](#simulators)
 - [The command palette](#the-command-palette)
 - [macOS integration](#macos-integration)
 - [Speed and battery](#speed-and-battery)
@@ -40,6 +40,9 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 - [When something goes wrong](#when-something-goes-wrong)
 
 ## Install and update
+
+To [restore the v1.9.2 window layout](#restore-a-v192-layout), keep both state files.
+Deleting application data during uninstall removes the recovery copy too.
 
 Corta needs **macOS 26.0 or later**, **Apple silicon** and a **Metal 4-capable
 GPU**. A virtual machine with a paravirtual GPU cannot render the terminal.
@@ -392,7 +395,21 @@ Project files, automatic window restoration, history and remote edits stay
 intact. Choose names and paths with care, since both are stored locally in
 [plaintext metadata](SECURITY.md#5-data-at-rest).
 
+<a id="restore-a-v192-layout"></a>
+
+**Returning to v1.9.2.** It skips windows saved in formats 3 and 4.
+Quit Corta and look in `~/Library/Application Support/Corta/`. If there
+is no `state.pre-v2.json`, stop. Save separate copies of that file and
+the current `state.json`. Move the current file aside, then copy
+`state.pre-v2.json` to `state.json`. Start v1.9.2 with `restore-windows`
+enabled. This recovers only the earlier window layout. It cannot convert
+V2 workspaces or resume processes. On upgrade, a backup that differs
+from the legacy state blocks replacement of that state. Corta keeps both
+files. See [app-owned state](CONFIGURATION.md#8-config-file-vs-app-owned-state).
+
 ## Mobile simulators
+
+[Create a device and find apps](#simulators) · [Simulator CLI permissions](#simulator-cli-permissions)
 
 Click the phone in the toolbar. Select an existing device or choose
 **New Simulator…**. For iOS, the selected Xcode needs a compatible device
@@ -613,11 +630,21 @@ destination draft. Adding a draft never submits it.
 
 ![Agent draft preview masking a sample token](brand/agent-draft.png)
 
-**Simulator CLI permissions.** The CLI is off by default. Enable it in
-**Settings ▸ Simulators** and open a new regular shell. It starts with
-device discovery and limited status. Focus the pane running your tool,
+<a id="simulator-cli-permissions"></a>
+
+**Simulator CLI permissions**
+
+The sidebar works with the CLI off (the default). In **Settings ▸
+Simulators**, choose the access limits and select **Enable & Continue**.
+Capture, control and installation are available to grant by default. Shutdown
+is off. Skip optional AI rules to leave tool files untouched. In a new regular
+pane, check discovery and limited status with `corta sim status --json`. For
+`run --app`, grant both control and installation.
+Use an absolute path to an existing iOS simulator `.app` or Android `.apk`.
+
+Focus the pane running your tool,
 choose **Shell ▸ Terminal and Connection ▸ Simulator Permissions…**, select the access it needs and
-choose **Allow for 15 Minutes**. Installation also needs control. Return
+choose **Allow for 15 Minutes**. Return
 to the same command to check time left or revoke access. All processes
 with the pane’s credential share the grant. A replacement shell starts
 without it. [Simulator settings](CONFIGURATION.md#simulator-testing)
@@ -983,6 +1010,11 @@ With the hooks loaded, automatically or through startup-file installation:
   **Send Last Command Output to Agent Pane** to add the copied range to an
   agent’s compose draft. Right-click an earlier command’s output and choose
   **Send Command Output to Agent Pane** to use that command instead.
+
+### Search output across windows
+
+Quick Jump finds panes and projects. Command History searches commands. ⌘F searches this pane’s scrollback.
+
 - **Find in Workspace.** In a terminal window, choose **Window ▸ Find
   in Workspace…**. A saved workspace searches that workspace’s live
   panes; an ordinary window searches its own tabs. Type a literal phrase
@@ -1407,7 +1439,11 @@ long as they send the image itself: Corta refuses by design to read a file
 path a program names, and animation is not supported. A picture larger than the
 pane is scaled to fit it.
 
-## Simulators
+<a id="simulators"></a>
+
+## Create a device and find apps
+
+For an iPad, the selected Xcode must offer an installed iOS runtime and a compatible iPad model.
 
 In View, choose **Toggle Simulator Sidebar**. Select a device or use **New Simulator**. For Android, check the API level, architecture and image variant before creating the device.
 

@@ -399,6 +399,8 @@ Corta 在背景檢查回報的本機目錄。如果裝載很慢，或已有兩�
 
 ## 更新
 
+如要[還原 v1.9.2 的視窗佈局](USER-GUIDE.md#restore-a-v192-layout)，請在解除安裝前分別保留兩份檔案。
+
 ### 檢查更新… 什麼也沒找到
 
 Corta 比較的是 **建置編號**，而不是版本字串，比較對象是 `main` 分支上的 `appcast.xml`。
@@ -411,6 +413,8 @@ Corta 比較的是 **建置編號**，而不是版本字串，比較對象是 `m
 <a id="going-back-to-your-old-terminal"></a>
 
 ## 回到原來的終端機
+
+[還原 v1.9.2 的視窗佈局](USER-GUIDE.md#restore-a-v192-layout)
 
 刪除 Corta 的檔案前請先結束 Corta。刪除 App 資料前，請檢查受管的遠端編輯副本中有沒有未儲存的工作：
 

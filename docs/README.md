@@ -9,6 +9,8 @@ change: in its pull request, and in the release notes.
 
 ## For users
 
+[Restore a v1.9.2 window layout](USER-GUIDE.md#restore-a-v192-layout) before removing any app data.
+
 **V2 is in development.** These pages describe the development branch.
 Check [GitHub Releases](https://github.com/noah-qin/Corta/releases/latest)
 for the latest published build.

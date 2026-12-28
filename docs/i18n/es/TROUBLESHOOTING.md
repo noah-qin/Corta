@@ -472,6 +472,8 @@ Si falta un control al iniciar la app, espera a que se estabilice la pantalla y 
 
 ## Actualizaciones
 
+Para [recuperar la disposición de ventanas de v1.9.2](USER-GUIDE.md#restore-a-v192-layout), conserva ambos archivos antes de desinstalar Corta.
+
 ### Buscar actualizaciones… no encuentra nada
 
 Corta compara **números de compilación**, no cadenas de versión, con `appcast.xml` en la rama `main`. Una versión
@@ -486,6 +488,8 @@ opción de menú siempre funciona.
 <a id="going-back-to-your-old-terminal"></a>
 
 ## Volver a tu terminal de antes
+
+[recuperar la disposición de ventanas de v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
 
 Sal de Corta antes de eliminar sus archivos. Revisa las copias gestionadas de la edición remota en busca de trabajo sin
 guardar antes de eliminar los datos de la app:

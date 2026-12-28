@@ -57,6 +57,8 @@ Developer ID signiert und notarisiert. Spätere Updates erhältst du über **Cor
 ein neueres Release herunterlädst. Hilfe zur Installation und Anleitungen zum Deinstallieren findest du unter
 [Fehlerbehebung](TROUBLESHOOTING.md).
 
+[Fensteranordnung aus v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 ## Erste Schritte
 
 | Um … | Verwende |
@@ -78,11 +80,11 @@ Dieser Abschnitt beschreibt den Entwicklungszweig. Der Download oben führt zur 
 
 | | |
 | :--- | :--- |
-| **Schnellwechsel** | **V2 ist in Entwicklung.** Mit ⇧⌘J [findest du Bereiche, Arbeitsbereiche und Git-Worktrees](USER-GUIDE.md#quick-jump-and-git-worktrees). Filtere Ausgaben bei der fensterübergreifenden Suche nach Host, Verzeichnis oder Programm. |
+| **Schnellwechsel** | **V2 ist in Entwicklung.** Mit ⇧⌘J [findest du Bereiche, Arbeitsbereiche und Git-Worktrees](USER-GUIDE.md#quick-jump-and-git-worktrees). [Filtere Ausgaben bei der fensterübergreifenden Suche nach Host, Verzeichnis oder Programm.](USER-GUIDE.md#search-output-across-windows) |
 | **Simulatoren** | Nutze einen iOS-Simulator oder Android-Emulator neben dem Terminal. Suche installierte Apps nach Namen oder Kennung. |
 | **Native Mac-Eingabe** | AppKit unterstützt CJK-Eingabe per IME, Ersatzschriften über Core Text, VoiceOver und sichere Tastatureingabe. Belege die Wahltasten getrennt, lege zweistufige Kurzbefehle fest oder hole mit einem globalen Kurzbefehl ein reguläres Fenster nach vorn. |
 | **Schnell, mit Belegen** | Beim Ändern der Fenstergröße verwendet Corta unveränderten Verlauf weiter und komprimiert neu umgebrochene Zeilen in Blöcken. Kurze Tasteneingaben können direkt an ein freies PTY gehen. |
-| **Remote-Arbeit eingebaut** | Nutze die OpenSSH-Konfiguration deines Macs, filtere SFTP-Dateien mit ⌘F und bearbeite sie lokal. Corta prüft vor dem Hochladen auf Konflikte. Für markierte Produktionsserver musst du das Einfügen bestätigen. |
+| **Remote-Arbeit eingebaut** | Nutze die OpenSSH-Konfiguration deines Macs, filtere SFTP-Dateien mit ⌘F und bearbeite sie lokal. Corta prüft vor dem Hochladen auf Konflikte. Für markierte Produktionsserver musst du das Einfügen bestätigen. [Mit der Leertaste öffnest du die Vorschau. Über „Teilen“ sendest du eine heruntergeladene Kopie.](USER-GUIDE.md#preview-or-share-an-sftp-file) |
 | **Einstellungen finden** | Suche nach Konfigurationsschlüssel oder Kurzbefehl. Prüfe die Vorschau und wähle aus, welche unterstützten Einstellungen du aus iTerm2 oder Ghostty übernimmst. |
 | **Entwürfe für Agenten** | Untersuche fehlgeschlagene Befehle oder übernimm ein kürzlich verwendetes Argument in einen Entwurf. Prüfe vor der Weitergabe, ob die Vorschau alle vertraulichen Angaben verdeckt. Corta sendet den Entwurf nicht automatisch ab. |
 | **Lokale Kopien verwalten** | Kopiere rechteckige Auswahlen per Tastatur. Automatisch kopierte Auswahlen bleiben standardmäßig auf diesem Mac. Prüfe vor dem Löschen lokaler Kopien, ob noch Änderungen hochzuladen sind. |

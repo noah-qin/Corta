@@ -481,6 +481,8 @@ Si une commande est introuvable au démarrage, attendez que l’écran se stabil
 
 ## Mises à jour
 
+Pour [retrouver la disposition des fenêtres de la v1.9.2](USER-GUIDE.md#restore-a-v192-layout), conservez les deux fichiers avant toute désinstallation.
+
 ### Rechercher les mises à jour… ne trouve rien
 
 Corta compare des **numéros de build**, pas des chaînes de version, avec `appcast.xml` sur la branche `main`. Une version
@@ -495,6 +497,8 @@ de menu fonctionne toujours.
 <a id="going-back-to-your-old-terminal"></a>
 
 ## Revenir à votre ancien terminal
+
+[retrouver la disposition des fenêtres de la v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
 
 Quittez Corta avant de supprimer ses fichiers. Examinez les copies gérées de l’édition à distance pour y repérer du travail
 non enregistré avant de supprimer les données de l’app :

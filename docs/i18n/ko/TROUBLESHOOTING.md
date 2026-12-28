@@ -408,6 +408,8 @@ Duo가 없으면 `xcrun simctl list devicetypes`로 현재 Xcode의 지원 기�
 
 ## 업데이트
 
+[v1.9.2 윈도우 배치로 돌아가려면](USER-GUIDE.md#restore-a-v192-layout) 제거하기 전에 두 파일을 모두 보관하세요.
+
 ### 업데이트 확인…이 아무것도 찾지 못함
 
 Corta는 `main` 브랜치의 `appcast.xml`과 버전 문자열이 아니라 **빌드 번호**를 비교합니다. 태그가 붙고 초안이 있지만 아직 게시되지
@@ -420,6 +422,8 @@ Corta는 `main` 브랜치의 `appcast.xml`과 버전 문자열이 아니라 **�
 <a id="going-back-to-your-old-terminal"></a>
 
 ## 원래 터미널로 돌아가기
+
+[v1.9.2 윈도우 배치로 돌아가려면](USER-GUIDE.md#restore-a-v192-layout)
 
 파일을 지우기 전에 Corta를 종료하세요. 앱 데이터를 지우기 전에, 관리되는 원격 편집 사본에 저장하지 않은 작업이 없는지 확인하세요:
 

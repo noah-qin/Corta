@@ -57,6 +57,8 @@ signées avec un Developer ID et notarisées. Pour les mises à jour suivantes, 
 **Corta ▸ Rechercher les mises à jour…** ou téléchargez une version plus récente. L’aide à l’installation et les
 instructions de désinstallation se trouvent dans [Dépannage](TROUBLESHOOTING.md).
 
+[retrouver la disposition des fenêtres de la v1.9.2](USER-GUIDE.md#restore-a-v192-layout)
+
 ## Premiers pas
 
 | Pour… | Utilisez |
@@ -78,11 +80,11 @@ Cette section présente la branche de développement. Le lien de téléchargemen
 
 | | |
 | :--- | :--- |
-| **Accès rapide** | **La V2 est en développement.** Avec ⇧⌘J, [retrouvez un volet, un espace de travail ou un arbre de travail Git](USER-GUIDE.md#quick-jump-and-git-worktrees). Recherchez des sorties dans plusieurs fenêtres en filtrant par hôte, dossier ou programme. |
+| **Accès rapide** | **La V2 est en développement.** Avec ⇧⌘J, [retrouvez un volet, un espace de travail ou un arbre de travail Git](USER-GUIDE.md#quick-jump-and-git-worktrees). [Recherchez des sorties dans plusieurs fenêtres en filtrant par hôte, dossier ou programme.](USER-GUIDE.md#search-output-across-windows) |
 | **Simulateurs** | Utilisez un simulateur iOS ou un émulateur Android à côté du terminal. Recherchez les apps installées par nom ou identifiant. |
 | **Saisie native sur Mac** | AppKit prend en charge la composition CJK, les polices de secours Core Text, VoiceOver et la saisie clavier sécurisée. Réglez chaque touche Option séparément, définissez des raccourcis en deux temps ou rappelez une fenêtre standard avec un raccourci global. |
 | **Rapide, preuves à l’appui** | Lors du redimensionnement, Corta réutilise les lignes inchangées de l’historique et compresse par lots les lignes redistribuées. Les séquences de touches courtes peuvent aller directement à un PTY libre. |
-| **Travail à distance intégré** | Utilisez la configuration OpenSSH de votre Mac, filtrez les fichiers SFTP avec ⌘F et modifiez-les en local. Corta vérifie les conflits avant l’envoi et demande confirmation avant de coller sur les serveurs marqués comme étant en production. |
+| **Travail à distance intégré** | Utilisez la configuration OpenSSH de votre Mac, filtrez les fichiers SFTP avec ⌘F et modifiez-les en local. Corta vérifie les conflits avant l’envoi et demande confirmation avant de coller sur les serveurs marqués comme étant en production. [Appuyez sur Espace pour afficher un aperçu ou partagez une copie téléchargée.](USER-GUIDE.md#preview-or-share-an-sftp-file) |
 | **Retrouver un réglage** | Recherchez une clé de configuration ou un raccourci. Prévisualisez les réglages compatibles d’iTerm2 ou de Ghostty et choisissez ceux à importer. |
 | **Brouillons pour les agents** | Examinez une commande en échec ou ajoutez un argument récent à un brouillon. Avant de partager une sortie avec un agent, vérifiez dans l’aperçu qu’aucun secret n’a échappé au masquage. Le brouillon n’est jamais envoyé automatiquement. |
 | **Gérer les copies locales** | Copiez une sélection rectangulaire au clavier. Par défaut, les sélections copiées automatiquement restent sur ce Mac. Vérifiez les modifications en attente avant de supprimer les copies locales. |
