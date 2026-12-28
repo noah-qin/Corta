@@ -155,8 +155,8 @@ extension SimulatorSidebarView {
     /// Rotate button (click rotates CW, Option-click CCW).
     var floatingActionBar: some View {
         GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 2) {
+            SimulatorControlLayout {
+                HStack(spacing: SimulatorControlLayout.buttonSpacing) {
                     if model.isAndroid {
                         actionBarIconButton(
                             symbol: "chevron.backward",
@@ -206,20 +206,22 @@ extension SimulatorSidebarView {
                     }
                     .disabled(model.waitingForDisplay && !model.isRecording)
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, SimulatorControlLayout.inset)
                 .cortaInteractiveGlass(
                     in: .capsule,
                     opaque: reduceTransparency,
                     increaseContrast: contrast == .increased)
 
-                if model.isDualScreenIOS, model.frameStyle == .device, model.nativeDisplayID != nil,
-                    let udid = model.device?.udid {
-                    SimulatorDeviceKitActions(udid: udid, model: model) {
+                HStack(spacing: 8) {
+                    if model.isDualScreenIOS, model.frameStyle == .device, model.nativeDisplayID != nil,
+                        let udid = model.device?.udid {
+                        SimulatorDeviceKitActions(udid: udid, model: model) {
+                            orientationButtons
+                        }
+                        .id(model.nativeSession)
+                    } else {
                         orientationButtons
                     }
-                    .id(model.nativeSession)
-                } else {
-                    orientationButtons
                 }
             }
         }
@@ -253,6 +255,7 @@ extension SimulatorSidebarView {
             opaque: reduceTransparency,
             increaseContrast: contrast == .increased)
         .disabled(model.waitingForDisplay)
+        .accessibilityLabel(L10n.text("simulator.sidebar.rotate"))
         .help(L10n.text("simulator.sidebar.rotate"))
     }
 
@@ -271,7 +274,7 @@ extension SimulatorSidebarView {
                 } else {
                     Image(systemName: action == .unfold ? "book" : "book.closed")
                 }
-                if !model.isAndroid { Text(title).lineLimit(1) }
+                Text(title).fixedSize()
             }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(canvasForeground)
