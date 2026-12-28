@@ -10,7 +10,7 @@
 > Les noms d’interface suivent l’interface française de Corta ; clés de configuration, commandes et code restent en version originale.
 > Les modifications concernant le collage, les liens et le travail distant suivent ce commit anglais : [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > [Espaces de travail · English](../../USER-GUIDE.md#workspaces)
-> Les passages consacrés à la V2 suivent la branche de développement actuelle.
+> Les indications sur les connexions SFTP, le partage, la reprise des transferts et le retour à l’ancienne disposition des fenêtres suivent la version anglaise `1ed577c6`.
 
 Tout ce que fait Corta, et comment y accéder. Chaque section indique où se trouve la fonctionnalité — un menu, un
 raccourci, un réglage — et renvoie à la référence qui donne les détails. Les raccourcis sont ceux par défaut, et tous
@@ -279,6 +279,24 @@ avant de tout effacer. Les fenêtres ouvertes deviennent des fenêtres ordinaire
 la restauration des fenêtres, l’historique et les copies de fichiers distants sont conservés.
 Les noms et les chemins locaux confirmés sont enregistrés en clair dans `workspaces.json`.
 
+**Disposition des fenêtres avant la mise à niveau.** Avant de remplacer pour la première fois un fichier
+`state.json` lisible dans l’ancien format, Corta en conserve une copie dans `state.pre-v2.json`.
+Si une copie existe déjà et que son contenu diffère, Corta laisse les deux fichiers intacts.
+
+Effacer tous les espaces de travail supprime uniquement les dispositions enregistrées et les signets des
+dossiers correspondants (`workspace-folders.plist`). Si vous désactivez `restore-windows`, Corta supprime
+le fichier `state.json` actuel et le marqueur `restore-in-progress` au prochain enregistrement de la disposition
+des fenêtres ou à la fermeture de l’application. Aucune de ces opérations ne supprime `state.pre-v2.json`,
+`state.failed-restore.json` ni `state.unread.json`. Ces copies de secours peuvent contenir des chemins
+confidentiels et n’expirent pas.
+
+**Revenir manuellement à la v1.9.2.** Cette version ignore les fenêtres enregistrées au format 3 ou 4.
+Quittez Corta et ouvrez `~/Library/Application Support/Corta/`. Ne poursuivez que si `state.pre-v2.json` existe. Sauvegardez
+séparément ce fichier et le fichier `state.json` actuel. Déplacez le fichier `state.json` actuel dans un autre
+dossier, puis copiez `state.pre-v2.json` sous le nom `state.json` dans le dossier d’origine. Lancez la v1.9.2
+avec `restore-windows` activé. Seule l’ancienne disposition des fenêtres peut être restaurée. Cette opération
+ne convertit pas les espaces de travail de la V2 et ne rétablit pas les processus en cours d’exécution.
+
 <a id="mobile-simulators"></a>
 ## Simulateurs mobiles
 
@@ -288,7 +306,7 @@ Après une rotation ou un pliage, utilisez `find` pour actualiser la position du
 
 Android demande par défaut 2 Gio de mémoire pour le système invité et conserve la résolution et la fréquence de rafraîchissement. Pour les scripts et agents IA, activez `simulator-cli`, désactivé par défaut, puis ouvrez un nouveau volet.
 
-Sur Android avec capteur de charnière, choisissez la position ou l’angle dans les options d’affichage. La rotation préserve le verrouillage de l’écran. Faites glisser avec Option pour simuler deux doigts. Dans SFTP, sélectionnez un fichier puis appuyez sur Espace pour un aperçu ou ouvrez le menu contextuel pour le partager. Ces actions téléchargent une copie temporaire. Après le déplacement d’un dossier d’espace de travail, vérifiez le chemin proposé avant de confirmer.
+Sur Android avec capteur de charnière, choisissez la position ou l’angle dans les options d’affichage. La rotation préserve le verrouillage de l’écran. Faites glisser avec Option pour simuler deux doigts. Après le déplacement d’un dossier d’espace de travail, vérifiez le chemin proposé avant de confirmer.
 
 Pour agrandir, double-cliquez en maintenant Commande ou écartez deux doigts sur le pavé tactile. Cliquez sur le facteur de zoom en haut pour ajuster la vue. L’aperçu Android demande davantage de pixels dans la limite de la résolution de l’écran actif. Les captures conservent la résolution de l’appareil.
 
@@ -359,6 +377,10 @@ Dans **Réglages ▸ Clavier et souris**, les deux touches ⌥ utilisent `inheri
 Choisissez **Fichier ▸ Nouvelle fenêtre privée** (⇧⌘N). Les nouveaux onglets et volets restent privés. Corta les exclut de la restauration, de l’enregistrement des dispositions, de la réouverture, des recherches partagées et des échecs récents. Les dossiers et hôtes SSH récents, notifications des programmes, transferts aux agents et identifiants de la CLI du simulateur sont désactivés. Corta demande au shell de ne pas écrire d’historique sur disque. Vos scripts et services distants peuvent garder des traces.
 
 Depuis une fenêtre privée, **Projets distants…** utilise un panneau distinct. SSH et SFTP restent privés. Enregistrer ou supprimer explicitement un projet modifie la liste partagée. L’édition distante gérée est désactivée. Les téléchargements et exports restent sur disque.
+
+Une fenêtre privée dispose de son propre navigateur SFTP. Vous pouvez y envoyer et télécharger des fichiers
+manuellement, utiliser Coup d’œil et partager des fichiers. Même si vous fermez la fenêtre, Corta ne peut pas
+supprimer les copies déjà enregistrées par d’autres apps.
 
 **Réglages ▸ Confidentialité et sécurité ▸ Conserver les copies automatiques sur ce Mac uniquement**
 
@@ -758,6 +780,20 @@ sont omises.
 Corta utilise l’OpenSSH du système — votre `~/.ssh/config`, vos clés, votre agent et `ProxyJump` s’appliquent tous — et
 n’a pas sa propre implémentation de SSH.
 
+<a id="preview-or-share-an-sftp-file"></a>
+
+### Prévisualiser ou partager un fichier SFTP
+
+Sélectionnez un seul fichier ordinaire et appuyez sur Espace pour l’ouvrir dans **Coup d’œil**.
+Pour le partager, choisissez **Partager…** dans le menu contextuel. Dans les deux cas, une copie temporaire
+est téléchargée via la file de transferts. Vérifiez d’abord la taille du fichier et le destinataire.
+Vous pouvez annuler le téléchargement dans la liste des transferts.
+
+Fermer Coup d’œil libère la copie utilisée pour l’aperçu. Annuler le choix du service libère uniquement
+la copie destinée à ce partage. Le service choisi peut continuer à lire le fichier après la fermeture du
+navigateur SFTP. S’il ne signale pas le résultat du partage, la copie temporaire peut subsister plus longtemps.
+Corta ne peut pas supprimer les copies déjà conservées par le destinataire.
+
 <a id="mark-a-production-or-staging-server"></a>
 
 ### Identifier les serveurs de production et de préproduction
@@ -804,8 +840,8 @@ Confirmez chaque collage en production, même si les avertissements ordinaires s
 - **Les fichiers de ce volet.** Ouverte depuis un volet connecté à une autre machine, la feuille propose d’abord les
   fichiers de cet hôte ; appuyez sur Retour ou sur **Parcourir les fichiers** pour les ouvrir.
 - **Parcourir les fichiers distants…** ouvre un navigateur SFTP pour l’hôte du volet : lister, envoyer, télécharger,
-  renommer et supprimer. La première connexion à un hôte vous demande de confirmer son nom. Les transferts reprennent
-  après une interruption et n’écrasent jamais un fichier sans demander. Un téléchargement de dossier s’arrête si un nom
+  renommer et supprimer. La première connexion à un hôte vous demande de confirmer son nom. Vous pouvez reprendre un transfert
+  interrompu. Corta demande confirmation avant d’écraser un fichier. Un téléchargement de dossier s’arrête si un nom
   entre en conflit avec un fichier intermédiaire `.corta-part`, en préservant le fichier existant. Choisissez une autre
   destination ou réglez ce fichier individuellement ; un écrasement de tout le dossier ne peut pas absorber un fichier partiel.
 - **Dans le navigateur**, comme dans le Finder : ⌘[ et ⌘] reculent et avancent, ⌘↑ remonte au dossier parent, ⌘R
@@ -828,8 +864,9 @@ Confirmez chaque collage en production, même si les avertissements ordinaires s
 
 Quand le serveur demande un mot de passe, une phrase secrète de clé ou un code à usage unique, ou quand un hôte est nouveau
 et que sa clé requiert votre décision, le navigateur le demande dans une boîte de dialogue sur sa fenêtre et transmet
-votre réponse à OpenSSH ; rien n’est enregistré, donc une reconnexion redemande. **Annuler la connexion** dans la boîte
-du mot de passe met fin à cette tentative et revient au champ hôte — rien n’est envoyé comme mot de passe vide.
+votre réponse à OpenSSH ; rien n’est enregistré, donc une reconnexion redemande. Dans la boîte de dialogue du mot de passe,
+**Annuler la connexion** met fin uniquement à la tentative en cours dans cette fenêtre et vous ramène au champ de l’hôte.
+Les autres fenêtres conservent leur propre demande d’authentification, même si elles se connectent au même hôte.
 **Annuler** sur la phrase secrète d’une clé ne fait que sauter cette clé, et ssh passe au moyen de connexion suivant.
 La boîte de dialogue de clé d’hôte affiche l’empreinte et a Annuler pour bouton par défaut. Une clé détenue par
 `ssh-agent` ou le trousseau, ou une connexion `ControlMaster` existante depuis votre terminal, se connecte sans rien
@@ -852,7 +889,19 @@ Préservez les modifications locales non décidées avant de supprimer les donn�
 
 Avec `ProxyJump` ou `ProxyCommand`, la question peut venir d’un hôte intermédiaire. Le titre du dialogue le précise et le conseil sur la clé indique que l’empreinte n’est pas celle de la destination. Vérifiez qui pose la question avant de saisir le mot de passe de la destination. Chaque étape de connexion dispose de 30 secondes, sans compter le temps passé dans un dialogue d’authentification. Vous pouvez ensuite réessayer.
 
-Une ligne de transfert peut être annulée même pendant la vérification de la destination. Annuler un transfert repris conserve le fichier partiel ; le bouton de nouvel essai reprend à cet endroit. Si le disque local ne répond pas sous cinq secondes, la ligne échoue et propose de réessayer ; la fenêtre reste utilisable. Un nouveau téléchargement qui échoue affiche une erreur et propose à nouveau le choix de conflit, en conservant la copie locale. Une modification enregistrée pendant le téléchargement est conservée et fait l’objet d’une nouvelle demande d’approbation.
+Vous pouvez annuler un transfert même pendant la vérification de la destination. Si vous annulez un transfert
+que vous aviez repris, le fichier partiel (`.corta-part`) est conservé. Lorsque vous cliquez sur **Réessayer**
+sur la ligne du transfert, Corta compare les octets déjà enregistrés aux premiers octets du fichier source avant d’ajouter des données.
+La comparaison peut prendre du temps pour un gros fichier. Pour reprendre un envoi, Corta peut avoir besoin de
+relire le fichier partiel sur le serveur. Si les contenus diffèrent, le fichier partiel reste intact.
+Relancez le transfert et choisissez **Conserver les deux** pour enregistrer le fichier sous un autre nom,
+ou **Remplacer** pour écraser le fichier partiel et repartir de zéro.
+
+Si le remplacement du fichier sur le serveur puis la restauration de l’ancien fichier échouent, vérifiez
+les chemins de l’ancien fichier (`.corta-old-…`) et du nouveau (`.corta-part`) indiqués dans le message d’erreur.
+Sauvegardez les deux fichiers séparément avant de réessayer, sans en supprimer ni en écraser aucun.
+
+Si le disque local ne répond pas sous cinq secondes, la ligne échoue et propose de réessayer ; la fenêtre reste utilisable. Un nouveau téléchargement qui échoue affiche une erreur et propose à nouveau le choix de conflit, en conservant la copie locale. Une modification enregistrée pendant le téléchargement est conservée et fait l’objet d’une nouvelle demande d’approbation.
 
 <a id="images-in-the-terminal"></a>
 
