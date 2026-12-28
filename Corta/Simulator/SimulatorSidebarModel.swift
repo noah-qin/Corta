@@ -156,7 +156,16 @@ final class SimulatorSidebarModel {
     var isShowingInspector = false
     var isShowingApps = false
     var lastError: String?
-    var hidError: String?
+    var hidError: String? {
+        didSet { actionDetails = nil }
+    }
+    private(set) var actionDetails: String?
+
+    func showIssue(_ issue: SimulatorIssue) {
+        hidError = issue.summary
+        actionDetails = issue.details
+    }
+
     var toastMessage: String?
 
     var onSelectDevice: ((CortaIPCDevice) -> Void)?

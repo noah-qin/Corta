@@ -114,9 +114,11 @@ extension SimulatorSidebarViewController {
                     guard let self, self.model.device?.udid == udid else { return }
                     self.model.isRecording = false
                     switch result {
-                    case .success: self.showToast(L10n.text("simulator.sidebar.recordingSaved"))
+                    case .success:
+                        self.model.hidError = nil
+                        self.showToast(L10n.text("simulator.sidebar.recordingSaved"))
                     case .failure(let error):
-                        self.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                        self.model.showIssue(SimulatorIssue(error, context: .record))
                     }
                 }
                 guard !Task.isCancelled, self?.model.device?.udid == udid else {
@@ -127,7 +129,7 @@ extension SimulatorSidebarViewController {
                 self?.model.hidError = nil
             } catch {
                 guard !Task.isCancelled else { return }
-                self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                self?.model.showIssue(SimulatorIssue(error, context: .record))
             }
         }
     }

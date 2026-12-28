@@ -41,7 +41,7 @@ struct SimulatorAppsPopover: View {
     @State private var isInstalling = false
     @State private var pendingUninstall: SimulatorInstalledApp?
     private var isBusy: Bool { busyBundleID != nil || isInstalling || isLoading }
-    @State private var errorMessage: String?
+    @State private var issue: SimulatorIssue?
 
     private var filteredApps: [SimulatorInstalledApp] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -155,12 +155,8 @@ struct SimulatorAppsPopover: View {
 
             Divider()
 
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.system(size: 11))
-                    .foregroundStyle(CortaDesign.Colors.statusError)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let issue {
+                SimulatorIssueView(issue: issue)
             } else {
                 Text(L10n.text(isAndroid ? "simulator.apps.dropHintAPK" : "simulator.apps.dropHint"))
                     .font(.caption)
@@ -260,7 +256,7 @@ extension SimulatorAppsPopover {
         pendingUninstall = nil
         inventory.beginReload()
         isLoading = true
-        errorMessage = nil
+        issue = nil
         do {
             let loaded = isAndroid
                 ? try await AndroidEmulatorManager.listInstalledApps(udid: udid)
@@ -269,14 +265,14 @@ extension SimulatorAppsPopover {
             inventory.apps = loaded
         } catch {
             guard isCurrent() else { return }
-            errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            issue = SimulatorIssue(error, context: .apps)
         }
         isLoading = false
     }
 
     private func launch(_ app: SimulatorInstalledApp) {
         busyBundleID = app.bundleID
-        errorMessage = nil
+        issue = nil
         Task {
             guard isCurrent() else { return }
             do {
@@ -290,7 +286,7 @@ extension SimulatorAppsPopover {
                 onAfterChange()
             } catch {
                 guard isCurrent() else { return }
-                errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                issue = SimulatorIssue(error, context: .apps)
             }
             busyBundleID = nil
         }
@@ -298,7 +294,7 @@ extension SimulatorAppsPopover {
 
     private func uninstall(_ app: SimulatorInstalledApp) {
         busyBundleID = app.bundleID
-        errorMessage = nil
+        issue = nil
         Task {
             defer { busyBundleID = nil }
             guard isCurrent(), inventory.canUninstall(app) else { return }
@@ -314,7 +310,7 @@ extension SimulatorAppsPopover {
                 onAfterChange()
             } catch {
                 guard isCurrent() else { return }
-                errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                issue = SimulatorIssue(error, context: .apps)
             }
         }
     }
@@ -333,7 +329,7 @@ extension SimulatorAppsPopover {
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         isInstalling = true
-        errorMessage = nil
+        issue = nil
         Task {
             guard isCurrent() else { return }
             do {
@@ -345,7 +341,13 @@ extension SimulatorAppsPopover {
                 await reloadApps()
             } catch {
                 guard isCurrent() else { return }
-                errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                let failure = SimulatorIssue(error, context: .apps)
+                if failure.installedWithoutLaunch {
+                    onAfterChange()
+                    await reloadApps()
+                    guard isCurrent() else { return }
+                }
+                issue = failure
             }
             isInstalling = false
         }

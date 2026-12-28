@@ -131,7 +131,7 @@ extension SimulatorSidebarViewController {
             refreshPreviewSoon()
         } catch {
             guard model.actionTarget == target else { return }
-            model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            model.showIssue(SimulatorIssue(error, context: .apps))
         }
     }
 

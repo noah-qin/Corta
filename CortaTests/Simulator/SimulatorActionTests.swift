@@ -63,6 +63,7 @@ struct SimulatorActionTests {
         #expect(sidebar.model.bundleId == "other")
         #expect(sidebar.model.toastMessage == nil)
         #expect(sidebar.model.lastError == nil)
+        #expect(sidebar.model.hidError == nil)
     }
 
     @Test func targetsExpireAcrossWindowsPlatformChangesAndClose() throws {
@@ -138,5 +139,40 @@ extension SimulatorActionTests {
         model.receiveAppDrop(nil, target: target)
         #expect(installs == [android ? apk : file])
         #expect(messages.count == 3)
+    }
+}
+
+extension SimulatorActionTests {
+    @Test func installedAPKDoesNotOfferCLIArguments() async throws {
+        let error = CortaIPCError(code: "INSTALLED_PACKAGE_UNKNOWN", message: "Pass --bundle-id")
+        let issue = SimulatorIssue(error, context: .apps)
+        #expect(issue.installedWithoutLaunch)
+        #expect(issue.summary == L10n.text("simulator.apps.android.installedPackageUnknown"))
+        #expect(!issue.summary.contains("--bundle-id"))
+        #expect(issue.details == nil)
+        let sidebar = SimulatorSidebarViewController()
+        sidebar.model.device = CortaIPCDevice(
+            udid: "android:Test", name: "Test", runtime: "35", state: "Booted", platform: "android")
+        let target = try #require(sidebar.model.actionTarget)
+        await sidebar.installAndLaunchDroppedApp(URL(fileURLWithPath: "/demo.apk"), target: target) { _ in
+            throw error
+        }
+        #expect(sidebar.model.hidError == issue.summary)
+        #expect(sidebar.model.bundleId == nil)
+        #expect(sidebar.model.toastMessage == nil)
+    }
+
+    @Test func localizedDiagnosticsKeepTheRecoveryPathUntilDismissed() {
+        let diagnostic = "Recovery location: /tmp/" + String(repeating: "long/", count: 50) + "capture.mov"
+        let model = SimulatorSidebarModel()
+        for (code, key) in [("RECORD_EXPORT_FAILED", "export"), ("ADB_LOCATION_FAILED", "location"),
+                            ("ANDROID_SDK_MISSING", "sdk"), ("NO_BOOTED_DEVICE", "device")] {
+            let error = CortaIPCError(code: code, message: diagnostic)
+            model.showIssue(SimulatorIssue(error, context: .record))
+            #expect(model.hidError == L10n.text("simulator.error." + key))
+            #expect(model.actionDetails == diagnostic)
+            model.hidError = nil
+            #expect(model.actionDetails == nil)
+        }
     }
 }
