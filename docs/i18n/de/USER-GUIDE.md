@@ -10,7 +10,7 @@
 > Namen in der Oberfläche folgen Cortas deutscher Oberfläche; Konfigurationsschlüssel, Befehle und Code bleiben im Original.
 > Die Änderungen zu Einfügen, Links und Fernzugriff wurden mit diesem englischen Commit abgeglichen: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > [Arbeitsbereiche · English](../../USER-GUIDE.md#workspaces)
-> Die V2-Abschnitte entsprechen dem aktuellen Entwicklungszweig.
+> Die Hinweise zu SFTP-Verbindungen, Teilen, Fortsetzen und zur Rückkehr zum früheren Fensterlayout folgen der englischen Fassung `1ed577c6`.
 
 Alles, was Corta kann, und wie du es erreichst. Jeder Abschnitt sagt, wo die Funktion zu finden ist – ein Menü, ein
 Kurzbefehl, eine Einstellung – und verweist auf die Referenz mit den Details. Die Kurzbefehle sind die Standardwerte,
@@ -281,6 +281,23 @@ Arbeitsbereiche löschen. Geöffnete Fenster laufen als normale Fenster weiter. 
 Fensterwiederherstellung, Verlauf und lokale Kopien von entfernten Dateien bleiben erhalten.
 Namen und bestätigte lokale Pfade stehen im Klartext in `workspaces.json`.
 
+**Fensterlayout vor dem Upgrade.** Bevor V2 eine lesbare `state.json` im alten Format zum ersten Mal ersetzt,
+sichert Corta das Layout in `state.pre-v2.json`. Hat eine vorhandene Kopie einen anderen Inhalt,
+bleiben beide Dateien unverändert.
+
+Wenn du alle Arbeitsbereiche löschst, entfernst du nur die gespeicherten Layouts und die zugehörigen
+Ordnerlesezeichen (`workspace-folders.plist`). Schaltest du `restore-windows` aus, löscht Corta beim nächsten
+Speichern des Fensterlayouts oder beim Beenden die aktuelle `state.json` und die Markierungsdatei `restore-in-progress`.
+In beiden Fällen bleiben `state.pre-v2.json`, `state.failed-restore.json` und `state.unread.json` erhalten.
+Diese Sicherungskopien können vertrauliche Pfade enthalten und haben kein Ablaufdatum.
+
+**Manuell zu v1.9.2 zurückkehren.** Diese Version überspringt Fenster, die im Format 3 oder 4 gespeichert wurden.
+Beende Corta und öffne `~/Library/Application Support/Corta/`. Fahre nur fort, wenn `state.pre-v2.json` vorhanden ist.
+Sichere diese Datei und die aktuelle `state.json` getrennt. Verschiebe die aktuelle `state.json` an einen
+anderen Ort und kopiere `state.pre-v2.json` unter dem Namen `state.json` in den ursprünglichen Ordner.
+Starte v1.9.2 mit aktiviertem `restore-windows`. So kannst du nur das frühere Fensterlayout wiederherstellen.
+Arbeitsbereiche aus V2 werden nicht konvertiert und zuvor laufende Prozesse nicht wiederhergestellt.
+
 <a id="mobile-simulators"></a>
 ## Mobile Simulatoren
 
@@ -290,7 +307,7 @@ Rufen Sie nach dem Drehen oder Falten mit `find` die aktuelle Position des Steue
 
 Android fordert standardmäßig 2 GiB Gast-RAM an und behält Auflösung und Bildwiederholrate bei. Für Skripte und KI-Agenten aktiviere das standardmäßig ausgeschaltete `simulator-cli` und öffne einen neuen Bereich.
 
-Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger. In SFTP öffnet die Leertaste eine Vorschau der ausgewählten Datei. Teilen ist im Kontextmenü verfügbar. Beide Aktionen laden eine temporäre Kopie herunter. Prüfen Sie nach dem Verschieben eines Arbeitsbereichsordners den vorgeschlagenen Pfad vor dem Bestätigen.
+Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger. Prüfen Sie nach dem Verschieben eines Arbeitsbereichsordners den vorgeschlagenen Pfad vor dem Bestätigen.
 
 Zum Vergrößern mit gedrückter Befehlstaste doppelklicken oder zwei Finger auf dem Trackpad auseinanderziehen. Ein Klick auf den Zoomfaktor oben setzt die Ansicht zurück. Die Android-Vorschau lädt bei Bedarf mehr Pixel bis zur Auflösung des aktiven Displays. Screenshots behalten die Geräteauflösung.
 
@@ -361,6 +378,9 @@ Unter **Einstellungen  ▸ Tastatur & Maus** folgen beide ⌥-Tasten mit `inheri
 Wähle **Ablage ▸ Neues privates Fenster** (⇧⌘N). Neue Tabs und geteilte Bereiche bleiben privat. Corta lässt sie beim Wiederherstellen, Speichern von Layouts, erneuten Öffnen, übergreifenden Suchen und bei letzten Fehlern aus. Verzeichnis- und SSH-Verlauf, Programmmeldungen, Agentenübertragungen und Simulator-CLI-Zugangsdaten entfallen. Corta bittet die Shell, den Verlauf nicht zu speichern. Eigene Skripte und entfernte Dienste können weiterhin mitschreiben.
 
 **Entfernte Projekte…** öffnet sich aus einem privaten Fenster in einem eigenen Panel. SSH und SFTP bleiben privat. Bewusstes Speichern oder Löschen ändert die gemeinsame Projektliste. Die verwaltete Fernbearbeitung ist deaktiviert. Downloads und Exporte bleiben erhalten.
+
+Auch im separaten SFTP-Browser eines privaten Fensters kannst du Dateien selbst hoch- und herunterladen,
+in der Übersicht öffnen und teilen. Wenn du das Fenster schließt, bleiben die Kopien anderer Apps erhalten.
 
 **Einstellungen  ▸ Datenschutz & Sicherheit ▸ Automatische Kopien nur auf diesem Mac behalten**
 
@@ -756,6 +776,19 @@ oder speichert vorgeschlagenen Text nie. Reste mit mehr als 128 Unicode-Zeichen 
 Corta verwendet das OpenSSH des Systems – deine `~/.ssh/config`, Schlüssel, Agent und `ProxyJump` gelten alle – und hat
 keine eigene SSH-Implementierung.
 
+<a id="preview-or-share-an-sftp-file"></a>
+
+### Eine SFTP-Datei ansehen oder teilen
+
+Wähle eine einzelne reguläre Datei aus. Die Leertaste öffnet die **Übersicht**. Zum Teilen wähle **Teilen …**
+im Kontextmenü. In beiden Fällen lädt Corta eine temporäre Kopie über die Warteschlange herunter. Prüfe zuerst
+die Dateigröße und mit wem du die Datei teilst. Du kannst den Download in der Übertragungsliste abbrechen.
+
+Schließt du die Übersicht, gibt Corta die Vorschaukopie frei. Brichst du die Auswahl des Dienstes ab,
+gibt Corta nur die zum Teilen geladene Kopie frei. Der gewählte Dienst kann die Datei noch lesen,
+nachdem du den SFTP-Browser geschlossen hast. Meldet er kein Ergebnis, kann die temporäre Kopie länger
+erhalten bleiben. Corta kann bereits beim Empfänger gespeicherte Kopien nicht zurückholen.
+
 <a id="mark-a-production-or-staging-server"></a>
 
 ### Produktions- und Staging-Server kennzeichnen
@@ -803,7 +836,7 @@ Bestätige jedes Einfügen in Produktion, auch bei abgeschalteten normalen Warnu
   zuerst die Dateien dieses Hosts an; drücke Return oder **Dateien durchsuchen**, um sie zu öffnen.
 - **Entfernte Dateien durchsuchen …** öffnet einen SFTP-Browser für den Host des Bereichs: auflisten, hochladen,
   herunterladen, umbenennen und löschen. Die erste Verbindung zu einem Host bittet dich, den Hostnamen zu bestätigen.
-  Übertragungen werden nach einer Unterbrechung fortgesetzt und überschreiben nie ohne Nachfrage eine Datei.
+  Unterbrochene Übertragungen kannst du fortsetzen. Vor dem Überschreiben einer Datei fragt Corta nach.
   Ein Ordner-Download stoppt, wenn ein Name mit einer `.corta-part`-Zwischendatei kollidiert, und bewahrt die vorhandene
   Datei. Wähle ein anderes Ziel oder kläre diese Datei einzeln; ein ordnerweites Überschreiben kann keine Teildatei verschlucken.
 - **Im Browser**, wie im Finder: ⌘[ und ⌘] gehen zurück und vor, ⌘↑ zum übergeordneten Ordner, ⌘R aktualisiert,
@@ -827,8 +860,9 @@ Bestätige jedes Einfügen in Produktion, auch bei abgeschalteten normalen Warnu
 Fragt der Server nach einem Passwort, einer Schlüssel-Passphrase oder einem Einmalcode, oder ist ein Host neu und sein
 Schlüssel braucht deine Entscheidung, fragt der Browser in einem Dialog auf seinem Fenster und reicht deine Antwort an
 OpenSSH weiter; nichts wird gespeichert, sodass ein erneutes Verbinden wieder fragt. **Verbindung abbrechen** im
-Passwort-Dialog beendet diesen Verbindungsversuch und kehrt zum Host-Feld zurück – es wird nicht als leeres Passwort
-gesendet. **Abbrechen** bei der Passphrase eines Schlüssels überspringt nur diesen Schlüssel, und ssh versucht die
+Passwortdialog beendet nur den aktuellen Verbindungsversuch dieses Fensters und führt dich zurück zum Host-Feld.
+In anderen Fenstern bleiben die Anmeldedialoge auch bei demselben Host geöffnet.
+**Abbrechen** bei der Passphrase eines Schlüssels überspringt nur diesen Schlüssel, und ssh versucht die
 nächste Anmeldeart. Der Hostschlüssel-Dialog zeigt den Fingerabdruck und hat „Abbrechen“ als Standard. Ein Schlüssel im
 `ssh-agent` oder im Schlüsselbund, oder eine bestehende `ControlMaster`-Verbindung aus deinem Terminal, meldet sich ohne
 Nachfrage an.
@@ -849,7 +883,19 @@ abgebrochen und der Upload erneut angeboten – eine hängende Verbindung hält 
 
 Bei `ProxyJump` oder `ProxyCommand` kann ein Zwischenhost fragen. Der Dialogtitel weist darauf hin, und der Hinweis zum Hostschlüssel sagt, dass der Fingerabdruck nicht zum Ziel gehört. Prüfe den Fragesteller, bevor du das Passwort des Ziels eingibst. Jeder Verbindungsschritt hat 30 Sekunden Zeit; die Anzeige eines Anmeldedialogs zählt nicht mit. Danach ist ein neuer Versuch möglich.
 
-Eine Übertragung lässt sich auch während der Zielprüfung abbrechen. Beim Abbruch einer fortgesetzten Übertragung bleibt die Teildatei erhalten; die Schaltfläche zum Wiederholen setzt dort fort. Antwortet die lokale Festplatte bei der Prüfung nicht binnen fünf Sekunden, schlägt diese Zeile mit Wiederholungsmöglichkeit fehl; das Fenster bleibt bedienbar. Ein fehlgeschlagener erneuter Download meldet den Fehler und bietet die Konfliktentscheidung wieder an, ohne die lokale Kopie zu ändern. Während des Downloads gespeicherte Änderungen bleiben erhalten und benötigen eine neue Freigabe.
+Du kannst eine Übertragung auch während der Zielprüfung abbrechen. Brichst du eine fortgesetzte Übertragung ab,
+bleibt die Teildatei (`.corta-part`) erhalten. Klickst du in der Zeile auf **Wiederholen**, vergleicht Corta
+die gespeicherten Bytes mit dem Anfang der Quelldatei, bevor es Daten anhängt. Bei großen Dateien kann das dauern.
+Bei einem Upload muss Corta dazu unter Umständen die Teildatei auf dem Server lesen.
+Weichen die Daten voneinander ab, bleibt die Teildatei unverändert. Starte die Übertragung erneut und wähle
+**Beide behalten**, um die Datei unter einem neuen Namen zu speichern, oder **Ersetzen**, um die Teildatei zu
+ersetzen und von vorn zu beginnen.
+
+Schlagen beim Hochladen sowohl das Ersetzen der Zieldatei als auch das Wiederherstellen der alten Datei fehl,
+prüfe die in der Fehlermeldung genannten Pfade der alten (`.corta-old-…`) und der neuen Datei (`.corta-part`).
+Sichere beide vor einem erneuten Versuch getrennt. Lösche oder überschreibe keine der beiden Dateien.
+
+Antwortet die lokale Festplatte bei der Prüfung nicht binnen fünf Sekunden, schlägt diese Zeile mit Wiederholungsmöglichkeit fehl; das Fenster bleibt bedienbar. Ein fehlgeschlagener erneuter Download meldet den Fehler und bietet die Konfliktentscheidung wieder an, ohne die lokale Kopie zu ändern. Während des Downloads gespeicherte Änderungen bleiben erhalten und benötigen eine neue Freigabe.
 
 <a id="images-in-the-terminal"></a>
 

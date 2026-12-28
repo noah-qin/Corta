@@ -10,7 +10,7 @@
 > Os nomes da interface seguem a interface em português do Corta; chaves de configuração, comandos e código ficam no original.
 > As mudanças de colagem, links e trabalho remoto foram atualizadas conforme este commit em inglês: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
 > [Espaços de trabalho · English](../../USER-GUIDE.md#workspaces)
-> Os trechos sobre a V2 acompanham a versão atual do branch de desenvolvimento.
+> As orientações sobre conexão SFTP, compartilhamento, retomada de transferências e restauração do layout anterior das janelas seguem a versão em inglês `1ed577c6`.
 
 Tudo o que o Corta faz e como chegar lá. Cada seção diz onde o recurso fica — um menu, um atalho, um ajuste — e aponta
 para a referência com os detalhes. Os atalhos são os padrões, e todos, exceto Buscar próxima e Buscar anterior, podem ser
@@ -271,6 +271,23 @@ apagar todos os espaços. As janelas abertas continuam como janelas comuns. Os a
 a restauração de janelas, o histórico e as cópias de edição remota são preservados.
 Nomes e caminhos locais confirmados ficam em texto simples em `workspaces.json`.
 
+**Layout das janelas antes da atualização.** Antes de substituir pela primeira vez um arquivo `state.json`
+que consiga ler no formato antigo, o Corta salva uma cópia em `state.pre-v2.json`. Se já houver uma cópia
+com conteúdo diferente, o Corta mantém os dois arquivos intactos.
+
+Ao limpar todos os espaços de trabalho, você remove apenas os layouts salvos e os marcadores das pastas
+correspondentes (`workspace-folders.plist`). Se você desativar `restore-windows`, o Corta apagará o
+`state.json` atual e o marcador `restore-in-progress` na próxima vez que salvar o layout das janelas ou
+quando você encerrar o app. Nenhuma dessas ações apaga `state.pre-v2.json`, `state.failed-restore.json`
+ou `state.unread.json`. Essas cópias de recuperação podem conter caminhos confidenciais e não expiram.
+
+**Voltar manualmente para a v1.9.2.** Essa versão ignora janelas salvas nos formatos 3 e 4.
+Encerre o Corta e abra `~/Library/Application Support/Corta/`. Só prossiga se encontrar `state.pre-v2.json`.
+Faça backups separados dele e do `state.json` atual. Mova o `state.json` atual para outra pasta e copie
+`state.pre-v2.json` para a pasta original com o nome `state.json`. Abra a v1.9.2 com `restore-windows`
+ativado. Só é possível restaurar o layout anterior das janelas. Esse procedimento não converte os espaços
+de trabalho da V2 nem recupera os processos que estavam em execução.
+
 <a id="mobile-simulators"></a>
 ## Simuladores móveis
 
@@ -280,7 +297,7 @@ Depois de girar ou dobrar o dispositivo, use `find` para consultar a nova posiç
 
 Por padrão, o Android solicita 2 GiB de RAM para o sistema convidado e mantém a resolução e a taxa de atualização. Para usar scripts e agentes de IA, ative `simulator-cli`, desativado por padrão, e abra um novo painel.
 
-No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos. No SFTP, selecione um arquivo e pressione Espaço para visualizá-lo ou use o menu de contexto para compartilhar. Ambas as ações baixam uma cópia temporária. Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
+No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos. Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
 
 Para ampliar, clique duas vezes segurando Command ou afaste dois dedos no trackpad. Clique no nível de zoom no topo para ajustar a imagem. A prévia do Android solicita mais pixels até a resolução da tela ativa. As capturas mantêm a resolução do dispositivo.
 
@@ -346,6 +363,9 @@ Em **Ajustes ▸ Teclado e mouse**, as duas teclas ⌥ usam `inherit` e seguem `
 Escolha **Arquivo ▸ Nova janela privada** (⇧⌘N). Novas abas e divisões continuam privadas. O Corta as exclui da restauração, dos layouts salvos, da reabertura, da busca compartilhada e das falhas recentes. Omite diretórios e hosts SSH recentes, notificações de programas, transferências para agentes e credenciais da CLI do simulador. Pede ao shell que evite gravar o histórico em disco. Scripts e serviços remotos podem manter registros.
 
 Em uma janela privada, **Projetos remotos…** usa um painel separado. SSH e SFTP continuam privados. Salvar ou apagar um projeto explicitamente altera a lista compartilhada. A edição remota gerenciada fica desativada. Downloads e exportações permanecem no disco.
+
+A janela privada tem seu próprio navegador SFTP. Você pode enviar e baixar arquivos manualmente, usar a
+Visualização Rápida e compartilhar arquivos. Fechar a janela não apaga as cópias já salvas por outros apps.
 
 **Ajustes ▸ Privacidade e Segurança ▸ Manter cópias automáticas apenas neste Mac**
 
@@ -729,6 +749,19 @@ salva o texto sugerido. Restos com mais de 128 caracteres Unicode são omitidos.
 O Corta usa o OpenSSH do sistema — seu `~/.ssh/config`, suas chaves, seu agente e o `ProxyJump` valem todos — e não tem
 implementação própria de SSH.
 
+<a id="preview-or-share-an-sftp-file"></a>
+
+### Visualizar ou compartilhar um arquivo SFTP
+
+Selecione um único arquivo comum e pressione Espaço para abri-lo na **Visualização Rápida**. Para compartilhá-lo,
+escolha **Compartilhar…** no menu de contexto. As duas ações baixam uma cópia temporária pela fila de transferências.
+Confira antes o tamanho do arquivo e com quem você vai compartilhá-lo. Você pode cancelar o download na lista de transferências.
+
+Fechar a Visualização Rápida libera a cópia usada na prévia. Cancelar a escolha do serviço libera apenas a cópia
+baixada para esse compartilhamento. O serviço escolhido pode continuar lendo o arquivo depois que você fecha o
+navegador SFTP. Se o serviço não informar o resultado, a cópia temporária pode ficar armazenada por mais tempo.
+O Corta não pode apagar as cópias que o destinatário já salvou.
+
 <a id="mark-a-production-or-staging-server"></a>
 
 ### Marcar servidores de produção e homologação
@@ -773,8 +806,8 @@ Confirme cada colagem em produção mesmo que os avisos comuns estejam desativad
 - **Os arquivos deste painel.** Aberta a partir de um painel conectado a outra máquina, a folha oferece primeiro os
   arquivos desse host; pressione Return ou **Navegar nos arquivos** para abri-los.
 - **Explorar arquivos remotos…** abre um navegador SFTP para o host do painel: listar, enviar, baixar, renomear e apagar.
-  A primeira conexão a um host pede que você confirme o nome dele. As transferências continuam depois de uma interrupção e
-  nunca sobrescrevem um arquivo sem perguntar. O download de uma pasta para se um nome entrar em conflito com um arquivo
+  A primeira conexão a um host pede que você confirme o nome dele. Você pode retomar transferências interrompidas.
+  O Corta pede confirmação antes de substituir um arquivo. O download de uma pasta para se um nome entrar em conflito com um arquivo
   temporário `.corta-part`, preservando o arquivo existente. Escolha outro destino ou resolva esse arquivo individualmente;
   uma sobrescrita da pasta inteira não consegue engolir um arquivo parcial.
 - **No navegador**, como no Finder: ⌘[ e ⌘] voltam e avançam, ⌘↑ vai para a pasta acima, ⌘R atualiza, ⇧⌘G (ou um clique
@@ -796,9 +829,11 @@ Confirme cada colagem em produção mesmo que os avisos comuns estejam desativad
 
 Quando o servidor pede uma senha, uma frase-senha de chave ou um código de uso único, ou quando um host é novo e a chave
 dele precisa da sua decisão, o navegador pergunta numa caixa de diálogo na janela dele e repassa sua resposta ao OpenSSH;
-nada é salvo, então uma reconexão pergunta de novo. **Cancelar conexão** na caixa da senha encerra essa tentativa de
-conexão e volta ao campo do host — nada é enviado como senha vazia. **Cancelar** na frase-senha de uma chave só pula essa
-chave, e o ssh segue para a próxima forma de entrar. A caixa de diálogo da chave do host mostra a impressão digital e tem
+nada é salvo, então uma reconexão pergunta de novo. Na caixa de diálogo da senha, **Cancelar conexão** interrompe apenas
+a tentativa de conexão dessa janela e leva você de volta ao campo do host. As outras janelas mantêm suas próprias
+solicitações de autenticação, mesmo quando tentam se conectar ao mesmo host.
+Quando o ssh pede a frase-senha de uma chave, **Cancelar** apenas ignora essa chave e passa para a próxima
+forma de entrar. A caixa de diálogo da chave do host mostra a impressão digital e tem
 Cancelar como padrão. Uma chave guardada pelo `ssh-agent` ou pelas Chaves, ou uma conexão `ControlMaster` existente do
 seu terminal, entra sem perguntar.
 
@@ -818,7 +853,18 @@ a [política de dados em repouso](../../SECURITY.md#5-data-at-rest) (em inglês)
 
 Com `ProxyJump` ou `ProxyCommand`, a pergunta pode vir de um host intermediário. O título do diálogo informa isso e a orientação sobre a chave esclarece que a impressão digital não é a do destino. Confira quem pergunta antes de digitar a senha do destino. Cada etapa da conexão tem 30 segundos, sem contar o tempo com o diálogo de autenticação aberto. Depois é possível tentar novamente.
 
-Uma transferência pode ser cancelada até durante a verificação do destino. Cancelar uma transferência retomada preserva o arquivo parcial; o botão de nova tentativa da linha continua dali. Se o disco local não responder em cinco segundos, a linha falha e permite tentar de novo, enquanto a janela continua utilizável. Uma nova transferência do servidor que falhar exibe o erro e oferece de novo a decisão sobre o conflito, mantendo a cópia local. Uma edição salva durante esse download é preservada e pede nova aprovação.
+Você pode cancelar uma transferência até durante a verificação do destino. Se cancelar uma transferência que
+já havia retomado, o arquivo parcial (`.corta-part`) será mantido. Ao clicar em **Tentar novamente** nessa linha,
+o Corta compara os bytes salvos com o início do arquivo de origem antes de acrescentar dados. A comparação pode
+demorar em arquivos grandes. Para retomar um envio, o Corta talvez precise ler o arquivo parcial no servidor.
+Se o conteúdo for diferente, o arquivo parcial fica intacto. Inicie a transferência de novo e escolha
+**Manter ambos** para salvar com outro nome ou **Substituir** para sobrescrever o arquivo parcial e começar do zero.
+
+Se o Corta não conseguir substituir o arquivo no servidor nem restaurar o anterior, confira na mensagem de erro
+os caminhos do arquivo anterior (`.corta-old-…`) e do novo (`.corta-part`). Faça um backup de cada um antes
+de tentar novamente. Não apague nem sobrescreva nenhum dos dois.
+
+Se o disco local não responder em cinco segundos, a linha falha e permite tentar de novo, enquanto a janela continua utilizável. Uma nova transferência do servidor que falhar exibe o erro e oferece de novo a decisão sobre o conflito, mantendo a cópia local. Uma edição salva durante esse download é preservada e pede nova aprovação.
 
 <a id="images-in-the-terminal"></a>
 
