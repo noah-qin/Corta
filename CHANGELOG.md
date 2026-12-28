@@ -263,6 +263,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Settings offers Retry after an update check fails. Check for Updates
+  stays available when Corta cannot read the configuration file.
 - Automatic wrapping preserves spaces between words in compressed
   scrollback, including around wide glyphs. Resizing no longer joins
   those words during search or copy.
