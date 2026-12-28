@@ -35,7 +35,7 @@ struct ShortcutsView: View {
                     Text(L10n.text("settings.tab.shortcuts")).font(.headline)
                     Spacer()
                     Button(L10n.text("menu.edit")) { SettingsWindowController.shared.open(.shortcuts) }
-                        .cortaSecondaryGlassButton()
+                        .buttonStyle(.borderless)
                 }
                 ForEach(CommandCategory.allCases, id: \.self) { category in
                     let commands = Self.commands(in: category)

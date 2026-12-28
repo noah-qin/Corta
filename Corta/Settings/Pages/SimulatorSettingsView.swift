@@ -111,8 +111,9 @@ struct SimulatorSettingsView: View {
                         Button(L10n.text("simulator.settings.openGuide")) {
                             showOnboarding = true
                         }
-                        .cortaSecondaryGlassButton()
+                        .buttonStyle(.borderless)
                         .controlSize(.small)
+                        .fixedSize()
                     }
                 }
 
@@ -150,24 +151,20 @@ struct SimulatorSettingsView: View {
                     StatusRowView(status: model.aiRulesNotice, action: nil, maximumLines: nil)
                 }
 
-                GlassEffectContainer(spacing: CortaDesign.Spacing.item) {
-                    HStack {
-                        Button(L10n.text("simulator.aiRules.refresh")) {
-                            model.refreshSimulatorState()
-                        }
-                        .cortaSecondaryGlassButton()
-                        .controlSize(.small)
-                        .disabled(model.isCheckingAIRules)
-
-                        Spacer()
-
-                        Button(L10n.text("simulator.aiRules.removeAll"), role: .destructive) {
-                            showRemovalAlert = true
-                        }
-                        .cortaSecondaryGlassButton()
-                        .controlSize(.small)
-                        .disabled(model.isCheckingAIRules || ruleFiles.isEmpty)
+                HStack {
+                    Button(L10n.text("simulator.aiRules.refresh")) {
+                        model.refreshSimulatorState()
                     }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .disabled(model.isCheckingAIRules)
+                    Spacer()
+                    Button(L10n.text("simulator.aiRules.removeAll"), role: .destructive) {
+                        showRemovalAlert = true
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .disabled(model.isCheckingAIRules || ruleFiles.isEmpty)
                 }
             }
         }
@@ -250,7 +247,7 @@ struct SimulatorSettingsView: View {
                 model.installOrUpdateAIRules([agent])
             }
             .accessibilityLabel(L10n.text("simulator.aiRules.write") + " " + agent.displayName)
-            .cortaSecondaryGlassButton()
+            .buttonStyle(.borderless)
             .controlSize(.small)
             .disabled(model.isCheckingAIRules)
         case .installed:
@@ -258,27 +255,25 @@ struct SimulatorSettingsView: View {
                 model.removeAIRule(agent)
             }
             .accessibilityLabel(L10n.text("settings.action.remove") + " " + agent.displayName)
-            .cortaSecondaryGlassButton()
+            .buttonStyle(.borderless)
             .controlSize(.small)
             .disabled(model.isCheckingAIRules)
         case .outdated:
-            GlassEffectContainer(spacing: 6) {
-                HStack(spacing: 6) {
-                    Button(L10n.text("settings.action.update")) {
-                        model.installOrUpdateAIRules([agent])
-                    }
-                    .accessibilityLabel(L10n.text("settings.action.update") + " " + agent.displayName)
-                    .cortaSecondaryGlassButton()
-                    .controlSize(.small)
-                    .disabled(model.isCheckingAIRules)
-                    Button(L10n.text("settings.action.remove"), role: .destructive) {
-                        model.removeAIRule(agent)
-                    }
-                    .accessibilityLabel(L10n.text("settings.action.remove") + " " + agent.displayName)
-                    .cortaSecondaryGlassButton()
-                    .controlSize(.small)
-                    .disabled(model.isCheckingAIRules)
+            HStack(spacing: 6) {
+                Button(L10n.text("settings.action.update")) {
+                    model.installOrUpdateAIRules([agent])
                 }
+                .accessibilityLabel(L10n.text("settings.action.update") + " " + agent.displayName)
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .disabled(model.isCheckingAIRules)
+                Button(L10n.text("settings.action.remove"), role: .destructive) {
+                    model.removeAIRule(agent)
+                }
+                .accessibilityLabel(L10n.text("settings.action.remove") + " " + agent.displayName)
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .disabled(model.isCheckingAIRules)
             }
         case .malformed, .unreadable:
             EmptyView()

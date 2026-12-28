@@ -104,6 +104,9 @@ final class PaneStatusPanel: NSView {
             stack.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -22),
             title.widthAnchor.constraint(lessThanOrEqualToConstant: Self.textWidth),
         ])
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(updateColors),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         updateColors()
 
         setAccessibilityElement(true)
@@ -139,6 +142,9 @@ final class PaneStatusPanel: NSView {
             glass.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         let surface = NSView()
+        surface.wantsLayer = true
+        surface.layer?.cornerRadius = Self.cornerRadius
+        surface.layer?.cornerCurve = .continuous
         glass.contentView = surface
         return surface
     }
@@ -225,10 +231,17 @@ final class PaneStatusPanel: NSView {
 
     /// Resolved against this view's own appearance: a `cgColor` read outside
     /// it takes the process's, and a dark window got a white card.
-    private func updateColors() {
+    @objc private func updateColors() {
+        applySurface(.current(in: effectiveAppearance))
+    }
+
+    func applySurface(_ flags: GlassAccessibility) {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            layer?.borderColor = (dark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.14)).cgColor
+            let edge = NSColor(white: dark ? 1 : 0, alpha: 0.14)
+            layer?.borderColor = (flags.increaseContrast ? NSColor.labelColor : edge).cgColor
+            glass.contentView?.layer?.backgroundColor = flags.reduceTransparency
+                ? NSColor.windowBackgroundColor.cgColor : nil
             detailsBox?.layer?.backgroundColor = NSColor.quaternarySystemFill.cgColor
         }
     }

@@ -50,6 +50,10 @@ nonisolated enum FileDropStorage {
     /// Removals under way, so that a quit can wait for them for a moment.
     private static let removals = DispatchGroup()
 
+    // The last export's background cleanup can rmdir a still-empty root
+    // between creating it and creating the next export's first child.
+    private static let rootMutation = Mutex(())
+
     static func makeDirectory(in root: URL = root) throws -> URL {
         // Owner-only: on a first drop this creates Corta's whole
         // Application Support folder, which then listed to anyone.
@@ -59,10 +63,12 @@ nonisolated enum FileDropStorage {
         // the private root itself.
         let root = root.deletingLastPathComponent().resolvingSymlinksInPath()
             .appendingPathComponent(root.lastPathComponent, isDirectory: true)
-        try secureDirectory(root)
-        excludeFromBackup(root)
         let directory = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try secureDirectory(directory)
+        try rootMutation.withLock { _ in
+            try secureDirectory(root)
+            try secureDirectory(directory)
+        }
+        excludeFromBackup(root)
         do {
             try secureDirectory(destination(in: directory))
             let record = Data("\(getpid()) \(launchID)".utf8)
@@ -195,12 +201,14 @@ nonisolated extension FileDropStorage {
     /// and directories owned by another user. Non-empty roots return `ENOTEMPTY`
     /// and stay untouched.
     static func pruneEmptyRoot(_ root: URL, expectedUID: uid_t = getuid()) {
-        var info = stat()
-        guard lstat(root.path, &info) == 0,
-            info.st_mode & S_IFMT == S_IFDIR,
-            info.st_uid == expectedUID
-        else { return }
-        _ = rmdir(root.path)
+        rootMutation.withLock { _ in
+            var info = stat()
+            guard lstat(root.path, &info) == 0,
+                info.st_mode & S_IFMT == S_IFDIR,
+                info.st_uid == expectedUID
+            else { return }
+            _ = rmdir(root.path)
+        }
     }
 
     private static func managedRootIfParent(of url: URL) -> URL? {

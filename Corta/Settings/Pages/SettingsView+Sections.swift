@@ -26,6 +26,7 @@ extension SettingsView {
         return SettingsPage {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 TextField(
                     L10n.text("settings.shortcuts.search"),
                     text: Binding(get: { navigation.shortcutSearch }, set: { navigation.editFilter($0) }))

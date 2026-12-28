@@ -20,6 +20,7 @@ import AppKit
 /// the whole control, including the padding, as in Settings.
 final class WorkspaceFieldContainer: NSView {
     let field: NSTextField
+    private let glass = NSGlassEffectView()
     private var observation: NSKeyValueObservation?
 
     init(_ field: NSTextField) {
@@ -27,7 +28,10 @@ final class WorkspaceFieldContainer: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 288, height: 30))
         wantsLayer = true
         layer?.cornerRadius = bounds.height / 2
-        let glass = NSGlassEffectView(frame: bounds)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(refresh(_:)),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        glass.frame = bounds
         glass.cornerRadius = bounds.height / 2
         glass.autoresizingMask = [.width, .height]
         addSubview(glass)
@@ -84,17 +88,18 @@ final class WorkspaceFieldContainer: NSView {
 
     override func layout() {
         super.layout()
-        let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-            || effectiveAppearance.bestMatch(from: [
-                .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua, .aqua, .darkAqua,
-            ])?.rawValue.contains("HighContrast") == true
-        let color = contrast ? NSColor.labelColor : NSColor.controlAccentColor.withAlphaComponent(0.7)
-        layer?.borderColor = color.cgColor
-        guard let window, window.isKeyWindow, let responder = window.firstResponder,
-              responder === field || responder === field.currentEditor() else {
-            layer?.borderWidth = 0
-            return
+        let focused = window?.firstResponder.map { $0 === field || $0 === field.currentEditor() } ?? false
+        applySurface(.current(in: effectiveAppearance), focused: focused, active: window?.isKeyWindow == true)
+    }
+
+    func applySurface(_ flags: GlassAccessibility, focused: Bool, active: Bool) {
+        glass.isHidden = flags.reduceTransparency
+        let focus = flags.focusWidth(focused: focused, active: active)
+        let ring = flags.increaseContrast ? NSColor.labelColor : NSColor.controlAccentColor.withAlphaComponent(0.7)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = flags.reduceTransparency ? NSColor.windowBackgroundColor.cgColor : nil
+            layer?.borderColor = focus > 0 ? ring.cgColor : flags.panelBorder?.cgColor
+            layer?.borderWidth = max(flags.edgeWidth, focus)
         }
-        layer?.borderWidth = contrast ? 3 : 2
     }
 }
