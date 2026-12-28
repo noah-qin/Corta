@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright 2026 Noah Qin. SPDX-License-Identifier: Apache-2.0 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="dev.noahqin.corta.probe">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />

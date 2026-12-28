@@ -2,6 +2,9 @@
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
+Performance is the first priority (`DESIGN.md` §1). This document states
+the targets, the rules that protect them, and how they are measured.
+
 ## Measuring the simulator preview
 
 Set `CORTA_SIMULATOR_METRICS=1` for a diagnostic run and capture stderr.
@@ -20,9 +23,6 @@ DeviceView owns its renderer and does not contribute Metal timing events
 to this trace. See [live test setup](../scripts/simulator-runner/README.md).
 
 ## Performance goals
-
-Performance is the first priority (`DESIGN.md` §1). This document states
-the targets, the rules that protect them, and how they are measured.
 
 **The language is not the bottleneck.** Every modern GPU terminal —
 Ghostty, Alacritty, kitty — shares the same architecture: a glyph atlas
