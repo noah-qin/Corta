@@ -41,6 +41,7 @@ struct ComposerView: View {
     let scrollView: NSScrollView
     /// Nil: the system's settings.
     var accessibilityOverride: GlassAccessibility?
+    var hint = L10n.text("composer.hint")
 
     @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
     @Environment(\.colorSchemeContrast) private var systemContrast
@@ -73,30 +74,19 @@ struct ComposerView: View {
                 }
                 // Kept beyond the glass container's merge distance from the
                 // text, as the connect sheet keeps its actions.
-                HStack(spacing: 12) {
-                    if model.canRecover {
-                        Button(L10n.text("composer.recover"), action: model.onRecover)
-                            .cortaSecondaryGlassButton()
-                            .accessibilityIdentifier("composer-recover")
-                    } else {
-                        Text(L10n.text("composer.hint"))
-                            .font(.system(size: 11))
-                            .foregroundStyle(secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        guidance.fixedSize()
+                        Spacer(minLength: 8)
+                        actions
                     }
-                    Spacer(minLength: 8)
-                    Button(action: model.onClose) {
-                        Text(L10n.text("common.close")).frame(minWidth: 56)
+                    VStack(alignment: .leading, spacing: 8) {
+                        guidance.fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 12) {
+                            Spacer(minLength: 0)
+                            actions
+                        }
                     }
-                    .cortaSecondaryGlassButton()
-                    Button(action: model.onSend) {
-                        Text(L10n.text("composer.send")).frame(minWidth: 56)
-                    }
-                    .cortaPrimaryGlassButton()
-                    .disabled(model.isEmpty)
-                    .help(L10n.text("composer.hint"))
                 }
             }
             .padding(12)
@@ -111,6 +101,34 @@ struct ComposerView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.text("composer.label"))
+    }
+
+    @ViewBuilder
+    private var guidance: some View {
+        if model.canRecover {
+            Button(L10n.text("composer.recover"), action: model.onRecover)
+                .cortaSecondaryGlassButton()
+                .accessibilityIdentifier("composer-recover")
+        } else {
+            Text(hint)
+                .font(.system(size: 11))
+                .foregroundStyle(secondary)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        Button(action: model.onClose) {
+            Text(L10n.text("common.close")).frame(minWidth: 56)
+        }
+        .cortaSecondaryGlassButton()
+        Button(action: model.onSend) {
+            Text(L10n.text("composer.send")).frame(minWidth: 56)
+        }
+        .cortaPrimaryGlassButton()
+        .disabled(model.isEmpty)
+        .help(hint)
     }
 
     private var secondary: Color {
