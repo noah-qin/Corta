@@ -121,19 +121,20 @@ extension SimulatorSidebarView {
     }
 
     private func handleAppDrop(providers: [NSItemProvider]) -> Bool {
-        guard model.isActiveBooted,
+        guard let target = model.actionTarget,
             let provider = providers.first(where: {
                 $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
             })
         else { return false }
-        let expectedExtension = model.isAndroid ? "apk" : "app"
+        let expectedExtension = target.isAndroid ? "apk" : "app"
         provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
             guard let data,
                 let url = URL(dataRepresentation: data, relativeTo: nil),
                 url.pathExtension.lowercased() == expectedExtension
             else { return }
             Task { @MainActor in
-                model.onDropAppBundle?(url)
+                guard model.actionTarget == target else { return }
+                model.onDropAppBundle?(url, target)
             }
         }
         return true

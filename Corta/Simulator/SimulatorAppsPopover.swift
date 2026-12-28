@@ -23,8 +23,10 @@ import UniformTypeIdentifiers
 /// or emulator with quick launch, uninstall, search, system-app filtering, and
 /// `.app` / `.apk` installation.
 struct SimulatorAppsPopover: View {
-    let udid: String
-    let isAndroid: Bool
+    let target: SimulatorActionTarget
+    let isCurrent: () -> Bool
+    private var udid: String { target.udid }
+    private var isAndroid: Bool { target.isAndroid }
     let onLaunchedBundle: (String) -> Void
     let onToast: (String) -> Void
     let onAfterChange: () -> Void
@@ -257,10 +259,13 @@ extension SimulatorAppsPopover {
         isLoading = true
         errorMessage = nil
         do {
-            apps = isAndroid
+            let loaded = isAndroid
                 ? try await AndroidEmulatorManager.listInstalledApps(udid: udid)
                 : try await SimctlManager.listInstalledApps(udid: udid)
+            guard isCurrent(), !Task.isCancelled else { return }
+            apps = loaded
         } catch {
+            guard isCurrent() else { return }
             errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
         }
         isLoading = false
@@ -270,15 +275,18 @@ extension SimulatorAppsPopover {
         busyBundleID = app.bundleID
         errorMessage = nil
         Task {
+            guard isCurrent() else { return }
             do {
                 if isAndroid {
                     try await AndroidEmulatorManager.launchApp(udid: udid, bundleId: app.bundleID)
                 } else {
                     try await SimctlManager.launchApp(udid: udid, bundleId: app.bundleID)
                 }
+                guard isCurrent() else { return }
                 onLaunchedBundle(app.bundleID)
                 onAfterChange()
             } catch {
+                guard isCurrent() else { return }
                 errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
             }
             busyBundleID = nil
@@ -289,16 +297,19 @@ extension SimulatorAppsPopover {
         busyBundleID = app.bundleID
         errorMessage = nil
         Task {
+            guard isCurrent() else { return }
             do {
                 if isAndroid {
                     try await AndroidEmulatorManager.uninstallApp(udid: udid, bundleId: app.bundleID)
                 } else {
                     try await SimctlManager.uninstallApp(udid: udid, bundleId: app.bundleID)
                 }
+                guard isCurrent() else { return }
                 apps.removeAll { $0.bundleID == app.bundleID }
                 onToast(L10n.format("simulator.apps.uninstalledToast", app.name))
                 onAfterChange()
             } catch {
+                guard isCurrent() else { return }
                 errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
             }
             busyBundleID = nil
@@ -321,20 +332,16 @@ extension SimulatorAppsPopover {
         isInstalling = true
         errorMessage = nil
         Task {
+            guard isCurrent() else { return }
             do {
-                let bundleID: String
-                if isAndroid {
-                    bundleID = try await AndroidEmulatorManager.installAndLaunch(
-                        udid: udid, apkPath: url.path, packageName: nil)
-                } else {
-                    bundleID = try await SimctlManager.installAndLaunch(
-                        udid: udid, appPath: url.path, bundleId: nil)
-                }
+                let bundleID = try await target.install(url)
+                guard isCurrent() else { return }
                 onLaunchedBundle(bundleID)
                 onToast(L10n.format("simulator.apps.installedToast", url.lastPathComponent))
                 onAfterChange()
                 await reloadApps()
             } catch {
+                guard isCurrent() else { return }
                 errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
             }
             isInstalling = false

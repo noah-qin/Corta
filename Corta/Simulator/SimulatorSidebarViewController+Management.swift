@@ -118,31 +118,20 @@ extension SimulatorSidebarViewController {
         }
     }
 
-    func installAndLaunchDroppedApp(_ url: URL) {
-        guard let udid = model.device?.udid, model.isActiveBooted else { return }
-        let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
-        Task { [weak self] in
-            do {
-                let bundleID: String
-                if isAndroid {
-                    bundleID = try await AndroidEmulatorManager.installAndLaunch(
-                        udid: udid, apkPath: url.path, packageName: nil)
-                } else {
-                    bundleID = try await SimctlManager.installAndLaunch(
-                        udid: udid, appPath: url.path, bundleId: nil)
-                }
-                await MainActor.run {
-                    guard let self else { return }
-                    self.model.bundleId = bundleID
-                    self.model.hidError = nil
-                    self.showToast(L10n.format("simulator.apps.installedToast", url.lastPathComponent))
-                    self.refreshPreviewSoon()
-                }
-            } catch {
-                await MainActor.run {
-                    self?.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                }
-            }
+    func installAndLaunchDroppedApp(
+        _ url: URL, target: SimulatorActionTarget, install: @MainActor (URL) async throws -> String
+    ) async {
+        guard model.actionTarget == target else { return }
+        do {
+            let bundleID = try await install(url)
+            guard model.actionTarget == target else { return }
+            model.bundleId = bundleID
+            model.hidError = nil
+            showToast(L10n.format("simulator.apps.installedToast", url.lastPathComponent))
+            refreshPreviewSoon()
+        } catch {
+            guard model.actionTarget == target else { return }
+            model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
         }
     }
 

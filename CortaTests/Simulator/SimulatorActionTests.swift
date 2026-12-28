@@ -1,0 +1,81 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import CortaIPC
+import Foundation
+import Testing
+
+@testable import Corta
+
+@MainActor
+struct SimulatorActionTests {
+    private let first = CortaIPCDevice(udid: "A", name: "Twin", runtime: "27", state: "Booted")
+    private let second = CortaIPCDevice(udid: "B", name: "Twin", runtime: "27", state: "Booted")
+    private let file = URL(fileURLWithPath: "/fixture.app")
+
+    @Test func delayedInstallRequiresOriginalSelection() async throws {
+        for destination in [[first], [second], [second, first], []] {
+            let sidebar = SimulatorSidebarViewController()
+            sidebar.model.device = first
+            let target = try #require(sidebar.model.actionTarget)
+            if destination.isEmpty { sidebar.model.device = nil }
+            for device in destination { sidebar.model.device = device }
+            var calls = 0
+            await sidebar.installAndLaunchDroppedApp(file, target: target) { url in
+                #expect(url == file)
+                calls += 1
+                return "fixture"
+            }
+            let accepted = destination == [first]
+            #expect(calls == (accepted ? 1 : 0))
+            #expect(sidebar.model.bundleId == (accepted ? "fixture" : nil))
+            #expect((sidebar.model.toastMessage != nil) == accepted)
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func lateInstallResultIsDiscarded(fails: Bool) async throws {
+        let sidebar = SimulatorSidebarViewController()
+        sidebar.model.device = first
+        let target = try #require(sidebar.model.actionTarget)
+        var dispatched = false
+        await sidebar.installAndLaunchDroppedApp(file, target: target) { _ in
+            dispatched = true
+            sidebar.model.device = second
+            sidebar.model.bundleId = "other"
+            if fails { throw CocoaError(.fileReadUnknown) }
+            return "fixture"
+        }
+        #expect(dispatched)
+        #expect(sidebar.model.bundleId == "other")
+        #expect(sidebar.model.toastMessage == nil)
+        #expect(sidebar.model.lastError == nil)
+    }
+
+    @Test func targetsExpireAcrossWindowsPlatformChangesAndClose() throws {
+        let model = SimulatorSidebarModel()
+        let other = SimulatorSidebarModel()
+        model.device = first
+        other.device = first
+        let target = try #require(model.actionTarget)
+        #expect(other.actionTarget != target)
+        model.device?.platform = "android"
+        #expect(model.actionTarget != target)
+        model.device = first
+        model.invalidateActions()
+        #expect(model.actionTarget != target)
+    }
+}

@@ -73,7 +73,8 @@ extension SimulatorSidebarViewController {
     }
 
     func captureScreenshotToDesktop() {
-        guard let udid = model.device?.udid, model.isActiveBooted else { return }
+        guard let target = model.actionTarget else { return }
+        let udid = target.udid
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         Task { [weak self] in
             do {
@@ -81,7 +82,7 @@ extension SimulatorSidebarViewController {
                     ? try await AndroidEmulatorManager.captureScreenshotToDesktop(udid: udid)
                     : try await SimctlManager.captureScreenshotToDesktop(udid: udid)
                 await MainActor.run {
-                    guard self?.model.device?.udid == udid, self?.isPanelOpen == true else { return }
+                    guard self?.model.actionTarget == target, self?.isPanelOpen == true else { return }
                     if self?.model.isPresenting == false {
                         self?.updatePreview(from: path)
                     }
@@ -89,6 +90,7 @@ extension SimulatorSidebarViewController {
                 }
             } catch {
                 await MainActor.run {
+                    guard self?.model.actionTarget == target else { return }
                     self?.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
                 }
             }

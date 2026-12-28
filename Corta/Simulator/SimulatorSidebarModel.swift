@@ -27,10 +27,27 @@ final class SimulatorSidebarModel {
     var selectedDeviceUDID: String?
     let windowID = UUID()
     private(set) var selectionEpoch: UInt64 = 0
+    // Closing a sidebar can leave its device selected. Expire UI work
+    // independently of the selection epoch exposed to IPC.
+    private var session = UUID()
+
+    func invalidateActions() {
+        session = UUID()
+        toastMessage = nil
+        isShowingApps = false
+    }
+
+    var actionTarget: SimulatorActionTarget? {
+        guard let device, isActiveBooted else { return nil }
+        return SimulatorActionTarget(udid: device.udid, platform: device.platform,
+                                     epoch: selectionEpoch, session: session)
+    }
+
     var device: CortaIPCDevice? {
         didSet {
             if oldValue?.udid != device?.udid {
                 selectionEpoch &+= 1
+                invalidateActions()
                 SimulatorLifecycleTracker.shared.attach(device?.udid, window: windowID)
                 nativeDisplayID = nil
                 activeIOSPanel = nil
@@ -152,7 +169,7 @@ final class SimulatorSidebarModel {
     var onDeleteSelectedDevice: (() -> Void)?
     var onToggleKeyboardCapture: (() -> Void)?
     var onToggleSlowAnimations: ((Bool) -> Void)?
-    var onDropAppBundle: ((URL) -> Void)?
+    var onDropAppBundle: ((URL, SimulatorActionTarget) -> Void)?
     var onShowToast: ((String) -> Void)?
     var onCaptureScreenshot: (() -> Void)?
     var onToggleRecording: (() -> Void)?
@@ -184,5 +201,23 @@ final class SimulatorSidebarModel {
 
     var isActiveBooted: Bool {
         device?.state == "Booted" && !isBooting
+    }
+}
+
+nonisolated struct SimulatorActionTarget: Hashable, Sendable {
+    let udid: String
+    let platform: String
+    let epoch: UInt64
+    let session: UUID
+
+    var isAndroid: Bool { platform == "android" }
+
+    @MainActor
+    func install(_ url: URL) async throws -> String {
+        if isAndroid {
+            return try await AndroidEmulatorManager.installAndLaunch(
+                udid: udid, apkPath: url.path, packageName: nil)
+        }
+        return try await SimctlManager.installAndLaunch(udid: udid, appPath: url.path, bundleId: nil)
     }
 }
