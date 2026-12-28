@@ -1131,8 +1131,9 @@ Corta uses the system's OpenSSH — your `~/.ssh/config`, keys, agent and
 Select one regular file and press Space for Quick Look. Use its context
 menu to share a copy with a macOS service. Both actions download the
 file through the transfer queue. Check the size first. Cancel an active
-transfer in the transfers list. Close Quick Look when done. Sharing
-services may retain their own copies.
+transfer in the transfers list. Close Quick Look when done. Cancelling
+the share picker releases that download. A sharing service can finish
+reading a selected file after the browser closes and may retain its own copy.
 
 The icon comes from the filename extension. Hovering over a file does
 not fetch its contents. Drop local files on a directory row to upload
@@ -1287,8 +1288,8 @@ When the server asks for a password, a key passphrase or a one-time code,
 or when a host is new and its key needs your decision, the browser asks in
 a dialog on its window and hands your answer to OpenSSH; nothing is saved,
 so a reconnect asks again. **Cancel Connection** in the password dialog
-ends that connection attempt and returns to the host field — it is not
-sent as an empty password. **Cancel** on a key's passphrase skips that key,
+ends only that window's connection attempt and returns to the host field.
+Other windows connecting to the same host keep their own prompts. **Cancel** on a key's passphrase skips that key,
 and ssh goes on to the next way of signing in. The host-key dialog shows
 the fingerprint and defaults to Cancel. A key held by `ssh-agent` or the
 keychain, or an existing `ControlMaster` connection from your terminal,
@@ -1309,7 +1310,12 @@ also time out and offer a fresh connection when the server stops answering.
 
 A transfer's row can be cancelled at any point, including while it is still
 looking at the destination. Cancelling a resumed transfer keeps its partial
-file, and the row's **Retry** continues from there. A row whose local disk does
+file. Before appending to it, **Retry** compares the saved bytes with the
+source. This can take time for a large file and may require reading a
+remote partial upload. If the comparison finds different bytes, keep both
+files by choosing a new name or explicitly replace the partial to restart.
+If a replacement and its rollback both fail, check the reported locations
+of the old and new copies before trying again. A row whose local disk does
 not answer within five seconds fails with **Retry**, and the window stays usable.
 Closing the browser while transfers are active asks whether to cancel them.
 

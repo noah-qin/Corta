@@ -766,10 +766,14 @@ from the raw name.
 icons by extension. Quick Look and Share explicitly request a regular
 file through the transfer queue, check the connection generation and
 use a private staging area. A preview releases its copy when closed.
-A share service may read the copy after its picker closes, so the
-browser keeps staging until teardown. A service chosen by the user can
-send data outside Corta. Check the file and the destination before
-sharing. File coordination during remote editing only coordinates
+Cancelling the share picker releases its staged copy. A service that
+requests a delegate can read the file after the browser closes. Corta
+tracks each shared URL and releases that copy when the service reports
+success or failure. If no delegate is requested, browser teardown releases
+the staged copy. If a service keeps its delegate and never identifies the
+file in a result, its copy can remain staged until the service releases
+the delegate or Corta quits. Other apps can retain their own copies.
+Check the file and the destination before sharing. File coordination during remote editing only coordinates
 local readers and writers. Remote conflict checks still apply.
 
 ### 4.9 Local status and themes cross no boundary

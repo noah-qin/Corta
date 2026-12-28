@@ -359,6 +359,10 @@ final class SFTPBrowserModel {
 
     @ObservationIgnored weak var preview: SFTPQuickLook?
 
+    private var dragCopies: [DragCopy] = []
+}
+
+extension SFTPBrowserModel {
     /// A service can keep a single download alive past browser teardown.
     /// The last owner removes the pinned directory, including on failure.
     nonisolated final class DragCopy {
@@ -367,7 +371,6 @@ final class SFTPBrowserModel {
         deinit { FileDropStorage.remove(directory) }
     }
 
-    private var dragCopies: [DragCopy] = []
     var dragStagingDirectories: [URL] { dragCopies.map(\.directory) }
 
     func dragCopy(for file: URL) -> DragCopy? {

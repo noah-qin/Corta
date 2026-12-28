@@ -12,6 +12,13 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Cancelling sign-in in one file browser leaves other attempts to connect
+  to the same host running. Shared SFTP downloads stay available while
+  a sharing service finishes reading them.
+- SFTP transfers compare saved bytes with the source before resuming.
+  When replacing a file and restoring its previous version both fail,
+  Corta reports where to find both copies even after cancellation.
+- The release checker verifies the bundled CLI and simulator helper.
 - The settings page queues edits while the configuration file is busy.
   Retry keeps earlier failed edits. Import undo checks for external changes,
   and automatic update checks wait for readable preferences.
