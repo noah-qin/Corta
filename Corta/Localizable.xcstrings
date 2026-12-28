@@ -71905,56 +71905,56 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ deinstalliert"
+            "state": "needs_review",
+            "value": "%@ (%@) von %@ deinstalliert"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uninstalled %@"
+            "value": "Uninstalled %@ (%@) from %@"
           }
         },
         "es": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ desinstalado"
+            "state": "needs_review",
+            "value": "%@ (%@) se desinstaló de %@"
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ désinstallé"
+            "state": "needs_review",
+            "value": "%@ (%@) désinstallée de %@"
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ をアンインストールしました"
+            "state": "needs_review",
+            "value": "%@（%@）を %@ からアンインストールしました"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ 삭제됨"
+            "state": "needs_review",
+            "value": "%@(%@) 앱을 %@에서 제거했습니다"
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "translated",
-            "value": "%@ desinstalado"
+            "state": "needs_review",
+            "value": "%@ (%@) desinstalado de %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "translated",
-            "value": "已卸载 %@"
+            "state": "needs_review",
+            "value": "已将 %@（%@）从 %@ 卸载"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "translated",
-            "value": "已解除安裝 %@"
+            "state": "needs_review",
+            "value": "已將 %@（%@）從 %@ 解除安裝"
           }
         }
       }
@@ -74228,55 +74228,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uninstall %@ (%@) from this device? Its app data will also be removed."
+            "value": "Uninstall %@ (%@) from %@? Its app data will also be removed."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "从此设备卸载 %@（%@）？该应用的数据也会被删除。"
+            "value": "确定要将 %@（%@）从 %@ 卸载吗？应用数据也将被删除。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "從此裝置解除安裝 %@（%@）？該 App 的資料也會被刪除。"
+            "value": "確定要將 %@（%@）從 %@ 解除安裝嗎？App 資料也會被刪除。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "このデバイスから %@（%@）を削除しますか？アプリのデータも削除されます。"
+            "value": "%@（%@）を %@ からアンインストールしますか？アプリのデータも削除されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "이 기기에서 %@(%@)을 삭제할까요? 앱 데이터도 삭제됩니다."
+            "value": "%@(%@) 앱을 %@에서 제거할까요? 앱 데이터도 삭제됩니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ (%@) von diesem Gerät deinstallieren? Die App-Daten werden ebenfalls gelöscht."
+            "value": "%@ (%@) von %@ deinstallieren? Die App-Daten werden ebenfalls gelöscht."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Désinstaller %@ (%@) de cet appareil ? Les données de l’app seront aussi supprimées."
+            "value": "Désinstaller %@ (%@) de %@ ? Les données de l’app seront aussi supprimées."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "¿Desinstalar %@ (%@) de este dispositivo? También se eliminarán sus datos."
+            "value": "¿Desinstalar %@ (%@) de %@? También se eliminarán los datos de la app."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Desinstalar %@ (%@) deste dispositivo? Os dados do app também serão apagados."
+            "value": "Desinstalar %@ (%@) de %@? Os dados do app também serão excluídos."
           }
         }
       }

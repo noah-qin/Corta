@@ -226,9 +226,10 @@ extension SimulatorSidebarView {
                 .allowsHitTesting(!narrow)
                 .accessibilityHidden(narrow)
                 .popover(isPresented: $model.isShowingApps, arrowEdge: .bottom) {
-                    if let target = model.actionTarget {
+                    if let target = model.actionTarget, let device = model.device {
                         SimulatorAppsPopover(
                             target: target,
+                            deviceLabel: SimulatorAppInventory.label(for: device, among: model.availableDevices),
                             isCurrent: { model.actionTarget == target },
                             onLaunchedBundle: { bundleID in
                                 model.bundleId = bundleID

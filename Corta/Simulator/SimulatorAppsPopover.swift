@@ -24,6 +24,7 @@ import UniformTypeIdentifiers
 /// `.app` / `.apk` installation.
 struct SimulatorAppsPopover: View {
     let target: SimulatorActionTarget
+    let deviceLabel: String
     let isCurrent: () -> Bool
     private var udid: String { target.udid }
     private var isAndroid: Bool { target.isAndroid }
@@ -31,7 +32,7 @@ struct SimulatorAppsPopover: View {
     let onToast: (String) -> Void
     let onAfterChange: () -> Void
 
-    @State private var apps: [SimulatorInstalledApp] = []
+    @State private var inventory = SimulatorAppInventory()
     @State private var searchText = ""
     @FocusState private var searching: Bool
     @State private var showSystemApps = false
@@ -44,7 +45,7 @@ struct SimulatorAppsPopover: View {
 
     private var filteredApps: [SimulatorInstalledApp] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return apps.filter { app in
+        return inventory.apps.filter { app in
             if !showSystemApps && app.isSystem { return false }
             guard !query.isEmpty else { return true }
             return app.name.lowercased().contains(query) || app.bundleID.lowercased().contains(query)
@@ -178,12 +179,12 @@ struct SimulatorAppsPopover: View {
             presenting: pendingUninstall
         ) { app in
             Button(L10n.text("simulator.apps.uninstall"), role: .destructive) {
-                guard !isBusy, !app.isSystem, apps.contains(app) else { return }
+                guard !isBusy, isCurrent(), inventory.canUninstall(app) else { return }
                 uninstall(app)
             }
             Button(L10n.text("common.cancel"), role: .cancel) {}
         } message: { app in
-            Text(L10n.format("simulator.apps.uninstallConfirm", app.name, app.bundleID))
+            Text(L10n.format("simulator.apps.uninstallConfirm", app.name, app.bundleID, deviceLabel))
         }
         .task(id: udid) {
             pendingUninstall = nil
@@ -256,6 +257,8 @@ extension SimulatorAppsPopover {
     }
 
     private func reloadApps() async {
+        pendingUninstall = nil
+        inventory.beginReload()
         isLoading = true
         errorMessage = nil
         do {
@@ -263,7 +266,7 @@ extension SimulatorAppsPopover {
                 ? try await AndroidEmulatorManager.listInstalledApps(udid: udid)
                 : try await SimctlManager.listInstalledApps(udid: udid)
             guard isCurrent(), !Task.isCancelled else { return }
-            apps = loaded
+            inventory.apps = loaded
         } catch {
             guard isCurrent() else { return }
             errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
@@ -297,7 +300,8 @@ extension SimulatorAppsPopover {
         busyBundleID = app.bundleID
         errorMessage = nil
         Task {
-            guard isCurrent() else { return }
+            defer { busyBundleID = nil }
+            guard isCurrent(), inventory.canUninstall(app) else { return }
             do {
                 if isAndroid {
                     try await AndroidEmulatorManager.uninstallApp(udid: udid, bundleId: app.bundleID)
@@ -305,14 +309,13 @@ extension SimulatorAppsPopover {
                     try await SimctlManager.uninstallApp(udid: udid, bundleId: app.bundleID)
                 }
                 guard isCurrent() else { return }
-                apps.removeAll { $0.bundleID == app.bundleID }
-                onToast(L10n.format("simulator.apps.uninstalledToast", app.name))
+                inventory.apps.removeAll { $0.bundleID == app.bundleID }
+                onToast(L10n.format("simulator.apps.uninstalledToast", app.name, app.bundleID, deviceLabel))
                 onAfterChange()
             } catch {
                 guard isCurrent() else { return }
                 errorMessage = (error as? CortaIPCError)?.message ?? error.localizedDescription
             }
-            busyBundleID = nil
         }
     }
 
@@ -346,5 +349,31 @@ extension SimulatorAppsPopover {
             }
             isInstalling = false
         }
+    }
+}
+
+struct SimulatorAppInventory {
+    var apps: [SimulatorInstalledApp] = []
+
+    mutating func beginReload() {
+        // A failed or cancelled request must leave no actionable rows.
+        apps.removeAll()
+    }
+
+    func canUninstall(_ app: SimulatorInstalledApp) -> Bool {
+        !app.isSystem && apps.contains(app)
+    }
+
+    static func label(for device: CortaIPCDevice, among devices: [CortaIPCDevice]) -> String {
+        let peers = devices.filter { $0.name == device.name && $0.udid != device.udid }
+        guard !peers.isEmpty else { return device.name }
+        let label = "\(device.name) · \(device.runtime)"
+        let twins = peers.filter { $0.runtime == device.runtime }
+        guard !twins.isEmpty else { return label }
+        var length = 4
+        while length < device.udid.count && twins.contains(where: { $0.udid.hasSuffix(device.udid.suffix(length)) }) {
+            length += 1
+        }
+        return "\(label) · …\(device.udid.suffix(length))"
     }
 }

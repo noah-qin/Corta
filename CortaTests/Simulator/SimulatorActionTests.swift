@@ -79,3 +79,29 @@ struct SimulatorActionTests {
         #expect(model.actionTarget != target)
     }
 }
+
+extension SimulatorActionTests {
+    @Test func reloadRevokesUninstallUntilNewRowsArrive() {
+        let app = SimulatorInstalledApp(bundleID: "one", name: "App", version: nil, isSystem: false, path: nil)
+        let system = SimulatorInstalledApp(bundleID: "two", name: "App", version: nil, isSystem: true, path: nil)
+        var inventory = SimulatorAppInventory(apps: [app, system])
+        #expect(inventory.canUninstall(app))
+        #expect(!inventory.canUninstall(system))
+        inventory.beginReload()
+        #expect(!inventory.canUninstall(app))
+        inventory.apps = [system]
+        #expect(!inventory.canUninstall(app))
+    }
+
+    @Test func duplicateNamesUseOnlyEnoughIdentityToDistinguishTargets() {
+        var left = first
+        var right = second
+        left.udid = "private-A1234"
+        right.udid = "private-B1234"
+        #expect(SimulatorAppInventory.label(for: left, among: [left]) == "Twin")
+        let label = SimulatorAppInventory.label(for: left, among: [left, right])
+        #expect(label.hasSuffix("A1234"))
+        #expect(!label.contains("private"))
+        #expect(label != SimulatorAppInventory.label(for: right, among: [left, right]))
+    }
+}
