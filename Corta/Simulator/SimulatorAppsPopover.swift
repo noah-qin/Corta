@@ -41,6 +41,7 @@ struct SimulatorAppsPopover: View {
     @State private var isInstalling = false
     @State private var pendingUninstall: SimulatorInstalledApp?
     private var isBusy: Bool { busyBundleID != nil || isInstalling || isLoading }
+    @State private var receipt: String?
     @State private var issue: SimulatorIssue?
 
     private var filteredApps: [SimulatorInstalledApp] {
@@ -158,7 +159,8 @@ struct SimulatorAppsPopover: View {
             if let issue {
                 SimulatorIssueView(issue: issue)
             } else {
-                Text(L10n.text(isAndroid ? "simulator.apps.dropHintAPK" : "simulator.apps.dropHint"))
+                Text(receipt ?? L10n.text(isAndroid ? "simulator.apps.dropHintAPK" : "simulator.apps.dropHint"))
+                    .textSelection(.enabled)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -256,6 +258,7 @@ extension SimulatorAppsPopover {
         pendingUninstall = nil
         inventory.beginReload()
         isLoading = true
+        receipt = nil
         issue = nil
         do {
             let loaded = isAndroid
@@ -272,6 +275,7 @@ extension SimulatorAppsPopover {
 
     private func launch(_ app: SimulatorInstalledApp) {
         busyBundleID = app.bundleID
+        receipt = nil
         issue = nil
         Task {
             guard isCurrent() else { return }
@@ -294,6 +298,7 @@ extension SimulatorAppsPopover {
 
     private func uninstall(_ app: SimulatorInstalledApp) {
         busyBundleID = app.bundleID
+        receipt = nil
         issue = nil
         Task {
             defer { busyBundleID = nil }
@@ -306,7 +311,9 @@ extension SimulatorAppsPopover {
                 }
                 guard isCurrent() else { return }
                 inventory.apps.removeAll { $0.bundleID == app.bundleID }
-                onToast(L10n.format("simulator.apps.uninstalledToast", app.name, app.bundleID, deviceLabel))
+                let message = L10n.format("simulator.apps.uninstalledToast", app.name, app.bundleID, deviceLabel)
+                receipt = message
+                onToast(message)
                 onAfterChange()
             } catch {
                 guard isCurrent() else { return }
@@ -329,6 +336,7 @@ extension SimulatorAppsPopover {
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         isInstalling = true
+        receipt = nil
         issue = nil
         Task {
             guard isCurrent() else { return }
