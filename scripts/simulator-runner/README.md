@@ -83,6 +83,7 @@ following variables to the test host, prefixing each name with
 | `CORTA_TEST_HOST` | Absolute path to the disposable host dev.noahqin.corta.tests.Host. Check a background launch and repeat opening with NSWorkspace. |
 | `CORTA_TEST_RUNNING_HOST=1` | Verify detection of an already running Device Hub or Simulator from the selected Xcode without launching or activating it. |
 | `CORTA_SWITCH_DUO` | Shutdown `Corta-Isolated-` Duo ID. Also requires a shutdown `Corta_Test_Pixel_10` AVD in an isolated `ANDROID_AVD_HOME`. Starts both from the sidebar and changes selection during boot. |
+| `CORTA_TEST_INPUT_SERIAL` | Use a disposable 1080×2400 phone named Corta_Test_Input_37_0 or Corta_Test_Input_37_2. Supply its emulator serial and launch a fresh Android Probe process with `--ez checkInput true` in the foreground. Read only its input markers. Check touch and mouse drags, invalidation while pressed, and the next press over both the streaming and unary transports. |
 | `CORTA_TEST_PIXEL_SOURCE=1` | Same disposable Pixel, without a visible window. Check native source size during repeated layout, then test a black guest over a green background in portrait and landscape. |
 | `CORTA_TEST_PIXEL=1` | Booted `Corta_Test_Pixel_10` with the Pixel 10 Pro XL SDK skin. Use the moving Android fixture, metrics and optional window capture to check delivered size, corners and cadence. |
 | `CORTA_TEST_NATIVE` | Isolated Duo ID with the moving CortaProbe fixture in front. Sample visible stripe changes in this process's own DeviceKit panel for 12 seconds. |

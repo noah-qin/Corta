@@ -66,10 +66,14 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     private var pending: [Pending] = []
     private var connections: [String: AndroidGRPCConnection] = [:]
     private var held: [String: HeldInput] = [:]
-    private var legacy: Set<String> = []
+    private var legacy: Set<String>
     private var inFlight: UInt64?
     private var requestCount: UInt64 = 0
     private var idle: DispatchSourceTimer?
+
+    init(legacy: Set<String> = []) {
+        self.legacy = legacy
+    }
 
     func send(serial: String, _ event: Event, onUnavailable: (@Sendable () -> Void)? = nil) {
         queue.async {
