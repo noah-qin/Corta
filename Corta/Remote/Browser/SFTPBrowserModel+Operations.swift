@@ -98,11 +98,16 @@ extension SFTPBrowserModel {
         if deleteConfirmation?.id == id { invalidateDelete() }
     }
 
+    var canDeleteSelection: Bool { canRequestDelete(selectedEntries) }
+
+    private func canRequestDelete(_ entries: [Entry]) -> Bool {
+        connectionState == .connected && !isLoading && !isDeleting
+            && client != nil && displayHost != nil && !entries.isEmpty && matchesListing(entries)
+    }
+
     func requestDelete(_ entries: [Entry]) {
         invalidateDelete()
-        guard connectionState == .connected, !isLoading, !isDeleting,
-            let client, let host = displayHost, !entries.isEmpty, matchesListing(entries)
-        else { return }
+        guard canRequestDelete(entries), let client, let host = displayHost else { return }
         let directory = currentPath
         let connection = connectionGeneration
         let generation = directoryGeneration
