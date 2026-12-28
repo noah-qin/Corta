@@ -40,9 +40,11 @@ struct SimulatorDevicePickerPopover: View {
     @State private var androidExpanded = true
     @State private var didInitializeExpansion = false
 
+    private var showsSearch: Bool { devices.count > 6 }
+
     private var filteredDevices: [CortaIPCDevice] {
+        guard isSearching else { return devices }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !query.isEmpty else { return devices }
         return devices.filter {
             $0.name.lowercased().contains(query) || $0.runtime.lowercased().contains(query)
         }
@@ -66,7 +68,7 @@ struct SimulatorDevicePickerPopover: View {
     }
 
     private var isSearching: Bool {
-        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        showsSearch && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var deleteTitle: String {
@@ -76,7 +78,7 @@ struct SimulatorDevicePickerPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if devices.count > 6 {
+            if showsSearch {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11.5))
@@ -209,6 +211,9 @@ struct SimulatorDevicePickerPopover: View {
         .frame(width: 344)
         .background(Color(nsColor: .windowBackgroundColor))
         .presentationBackground(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: showsSearch) { _, visible in
+            if !visible { searchText = "" }
+        }
         .onAppear {
             guard !didInitializeExpansion else { return }
             didInitializeExpansion = true
