@@ -22,77 +22,44 @@ import SwiftUI
 /// `~/.android/avd`). Uses `CortaGlassFormCard` so all fields always stay
 /// visible at full height inside `NSHostingController`.
 struct SimulatorCreateSheet: View {
-    enum CreatePlatform: String, CaseIterable, Identifiable {
-        case ios
-        case android
-        var id: String { rawValue }
-    }
-
     let onCreated: (String) -> Void
     let onCancel: () -> Void
 
-    @State private var platform: CreatePlatform = .ios
-    @State private var runtimes: [SimulatorRuntime] = []
-    @State private var allDeviceTypes: [SimulatorDeviceType] = []
-    @State private var selectedRuntimeID: String = ""
-    @State private var selectedDeviceTypeID: String = ""
-    @State private var androidImages: [AndroidSystemImage] = []
-    @State private var selectedAndroidImageID: String = ""
+    @State private var catalog = SimulatorCreateCatalog()
     @State private var selectedAndroidPresetID: String = AndroidDevicePreset.presets[0].id
-    @State private var deviceName: String = ""
-    @State private var didManuallyEditName = false
-    @State private var isLoading = true
+    @State private var editedName: String?
     @State private var isCreating = false
     @State private var issue: SimulatorIssue?
 
     // Leave room for the API, architecture and distribution in one aligned column.
     private var fieldWidth: CGFloat { platform == .android ? 280 : 240 }
 
-    private var selectedAndroidImage: AndroidSystemImage? {
-        androidImages.first(where: { $0.id == selectedAndroidImageID })
-    }
+    private var platform: SimulatorCreateCatalog.Platform { catalog.platform }
 
     private var selectedAndroidPreset: AndroidDevicePreset {
         AndroidDevicePreset.presets.first(where: { $0.id == selectedAndroidPresetID })
             ?? AndroidDevicePreset.presets[0]
     }
 
-    private var selectedRuntime: SimulatorRuntime? {
-        runtimes.first(where: { $0.identifier == selectedRuntimeID })
-    }
-
-    private var availableDeviceTypes: [SimulatorDeviceType] {
-        guard let runtime = selectedRuntime, !runtime.supportedDeviceTypeIdentifiers.isEmpty else {
-            return allDeviceTypes
-        }
-        let filtered = allDeviceTypes.filter { runtime.supportedDeviceTypeIdentifiers.contains($0.identifier) }
-        return filtered.isEmpty ? allDeviceTypes : filtered
-    }
-
     private var iPhoneTypes: [SimulatorDeviceType] {
-        availableDeviceTypes.filter { $0.productFamily == "iPhone" }
+        catalog.models.filter { $0.productFamily == "iPhone" }
     }
 
     private var iPadTypes: [SimulatorDeviceType] {
-        availableDeviceTypes.filter { $0.productFamily == "iPad" }
+        catalog.models.filter { $0.productFamily == "iPad" }
     }
 
-    private var selectedDeviceType: SimulatorDeviceType? {
-        availableDeviceTypes.first(where: { $0.identifier == selectedDeviceTypeID })
+    private var suggestedName: String {
+        platform == .android ? selectedAndroidPreset.name : (catalog.selectedModel?.name ?? "")
     }
 
     private var effectiveName: String {
-        let trimmed = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { return trimmed }
-        return platform == .android ? selectedAndroidPreset.name : (selectedDeviceType?.name ?? "")
+        let trimmed = editedName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? suggestedName : trimmed
     }
 
     private var canCreate: Bool {
-        guard !isLoading, !isCreating, !effectiveName.isEmpty else { return false }
-        if platform == .android {
-            return selectedAndroidImage != nil
-        }
-        return selectedRuntime != nil && selectedDeviceType != nil
+        !isCreating && catalog.hasCurrentSelection && !effectiveName.isEmpty
     }
 
     var body: some View {
@@ -101,22 +68,20 @@ struct SimulatorCreateSheet: View {
                 Text(L10n.text("simulator.create.title"))
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
-                if !isLoading {
-                    CortaGlassSegmentedControl(
-                        selection: $platform,
-                        options: [
-                            .init(selection: .ios, title: "iOS"),
-                            .init(selection: .android, title: "Android"),
-                        ],
-                        accessibilityLabel: L10n.text("simulator.create.platform"),
-                        height: 22
-                    )
-                    .frame(width: 152)
-                    .disabled(isCreating)
-                }
+                CortaGlassSegmentedControl(
+                    selection: $catalog.platform,
+                    options: [
+                        .init(selection: .ios, title: "iOS"),
+                        .init(selection: .android, title: "Android"),
+                    ],
+                    accessibilityLabel: L10n.text("simulator.create.platform"),
+                    height: 22
+                )
+                .frame(width: 152)
+                .disabled(isCreating)
             }
 
-            if isLoading {
+            if catalog.status == .idle {
                 HStack(spacing: CortaDesign.Spacing.item) {
                     ProgressView()
                         .controlSize(.small)
@@ -126,90 +91,13 @@ struct SimulatorCreateSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, 36)
-            } else if platform == .ios && runtimes.isEmpty {
-                CortaGlassFormCard {
-                    Text(L10n.text("simulator.create.noRuntimes"))
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
-                        .padding(CortaDesign.Spacing.section)
-                }
-            } else if platform == .android && androidImages.isEmpty {
-                CortaGlassFormCard {
-                    Text(L10n.text("simulator.create.noSystemImages"))
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
-                        .padding(CortaDesign.Spacing.section)
-                }
-            } else if platform == .android {
-                CortaGlassFormCard {
-                    formRow(label: L10n.text("simulator.create.name")) {
-                        nameField(prompt: selectedAndroidPreset.name)
-                    }
-                    Divider().padding(.horizontal, 14)
-                    formRow(label: L10n.text("simulator.create.systemImage")) {
-                        Picker(L10n.text("simulator.create.systemImage"), selection: $selectedAndroidImageID) {
-                            ForEach(androidImages) { image in
-                                Text(verbatim: image.pickerTitle).tag(image.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .help(selectedAndroidImage?.displayName ?? "")
-                        .accessibilityValue(selectedAndroidImage?.displayName ?? "")
-                        .frame(width: fieldWidth, alignment: .trailing)
-                    }
-                    Divider().padding(.horizontal, 14)
-                    formRow(label: L10n.text("simulator.create.deviceProfile")) {
-                        Picker(L10n.text("simulator.create.deviceProfile"), selection: $selectedAndroidPresetID) {
-                            ForEach(AndroidDevicePreset.presets) { preset in
-                                Text(verbatim: preset.name).tag(preset.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .help(selectedAndroidPreset.name)
-                        .frame(width: fieldWidth, alignment: .trailing)
-                    }
-                }
-                .disabled(isCreating)
             } else {
-                CortaGlassFormCard {
-                    formRow(label: L10n.text("simulator.create.name")) {
-                        nameField(prompt: selectedDeviceType?.name ?? "")
-                    }
-                    Divider().padding(.horizontal, 14)
-                    formRow(label: L10n.text("simulator.create.osVersion")) {
-                        Picker(L10n.text("simulator.create.osVersion"), selection: $selectedRuntimeID) {
-                            ForEach(runtimes) { runtime in
-                                Text(runtime.name).tag(runtime.identifier)
-                            }
-                        }
-                        .labelsHidden()
-                        .help(selectedRuntime?.name ?? "")
-                        .frame(width: fieldWidth, alignment: .trailing)
-                    }
-                    Divider().padding(.horizontal, 14)
-                    formRow(label: L10n.text("simulator.create.model")) {
-                        Picker(L10n.text("simulator.create.model"), selection: $selectedDeviceTypeID) {
-                            if !iPhoneTypes.isEmpty {
-                                Section("iPhone") {
-                                    ForEach(iPhoneTypes) { type in
-                                        Text(type.name).tag(type.identifier)
-                                    }
-                                }
-                            }
-                            if !iPadTypes.isEmpty {
-                                Section("iPad") {
-                                    ForEach(iPadTypes) { type in
-                                        Text(type.name).tag(type.identifier)
-                                    }
-                                }
-                            }
-                        }
-                        .labelsHidden()
-                        .help(selectedDeviceType?.name ?? "")
-                        .frame(width: fieldWidth, alignment: .trailing)
-                    }
-                }
-                .disabled(isCreating)
+                catalogNotice
+            }
+
+            if catalog.status == .available || hasCachedResults {
+                catalogForm
+                    .disabled(isCreating || !catalog.status.isCurrent)
             }
 
             if let issue {
@@ -218,12 +106,12 @@ struct SimulatorCreateSheet: View {
 
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
-                    if !isLoading && (platform == .android ? androidImages.isEmpty : runtimes.isEmpty) {
-                        Button(L10n.text("simulator.aiRules.refresh")) {
-                            Task { await loadCatalog() }
-                        }
-                        .cortaSecondaryGlassButton()
+                    Button(L10n.text("simulator.aiRules.refresh")) {
+                        issue = nil
+                        catalog.refresh()
                     }
+                    .cortaSecondaryGlassButton()
+                    .disabled(isCreating || catalog.status == .idle)
                     Spacer()
                     Button(L10n.text("common.cancel")) {
                         onCancel()
@@ -254,31 +142,137 @@ struct SimulatorCreateSheet: View {
         .padding(CortaDesign.Spacing.sheet)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
-        .task {
-            await loadCatalog()
-        }
-        .onChange(of: platform) { _, _ in
-            if !didManuallyEditName {
-                deviceName = platform == .android ? selectedAndroidPreset.name : (selectedDeviceType?.name ?? "")
+        .task(id: catalog.revision) {
+            await catalog.loadIOS {
+                async let runtimes = SimctlManager.listRuntimes()
+                async let types = SimctlManager.listDeviceTypes()
+                return try await (runtimes, types)
             }
         }
-        .onChange(of: selectedAndroidPresetID) { _, _ in
-            if platform == .android && !didManuallyEditName {
-                deviceName = selectedAndroidPreset.name
+        .task(id: catalog.revision) {
+            await catalog.loadAndroid {
+                try await Task.detached(priority: .userInitiated) { () throws -> [AndroidSystemImage]? in
+                    guard let sdk = AndroidSDKLocator.locate() else { return nil }
+                    return try AndroidSDKLocator.installedSystemImages(in: sdk.sdkRoot)
+                }.value
             }
         }
-        .onChange(of: selectedRuntimeID) { _, _ in
-            ensureValidDeviceTypeSelection()
-        }
-        .onChange(of: selectedDeviceTypeID) { _, _ in
-            if platform == .ios && !didManuallyEditName, let model = selectedDeviceType {
-                deviceName = model.name
-            }
-        }
+        .onChange(of: platform) { _, _ in issue = nil }
     }
 }
 
 extension SimulatorCreateSheet {
+    @ViewBuilder private var catalogNotice: some View {
+        switch catalog.status {
+        case .failed, .missingTools:
+            SimulatorInventoryNotice(
+                title: platform == .ios ? "iOS" : "Android", status: catalog.status, cached: hasCachedResults)
+        case .empty:
+            emptyNotice(platform == .ios ? L10n.text("simulator.create.noRuntimes")
+                : L10n.text("simulator.create.noSystemImages"))
+        case .available:
+            if platform == .ios, catalog.selectedRuntime != nil, catalog.models.isEmpty {
+                emptyNotice(L10n.text("simulator.create.noModels"))
+            }
+        case .idle:
+            EmptyView()
+        }
+    }
+
+    private func emptyNotice(_ message: String) -> some View {
+        CortaGlassFormCard {
+            Text(verbatim: message)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
+                .padding(CortaDesign.Spacing.section)
+        }
+    }
+
+    private var chooseOption: some View {
+        Text(L10n.text("ui.connect.identityChoose")).tag("")
+    }
+
+    private var hasCachedResults: Bool {
+        if case .failed(_, cached: true) = catalog.status { return true }
+        return false
+    }
+
+    @ViewBuilder private var catalogForm: some View {
+        if platform == .android {
+            CortaGlassFormCard {
+                formRow(label: L10n.text("simulator.create.name")) {
+                    nameField(prompt: selectedAndroidPreset.name)
+                }
+                Divider().padding(.horizontal, 14)
+                formRow(label: L10n.text("simulator.create.systemImage")) {
+                    Picker(L10n.text("simulator.create.systemImage"), selection: $catalog.imageID) {
+                        if catalog.imageID.isEmpty { chooseOption }
+                        ForEach(catalog.images) { image in
+                            Text(verbatim: image.pickerTitle).tag(image.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .help(catalog.selectedImage?.displayName ?? "")
+                    .accessibilityValue(catalog.selectedImage?.displayName ?? "")
+                    .frame(width: fieldWidth, alignment: .trailing)
+                }
+                Divider().padding(.horizontal, 14)
+                formRow(label: L10n.text("simulator.create.deviceProfile")) {
+                    Picker(L10n.text("simulator.create.deviceProfile"), selection: $selectedAndroidPresetID) {
+                        ForEach(AndroidDevicePreset.presets) { preset in
+                            Text(verbatim: preset.name).tag(preset.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .help(selectedAndroidPreset.name)
+                    .frame(width: fieldWidth, alignment: .trailing)
+                }
+            }
+        } else {
+            CortaGlassFormCard {
+                formRow(label: L10n.text("simulator.create.name")) {
+                    nameField(prompt: catalog.selectedModel?.name ?? "")
+                }
+                Divider().padding(.horizontal, 14)
+                formRow(label: L10n.text("simulator.create.osVersion")) {
+                    Picker(L10n.text("simulator.create.osVersion"), selection: $catalog.selectedRuntimeID) {
+                        if catalog.selectedRuntimeID.isEmpty { chooseOption }
+                        ForEach(catalog.runtimes) { runtime in
+                            Text(runtime.name).tag(runtime.identifier)
+                        }
+                    }
+                    .labelsHidden()
+                    .help(catalog.selectedRuntime?.name ?? "")
+                    .frame(width: fieldWidth, alignment: .trailing)
+                }
+                Divider().padding(.horizontal, 14)
+                formRow(label: L10n.text("simulator.create.model")) {
+                    Picker(L10n.text("simulator.create.model"), selection: $catalog.modelID) {
+                        if catalog.modelID.isEmpty { chooseOption }
+                        if !iPhoneTypes.isEmpty {
+                            Section("iPhone") {
+                                ForEach(iPhoneTypes) { type in
+                                    Text(type.name).tag(type.identifier)
+                                }
+                            }
+                        }
+                        if !iPadTypes.isEmpty {
+                            Section("iPad") {
+                                ForEach(iPadTypes) { type in
+                                    Text(type.name).tag(type.identifier)
+                                }
+                            }
+                        }
+                    }
+                    .labelsHidden()
+                    .disabled(catalog.models.isEmpty)
+                    .help(catalog.selectedModel?.name ?? "")
+                    .frame(width: fieldWidth, alignment: .trailing)
+                }
+            }
+        }
+    }
+
     private func formRow<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: CortaDesign.Spacing.row) {
             Text(label)
@@ -294,11 +288,8 @@ extension SimulatorCreateSheet {
         TextField(
             L10n.text("simulator.create.name"),
             text: Binding(
-                get: { deviceName },
-                set: { newValue in
-                    deviceName = newValue
-                    didManuallyEditName = true
-                }),
+                get: { editedName ?? suggestedName },
+                set: { editedName = $0 }),
             prompt: Text(verbatim: prompt)
         )
         .labelsHidden()
@@ -315,59 +306,13 @@ extension SimulatorCreateSheet {
         }
     }
 
-    private func loadCatalog() async {
-        isLoading = true
-        issue = nil
-        async let loadedAndroidImages: [AndroidSystemImage] = Task.detached(priority: .userInitiated) {
-            AndroidSDKLocator.locate().map { AndroidSDKLocator.installedSystemImages(in: $0.sdkRoot) } ?? []
-        }.value
-
-        do {
-            async let runtimesTask = SimctlManager.listRuntimes()
-            async let typesTask = SimctlManager.listDeviceTypes()
-            let (loadedRuntimes, loadedTypes) = try await (runtimesTask, typesTask)
-            runtimes = loadedRuntimes
-            allDeviceTypes = loadedTypes
-            if !loadedRuntimes.contains(where: { $0.identifier == selectedRuntimeID }) {
-                selectedRuntimeID = loadedRuntimes.first?.identifier ?? ""
-            }
-            ensureValidDeviceTypeSelection()
-        } catch {
-            if await loadedAndroidImages.isEmpty {
-                issue = SimulatorIssue(error, context: .create)
-            }
-        }
-
-        androidImages = await loadedAndroidImages
-        if !androidImages.contains(where: { $0.id == selectedAndroidImageID }) {
-            selectedAndroidImageID = androidImages.first?.id ?? ""
-        }
-        if runtimes.isEmpty && !androidImages.isEmpty {
-            platform = .android
-        }
-        if !didManuallyEditName {
-            deviceName = platform == .android ? selectedAndroidPreset.name : (selectedDeviceType?.name ?? "")
-        }
-        isLoading = false
-    }
-
-    private func ensureValidDeviceTypeSelection() {
-        let supported = availableDeviceTypes
-        if !supported.contains(where: { $0.identifier == selectedDeviceTypeID }) {
-            let preferred = supported.first(where: { $0.productFamily == "iPhone" }) ?? supported.first
-            selectedDeviceTypeID = preferred?.identifier ?? ""
-            if platform == .ios && !didManuallyEditName, let preferred {
-                deviceName = preferred.name
-            }
-        }
-    }
-
     private func createSimulator() {
+        guard canCreate else { return }
         let nameToCreate = effectiveName
         isCreating = true
         issue = nil
         if platform == .android {
-            guard let image = selectedAndroidImage else {
+            guard let image = catalog.selectedImage else {
                 isCreating = false
                 return
             }
@@ -387,7 +332,7 @@ extension SimulatorCreateSheet {
             }
             return
         }
-        guard let runtime = selectedRuntime, let model = selectedDeviceType else {
+        guard let runtime = catalog.selectedRuntime, let model = catalog.selectedModel else {
             isCreating = false
             return
         }

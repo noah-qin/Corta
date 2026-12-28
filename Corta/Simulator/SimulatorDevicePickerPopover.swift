@@ -18,6 +18,23 @@ import AppKit
 import CortaIPC
 import SwiftUI
 
+nonisolated struct SimulatorPickerSearch {
+    let devices: [CortaIPCDevice]
+    let text: String
+
+    var isVisible: Bool { devices.count > 6 }
+    private var query: String { text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    var isSearching: Bool { isVisible && !query.isEmpty }
+
+    var results: [CortaIPCDevice] {
+        guard isSearching else { return devices }
+        let term = query
+        return devices.filter {
+            $0.name.lowercased().contains(term) || $0.runtime.lowercased().contains(term)
+        }
+    }
+}
+
 /// Collapsible Liquid Glass popover listing iOS simulators and Android
 /// emulators with instant search, booted-first sorting, refined status dots,
 /// and circular/capsule Liquid Glass management controls.
@@ -41,14 +58,12 @@ struct SimulatorDevicePickerPopover: View {
     @State private var androidExpanded = true
     @State private var didInitializeExpansion = false
 
-    private var showsSearch: Bool { devices.count > 6 }
+    private var search: SimulatorPickerSearch {
+        SimulatorPickerSearch(devices: devices, text: searchText)
+    }
 
-    private var filteredDevices: [CortaIPCDevice] {
-        guard isSearching else { return devices }
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return devices.filter {
-            $0.name.lowercased().contains(query) || $0.runtime.lowercased().contains(query)
-        }
+    private var inventory: SimulatorInventoryStatus {
+        SimulatorDeviceRegistry.shared.inventoryStatus
     }
 
     private func sortedSection(_ list: [CortaIPCDevice]) -> [CortaIPCDevice] {
@@ -61,15 +76,11 @@ struct SimulatorDevicePickerPopover: View {
     }
 
     private var iosDevices: [CortaIPCDevice] {
-        sortedSection(filteredDevices.filter { $0.platform == "ios" })
+        sortedSection(search.results.filter { $0.platform == "ios" })
     }
 
     private var androidDevices: [CortaIPCDevice] {
-        sortedSection(filteredDevices.filter { $0.platform == "android" })
-    }
-
-    private var isSearching: Bool {
-        showsSearch && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        sortedSection(search.results.filter { $0.platform == "android" })
     }
 
     private var deleteTitle: String {
@@ -79,7 +90,7 @@ struct SimulatorDevicePickerPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if showsSearch {
+            if search.isVisible {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11.5))
@@ -106,40 +117,38 @@ struct SimulatorDevicePickerPopover: View {
                 .overlay(Capsule().strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.5))
             }
 
-            if filteredDevices.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "iphone.slash")
-                        .font(.system(size: 24, weight: .light))
-                        .foregroundStyle(.tertiary)
-                    Text(L10n.text("simulator.sidebar.noDevices"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 120)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        if !iosDevices.isEmpty {
-                            platformSection(
-                                title: "iOS",
-                                symbol: "iphone",
-                                items: iosDevices,
-                                expanded: $iosExpanded)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: CortaDesign.Spacing.item) {
+                    let showEmpty = !search.isSearching && !(inventory.ios == .empty && inventory.android == .empty)
+                    SimulatorInventoryNotice(
+                        title: "iOS", status: inventory.ios,
+                        cached: hasStaleRows("ios"), showEmpty: showEmpty)
+                    SimulatorInventoryNotice(
+                        title: "Android", status: inventory.android,
+                        cached: hasStaleRows("android"), showEmpty: showEmpty)
+                    if search.results.isEmpty {
+                        if search.isSearching || isLoading || (inventory.ios.isCurrent && inventory.android.isCurrent) {
+                            CortaEmptyState(
+                                symbol: search.isSearching ? "magnifyingglass" : "iphone.slash",
+                                message: isLoading ? nil : L10n.text(
+                                    search.isSearching ? "search.noResults" : "simulator.sidebar.noDevices"),
+                                busy: isLoading)
+                                .frame(height: 120)
                         }
-
+                    } else {
+                        if !iosDevices.isEmpty {
+                            platformSection(title: "iOS", symbol: "iphone", items: iosDevices, expanded: $iosExpanded)
+                        }
                         if !androidDevices.isEmpty {
                             platformSection(
-                                title: "Android",
-                                symbol: "smartphone",
-                                items: androidDevices,
-                                expanded: $androidExpanded)
+                                title: "Android", symbol: "smartphone",
+                                items: androidDevices, expanded: $androidExpanded)
                         }
                     }
-                    .padding(.vertical, 2)
                 }
-                .frame(maxHeight: 320)
+                .padding(.vertical, 2)
             }
+            .frame(maxHeight: 320)
 
             Divider()
 
@@ -161,7 +170,7 @@ struct SimulatorDevicePickerPopover: View {
                         help: L10n.text("simulator.sidebar.restart"),
                         size: CortaDesign.Metrics.circularButtonSmall,
                         iconSize: 11,
-                        disabled: !isActiveBooted,
+                        disabled: !isActiveBooted || !selectionIsCurrent,
                         action: onRestart)
 
                     CortaCircularGlassButton(
@@ -169,7 +178,7 @@ struct SimulatorDevicePickerPopover: View {
                         help: L10n.text("simulator.sidebar.showInFinder"),
                         size: CortaDesign.Metrics.circularButtonSmall,
                         iconSize: 11,
-                        disabled: selectedDevice == nil,
+                        disabled: !selectionIsCurrent,
                         action: onShowInFinder)
 
                     Menu {
@@ -186,7 +195,7 @@ struct SimulatorDevicePickerPopover: View {
                     .fixedSize()
                     .accessibilityLabel(L10n.text("simulator.preview.more"))
                     .help(L10n.text("simulator.preview.more"))
-                    .disabled(selectedDevice == nil || selectedDevice?.state == "Booting")
+                    .disabled(!selectionIsCurrent || selectedDevice?.state == "Booting")
 
                     CortaCircularGlassButton(
                         symbol: "arrow.trianglehead.2.clockwise",
@@ -202,7 +211,7 @@ struct SimulatorDevicePickerPopover: View {
         .frame(width: 344)
         .background(Color(nsColor: .windowBackgroundColor))
         .presentationBackground(Color(nsColor: .windowBackgroundColor))
-        .onChange(of: showsSearch) { _, visible in
+        .onChange(of: search.isVisible) { _, visible in
             if !visible { searchText = "" }
         }
         .onAppear {
@@ -221,6 +230,14 @@ struct SimulatorDevicePickerPopover: View {
         }
     }
 
+    private func hasStaleRows(_ platform: String) -> Bool {
+        devices.contains { $0.platform == platform && $0.state != "Booting" && !inventory.isSelectable($0) }
+    }
+
+    private var selectionIsCurrent: Bool {
+        selectedDevice.map { inventory.isSelectable($0) } ?? false
+    }
+
     private func toggle(_ expanded: Binding<Bool>) {
         withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.85)) {
             expanded.wrappedValue.toggle()
@@ -233,7 +250,7 @@ struct SimulatorDevicePickerPopover: View {
         items: [CortaIPCDevice],
         expanded: Binding<Bool>
     ) -> some View {
-        let isExpanded = isSearching || expanded.wrappedValue
+        let isExpanded = search.isSearching || expanded.wrappedValue
         let bootedCount = items.filter { $0.state == "Booted" }.count
         return VStack(alignment: .leading, spacing: 4) {
             Button { toggle(expanded) } label: {
@@ -242,9 +259,11 @@ struct SimulatorDevicePickerPopover: View {
                         .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(.tertiary)
                         .frame(width: 12)
+                        .accessibilityHidden(true)
                     Image(systemName: symbol)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Text(verbatim: title)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -269,19 +288,67 @@ struct SimulatorDevicePickerPopover: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(isSearching)
+            .disabled(search.isSearching)
 
             if isExpanded {
                 VStack(spacing: 2) {
                     ForEach(items) { item in
-                        DeviceRow(
-                            item: item,
+                        DeviceRow(item: item,
                             isSelected: selectedDevice?.udid == item.udid,
                             onSelect: { onSelect(item) })
+                            .disabled(!inventory.isSelectable(item))
                     }
                 }
             }
         }
+    }
+}
+
+struct SimulatorInventoryNotice: View {
+    let title: String
+    let status: SimulatorCatalogStatus
+    let cached: Bool
+    var showEmpty = false
+
+    var body: some View {
+        switch status {
+        case .idle, .available:
+            if cached { notice(message: L10n.text("simulator.inventory.stale")) }
+        case .empty:
+            if showEmpty || cached {
+                notice(message: L10n.text("simulator.inventory.empty"))
+            }
+        case .missingTools:
+            let key = title == "iOS" ? "simulator.inventory.missingIOS" : "simulator.error.sdk"
+            notice(message: L10n.text(key))
+        case .failed(let detail, _):
+            let key = cached ? "simulator.inventory.stale" : "simulator.inventory.failed"
+            notice(message: L10n.text(key), detail: detail)
+        }
+    }
+
+    private func notice(message: String, detail: String = "") -> some View {
+        VStack(alignment: .leading, spacing: CortaDesign.Spacing.tight) {
+            Text(verbatim: title).font(.caption.bold()).accessibilityAddTraits(.isHeader)
+            Text(verbatim: message)
+            if cached && (status == .missingTools || status == .empty) {
+                Text(L10n.text("simulator.inventory.stale"))
+            }
+            if !detail.isEmpty {
+                DisclosureGroup(L10n.text("simulator.error.details")) {
+                    ScrollView {
+                        Text(verbatim: detail)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(height: 84)
+                }
+            }
+        }
+        .font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(CortaDesign.Spacing.item)
     }
 }
 

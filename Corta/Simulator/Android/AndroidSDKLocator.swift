@@ -105,23 +105,33 @@ nonisolated enum AndroidSDKLocator {
         return nil
     }
 
-    static func installedSystemImages(in sdkRoot: URL) -> [AndroidSystemImage] {
+    static func installedSystemImages(in sdkRoot: URL) throws -> [AndroidSystemImage] {
         let fileManager = FileManager.default
         let imagesRoot = sdkRoot.appendingPathComponent("system-images", isDirectory: true)
-        guard let apiDirs = try? fileManager.contentsOfDirectory(
-            at: imagesRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-        else { return [] }
+        let apiDirs: [URL]
+        do {
+            guard try imagesRoot.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            apiDirs = try fileManager.contentsOfDirectory(
+                at: imagesRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
+            // A fresh SDK need not contain a system-images directory yet.
+            return []
+        }
 
         var results: [AndroidSystemImage] = []
         for apiDir in apiDirs {
             let apiName = apiDir.lastPathComponent
-            guard apiName.hasPrefix("android-") else { continue }
-            let apiLevel = String(apiName.dropFirst("android-".count))
-            guard let tagDirs = try? fileManager.contentsOfDirectory(
-                at: apiDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            guard apiName.hasPrefix("android-"),
+                try apiDir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
             else { continue }
+            let apiLevel = String(apiName.dropFirst("android-".count))
+            let tagDirs = try fileManager.contentsOfDirectory(
+                at: apiDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
             for tagDir in tagDirs {
-                results += images(in: tagDir, apiLevel: apiLevel)
+                guard try tagDir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { continue }
+                results += try images(in: tagDir, apiLevel: apiLevel)
             }
         }
 
@@ -143,13 +153,12 @@ nonisolated enum AndroidSDKLocator {
         }
     }
 
-    private static func images(in tagDir: URL, apiLevel: String) -> [AndroidSystemImage] {
+    private static func images(in tagDir: URL, apiLevel: String) throws -> [AndroidSystemImage] {
         let fileManager = FileManager.default
         var results: [AndroidSystemImage] = []
         let tag = tagDir.lastPathComponent
-        guard let abiDirs = try? fileManager.contentsOfDirectory(
+        let abiDirs = try fileManager.contentsOfDirectory(
             at: tagDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-        else { return [] }
         for abiDir in abiDirs {
             let abi = abiDir.lastPathComponent
             let hasSystemImage = fileManager.fileExists(atPath: abiDir

@@ -28,38 +28,11 @@ struct SimulatorInspectorPopover: View {
     let onToggleSlowAnimations: (Bool) -> Void
     let onAfterChange: () -> Void
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var state = SimulatorInspectorState()
-    @State private var isLoading = true
-    @State private var isApplying = false
-    @State private var issue: SimulatorIssue?
+    @State private var session = SimulatorInspectorSession()
+    @State private var dragging = false
 
-    private var contentSizeIndex: Binding<Double> {
-        Binding(
-            get: {
-                Double(SimulatorContentSize.allCases.firstIndex(of: state.contentSize) ?? 3)
-            },
-            set: { raw in
-                let cases = SimulatorContentSize.allCases
-                let idx = min(max(Int(raw.rounded()), 0), cases.count - 1)
-                let chosen = cases[idx]
-                guard chosen != state.contentSize else { return }
-                state.contentSize = chosen
-                applyContentSize(chosen)
-            })
-    }
-
-    private var locationButtonTitle: String {
-        if activeLocationID == "none" {
-            return L10n.text(isAndroid ? "simulator.inspector.locationSelect" : "simulator.inspector.locationNone")
-        }
-        if activeLocationID == "custom" {
-            return L10n.text("simulator.inspector.locationCustom")
-        }
-        return SimulatorLocationPreset.presets.first(where: { $0.id == activeLocationID })?.displayName
-            ?? L10n.text(isAndroid ? "simulator.inspector.locationSelect" : "simulator.inspector.locationNone")
-    }
+    private var busy: Bool { session.isLoading || session.pending != nil || session.device != udid }
+    private var unknown: String { L10n.text("simulator.inspector.unknown") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: CortaDesign.Spacing.row) {
@@ -67,328 +40,321 @@ struct SimulatorInspectorPopover: View {
                 Text(L10n.text("simulator.inspector.title"))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if isLoading || isApplying {
-                    ProgressView()
+                if busy {
+                    if session.pending != nil {
+                        Text(L10n.text("simulator.inspector.applying")).font(.caption)
+                    }
+                    ProgressView().controlSize(.small)
+                } else if session.needsRead {
+                    Button(L10n.text("failure.button.retry")) { reload() }
+                        .cortaSecondaryGlassButton()
                         .controlSize(.small)
                 }
             }
-
-            CortaGlassFormCard {
-                HStack {
-                    Text(L10n.text("simulator.inspector.appearance"))
-                        .font(.system(size: 12))
-                    Spacer()
-                    CortaGlassSegmentedControl(
-                        selection: Binding(
-                            get: { state.appearance },
-                            set: { newValue in
-                                guard newValue != state.appearance else { return }
-                                state.appearance = newValue
-                                applyAppearance(newValue)
-                            }),
-                        options: [
-                            .init(selection: .light, title: L10n.text("simulator.inspector.light")),
-                            .init(selection: .dark, title: L10n.text("simulator.inspector.dark")),
-                        ],
-                        accessibilityLabel: L10n.text("simulator.inspector.appearance"),
-                        height: 20,
-                        font: .system(size: 11.5, weight: .medium)
-                    )
-                    .frame(width: 124)
-                }
-                .padding(.horizontal, CortaDesign.Spacing.row)
-                .padding(.vertical, 10)
-
-                Divider().padding(.horizontal, CortaDesign.Spacing.row)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(L10n.text("simulator.inspector.textSize"))
-                            .font(.system(size: 12))
-                        Spacer()
-                        Text(state.contentSize.shortLabel)
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                        if state.contentSize != .large {
-                            Button(L10n.text("simulator.inspector.reset")) {
-                                state.contentSize = .large
-                                applyContentSize(.large)
-                            }
-                            .cortaSecondaryGlassButton()
-                            .controlSize(.mini)
-                        }
+            if session.device == udid {
+                Group {
+                    CortaGlassFormCard {
+                        appearance
+                        Divider().padding(.horizontal, CortaDesign.Spacing.row)
+                        textSize
                     }
-                    Slider(
-                        value: contentSizeIndex,
-                        in: 0...Double(SimulatorContentSize.allCases.count - 1),
-                        step: 1)
-                    .accessibilityLabel(L10n.text("simulator.inspector.textSize"))
-                    .accessibilityValue(state.contentSize.shortLabel)
-                    .controlSize(.small)
+                    accessibility
+                    location
                 }
-                .padding(.horizontal, CortaDesign.Spacing.row)
-                .padding(.vertical, 10)
-            }
-
-            CortaGlassFormCard {
-                inspectorToggle(
-                    title: L10n.text("simulator.inspector.increaseContrast"),
-                    isOn: Binding(
-                        get: { state.increaseContrast },
-                        set: { newValue in
-                            state.increaseContrast = newValue
-                            applyIncreaseContrast(newValue)
-                        }))
-                Divider().padding(.horizontal, CortaDesign.Spacing.row)
-                inspectorToggle(
-                    title: L10n.text("simulator.inspector.reduceMotion"),
-                    isOn: Binding(
-                        get: { state.reduceMotion },
-                        set: { newValue in
-                            state.reduceMotion = newValue
-                            applyReduceMotion(newValue)
-                        }))
-                Divider().padding(.horizontal, CortaDesign.Spacing.row)
-                inspectorToggle(
-                    title: L10n.text("simulator.inspector.slowAnimations"),
-                    isOn: Binding(
-                        get: { isSlowAnimationsEnabled },
-                        set: { newValue in
-                            isSlowAnimationsEnabled = newValue
-                            onToggleSlowAnimations(newValue)
-                        }))
-            }
-
-            CortaGlassFormCard {
-                VStack(alignment: .leading, spacing: CortaDesign.Spacing.item) {
-                    HStack {
-                        Text(L10n.text("simulator.inspector.location"))
-                            .font(.system(size: 12))
-                        Spacer()
-                        locationMenu
-                    }
-
-                    if activeLocationID == "custom" {
-                        HStack(spacing: 6) {
-                            TextField("37.3346, -122.0090", text: $customLocationText)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 11, design: .monospaced))
-                                .padding(.horizontal, 9)
-                                .frame(height: 24)
-                                .background(
-                                    Color(nsColor: .controlBackgroundColor).opacity(0.65),
-                                    in: .rect(cornerRadius: CortaDesign.Radius.control, style: .continuous))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: CortaDesign.Radius.control, style: .continuous)
-                                        .strokeBorder(CortaDesign.Colors.surfaceBorder, lineWidth: 0.75)
-                                }
-                                .accessibilityLabel(L10n.text("simulator.inspector.locationCustom"))
-                                .onSubmit { if customLocationValid { applyCustomLocation() } }
-                            Button(L10n.text("simulator.inspector.locationApply")) {
-                                applyCustomLocation()
-                            }
-                            .cortaPrimaryGlassButton()
-                            .controlSize(.small)
-                            .disabled(!customLocationValid)
-                        }
-                        if !customLocationText.isEmpty && !customLocationValid {
-                            Text(L10n.text("simulator.inspector.locationInvalid"))
-                                .font(.caption).foregroundStyle(CortaDesign.Colors.statusError)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                .disabled(busy)
+                if let failure = session.failure {
+                    SimulatorIssueView(issue: SimulatorIssue(failure.error, context: .inspector))
+                    Button(L10n.text("failure.button.retry")) { apply(failure.change) }
+                        .cortaSecondaryGlassButton()
+                        .controlSize(.small)
+                        .disabled(busy)
                 }
-                .padding(.horizontal, CortaDesign.Spacing.row)
-                .padding(.vertical, 10)
-            }
-
-            if let issue {
-                SimulatorIssueView(issue: issue)
             }
         }
         .padding(CortaDesign.Spacing.section)
         .frame(width: 316)
-        .task(id: udid) {
-            isLoading = true
-            issue = nil
-            state = isAndroid
-                ? await AndroidEmulatorManager.fetchInspectorState(udid: udid)
-                : await SimctlManager.fetchInspectorState(udid: udid)
-            isLoading = false
+        .onChange(of: udid, initial: true) { _, _ in
+            dragging = false
+            reload()
         }
+        .onDisappear { session.close() }
     }
 
-    private var locationMenu: some View {
-        Menu {
-            if !isAndroid {
-                Button {
-                    activeLocationID = "none"
-                    applyLocationSelection("none")
-                } label: {
-                    locationMenuLabel(
-                        title: L10n.text("simulator.inspector.locationNone"),
-                        selected: activeLocationID == "none")
-                }
-                Divider()
-            }
-            ForEach(SimulatorLocationPreset.presets) { preset in
-                Button {
-                    activeLocationID = preset.id
-                    applyLocationSelection(preset.id)
-                } label: {
-                    locationMenuLabel(
-                        title: preset.displayName,
-                        selected: activeLocationID == preset.id)
-                }
-            }
-            Divider()
-            Button {
-                activeLocationID = "custom"
-            } label: {
-                locationMenuLabel(
-                    title: L10n.text("simulator.inspector.locationCustom"),
-                    selected: activeLocationID == "custom")
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Text(verbatim: locationButtonTitle)
-                    .font(.system(size: 11.5))
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 24)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .cortaInteractiveGlass(
-            in: .capsule,
-            opaque: reduceTransparency,
-            increaseContrast: contrast == .increased)
-    }
-}
-
-extension SimulatorInspectorPopover {
-    @ViewBuilder
-    private func locationMenuLabel(title: String, selected: Bool) -> some View {
-        if selected {
-            Label(title, systemImage: "checkmark")
-        } else {
-            Text(verbatim: title)
-        }
-    }
-
-    private func inspectorToggle(title: String, isOn: Binding<Bool>) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 12))
+    private var appearance: some View {
+        let title = L10n.text("simulator.inspector.appearance")
+        let selection = session.confirmed.appearance.map {
+            L10n.text($0 == .light ? "simulator.inspector.light" : "simulator.inspector.dark")
+        } ?? unknown
+        return HStack {
+            Text(title).font(.system(size: 12))
             Spacer()
-            Toggle(title, isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
+            Menu {
+                Button(L10n.text("simulator.inspector.light")) { apply(.appearance(.light)) }
+                Button(L10n.text("simulator.inspector.dark")) { apply(.appearance(.dark)) }
+            } label: {
+                Text(selection)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel(title)
+            .accessibilityValue(selection)
+        }
+        .padding(.horizontal, CortaDesign.Spacing.row)
+        .padding(.vertical, 10)
+    }
+
+    private var textSize: some View {
+        let title = L10n.text("simulator.inspector.textSize")
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.system(size: 12))
+                Spacer()
+                if let size = session.sizeDraft ?? session.confirmed.contentSize {
+                    Text(size.shortLabel)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    if size != .large {
+                        Button(L10n.text("simulator.inspector.reset")) { apply(.contentSize(.large)) }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.accentColor)
+                            .controlSize(.mini)
+                    }
+                } else {
+                    Menu(unknown) {
+                        ForEach(SimulatorContentSize.allCases) { size in
+                            Button(size.shortLabel) { apply(.contentSize(size)) }
+                        }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityLabel(title)
+                    .accessibilityValue(unknown)
+                }
+            }
+            if let size = session.sizeDraft ?? session.confirmed.contentSize {
+                Slider(
+                    value: contentSizeIndex(size),
+                    in: 0...Double(SimulatorContentSize.allCases.count - 1),
+                    step: 1,
+                    onEditingChanged: { editing in
+                        dragging = editing
+                        if !editing { submitSize() }
+                    })
+                .accessibilityLabel(title)
+                .accessibilityValue(size.shortLabel)
                 .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, CortaDesign.Spacing.row)
+        .padding(.vertical, 10)
+    }
+
+    private func contentSizeIndex(_ size: SimulatorContentSize) -> Binding<Double> {
+        let sizes = SimulatorContentSize.allCases
+        return Binding(
+            get: { Double(sizes.firstIndex(of: session.sizeDraft ?? size) ?? 0) },
+            set: { raw in
+                guard !busy else { return }
+                session.sizeDraft = sizes[min(max(Int(raw.rounded()), 0), sizes.count - 1)]
+                if !dragging { submitSize() }
+            })
+    }
+
+    private func submitSize() {
+        guard let size = session.sizeDraft else { return }
+        session.sizeDraft = nil
+        if size != session.confirmed.contentSize { apply(.contentSize(size)) }
+    }
+
+    private var accessibility: some View {
+        CortaGlassFormCard {
+            inspectorToggle(
+                title: L10n.text("simulator.inspector.increaseContrast"),
+                value: session.confirmed.increaseContrast
+            ) { apply(.contrast($0)) }
+            Divider().padding(.horizontal, CortaDesign.Spacing.row)
+            inspectorToggle(
+                title: L10n.text("simulator.inspector.reduceMotion"),
+                value: session.confirmed.reduceMotion
+            ) { apply(.motion($0)) }
+            Divider().padding(.horizontal, CortaDesign.Spacing.row)
+            inspectorToggle(
+                title: L10n.text("simulator.inspector.slowAnimations"),
+                value: isSlowAnimationsEnabled
+            ) { enabled in
+                isSlowAnimationsEnabled = enabled
+                onToggleSlowAnimations(enabled)
+            }
+        }
+    }
+
+    private func inspectorToggle(title: String, value: Bool?, set: @escaping (Bool) -> Void) -> some View {
+        HStack {
+            Text(title).font(.system(size: 12))
+            Spacer()
+            if let value {
+                Toggle(title, isOn: Binding(get: { value }, set: set))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            } else {
+                Menu(unknown) {
+                    Button(L10n.text("simulator.inspector.enable")) { set(true) }
+                    Button(L10n.text("simulator.inspector.disable")) { set(false) }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel(title)
+                .accessibilityValue(unknown)
+            }
         }
         .padding(.horizontal, CortaDesign.Spacing.row)
         .padding(.vertical, CortaDesign.Spacing.item)
     }
+}
 
-    private func runUpdate(_ operation: @escaping () async throws -> Void) {
-        isApplying = true
-        issue = nil
-        Task {
-            do {
-                try await operation()
-                onAfterChange()
-            } catch {
-                issue = SimulatorIssue(error, context: .inspector)
+extension SimulatorInspectorPopover {
+    private var location: some View {
+        CortaGlassFormCard {
+            VStack(alignment: .leading, spacing: CortaDesign.Spacing.item) {
+                HStack {
+                    Text(L10n.text("simulator.inspector.location")).font(.system(size: 12))
+                    Spacer()
+                    locationMenu
+                }
+                if let draft = session.locationDraft {
+                    let valid = SimctlManager.parseCoordinates(draft) != nil
+                    HStack(spacing: 6) {
+                        TextField("37.3346, -122.0090", text: Binding(
+                            get: { session.locationDraft ?? "" },
+                            set: { session.locationDraft = $0 }))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11, design: .monospaced))
+                            .accessibilityLabel(L10n.text("simulator.inspector.locationCustom"))
+                            .onSubmit { submitLocation() }
+                        Button(L10n.text("simulator.inspector.locationApply")) {
+                            submitLocation()
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.accentColor)
+                        .disabled(!valid)
+                    }
+                    if !draft.isEmpty && !valid {
+                        Text(L10n.text("simulator.inspector.locationInvalid"))
+                            .font(.caption).foregroundStyle(CortaDesign.Colors.statusError)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
-            isApplying = false
+            .padding(.horizontal, CortaDesign.Spacing.row)
+            .padding(.vertical, 10)
         }
     }
 
-    private func applyAppearance(_ appearance: SimulatorAppearance) {
-        runUpdate {
+    private func submitLocation() {
+        guard let draft = session.locationDraft, SimctlManager.parseCoordinates(draft) != nil else { return }
+        apply(.location("custom", draft))
+    }
+
+    private var locationButtonTitle: String {
+        switch session.locationID {
+        case "none": L10n.text("simulator.inspector.locationNone")
+        case "custom": L10n.text("simulator.inspector.locationCustom")
+        default: SimulatorLocationPreset.presets.first { $0.id == session.locationID }?.displayName
+            ?? L10n.text("simulator.inspector.locationSelect")
+        }
+    }
+
+    private var locationMenu: some View {
+        Menu(locationButtonTitle) {
+            if !isAndroid {
+                Button(L10n.text("simulator.inspector.locationNone")) { apply(.location("none", nil)) }
+                Divider()
+            }
+            ForEach(SimulatorLocationPreset.presets) { preset in
+                Button(preset.displayName) { apply(.location(preset.id, nil)) }
+            }
+            Divider()
+            Button(L10n.text("simulator.inspector.locationCustom")) {
+                session.locationDraft = session.locationID == "custom" ? customLocationText : ""
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .padding(.horizontal, 10)
+        .frame(height: 24)
+        .background(CortaDesign.Colors.surfaceFill, in: .capsule)
+        .accessibilityLabel(L10n.text("simulator.inspector.location"))
+        .accessibilityValue(session.locationID == nil ? unknown : locationButtonTitle)
+    }
+
+    private func reload() {
+        session.load(udid) {
+            isAndroid
+                ? await AndroidEmulatorManager.fetchInspectorState(udid: udid)
+                : await SimctlManager.fetchInspectorState(udid: udid)
+        }
+    }
+
+    private func apply(_ change: SimulatorInspectorSession.Change) {
+        session.apply(change, to: udid) {
+            try await write(change)
+        } didCommit: {
+            if case .location(let id, let draft) = change {
+                activeLocationID = id
+                if let draft { customLocationText = draft }
+            }
+            onAfterChange()
+        }
+    }
+
+    private func write(_ change: SimulatorInspectorSession.Change) async throws {
+        switch change {
+        case .appearance(let value):
             if isAndroid {
-                try await AndroidEmulatorManager.setAppearance(udid: udid, appearance: appearance)
+                try await AndroidEmulatorManager.setAppearance(udid: udid, appearance: value)
             } else {
-                try await SimctlManager.setAppearance(udid: udid, appearance: appearance)
+                try await SimctlManager.setAppearance(udid: udid, appearance: value)
             }
-        }
-    }
-
-    private func applyContentSize(_ size: SimulatorContentSize) {
-        runUpdate {
+        case .contentSize(let value):
             if isAndroid {
-                try await AndroidEmulatorManager.setContentSize(udid: udid, size: size)
+                try await AndroidEmulatorManager.setContentSize(udid: udid, size: value)
             } else {
-                try await SimctlManager.setContentSize(udid: udid, size: size)
+                try await SimctlManager.setContentSize(udid: udid, size: value)
             }
-        }
-    }
-
-    private func applyIncreaseContrast(_ enabled: Bool) {
-        runUpdate {
+        case .contrast(let value):
             if isAndroid {
-                try await AndroidEmulatorManager.setIncreaseContrast(udid: udid, enabled: enabled)
+                try await AndroidEmulatorManager.setIncreaseContrast(udid: udid, enabled: value)
             } else {
-                try await SimctlManager.setIncreaseContrast(udid: udid, enabled: enabled)
+                try await SimctlManager.setIncreaseContrast(udid: udid, enabled: value)
             }
-        }
-    }
-
-    private func applyReduceMotion(_ enabled: Bool) {
-        runUpdate {
+        case .motion(let value):
             if isAndroid {
-                try await AndroidEmulatorManager.setReduceMotion(udid: udid, enabled: enabled)
+                try await AndroidEmulatorManager.setReduceMotion(udid: udid, enabled: value)
             } else {
-                try await SimctlManager.setReduceMotion(udid: udid, enabled: enabled)
+                try await SimctlManager.setReduceMotion(udid: udid, enabled: value)
             }
+        case .location(let id, let draft):
+            try await writeLocation(id, draft: draft)
         }
     }
 
-    private func applyLocationSelection(_ id: String) {
-        if id == "none" {
-            guard !isAndroid else { return }
-            runUpdate {
-                try await SimctlManager.clearLocation(udid: udid)
-            }
+    private func writeLocation(_ id: String, draft: String?) async throws {
+        if id == "none", !isAndroid {
+            try await SimctlManager.clearLocation(udid: udid)
             return
         }
-        if id == "custom" {
-            return
+        let preset = SimulatorLocationPreset.presets.first { $0.id == id }
+        let coords = draft.flatMap { SimctlManager.parseCoordinates($0) }
+        guard let latitude = coords?.latitude ?? preset?.latitude,
+              let longitude = coords?.longitude ?? preset?.longitude
+        else {
+            throw CortaIPCError(code: "INVALID_LOCATION", message: L10n.text("simulator.inspector.locationInvalid"))
         }
-        guard let preset = SimulatorLocationPreset.presets.first(where: { $0.id == id }) else { return }
-        runUpdate {
-            if isAndroid {
-                try await AndroidEmulatorManager.setLocation(
-                    udid: udid, latitude: preset.latitude, longitude: preset.longitude)
-            } else {
-                try await SimctlManager.setLocation(
-                    udid: udid, latitude: preset.latitude, longitude: preset.longitude)
-            }
-        }
-    }
-
-    private var customLocationValid: Bool {
-        SimctlManager.parseCoordinates(customLocationText) != nil
-    }
-
-    private func applyCustomLocation() {
-        guard let coords = SimctlManager.parseCoordinates(customLocationText) else {
-            issue = SimulatorIssue(L10n.text("simulator.inspector.locationInvalid"))
-            return
-        }
-        runUpdate {
-            if isAndroid {
-                try await AndroidEmulatorManager.setLocation(
-                    udid: udid, latitude: coords.latitude, longitude: coords.longitude)
-            } else {
-                try await SimctlManager.setLocation(
-                    udid: udid, latitude: coords.latitude, longitude: coords.longitude)
-            }
+        if isAndroid {
+            try await AndroidEmulatorManager.setLocation(udid: udid, latitude: latitude, longitude: longitude)
+        } else {
+            try await SimctlManager.setLocation(udid: udid, latitude: latitude, longitude: longitude)
         }
     }
 }

@@ -25,6 +25,7 @@ final class SimulatorDeviceRegistry {
     private var token: UInt64?
     private var registering = false
     private var studio: AndroidStudioSyncWatcher?
+    let inventoryStatus = SimulatorInventoryStatus()
     private var scan: Task<Inventory, Never>?
     private var events: [NSObjectProtocol] = []
     typealias Inventory = (Result<[CortaIPCDevice], Error>, [CortaIPCDevice])
@@ -55,6 +56,7 @@ final class SimulatorDeviceRegistry {
             // started during a restart can still contain the old shutdown.
             launchRevision &+= 1
             scan = nil
+            inventoryStatus.invalidate()
             var finished = target
             finished.state = launchErrors[key] == nil ? "Booted" : "Shutdown"
             for sidebar in observers.allObjects {
@@ -75,6 +77,15 @@ final class SimulatorDeviceRegistry {
         var pending = launches
         let result = devices.map { pending.removeValue(forKey: $0.udid.simulatorKey)?.device ?? $0 }
         return result + pending.values.map(\.device)
+    }
+
+    func inventory(previous: [CortaIPCDevice]) async -> SimulatorDeviceInventory? {
+        await inventoryStatus.refresh(previous: previous) {
+            async let android = AndroidEmulatorManager.deviceInventory()
+            let ios: SimulatorDeviceInventory.Listing
+            do { ios = .success(try await SimctlManager.listDevices()) } catch { ios = .failure(error) }
+            return await (ios, android)
+        }
     }
 
     func inventory() async -> Inventory {
@@ -151,6 +162,7 @@ final class SimulatorDeviceRegistry {
     func detach(_ sidebar: SimulatorSidebarViewController) {
         observers.remove(sidebar)
         guard observers.allObjects.isEmpty else { return }
+        inventoryStatus.invalidate()
         if let token { SimulatorHIDBridge.shared.unregisterDeviceSetObserver(token) }
         token = nil
         studio?.cancel()

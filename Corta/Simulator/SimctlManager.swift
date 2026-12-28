@@ -79,10 +79,10 @@ nonisolated enum SimulatorContentSize: String, Sendable, CaseIterable, Identifia
 }
 
 nonisolated struct SimulatorInspectorState: Sendable, Equatable {
-    var appearance: SimulatorAppearance = .light
-    var contentSize: SimulatorContentSize = .large
-    var increaseContrast: Bool = false
-    var reduceMotion: Bool = false
+    var appearance: SimulatorAppearance?
+    var contentSize: SimulatorContentSize?
+    var increaseContrast: Bool?
+    var reduceMotion: Bool?
 }
 
 nonisolated struct SimulatorLocationPreset: Sendable, Hashable, Identifiable {
