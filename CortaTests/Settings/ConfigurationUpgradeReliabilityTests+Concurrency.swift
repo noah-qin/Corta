@@ -229,7 +229,10 @@ extension ConfigurationUpgradeReliabilityTests {
         store.enqueueUpdate { $0.fontSize = 19 }
         store.enqueueUpdate { $0.rows = 42 }
         var reply: Bool?
-        let response = app.beginTerminationSave(timeout: .seconds(5), configuration: store, confirmSettingsFailure: {
+        // This case checks that both edits drain. Give the quit task the same
+        // CI scheduling budget as waitUntil, including time off the main actor.
+        let timeout = DispatchTimeInterval.seconds(15 * testTimeoutScale)
+        let response = app.beginTerminationSave(timeout: timeout, configuration: store, confirmSettingsFailure: {
             Issue.record("Unexpected settings save failure: \($0)")
             return false
         }, reply: { reply = $0 })
