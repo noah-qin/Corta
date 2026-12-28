@@ -319,11 +319,40 @@ jobs:
         env:
           TEST_RUNNER_CORTA_TEST_TIMEOUT_SCALE: "3"
         run: |
+          # A job timeout can discard the result bundle. Sample only this
+          # job's test host, once, if it is still running after two minutes.
+          (
+            host="$RUNNER_TEMP/corta-unit/Build/Products/Debug/CortaDev.app/Contents/MacOS/CortaDev"
+            report="$RUNNER_TEMP/corta-unit-sample.txt"
+            host_pid() {
+              ps -axo pid=,comm= | awk -v host="$host" '$2 == host {print $1; exit}'
+            }
+            pid=""
+            while :; do
+              sleep 10
+              current=$(host_pid)
+              if [[ "$current" != "$pid" ]]; then
+                pid="$current"
+                started=$SECONDS
+              fi
+              [[ -n "$pid" && $((SECONDS - started)) -ge 120 ]] || continue
+              /usr/bin/sample "$pid" 2 10 -file "$report" || exit 0
+              sed -n '/^Call graph:/,/^Total number in stack/p' "$report" | head -n 400
+              break
+            done
+          ) &
+          watcher=$!
+          trap 'kill "$watcher" 2>/dev/null || true' EXIT
+
+          # The hosted unit run needs the command tree, but no initial shell,
+          # update UI or interactive quit prompt. Keep the full Unit plan.
           xcodebuild test \
             -project Corta.xcodeproj \
             -scheme Corta \
             -destination 'platform=macOS' \
-            -testPlan Unit \
+            -testPlan Unit -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG CORTA_HEADLESS_TESTS' \
             -derivedDataPath "$RUNNER_TEMP/corta-unit" \
             -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
             -hideShellScriptEnvironment -showBuildTimingSummary \

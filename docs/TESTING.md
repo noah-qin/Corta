@@ -579,11 +579,12 @@ prompt did not load. Their shared launcher also isolates `HOME` and
 
 ### Running app suites without a window
 
-For the pure-policy and offscreen Metal suites, a test host built with
-`CORTA_HEADLESS_TESTS` suppresses automatic window creation, shell
-launch and secure-input monitoring. It prohibits application activation.
-The Debug host still installs the menus so shortcut and menu tests can
-inspect them. This compile-time flag is confined to test builds.
+The hosted Unit job runs the full plan with `CORTA_HEADLESS_TESTS`.
+The Debug host installs the command menu but suppresses activation, the
+initial window and shell, update checks and secure-input monitoring.
+The flag is confined to test builds. If the same host stays alive for
+two minutes, CI logs a stack sample to help diagnose hangs before the
+job timeout. To run selected offscreen suites locally, use these commands.
 
 ```sh
 xcodebuild build-for-testing -project Corta.xcodeproj -scheme Corta \
