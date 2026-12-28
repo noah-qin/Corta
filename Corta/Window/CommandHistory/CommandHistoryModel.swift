@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import CoreText
 import CortaTerminal
 import Observation
 
@@ -459,19 +460,28 @@ extension CommandHistoryModel {
     /// scalars (including tabs, CR/LF, ANSI escapes, bidi overrides and
     /// zero-width characters) cannot be verified as displayed.
     nonisolated static func runsAsShown(_ text: String, shownWidth: CGFloat?) -> Bool {
-        guard let shownWidth, shownWidth > 0, !text.isEmpty,
+        guard let shownWidth, shownWidth.isFinite, shownWidth > 0, !text.isEmpty,
             !text.unicodeScalars.contains(where: { scalar in
                 let value = scalar.value
                 return value < 0x20 || value == 0x7F || (0x80...0x9F).contains(value)
                     || value == 0x2028 || value == 0x2029 || ConcealingScalars.contains(value)
             })
         else { return false }
-        return commandWidth(text) <= shownWidth
+        let width = commandWidth(text)
+        return width > 0 && width <= shownWidth
     }
 
     /// The row's command text width, as `commandFont` lays it out.
     nonisolated static func commandWidth(_ text: String) -> CGFloat {
-        NSAttributedString(string: text, attributes: [.font: commandFont()]).size().width
+        // Keep the font on the line itself. NSStringDrawing can raise an
+        // exception while copying attributes for a fallback glyph (U+3000).
+        // The typographic advance includes spaces at the end of the row.
+        guard !text.isEmpty, let content = CFAttributedStringCreateMutable(nil, 0) else { return 0 }
+        CFAttributedStringReplaceString(content, CFRange(location: 0, length: 0), text as CFString)
+        let range = CFRange(location: 0, length: CFAttributedStringGetLength(content))
+        CFAttributedStringSetAttribute(content, range, kCTFontAttributeName, commandFont())
+        let line = CTLineCreateWithAttributedString(content)
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
     }
 
     /// The command column's font, one for drawing and measuring.

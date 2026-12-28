@@ -118,6 +118,21 @@ struct CommandHistoryModelTests {
         #expect(!CommandHistoryModel.runsAsShown(padded, shownWidth: shown))
     }
 
+    @Test func commandMeasurementIncludesTrailingSpacesAndFallbackGlyphs() {
+        let base = "echo 🧰"
+        let width = CommandHistoryModel.commandWidth(base)
+        #expect(width > 0 && width.isFinite)
+        for space in [" ", "\u{3000}"] {
+            let padded = base + space
+            let full = CommandHistoryModel.commandWidth(padded)
+            #expect(full > width)
+            #expect(CommandHistoryModel.runsAsShown(padded, shownWidth: full))
+            #expect(!CommandHistoryModel.runsAsShown(padded, shownWidth: full.nextDown))
+        }
+        #expect(!CommandHistoryModel.runsAsShown(base, shownWidth: .infinity))
+        #expect(!CommandHistoryModel.runsAsShown(base, shownWidth: .nan))
+    }
+
     /// The list refreshes once a second; output can rewrite the record's
     /// row in between, and Run reads the grid again when clicked.
     @Test("Run fills a command that changed since the row drew it")
