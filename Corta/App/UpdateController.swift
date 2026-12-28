@@ -128,7 +128,10 @@ final class UpdateController: NSObject, NSMenuItemValidation {
         case .configurationLoadFailed:
             menuItem.isHidden = false
             menuItem.toolTip = L10n.text("update.status.configLoadFailed")
-            return backend?.canCheckForUpdates ?? false
+            // Sparkle first enables checks on start. A manual check can
+            // start it with automatic checks paused until preferences load.
+            guard let backend else { return false }
+            return !isStarted || backend.canCheckForUpdates
         case .updaterError(let message, let canRetry):
             menuItem.isHidden = false
             menuItem.toolTip = L10n.format("update.status.error", message)
@@ -235,15 +238,15 @@ final class UpdateController: NSObject, NSMenuItemValidation {
 }
 
 @MainActor
-private final class SparkleUpdaterBackend: NSObject, UpdateController.Backend, SPUUpdaterDelegate {
-    private let controller: SPUStandardUpdaterController
+final class SparkleUpdaterBackend: NSObject, UpdateController.Backend, SPUUpdaterDelegate {
+    // Sparkle takes a weak delegate at construction, after super.init().
+    private(set) lazy var controller = SPUStandardUpdaterController(
+        startingUpdater: false, updaterDelegate: self, userDriverDelegate: nil)
     private var observation: NSKeyValueObservation?
     var onCanCheckForUpdatesChange: (@MainActor () -> Void)?
     var onUpdateCycleFinished: (@MainActor (Error?) -> Void)?
 
     override init() {
-        controller = SPUStandardUpdaterController(
-            startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
         super.init()
         observation = controller.updater.observe(\.canCheckForUpdates, options: [.new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.onCanCheckForUpdatesChange?() }
@@ -265,9 +268,9 @@ private final class SparkleUpdaterBackend: NSObject, UpdateController.Backend, S
         controller.checkForUpdates(sender)
     }
 
-    nonisolated func updater(
+    func updater(
         _ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?
     ) {
-        Task { @MainActor [weak self] in self?.onUpdateCycleFinished?(error) }
+        onUpdateCycleFinished?(error)
     }
 }
