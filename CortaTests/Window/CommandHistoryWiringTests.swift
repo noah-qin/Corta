@@ -154,6 +154,21 @@ struct CommandHistoryModelTests {
         #expect(model.lastNotice == L10n.text("commandHistory.inputFailed"))
     }
 
+    @Test func fillRefusalCanBeRetriedWithoutSendingReturn() {
+        let model = CommandHistoryModel()
+        let recorder = RunRecorder()
+        model.onDismiss = { recorder.dismissals += 1 }
+        recorder.shouldWrite = false
+        model.performFill(id: 1, actions: recorder.actions(liveText: "ls"))
+        #expect(model.lastNotice == L10n.text("commandHistory.inputFailed"))
+        #expect(recorder.writtenBytes.isEmpty && recorder.dismissals == 0)
+        recorder.shouldWrite = true
+        model.performFill(id: 1, actions: recorder.actions(liveText: "ls"))
+        #expect(model.lastNotice == nil && recorder.dismissals == 1)
+        #expect(recorder.runCalls == 0 && recorder.fillCalls == 2)
+        #expect(recorder.writtenBytes == [Array("ls".utf8)])
+    }
+
     @Test func reviewAndRetargetingRejectRepeatedInput() {
         let model = CommandHistoryModel()
         let recorder = RunRecorder()

@@ -395,27 +395,28 @@ extension CommandHistoryModel {
     }
 
     func fill(id: Int) {
-        guard let pane, let record = record(id: id), let text = pane.shell.commandLineText(for: record),
-              !text.isEmpty
-        else {
+        performFill(id: id, actions: inputActions())
+    }
+
+    func performFill(id: Int, actions: RunActions) {
+        guard let text = actions.readCommand(id), !text.isEmpty else {
             refresh()
-            lastNotice = L10n.text("commandHistory.inputFailed")
-            pane?.terminalView?.showToast(L10n.text("toast.cannotFillPrompt"), kind: .warning)
+            inputFailed(actions)
             return
         }
-        guard pane.shell.fillPrompt(with: text) else {
-            lastNotice = L10n.text("commandHistory.inputFailed")
-            pane.terminalView?.showToast(L10n.text("toast.cannotFillPrompt"), kind: .warning)
+        guard actions.fill(text) else {
+            inputFailed(actions)
             return
         }
         lastNotice = nil
         onDismiss?()
     }
 
-    /// - Parameter id: the command record selected by the user.
-    /// - Parameter shown: the text the row drew. The grid is read again
-    ///   here, and output can have rewritten the record's row since the
-    ///   list last refreshed.
+    private func inputFailed(_ actions: RunActions) {
+        lastNotice = L10n.text("commandHistory.inputFailed")
+        actions.showToast(L10n.text("toast.cannotFillPrompt"))
+    }
+
     struct RunActions {
         let readCommand: (Int) -> String?
         let fill: (String) -> Bool
@@ -423,34 +424,30 @@ extension CommandHistoryModel {
         let showToast: (String) -> Void
     }
 
+    private func inputActions() -> RunActions {
+        RunActions(
+            readCommand: { [weak self, weak pane] targetID in
+                guard let self, let pane, let record = self.record(id: targetID) else { return nil }
+                return pane.shell.commandLineText(for: record)
+            },
+            fill: { [weak pane] text in pane?.shell.fillPrompt(with: text) ?? false },
+            fillAndRun: { [weak pane] text in pane?.shell.fillAndRunPrompt(with: text) ?? false },
+            showToast: { [weak pane] message in
+                pane?.terminalView?.showToast(message, kind: .warning)
+            })
+    }
+
+    /// Re-read the grid before comparing with the text the row drew.
     @discardableResult
     func run(id: Int, shown: String?) -> RunOutcome {
-        guard let pane else {
-            lastNotice = L10n.text("commandHistory.inputFailed")
-            return .unavailable
-        }
-        return performRun(
-            id: id,
-            shown: shown,
-            actions: RunActions(
-                readCommand: { [weak self, weak pane] targetID in
-                    guard let self, let pane, let record = self.record(id: targetID) else { return nil }
-                    return pane.shell.commandLineText(for: record)
-                },
-                fill: { [weak pane] text in pane?.shell.fillPrompt(with: text) ?? false },
-                fillAndRun: { [weak pane] text in pane?.shell.fillAndRunPrompt(with: text) ?? false },
-                showToast: { [weak pane] message in
-                    pane?.terminalView?.showToast(message, kind: .warning)
-                }))
+        performRun(id: id, shown: shown, actions: inputActions())
     }
 
     @discardableResult
     func performRun(id: Int, shown: String?, actions: RunActions) -> RunOutcome {
         guard let text = actions.readCommand(id), !text.isEmpty else {
             refresh()
-            let message = L10n.text("toast.cannotFillPrompt")
-            lastNotice = L10n.text("commandHistory.inputFailed")
-            actions.showToast(message)
+            inputFailed(actions)
             return .unavailable
         }
         // The row shows one line, truncated, and a record is OSC 133 marks
@@ -459,9 +456,7 @@ extension CommandHistoryModel {
         let shouldRun = Self.runs(text, shown: shown, shownWidth: shownCommandWidths[id])
         let written = shouldRun ? actions.fillAndRun(text) : actions.fill(text)
         guard written else {
-            let message = L10n.text("toast.cannotFillPrompt")
-            lastNotice = L10n.text("commandHistory.inputFailed")
-            actions.showToast(message)
+            inputFailed(actions)
             return .failed
         }
         if shouldRun {
