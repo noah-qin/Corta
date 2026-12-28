@@ -249,6 +249,7 @@ inicial de cada painel. A prévia usa o último layout salvo.
 
 **Abrir temporariamente** abre uma janela comum. **Salvar como novo espaço de trabalho** cria uma cópia independente.
 Se você moveu o projeto, escolha **Alterar caminhos do espaço de trabalho…** e confirme com **Atualizar diretórios iniciais**.
+Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
 
 Confira os links e os caminhos que saem da pasta do projeto. Se uma pasta de destino
 não existir, escolha outra ou use **Deixar pendente**. Um painel local pendente oferece só
@@ -311,7 +312,7 @@ Por padrão, o Android solicita 2 GiB de RAM para o sistema convidado e mantém 
 
 Se `corta sim capabilities` incluir `pinch`, use `corta sim pinch out` para ampliar o conteúdo no app do iOS e `corta sim pinch in` para reduzi-lo. O gesto no trackpad ajusta a prévia.
 
-No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos. Ao mover uma pasta do espaço de trabalho, confira o caminho sugerido antes de confirmar.
+No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos.
 
 Para ampliar, clique duas vezes segurando Command ou afaste dois dedos no trackpad. Clique no nível de zoom no topo para ajustar a imagem. A prévia do Android solicita mais pixels até a resolução da tela ativa. As capturas mantêm a resolução do dispositivo.
 

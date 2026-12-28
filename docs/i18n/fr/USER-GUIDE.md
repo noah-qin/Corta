@@ -257,6 +257,7 @@ disposition enregistrée.
 **Ouvrir temporairement** ouvre une fenêtre ordinaire. **Enregistrer comme nouvel espace** crée une copie
 indépendante. Si vous avez déplacé le projet, choisissez **Modifier les chemins de l’espace de travail…** puis
 **Mettre à jour les dossiers de démarrage**.
+Après le déplacement d’un dossier d’espace de travail, vérifiez le chemin proposé avant de confirmer.
 
 Vérifiez les liens et les chemins qui sortent du projet. S’il manque un dossier, choisissez
 un autre emplacement ou **Laisser en attente**. Un volet local en attente propose seulement
@@ -320,7 +321,7 @@ Android demande par défaut 2 Gio de mémoire pour le système invité et conser
 
 Si `corta sim capabilities` affiche `pinch`, utilisez `corta sim pinch out` pour agrandir le contenu dans l’app iOS et `corta sim pinch in` pour le réduire. Le pincement sur le trackpad règle le zoom de l’aperçu.
 
-Sur Android avec capteur de charnière, choisissez la position ou l’angle dans les options d’affichage. La rotation préserve le verrouillage de l’écran. Faites glisser avec Option pour simuler deux doigts. Après le déplacement d’un dossier d’espace de travail, vérifiez le chemin proposé avant de confirmer.
+Sur Android avec capteur de charnière, choisissez la position ou l’angle dans les options d’affichage. La rotation préserve le verrouillage de l’écran. Faites glisser avec Option pour simuler deux doigts.
 
 Pour agrandir, double-cliquez en maintenant Commande ou écartez deux doigts sur le pavé tactile. Cliquez sur le facteur de zoom en haut pour ajuster la vue. L’aperçu Android demande davantage de pixels dans la limite de la résolution de l’écran actif. Les captures conservent la résolution de l’appareil.
 

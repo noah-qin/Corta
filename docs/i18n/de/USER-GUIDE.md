@@ -259,6 +259,7 @@ Bereiche starten. Die Vorschau verwendet das zuletzt gespeicherte Layout.
 **Vorübergehend öffnen** öffnet ein gewöhnliches Fenster. **Als neuen Arbeitsbereich sichern**
 legt eine separate Kopie an. Ist das Projekt umgezogen, wähle **Arbeitsbereichspfade ändern…**
 und bestätige die neuen Pfade mit **Startordner aktualisieren**.
+Prüfe nach dem Verschieben eines Arbeitsbereichsordners den vorgeschlagenen Pfad vor dem Bestätigen.
 
 Prüfe besonders Verknüpfungen und Pfade außerhalb des Projekts. Fehlt ein Ziel, wähle einen
 anderen Ordner oder **Später auswählen**. Ein wartender lokaler Bereich bietet nur die Ordnerwahl,
@@ -321,7 +322,7 @@ Android fordert standardmäßig 2 GiB Gast-RAM an und behält Auflösung und Bil
 
 Wenn `corta sim capabilities` den Eintrag `pinch` enthält, vergrößert `corta sim pinch out` die Ansicht in der iOS-App und `corta sim pinch in` verkleinert sie. Auf dem Trackpad zoomt die Geste die Vorschau.
 
-Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger. Prüfen Sie nach dem Verschieben eines Arbeitsbereichsordners den vorgeschlagenen Pfad vor dem Bestätigen.
+Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger.
 
 Zum Vergrößern mit gedrückter Befehlstaste doppelklicken oder zwei Finger auf dem Trackpad auseinanderziehen. Ein Klick auf den Zoomfaktor oben setzt die Ansicht zurück. Die Android-Vorschau lädt bei Bedarf mehr Pixel bis zur Auflösung des aktiven Displays. Screenshots behalten die Geräteauflösung.
 

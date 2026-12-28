@@ -252,6 +252,7 @@ revisar la carpeta inicial de cada panel. La vista previa usa la última disposi
 **Abrir temporalmente** abre una ventana normal. **Guardar como nuevo espacio de trabajo** crea una copia
 independiente. Si has movido el proyecto, elige **Cambiar rutas del espacio de trabajo…** y confirma con
 **Actualizar directorios de inicio**.
+Si mueves una carpeta del espacio de trabajo, revisa la ruta sugerida antes de confirmar.
 
 Revisa los enlaces y las rutas que salen del proyecto. Si falta una carpeta, elige otra
 o selecciona **Dejar pendiente**. Un panel local pendiente solo ofrece elegir carpeta: no
@@ -313,7 +314,7 @@ Android solicita 2 GiB de RAM para el sistema invitado de forma predeterminada y
 
 Si `corta sim capabilities` incluye `pinch`, usa `corta sim pinch out` para ampliar el contenido de la app de iOS y `corta sim pinch in` para reducirlo. El gesto del trackpad ajusta la vista previa.
 
-En Android con sensor de bisagra, elige la posición o el ángulo en las opciones de visualización. Girar conserva el bloqueo de rotación. Arrastra con Opción para simular dos dedos. Si mueves una carpeta del espacio de trabajo, revisa la ruta sugerida antes de confirmar.
+En Android con sensor de bisagra, elige la posición o el ángulo en las opciones de visualización. Girar conserva el bloqueo de rotación. Arrastra con Opción para simular dos dedos.
 
 Haz doble clic con Comando pulsado o separa dos dedos en el trackpad para ampliar. Pulsa el factor de zoom en la cabecera para ajustar la vista. La vista previa de Android solicita más píxeles hasta la resolución de la pantalla activa. Las capturas conservan la resolución del dispositivo.
 
