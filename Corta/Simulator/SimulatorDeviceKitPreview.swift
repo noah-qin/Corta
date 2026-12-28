@@ -73,6 +73,13 @@ struct SimulatorDeviceKitPreview: View {
                         device
                             .scaleEffect(scale)
                             .position(x: space.size.width / 2, y: space.size.height / 2)
+                            .background {
+                                if !model.nativeCanvasReady {
+                                    SimulatorDuoPreparation(model: model, udid: udid)
+                                        .allowsHitTesting(false)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                     }
                 } else {
                     GeometryReader { space in
@@ -98,18 +105,27 @@ struct SimulatorDeviceKitPreview: View {
                 if model.isDualScreenIOS, let id = UUID(uuidString: udid),
                     let canvas = await SimulatorDeviceKit.canvasProvider() {
                     guard !Task.isCancelled, model.device?.udid == udid else { return }
-                    device = canvas(view, id) { [weak target = model, udid] degrees in
-                        if let model = target, model.device?.udid == udid,
+                    let session = model.nativeSession
+                    // A screen can be visible seconds before dtuhidd starts
+                    // accepting the native provider's pose messages.
+                    device = canvas(view, id, { [weak model] ready in
+                        guard let model, model.nativeSession == session, model.nativeDisplayID == udid else { return }
+                        model.nativePoseInput = ready
+                    }, { [weak target = model, udid] degrees in
+                        if let model = target, model.nativeSession == session, model.nativeDisplayID == udid,
                             let pose = SimulatorNativePose(angle: degrees), pose != model.nativePose {
+                            let hadPose = model.nativePose != nil
                             model.nativePose = pose
+                            if hadPose && pose != .partial { model.onNativePoseSettled?() }
                         }
                         return Self.canvasZoom(degrees: degrees)
-                    }
+                    })
                 } else if !Task.isCancelled, model.device?.udid == udid {
+                    if model.isDualScreenIOS { model.nativePoseInput = false }
                     device = view
                 }
             } else {
-                model.frameStyle = .screen
+                model.frameStyle = .compact
                 model.onShowToast?(L10n.text("simulator.preview.nativeUnavailable"))
             }
         }
@@ -131,10 +147,9 @@ enum SimulatorDeviceKit {
             let version = bundle.object(forInfoDictionaryKey: "DTXcode") as? String,
             version.hasPrefix("27"), isAppleFramework(framework, identifier: "com.apple.dt.DeviceKit")
         else { return nil }
-        // The extra Swift ABI belongs to this exact DeviceKit build.
-        let compatible = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "290.3"
-            && bundle.object(forInfoDictionaryKey: "DTXcodeBuild") as? String == "27C44"
-        return (executable.path, compatible)
+        // Each optional adapter uses resilient declarations. RTLD_NOW
+        // resolves every referenced symbol before exposing its entry point.
+        return (executable.path, version.hasPrefix("27"))
     }
 
     nonisolated static func isAppleFramework(_ framework: URL, identifier: String) -> Bool {
@@ -154,6 +169,8 @@ enum SimulatorDeviceKit {
         guard let framework = await checkedPath.value, !Task.isCancelled,
             !requiringPoses || framework.poses else { return nil }
         if library == nil { library = dlopen(framework.path, RTLD_NOW | RTLD_LOCAL) }
+        guard let library, dlsym(library, initializer) != nil else { return nil }
+        if requiringPoses, _typeByName("9DeviceKit0A4ViewV") as? any View.Type == nil { return nil }
         return library
     }
 

@@ -50,7 +50,7 @@ extension TerminalWindowController {
         let controller = TerminalWindowController(adopting: tab, frame: frame)
         delegate.track(controller)
         if let topLeft {
-            controller.window?.setFrameTopLeftPoint(topLeft)
+            if let target = controller.window { place(target, at: topLeft) }
         } else {
             delegate.cascade(controller)
         }
@@ -83,6 +83,17 @@ extension TerminalWindowController {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    private func place(_ window: NSWindow, at point: NSPoint) {
+        let pointer = NSPoint(x: point.x + 120, y: point.y - 18)
+        guard let area = NSScreen.screens.first(where: { $0.frame.contains(pointer) })?.visibleFrame
+            ?? window.screen?.visibleFrame else { return }
+        let width = min(area.width, window.frame.width)
+        let height = min(area.height, window.frame.height)
+        let x = min(max(area.minX, point.x), area.maxX - width)
+        let y = min(max(area.minY, point.y - height), area.maxY - height)
+        window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+    }
+
     /// Where a torn-off tab lands: another window's strip under the pointer,
     /// else a window of its own whose strip is under it. A lone tab dropped
     /// on no strip takes its window there instead.
@@ -107,7 +118,13 @@ extension TerminalWindowController {
         // was held.
         let topLeft = NSPoint(x: point.x - 120, y: point.y + 18)
         if tabs.count == 1 {
-            window.setFrameTopLeftPoint(topLeft)
+            let behavior = window.collectionBehavior
+            if !window.isOnActiveSpace, !behavior.contains(.canJoinAllSpaces) {
+                window.collectionBehavior.insert(.moveToActiveSpace)
+            }
+            place(window, at: topLeft)
+            window.makeKeyAndOrderFront(nil)
+            window.collectionBehavior = behavior
             return
         }
         moveToNewWindow(tab, topLeft: topLeft)

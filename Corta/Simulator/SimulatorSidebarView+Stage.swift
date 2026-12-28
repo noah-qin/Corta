@@ -27,7 +27,7 @@ extension SimulatorSidebarView {
             if let overlay = model.transitionOverlay {
                 SimulatorSwitchOverlayView(state: overlay)
                     .id(overlay.id)
-            } else if model.hasLiveStream || model.previewImage != nil {
+            } else if model.isPresenting || model.previewImage != nil {
                 GeometryReader { proxy in
                     SimulatorScrollView(zoom: $model.zoom, size: proxy.size) {
                         previewContent.id(model.device?.udid)
@@ -110,10 +110,9 @@ extension SimulatorSidebarView {
 
     @ViewBuilder
     private var previewContent: some View {
-        if model.hasLiveStream, !model.isAndroid,
-            model.frameStyle == .native || (model.isDualScreenIOS && model.frameStyle == .device),
-            let udid = model.device?.udid {
+        if let udid = model.nativeDisplayID {
             SimulatorDeviceKitPreview(udid: udid, model: model)
+                .id(model.nativeSession)
         } else {
             SimulatorDeviceStage(model: model, liveDisplayController: liveDisplayController)
         }
@@ -203,12 +202,12 @@ extension SimulatorSidebarView {
                     opaque: reduceTransparency,
                     increaseContrast: contrast == .increased)
 
-                if model.isDualScreenIOS, model.frameStyle == .device, model.hasLiveStream,
+                if model.isDualScreenIOS, model.frameStyle == .device, model.nativeDisplayID != nil,
                     let udid = model.device?.udid {
                     SimulatorDeviceKitActions(udid: udid, model: model) {
                         orientationButtons
                     }
-                    .id(udid)
+                    .id(model.nativeSession)
                 } else {
                     orientationButtons
                 }

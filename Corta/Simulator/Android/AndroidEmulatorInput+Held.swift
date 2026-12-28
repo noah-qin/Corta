@@ -26,10 +26,11 @@ nonisolated extension AndroidEmulatorInput {
 
         var isEmpty: Bool { touch == nil && mouse == nil && keys.isEmpty }
 
-        var releases: [[UInt8]] {
-            let lifts = [touch, mouse].compactMap { $0?.streamPayload }
-            return lifts + keys.reversed().compactMap { Event.key($0, .up).streamPayload }
+        var releaseEvents: [Event] {
+            [touch, mouse].compactMap { $0 } + keys.reversed().map { Event.key($0, .up) }
         }
+
+        var releases: [[UInt8]] { releaseEvents.compactMap(\.streamPayload) }
 
         mutating func record(_ event: Event) {
             switch event {

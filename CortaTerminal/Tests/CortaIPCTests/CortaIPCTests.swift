@@ -21,6 +21,19 @@ import Testing
 
 @Suite("CortaIPC")
 struct CortaIPCTests {
+    @Test func selectedDeviceGuardsAndHinge() throws {
+        let arguments = ["sim", "hinge", "130", "--selection-epoch", "42", "--expect-udid", "test-id", "--json"]
+        guard case .operation(.simHinge, let params, true) = try CortaCLICommand.parse(arguments).get() else {
+            Issue.record("Expected a guarded hinge request")
+            return
+        }
+        #expect(params.expectedUDID == "test-id" && params.selectionEpoch == 42 && params.operation == "130")
+        for values in [["hinge", "181"], ["hinge", "-1"], ["hinge", "NaN"], ["hinge", "90.5"],
+                       ["home", "--selection-epoch", "-1"], ["tap", "1", "1", "--expect-udid"]] {
+            #expect(throws: (any Error).self) { try CortaCLICommand.parse(["sim"] + values).get() }
+        }
+    }
+
     @Test("request and response round-trip as single-line NDJSON")
     func ndjsonRoundTrip() throws {
         let request = CortaIPCRequest(

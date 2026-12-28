@@ -90,7 +90,11 @@ extension SFTPListingTable.Coordinator {
     }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
-        guard rows.indices.contains(row), rows[row].kind == .file, path == model.currentPath else { return nil }
+        guard rows.indices.contains(row), path == model.currentPath else { return nil }
+        guard rows[row].kind == .file else {
+            if rows[row].kind == .directory { model.receptionError = L10n.text("sftp.drag.useDownload") }
+            return nil
+        }
         return SFTPFilePromise.provider(for: model.dragItem(for: rows[row]))
     }
 }

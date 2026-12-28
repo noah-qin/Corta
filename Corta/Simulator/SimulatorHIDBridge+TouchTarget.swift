@@ -17,7 +17,6 @@
 import CortaIPC
 import Foundation
 import Synchronization
-import XPC
 
 nonisolated extension SimulatorHIDBridge {
     /// The renderer and CLI publish only targets selected by devicectl.
@@ -40,8 +39,8 @@ nonisolated extension SimulatorHIDBridge {
             throw CortaIPCError(code: "UNSUPPORTED", message: "This device has no confirmed hinge.")
         }
         guard next == action else { return before }
-        let channel = try SimulatorDTUHIDClient.shared.setHinge(action, udid: udid)
-        defer { xpc_connection_cancel(channel) }
+        await SimulatorPreviewDisplay.shared.invalidate(udid)
+        try SimulatorDTUHIDClient.shared.setHinge(action, udid: udid)
         let deadline = ContinuousClock.now + .seconds(10)
         repeat {
             try Task.checkCancellation()
@@ -51,6 +50,7 @@ nonisolated extension SimulatorHIDBridge {
                 setTouchPanel(after, for: udid)
                 return after
             }
+            try await Task.sleep(for: .milliseconds(120))
         } while ContinuousClock.now < deadline
         try Task.checkCancellation()
         throw CortaIPCError(code: "DISPLAY_UNAVAILABLE", message: "Could not confirm the new display.")

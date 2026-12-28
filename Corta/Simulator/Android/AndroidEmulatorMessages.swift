@@ -136,6 +136,15 @@ nonisolated enum AndroidEmulatorMessages {
         return !reader.failed
     }
 
+    static func displayMode(_ data: [UInt8]) -> Mode? {
+        guard let values = fields(data[...]), data.isEmpty || values[1] != nil else { return nil }
+        return Mode(rawValue: values[1] ?? 0)
+    }
+
+    static func displayModeRequest(_ mode: Mode) -> [UInt8] {
+        mode == .phone ? [] : field(1, varint: mode.rawValue)
+    }
+
     private static func fields(_ data: ArraySlice<UInt8>) -> [UInt64: UInt64]? {
         var reader = ProtobufReader(bytes: data)
         var result: [UInt64: UInt64] = [:]

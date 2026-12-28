@@ -21,6 +21,12 @@ import SwiftUI
 import Synchronization
 import UniformTypeIdentifiers
 
+private nonisolated struct AndroidSurfaceState: Equatable, Sendable {
+    let hasSurface: Bool
+    let size: CGSize
+    let display: AndroidEmulatorMessages.Display
+}
+
 extension SimulatorSidebarViewController {
     func startAndroidLiveStream(for udid: String) {
         if androidScreenStream?.udid == udid || pendingAndroidStreamUDID == udid { return }
@@ -30,20 +36,15 @@ extension SimulatorSidebarViewController {
         scheduleWaitingPlaceholder()
         pendingAndroidStreamUDID = udid
         let epoch = streamEpoch
-        Task { [weak self] in
+        connectionTask = Task { [weak self] in
             let serial = await AndroidEmulatorManager.resolvedSerial(for: udid)
-            async let orientationTask = AndroidEmulatorManager.currentOrientation(udid: udid)
-            async let geometry = Self.readGeometry(for: udid, serial: serial)
-            let initialOrientation = await orientationTask ?? .portrait
-            let display = await geometry
-            guard let self, self.canStream, self.streamEpoch == epoch, self.pendingAndroidStreamUDID == udid
+            guard let self, !Task.isCancelled, self.streamEpoch == epoch, self.pendingAndroidStreamUDID == udid
             else { return }
             self.pendingAndroidStreamUDID = nil
+            guard self.canStream else { return }
             guard self.model.device?.udid == udid, self.model.isActiveBooted else { return }
-            self.knownOrientations[udid.simulatorKey] = initialOrientation
-            self.setOrientation(initialOrientation, animated: false, animateSidebar: true, forceNotify: true)
-            if let display { self.applyGeometry(display, udid: udid) }
-            if let serial, display == nil { self.retryDisplayGeometry(udid: udid, serial: serial) }
+            let hint = self.knownOrientations[udid.simulatorKey] ?? .portrait
+            self.setOrientation(hint, animated: false, animateSidebar: true, forceNotify: true)
             guard self.liveDisplayController.isMetalAvailable else {
                 self.startPolling()
                 self.capturePreviewNow()
@@ -53,16 +54,20 @@ extension SimulatorSidebarViewController {
                 self.fallBackToSnapshots()
                 return
             }
+            // Opening a live stream must not wait on dumpsys or a second
+            // serial lookup. Frame metadata takes precedence over adb.
             self.openAndroidStream(udid: udid, serial: serial)
+            self.scheduleGeometry(udid: udid, serial: serial)
+            guard let orientation = await AndroidEmulatorManager.currentOrientation(udid: udid),
+                !Task.isCancelled, self.streamEpoch == epoch, self.model.device?.udid == udid,
+                self.model.androidDisplay.orientation == nil, !self.isRotatingLocally else { return }
+            self.knownOrientations[udid.simulatorKey] = orientation
+            self.setOrientation(orientation, animated: false, animateSidebar: true)
         }
     }
 
-    private static func readGeometry(for udid: String, serial: String?) async -> AndroidDisplayGeometry? {
-        guard let serial else { return nil }
-        return await AndroidEmulatorManager.displayGeometry(for: udid, serial: serial)
-    }
-
     private func applyGeometry(_ geometry: AndroidDisplayGeometry, udid: String) {
+        model.androidGeometry = geometry
         AndroidEmulatorManager.cacheGeometry(geometry, for: udid)
         var profile = model.chromeProfile
         if let panel = geometry.activePanel, panel != profile.androidPanelSize {
@@ -81,24 +86,25 @@ extension SimulatorSidebarViewController {
         guard AndroidEmulatorManager.metadata(for: udid)?.hasCoverDisplay == true,
             panel.height > 0, size.height > 0, abs(size.width / size.height - panel.width / panel.height) > 0.02
         else { return }
-        let epoch = streamEpoch
-        Task { [weak self] in
-            guard let geometry = await AndroidEmulatorManager.displayGeometry(for: udid, serial: serial),
-                let self, self.streamEpoch == epoch, self.model.liveSurfaceSize == size,
-                self.model.device?.udid == udid else { return }
-            self.applyGeometry(geometry, udid: udid)
-        }
+        scheduleGeometry(udid: udid, serial: serial, expectedSize: size)
     }
 
-    private func retryDisplayGeometry(udid: String, serial: String) {
+    private func scheduleGeometry(
+        udid: String, serial: String, expectedSize: CGSize? = nil, delayed: Bool = false
+    ) {
         let epoch = streamEpoch
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard self?.streamEpoch == epoch, self?.canStream == true,
-                let retried = await AndroidEmulatorManager.displayGeometry(for: udid, serial: serial),
-                let self, self.streamEpoch == epoch, self.model.device?.udid == udid
-            else { return }
-            self.applyGeometry(retried, udid: udid)
+        geometryTask?.cancel()
+        geometryTask = Task { [weak self] in
+            for delay in delayed ? [2] : [0, 2] {
+                if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                guard !Task.isCancelled, self?.streamEpoch == epoch, self?.canStream == true else { return }
+                guard let geometry = await AndroidEmulatorManager.displayGeometry(for: udid, serial: serial)
+                else { continue }
+                guard !Task.isCancelled, let self, self.streamEpoch == epoch, self.model.device?.udid == udid,
+                    expectedSize == nil || self.model.liveSurfaceSize == expectedSize else { return }
+                self.applyGeometry(geometry, udid: udid)
+                return
+            }
         }
     }
 
@@ -110,8 +116,15 @@ extension SimulatorSidebarViewController {
         if display.mode == nil, AndroidEmulatorManager.metadata(for: udid)?.deviceName == "resizable" {
             display.mode = .phone
         }
+        let previous = model.androidDisplay.orientation
         model.androidDisplay = display
-        if let orientation = display.orientation, orientation != model.orientation {
+        if let orientation = display.orientation {
+            if model.hasLiveStream, let previous, previous != orientation {
+                let delta = SimulatorPreviewTurn.delta(from: previous, to: orientation)
+                withAnimation(.easeInOut(duration: 0.34)) { model.androidTurnDegrees += delta }
+            }
+            knownOrientations[udid.simulatorKey] = orientation
+            guard orientation != model.orientation else { return }
             setOrientation(orientation, animated: false, animateSidebar: true)
         }
     }
@@ -119,7 +132,7 @@ extension SimulatorSidebarViewController {
     private func updatePosture(_ value: AndroidEmulatorMessages.Posture, serial: String, epoch: UUID) {
         guard streamEpoch == epoch, let udid = model.device?.udid, model.hasAndroidHinge else { return }
         model.androidPosture = value
-        retryDisplayGeometry(udid: udid, serial: serial)
+        scheduleGeometry(udid: udid, serial: serial, delayed: true)
     }
 
     private func updateAndroidSurface(udid: String, serial: String, size: CGSize, hasSurface: Bool) {
@@ -146,16 +159,13 @@ extension SimulatorSidebarViewController {
         let renderer = liveDisplayController.renderer
         let session = renderer.beginSession()
         let epoch = streamEpoch
-        let reportState = Mutex<(hasSurface: Bool, size: CGSize)>((false, .zero))
+        let reportState = Mutex<AndroidSurfaceState?>(nil)
         let stream = AndroidScreenStream(
             udid: udid,
             serial: serial,
             displaySize: AndroidEmulatorManager.primaryPanelSize(for: udid),
             powerSaver: ConfigurationStore.shared.configuration.androidPerformance == .powerSaver,
             modeSizes: AndroidEmulatorManager.metadata(for: udid)?.modeSizes ?? [:],
-            metadata: { [weak self] display in
-                Task { @MainActor [weak self] in self?.updateDisplay(display, udid: udid, epoch: epoch) }
-            },
             posture: { [weak self] posture in
                 Task { @MainActor [weak self] in self?.updatePosture(posture, serial: serial, epoch: epoch) }
             },
@@ -163,14 +173,18 @@ extension SimulatorSidebarViewController {
                 let size = surface.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
                 let hasSurface = surface != nil
                 renderer.update(surface: surface, lease: lease, session: session)
+                let next = AndroidSurfaceState(hasSurface: hasSurface, size: size, display: lease.display)
                 let changed = reportState.withLock { state -> Bool in
-                    if state.hasSurface == hasSurface && state.size == size { return false }
-                    state = (hasSurface, size)
+                    guard state != next else { return false }
+                    state = next
                     return true
                 }
                 guard changed else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.streamEpoch == epoch, self.androidScreenStream?.udid == udid else { return }
+                    // Metadata can lead the GPU copy or belong to a dropped frame.
+                    // Publish the shell and the actual pixels in one main-actor turn.
+                    self.updateDisplay(next.display, udid: udid, epoch: epoch)
                     self.updateAndroidSurface(udid: udid, serial: serial, size: size, hasSurface: hasSurface)
                 }
             },
@@ -181,7 +195,11 @@ extension SimulatorSidebarViewController {
                 }
             })
         androidScreenStream = stream
-        if androidDisplayPixelSize != .zero { stream.setDisplayPixelSize(androidDisplayPixelSize) }
+        // Estimate the first viewport before SwiftUI has a surface to lay
+        // out. The exact fitted pixel size takes over on the first frame.
+        let scale = view.window?.backingScaleFactor ?? 1
+        let viewport = CGSize(width: view.bounds.width * scale, height: view.bounds.height * scale)
+        stream.setDisplayPixelSize(androidDisplayPixelSize == .zero ? viewport : androidDisplayPixelSize)
         stream.start()
     }
 

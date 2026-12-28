@@ -42,7 +42,15 @@ final class SimulatorSidebarViewController: NSViewController {
     var screenStream: SimulatorScreenStream?
     var androidScreenStream: AndroidScreenStream?
     /// Set while a stream is being set up, so a refresh cannot start a second.
-    var pendingIOSStreamUDID: String?
+    var panelTask: Task<Void, Never>?
+    var geometryTask: Task<Void, Never>?
+    var connectionTask: Task<Void, Never>?
+    var rotationTask: Task<Void, Never>?
+    var firstFrameTask: Task<Void, Never>?
+    var suspensionTask: Task<Void, Never>?
+    var softPaused = false
+    var isSuspended = false
+    var inputSession = SimulatorInputSession()
     var pendingAndroidStreamUDID: String?
     var knownOrientations: [String: SimctlManager.PhysicalOrientation] = [:]
     private(set) var isPanelOpen = false
@@ -61,7 +69,6 @@ final class SimulatorSidebarViewController: NSViewController {
     var recordingTask: Task<Void, Never>?
     var refreshTimer: Timer?
     var captureTask: Task<Void, Never>?
-    var bootTask: Task<Void, Never>?
     var toastTask: Task<Void, Never>?
     var waitingPlaceholderTask: Task<Void, Never>?
     var transitionOverlayTask: Task<Void, Never>?
@@ -70,12 +77,9 @@ final class SimulatorSidebarViewController: NSViewController {
     var isOutgoingBeatFinished = true
     var externalSyncTask: Task<Void, Never>?
     var chromeTask: Task<Void, Never>?
-    var deviceSetObserverToken: UInt64?
-    var studioWatcher: AndroidStudioSyncWatcher?
     var keyboardEventMonitor: Any?
     var mouseOutsideMonitor: Any?
     var lastModifierFlags: NSEvent.ModifierFlags = []
-    var isRegisteringObserver = false
     var pendingRefresh = false
     var isRotatingLocally = false
     var rotationGeneration: UInt64 = 0
@@ -85,13 +89,21 @@ final class SimulatorSidebarViewController: NSViewController {
     isolated deinit {
         setKeyboardCapture(false)
         stopObservingDeviceSet()
-        studioWatcher?.cancel()
-        studioWatcher = nil
         externalSyncTask?.cancel()
         chromeTask?.cancel()
         hingeTask?.cancel()
         waitingPlaceholderTask?.cancel()
         transitionOverlayTask?.cancel()
+        panelTask?.cancel()
+        geometryTask?.cancel()
+        connectionTask?.cancel()
+        rotationTask?.cancel()
+        firstFrameTask?.cancel()
+        suspensionTask?.cancel()
+        inputSession.cancel()
+        screenStream?.stop()
+        androidScreenStream?.stop()
+        SimulatorLifecycleTracker.shared.attach(nil, window: model.windowID)
         if let occlusionObserver {
             NotificationCenter.default.removeObserver(occlusionObserver)
         }
@@ -198,9 +210,8 @@ extension SimulatorSidebarViewController {
         }
         model.onToggleRecording = { [weak self] in self?.toggleRecording() }
         model.onToggleHinge = { [weak self] in self?.toggleHinge() }
-        model.onChangePreviewStyle = { [weak self] panel in
-            self?.applyDisplay(panel, initial: true)
-        }
+        model.onChangePreviewStyle = { [weak self] in self?.synchronizePipeline() }
+        model.onNativePoseSettled = { [weak self] in self?.refreshNativePanel(afterMotion: true) }
         model.onRotate = { [weak self] direction in self?.rotateDevice(direction) }
         model.onPressHome = { [weak self] in self?.pressHardwareButton(.home) }
         model.onPressBack = { [weak self] in self?.pressAndroidKey(.back) }
@@ -240,6 +251,9 @@ extension SimulatorSidebarViewController {
 
     func openManually() {
         isPanelOpen = true
+        if let id = model.device?.udid {
+            model.isBooting = SimulatorDeviceRegistry.shared.isStarting(id)
+        }
         startObservingDeviceSet()
         refreshDevices(autoAttachBooted: true)
     }
@@ -252,8 +266,6 @@ extension SimulatorSidebarViewController {
 
     func show(device: CortaIPCDevice, bundleId: String?, initialImage: NSImage?, isBooting: Bool) {
         isPanelOpen = true
-        bootTask?.cancel()
-        bootTask = nil
         startObservingDeviceSet()
         if model.device?.udid.simulatorKey != device.udid.simulatorKey {
             stopActiveRecordingIfNeeded()
@@ -266,6 +278,7 @@ extension SimulatorSidebarViewController {
         model.selectedDeviceUDID = device.udid
         updateChromeProfile(for: device)
         model.bundleId = bundleId
+        let isBooting = isBooting || SimulatorDeviceRegistry.shared.isStarting(device.udid)
         model.isBooting = isBooting
         model.lastError = nil
         model.hidError = nil
@@ -279,10 +292,7 @@ extension SimulatorSidebarViewController {
             stopLiveStream(animateSidebar: true)
             stopPolling()
         } else if device.state == "Booted" {
-            if !AndroidEmulatorManager.isAndroidUDID(device.udid) {
-                SimulatorHIDBridge.shared.warmUp(udid: device.udid)
-            }
-            startLiveStream(for: device.udid)
+            connectBootedDevice(device.udid)
         }
         refreshDevices(autoAttachBooted: false)
     }
@@ -307,8 +317,6 @@ extension SimulatorSidebarViewController {
         model.isShowingInspector = false
         model.isShowingApps = false
         stopObservingDeviceSet()
-        studioWatcher?.cancel()
-        studioWatcher = nil
         externalSyncTask?.cancel()
         externalSyncTask = nil
         chromeTask?.cancel()
@@ -317,8 +325,6 @@ extension SimulatorSidebarViewController {
         stopLiveStream()
         stopPolling()
         liveDisplayController.setPaused(true)
-        bootTask?.cancel()
-        bootTask = nil
         toastTask?.cancel()
         toastTask = nil
         waitingPlaceholderTask?.cancel()

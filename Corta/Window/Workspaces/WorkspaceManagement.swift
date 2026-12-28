@@ -161,20 +161,28 @@ enum WorkspaceManagement {
         id: UUID, expected: String, restore: String, in undo: UndoManager, using coordinator: WorkspaceCoordinator
     ) {
         undo.registerUndo(withTarget: coordinator) { [weak undo] owner in
-            guard let undo, owner.snapshot[id]?.name == expected else { return }
-            let before = owner.snapshot
+            let pending = owner.renameQueue[id]
+            guard let undo, (pending?.name ?? owner.snapshot[id]?.name) == expected else { return }
             registerRename(id: id, expected: restore, restore: expected, in: undo, using: owner)
             owner.suspendAutoSave()
-            Task {
-                defer { owner.resumeAutoSave() }
+            let token = UUID()
+            let task = Task {
+                defer {
+                    owner.resumeAutoSave()
+                    if owner.renameQueue[id]?.token == token { owner.renameQueue[id] = nil }
+                }
+                await pending?.task.value
+                guard owner.snapshot[id]?.name == expected else { return }
                 do {
-                    try await owner.apply(.rename(id, restore), reviewing: before)
+                    try await owner.apply(.rename(id, restore), reviewing: owner.snapshot)
                 } catch {
                     await owner.refreshFromDisk()
                     NSSound.beep()
                 }
             }
+            owner.renameQueue[id] = .init(token: token, name: restore, task: task)
         }
+        undo.setActionName(L10n.text("workspace.renameAction"))
     }
 
     private static func commit(

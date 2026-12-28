@@ -67,6 +67,12 @@ struct NativeControlsTests {
             control.index = index
             #expect(control.sendAction(control.action, to: coordinator))
         }
+        let trailing = WorkspacePathControl(path: "/tmp/developer/中文/") { chosen.append($0) }
+        trailing.updateItems(in: control, coordinator: coordinator)
+        #expect(control.pathItems.map { $0.title } == ["/", "tmp", "developer", "中文"])
+        control.isEnabled = false
+        control.index = 2
+        coordinator.choose(control)
         #expect(chosen == ["/", "/tmp/developer", "/tmp/developer/中文"])
     }
 
@@ -90,6 +96,7 @@ struct NativeControlsTests {
         #expect(other.update(undoManager: nil) { $0.fontSize = 21 })
         manager.undo()
         #expect(store.configuration.fontSize == 21)
+        #expect(store.lastWriteError != nil)
         #expect(!manager.canRedo)
     }
 
@@ -155,6 +162,27 @@ extension WorkspaceDirectoryTests {
             }
             #expect(split.focusedPane === source)
         }
+    }
+
+    @Test func repeatedUndoQueuesRenamesInOrder() async throws {
+        let registry = try registry()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        var prior = first.name
+        for name in ["Lab", "Notebook", "Journal"] {
+            try await registry.apply(.rename(first.id, name), reviewing: registry.snapshot)
+            undo.beginUndoGrouping()
+            WorkspaceManagement.registerRename(id: first.id, expected: name, restore: prior,
+                                               in: undo, using: registry)
+            undo.endUndoGrouping()
+            prior = name
+        }
+        #expect(!undo.undoActionName.isEmpty)
+        for _ in 0..<3 { undo.undo() }
+        await waitUntil("all restored") { registry.snapshot[first.id]?.name == first.name }
+        for _ in 0..<3 { undo.redo() }
+        await waitUntil("all reapplied") { registry.snapshot[first.id]?.name == "Journal" }
     }
 
     @Test func renameUndoRedoSkipsANewerRevision() async throws {

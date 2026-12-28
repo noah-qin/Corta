@@ -73,6 +73,18 @@ struct NativeSFTPTests {
         #expect(!FileManager.default.fileExists(atPath: next.path))
     }
 
+    @Test func finderPromisePreservesExistingFile() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("source")
+        let target = directory.appendingPathComponent("file.txt")
+        try Data([1]).write(to: source)
+        try Data([2]).write(to: target)
+        try SFTPFilePromise.copyWithoutReplacing(source, to: target)
+        #expect(try Data(contentsOf: target) == Data([2]))
+        #expect(try Data(contentsOf: directory.appendingPathComponent("file 2.txt")) == Data([1]))
+    }
+
     @Test func previewAndShareReleaseTheirOwnDownloads() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let model = try await connect()
@@ -95,6 +107,15 @@ struct NativeSFTPTests {
         #expect(try Data(contentsOf: copy) == bytes)
         preview.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         await waitUntil("closed preview removed") { !FileManager.default.fileExists(atPath: copy.path) }
+        let offered = try await item.export()
+        let another = preview.prepareShare(offered, item: item)
+        let service = NSSharingService(title: "Fixture", image: NSImage(size: .init(width: 1, height: 1)),
+                                       alternateImage: nil) {}
+        let delegate = try #require(preview.sharingServicePicker(another, delegateFor: service))
+        preview.disconnect()
+        #expect(try Data(contentsOf: offered) == bytes)
+        delegate.sharingService?(service, didShareItems: [offered])
+        await waitUntil("completed share removed") { !FileManager.default.fileExists(atPath: offered.path) }
         let last = try await item.export()
         preview.preparePreview(last, item: item)
         model.disconnect()

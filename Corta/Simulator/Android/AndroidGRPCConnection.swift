@@ -84,6 +84,7 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
     private struct Call {
         var buffer: [UInt8] = []
         var receivedMessage = false
+        var window = 65_535
         let onMessage: @Sendable (ArraySlice<UInt8>) -> Void
         var onClose: @Sendable (Bool) -> Void
     }
@@ -96,7 +97,7 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
     private let networkQueue = DispatchQueue(label: "dev.noahqin.Corta.emulator.network", qos: .userInteractive)
     private var received = Data()
     private var inputStream: UInt32?
-    private var inputBytes = 0
+    private var initialWindow = 65_535
     private let auth: AndroidEmulatorAuth
     private let writeLock = NSLock()
     private let stateLock = NSLock()
@@ -180,11 +181,11 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
 
         let streamID: UInt32? = writeLock.withLock {
             let reserved = stateLock.withLock { () -> UInt32? in
-                guard !isClosed, body.count <= min(sendWindow, 16_384) else { return nil }
+                guard !isClosed, body.count <= min(sendWindow, initialWindow, 16_384) else { return nil }
                 sendWindow -= body.count
                 let identifier = nextStreamID
                 nextStreamID += 2
-                calls[identifier] = Call(onMessage: onMessage, onClose: onClose)
+                calls[identifier] = Call(window: initialWindow - body.count, onMessage: onMessage, onClose: onClose)
                 return identifier
             }
             guard let reserved else { return nil }
@@ -193,7 +194,7 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
                 payload: HTTP2Frame.headerBlock(headers))
                 + HTTP2Frame.encode(.data, flags: clientStreaming ? 0 : HTTP2Frame.endStream,
                                     stream: reserved, payload: body)
-            writeAll(request)
+            writeAll(request, input: method == "streamInputEvent")
             return reserved
         }
         if streamID == nil { onClose(false) }
@@ -202,25 +203,22 @@ nonisolated final class AndroidGRPCConnection: @unchecked Sendable {
 }
 
 nonisolated extension AndroidGRPCConnection {
-    /// Called from the serial input queue. Renew below the initial HTTP/2
-    /// stream window so a continuous drag never has to wait for a unary RPC.
+    /// Both HTTP/2 credits apply to each DATA frame. Never rotate a live
+    /// touch stream based on cumulative bytes sent.
     func input(_ event: [UInt8], onRejected: @escaping @Sendable () -> Void) -> Bool {
         let body = [0] + HTTP2Frame.bigEndian(UInt32(event.count)) + event
         guard body.count <= 16_384 else { return false }
         if let id = inputStream, stateLock.withLock({ calls[id] != nil }) {
-            if inputBytes + body.count <= 48_000 {
-                guard stateLock.withLock({
-                    guard !isClosed, body.count <= sendWindow else { return false }
-                    sendWindow -= body.count
-                    return true
-                }) else { return false }
-                send(.data, flags: 0, stream: id, payload: body)
-                inputBytes += body.count
+            guard stateLock.withLock({
+                guard !isClosed, let credit = calls[id]?.window, body.count <= min(sendWindow, credit)
+                else { return false }
+                sendWindow -= body.count
+                calls[id]?.window -= body.count
                 return true
-            }
-            send(.data, flags: HTTP2Frame.endStream, stream: id, payload: [])
+            }) else { return false }
+            send(.data, flags: 0, stream: id, payload: body, input: true)
+            return true
         }
-        inputBytes = body.count
         inputStream = call(method: "streamInputEvent", message: event, clientStreaming: true,
                            onMessage: { _ in }, onClose: { success in
                                if !success { onRejected() }
@@ -254,13 +252,19 @@ nonisolated extension AndroidGRPCConnection {
         finishReading()
     }
 
-    private func send(_ kind: HTTP2Frame.Kind, flags: UInt8, stream: UInt32, payload: [UInt8]) {
+    private func send(
+        _ kind: HTTP2Frame.Kind, flags: UInt8, stream: UInt32, payload: [UInt8], input: Bool = false
+    ) {
         let frame = HTTP2Frame.encode(kind, flags: flags, stream: stream, payload: payload)
-        writeLock.withLock { writeAll(frame) }
+        writeLock.withLock { writeAll(frame, input: input) }
     }
 
-    private func writeAll(_ bytes: [UInt8]) {
+    private func writeAll(_ bytes: [UInt8], input: Bool = false) {
+        let started = SimulatorFrameTrace.enabled ? ProcessInfo.processInfo.systemUptime : 0
         transport.send(content: Data(bytes), completion: .contentProcessed { [weak self] error in
+            if input, error == nil {
+                SimulatorFrameTrace.event("transport \(started) \(ProcessInfo.processInfo.systemUptime)")
+            }
             if error != nil { self?.close() }
         })
     }
@@ -299,6 +303,16 @@ nonisolated extension AndroidGRPCConnection {
             finish(stream, failed: true)
         case .settings:
             if flags & HTTP2Frame.ack == 0 {
+                guard stream == 0, payload.count.isMultiple(of: 6) else { return false }
+                for i in stride(from: 0, to: payload.count, by: 6) where payload[i] == 0 && payload[i + 1] == 4 {
+                    let window = payload[(i + 2)..<(i + 6)].reduce(0) { $0 << 8 | Int($1) }
+                    guard window <= 0x7FFF_FFFF else { return false }
+                    stateLock.withLock {
+                        let delta = window - initialWindow
+                        for id in Array(calls.keys) { calls[id]?.window += delta }
+                        initialWindow = window
+                    }
+                }
                 send(.settings, flags: HTTP2Frame.ack, stream: 0, payload: [])
             }
         case .ping:
@@ -308,9 +322,18 @@ nonisolated extension AndroidGRPCConnection {
         case .goaway:
             return false
         case .windowUpdate:
-            if stream == 0, payload.count == 4 {
-                let increment = payload.reduce(0) { $0 << 8 | Int($1) } & 0x7FFF_FFFF
-                stateLock.withLock { sendWindow = min(sendWindow + increment, 0x7FFF_FFFF) }
+            guard payload.count == 4 else { return false }
+            let increment = payload.reduce(0) { $0 << 8 | Int($1) } & 0x7FFF_FFFF
+            guard increment > 0 else { return false }
+            return stateLock.withLock {
+                if stream == 0 {
+                    guard sendWindow <= 0x7FFF_FFFF - increment else { return false }
+                    sendWindow += increment
+                } else if let credit = calls[stream]?.window {
+                    guard credit <= 0x7FFF_FFFF - increment else { return false }
+                    calls[stream]?.window += increment
+                }
+                return true
             }
         case nil:
             break

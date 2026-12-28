@@ -42,6 +42,12 @@ final class WorkspaceCoordinator {
     private(set) var snapshot = WorkspaceStore.Snapshot()
     nonisolated let snapshotMirror = SnapshotMirror()
     private(set) var isStartingUp = true
+    struct Rename {
+        let token: UUID
+        let name: String
+        let task: Task<Void, Never>
+    }
+    var renameQueue: [UUID: Rename] = [:]
     var autoSaveDelay: TimeInterval = 0.5
     private var queued: [UUID] = []
     private var opening: [UUID: Request] = [:]

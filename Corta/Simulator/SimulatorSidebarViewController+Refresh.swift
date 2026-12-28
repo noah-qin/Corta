@@ -30,18 +30,11 @@ extension SimulatorSidebarViewController {
         }
         model.isLoadingDevices = true
         pendingRefresh = false
+        let registry = SimulatorDeviceRegistry.shared
+        let revision = registry.launchRevision
         let previousDevices = model.availableDevices
         refreshTask = Task { [weak self] in
-            async let iosResult: Result<[CortaIPCDevice], Error> = {
-                do {
-                    return .success(try await SimctlManager.listDevices())
-                } catch {
-                    return .failure(error)
-                }
-            }()
-            async let androidList = AndroidEmulatorManager.listDevices()
-
-            let (iosRes, androidDevices) = await (iosResult, androidList)
+            let (iosRes, androidDevices) = await SimulatorDeviceRegistry.shared.inventory()
             let iosDevices: [CortaIPCDevice]
             let iosError: Error?
             switch iosRes {
@@ -54,17 +47,22 @@ extension SimulatorSidebarViewController {
                 iosDevices = previousDevices.filter { $0.platform != "android" }
                 iosError = error
             }
-            let devices = (iosDevices + androidDevices).sorted(by: Self.deviceOrder)
-
             await MainActor.run {
                 guard let self, self.isPanelOpen, !Task.isCancelled else { return }
                 self.model.isLoadingDevices = false
+                if revision != registry.launchRevision {
+                    self.refreshDevices(autoAttachBooted: autoAttachBooted, preferredUDID: preferredUDID)
+                    return
+                }
+                let devices = registry.includingLaunches(iosDevices + androidDevices).sorted(by: Self.deviceOrder)
                 if let iosError {
                     if devices.isEmpty {
                         self.model.lastError = (iosError as? CortaIPCError)?.message ?? iosError.localizedDescription
                     }
                 } else {
-                    self.model.lastError = nil
+                    if self.model.device == nil {
+                        self.model.lastError = nil
+                    }
                     if self.model.hidError?.localizedCaseInsensitiveContains("timed out") == true {
                         self.model.hidError = nil
                     }
@@ -111,20 +109,27 @@ extension SimulatorSidebarViewController {
         let next = devices.first(where: { $0.state == "Booted" })
             ?? devices.first(where: { $0.name.hasPrefix("iPhone") })
             ?? devices.first
+        model.isBooting = next.map { SimulatorDeviceRegistry.shared.isStarting($0.udid) } ?? false
         model.device = next
         model.selectedDeviceUDID = next?.udid
         updateChromeProfile(for: next)
         if attach, let next, next.state == "Booted" { connectBootedDevice(next.udid) }
     }
 
-    private func connectBootedDevice(_ udid: String) {
-        if !AndroidEmulatorManager.isAndroidUDID(udid) {
-            SimulatorHIDBridge.shared.warmUp(udid: udid)
-        }
+    func connectBootedDevice(_ udid: String) {
         startLiveStream(for: udid)
     }
 
     private func reconcile(_ device: CortaIPCDevice) {
+        let registry = SimulatorDeviceRegistry.shared
+        model.isBooting = registry.isStarting(device.udid)
+        if let error = registry.launchErrors[device.udid.simulatorKey] {
+            if device.state != "Booted" {
+                model.lastError = error
+            } else if model.lastError == error {
+                model.lastError = nil
+            }
+        }
         model.device = device
         updateChromeProfile(for: device)
         guard !model.isBooting else { return }
@@ -135,7 +140,7 @@ extension SimulatorSidebarViewController {
         }
         let matches = AndroidEmulatorManager.isAndroidUDID(id)
             ? androidScreenStream?.udid == id || pendingAndroidStreamUDID == id
-            : screenStream?.udid == id.simulatorKey || pendingIOSStreamUDID == id.simulatorKey
+            : screenStream?.udid == id.simulatorKey || model.nativeDisplayID == id
         if !matches { connectBootedDevice(id) }
     }
 
@@ -150,7 +155,7 @@ extension SimulatorSidebarViewController {
             || androidScreenStream != nil
             || refreshTimer != nil
             || model.isRecording || recordingTask != nil
-            || model.hasLiveStream
+            || model.isPresenting
             || model.previewImage != nil
             || model.bundleId != nil
         guard hadActiveState else { return }

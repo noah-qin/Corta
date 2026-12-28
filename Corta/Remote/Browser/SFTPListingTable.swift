@@ -127,6 +127,14 @@ struct SFTPListingTable: NSViewRepresentable {
 
 private final class SFTPCell: NSTableCellView {
     private static let icons = NSCache<NSString, NSImage>()
+    private static var renewed = ContinuousClock.now
+    private var displayedEntry: SFTPBrowserModel.Entry?
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        Self.icons.removeAllObjects()
+        if let displayedEntry { icon.image = Self.image(displayedEntry) }
+    }
     private let text = NSTextField(labelWithString: "")
     private let icon = NSImageView()
 
@@ -167,6 +175,7 @@ private final class SFTPCell: NSTableCellView {
         case "modified": text.stringValue = entry.modified.map(SFTPBrowserView.modified.string(from:)) ?? "--"
         default:
             text.stringValue = entry.displayName
+            displayedEntry = entry
             icon.image = Self.image(entry)
         }
     }
@@ -176,7 +185,14 @@ private final class SFTPCell: NSTableCellView {
             return NSImage(systemSymbolName: entry.kind.symbolName, accessibilityDescription: nil)
         }
         let ext = (entry.name as NSString).pathExtension
-        let type: UTType = entry.kind == .directory ? .folder : UTType(filenameExtension: ext) ?? .data
+        if ContinuousClock.now - renewed > .seconds(60) {
+            icons.removeAllObjects()
+            renewed = .now
+        }
+        let inferred = ext.isEmpty ? nil : UTType(filenameExtension: ext)
+        let fallback: UTType = entry.name.hasPrefix(".") && ext.isEmpty ? .plainText : .data
+        let type: UTType = entry.kind == .directory ? .folder
+            : inferred.flatMap { $0.isDynamic ? nil : $0 } ?? fallback
         let key = type.identifier as NSString
         if let icon = icons.object(forKey: key) { return icon }
         let icon = NSWorkspace.shared.icon(for: type)

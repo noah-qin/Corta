@@ -45,6 +45,11 @@ nonisolated extension WorkspaceStore {
         let paths = Set(records.flatMap(\.panes).compactMap { pane in
             pane.start.kind == .local ? pane.start.directory : nil
         })
+        if paths.isEmpty {
+            guard current() else { return }
+            try? PrivateFile.removeIfPresent(bookmarkFile)
+            return
+        }
         let previous = bookmarks()
         var entries: [String: Data] = [:]
         var budget = 1_900_000
@@ -73,7 +78,22 @@ nonisolated extension WorkspaceStore {
         guard let url = try? URL(resolvingBookmarkData: data, options: [.withoutUI, .withoutMounting],
                                  relativeTo: nil, bookmarkDataIsStale: &stale),
               url.isFileURL, url.path != path, WorkspacePaneStart.validPath(url.path),
-              (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return nil }
+              (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
+              FileManager.default.isReadableFile(atPath: url.path),
+              FileManager.default.isExecutableFile(atPath: url.path) else { return nil }
+        if stale {
+            Self.bookmarkQueue.async {
+                var entries = bookmarks()
+                guard entries[path] == data,
+                      let refreshed = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil,
+                                                            relativeTo: nil) else { return }
+                entries[path] = refreshed
+                guard let encoded = try? PropertyListEncoder().encode(entries),
+                    encoded.count <= 2_097_152 else { return }
+                try? PrivateFile.replace(at: bookmarkFile, with: encoded, shouldCommit: { bookmarks()[path] == data },
+                                         prepare: { makeOwnerOnly(descriptor: $0) })
+            }
+        }
         return url.path
     }
 }
@@ -87,6 +107,7 @@ struct WorkspacePathControl: NSViewRepresentable {
         let control = NSPathControl()
         control.pathStyle = .standard
         control.isEditable = false
+        control.setAccessibilityLabel(L10n.text("workspace.fullPath"))
         control.target = context.coordinator
         control.action = #selector(Coordinator.choose(_:))
         control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -94,12 +115,15 @@ struct WorkspacePathControl: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSPathControl, context: Context) {
+        view.isEnabled = context.environment.isEnabled
         context.coordinator.select = select
         updateItems(in: view, coordinator: context.coordinator)
     }
 
     func updateItems(in view: NSPathControl, coordinator: Coordinator) {
         // Avoid having AppKit query filesystems while the user edits a path.
+        var path = self.path
+        while path.count > 1 && path.hasSuffix("/") { path.removeLast() }
         guard coordinator.path != path else { return }
         coordinator.path = path
         view.pathItems = (path as NSString).pathComponents.map { component in
@@ -115,7 +139,8 @@ struct WorkspacePathControl: NSViewRepresentable {
         var select: (String) -> Void
         init(_ select: @escaping (String) -> Void) { self.select = select }
         @objc func choose(_ control: NSPathControl) {
-            guard let index = control.pathItems.firstIndex(where: { $0 === control.clickedPathItem }) else { return }
+            guard control.isEnabled, let index = control.pathItems.firstIndex(where: { $0 === control.clickedPathItem })
+        else { return }
             let components = (path as NSString).pathComponents
             guard components.indices.contains(index) else { return }
             select(NSString.path(withComponents: Array(components[...index])))

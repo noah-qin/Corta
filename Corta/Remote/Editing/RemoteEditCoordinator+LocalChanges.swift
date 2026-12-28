@@ -121,18 +121,16 @@ extension RemoteEditCoordinator {
     /// File content I/O never inherits the UI actor, even with approachable
     /// concurrency enabled.
     @concurrent nonisolated func readDigest(at url: URL) async -> String? {
-        guard let before = DigestStamp(url) else { return nil }
-        if let cached = recentDigests.withLock({ $0[url] }), cached.0 == before {
-            return cached.1
-        }
-        guard let digest = RemoteEditStore.sha256Hex(ofFile: url) else { return nil }
-        if DigestStamp(url) == before {
+        try? await Self.coordinatedRead(at: url) { [self] file -> String? in
+            guard let before = DigestStamp(file) else { return nil }
+            if let cached = recentDigests.withLock({ $0[file] }), cached.0 == before { return cached.1 }
+            guard let digest = RemoteEditStore.sha256Hex(ofFile: file), DigestStamp(file) == before else { return nil }
             recentDigests.withLock {
                 if $0.count >= 64 { $0.removeAll(keepingCapacity: true) }
-                $0[url] = (before, digest)
+                $0[file] = (before, digest)
             }
+            return digest
         }
-        return digest
     }
 
     nonisolated struct DigestStamp: Equatable {

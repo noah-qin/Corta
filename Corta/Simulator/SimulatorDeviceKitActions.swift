@@ -33,8 +33,8 @@ nonisolated enum SimulatorNativePose: Equatable {
     }
 }
 
-/// The pose provider owns the motion model. Do not send an accompanying
-/// HID event or wait on a guest display rotation to confirm a button press.
+/// DeviceKit owns the controls and the animation. Watch for a tap with
+/// no subsequent mechanical feedback, including on a cold connection.
 struct SimulatorDeviceKitActions<Fallback: View>: View {
     let udid: String
     let model: SimulatorSidebarModel
@@ -44,7 +44,10 @@ struct SimulatorDeviceKitActions<Fallback: View>: View {
     private var displayInteraction: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { _ in SimulatorRecordings.shared.nativeInteraction(udid) }
-            .onEnded { _ in SimulatorRecordings.shared.nativeInteraction(udid) }
+            .onEnded { value in
+                let recovery = SimulatorPoseRecovery(model: model, start: value.startLocation, end: value.location)
+                SimulatorRecordings.shared.nativeInteraction(udid, recovery: recovery)
+            }
     }
 
     /// Keep the original provider as the only interaction surface, including
@@ -100,15 +103,36 @@ struct SimulatorDeviceKitActions<Fallback: View>: View {
     var body: some View {
         Group {
             if let widgets {
-                if widgets.count == 2 {
+                if widgets.count == 2, model.nativePoseInput != false {
                     controls(widgets)
+                    .simultaneousGesture(displayInteraction, including: .all)
                     .padding(.horizontal, 7)
                     .frame(height: 36)
                     .glassEffect(.regular, in: .capsule)
-                    .simultaneousGesture(displayInteraction, including: .all)
-                    .disabled(model.isRecording || model.isChangingHinge || SimulatorRecordings.shared.blocksPose(udid))
-                } else {
+                    // Mount both Apple controls immediately so their services
+                    // connect while the native 3D model prepares its screens.
+                    .disabled(!model.nativeControlsReady || model.isRecording || model.isChangingHinge
+                        || SimulatorRecordings.shared.blocksPose(udid))
+                    .opacity(model.nativeControlsReady ? 1 : 0)
+                    .overlay {
+                        if !model.nativeControlsReady {
+                            ProgressView()
+                                .controlSize(.small)
+                                .task(id: model.nativeSession) {
+                                    // A synchronous barrier can outlive its caller if the
+                                    // service disconnects. Leave the verified fallback usable.
+                                    let session = model.nativeSession
+                                    try? await Task.sleep(for: .seconds(30))
+                                    guard !Task.isCancelled, session == model.nativeSession,
+                                        model.nativePoseInput == nil else { return }
+                                    model.nativePoseInput = false
+                                }
+                        }
+                    }
+                } else if model.nativeCanvasReady {
                     fallback()
+                } else {
+                    ProgressView().controlSize(.small)
                 }
             } else {
                 ProgressView().controlSize(.small)
@@ -158,7 +182,8 @@ extension SimulatorDeviceKit {
 
 extension SimulatorDeviceKit {
     typealias CanvasProvider = @convention(thin) @MainActor (
-        AnyView, UUID, @escaping @MainActor @Sendable (Double) -> CGFloat
+        AnyView, UUID, @escaping @MainActor @Sendable (Bool) -> Void,
+        @escaping @MainActor @Sendable (Double) -> CGFloat
     ) -> AnyView
 
     private static var canvasAdapter: UnsafeMutableRawPointer?
@@ -170,9 +195,7 @@ extension SimulatorDeviceKit {
         ]
         return frameworks.allSatisfy { name, identifier in
             let path = root.appendingPathComponent(name + ".framework")
-            guard let bundle = Bundle(url: path),
-                bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "699.4"
-            else { return false }
+            guard Bundle(url: path) != nil else { return false }
             return isAppleFramework(path, identifier: identifier)
         }
     }
@@ -181,7 +204,7 @@ extension SimulatorDeviceKit {
         guard await openDeviceKit(requiringPoses: true) != nil,
             await checkedCanvas.value, !Task.isCancelled else { return nil }
         if canvasAdapter == nil { canvasAdapter = loadAdapter("CortaNativeCanvas.dylib") }
-        guard let canvasAdapter, let symbol = dlsym(canvasAdapter, "CortaNativeDuoCanvasV2") else { return nil }
+        guard let canvasAdapter, let symbol = dlsym(canvasAdapter, "CortaNativeDuoCanvasV3") else { return nil }
         return unsafeBitCast(symbol, to: CanvasProvider.self)
     }
 

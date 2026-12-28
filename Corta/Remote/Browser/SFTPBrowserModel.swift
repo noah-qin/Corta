@@ -372,16 +372,31 @@ final class SFTPBrowserModel {
         dragStagingDirectories.append(staging)
         let remotePath = Self.joinPath(directory, entry.name)
         let local = FileDropStorage.destination(in: staging).appendingPathComponent(Self.localFileName(entry.name))
-        return try await withCheckedThrowingContinuation { continuation in
-            transferQueue.enqueue(
-                SFTPTransferQueue.Plan(
-                    isUpload: false, remotePath: remotePath, localURL: local,
-                    sourceSize: entry.size, sourceModified: entry.modified)
-            ) { [weak self] result in
-                if case .failure = result { self?.removeDragCopy(staging) }
-                continuation.resume(with: result.mapError { $0 as any Error })
+        let id = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                transferQueue.enqueue(
+                    SFTPTransferQueue.Plan(
+                        isUpload: false, remotePath: remotePath, localURL: local,
+                        sourceSize: entry.size, sourceModified: entry.modified), id: id
+                ) { [weak self] result in
+                    if case .failure = result { self?.removeDragCopy(staging) }
+                    continuation.resume(with: result.mapError { $0 as any Error })
+                }
             }
+        } onCancel: { [weak self] in
+            Task { @MainActor in self?.transferQueue.cancelTransfer(id) }
         }
+    }
+
+    /// Detach the exact private directory from window cleanup. The service
+    /// or preview now owns the file until it has finished reading.
+    func retainExport(_ url: URL) -> URL? {
+        guard let index = dragStagingDirectories.firstIndex(where: {
+            FileDropStorage.destination(in: $0).standardizedFileURL
+                    == url.deletingLastPathComponent().standardizedFileURL
+        }) else { return nil }
+        return dragStagingDirectories.remove(at: index)
     }
 
     /// The system has its own copy once the provider's completion returns.

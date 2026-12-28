@@ -37,7 +37,29 @@ extension CortaCLICommand {
         guard let subcommand = arguments.first else {
             return .success(.simHelp)
         }
-        let rest = Array(arguments.dropFirst())
+        var rest = Array(arguments.dropFirst())
+        if let index = rest.firstIndex(where: { ["--expect-udid", "--selection-epoch"].contains($0) }) {
+            let option = rest[index]
+            let error = ParseError(message: "Invalid selection guard.", usage: simHelpText)
+            guard rest.indices.contains(index + 1), !rest[index + 1].hasPrefix("--"), !rest[index + 1].isEmpty else {
+                return .failure(error)
+            }
+            let value = rest[index + 1]
+            rest.removeSubrange(index...index + 1)
+            guard !rest.contains(option) else { return .failure(error) }
+            return parseSim([subcommand] + rest).flatMap { command in
+                guard case let .operation(action, original, json) = command.asOperation else { return .failure(error) }
+                var params = original
+                if option == "--expect-udid" {
+                    params.expectedUDID = value
+                } else if let epoch = UInt64(value) {
+                    params.selectionEpoch = epoch
+                } else {
+                    return .failure(error)
+                }
+                return .success(.operation(action, params, json: json))
+            }
+        }
         if ["tap", "swipe", "close"].contains(subcommand),
             let index = rest.firstIndex(of: subcommand == "close" ? "--udid" : "--units")
         {
@@ -74,6 +96,24 @@ extension CortaCLICommand {
                 return parseOperation(action, rest)
             }
             return .failure(ParseError(message: "Unknown sim subcommand '\(subcommand)'.", usage: simHelpText))
+        }
+    }
+
+    private var asOperation: Self {
+        switch self {
+        case let .simRun(name, id, platform, app, bundle, json):
+            .operation(.simRun, .init(device: name, udid: id, app: app, bundleId: bundle,
+                                      platform: platform), json: json)
+        case let .simScreenshot(path, id, json):
+            .operation(.simScreenshot, .init(udid: id, out: path), json: json)
+        case let .simTap(x, y, id, json):
+            .operation(.simTap, .init(udid: id, x: x, y: y), json: json)
+        case let .simSwipe(x, y, endX, endY, duration, id, json):
+            .operation(.simSwipe, .init(udid: id, fromX: x, fromY: y, toX: endX, toY: endY, duration: duration),
+                       json: json)
+        case let .simClose(shutdown, json):
+            .operation(.simClose, .init(shutdown: shutdown), json: json)
+        default: self
         }
     }
 
@@ -159,6 +199,8 @@ extension CortaCLICommand {
             guard ["in", "out"].contains(value), (params.x == nil) == (params.y == nil) else {
                 return .failure(usageError)
             }
+        case .simHinge:
+            guard let angle = Int(value), (0...180).contains(angle) else { return .failure(usageError) }
         case .simRotate:
             guard ["left", "right"].contains(value) else { return .failure(usageError) }
         case .simRecord:

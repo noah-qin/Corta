@@ -39,10 +39,21 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
         return id == primaryID ? .unfold : .fold
     }
 
-    /// The native model already renders the installed panel at its own
-    /// angle. Never turn the chassis again when the active screen changes.
-    func previewOrientation(nativeDuo: Bool) -> Orientation? {
-        nativeDuo ? deviceOrientation : Orientation(rawValue: orientation)
+    /// CoreDevice v6 reports the pose in the active digitizer's axes.
+    /// With the Duo's long edge vertical the cover reports portrait, but
+    /// the open panel reports landscapeRight. The picker and XCTest use
+    /// the hinge's axes on both panels. Never infer this from app rotation.
+    var chassisOrientation: Orientation? {
+        hingeAction == .fold ? deviceOrientation?.rotated(.left) : deviceOrientation
+    }
+
+    /// A live single-screen IOSurface is fixed to the chassis. SpringBoard
+    /// and portrait-only apps can keep reporting rot0 for all four poses.
+    /// Screenshots have already been turned into display coordinates.
+    func previewOrientation(nativeDuo: Bool, liveSingleScreen: Bool = false) -> Orientation? {
+        if nativeDuo { return chassisOrientation }
+        if liveSingleScreen, integratedIDs.count == 1, let chassisOrientation { return chassisOrientation }
+        return Orientation(rawValue: orientation)
     }
 
     var visibleSize: CGSize? {
@@ -50,12 +61,20 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
         return rotation.isLandscape ? CGSize(width: nativeSize.height, height: nativeSize.width) : nativeSize
     }
 
-    func digitizerPoint(_ visible: CGPoint) -> CGPoint {
-        switch Orientation(rawValue: orientation) {
-        case .portrait, nil: visible
-        case .landscapeRight: CGPoint(x: visible.y, y: 1 - visible.x)
-        case .portraitUpsideDown: CGPoint(x: 1 - visible.x, y: 1 - visible.y)
-        case .landscapeLeft: CGPoint(x: 1 - visible.y, y: visible.x)
+    // The live overlay is inside rotationEffect, so SwiftUI already
+    // converted its points back to surface axes. Screenshots are upright.
+    func digitizerPoint(_ visible: CGPoint, surfaceLocal: Bool = false) -> CGPoint {
+        var point = CGPoint(x: min(1, max(0, visible.x)), y: min(1, max(0, visible.y)))
+        if !surfaceLocal { point = Self.inverse(point, rotation: Orientation(rawValue: orientation)) }
+        return Self.inverse(point, rotation: nativeOrientation)
+    }
+
+    private static func inverse(_ point: CGPoint, rotation: Orientation?) -> CGPoint {
+        switch rotation {
+        case .portrait, nil: point
+        case .landscapeRight: CGPoint(x: point.y, y: 1 - point.x)
+        case .portraitUpsideDown: CGPoint(x: 1 - point.x, y: 1 - point.y)
+        case .landscapeLeft: CGPoint(x: 1 - point.y, y: point.x)
         }
     }
 
@@ -65,17 +84,20 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
 
     static func current(udid: String, timeout: Double = 4) async -> Self? {
         let arguments = ["devicectl", "device", "info", "displays", "--device", udid, "--json-output", "-", "--quiet"]
-        guard let output = try? await SimctlManager.runXcrun(arguments, timeoutSeconds: timeout),
+        guard let output = try? await SimulatorProbes.shared.request(udid.simulatorKey, run: {
+            try await SimctlManager.runXcrun(arguments, timeoutSeconds: timeout)
+        }),
             !Task.isCancelled, output.status == 0, DeviceControlJSON.valid(output.stdout) else { return nil }
         return activeDisplay(in: output.stdout)
     }
 
     static func confirmed(udid: String) async throws -> Self {
-        try await confirm { await current(udid: udid, timeout: 8) }
+        try await confirm { await current(udid: udid) }
     }
 
     static func confirm(probe: () async -> Self?) async throws -> Self {
-        for _ in 0..<2 {
+        for attempt in 0..<2 {
+            if attempt > 0 { try await Task.sleep(for: .milliseconds(100)) }
             try Task.checkCancellation()
             let panel = await probe()
             try Task.checkCancellation()
@@ -87,13 +109,12 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
     static func activeDisplay(in data: Data) -> Self? {
         guard let result = try? JSONDecoder().decode(Response.self, from: data).result else { return nil }
         let integrated = result.displays.filter { $0.type.integrated != nil }
-        let active = integrated.filter { $0.active == true }
         let ids = integrated.compactMap(\.displayId)
-        guard integrated.allSatisfy({ $0.active != nil }),
-            active.count == 1, let display = active.first, let id = display.displayId,
+        guard let display = selectedDisplay(in: integrated), let id = display.displayId, id > 0,
             ids.count == integrated.count, Set(ids).count == ids.count,
             let angle = Self.rotation(display.currentOrientation) else { return nil }
         let primary = integrated.filter { $0.primary == true }
+        guard primary.count <= 1 else { return nil }
         var panel = Self(id: id, type: 0, orientation: angle.rawValue, lit: true)
         panel.integratedIDs = ids
         panel.primaryID = primary.count == 1 ? primary.first?.displayId : nil
@@ -105,6 +126,17 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
             panel.nativeSize = CGSize(width: size[0], height: size[1])
         }
         return panel
+    }
+
+    private static func selectedDisplay(in integrated: [Display]) -> Display? {
+        // devicectl v6 can omit "active" on the only built-in display (iPhone Air).
+        // An explicit false still wins. A Duo's primary display can be inactive.
+        if integrated.count == 1, let only = integrated.first, only.primary == true, only.active == nil {
+            return only
+        }
+        guard integrated.allSatisfy({ $0.active != nil }) else { return nil }
+        let active = integrated.filter { $0.active == true }
+        return active.count == 1 ? active.first : nil
     }
 
     private static func rotation(_ value: String?) -> Orientation? {
@@ -157,7 +189,9 @@ nonisolated struct SimulatorIntegratedPanel: Sendable, Equatable {
 nonisolated enum DeviceControlJSON {
     static func valid(_ data: Data) -> Bool {
         guard let header = try? JSONDecoder().decode(Header.self, from: data) else { return false }
-        return header.info.outcome == "success" && (1...6).contains(header.info.jsonVersion)
+        guard header.info.outcome == "success", header.info.jsonVersion > 0 else { return false }
+        // Forward compatibility is limited to payloads with a fully understood display schema.
+        return header.info.jsonVersion <= 6 || SimulatorIntegratedPanel.activeDisplay(in: data) != nil
     }
 
     private struct Header: Decodable {
@@ -180,21 +214,25 @@ actor SimulatorPreviewDisplay {
         let expires: ContinuousClock.Instant
     }
 
-    private var last: Entry?
-    private var revision = 0
+    private var entries: [String: Entry] = [:]
+    private var revisions: [String: Int] = [:]
 
-    func invalidate(_ id: String) {
-        revision &+= 1
-        if last?.id == id { last = nil }
+    func invalidate(_ id: String) async {
+        let key = id.simulatorKey
+        revisions[key, default: 0] &+= 1
+        entries[key] = nil
+        await SimulatorProbes.shared.invalidate(key)
     }
 
     func resolve(_ id: String) async throws -> (displayID: UInt32, update: SimulatorIntegratedPanel?) {
-        if let last, last.id == id, ContinuousClock.now < last.expires { return (last.displayID, nil) }
-        let token = revision
+        let key = id.simulatorKey
+        if let last = entries[key], ContinuousClock.now < last.expires { return (last.displayID, nil) }
+        let token = revisions[key]
         let panel = try await SimulatorIntegratedPanel.confirmed(udid: id)
-        if token != revision { return (panel.id, nil) }
+        guard revisions[key] == token else { throw CancellationError() }
         if panel.integratedIDs.count == 1 {
-            last = Entry(id: id, displayID: panel.id, expires: .now + .seconds(30))
+            entries = entries.filter { $0.value.expires > .now }
+            entries[key] = Entry(id: key, displayID: panel.id, expires: .now + .seconds(30))
         }
         return (panel.id, panel)
     }

@@ -70,9 +70,10 @@ struct AndroidPointerView: NSViewRepresentable {
         }
         var onTouch: ((CGPoint, SimulatorHIDBridge.TouchPhase) -> Void)?
         private var multi = false
-        private var swipe: AndroidDrawerSwipe?
-        private var probe: Task<Void, Never>?
-        private var inDrawer = false
+        private var magnifying = false
+        private var panStart: (CGPoint, CGPoint)?
+        private var moves = 0
+        private var downTime: TimeInterval = 0
         private var glide: Task<Void, Never>?
         private var dragging = false
         private var lastPoint = CGPoint.zero
@@ -82,48 +83,58 @@ struct AndroidPointerView: NSViewRepresentable {
         override func mouseDown(with event: NSEvent) {
             guard !event.modifierFlags.contains(.command) else { super.mouseDown(with: event); return }
             releaseInput()
+            guard !magnifying else { return }
+            if zoomed, CGEventSource.keyState(.combinedSessionState, key: 49),
+            let clip = enclosingScrollView?.contentView {
+                panStart = (event.locationInWindow, clip.bounds.origin)
+                return
+            }
+            moves = 0
+            downTime = event.timestamp
+            SimulatorFrameTrace.event("event \(event.timestamp)")
             multi = event.modifierFlags.contains(.option)
             dragging = true
             touch(event, .began)
-            if !multi, !zoomed { swipe = AndroidDrawerSwipe(lastPoint, at: event.timestamp) }
         }
 
         override func mouseDragged(with event: NSEvent) {
-            guard dragging, glide == nil else { return }
-            touch(event, .moved)
-            swipe?.move(lastPoint, at: event.timestamp)
-            guard probe == nil, swipe?.canProbe == true,
-                let serial = AndroidEmulatorManager.cachedSerial(for: udid) else { return }
-            probe = Task { [weak self] in
-                let open = await AndroidDrawerSwipe.isOpen(serial: serial)
-                guard !Task.isCancelled else { return }
-                self?.inDrawer = open
+            if let (origin, offset) = panStart, let scroll = enclosingScrollView {
+                let clip = scroll.contentView
+                let point = event.locationInWindow
+                let x = offset.x + (origin.x - point.x) / scroll.magnification
+                let y = offset.y + (origin.y - point.y) * (clip.isFlipped ? -1 : 1) / scroll.magnification
+                let target = CGRect(origin: CGPoint(x: x, y: y), size: clip.bounds.size)
+            clip.scroll(to: clip.constrainBoundsRect(target).origin)
+                scroll.reflectScrolledClipView(clip)
+                return
             }
+            guard dragging, !magnifying, glide == nil else { return }
+            moves += 1
+            touch(event, .moved)
         }
 
         override func mouseUp(with event: NSEvent) {
-            guard dragging, glide == nil else { return }
+            panStart = nil
+            guard dragging, !magnifying, glide == nil else { return }
             let end = position(event)
-            let landing = swipe?.landing(at: end, lifted: event.timestamp, inDrawer: inDrawer)
-            cancelProbe()
-            if end != lastPoint {
-                lastPoint = end
-                touch(end, .moved)
-            }
-            guard let landing else {
+            let start = lastPoint
+            let samples = AndroidPointerSamples.interpolate(from: start, to: end, bounds: bounds.size,
+                                                            moves: moves, elapsed: event.timestamp - downTime)
+            if !multi, !samples.isEmpty {
+                glide = Task { [weak self] in
+                    for sample in samples {
+                        guard let self, self.dragging, !Task.isCancelled else { return }
+                        self.lastPoint = sample
+                        self.touch(self.lastPoint, .moved)
+                        try? await Task.sleep(for: .milliseconds(6))
+                    }
+                    guard !Task.isCancelled else { return }
+                    self?.releaseInput()
+                }
+            } else {
+                if end != lastPoint { touch(end, .moved) }
                 dragging = false
                 touch(end, .ended)
-                return
-            }
-            glide = Task { [weak self] in
-                for step in 1...4 {
-                    do { try await Task.sleep(for: .milliseconds(8)) } catch { return }
-                    guard let self, self.dragging, !Task.isCancelled else { return }
-                    let y = end.y + (landing.y - end.y) * CGFloat(step) / 4
-                    self.lastPoint = CGPoint(x: end.x, y: y)
-                    self.touch(self.lastPoint, .moved)
-                }
-                self?.releaseInput()
             }
         }
 
@@ -143,15 +154,24 @@ struct AndroidPointerView: NSViewRepresentable {
             super.viewWillMove(toWindow: newWindow)
         }
 
-        private func cancelProbe() {
-            probe?.cancel()
-            probe = nil
-            swipe = nil
-            inDrawer = false
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self)
+            guard let window, let scroll = enclosingScrollView else { return }
+            center.addObserver(self, selector: #selector(willZoom),
+                               name: NSScrollView.willStartLiveMagnifyNotification, object: scroll)
+            center.addObserver(self, selector: #selector(didZoom),
+                               name: NSScrollView.didEndLiveMagnifyNotification, object: scroll)
+            center.addObserver(self, selector: #selector(releaseInput),
+                               name: NSWindow.didResignKeyNotification, object: window)
         }
 
-        private func releaseInput() {
-            cancelProbe()
+        @objc private func willZoom() { releaseInput(); magnifying = true }
+        @objc private func didZoom() { magnifying = false }
+
+        @objc private func releaseInput() {
+            panStart = nil
             glide?.cancel()
             glide = nil
             if dragging {
@@ -181,6 +201,7 @@ struct AndroidPointerView: NSViewRepresentable {
         override func rightMouseUp(with event: NSEvent) { mouse(event, buttons: 0) }
 
         override func scrollWheel(with event: NSEvent) {
+            if magnifying { return }
             if zoomed { super.scrollWheel(with: event); return }
             mouse(event, buttons: 0)
             let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 120
@@ -188,6 +209,7 @@ struct AndroidPointerView: NSViewRepresentable {
         }
 
         private func mouse(_ event: NSEvent, buttons: Int) {
+            guard !magnifying else { return }
             let point = display.pixel(position(event), udid: udid)
             secondary = buttons == 0 ? nil : point
             send(.mouse(x: point.x, y: point.y, buttons: buttons))

@@ -177,7 +177,7 @@ struct SimulatorDevicePickerPopover: View {
                         size: CortaDesign.Metrics.circularButtonSmall,
                         iconSize: 11,
                         role: .destructive,
-                        disabled: selectedDevice == nil,
+                        disabled: selectedDevice == nil || selectedDevice?.state == "Booting",
                         action: onErase)
 
                     CortaCircularGlassButton(
@@ -187,7 +187,7 @@ struct SimulatorDevicePickerPopover: View {
                         size: CortaDesign.Metrics.circularButtonSmall,
                         iconSize: 11,
                         role: .destructive,
-                        disabled: selectedDevice == nil,
+                        disabled: selectedDevice == nil || selectedDevice?.state == "Booting",
                         action: onDelete)
 
                     CortaCircularGlassButton(
@@ -289,7 +289,7 @@ private struct DeviceRow: View {
     var body: some View {
         Button(action: onSelect) {
             HStack(spacing: 8) {
-                CortaStatusDot(state: isBooted ? .running : .idle)
+                CortaStatusDot(state: item.state == "Booting" ? .booting : (isBooted ? .running : .idle))
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: item.name)
@@ -304,7 +304,10 @@ private struct DeviceRow: View {
 
                 Spacer(minLength: 6)
 
-                if isBooted {
+                if item.state == "Booting" {
+                    ProgressView().controlSize(.small)
+                        .accessibilityLabel(L10n.format("simulator.sidebar.booting", item.name))
+                } else if isBooted {
                     Text(L10n.text("simulator.picker.runningBadge"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(CortaDesign.Colors.statusRunning)

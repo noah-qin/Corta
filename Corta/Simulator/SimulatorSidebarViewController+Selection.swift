@@ -24,12 +24,16 @@ import UniformTypeIdentifiers
 extension SimulatorSidebarViewController {
     func selectDevice(_ chosen: CortaIPCDevice) {
         onTargetChange?()
-        bootTask?.cancel()
-        bootTask = nil
+        let registry = SimulatorDeviceRegistry.shared
+        let starting = registry.isStarting(chosen.udid)
+        var chosen = chosen
+        if starting { chosen.state = "Booting" }
         if model.device?.udid.simulatorKey != chosen.udid.simulatorKey {
             beginDeviceSwitchTransition(toBooted: chosen.state == "Booted")
             stopPolling()
-            stopLiveStream(resetOrientation: false)
+            // A visible pose awaiting its acknowledgement belongs to the
+            // outgoing device, even while the next live screen connects.
+            stopLiveStream(resetOrientation: isRotatingLocally)
             stopActiveRecordingIfNeeded()
             setKeyboardCapture(false)
             model.isShowingInspector = false
@@ -41,78 +45,61 @@ extension SimulatorSidebarViewController {
         model.selectedDeviceUDID = chosen.udid
         model.device = chosen
         model.bundleId = nil
-        model.lastError = nil
+        model.isBooting = starting
+        model.lastError = chosen.state == "Booted" ? nil : registry.launchErrors[chosen.udid.simulatorKey]
         model.hidError = nil
         updateChromeProfile(for: chosen)
         if chosen.state == "Booted" {
-            model.isBooting = false
-            if !AndroidEmulatorManager.isAndroidUDID(chosen.udid) {
-                SimulatorHIDBridge.shared.warmUp(udid: chosen.udid)
-            }
-            startLiveStream(for: chosen.udid)
+            connectBootedDevice(chosen.udid)
         } else {
             stopLiveStream(animateSidebar: true)
             stopPolling()
             model.previewImage = nil
-            model.isBooting = false
         }
     }
 
     func bootSelectedDevice() {
+        guard let target = model.selectedDevice, !model.isBooting else { return }
         onTargetChange?()
-        guard let target = model.selectedDevice else { return }
-        let wasAlreadyBooted = target.state == "Booted"
-        let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
-        stopActiveRecordingIfNeeded()
-        setKeyboardCapture(false)
-        bootTask?.cancel()
-        stopLiveStream(animateSidebar: true)
-        stopPolling()
-        model.device = target
-        model.selectedDeviceUDID = target.udid
-        model.isBooting = true
-        model.previewImage = nil
-        model.lastError = nil
-        model.hidError = nil
-        updateChromeProfile(for: target)
-
-        bootTask = Task { [weak self] in
-            do {
-                if isAndroid {
-                    _ = try await AndroidEmulatorManager.bootIfNeeded(udid: target.udid)
-                } else {
-                    try await SimctlManager.bootIfNeeded(udid: target.udid)
-                }
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    guard let self else { return }
-                    var booted = target
-                    booted.state = "Booted"
-                    self.model.device = booted
-                    self.model.isBooting = false
-                    if !wasAlreadyBooted {
-                        SimulatorLifecycleTracker.shared.markBootedByCorta(udid: booted.udid)
-                    }
-                    if !isAndroid {
-                        SimulatorHIDBridge.shared.warmUp(udid: booted.udid)
-                    }
-                    self.startLiveStream(for: booted.udid)
-                    self.refreshDevices(autoAttachBooted: false)
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    guard let self else { return }
-                    self.model.isBooting = false
-                    self.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                }
+        SimulatorDeviceRegistry.shared.launch(target) {
+            if AndroidEmulatorManager.isAndroidUDID(target.udid) {
+                try await AndroidEmulatorManager.bootIfNeeded(udid: target.udid)
+            } else {
+                try await SimctlManager.bootIfNeeded(udid: target.udid)
             }
         }
     }
 
+    func launchChanged(_ device: CortaIPCDevice, error: String?) {
+        let key = device.udid.simulatorKey
+        if let index = model.availableDevices.firstIndex(where: { $0.udid.simulatorKey == key }) {
+            model.availableDevices[index] = device
+        } else {
+            model.availableDevices.append(device)
+        }
+        let starting = device.state == "Booting"
+        if model.device?.udid.simulatorKey == key {
+            model.isBooting = starting
+            model.device = device
+            model.lastError = error
+            if starting {
+                stopActiveRecordingIfNeeded()
+                setKeyboardCapture(false)
+                stopLiveStream(animateSidebar: true)
+                stopPolling()
+                clearTransitionOverlay()
+                model.previewImage = nil
+                model.hidError = nil
+            } else if error == nil {
+                connectBootedDevice(device.udid)
+            }
+        }
+        if !starting { refreshDevices(autoAttachBooted: false) }
+    }
+
     func shutdownActiveDevice() {
         onTargetChange?()
-        guard let active = model.device else { return }
+        guard let active = model.device, !model.isBooting else { return }
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(active.udid)
         stopActiveRecordingIfNeeded()
         setKeyboardCapture(false)

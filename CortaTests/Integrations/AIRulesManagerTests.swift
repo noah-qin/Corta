@@ -21,6 +21,23 @@ import Testing
 
 @Suite("AIRulesManager")
 struct AIRulesManagerTests {
+    @Test func agentSkillIsOptInAndPreservesUnmanagedContent() throws {
+        let home = try makeTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let manager = AIRulesManager(homeDirectory: home)
+        let url = AIAgentKind.antigravity.fileURL(in: home)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(manager.installOrUpdate(for: .antigravity) == nil)
+        let contents = try String(contentsOf: url, encoding: .utf8)
+        #expect(contents.hasPrefix("---\n") && contents.contains("corta sim status"))
+        #expect(!contents.contains("CORTA_IPC_TOKEN="))
+        #expect(manager.remove(for: .antigravity) == nil)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        try "Independent skill".write(to: url, atomically: true, encoding: .utf8)
+        #expect(manager.installOrUpdate(for: .antigravity) != nil)
+        #expect(try String(contentsOf: url, encoding: .utf8) == "Independent skill")
+    }
+
     private func makeTempHome() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("corta-ai-rules-\(UUID().uuidString)", isDirectory: true)
@@ -32,6 +49,8 @@ struct AIRulesManagerTests {
     func promptIsEnglishAndGated() {
         let block = AIRulesManager.managedBlock
         #expect(block.contains("CORTA_SOCKET"))
+        #expect(block.contains("TERM_PROGRAM=Corta"))
+        #expect(block.contains("--expect-udid") && block.contains("--selection-epoch"))
         #expect(block.contains("corta sim run"))
         #expect(block.contains("corta sim screenshot"))
         #expect(block.contains(AIRulesManager.startMarker))

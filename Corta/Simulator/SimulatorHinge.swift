@@ -27,7 +27,13 @@ nonisolated enum SimulatorHingeAction: Int, Sendable {
 
 extension SimulatorSidebarModel {
     var isDualScreenIOS: Bool {
-        !isAndroid && (activeIOSPanel?.integratedIDs.count ?? chromeProfile.displays.count) == 2
+        guard !isAndroid else { return false }
+        if let activeIOSPanel { return activeIOSPanel.integratedIDs.count == 2 }
+        if chromeProfile.displays.count == 2 { return true }
+        // The list already supplied this type, even for a renamed device.
+        // Avoid a short-lived raw subscription while chrome assets load.
+        guard let id = device?.udid else { return false }
+        return SimctlManager.deviceTypeIdentifier(for: id) == "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"
     }
 
     var usesNativeDuo: Bool { isDualScreenIOS && frameStyle == .device }
@@ -53,7 +59,7 @@ extension SimulatorSidebarModel {
     }
 
     var hingeAction: SimulatorHingeAction? {
-        guard isActiveBooted, !isAndroid, hasLiveStream || previewImage != nil else { return nil }
+        guard isActiveBooted, !isAndroid, isPresenting || previewImage != nil else { return nil }
         return activeIOSPanel?.hingeAction
     }
 }
@@ -78,7 +84,7 @@ extension SimulatorSidebarViewController {
                 guard !Task.isCancelled, let self, self.model.device?.udid == udid else { return }
                 self.applyDisplay(panel)
                 self.screenStream?.selectPanel(panel)
-                if !self.model.hasLiveStream { self.refreshPreviewSoon() }
+                if !self.model.isPresenting { self.refreshPreviewSoon() }
             } catch {
                 guard !Task.isCancelled, let self, self.model.device?.udid == udid else { return }
                 self.screenStream?.refreshPanel()

@@ -60,21 +60,40 @@ extension RemoteEditCoordinator {
         from source: URL, at snapshot: URL, rootURL: URL
     ) async throws {
         try RemoteEditStore.secureCopy(at: snapshot, rootURL: rootURL)
-        var coordinationError: NSError?
-        var result: Result<Void, Error>?
-        NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &coordinationError) { url in
-            result = Result {
-                guard url.standardizedFileURL == source.standardizedFileURL,
-                    RemoteEditStore.contains(url, in: rootURL) else { throw POSIXError(.EACCES) }
-                let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                guard info.isRegularFile == true, info.isSymbolicLink != true else { throw POSIXError(.EACCES) }
-                try FileManager.default.copyItem(at: url, to: snapshot)
+        try await coordinatedRead(at: source) { url in
+            guard RemoteEditStore.contains(url, in: rootURL) else { throw POSIXError(.EACCES) }
+            try FileManager.default.copyItem(at: url, to: snapshot)
+        }
+        try RemoteEditStore.secureCopy(at: snapshot, rootURL: rootURL)
+    }
+
+    private nonisolated static let coordination = DispatchQueue(label: "Corta.RemoteEdit.Read", qos: .utility)
+
+    nonisolated static func coordinatedRead<T: Sendable>(
+        at source: URL, _ read: @escaping @Sendable (URL) throws -> T
+    ) async throws -> T {
+        try Task.checkCancellation()
+        return try await withCheckedThrowingContinuation { continuation in
+            coordination.async {
+                let timeout = DispatchWorkItem { NSLog("Corta remote edit is still waiting for file coordination") }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5, execute: timeout)
+                defer { timeout.cancel() }
+                var failure: NSError?
+                var result: Result<T, Error>?
+                NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &failure) { url in
+                    result = Result {
+                        guard url.standardizedFileURL == source.standardizedFileURL,
+                              DigestStamp(url) != nil else { throw POSIXError(.EACCES) }
+                        return try read(url)
+                    }
+                }
+                if let failure {
+                    continuation.resume(throwing: failure)
+                } else {
+                    continuation.resume(with: result ?? .failure(POSIXError(.EIO)))
+                }
             }
         }
-        if let coordinationError { throw coordinationError }
-        guard let result else { throw POSIXError(.EIO) }
-        try result.get()
-        try RemoteEditStore.secureCopy(at: snapshot, rootURL: rootURL)
     }
 
     /// The prompt's Dismiss: not this edit. The copy stays watched, and the

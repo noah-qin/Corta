@@ -25,6 +25,12 @@ nonisolated struct AndroidDisplayGeometry: Equatable, Sendable {
 
     var activePanel: CGSize?
     var displayID: UInt64?
+    var supportedSizes: [CGSize] = []
+
+    func supports(_ size: CGSize) -> Bool {
+        supportedSizes.isEmpty || supportedSizes.contains(size)
+            || supportedSizes.contains(CGSize(width: size.height, height: size.width))
+    }
 
     static func parse(_ dump: String, panel: CGSize) -> Self? {
         let screens = dump.split(separator: "\n").filter {
@@ -33,7 +39,21 @@ nonisolated struct AndroidDisplayGeometry: Equatable, Sendable {
         guard let first = screens.first else {
             return AndroidEmulatorManager.parseDisplayCornerRadii(from: dump).map { Self(corners: $0) }
         }
-        guard screens.count > 1 else { return read(String(first), panel: panel) }
+        if screens.count == 1 {
+            var geometry = read(String(first), panel: panel)
+            geometry.supportedSizes = first.matches(of: /width=(\d+),\s*height=(\d+),\s*fps=/)
+                .prefix(64).compactMap { match in
+                    guard let width = Int(match.1), let height = Int(match.2),
+                          (1...8192).contains(width), (1...8192).contains(height) else { return nil }
+                    return CGSize(width: width, height: height)
+                }
+            if let match = first.firstMatch(of: /uniqueId="local:[^"]+",\s*(\d+) x (\d+),/),
+                let width = Int(match.1), let height = Int(match.2),
+                (1...8192).contains(width), (1...8192).contains(height) {
+                geometry.activePanel = CGSize(width: width, height: height)
+            }
+            return geometry
+        }
         let powered = screens.filter { $0.contains("state ON,") && !$0.contains("committedState OFF") }
         guard powered.count == 1, let info = powered.first,
             let start = info.range(of: "uniqueId=\"local:")?.upperBound,

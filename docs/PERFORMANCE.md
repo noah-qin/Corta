@@ -2,6 +2,25 @@
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
+## Measuring the simulator preview
+
+Set `CORTA_SIMULATOR_METRICS=1` for a diagnostic run and capture stderr.
+Use `python3 scripts/simulator/frames.py trace.log` on a single-window run.
+A positive Metal drawable presentation timestamp counts as a displayed
+frame. A zero timestamp counts as a discarded submission. The summary
+reports first-to-last frame rate and p50, p95 and p99 times for display
+intervals, submission to presentation and GPU execution. Idle content
+produces no continuous frame stream. Separate idle and animated intervals.
+
+Android additionally records stream generations, source sequence numbers,
+input events and local transport completion. A transport completion only
+confirms the host write. Use an instrumented guest with a visible response
+to identify the frame caused by a specific input event. Apple's native
+DeviceView owns its renderer and does not contribute Metal timing events
+to this trace. See [live test setup](../scripts/simulator-runner/README.md).
+
+## Performance goals
+
 Performance is the first priority (`DESIGN.md` §1). This document states
 the targets, the rules that protect them, and how they are measured.
 
@@ -2235,10 +2254,22 @@ request and the revised filter. The reference was the same launcher
 scene at panel resolution downsampled with Lanczos. The result depends
 on the scene and the output size.
 
-Standard and Low memory request up to 1.6 times the backing-pixel edge
-before rounding up to a 128-pixel step. The extra sampling stops at 2048
-pixels. Larger previews can still use the panel's full resolution. Power
-saver skips the extra sampling. Frame export bypasses preview scaling.
+Standard and Low memory request up to 2.5 times the backing-pixel edge,
+rounded up in 128-pixel steps. Extra sampling stops at 3072 pixels and
+never exceeds the panel resolution. For example, a 1262-pixel preview
+can use the full 1344 × 2992 Pixel panel. Motion keeps the same source.
+Power saver and serious or critical thermal pressure skip extra sampling.
+Frame export bypasses preview scaling.
+
+A Pixel 10 Pro XL test delivered 1344 × 2992 pixels to a 571 × 1272
+drawable. Across 11.917 seconds, Metal presented 703 frames (58.91 FPS)
+and dropped six. This window measurement preceded the final pixel alignment
+and first-subscription changes. Two subsequent offscreen runs with repeated
+layout each used one full-resolution subscription and received 402 and
+400 consecutive frames. Neither run measures presentation timing.
+With the SDK skin over a solid black screen, the green background was
+absent from the area between the bezel rails on 1220 portrait and 519
+landscape scan lines.
 
 ### Android frame copies and rotation
 
@@ -2264,7 +2295,60 @@ counts, gaps and the last emulator timestamp at stream shutdown, set
 `CORTA_SIMULATOR_METRICS=1`. Visible frame rate requires presentation
 timestamps.
 
+Android's image stream already includes the turn. The sidebar carries
+the orientation on the same lease as the image, including transfers that
+wait for a free surface. On a new orientation it animates the remaining
+angle to zero in 340 ms and fits the projected frame to the viewport.
+The camera mask, rim and Metal display share one transform. A Pixel 10
+Pro XL window test also measures the two diagonal spans. Testing only
+width and height missed an earlier jump followed by a scale animation.
+
+On iOS, the physical pose can change before the active display rotates.
+Raw previews check the active display when the app regains focus and
+when a paused stream resumes, even if no display callback arrived.
+A retained surface can paint while the panel is being confirmed.
+
 ### Native iPhone Duo controls
+
+DeviceKit can report the starting angle before either screen is visible.
+A visible screen also does not imply that the input service is ready.
+During one cold connection, the first raw digitizer took 20.018 s to
+activate. The button and native input channels followed serially.
+DeviceKit reported a 10 s hinge feedback timeout while the model was
+edge-on. Those intervals overlap. Neither measures a display frame time.
+
+Native previews now skip raw touch and button warmup. Corta mounts
+Apple's controls early and waits for both a visible screen layer for
+120 ms and a barrier on the vendor input channel. The barrier runs off
+the main actor without sending a pose or a touch. The eight-second
+layer discovery limit does not bypass the input check. If native
+input is unavailable or the barrier stalls for 30 s, the sidebar
+offers the compatibility controls. A new attachment has its own
+readiness state.
+
+A separate cold run reached the barrier and displayed the cover, yet
+after 2.4 s the sensor still reported open. The center row went from
+1,094 px to 131 px. A connection check alone cannot catch this failure.
+Corta observes the end of a tap on the native pose selector. If 650 ms
+pass without a mechanical pose change, it opens the compatibility
+channel, checks the session and pose revision again, then requests
+the same absolute target once. Rotation, a new tap, attachment changes,
+recording and actual movement invalidate a pending correction. In the
+missing-input test, both closed and open recovered on the real guest.
+The preceding four working native taps sent no correction.
+
+In a 670 × 820 point panel on iOS 27.1 with Safari, the barrier took
+466 ms. All four native close/open commands reached the expected screen.
+Minimum spans on the first close were 547 px horizontally and 765 px
+vertically at 2×. Sampling both axes covers an edge-on stop with either
+chassis orientation. This run did not reproduce the 20 s system delay.
+
+In separate offscreen tests of the compatibility path, opening a fresh
+vendor connection stalled on the third hinge command in two runs.
+Reusing a per-device connection until disconnect or invalidation allowed
+two new test hosts to complete four transitions each. Each change was
+checked against the active panel and the Metal rendering of the layer
+tree. This measures neither the native button's latency nor display FPS.
 
 In a separate offscreen Corta run on iOS 27.1, the Apple pose provider
 received 19 presses across a 336-point light preview and a 560-point

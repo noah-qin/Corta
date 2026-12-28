@@ -77,7 +77,7 @@ final class AppearanceController: NSObject {
         var start: CFTimeInterval
     }
     private var blend: Blend?
-    private var blendTimer: AnimationDisplayLink?
+    private var blendTimers: [AnimationDisplayLink] = []
     /// Light or dark as the sessions are told it (the mode 2031 report).
     /// It turns once the canvas has arrived, not as a blend starts: a
     /// program that re-reads the background (OSC 11) on the report then
@@ -97,7 +97,8 @@ final class AppearanceController: NSObject {
         case .light: forced = NSAppearance(named: .aqua)
         case .dark: forced = NSAppearance(named: .darkAqua)
         }
-        if let previous, previous != variant, NSApp.windows.contains(where: \.isVisible) {
+        if let previous, previous != variant, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            NSApp.windows.contains(where: { $0.isVisible && $0.occlusionState.contains(.visible) }) {
             // Before the appearance flips, so the fade starts from the old chrome.
             crossfadeWindows()
             if sessionIsDark == nil { sessionIsDark = previous.isDarkBackground }
@@ -117,7 +118,7 @@ final class AppearanceController: NSObject {
     /// picture instead, titlebar included, while `beginBlend` carries the
     /// canvas and the band it shares a colour with across the same span.
     private func crossfadeWindows() {
-        for window in NSApp.windows where window.isVisible {
+        for window in NSApp.windows where window.isVisible && window.occlusionState.contains(.visible) {
             guard let layer = (window.contentView?.superview ?? window.contentView)?.layer else { continue }
             let fade = CATransition()
             fade.type = .fade
@@ -132,20 +133,25 @@ final class AppearanceController: NSObject {
     func beginBlend(to target: Theme.Variant, in view: NSView?) {
         blend = Blend(from: TerminalColorPalette.activeVariant, to: target, start: CACurrentMediaTime())
         // A new target also needs a new completion deadline on an occluded display.
-        blendTimer?.invalidate()
-        guard let view else {
+        blendTimers.forEach { $0.invalidate() }
+        var views = NSApp.windows.filter { $0.isVisible && $0.occlusionState.contains(.visible) }
+            .compactMap(\.contentView)
+        if views.isEmpty, let view { views = [view] }
+        guard !views.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             endBlend()
             TerminalColorPalette.apply(target)
             sessionIsDark = isDark
             NotificationCenter.default.post(name: Self.didChange, object: nil)
             return
         }
-        blendTimer = AnimationDisplayLink(view: view, duration: Self.blendDuration) { [weak self] _ in
-            self?.stepBlend()
+        blendTimers = views.map { target in
+            AnimationDisplayLink(view: target, duration: Self.blendDuration) { [weak self, weak target] _ in
+                self?.stepBlend(window: target?.window)
+            }
         }
     }
 
-    private func stepBlend() {
+    private func stepBlend(window: NSWindow?) {
         guard let blend else { return endBlend() }
         let progress = min(1, Float((CACurrentMediaTime() - blend.start) / Self.blendDuration))
         guard progress < 1 else {
@@ -158,12 +164,13 @@ final class AppearanceController: NSObject {
         // Ease in and out, as the chrome's fade does.
         let eased = progress * progress * (3 - 2 * progress)
         TerminalColorPalette.apply(blend.from.mixed(with: blend.to, by: eased))
-        NotificationCenter.default.post(name: Self.paletteDidStep, object: nil)
+        guard let window, window.isVisible, window.occlusionState.contains(.visible) else { return }
+        NotificationCenter.default.post(name: Self.paletteDidStep, object: window)
     }
 
     private func endBlend() {
-        blendTimer?.invalidate()
-        blendTimer = nil
+        blendTimers.forEach { $0.invalidate() }
+        blendTimers = []
         blend = nil
     }
 

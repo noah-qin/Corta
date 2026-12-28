@@ -34,7 +34,7 @@ extension CortaIPCRouter {
             == nil ? "ocr" : "accessibility")
         if android {
             if AndroidEmulatorManager.metadata(for: id)?.hasHinge == true {
-                data.capabilities? += ["fold", "unfold"]
+                data.capabilities? += ["fold", "unfold", "hinge"]
             }
             if device.state == "Booted" {
                 let size = try await screenSize(id, sidebar: sidebar)
@@ -48,14 +48,17 @@ extension CortaIPCRouter {
             // Read pose, dimensions and capabilities from the same snapshot.
             let panel = try await SimulatorIntegratedPanel.confirmed(udid: id)
             if SimulatorDTUHIDClient.isRequired { data.capabilities?.append("pinch") }
-            if panel.hingeAction != nil { data.capabilities? += ["fold", "unfold"] }
+            if panel.hingeAction != nil {
+                data.capabilities? += ["fold", "unfold"]
+                if SimulatorTestRunner.enabled(id) { data.capabilities?.append("hinge") }
+            }
             let size = try await SimulatorAutomation.visibleSize(panel, udid: id)
             data.width = Int(size.width)
             data.height = Int(size.height)
-            data.orientation = panel.deviceOrientation.map { String(describing: $0) }
+            data.orientation = panel.chassisOrientation.map { String(describing: $0) }
         }
         if let model = sidebar?.model, model.device?.udid == id {
-            data.connection = model.hasLiveStream ? (android
+            data.connection = model.nativeDisplayID != nil ? "devicekit" : model.hasLiveStream ? (android
                 ? "grpc" : "iosurface") : model.isPolling ? "snapshot" : "offline"
         } else { data.connection = "detached" }
         return data
@@ -64,7 +67,7 @@ extension CortaIPCRouter {
 
 extension CortaIPCRouter {
     static func switchPanel(
-        _ device: CortaIPCDevice, opening: Bool, sidebar: SimulatorSidebarViewController?
+        _ device: CortaIPCDevice, opening: Bool, sidebar: SimulatorSidebarViewController?, angle: Int? = nil
     ) async throws {
         let id = device.udid
         let unsupported = CortaIPCError(code: "UNSUPPORTED_DEVICE", message: "No supported hinge on this device.")
@@ -82,8 +85,38 @@ extension CortaIPCRouter {
         if device.platform == "android" {
             guard AndroidEmulatorManager.metadata(for: id)?.hasHinge == true,
                 let serial = await AndroidEmulatorManager.resolvedSerial(for: id) else { throw unsupported }
-            try await AndroidEmulatorControl.setPosture(opening ? .open : .closed, serial: serial)
+            if let angle {
+                try await AndroidEmulatorControl.hinge(Double(angle), serial: serial)
+            } else {
+                try await AndroidEmulatorControl.setPosture(opening ? .open : .closed, serial: serial)
+            }
             return
+        }
+        if let angle, SimulatorTestRunner.enabled(id) {
+            // The runner checks for a physical hinge and reads its actual angle.
+            // Refresh the digitizer separately. Every CLI gesture reconfirms
+            // that route, and the raw overlay stays gated during the refresh.
+            attached?.inputSession.cancel()
+            attached?.inputSession = SimulatorInputSession()
+            attached?.panelTask?.cancel()
+            attached?.screenStream?.invalidatePanel()
+            do {
+                try await SimulatorTestRunner.shared.setAngle(angle, udid: id)
+            } catch {
+                if attached?.model.device?.udid == id { attached?.screenStream?.refreshPanel(immediate: true) }
+                throw error
+            }
+            await SimulatorPreviewDisplay.shared.invalidate(id)
+            if let attached, attached.model.device?.udid == id {
+                attached.screenStream?.refreshPanel(immediate: true)
+                attached.refreshNativePanel()
+                if attached.model.isPolling { attached.refreshPreviewSoon() }
+            }
+            return
+        }
+        guard angle == nil || angle == 0 || angle == 180 else {
+            throw CortaIPCError(code: "UNSUPPORTED",
+                message: "Only 0 and 180 degrees are supported without the iOS 27.3+ runner.")
         }
         let active = try await SimulatorIntegratedPanel.confirmed(udid: id)
         guard active.hingeAction != nil else { throw unsupported }

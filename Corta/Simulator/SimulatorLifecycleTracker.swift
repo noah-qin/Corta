@@ -24,6 +24,18 @@ final class SimulatorLifecycleTracker {
     static let shared = SimulatorLifecycleTracker()
 
     private var cortaOwnedUDIDs: Set<String> = []
+    private var attachments: [UUID: String] = [:]
+
+    func attach(_ udid: String?, window: UUID) { attachments[window] = udid?.simulatorKey }
+
+    func canClose(_ udid: String, releasing window: UUID) -> Bool {
+        let key = udid.simulatorKey
+        return cortaOwnedUDIDs.contains(key) && !attachments.contains { $0.key != window && $0.value == key }
+    }
+
+    private var warnings = Set<String>()
+    func noteMigrationWarning(_ id: String) { warnings.insert(id.simulatorKey) }
+    func consumeMigrationWarning(_ id: String) -> Bool { warnings.remove(id.simulatorKey) != nil }
 
     func markBootedByCorta(udid: String) {
         cortaOwnedUDIDs.insert(udid.simulatorKey)

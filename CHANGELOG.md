@@ -12,6 +12,19 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- Switching between running simulators starts the preview while Corta
+  confirms the input display. Briefly hiding a window retains its last
+  frame. Multiple windows share discovery and keep independent selections.
+  Switching devices leaves any pending boot running in the background.
+- Corta rechecks the iOS display orientation on focus and resume. Duo
+  controls wait for native input as well as the first visible screen.
+- Android resizable devices use a hidden display controller. The mode
+  menu checks the guest's supported resolutions. The live preview
+  retains its detail while scrolling and turns with the frame. Reduce
+  Motion skips the turn animation.
+- Simulator status includes the pane, window and selection revision.
+  Commands can check the expected device before acting. A developer can
+  run the optional iOS 27.3 test companion for intermediate hinge angles.
 - Android foldables offer Fold, Unfold, Half open and hinge angle
   presets. Rotate changes the virtual sensor. A separate action can lock
   screen rotation. Touch and keyboard input share an ordered stream.

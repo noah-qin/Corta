@@ -52,7 +52,7 @@ private final class Reply: @unchecked Sendable {
 private final class Bridge: NSObject {
     private let device: NSObject
     var editing = false
-    private let deadline = ContinuousClock.now + .seconds(10)
+    private var deadline = ContinuousClock.now + .seconds(10)
 
     init(device: NSObject) { self.device = device }
 
@@ -80,20 +80,26 @@ private final class Bridge: NSObject {
         return block as AnyObject
     }
 
-    func application() -> AnyObject? {
+    private var registered = false
+    private let token = UUID().uuidString as NSString
+
+    func application(display: UInt32) -> AnyObject? {
+        deadline = ContinuousClock.now + .seconds(10)
         guard let cls: AnyClass = NSClassFromString("AXPTranslator"),
             let translator = get(cls, "sharedInstance") as? NSObject else { return nil }
-        translator.setValue(true, forKey: "supportsDelegateTokens")
-        translator.setValue(self, forKey: "bridgeTokenDelegate")
-        let token = UUID().uuidString as NSString
-        typealias Register = @convention(c) (AnyObject, Selector, AnyObject, UInt, UInt, NSString) -> Void
-        let register = NSSelectorFromString(
-            "registerBridgeTokenDelegate:requestResolvingBehavior:cachedTreeClientType:forToken:")
-        lookupIMP(translator, register, Register.self)(translator, register, self, 0, 0, token)
+        if !registered {
+            translator.setValue(true, forKey: "supportsDelegateTokens")
+            translator.setValue(self, forKey: "bridgeTokenDelegate")
+            typealias Register = @convention(c) (AnyObject, Selector, AnyObject, UInt, UInt, NSString) -> Void
+            let register = NSSelectorFromString(
+                "registerBridgeTokenDelegate:requestResolvingBehavior:cachedTreeClientType:forToken:")
+            lookupIMP(translator, register, Register.self)(translator, register, self, 0, 0, token)
+            registered = true
+        }
         typealias Front = @convention(c) (AnyObject, Selector, UInt32, NSString) -> Unmanaged<AnyObject>?
         let front = NSSelectorFromString("frontmostApplicationWithDisplayId:bridgeDelegateToken:")
         guard let translation = lookupIMP(translator, front, Front.self)(
-            translator, front, 0, token)?.takeUnretainedValue()
+            translator, front, display, token)?.takeUnretainedValue()
         else { return nil }
         let convert = NSSelectorFromString("macPlatformElementFromTranslation:")
         typealias Convert = @convention(c) (AnyObject, Selector, AnyObject) -> Unmanaged<AnyObject>?
@@ -147,14 +153,29 @@ private func inputText() throws -> String {
 private func run() throws {
     let args = CommandLine.arguments
     if args.dropFirst().first == "--record-video" { try SimulatorVideo.run(args) }
-    guard args.count == 4, let id = UUID(uuidString: args[1]), ["inspect", "insert"].contains(args[3]),
+    guard (4...5).contains(args.count), let id = UUID(uuidString: args[1]),
+        ["inspect", "serve", "insert"].contains(args[3]),
+        let display = UInt32(args.count == 5 ? args[4] : "0"),
         let device = simulator(id, developer: args[2]) else { exit(2) }
     let bridge = Bridge(device: device)
+    if args[3] == "serve" {
+        // Bounded reuse amortizes framework loading. Refresh the foreground app
+        // on every request, including across app switches.
+        for _ in 0..<16 {
+            guard readLine() == "inspect" else { return }
+            try autoreleasepool { try inspect(bridge, display: display, text: nil) }
+            try FileHandle.standardOutput.write(contentsOf: Data([10]))
+        }
+    } else {
+        try inspect(bridge, display: display, text: args[3] == "insert" ? try inputText() : nil)
+    }
+}
+
+private func inspect(_ bridge: Bridge, display: UInt32, text: String?) throws {
     defer { withExtendedLifetime(bridge) {} }
-    guard let app = bridge.application() else { exit(2) }
+    guard let app = bridge.application(display: display) else { exit(5) }
     let area = frame(app)
-    guard area.width > 0, area.height > 0 else { exit(2) }
-    let text = args[3] == "insert" ? try inputText() : nil
+    guard area.width > 0, area.height > 0 else { exit(6) }
     var result: [[String: Any]] = []
     var remaining = 400
     func visit(_ item: AnyObject, depth: Int) {
@@ -189,7 +210,9 @@ private func run() throws {
     }
     visit(app, depth: 0)
     if text != nil { exit(3) }
-    guard result.count > 1 else { exit(2) }
+    guard result.count > 1 || result.contains(where: {
+        ($0["text"] as? String)?.isEmpty == false || ($0["identifier"] as? String)?.isEmpty == false
+    }) else { exit(7) }
     try FileHandle.standardOutput.write(contentsOf: JSONSerialization.data(withJSONObject: result))
 }
 

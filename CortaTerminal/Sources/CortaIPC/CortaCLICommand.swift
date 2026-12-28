@@ -90,12 +90,15 @@ public enum CortaCLICommand: Equatable, Sendable {
           status | capabilities | launch --bundle-id <id>
           text <string> | key enter|delete|tab|escape|left|right|up|down
           home | back (Android) | rotate left|right | fold | unfold
+          hinge <0...180>  Intermediate iOS angles require the opt-in iOS 27.3+ CortaProbe runner.
           inspect | find --text <value> | assert --text <value>
           wait [--text <value>] [--bundle-id <Android package>] [--timeout 1...120]
               Use --id instead of --text for Android resource IDs or iOS accessibility IDs.
               iOS can fall back to OCR for text. Bounds are [left, top, right, bottom] in pixels.
           record start [--out <new.mp4>] | record stop | record status | record retry [--out <new.mp4>]
               Finalizes automatically after 170 seconds. Defaults to Desktop.
+          Use status --json to get the current sidebar selection. Guard operations
+          with --expect-udid <id> or --selection-epoch <number> from that response.
           All device commands accept --udid and --json. Use --units px|normalized
           on tap and swipe for explicit units. Swipe duration is 0.05...5 seconds.
 

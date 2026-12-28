@@ -315,11 +315,17 @@ extension SimulatorRecordings {
 
     /// The native control has no public "settled" callback. Protect only
     /// concurrent capture and CLI requests, never block the next native tap.
-    func nativeInteraction(_ id: String) {
+    func nativeInteraction(_ id: String, recovery: SimulatorPoseRecovery? = nil) {
         guard !blocksPose(id) else { return }
         nativeChanges[id]?.cancel()
         nativeChanges[id] = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(1.6)) } catch { return }
+            let deadline = ContinuousClock.now + .milliseconds(1600)
+            if let recovery {
+                do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+                await recovery.check(udid: id)
+            }
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            guard !Task.isCancelled else { return }
             self?.nativeChanges[id] = nil
         }
     }

@@ -70,6 +70,62 @@ nonisolated enum AndroidEmulatorControl {
         _ = try await request(serial, "setPosture", Message.field(3, varint: posture.rawValue))
     }
 
+    static func displayMode(serial: String) async throws -> Message.Mode {
+        let response = try await request(serial, "getDisplayMode", [])
+        guard let mode = Message.displayMode(response) else {
+            throw CortaIPCError(code: "DISPLAY_UNAVAILABLE", message: "Unknown emulator display mode.")
+        }
+        return mode
+    }
+
+    static func setDisplayMode(_ mode: Message.Mode, serial: String, udid: String) async throws {
+        guard let size = AndroidEmulatorManager.metadata(for: udid)?.modeSizes[mode] else {
+            throw CortaIPCError(code: "UNSUPPORTED_DEVICE", message: "The AVD does not declare this display mode.")
+        }
+        let initial = try await displayMode(serial: serial)
+        if let geometry = await AndroidEmulatorManager.displayGeometry(for: udid, serial: serial) {
+            guard geometry.supports(size) else {
+                throw CortaIPCError(code: "UNSUPPORTED_DEVICE", message: "This runtime does not expose this mode.")
+            }
+            if initial == mode, geometry.activePanel == size { return }
+        }
+        _ = try await request(serial, "setDisplayMode", Message.displayModeRequest(mode))
+        let deadline = ContinuousClock.now + .seconds(6)
+        var retried = false
+        repeat {
+            try await Task.sleep(for: .milliseconds(200))
+            if !retried, deadline - ContinuousClock.now < .seconds(4) {
+                retried = true
+                try await retryPreset(mode, serial: serial, udid: udid)
+            }
+            guard try await displayMode(serial: serial) == mode else { continue }
+            guard let geometry = await AndroidEmulatorManager.displayGeometry(for: udid, serial: serial),
+                let active = geometry.activePanel,
+                active == size || (active.width == size.height && active.height == size.width) else { continue }
+            AndroidEmulatorManager.cacheGeometry(geometry, for: udid)
+            return
+        } while ContinuousClock.now < deadline
+        throw CortaIPCError(code: "DISPLAY_MODE_UNCHANGED",
+            message: L10n.text("simulator.sidebar.modeUnchanged"))
+    }
+
+    /// A rapid second request can be acknowledged while Qt is still
+    /// changing panels. Retry the same absolute preset once, after checking
+    /// the serial still belongs to the selected AVD. Never override wm size.
+    private static func retryPreset(_ mode: Message.Mode, serial: String, udid: String) async throws {
+        guard let sdk = AndroidSDKLocator.locate(),
+              let name = AndroidEmulatorManager.avdName(from: udid) else { return }
+        let target = try await AndroidEmulatorManager.runProcess(
+            executable: sdk.adbPath, arguments: ["-s", serial, "emu", "avd", "name"],
+            environment: sdk.environment, timeoutSeconds: 2)
+        guard target.status == 0, String(decoding: target.stdout, as: UTF8.self)
+            .split(whereSeparator: \.isNewline).first.map(String.init) == name else { return }
+        try Task.checkCancellation()
+        _ = try await AndroidEmulatorManager.runProcess(
+            executable: sdk.adbPath, arguments: ["-s", serial, "emu", "resize-display", String(mode.rawValue)],
+            environment: sdk.environment, timeoutSeconds: 2)
+    }
+
     static func hinge(_ angle: Double, serial: String) async throws {
         guard (0...180).contains(angle) else {
             throw CortaIPCError(code: "INVALID_PARAMS", message: "The hinge angle must be between 0 and 180 degrees.")

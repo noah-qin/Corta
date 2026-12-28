@@ -25,9 +25,14 @@ final class SimulatorSidebarModel {
     var canvasColor = PaneSurfaceView.canvasColor
     var availableDevices: [CortaIPCDevice] = []
     var selectedDeviceUDID: String?
+    let windowID = UUID()
+    private(set) var selectionEpoch: UInt64 = 0
     var device: CortaIPCDevice? {
         didSet {
             if oldValue?.udid != device?.udid {
+                selectionEpoch &+= 1
+                SimulatorLifecycleTracker.shared.attach(device?.udid, window: windowID)
+                nativeDisplayID = nil
                 activeIOSPanel = nil
                 nativePose = nil
             }
@@ -38,20 +43,45 @@ final class SimulatorSidebarModel {
             {
                 chromeProfile = .defaultPhone
                 androidDisplay = AndroidEmulatorMessages.Display()
+                androidTurnDegrees = 0
                 androidPosture = nil
+                androidGeometry = nil
             }
         }
     }
     var bundleId: String?
     var previewImage: NSImage?
+    // Only one of these owns the display. DeviceKit starts before the first
+    // IOSurface and handles its own frame callbacks and hit testing.
+    var nativeDisplayID: String? {
+        didSet {
+            guard oldValue != nativeDisplayID else { return }
+            nativeCanvasReady = false
+            nativePoseInput = nil
+            nativeSession = UUID()
+            nativePose = nil
+        }
+    }
+    var nativeCanvasReady = false
+    private(set) var nativeSession = UUID()
+    // nil until the native vendor barrier returns. A missing capability
+    // falls back to the controller's verified absolute hinge commands.
+    var nativePoseInput: Bool?
+    var nativeControlsReady: Bool { nativeCanvasReady && nativePoseInput != nil }
+    var wantsNativeDisplay: Bool { !isAndroid && (frameStyle == .native || usesNativeDuo) }
+    var isPresenting: Bool { nativeDisplayID != nil || hasLiveStream }
     var hasLiveStream = false
     var isPolling = false
     private var chosenFrameStyle: SimulatorFrameStyle?
     private var foldableStyle = SimulatorFrameStyle.device
     private var nativePhone = false
     var activeIOSPanel: SimulatorIntegratedPanel?
-    var nativePose: SimulatorNativePose?
-    var onChangePreviewStyle: ((SimulatorIntegratedPanel) -> Void)?
+    var onNativePoseSettled: (() -> Void)?
+    var nativePose: SimulatorNativePose? {
+        didSet { if oldValue != nativePose { nativePoseRevision &+= 1 } }
+    }
+    @ObservationIgnored private(set) var nativePoseRevision: UInt64 = 0
+    var onChangePreviewStyle: (() -> Void)?
     var frameStyle: SimulatorFrameStyle {
         get {
             if isDualScreenIOS { return foldableStyle }
@@ -62,11 +92,12 @@ final class SimulatorSidebarModel {
             if isDualScreenIOS {
                 guard newValue != foldableStyle else { return }
                 foldableStyle = newValue
-                if let activeIOSPanel { onChangePreviewStyle?(activeIOSPanel) }
+                onChangePreviewStyle?()
                 return
             }
             if !isAndroid { nativePhone = newValue == .native }
             if newValue != .native { chosenFrameStyle = newValue }
+            if !isAndroid { onChangePreviewStyle?() }
         }
     }
     var zoom: CGFloat = 1
@@ -79,6 +110,8 @@ final class SimulatorSidebarModel {
     var chromeProfile: SimulatorDeviceChromeProfile = .defaultPhone
     var orientation: SimctlManager.PhysicalOrientation = .portrait
     var rotationDegrees: Double = 0
+    // Updated only with the first delivered image at a new Android rotation.
+    var androidTurnDegrees: Double = 0
     var portraitTargetWidth: CGFloat = SimulatorSidebarViewController.defaultWidth
     var landscapeTargetWidth: CGFloat = SimulatorSidebarViewController.defaultLandscapeWidth
     var isBooting = false
@@ -91,6 +124,7 @@ final class SimulatorSidebarModel {
         }
     }
     private(set) var pendingHingeAction: SimulatorHingeAction?
+    var androidGeometry: AndroidDisplayGeometry?
     var androidDisplay = AndroidEmulatorMessages.Display()
     var androidPosture: AndroidEmulatorMessages.Posture?
     var hasAndroidHinge: Bool {

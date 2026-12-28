@@ -20,16 +20,20 @@ import DeviceKit
 import Foundation
 import SwiftUI
 
-@_silgen_name("CortaNativeDuoCanvasV2")
+@_silgen_name("CortaNativeDuoCanvasV3")
 @MainActor public func makeNativeDuoCanvas(
-    _ view: AnyView, _ identifier: UUID, _ magnification: @escaping @MainActor @Sendable (Double) -> CGFloat
+    _ view: AnyView, _ identifier: UUID,
+    _ inputPrepared: @escaping @MainActor @Sendable (Bool) -> Void,
+    _ magnification: @escaping @MainActor @Sendable (Double) -> CGFloat
 ) -> AnyView {
-    AnyView(DuoCanvas(content: view, identifier: identifier, magnification: magnification))
+    AnyView(DuoCanvas(content: view, identifier: identifier, inputPrepared: inputPrepared,
+                      magnification: magnification))
 }
 
 private struct DuoCanvas: View {
     let content: AnyView
     let identifier: UUID
+    let inputPrepared: @MainActor @Sendable (Bool) -> Void
     let magnification: @MainActor @Sendable (Double) -> CGFloat
     @State private var zoom: CGFloat = 1
 
@@ -51,13 +55,16 @@ private struct DuoCanvas: View {
                     failures += 1
                     try? await Task.sleep(for: .milliseconds(min(2000, failures * 250)))
                 }
+                if !Task.isCancelled { inputPrepared(false) }
             }
     }
 
     private func follow(_ device: RemoteDevice) async -> Bool {
         // This barrier sends no orientation, angle or touch.
-        let preparation = Task.detached(priority: .userInitiated) {
-            await Self.prepareChannel(device)
+        let preparation = Task.detached(priority: .userInitiated) { [inputPrepared] in
+            let ready = await Self.prepareChannel(device)
+            guard !Task.isCancelled else { return }
+            await inputPrepared(ready)
         }
         defer { preparation.cancel() }
         var observed = false
@@ -81,12 +88,16 @@ private struct DuoCanvas: View {
         return nil
     }
 
-    nonisolated private static func prepareChannel(_ device: RemoteDevice) async {
+    nonisolated private static func prepareChannel(_ device: RemoteDevice) async -> Bool {
         guard !Task.isCancelled,
             let channel = try? await device.getImplementation(
                 for: CapabilityStaticMember<HIDDeviceCapability>.vendorDefined),
-            !Task.isCancelled else { return }
+            !Task.isCancelled else { return false }
+        let trace = ProcessInfo.processInfo.environment["CORTA_SIMULATOR_METRICS"] == "1"
+        if trace { print("sim-pose-barrier start", ProcessInfo.processInfo.systemUptime) }
         channel.sendBarrier()
+        if trace { print("sim-pose-barrier end", ProcessInfo.processInfo.systemUptime) }
+        return true
     }
 
     /// Only presentation consumes the live mechanical angle. Keep at most

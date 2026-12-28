@@ -103,10 +103,33 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         queue.async {
             for item in self.pending where item.serial == serial { item.result?(false) }
             self.pending.removeAll { $0.serial == serial }
-            self.legacy.remove(serial)
-            let releases = self.held.removeValue(forKey: serial)?.releases ?? []
-            self.connections.removeValue(forKey: serial)?.finishInput(releasing: releases)
+            let state = self.held.removeValue(forKey: serial)
+            if self.legacy.remove(serial) != nil, let state, let client = self.connections.removeValue(forKey: serial) {
+                self.releaseLegacy(state, connection: client)
+            } else {
+                self.connections.removeValue(forKey: serial)?.finishInput(releasing: state?.releases ?? [])
+            }
         }
+    }
+
+    private func releaseLegacy(_ state: HeldInput, connection: AndroidGRPCConnection) {
+        let releases = state.releaseEvents
+        guard !releases.isEmpty else { connection.close(); return }
+        let group = DispatchGroup()
+        for event in releases {
+            let request: (String, [UInt8])
+            switch event {
+            case .contacts(let data, _): request = ("sendTouch", data)
+            case .touch(let x, let y, _, _):
+                request = ("sendTouch", AndroidEmulatorMessages.touch(x: x, y: y, pressed: false))
+            case .key(let name, _): request = ("sendKey", AndroidEmulatorMessages.key(name, action: .up))
+            default: continue
+            }
+            group.enter()
+            connection.call(method: request.0, message: request.1, onMessage: { _ in }, onClose: { _ in group.leave() })
+        }
+        group.notify(queue: queue) { connection.close() }
+        queue.asyncAfter(deadline: .now() + 2) { [weak connection] in connection?.close() }
     }
 
     private func enqueue(_ item: Pending) {
@@ -122,6 +145,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     private func sendNext() {
         guard inFlight == nil, !pending.isEmpty else { return }
         let item = pending.removeFirst()
+        SimulatorFrameTrace.event("send \(ProcessInfo.processInfo.systemUptime)")
         guard let connection = connection(for: item.serial) else {
             item.result?(false)
             item.onUnavailable?()
@@ -136,6 +160,8 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
                     guard let self, let connection, self.connections[serial] === connection else { return }
                     if connection.isOpen {
                         self.legacy.insert(serial)
+                        self.recover(serial, after: connection)
+                        connection.close()
                     } else {
                         self.recover(serial, after: connection)
                     }
@@ -144,6 +170,10 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
             if accepted {
                 held[serial, default: HeldInput()].record(item.event)
             } else {
+                // Flow control cannot lose a finger-up. End the old session
+                // and send only outstanding releases to the same emulator.
+                recover(serial, after: connection)
+                connection.close()
                 item.onUnavailable?()
             }
             requestCount &+= 1
@@ -188,9 +218,14 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
             self.queue.async {
                 guard self.inFlight == request else { return }
                 item.result?(succeeded)
-                if !succeeded {
+                if succeeded {
+                    self.held[serial, default: HeldInput()].record(item.event)
+                } else {
                     Self.logger.error("\(method, privacy: .public) failed for \(serial, privacy: .public)")
-                    self.connections.removeValue(forKey: serial)?.close()
+                    if self.connections[serial] === connection {
+                        self.recover(serial, after: connection)
+                        connection.close()
+                    }
                 }
                 self.complete(request)
             }
@@ -198,7 +233,10 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
             guard let self, self.inFlight == request else { return }
             item.result?(false)
-            self.connections.removeValue(forKey: serial)?.close()
+            if self.connections[serial] === connection {
+                self.recover(serial, after: connection)
+                connection.close()
+            }
             self.complete(request)
         }
     }
@@ -232,6 +270,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
               let replacement = AndroidGRPCConnection(endpoint: previous.endpoint) else { return }
         // Never replay a click or typed text. Release only the slots this
         // client held, and only on the same emulator instance.
+        if legacy.contains(serial) { releaseLegacy(state, connection: replacement); return }
         connections[serial] = replacement
         for payload in state.releases { _ = replacement.input(payload, onRejected: {}) }
         idle?.schedule(deadline: .now() + 10)

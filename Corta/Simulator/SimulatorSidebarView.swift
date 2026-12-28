@@ -31,6 +31,7 @@ struct SimulatorSidebarView: View {
     @State var isDropTargeted = false
     @State private var textInput = ""
     @State private var narrow = false
+    @State private var interactiveHost: URL?
 
     var canvasForeground: Color {
         PaneSurfaceView.isLightCanvas ? .black : .white
@@ -45,6 +46,11 @@ struct SimulatorSidebarView: View {
             header
             connectionStatus
             previewStage
+                .task {
+                    interactiveHost = await Task.detached(priority: .utility) {
+                        SimctlManager.interactiveHost()
+                    }.value
+                }
             if model.isActiveBooted {
                 floatingActionBar
             }
@@ -99,7 +105,7 @@ struct SimulatorSidebarView: View {
                     model.isShowingInspector = true
                 }.disabled(!model.isActiveBooted)
             }
-            if !model.isAndroid, let host = SimctlManager.interactiveHost() {
+            if !model.isAndroid, let host = interactiveHost {
                 let name = host.lastPathComponent == "Simulator.app" ? "Simulator" : "Device Hub"
                 Button(L10n.format("simulator.sidebar.openHost", name), systemImage: "arrow.up.forward.app") {
                     guard let id = model.device?.udid else { return }
@@ -364,7 +370,7 @@ extension SimulatorSidebarView {
 
     private var statusDotState: CortaStatusDot.State {
         if model.isBooting { return .booting }
-        if model.hasLiveStream || (model.isPolling && model.previewImage != nil) { return .running }
+        if model.isPresenting || (model.isPolling && model.previewImage != nil) { return .running }
         if model.isActiveBooted { return .booting }
         return .idle
     }

@@ -2,6 +2,11 @@
 
 [Documentation index](README.md) · [Contributor guide](../CONTRIBUTING.md)
 
+See [simulator display checks](../scripts/simulator-runner/README.md)
+for opt-in live tests, the isolated XCUI runner and Metal timing traces.
+The rotation tests use a visible, nonactivating test panel. Pixel checks
+both diagonals to distinguish a real turn from a resize.
+
 Run commands from the repository root. Use macOS 26.0 or later and an Xcode
 toolchain with Swift 6.2 or later. Only released Xcode toolchains are supported.
 Every workflow builds with the stable release `.xcode-version` names,
@@ -1039,6 +1044,13 @@ its accessibility identifier, enter text, save, and assert the new label.
 Also assert an absent label and check for `ASSERTION_FAILED` and a nonzero
 exit. Check that a recording contains decodable, changing frames.
 
+For a cold start, launch a Pixel and select a stopped Duo before Android
+finishes booting. Start the Duo and return to the Pixel. Check both
+spinners in the picker, then check that the Pixel stays selected when
+the Duo finishes. Repeat with a restart. Use a new host process for
+the first fold and capture the width of the native shell throughout
+the transition. Compare the first close with a subsequent close.
+
 Test the four native pose controls at rest and during rotation. Check
 the hit regions as well as the artwork. Keep all icons upright. Verify
 the selected hinge angle when closed, partly open and flat. Record the
@@ -1298,6 +1310,8 @@ single reader to the code.
 | `CORTA_FRAME_DRIVER` | `ondemand` (default), `displaylink` | all | `ondemand` paces with a `CADisplayLink` and acquires its own drawable, presenting an echo at once while the link is parked; `displaylink` is the `CAMetalDisplayLink` driver that was the default until #337, kept for an A/B (`PERFORMANCE.md` §5.7). Both use display synchronization |
 | `CORTA_FRAME_LATENCY` | number ≥ 1 | all | The display link's `preferredFrameLatency` (default 2; `PERFORMANCE.md` §5.7) |
 | `CORTA_MAX_DRAWABLES` | `2` or `3` | all | The drawable count for Metal layers (default 3 for the terminal and 2 for simulators) |
+| `CORTA_XCUI_DEVICE` | simulator UUID | all | Opts a single iOS 27.3+ simulator into the separately started CortaProbe runner for posture control and accessibility inspection. |
+| `CORTA_XCUI_BUNDLE` | app bundle identifier | all | Limits the optional CortaProbe hierarchy query to a foreground app on that simulator. |
 | `CORTA_SIMULATOR_METRICS` | `1` | all | Writes simulator submission and Metal presentation times in monotonic seconds to stderr. Zero presentation time means the drawable was not displayed. No screen contents or device identifiers. |
 | `CORTA_RENDER_METRICS` | any; an absolute path also writes there | all | Frame-timing percentiles to the `render-metrics` log category, and to the file until it reaches 16 MiB |
 | `CORTA_RENDER_METRICS_FRAMES` | integer 1–6000 | all | Frames per CPU/GPU summary (default 600); `1` makes idle-cursor frame cessation observable |

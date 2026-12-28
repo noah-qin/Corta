@@ -27,6 +27,8 @@ struct SimulatorScrollView<Content: View>: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.drawsBackground = false
+        scroll.horizontalScrollElasticity = .none
+        scroll.verticalScrollElasticity = .none
         scroll.allowsMagnification = true
         scroll.minMagnification = 1
         scroll.maxMagnification = 2

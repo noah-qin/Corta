@@ -156,6 +156,7 @@ private func execute(_ command: CortaCLICommand) -> Int32 {
         json = wantsJSON
     case .operation(let operation, var payload, let wantsJSON):
         action = operation
+        if let app = payload.app { payload.app = absolutePath(app) }
         if let path = payload.out {
             payload.out = absolutePath(path)
         }

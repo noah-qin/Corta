@@ -47,6 +47,7 @@ public enum CortaIPCAction: String, Codable, Sendable, Equatable {
     case simBack = "sim.back"
     case simHome = "sim.home"
     case simRotate = "sim.rotate"
+    case simHinge = "sim.hinge"
     case simFold = "sim.fold"
     case simUnfold = "sim.unfold"
     case simInspect = "sim.inspect"
@@ -67,6 +68,8 @@ public enum CortaIPCAction: String, Codable, Sendable, Equatable {
 }
 
 public struct CortaIPCParams: Codable, Sendable, Equatable {
+    public var expectedUDID: String?
+    public var selectionEpoch: UInt64?
     public var device: String?
     public var udid: String?
     public var app: String?
@@ -145,6 +148,8 @@ public struct CortaIPCRequest: Codable, Sendable, Equatable {
 
 public struct CortaIPCDevice: Codable, Sendable, Equatable, Identifiable {
     public var id: String { udid }
+    public var attachedToCurrentWindow: Bool?
+    public var selectionEpoch: UInt64?
     public var udid: String
     public var name: String
     public var runtime: String
@@ -177,6 +182,12 @@ public struct CortaIPCElement: Codable, Sendable, Equatable {
 }
 
 public struct CortaIPCData: Codable, Sendable, Equatable {
+    public var scope: String?
+    public var windowId: String?
+    public var paneId: String?
+    public var sidebarVisible: Bool?
+    public var selectedDevice: CortaIPCDevice?
+    public var bootedCount: Int?
     public var devices: [CortaIPCDevice]?
     public var udid: String?
     public var deviceName: String?

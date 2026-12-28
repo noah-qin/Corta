@@ -48,7 +48,7 @@ nonisolated enum SimulatorAutomation {
                 let result = try await runAccessibility(helper, udid: udid, input: Data(text.utf8))
                 switch result.status {
                 case 0: return
-                case 2: break // Unsupported runtime, before any edit.
+                case 2, 5, 6, 7: break // Unavailable before any edit.
                 case 3: throw CortaIPCError(code: "NO_FOCUSED_FIELD",
                     message: "Focus an editable, non-secure field first.")
                 default: throw CortaIPCError(code: "INPUT_UNVERIFIED",
@@ -135,15 +135,12 @@ nonisolated enum SimulatorAutomation {
         }
     }
 
-    private static func runAccessibility(
-        _ helper: URL,
-        udid: String, input: Data?) async throws -> SimulatorCommand.Output {
-        let selection = try await SimulatorCommand.run("/usr/bin/xcode-select",
-            ["-p"], timeout: 3, timeoutCode: "AX_TIMEOUT")
-        let developer = String(decoding: selection.stdout,
-            as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard selection.status == 0, developer.hasPrefix("/") else { throw unsupported }
-        return try await SimulatorCommand.run(helper.path, [udid, developer, input == nil ? "inspect" : "insert"],
+    @concurrent private static func runAccessibility(
+        _ helper: URL, udid: String, input: Data
+    ) async throws -> SimulatorCommand.Output {
+        let panel = try await SimulatorIntegratedPanel.confirmed(udid: udid)
+        let developer = SimulatorHIDBridge.resolveDeveloperDirectory()
+        return try await SimulatorCommand.run(helper.path, [udid, developer, "insert", String(panel.id)],
             environment: helperEnvironment, timeout: 13, timeoutCode: "AX_TIMEOUT", input: input)
     }
 
@@ -177,11 +174,16 @@ nonisolated enum SimulatorAutomation {
         for attempt in 0...1 {
             if attempt > 0 { try await Task.sleep(for: .milliseconds(300)) }
             try Task.checkCancellation()
-            guard let result = try? await runAccessibility(helper, udid: udid, input: nil),
-                result.status == 0 else { continue }
+            guard let panel = try? await SimulatorIntegratedPanel.confirmed(udid: udid),
+                  let data = try? await SimulatorAccessibilityPool.shared.read(helper, udid: udid, display: panel.id)
+            else { continue }
             let size: CGSize
-            if let sizeHint { size = sizeHint } else { size = try await screenSize(udid: udid) }
-            if let items = try? nativeElements(result.stdout, size: size) { return items }
+            if let known = panel.visibleSize ?? sizeHint {
+                size = known
+            } else {
+                size = try await visibleSize(panel, udid: udid)
+            }
+            if let items = try? nativeElements(data, size: size) { return items }
         }
         return nil
     }
@@ -198,6 +200,18 @@ nonisolated enum SimulatorAutomation {
             guard result.status == 0 else { throw unsupported }
             return ("uiautomator", try AndroidHierarchy.parse(result.stdout))
         }
+        if SimulatorTestRunner.enabled(udid),
+           let hierarchy = try? await SimulatorTestRunner.shared.hierarchy(udid: udid),
+           !hierarchy.isEmpty {
+            let size: CGSize
+            if let sizeHint {
+                size = sizeHint
+            } else {
+                size = try await screenSize(udid: udid)
+            }
+            if let items = try? nativeElements(hierarchy, size: size) { return ("xcui", items) }
+        }
+        try Task.checkCancellation()
         if let helper = accessibilityHelper,
             let items = try await readHierarchy(helper, udid: udid, sizeHint: sizeHint) {
             return ("accessibility", items)

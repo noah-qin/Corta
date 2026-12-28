@@ -93,13 +93,18 @@ extension TabStripView {
         }
         guard edgeScroll == nil else { return }
         edgeScroll = AnimationDisplayLink(view: self) { [weak self] delta in
-            guard let self, let current = self.drag, !current.tornOff else {
+            guard let self, let current = self.drag, !current.tornOff,
+                  self.window?.occlusionState.contains(.visible) == true,
+                  self.window?.isOnActiveSpace == true, !self.isHiddenOrHasHiddenAncestor else {
                 self?.stopEdgeScroll()
                 return
             }
             let edge: CGFloat = current.point.x < Self.fadeWidth ? -1
                 : current.point.x > self.bounds.width - Self.fadeWidth ? 1 : 0
-            let next = min(max(0, self.offset + edge * 360 * delta), self.maximumOffset)
+            let distance = min(current.point.x, self.bounds.width - current.point.x)
+            let pressure = min(1, max(0, 1 - distance / Self.fadeWidth))
+            let speed = 80 + 400 * pressure * pressure
+            let next = min(max(0, self.offset + edge * speed * min(delta, 0.05)), self.maximumOffset)
             guard edge != 0, next != self.offset else {
                 self.stopEdgeScroll()
                 return
@@ -143,16 +148,21 @@ extension TabStripView {
     }
 
     private func beginTearOff(_ view: TabItemView, event: NSEvent) {
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.cacheDisplay(in: view.bounds, to: rep)
-        let image = NSImage(size: view.bounds.size)
-        image.addRepresentation(rep)
+        let size = view.bounds.isEmpty ? NSSize(width: 100, height: Self.height) : view.bounds.size
+        let image = NSImage(size: size)
+        if !view.bounds.isEmpty, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            rep.size = size
+            image.addRepresentation(rep)
+        } else if let fallback = NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil) {
+            image.addRepresentations(fallback.representations)
+        }
         let token = NSPasteboardItem()
-        token.setData(Data(), forType: .init("dev.noahqin.Corta.tab"))
+        token.setData(Data(), forType: Self.pasteboardType)
         let item = NSDraggingItem(pasteboardWriter: token)
         let point = convert(event.locationInWindow, from: nil)
-        item.setDraggingFrame(NSRect(x: point.x - view.bounds.midX, y: point.y - view.bounds.midY,
-                                     width: view.bounds.width, height: view.bounds.height), contents: image)
+        item.setDraggingFrame(NSRect(x: point.x - size.width / 2, y: point.y - size.height / 2,
+                                     width: size.width, height: size.height), contents: image)
         view.alphaValue = 0.35
         let session = beginDraggingSession(with: [item], event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = false
@@ -175,7 +185,7 @@ extension TabStripView: NSDraggingSource {
         guard session === dragSession, let window, var current = drag else { return }
         let point = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
         current.point = point
-        current.tornOff = !bounds.insetBy(dx: 0, dy: -Self.tearDistance).contains(point)
+        current.tornOff = !window.isOnActiveSpace || !bounds.insetBy(dx: 0, dy: -Self.tearDistance).contains(point)
         drag = current
         if current.tornOff {
             stopEdgeScroll()
@@ -190,7 +200,8 @@ extension TabStripView: NSDraggingSource {
         _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
     ) {
         guard session === dragSession else { return }
-        if NSEvent.pressedMouseButtons & 1 != 0 || NSApp.currentEvent?.type == .keyDown {
+        if !operation.contains(.move),
+           NSEvent.pressedMouseButtons & 1 != 0 || NSApp.currentEvent?.type == .keyDown {
             cancelDrag()
             needsLayout = true
             return

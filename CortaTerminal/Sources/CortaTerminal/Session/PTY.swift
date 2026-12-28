@@ -350,7 +350,8 @@ public final class PTY: @unchecked Sendable {
     public func resize(to size: TerminalSize) throws(PTYError) {
         var windowSize = size.winsize
         let code = descriptor.withNumber { fd -> Int32 in
-            ioctl(fd, TIOCSWINSZ, &windowSize) == 0 ? 0 : errno
+            while ioctl(fd, TIOCSWINSZ, &windowSize) != 0 { if errno != EINTR { return errno } }
+            return 0
         }
         guard let code else { throw .closed }
         guard code == 0 else { throw .resizeFailed(code: code) }
@@ -359,7 +360,8 @@ public final class PTY: @unchecked Sendable {
     public func size() throws(PTYError) -> TerminalSize {
         var windowSize = Darwin.winsize()
         let code = descriptor.withNumber { fd -> Int32 in
-            ioctl(fd, TIOCGWINSZ, &windowSize) == 0 ? 0 : errno
+            while ioctl(fd, TIOCGWINSZ, &windowSize) != 0 { if errno != EINTR { return errno } }
+            return 0
         }
         guard let code else { throw .closed }
         guard code == 0 else { throw .resizeFailed(code: code) }

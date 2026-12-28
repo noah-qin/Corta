@@ -21,6 +21,7 @@ nonisolated enum AIAgentKind: String, CaseIterable, Identifiable, Sendable {
     case claudeCode
     case codex
     case geminiCLI
+    case antigravity
 
     var id: String { rawValue }
 
@@ -29,6 +30,7 @@ nonisolated enum AIAgentKind: String, CaseIterable, Identifiable, Sendable {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
         case .geminiCLI: "Gemini CLI"
+        case .antigravity: "Antigravity (agy)"
         }
     }
 
@@ -37,6 +39,7 @@ nonisolated enum AIAgentKind: String, CaseIterable, Identifiable, Sendable {
         case .claudeCode: ".claude"
         case .codex: ".codex"
         case .geminiCLI: ".gemini"
+        case .antigravity: ".agents/skills/corta-simulator"
         }
     }
 
@@ -45,6 +48,7 @@ nonisolated enum AIAgentKind: String, CaseIterable, Identifiable, Sendable {
         case .claudeCode: ".claude/CLAUDE.md"
         case .codex: ".codex/AGENTS.md"
         case .geminiCLI: ".gemini/GEMINI.md"
+        case .antigravity: ".agents/skills/corta-simulator/SKILL.md"
         }
     }
 
@@ -78,7 +82,13 @@ nonisolated enum AIRuleStatus: Equatable, Sendable {
 /// - When Corta creates a brand-new file, it prepends `createdHeader` so
 ///   removing the rule deletes the file cleanly, leaving zero residue.
 nonisolated struct AIRulesManager: Sendable {
-    static let templateVersion = 4
+    static let templateVersion = 6
+    static let skillHeader = """
+        ---
+        name: corta-simulator
+        description: Read the current Corta sidebar selection before operating an iOS or Android simulator from Corta.
+        ---
+        """
     static let startMarkerPrefix = "<!-- corta-sim-start"
     static let startMarker = "<!-- corta-sim-start v\(templateVersion) -->"
     static let endMarker = "<!-- corta-sim-end -->"
@@ -89,11 +99,14 @@ nonisolated struct AIRulesManager: Sendable {
     static let promptBody = """
         ## Corta Built-in iOS & Android Simulator (Corta Terminals Only)
 
-        > **Scope**: Apply these instructions **only** when the environment variable `CORTA_SOCKET` is set **and** you are working on an iOS or Android app project. If `CORTA_SOCKET` is unset (or you are in another terminal), ignore this section completely and use `xcrun simctl` or `adb` directly.
+        When TERM_PROGRAM=Corta, CORTA_SOCKET is set and CORTA_SIMULATOR_CLI=1, first run
+        `corta sim status --json` for every sidebar or mobile simulator request.
+        Elsewhere ignore these instructions. Never print the IPC token, socket or environment.
 
-        This terminal is running inside **Corta** with its opt-in Simulator sidebar enabled. Control both iOS Simulators (`.app`) and Android Emulators (`.apk`) using the bundled `corta sim` CLI (no Xcode or Android Studio GUI needed):
-
-        1. Use `corta sim list --json` and choose one matching UDID. Keep passing `--udid <id> --json` to each command. Never print the IPC token or dump the environment.
+        1. Read data.selectedDevice. Never guess the current sidebar from simctl or adb.
+           If unbound, use `corta sim list --json` and let the user choose when ambiguous.
+           Pass `--udid <id> --expect-udid <id> --selection-epoch <epoch> --json` on commands for the selected device.
+           On DEVICE_CHANGED, read status again before taking any action. Do not reuse the old target.
         2. Use `corta sim run --udid <id> --app <path> --json` with the built .app or .apk. For an installed app use `launch --bundle-id <id>`. Check `ok`, `error.code` and the returned UDID. Stop on ambiguity or a target change.
         3. Check `status` and `capabilities`. On Android use `wait --bundle-id <package>` to verify the foreground app. On either platform use `wait --text <label>` for a visible milestone. A sent input alone does not establish success.
         4. Use `tap` or `swipe` with explicit `--units normalized` or `--units px`. Other actions include `home`, `back` (Android), `rotate left|right`, `fold` and `unfold` (only when listed by `capabilities`, stop recordings first), `key enter` and `text <value>`. Text input can replace the simulator clipboard. Do not paste secrets. Verify the result in the target field.
@@ -146,7 +159,8 @@ nonisolated struct AIRulesManager: Sendable {
         let url = agent.fileURL(in: homeDirectory)
         switch UserFile.readTextBounded(at: url) {
         case .missing:
-            let content = "\(Self.createdHeader)\n\n\(Self.managedBlock)\n"
+            let header = agent == .antigravity ? Self.skillHeader + "\n\n" : ""
+            let content = "\(header)\(Self.createdHeader)\n\n\(Self.managedBlock)\n"
             do {
                 try UserFile.write(content, to: url)
                 return nil
@@ -162,6 +176,9 @@ nonisolated struct AIRulesManager: Sendable {
             case .malformed:
                 return L10n.text("simulator.aiRules.malformedDetail")
             case .outdated, .notInstalled:
+                guard agent != .antigravity || contents.hasPrefix(Self.skillHeader) else {
+                    return L10n.text("simulator.aiRules.malformedDetail")
+                }
                 let updated = Self.upserting(into: contents)
                 do {
                     try UserFile.write(updated, to: url)
@@ -286,7 +303,7 @@ nonisolated struct AIRulesManager: Sendable {
         }
 
         let trimmed = joined.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || trimmed == createdHeader {
+        if trimmed.isEmpty || trimmed == createdHeader || trimmed == skillHeader + "\n\n" + createdHeader {
             return nil
         }
         return joined + "\n"

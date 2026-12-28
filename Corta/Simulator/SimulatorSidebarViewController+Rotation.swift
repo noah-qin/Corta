@@ -17,6 +17,8 @@
 import AppKit
 import CortaIPC
 import IOSurface
+import os
+import QuartzCore
 import SwiftUI
 import Synchronization
 import UniformTypeIdentifiers
@@ -25,9 +27,12 @@ extension SimulatorSidebarViewController {
     func syncPhysicalOrientation(_ orientation: SimctlManager.PhysicalOrientation, udid: String) async {
         guard model.device?.udid == udid else { return }
         guard !model.isAndroid else { syncOrientation(orientation); return }
-        // Physical rotation may be accepted even if the guest keeps its UI locked.
-        screenStream?.refreshPanel()
-        if !model.hasLiveStream { refreshPreviewSoon() }
+        if !isRotatingLocally, model.hasLiveStream, model.activeIOSPanel?.integratedIDs.count == 1 {
+            setOrientation(orientation, animated: true)
+        }
+        screenStream?.refreshPanel(immediate: true)
+        if model.nativeDisplayID != nil { refreshNativePanel() }
+        if !model.isPresenting { refreshPreviewSoon() }
     }
 
     func syncOrientation(_ orientation: SimctlManager.PhysicalOrientation) {
@@ -41,11 +46,16 @@ extension SimulatorSidebarViewController {
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
         let previous = model.orientation
         let predicted = previous.rotated(direction)
+        let delta: Double = direction == .right ? 90 : -90
         if !isAndroid {
-            rotateIOS(udid, direction)
+            if model.isPresenting, model.activeIOSPanel?.integratedIDs.count == 1,
+                model.activeIOSPanel?.chassisOrientation != nil {
+                rotateSingleScreen(udid: udid, target: predicted, delta: delta)
+            } else {
+                rotateIOS(udid, direction)
+            }
             return
         }
-        let delta: Double = direction == .right ? 90 : -90
         rotationGeneration &+= 1
         let generation = rotationGeneration
         isRotatingLocally = true
@@ -61,7 +71,7 @@ extension SimulatorSidebarViewController {
                     if actual != predicted {
                         self.setOrientation(actual, animated: true)
                     }
-                    if !self.model.hasLiveStream {
+                    if !self.model.isPresenting {
                         self.refreshPreviewSoon()
                     }
                 }
@@ -76,19 +86,81 @@ extension SimulatorSidebarViewController {
         }
     }
 
+    private func rotateSingleScreen(
+        udid: String, target: SimctlManager.PhysicalOrientation, delta: Double
+    ) {
+        let previous = model.orientation
+        let pending = isRotatingLocally
+        SimulatorScreenStream.logger.notice(
+            "Rotate single request pose=\(target.rawValue) pending=\(pending)")
+        isRotatingLocally = true
+        setOrientation(target, animated: true, preferredDelta: delta)
+        // Only one writer per stream. The model holds the latest desired
+        // pose, so a quick reversal cannot be overwritten by an older ack.
+        guard !pending else { return }
+        inputSession.cancel()
+        inputSession = SimulatorInputSession()
+        let epoch = streamEpoch
+        rotationTask?.cancel()
+        rotationTask = Task { [weak self] in
+            var confirmed = previous
+            var requested = target
+            while !Task.isCancelled {
+                let start = CACurrentMediaTime()
+                do {
+                    confirmed = try await SimctlManager.setSingleScreenPose(udid: udid, pose: requested)
+                    guard !Task.isCancelled, let self, self.streamEpoch == epoch, self.model.device?.udid == udid
+                    else { return }
+                    let elapsed = Int((CACurrentMediaTime() - start) * 1000)
+                    SimulatorScreenStream.logger.notice(
+                        "Rotate single ack pose=\(confirmed.rawValue) ms=\(elapsed)")
+                    if self.model.orientation != requested, self.model.orientation != confirmed {
+                        requested = self.model.orientation
+                        continue
+                    }
+                    self.model.hidError = nil
+                    self.finishSingleScreenTurn(confirmed, acknowledged: true)
+                } catch {
+                    guard !Task.isCancelled, let self, self.streamEpoch == epoch, self.model.device?.udid == udid
+                    else { return }
+                    SimulatorScreenStream.logger.error("Rotate single failed, restoring pose=\(confirmed.rawValue)")
+                    self.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                    self.finishSingleScreenTurn(confirmed, acknowledged: false)
+                }
+                return
+            }
+        }
+    }
+
+    private func finishSingleScreenTurn(_ confirmed: SimctlManager.PhysicalOrientation, acknowledged: Bool) {
+        if model.orientation != confirmed { setOrientation(confirmed, animated: true) }
+        if acknowledged, model.activeIOSPanel?.integratedIDs.count == 1 {
+            model.activeIOSPanel?.deviceOrientation = confirmed
+        }
+        screenStream?.refreshPanel(immediate: true, acknowledgedPose: acknowledged ? confirmed : nil)
+        isRotatingLocally = false
+        rotationTask = nil
+        if model.nativeDisplayID != nil { refreshNativePanel() }
+        if !model.isPresenting { refreshPreviewSoon() }
+    }
+
     private func rotateIOS(_ udid: String, _ direction: SimctlManager.RotationDirection) {
         guard !isRotatingLocally else { return }
         isRotatingLocally = true
         let epoch = streamEpoch
-        Task { [weak self] in
+        rotationTask?.cancel()
+        rotationTask = Task { [weak self] in
             do {
                 _ = try await SimctlManager.rotate(udid: udid, direction: direction)
-                guard let self, self.model.device?.udid == udid, self.streamEpoch == epoch else { return }
+                guard !Task.isCancelled, let self, self.model.device?.udid == udid,
+                    self.streamEpoch == epoch else { return }
                 self.model.hidError = nil
                 self.screenStream?.refreshPanel()
-                if !self.model.hasLiveStream { self.refreshPreviewSoon() }
+                if self.model.nativeDisplayID != nil { self.refreshNativePanel() }
+                if !self.model.isPresenting { self.refreshPreviewSoon() }
             } catch {
-                guard let self, self.model.device?.udid == udid, self.streamEpoch == epoch else { return }
+                guard !Task.isCancelled, let self, self.model.device?.udid == udid,
+                    self.streamEpoch == epoch else { return }
                 self.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
             }
             self?.isRotatingLocally = false
@@ -103,7 +175,7 @@ extension SimulatorSidebarViewController {
                 await MainActor.run {
                     guard let self else { return }
                     self.model.hidError = nil
-                    if !self.model.hasLiveStream {
+                    if !self.model.isPresenting {
                         self.refreshPreviewSoon()
                     }
                 }
@@ -116,7 +188,7 @@ extension SimulatorSidebarViewController {
     }
 
     func refreshPreviewSoon() {
-        guard !model.hasLiveStream else { return }
+        guard !model.isPresenting else { return }
         for delayMs in [150, 480] {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(delayMs))
