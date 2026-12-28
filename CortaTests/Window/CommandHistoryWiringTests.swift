@@ -146,9 +146,35 @@ struct CommandHistoryModelTests {
     @Test func actionsWithoutAMatchingRecordDoNothing() {
         let model = CommandHistoryModel()
         model.find(id: 999)  // no pane at all — must not crash
+        #expect(model.lastNotice == L10n.text("commandHistory.findFailed"))
         model.fill(id: 999)
+        #expect(model.lastNotice == L10n.text("commandHistory.inputFailed"))
         let outcome = model.run(id: 999, shown: nil)
         #expect(outcome == .unavailable)
+        #expect(model.lastNotice == L10n.text("commandHistory.inputFailed"))
+    }
+
+    @Test func reviewAndRetargetingRejectRepeatedInput() {
+        let model = CommandHistoryModel()
+        let recorder = RunRecorder()
+        let source = model.sourceID
+        model.onDismiss = { recorder.dismissals += 1 }
+        for _ in 0..<2 {
+            model.activate(source: source) {
+                model.performRun(id: 1, shown: "ls", actions: recorder.actions(liveText: "ls"))
+            }
+        }
+        #expect(model.reviewing && recorder.dismissals == 0)
+        #expect(model.lastNotice == L10n.text("toast.historyFilledNotRun"))
+        model.pane = nil
+        #expect(!model.reviewing && model.lastNotice == nil)
+        model.activate(source: source) { Issue.record("stale row activated") }
+        let current = model.sourceID
+        model.endPresentation()
+        model.activate(source: current) { Issue.record("closed window activated") }
+        #expect(model.performRun(id: 1, shown: "", actions: recorder.actions(liveText: "")) == .unavailable)
+        #expect(recorder.fillCalls == 1 && recorder.runCalls == 0)
+        #expect(recorder.writtenBytes == [Array("ls".utf8)])
     }
 
     @MainActor
@@ -230,6 +256,7 @@ struct CommandHistoryModelTests {
         model.onDismiss = { refused.dismissals += 1 }
         #expect(model.performRun(id: 1, shown: "ls -la", actions: refused.actions(liveText: "ls -la")) == .failed)
         #expect(refused.runCalls == 1 && refused.dismissals == 0 && refused.writtenBytes.isEmpty)
+        #expect(model.lastNotice == L10n.text("commandHistory.inputFailed"))
         #expect(refused.toasts == [L10n.text("toast.cannotFillPrompt")])
     }
 

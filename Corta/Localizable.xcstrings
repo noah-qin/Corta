@@ -32747,6 +32747,124 @@
         }
       }
     },
+    "commandHistory.inputFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was entered or run. Check the original prompt and try again when it’s ready."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "未填入或运行命令。请检查原窗格的提示符，待其就绪后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "未填入或執行命令。請檢查原窗格的提示字元，待其就緒後再試。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "入力も実行もしていません。元のプロンプトが入力可能になったら再試行してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "입력하거나 실행한 명령이 없습니다. 원래 프롬프트가 준비되면 다시 시도하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nichts eingegeben oder ausgeführt. Warten Sie, bis die ursprüngliche Eingabeaufforderung bereit ist, und versuchen Sie es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucune commande saisie ni exécutée. Réessayez quand l’invite d’origine sera prête."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se ha introducido ni ejecutado nada. Vuelve a intentarlo cuando el indicador original esté listo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nada foi inserido ou executado. Tente novamente quando o prompt original estiver pronto."
+          }
+        }
+      }
+    },
+    "commandHistory.findFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t locate this command. Choose another record or reopen history in the original pane."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法定位此命令。请选择其他记录，或在原窗格重新打开命令历史。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "找不到此命令。請選擇其他記錄，或在原窗格重新開啟命令記錄。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "コマンドが見つかりません。別の記録を選ぶか、元のペインで履歴を開き直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "명령을 찾을 수 없습니다. 다른 기록을 선택하거나 원래 패널에서 기록을 다시 여세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Befehl nicht gefunden. Anderen Eintrag wählen oder Verlauf im ursprünglichen Bereich erneut öffnen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Commande introuvable. Choisissez une autre entrée ou rouvrez l’historique dans le volet d’origine."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se encuentra el comando. Elige otro registro o vuelve a abrir el historial en el panel original."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Comando não encontrado. Escolha outro registro ou reabra o histórico no painel original."
+          }
+        }
+      }
+    },
     "commandHistory.title": {
       "extractionState": "manual",
       "localizations": {

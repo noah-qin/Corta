@@ -35,6 +35,15 @@ struct CommandHistoryView: View {
                 searchField
                 filterRow
                 results(rows)
+                if let notice = model.lastNotice {
+                    HStack {
+                        Label(notice, systemImage: model.reviewing ? "info.circle" : "exclamationmark.triangle")
+                            .font(.callout).fixedSize(horizontal: false, vertical: true)
+                        if model.reviewing {
+                            Button(L10n.text("common.close")) { model.onDismiss?() }
+                        }
+                    }
+                }
                 HStack {
                     if model.noPaneMessage == nil {
                         Text(L10n.format("commandHistory.count", rows.count))
@@ -154,7 +163,7 @@ struct CommandHistoryView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(rows) { row in
-                            CommandHistoryRowView(row: row, model: model)
+                            CommandHistoryRowView(row: row, model: model, source: model.sourceID)
                         }
                     }
                     .padding(6)
@@ -170,6 +179,7 @@ struct CommandHistoryView: View {
 private struct CommandHistoryRowView: View {
     let row: CommandHistoryModel.Row
     let model: CommandHistoryModel
+    let source: UUID
     @State private var isHovered = false
 
     private func actionLabel(_ label: some View) -> some View {
@@ -197,7 +207,7 @@ private struct CommandHistoryRowView: View {
                 // Run compares the command's width with this one: narrower
                 // than the text, the tail was cut.
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                    model.noteShownCommandWidth(width, id: row.id)
+                    if source == model.sourceID { model.noteShownCommandWidth(width, id: row.id) }
                 }
                 .help(row.commandText ?? "")
             Text(row.directoryText)
@@ -208,19 +218,26 @@ private struct CommandHistoryRowView: View {
                 .help(row.directoryTooltip ?? "")
             Spacer(minLength: 8)
             HStack(spacing: CortaDesign.Spacing.item) {
-                Button { model.find(id: row.id) } label: {
+                Button {
+                    model.activate(source: source, finding: true) { model.find(id: row.id) }
+                } label: {
                     actionLabel(Text(L10n.text("commandHistory.find")))
                 }
-                Button { model.fill(id: row.id) } label: {
+                Button {
+                    model.activate(source: source) { model.fill(id: row.id) }
+                } label: {
                     actionLabel(Text(L10n.text("commandHistory.fill")))
                 }
                 .disabled(!row.canFillOrRun)
                 Divider().frame(height: CortaDesign.Metrics.compactTarget)
-                Button { model.run(id: row.id, shown: row.commandText) } label: {
+                Button {
+                    model.activate(source: source) { model.run(id: row.id, shown: row.commandText) }
+                } label: {
                     actionLabel(Label(L10n.text("commandHistory.run"), systemImage: "play.fill"))
                 }
                 .disabled(!row.canFillOrRun)
             }
+            .disabled(model.reviewing)
             .buttonStyle(.borderless)
             .controlSize(.small)
             .fixedSize()
