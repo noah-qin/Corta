@@ -275,18 +275,22 @@ extension SimulatorOnboardingSheet {
         }
     }
 
+    // The guide only displays fixed examples, never commands from terminal history.
+    static func copyButton(for command: String, action: @escaping () -> Void) -> CortaContentIconButton {
+        CortaContentIconButton(
+            symbol: "doc.on.doc",
+            help: L10n.text("simulator.guide.copyCommand") + " · " + command,
+            iconSize: 10.5,
+            action: action)
+    }
+
     private func commandRow(_ command: String) -> some View {
         HStack {
             Text(verbatim: command)
                 .font(.system(size: 11.5, design: .monospaced))
                 .textSelection(.enabled)
             Spacer()
-            CortaContentIconButton(
-                symbol: "doc.on.doc",
-                help: L10n.text("simulator.guide.copyCommand"),
-                size: 24,
-                iconSize: 10.5
-            ) {
+            Self.copyButton(for: command) {
                 AppPasteboard.clipboard.clearContents()
                 AppPasteboard.clipboard.setString(command, forType: .string)
             }

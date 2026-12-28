@@ -19,13 +19,14 @@ import SwiftUI
 /// Shared spacing and neutral surfaces, with separate light and dark treatments
 /// and stronger boundaries when Increase Contrast is enabled.
 struct SettingsPage<Content: View>: View {
+    // The split view has its own gutter. The preset sheet supplies its sheet inset instead.
     var horizontalInset: CGFloat = 22
     @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder var content: Content
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) { content }
+            VStack(alignment: .leading, spacing: CortaDesign.Spacing.section) { content }
                 .frame(maxWidth: 820, alignment: .leading)
                 .padding(.horizontal, horizontalInset).padding(.vertical, CortaDesign.Spacing.sheet)
                 .frame(maxWidth: .infinity, alignment: .top)
@@ -75,7 +76,7 @@ struct SettingsSection<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: CortaDesign.Spacing.item) {
             if !title.isEmpty {
                 HStack(alignment: .firstTextBaseline) {
                     Text(title).font(.system(size: 13, weight: .semibold))
@@ -89,7 +90,7 @@ struct SettingsSection<Content: View>: View {
                             .accessibilityLabel(action.title + " · " + title)
                             .accessibilityIdentifier(action.identifier)
                     }
-                }.padding(.horizontal, 10)
+                }.padding(.horizontal, CortaDesign.Spacing.row)
             }
             VStack(spacing: 0) {
                 Group(subviews: content) { rows in
@@ -98,6 +99,7 @@ struct SettingsSection<Content: View>: View {
                         rows[index]
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, CortaDesign.Spacing.row)
+                            // Center a 24 pt control in a 42 pt row and let taller content grow.
                             .padding(.vertical, 9)
                             .frame(minHeight: 42)
                     }
@@ -115,9 +117,10 @@ struct SettingsSection<Content: View>: View {
 
 struct SettingsLabelStyle: LabeledContentStyle {
     func makeBody(configuration: LabeledContentStyleConfiguration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 20) {
+        // The spacer owns the minimum gap. Stack spacing would be added on both sides.
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             configuration.label.fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 12)
+            Spacer(minLength: CortaDesign.Spacing.row)
             configuration.content
         }
     }

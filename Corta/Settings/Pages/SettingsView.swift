@@ -148,7 +148,7 @@ struct SettingsView: View {
                 action: Self.action(if: model.saveStatus.kind == .failed) { model.retryWrite() },
                 secondaryAction: Self.action(if: model.saveStatus.secondaryActionTitle != nil) {
                     model.cancelPendingWrite()
-                }
+                }, inBar: true
             )
             .padding(.horizontal, 24).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -453,7 +453,7 @@ extension SettingsView {
                     AppPasteboard.clipboard.setString(model.pathLabel, forType: .string)
                 }
                 Button(L10n.text("settings.footer.reveal")) { model.revealConfigFile() }
-                    .cortaSecondaryGlassButton()
+                    .buttonStyle(.borderless)
             }
             .settingTarget(.config)
             LabeledContent {
@@ -462,12 +462,12 @@ extension SettingsView {
                         Button(TerminalCommand.undoTerminalImport.title) {
                             NSApp.sendAction(TerminalCommand.undoTerminalImport.action, to: nil, from: nil)
                         }
-                        .cortaSecondaryGlassButton()
+                        .buttonStyle(.borderless)
                     }
                     Button(TerminalCommand.importTerminalSettings.title) {
                         NSApp.sendAction(TerminalCommand.importTerminalSettings.action, to: nil, from: nil)
                     }
-                    .cortaSecondaryGlassButton()
+                    .buttonStyle(.borderless)
                 }
             } label: {
                 Text(verbatim: "iTerm2 · Ghostty")

@@ -275,6 +275,31 @@ extension FileDropCleanupTests {
         #expect(exists(siblingOld))
     }
 
+    @Test("a new export can create its staging directory while the previous root is being pruned")
+    func createDuringRootReclamation() async throws {
+        let parent = try scratchRoot()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let root = parent.appendingPathComponent("SFTPDragStaging", isDirectory: true)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                for _ in 0..<256 {
+                    try Task.checkCancellation()
+                    FileDropStorage.pruneEmptyRoot(root)
+                    await Task.yield()
+                }
+            }
+            for _ in 0..<12 {
+                let copy = try FileDropStorage.makeDirectory(in: root)
+                defer { FileDropStorage.release(copy) }
+                #expect(exists(FileDropStorage.destination(in: copy)))
+                try FileManager.default.removeItem(at: copy)
+            }
+            try await group.waitForAll()
+        }
+        FileDropStorage.pruneEmptyRoot(root)
+        #expect(!exists(root))
+    }
+
     @Test("empty staging roots are reclaimed after removing the last copy and recreated on next drop")
     func emptyRootReclamation() async throws {
         let parent = try scratchRoot()

@@ -47,6 +47,7 @@ struct StatusRowView: View {
     var action: (() -> Void)?
     var secondaryAction: (() -> Void)?
     var maximumLines: Int? = 1
+    var inBar = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -63,13 +64,11 @@ struct StatusRowView: View {
                 .truncationMode(.tail)
                 .help(status.message)
             if let actionTitle = status.actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .cortaSecondaryGlassButton()
+                statusButton(actionTitle, action: action)
                     .controlSize(.small)
             }
             if let title = status.secondaryActionTitle, let secondaryAction {
-                Button(title, action: secondaryAction)
-                    .cortaSecondaryGlassButton()
+                statusButton(title, action: secondaryAction)
                     .controlSize(.small)
             }
         }
@@ -86,6 +85,16 @@ struct StatusRowView: View {
                     .announcement: newValue.message,
                     .priority: NSAccessibilityPriorityLevel.medium.rawValue,
                 ])
+        }
+    }
+
+    @ViewBuilder
+    private func statusButton(_ title: String, action: @escaping () -> Void) -> some View {
+        let button = Button(title, action: action)
+        if inBar {
+            button.cortaSecondaryGlassButton()
+        } else {
+            button.buttonStyle(.borderless)
         }
     }
 
