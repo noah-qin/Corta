@@ -323,13 +323,15 @@ extension PaneCommands {
         alert.alertStyle = .warning
         alert.messageText = challenge ?? L10n.text("paste.warning.title")
         alert.informativeText = risks.map { L10n.text($0.localizationKey) }.joined(separator: "\n")
-        alert.accessoryView = Self.pastePreview(sanitized)
         if challenge == nil {
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = L10n.text("paste.warning.suppress")
         }
         let paste = alert.addButton(withTitle: L10n.text("common.paste"))
         let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
+        // The app language can differ from the system's Cancel title.
+        cancel.keyEquivalent = "\u{1B}"
+        alert.accessoryView = Self.pastePreview(sanitized, cancel: cancel)
         if challenge != nil {
             paste.hasDestructiveAction = true
             alert.requireExplicitChoice(cancel: cancel)
@@ -380,8 +382,9 @@ extension PaneCommands {
 
     /// The text about to be pasted, its concealed scalars made visible, in a
     /// rounded scrolling box for the warning's accessory view.
-    static func pastePreview(_ text: String) -> NSBox {
-        let preview = NSTextView(frame: NSRect(x: 0, y: 0, width: 460, height: 160))
+    static func pastePreview(_ text: String, cancel: NSButton? = nil) -> NSBox {
+        let preview = PastePreviewTextView(frame: NSRect(x: 0, y: 0, width: 460, height: 160))
+        preview.cancelButton = cancel
         preview.isEditable = false
         preview.drawsBackground = false
         preview.textColor = .labelColor
