@@ -47,8 +47,11 @@ nonisolated enum SimulatorCommand {
         }
         try process.run()
         do {
-            return try await collect(process, out: out, err: err, stdin: stdin, input: input,
-                                     timeout: timeout, timeoutCode: timeoutCode)
+            if let input {
+                try stdin.fileHandleForWriting.write(contentsOf: input)
+                try stdin.fileHandleForWriting.close()
+            }
+            return try await collect(process, out: out, err: err, timeout: timeout, timeoutCode: timeoutCode)
         } catch {
             // Reap before releasing the query slot. A cancelled task cannot
             // sleep for a grace period, so wait on a dedicated blocking queue.
@@ -68,12 +71,8 @@ nonisolated enum SimulatorCommand {
     }
 
     private static func collect(
-        _ process: Process, out: Int32, err: Int32, stdin: Pipe, input: Data?, timeout: Double, timeoutCode: String
+        _ process: Process, out: Int32, err: Int32, timeout: Double, timeoutCode: String
     ) async throws -> Output {
-        if let input {
-            try stdin.fileHandleForWriting.write(contentsOf: input)
-            try stdin.fileHandleForWriting.close()
-        }
         var stdout = Data(), stderr = Data()
         var bytes = [UInt8](repeating: 0, count: 65536)
         func drain(_ fd: Int32, _ data: inout Data, limit: Int) throws -> Bool {

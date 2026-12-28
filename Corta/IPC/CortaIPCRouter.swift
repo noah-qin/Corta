@@ -62,19 +62,9 @@ enum CortaIPCRouter {
         _ action: CortaIPCAction, _ params: CortaIPCParams, window: TerminalWindowController,
         pane: String, permissions: Configuration
     ) async throws -> CortaIPCResponse {
-        let active = window.currentSimulatorUDID()
-        let model = window.container.simulatorSidebar?.model
-        func verifySelection() throws {
-            if let expected = params.expectedUDID,
-                window.currentSimulatorUDID()?.simulatorKey != expected.simulatorKey {
-                throw changed
-            }
-            if let expected = params.selectionEpoch {
-                guard let current = window.container.simulatorSidebar?.model, current === model,
-                    current.selectionEpoch == expected else { throw changed }
-            }
-        }
-        try verifySelection()
+        let selection = SidebarSelection(window: window, pane: pane)
+        let active = selection.active
+        try selection.verify(params)
         if action == .simClose, params.shutdown != true {
             if let target = params.udid, target.simulatorKey != active?.simulatorKey { throw changed }
             window.closeSimulatorSidebar(shutdown: false)
@@ -88,46 +78,17 @@ enum CortaIPCRouter {
         let epoch = window.simulatorRequestID
         func verifyPane() throws {
             try Task.checkCancellation()
-            try verifySelection()
+            try selection.verify(params)
             guard let source = targetPane(paneID: pane), source.splitController?.tab?.controller === window,
                 window.simulatorRequestID == epoch else { throw changed }
             let current = try authorized(action, params, source: source)
             if permissions.simulatorCLICapture && !current.simulatorCLICapture { throw CancellationError() }
         }
         let platform = try resolvePlatform(action, params: params, requested: requested)
-        let inventory: [CortaIPCDevice]
-        if action == .simStatus, let model, let active,
-            model.availableDevices.contains(where: { $0.udid.simulatorKey == active.simulatorKey }) {
-            // This window already tracks device-set changes. Status still
-            // confirms the actual display before exposing dimensions.
-            inventory = model.availableDevices
-        } else {
-            inventory = try await list(action == .simStatus ? nil : platform)
-        }
+        let devices = try await selection.devices(for: action, platform: platform)
         try verifyPane()
-        let devices = inventory.map { item in
-            var device = item
-            device.attachedToCurrentWindow = item.udid.simulatorKey == active?.simulatorKey
-            if device.attachedToCurrentWindow == true { device.selectionEpoch = model?.selectionEpoch }
-            return device
-        }
-        func contextualized(_ data: CortaIPCData) -> CortaIPCData {
-            var result = data
-            result.scope = "window_sidebar"
-            result.windowId = window.simulatorContextID.uuidString
-            result.paneId = pane
-            result.sidebarVisible = window.container.isSimulatorSidebarVisible
-            result.selectedDevice = devices.first { $0.attachedToCurrentWindow == true }
-            result.bootedCount = devices.filter { $0.state == "Booted" }.count
-            return result
-        }
-        if action == .simList {
-            return .success(message: "Found \(devices.count) simulator(s).",
-                            data: contextualized(CortaIPCData(devices: devices)))
-        }
-        if action == .simStatus, requested == nil, params.device == nil {
-            return .success(message: "No device selected in this sidebar.", data: contextualized(CortaIPCData()))
-        }
+        if let result = selection.discoveryResponse(action, devices: devices,
+            needsTarget: requested != nil || params.device != nil) { return result }
         let device = try select(devices, udid: requested, name: params.device, boot: action == .simRun)
         if let active, action != .simRun, active.simulatorKey != device.udid.simulatorKey { throw changed }
         let exclusive = try reserve(device.udid, for: action)
@@ -145,7 +106,9 @@ enum CortaIPCRouter {
             device: device, pane: pane, sidebar: window.container.simulatorSidebar,
             canCapture: permissions.simulatorCLICapture)
         try verifyPane()
-        if action == .simStatus, let data = response.data { response.data = contextualized(data) }
+        if action == .simStatus, let data = response.data {
+            response.data = selection.contextualized(data, devices: devices)
+        }
         filterCapabilities(&response, permissions: permissions, udid: device.udid)
         return response
     }
@@ -253,7 +216,7 @@ extension CortaIPCRouter {
     }
 
     static let invalid = CortaIPCError(code: "INVALID_PARAMS", message: "Invalid simulator arguments.")
-    private static let changed = CortaIPCError(code: "DEVICE_CHANGED",
+    static let changed = CortaIPCError(code: "DEVICE_CHANGED",
         message: "Target changed. Select the device using sim run --udid.")
 
     static func select(_ devices: [CortaIPCDevice], udid: String?, name: String?, boot: Bool) throws -> CortaIPCDevice {
@@ -335,13 +298,7 @@ extension CortaIPCRouter {
             data.bundleId = try await launch(params, udid: id, android: android)
             if android { data.foreground = data.bundleId }
         case .simScreenshot:
-            let capture = android
-                ? try await AndroidEmulatorManager.captureScreenshot(udid: id, outputPath: params.out)
-                : try await SimctlManager.captureScreenshot(udid: id, outputPath: params.out)
-            data.screenshot = capture.path
-            data.width = capture.width
-            data.height = capture.height
-            message = "Saved screenshot to \(capture.path)"
+            message = try await screenshot(device, output: params.out, data: &data)
         case .simRecord:
             try await record(params, device: device, pane: pane, data: &data)
             message = data.recording ?? data.recordingState ?? ""

@@ -98,7 +98,7 @@ struct SimulatorDeviceKitPreview: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .task(id: PreviewIdentity(udid: udid, dual: model.isDualScreenIOS)) {
+        .task(id: PreviewIdentity(udid: udid, dual: model.isDualScreenIOS)) { [model] in
             let view = await SimulatorDeviceKit.view(udid: udid)
             guard !Task.isCancelled, model.device?.udid == udid else { return }
             if let view {

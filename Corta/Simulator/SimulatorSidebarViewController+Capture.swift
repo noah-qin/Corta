@@ -174,7 +174,10 @@ extension SimulatorSidebarViewController {
                     }
                 }
             })
-        guard !model.isPresenting else { return }
+        if !model.isPresenting { refreshAfterTouch(phase) }
+    }
+
+    private func refreshAfterTouch(_ phase: SimulatorHIDBridge.TouchPhase) {
         switch phase {
         case .began:
             lastDragRefresh = .now

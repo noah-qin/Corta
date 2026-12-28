@@ -230,6 +230,11 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
                 self.complete(request)
             }
         })
+        scheduleTimeout(for: item, request: request, connection: connection)
+    }
+
+    private func scheduleTimeout(for item: Pending, request: UInt64, connection: AndroidGRPCConnection) {
+        let serial = item.serial
         queue.asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
             guard let self, self.inFlight == request else { return }
             item.result?(false)

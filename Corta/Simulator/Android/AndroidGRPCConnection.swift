@@ -322,23 +322,27 @@ nonisolated extension AndroidGRPCConnection {
         case .goaway:
             return false
         case .windowUpdate:
-            guard payload.count == 4 else { return false }
-            let increment = payload.reduce(0) { $0 << 8 | Int($1) } & 0x7FFF_FFFF
-            guard increment > 0 else { return false }
-            return stateLock.withLock {
-                if stream == 0 {
-                    guard sendWindow <= 0x7FFF_FFFF - increment else { return false }
-                    sendWindow += increment
-                } else if let credit = calls[stream]?.window {
-                    guard credit <= 0x7FFF_FFFF - increment else { return false }
-                    calls[stream]?.window += increment
-                }
-                return true
-            }
+            return updateWindow(stream: stream, payload: payload)
         case nil:
             break
         }
         return true
+    }
+
+    private func updateWindow(stream: UInt32, payload: [UInt8]) -> Bool {
+        guard payload.count == 4 else { return false }
+        let increment = payload.reduce(0) { $0 << 8 | Int($1) } & 0x7FFF_FFFF
+        guard increment > 0 else { return false }
+        return stateLock.withLock {
+            if stream == 0 {
+                guard sendWindow <= 0x7FFF_FFFF - increment else { return false }
+                sendWindow += increment
+            } else if let credit = calls[stream]?.window {
+                guard credit <= 0x7FFF_FFFF - increment else { return false }
+                calls[stream]?.window += increment
+            }
+            return true
+        }
     }
 
     private func receiveData(flags: UInt8, stream: UInt32, payload: [UInt8]) -> Bool {

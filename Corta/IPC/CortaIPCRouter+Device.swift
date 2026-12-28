@@ -96,25 +96,7 @@ extension CortaIPCRouter {
             return
         }
         if let angle, SimulatorTestRunner.enabled(id) {
-            // The runner checks for a physical hinge and reads its actual angle.
-            // Refresh the digitizer separately. Every CLI gesture reconfirms
-            // that route, and the raw overlay stays gated during the refresh.
-            attached?.inputSession.cancel()
-            attached?.inputSession = SimulatorInputSession()
-            attached?.panelTask?.cancel()
-            attached?.screenStream?.invalidatePanel()
-            do {
-                try await SimulatorTestRunner.shared.setAngle(angle, udid: id)
-            } catch {
-                if attached?.model.device?.udid == id { attached?.screenStream?.refreshPanel(immediate: true) }
-                throw error
-            }
-            await SimulatorPreviewDisplay.shared.invalidate(id)
-            if let attached, attached.model.device?.udid == id {
-                attached.screenStream?.refreshPanel(immediate: true)
-                attached.refreshNativePanel()
-                if attached.model.isPolling { attached.refreshPreviewSoon() }
-            }
+            try await setHingeAngle(angle, id: id, attached: attached)
             return
         }
         guard angle == nil || angle == 0 || angle == 180 else {
@@ -132,6 +114,30 @@ extension CortaIPCRouter {
         }
     }
 
+    private static func setHingeAngle(
+        _ angle: Int, id: String, attached: SimulatorSidebarViewController?
+    ) async throws {
+        // The runner checks for a physical hinge and reads its actual angle.
+        // Refresh the digitizer separately. Every CLI gesture reconfirms
+        // that route, and the raw overlay stays gated during the refresh.
+        attached?.inputSession.cancel()
+        attached?.inputSession = SimulatorInputSession()
+        attached?.panelTask?.cancel()
+        attached?.screenStream?.invalidatePanel()
+        do {
+            try await SimulatorTestRunner.shared.setAngle(angle, udid: id)
+        } catch {
+            if attached?.model.device?.udid == id { attached?.screenStream?.refreshPanel(immediate: true) }
+            throw error
+        }
+        await SimulatorPreviewDisplay.shared.invalidate(id)
+        if let attached, attached.model.device?.udid == id {
+            attached.screenStream?.refreshPanel(immediate: true)
+            attached.refreshNativePanel()
+            if attached.model.isPolling { attached.refreshPreviewSoon() }
+        }
+    }
+
     static func pinch(_ params: CortaIPCParams, device: CortaIPCDevice) async throws {
         guard device.platform != "android", SimulatorDTUHIDClient.isRequired else {
             throw CortaIPCError(code: "UNSUPPORTED", message: "Two-finger input is unavailable on this device.")
@@ -144,5 +150,89 @@ extension CortaIPCRouter {
         let panel = try await SimulatorHIDBridge.shared.inputPanel(for: device.udid)
         try await SimulatorDTUHIDClient.shared.pinch(
             udid: device.udid, panel: panel, around: CGPoint(x: x, y: y), outward: direction == "out")
+    }
+}
+
+extension CortaIPCRouter {
+    /// Keep the original window and sidebar identity through asynchronous inventory and input.
+    @MainActor
+    struct SidebarSelection {
+        let window: TerminalWindowController
+        let pane: String
+        let active: String?
+        let model: SimulatorSidebarModel?
+
+        init(window: TerminalWindowController, pane: String) {
+            self.window = window
+            self.pane = pane
+            active = window.currentSimulatorUDID()
+            model = window.container.simulatorSidebar?.model
+        }
+
+        func verify(_ params: CortaIPCParams) throws {
+            if let expected = params.expectedUDID,
+                window.currentSimulatorUDID()?.simulatorKey != expected.simulatorKey {
+                throw CortaIPCRouter.changed
+            }
+            if let expected = params.selectionEpoch {
+                guard let current = window.container.simulatorSidebar?.model, current === model,
+                    current.selectionEpoch == expected else { throw CortaIPCRouter.changed }
+            }
+        }
+
+        func devices(for action: CortaIPCAction, platform: String?) async throws -> [CortaIPCDevice] {
+            let inventory: [CortaIPCDevice]
+            if action == .simStatus, let model, let active,
+                model.availableDevices.contains(where: { $0.udid.simulatorKey == active.simulatorKey }) {
+                // This window already tracks device-set changes. Status still
+                // confirms the actual display before exposing dimensions.
+                inventory = model.availableDevices
+            } else {
+                inventory = try await CortaIPCRouter.list(action == .simStatus ? nil : platform)
+            }
+            return inventory.map { item in
+                var device = item
+                device.attachedToCurrentWindow = item.udid.simulatorKey == active?.simulatorKey
+                if device.attachedToCurrentWindow == true { device.selectionEpoch = model?.selectionEpoch }
+                return device
+            }
+        }
+
+        func discoveryResponse(
+            _ action: CortaIPCAction, devices: [CortaIPCDevice], needsTarget: Bool
+        ) -> CortaIPCResponse? {
+            if action == .simList {
+                return .success(message: "Found \(devices.count) simulator(s).",
+                                data: contextualized(CortaIPCData(devices: devices), devices: devices))
+            }
+            if action == .simStatus, !needsTarget {
+                return .success(message: "No device selected in this sidebar.",
+                                data: contextualized(CortaIPCData(), devices: devices))
+            }
+            return nil
+        }
+
+        func contextualized(_ data: CortaIPCData, devices: [CortaIPCDevice]) -> CortaIPCData {
+            var result = data
+            result.scope = "window_sidebar"
+            result.windowId = window.simulatorContextID.uuidString
+            result.paneId = pane
+            result.sidebarVisible = window.container.isSimulatorSidebarVisible
+            result.selectedDevice = devices.first { $0.attachedToCurrentWindow == true }
+            result.bootedCount = devices.filter { $0.state == "Booted" }.count
+            return result
+        }
+    }
+}
+
+extension CortaIPCRouter {
+    static func screenshot(_ device: CortaIPCDevice, output: String?, data: inout CortaIPCData) async throws -> String {
+        let capture = device.platform == "android"
+            ? try await AndroidEmulatorManager.captureScreenshot(udid: device.udid, outputPath: output)
+            : try await SimctlManager.captureScreenshot(udid: device.udid, outputPath: output)
+        data.screenshot = capture.path
+        data.width = capture.width
+        data.height = capture.height
+        return "Saved screenshot to \(capture.path)"
     }
 }

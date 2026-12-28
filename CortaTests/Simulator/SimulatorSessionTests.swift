@@ -145,6 +145,9 @@ struct SimulatorSessionTests {
     }
 
     // Explicit opt-in. Use only already booted simulators. Never sends UI events.
+}
+
+extension SimulatorSessionTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_STREAM_PROBE"] != nil))
     func firstSurface() async throws {
         let ids = (ProcessInfo.processInfo.environment["CORTA_STREAM_PROBE"] ?? "").split(separator: ",")
@@ -274,7 +277,9 @@ struct SimulatorSessionTests {
             #expect(inner.previewOrientation(nativeDuo: false) == .landscapeRight)
         }
     }
+}
 
+extension SimulatorSessionTests {
     @MainActor private func verifyRunner(device: CortaIPCDevice, sidebar: SimulatorSidebarViewController) async throws {
         for angle in [90, 130, 180, 0] {
             let start = CACurrentMediaTime()

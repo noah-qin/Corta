@@ -37,28 +37,9 @@ extension CortaCLICommand {
         guard let subcommand = arguments.first else {
             return .success(.simHelp)
         }
-        var rest = Array(arguments.dropFirst())
+        let rest = Array(arguments.dropFirst())
         if let index = rest.firstIndex(where: { ["--expect-udid", "--selection-epoch"].contains($0) }) {
-            let option = rest[index]
-            let error = ParseError(message: "Invalid selection guard.", usage: simHelpText)
-            guard rest.indices.contains(index + 1), !rest[index + 1].hasPrefix("--"), !rest[index + 1].isEmpty else {
-                return .failure(error)
-            }
-            let value = rest[index + 1]
-            rest.removeSubrange(index...index + 1)
-            guard !rest.contains(option) else { return .failure(error) }
-            return parseSim([subcommand] + rest).flatMap { command in
-                guard case let .operation(action, original, json) = command.asOperation else { return .failure(error) }
-                var params = original
-                if option == "--expect-udid" {
-                    params.expectedUDID = value
-                } else if let epoch = UInt64(value) {
-                    params.selectionEpoch = epoch
-                } else {
-                    return .failure(error)
-                }
-                return .success(.operation(action, params, json: json))
-            }
+            return parseSelectionGuard(subcommand, arguments: rest, index: index)
         }
         if ["tap", "swipe", "close"].contains(subcommand),
             let index = rest.firstIndex(of: subcommand == "close" ? "--udid" : "--units")
@@ -96,6 +77,32 @@ extension CortaCLICommand {
                 return parseOperation(action, rest)
             }
             return .failure(ParseError(message: "Unknown sim subcommand '\(subcommand)'.", usage: simHelpText))
+        }
+    }
+
+    private static func parseSelectionGuard(
+        _ subcommand: String, arguments: [String], index: Int
+    ) -> Result<CortaCLICommand, ParseError> {
+        var rest = arguments
+        let option = rest[index]
+        let error = ParseError(message: "Invalid selection guard.", usage: simHelpText)
+        guard rest.indices.contains(index + 1), !rest[index + 1].hasPrefix("--"), !rest[index + 1].isEmpty else {
+            return .failure(error)
+        }
+        let value = rest[index + 1]
+        rest.removeSubrange(index...index + 1)
+        guard !rest.contains(option) else { return .failure(error) }
+        return parseSim([subcommand] + rest).flatMap { command in
+            guard case let .operation(action, original, json) = command.asOperation else { return .failure(error) }
+            var params = original
+            if option == "--expect-udid" {
+                params.expectedUDID = value
+            } else if let epoch = UInt64(value) {
+                params.selectionEpoch = epoch
+            } else {
+                return .failure(error)
+            }
+            return .success(.operation(action, params, json: json))
         }
     }
 
