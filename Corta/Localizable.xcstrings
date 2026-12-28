@@ -89980,55 +89980,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An update check is already in progress."
+            "value": "Checking for updates is temporarily unavailable."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "正在检查更新。"
+            "value": "暂时无法检查更新。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "正在檢查更新。"
+            "value": "暫時無法檢查更新。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "現在アップデートの確認中です。"
+            "value": "現在、アップデートを確認できません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "업데이트 확인이 이미 진행 중입니다."
+            "value": "지금은 업데이트를 확인할 수 없습니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Eine Update-Prüfung läuft bereits."
+            "value": "Die Suche nach Updates ist vorübergehend nicht verfügbar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Une recherche de mise à jour est déjà en cours."
+            "value": "La recherche de mises à jour est temporairement indisponible."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ya hay una comprobación de actualizaciones en curso."
+            "value": "La búsqueda de actualizaciones no está disponible temporalmente."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Já existe uma verificação de atualização em andamento."
+            "value": "A verificação de atualizações está temporariamente indisponível."
           }
         }
       }
