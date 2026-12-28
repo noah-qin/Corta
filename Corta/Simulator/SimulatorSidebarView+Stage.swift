@@ -154,72 +154,40 @@ extension SimulatorSidebarView {
     /// (Back/Home/Recents or Home, Screenshot, Record) plus detached circular
     /// Rotate button (click rotates CW, Option-click CCW).
     var floatingActionBar: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 2) {
-                    if model.isAndroid {
-                        actionBarIconButton(
-                            symbol: "chevron.backward",
-                            tint: .primary,
-                            help: L10n.text("simulator.sidebar.back")
-                        ) {
-                            model.onPressBack?()
+        let controls = model.deviceControls
+        return GlassEffectContainer(spacing: 8) {
+            SimulatorControlLayout {
+                HStack(spacing: SimulatorControlLayout.buttonSpacing) {
+                    Group {
+                        if model.isAndroid {
+                            inputButton("chevron.backward", "simulator.sidebar.back", controls, model.onPressBack)
+                            inputButton("circle", "simulator.sidebar.home", controls, model.onPressHome)
+                            inputButton("square.on.square", "simulator.sidebar.recents", controls, model.onPressRecents)
+                        } else {
+                            inputButton("square.grid.3x3.fill", "simulator.sidebar.home", controls, model.onPressHome)
                         }
-                        actionBarIconButton(
-                            symbol: "circle",
-                            tint: .primary,
-                            help: L10n.text("simulator.sidebar.home")
-                        ) {
-                            model.onPressHome?()
-                        }
-                        actionBarIconButton(
-                            symbol: "square.on.square",
-                            tint: .primary,
-                            help: L10n.text("simulator.sidebar.recents")
-                        ) {
-                            model.onPressRecents?()
-                        }
-                    } else {
-                        actionBarIconButton(
-                            symbol: "square.grid.3x3.fill",
-                            tint: .primary,
-                            help: L10n.text("simulator.sidebar.home")
-                        ) {
-                            model.onPressHome?()
-                        }
+                        inputButton("camera.viewfinder", "simulator.sidebar.screenshot", controls,
+                                    model.onCaptureScreenshot)
                     }
-                    actionBarIconButton(
-                        symbol: "camera.viewfinder",
-                        tint: .primary,
-                        help: L10n.text("simulator.sidebar.screenshot")
-                    ) {
-                        model.onCaptureScreenshot?()
-                    }
-                    actionBarIconButton(
-                        symbol: model.isRecording ? "stop.circle.fill" : "record.circle",
-                        tint: model.isRecording ? CortaDesign.Colors.statusError : .primary,
-                        help: model.isRecording
-                            ? L10n.text("simulator.sidebar.recordStop")
-                            : L10n.text("simulator.sidebar.recordStart")
-                    ) {
-                        model.onToggleRecording?()
-                    }
-                    .disabled(model.waitingForDisplay && !model.isRecording)
+                    .disabled(!controls.allows(.input))
+                    recordingButton
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, SimulatorControlLayout.inset)
                 .cortaInteractiveGlass(
                     in: .capsule,
                     opaque: reduceTransparency,
                     increaseContrast: contrast == .increased)
 
-                if model.isDualScreenIOS, model.frameStyle == .device, model.nativeDisplayID != nil,
-                    let udid = model.device?.udid {
-                    SimulatorDeviceKitActions(udid: udid, model: model) {
+                HStack(spacing: 8) {
+                    if model.isDualScreenIOS, model.frameStyle == .device, model.nativeDisplayID != nil,
+                        let udid = model.device?.udid {
+                        SimulatorDeviceKitActions(udid: udid, model: model) {
+                            orientationButtons
+                        }
+                        .id(model.nativeSession)
+                    } else {
                         orientationButtons
                     }
-                    .id(model.nativeSession)
-                } else {
-                    orientationButtons
                 }
             }
         }
@@ -227,17 +195,42 @@ extension SimulatorSidebarView {
         .padding(.bottom, 6)
     }
 
+    private func inputButton(
+        _ symbol: String, _ key: String, _ controls: SimulatorDeviceControls, _ action: (() -> Void)?
+    ) -> some View {
+        actionBarIconButton(symbol: symbol, tint: .primary, help: L10n.text(key)) {
+            controls.perform(.input, on: model) { action?() }
+        }
+    }
+
+    private var recordingButton: some View {
+        let target = model.recordingTarget
+        let action = model.recordingAction
+        return actionBarIconButton(
+            symbol: action.symbol,
+            tint: action == .stop ? CortaDesign.Colors.statusError : .primary,
+            help: action.help,
+            tooltip: model.recordingHelp
+        ) {
+            guard let target, target == model.recordingTarget, action == model.recordingAction else { return }
+            model.onToggleRecording?()
+        }
+        .disabled(!action.isEnabled)
+        .task(id: action) {
+            if action == .stop { await model.observeAutomaticSave() }
+        }
+    }
+
     @ViewBuilder private var orientationButtons: some View {
-        if let hinge = model.hingeAction {
-            hingeButton(hinge).id(hinge.rawValue)
-        } else if model.hasAndroidHinge, let posture = model.androidPosture {
-            hingeButton(posture == .closed ? .unfold : .fold)
+        let controls = model.deviceControls
+        if let hinge = controls.hingeAction {
+            hingeButton(hinge, controls: controls).id(hinge.rawValue)
         }
 
         Button {
             let direction: SimctlManager.RotationDirection =
                 NSEvent.modifierFlags.contains(.option) ? .left : .right
-            model.onRotate?(direction)
+            controls.perform(.rotate, on: model) { model.onRotate?(direction) }
         } label: {
             Image(systemName: "rectangle.portrait.rotate")
                 .font(.system(size: 13, weight: .medium))
@@ -252,18 +245,15 @@ extension SimulatorSidebarView {
             in: .circle,
             opaque: reduceTransparency,
             increaseContrast: contrast == .increased)
-        .disabled(model.waitingForDisplay)
+        .disabled(!controls.allows(.rotate))
+        .accessibilityLabel(L10n.text("simulator.sidebar.rotate"))
         .help(L10n.text("simulator.sidebar.rotate"))
     }
 
-    private func hingeButton(_ action: SimulatorHingeAction) -> some View {
+    private func hingeButton(_ action: SimulatorHingeAction, controls: SimulatorDeviceControls) -> some View {
         let title = L10n.text(action == .unfold ? "simulator.sidebar.unfold" : "simulator.sidebar.fold")
         return Button {
-            if model.isAndroid {
-                model.toggleAndroidHinge()
-            } else {
-                model.onToggleHinge?()
-            }
+            controls.toggleHinge(on: model, action: action)
         } label: {
             HStack(spacing: 5) {
                 if model.waitingForDisplay {
@@ -271,7 +261,7 @@ extension SimulatorSidebarView {
                 } else {
                     Image(systemName: action == .unfold ? "book" : "book.closed")
                 }
-                if !model.isAndroid { Text(title).lineLimit(1) }
+                Text(title).fixedSize()
             }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(canvasForeground)
@@ -281,7 +271,7 @@ extension SimulatorSidebarView {
         }
         .buttonStyle(.plain)
         .cortaInteractiveGlass(in: .capsule, opaque: reduceTransparency, increaseContrast: contrast == .increased)
-        .disabled(model.waitingForDisplay || model.isRecording)
+        .disabled(!controls.allows(.hinge))
         .accessibilityLabel(title)
         .accessibilityIdentifier("simulator.toggleHinge")
         .help(title)
@@ -291,6 +281,7 @@ extension SimulatorSidebarView {
         symbol: String,
         tint: Color,
         help: String,
+        tooltip: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -302,7 +293,7 @@ extension SimulatorSidebarView {
         }
         .buttonStyle(.plain)
         .foregroundStyle(tint)
-        .help(help)
+        .help(tooltip ?? help)
         .accessibilityLabel(help)
     }
 
@@ -331,7 +322,7 @@ extension SimulatorSidebarView {
 
     var footer: some View {
         VStack(spacing: 6) {
-            if let issue = model.actionIssue {
+            if let issue = model.actionIssue ?? model.recordingRecoveryIssue {
                 SimulatorIssueView(issue: issue)
                     .id(issue.details)
             } else if let error = model.hidError ?? model.lastError {
@@ -350,9 +341,10 @@ extension SimulatorSidebarView {
                     .truncationMode(.middle)
             }
 
-            if model.isActiveBooted {
+            if let target = model.actionTarget {
                 GlassEffectContainer(spacing: 8) {
                     Button(role: .destructive) {
+                        guard model.actionTarget == target, model.canShutdownDevice else { return }
                         model.onShutdownDevice?()
                     } label: {
                         Text(L10n.text("simulator.sidebar.shutdown"))
@@ -360,6 +352,7 @@ extension SimulatorSidebarView {
                             .font(.system(size: 11, weight: .medium))
                     }
                     .cortaSecondaryGlassButton()
+                    .disabled(!model.canShutdownDevice)
                     .controlSize(.small)
                 }
             }

@@ -31,6 +31,7 @@ struct SimulatorSidebarView: View {
     @State var isDropTargeted = false
     @State var magnifying = false
     @State private var textInput = ""
+    @State private var textControls: SimulatorDeviceControls?
     @State private var narrow = false
     @State private var interactiveHost: URL?
 
@@ -52,7 +53,7 @@ struct SimulatorSidebarView: View {
                         SimctlManager.interactiveHost()
                     }.value
                 }
-            if model.isActiveBooted {
+            if model.showsRecordingControl {
                 floatingActionBar
             }
             footer
@@ -98,7 +99,8 @@ struct SimulatorSidebarView: View {
     }
 
     private var previewMenu: some View {
-        Menu {
+        let controls = model.deviceControls
+        return Menu {
             if narrow {
                 Button(L10n.text("simulator.sidebar.apps"), systemImage: "square.grid.2x2") {
                     model.isShowingApps = true
@@ -110,12 +112,13 @@ struct SimulatorSidebarView: View {
             if !model.isAndroid, let host = interactiveHost {
                 let name = host.lastPathComponent == "Simulator.app" ? "Simulator" : "Device Hub"
                 Button(L10n.format("simulator.sidebar.openHost", name), systemImage: "arrow.up.forward.app") {
-                    guard let id = model.device?.udid else { return }
+                    guard let target = controls.target, target == model.actionTarget else { return }
+                    let id = target.udid
                     Task {
                         do {
                             try await SimctlManager.openInteractiveWindow(udid: id, host: host)
                         } catch {
-                            if model.device?.udid == id { model.hidError = error.localizedDescription }
+                            if model.actionTarget == target { model.hidError = error.localizedDescription }
                         }
                     }
                 }.disabled(!model.isActiveBooted)
@@ -133,14 +136,20 @@ struct SimulatorSidebarView: View {
                 model.zoom = model.zoom == 1 ? 2 : 1
             }
             Button(L10n.text("simulator.preview.input"), systemImage: "text.cursor") {
-                model.isShowingTextInput = true
-            }.disabled(!model.isActiveBooted)
+                controls.perform(.input, on: model) {
+                    textControls = controls
+                    model.isShowingTextInput = true
+                }
+            }.disabled(!controls.allows(.input))
             if model.isAndroid {
-                AndroidSidebarControls(model: model)
-                    .disabled(!model.isActiveBooted || model.isChangingHinge)
-                Button(L10n.text("simulator.sidebar.lock")) { model.onAndroidKey?(.power, .press) }
-                Button(L10n.text("simulator.sidebar.volumeUp")) { model.onAndroidKey?(.volumeUp, .press) }
-                Button(L10n.text("simulator.sidebar.volumeDown")) { model.onAndroidKey?(.volumeDown, .press) }
+                AndroidSidebarControls(model: model, controls: controls)
+                    .disabled(!controls.allows(.display))
+                Group {
+                    Button(L10n.text("simulator.sidebar.lock")) { controls.press(.power, on: model) }
+                    Button(L10n.text("simulator.sidebar.volumeUp")) { controls.press(.volumeUp, on: model) }
+                    Button(L10n.text("simulator.sidebar.volumeDown")) { controls.press(.volumeDown, on: model) }
+                }
+                .disabled(!controls.allows(.input))
             }
             if model.isPolling {
                 Button(L10n.text("simulator.preview.retry")) { model.onRetryStream?() }
@@ -163,7 +172,7 @@ struct SimulatorSidebarView: View {
                 Text(L10n.text("simulator.preview.clipboard")).font(.caption).foregroundStyle(.secondary)
                 Button(L10n.text("common.paste")) { sendText() }
                     .cortaPrimaryGlassButton()
-                    .disabled(textInput.isEmpty)
+                    .disabled(textInput.isEmpty || textControls?.accepts(.input, current: controls) != true)
             }
             .frame(width: 230)
             .padding()
@@ -172,7 +181,7 @@ struct SimulatorSidebarView: View {
     }
 
     private func sendText() {
-        guard !textInput.isEmpty else { return }
+        guard !textInput.isEmpty, textControls?.accepts(.input, current: model.deviceControls) == true else { return }
         model.onText?(textInput)
         textInput = ""
         model.isShowingTextInput = false
