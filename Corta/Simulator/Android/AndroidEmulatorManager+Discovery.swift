@@ -28,8 +28,28 @@ nonisolated extension AndroidEmulatorManager {
 
     static func listDevices() async -> [CortaIPCDevice] {
         guard let sdk = AndroidSDKLocator.locate() else { return [] }
-        let metadataList = readCatalog(sdk)
-        let serialMap = await onlineDevices(sdk)
+        return (try? await listDevices(sdk, strict: false)) ?? []
+    }
+
+    /// Only the sidebar needs authoritative presence and boot state. Other
+    /// consumers retain the best-effort list during ADB outages.
+    static func deviceInventory() async -> SimulatorDeviceInventory.Listing? {
+        guard let sdk = AndroidSDKLocator.locate() else { return nil }
+        do {
+            return .success(try await listDevices(sdk, strict: true))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private static func listDevices(_ sdk: AndroidSDKPaths, strict: Bool) async throws -> [CortaIPCDevice] {
+        let metadataList = try readCatalog(sdk, strict: strict)
+        let serialMap: [String: String]
+        if strict {
+            serialMap = metadataList.isEmpty ? [:] : try await onlineDevices(sdk, strict: true)
+        } else {
+            serialMap = (try? await onlineDevices(sdk, strict: false)) ?? [:]
+        }
         serialByAVDCache.withLock { $0 = serialMap }
         metadataByAVDCache.withLock { cache in
             cache.removeAll(keepingCapacity: true)
@@ -57,19 +77,13 @@ nonisolated extension AndroidEmulatorManager {
         }
     }
 
-    private static func readCatalog(_ sdk: AndroidSDKPaths) -> [AndroidAVDMetadata] {
-        let fileManager = FileManager.default
-
+    private static func readCatalog(_ sdk: AndroidSDKPaths, strict: Bool) throws -> [AndroidAVDMetadata] {
         var metadataList: [AndroidAVDMetadata] = []
-        if let entries = try? fileManager.contentsOfDirectory(
-            at: sdk.avdRootDirectory,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles])
-        {
+        if let entries = try catalogEntries(sdk, strict: strict) {
             for entry in entries where entry.pathExtension == "ini" {
                 let avdName = entry.deletingPathExtension().lastPathComponent
                 guard !avdName.isEmpty,
-                    let iniText = try? String(contentsOf: entry, encoding: .utf8)
+                    let iniText = try readEntry(entry, strict: strict)
                 else { continue }
                 let iniProps = parseIniProperties(iniText)
                 let avdDir: URL
@@ -113,6 +127,23 @@ nonisolated extension AndroidEmulatorManager {
         return metadataList
     }
 
+    private static func catalogEntries(_ sdk: AndroidSDKPaths, strict: Bool) throws -> [URL]? {
+        do {
+            return try FileManager.default.contentsOfDirectory(
+                at: sdk.avdRootDirectory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        } catch {
+            if strict { throw error }
+            return nil
+        }
+    }
+
+    private static func readEntry(_ entry: URL, strict: Bool) throws -> String? {
+        if strict { return try String(contentsOf: entry, encoding: .utf8) }
+        return try? String(contentsOf: entry, encoding: .utf8)
+    }
+
     private static func apiLevel(ini iniProps: [String: String], config configProps: [String: String]) -> String {
         let targetRaw = iniProps["target"] ?? ""
         return targetRaw.hasPrefix("android-")
@@ -120,34 +151,35 @@ nonisolated extension AndroidEmulatorManager {
             : (configProps["image.sysdir.1"].flatMap(extractAPILevel(fromSysdir:)) ?? "?")
     }
 
-    private static func onlineDevices(_ sdk: AndroidSDKPaths) async -> [String: String] {
-        // Map online emulator serials -> AVD names.
+    private static func onlineDevices(_ sdk: AndroidSDKPaths, strict: Bool) async throws -> [String: String] {
         var serialMap: [String: String] = [:]
-        if let output = try? await runProcess(
+        let output = try await runProcess(
             executable: sdk.adbPath,
             arguments: ["devices"],
             environment: sdk.environment,
-            timeoutSeconds: 6),
-            output.status == 0
-        {
-            let online = parseADBDevicesOutput(String(decoding: output.stdout, as: UTF8.self))
-            for entry in online where entry.state == "device" {
-                if let nameOut = try? await runProcess(
+            timeoutSeconds: 6)
+        guard output.status == 0 else {
+            throw processError(code: "ADB_LIST_FAILED", stderr: output.stderr, fallback: "adb devices failed.")
+        }
+        let online = parseADBDevicesOutput(String(decoding: output.stdout, as: UTF8.self))
+        for entry in online where entry.state == "device" {
+            do {
+                let nameOut = try await runProcess(
                     executable: sdk.adbPath,
                     arguments: ["-s", entry.serial, "emu", "avd", "name"],
                     environment: sdk.environment,
-                    timeoutSeconds: 4),
-                    nameOut.status == 0
-                {
-                    let nameText = String(decoding: nameOut.stdout, as: UTF8.self)
-                    if let first = nameText
-                        .split(whereSeparator: \.isNewline)
-                        .map({ $0.trimmingCharacters(in: .whitespaces) })
-                        .first(where: { !$0.isEmpty && $0 != "OK" })
-                    {
-                        serialMap[first] = entry.serial
-                    }
+                    timeoutSeconds: 4)
+                let nameText = String(decoding: nameOut.stdout, as: UTF8.self)
+                guard nameOut.status == 0, let first = nameText
+                    .split(whereSeparator: \.isNewline)
+                    .map({ $0.trimmingCharacters(in: .whitespaces) })
+                    .first(where: { !$0.isEmpty && $0 != "OK" }) else {
+                    throw processError(code: "ADB_NAME_FAILED", stderr: nameOut.stderr,
+                                       fallback: "adb emu avd name failed.")
                 }
+                serialMap[first] = entry.serial
+            } catch {
+                if strict { throw error }
             }
         }
         return serialMap

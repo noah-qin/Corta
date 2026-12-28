@@ -24,54 +24,37 @@ import UniformTypeIdentifiers
 extension SimulatorSidebarViewController {
     func refreshDevices(autoAttachBooted: Bool, preferredUDID: String? = nil) {
         guard isPanelOpen else { return }
+        let epoch = model.selectionEpoch
         if model.isLoadingDevices {
             pendingRefresh = true
+            if let preferredUDID {
+                model.pendingInventorySelection = (preferredUDID, epoch)
+            }
             return
         }
         model.isLoadingDevices = true
         pendingRefresh = false
+        model.pendingInventorySelection = nil
         let registry = SimulatorDeviceRegistry.shared
         let revision = registry.launchRevision
-        let previousDevices = model.availableDevices
+        let previous = model.availableDevices
         refreshTask = Task { [weak self] in
-            let (iosRes, androidDevices) = await SimulatorDeviceRegistry.shared.inventory()
-            let iosDevices: [CortaIPCDevice]
-            let iosError: Error?
-            switch iosRes {
-            case .success(let list):
-                iosDevices = list
-                iosError = nil
-            case .failure(let error):
-                // Keep the last good iOS list so a transient simctl timeout
-                // does not blank a live panel.
-                iosDevices = previousDevices.filter { $0.platform != "android" }
-                iosError = error
+            let inventory = await registry.inventory(previous: previous)
+            guard let self, self.isPanelOpen, !Task.isCancelled else { return }
+            self.model.isLoadingDevices = false
+            let queued = self.model.pendingInventorySelection
+            let preferred = (queued?.epoch ?? epoch) == self.model.selectionEpoch
+                ? queued?.udid ?? preferredUDID : nil
+            guard let inventory, revision == registry.launchRevision,
+                queued == nil, epoch == self.model.selectionEpoch else {
+                self.refreshDevices(autoAttachBooted: autoAttachBooted, preferredUDID: preferred)
+                return
             }
-            await MainActor.run {
-                guard let self, self.isPanelOpen, !Task.isCancelled else { return }
-                self.model.isLoadingDevices = false
-                if revision != registry.launchRevision {
-                    self.refreshDevices(autoAttachBooted: autoAttachBooted, preferredUDID: preferredUDID)
-                    return
-                }
-                let devices = registry.includingLaunches(iosDevices + androidDevices).sorted(by: Self.deviceOrder)
-                if let iosError {
-                    if devices.isEmpty {
-                        self.model.lastError = (iosError as? CortaIPCError)?.message ?? iosError.localizedDescription
-                    }
-                } else {
-                    if self.model.device == nil {
-                        self.model.lastError = nil
-                    }
-                    if self.model.hidError?.localizedCaseInsensitiveContains("timed out") == true {
-                        self.model.hidError = nil
-                    }
-                }
-                self.model.availableDevices = devices
-
-                self.applyDevices(devices, preferredUDID: preferredUDID, autoAttachBooted: autoAttachBooted)
-                self.drainPendingRefreshIfNeeded()
-            }
+            let devices = registry.includingLaunches(inventory.devices).sorted(by: Self.deviceOrder)
+            self.model.hasLoadedInventory = true
+            self.model.availableDevices = devices
+            self.applyDevices(inventory, preferredUDID: preferred, autoAttachBooted: autoAttachBooted)
+            self.drainPendingRefreshIfNeeded()
         }
     }
 
@@ -83,25 +66,24 @@ extension SimulatorSidebarViewController {
         return false
     }
 
-    private func applyDevices(_ devices: [CortaIPCDevice], preferredUDID: String?, autoAttachBooted: Bool) {
-        if let preferredUDID,
-            let preferred = devices.first(where: { $0.udid.simulatorKey == preferredUDID.simulatorKey })
-        {
-            selectDevice(preferred)
-            return
-        }
-        if let current = model.device {
-            if let refreshed = devices.first(where: { $0.udid == current.udid }) {
-                reconcile(refreshed)
-            } else {
+    private func applyDevices(_ inventory: SimulatorDeviceInventory, preferredUDID: String?, autoAttachBooted: Bool) {
+        let devices = model.availableDevices
+        let current = model.device
+        let decision = inventory.selection(
+            among: devices, current: current, preferredUDID: preferredUDID,
+            autoAttachBooted: autoAttachBooted)
+        switch decision {
+        case .select(let device):
+            selectDevice(device)
+        case .reconcile(let device):
+            reconcile(device)
+        case .preserve:
+            break
+        case .replace(let candidates, let attach):
+            if let current, inventory.isCurrent(current) {
                 handleExternalShutdown(udid: current.udid)
-                chooseReplacement(devices, attach: true)
             }
-        } else if autoAttachBooted, let booted = devices.first(where: { $0.state == "Booted" }) {
-            model.isBooting = false
-            chooseReplacement([booted], attach: true)
-        } else if model.selectedDeviceUDID == nil {
-            chooseReplacement(devices, attach: false)
+            chooseReplacement(candidates, attach: attach)
         }
     }
 

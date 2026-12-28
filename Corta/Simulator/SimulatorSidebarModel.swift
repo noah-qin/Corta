@@ -24,6 +24,10 @@ import SwiftUI
 final class SimulatorSidebarModel {
     var canvasColor = PaneSurfaceView.canvasColor
     var availableDevices: [CortaIPCDevice] = []
+    // After refresh, the explicit selection also represents “no target”.
+    // The first row may be stale or belong to a different platform.
+    var hasLoadedInventory = false
+    @ObservationIgnored var pendingInventorySelection: (udid: String, epoch: UInt64)?
     var selectedDeviceUDID: String?
     let windowID = UUID()
     private(set) var selectionEpoch: UInt64 = 0
@@ -209,6 +213,7 @@ final class SimulatorSidebarModel {
     }
 
     var selectedDevice: CortaIPCDevice? {
+        if hasLoadedInventory { return device }
         if let selectedDeviceUDID,
             let match = availableDevices.first(where: { $0.udid == selectedDeviceUDID })
         {
