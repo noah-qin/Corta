@@ -25783,6 +25783,183 @@
         }
       }
     },
+    "settings.status.writePermissionDenied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corta doesn’t have permission to write to %@. Check the file and folder permissions, then retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 没有写入权限（%@）。请检查文件和所在文件夹的权限后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta 沒有寫入權限（%@）。請檢查檔案和所在檔案夾的權限後重試。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta には %@ への書き込み権限がありません。ファイルとフォルダのアクセス権を確認してから再試行してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta에 %@ 쓰기 권한이 없습니다. 파일과 폴더 권한을 확인한 후 다시 시도하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta hat keine Schreibberechtigung für %@. Prüfe die Datei- und Ordnerrechte und versuche es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta n’a pas l’autorisation d’écrire dans %@. Vérifiez les autorisations du fichier et du dossier, puis réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Corta no tiene permiso para escribir en %@. Comprueba los permisos del archivo y de la carpeta y vuelve a intentarlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Corta não tem permissão para gravar em %@. Verifique as permissões do arquivo e da pasta e tente novamente."
+          }
+        }
+      }
+    },
+    "settings.status.writeOutOfSpace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There isn’t enough space to save %@. Free up disk space, then retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "没有足够的空间保存 %@。请释放磁盘空间后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "空間不足，無法儲存 %@。請釋放磁碟空間後重試。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "空き容量が不足しているため %@ を保存できません。ディスクの空き容量を増やしてから再試行してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "공간이 부족하여 %@ 저장에 실패했습니다. 디스크 공간을 확보한 후 다시 시도하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nicht genug Speicherplatz zum Sichern von %@. Gib Speicherplatz frei und versuche es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Espace insuffisant pour enregistrer %@. Libérez de l’espace disque, puis réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No hay espacio suficiente para guardar %@. Libera espacio en el disco y vuelve a intentarlo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não há espaço suficiente para salvar %@. Libere espaço em disco e tente novamente."
+          }
+        }
+      }
+    },
+    "settings.status.writeErrorDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown error (%@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "未知错误（%@）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "未知錯誤（%@）。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "不明なエラー（%@）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "알 수 없는 오류(%@)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Unbekannter Fehler (%@)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erreur inconnue (%@)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error desconocido (%@)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erro desconhecido (%@)."
+          }
+        }
+      }
+    },
     "settings.status.writeFailedUnknown": {
       "extractionState": "manual",
       "localizations": {
@@ -80354,55 +80531,350 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reset attempted. Removal unverified."
+            "value": "Removal could not be verified."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "已尝试重置，无法确认删除结果。"
+            "value": "无法确认删除结果。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "已嘗試重置，無法確認刪除結果。"
+            "value": "無法確認刪除結果。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "リセットを試みました。削除は未確認です。"
+            "value": "削除結果を確認できませんでした。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "초기화를 시도했습니다. 삭제 여부는 확인되지 않았습니다."
+            "value": "삭제 결과를 확인할 수 없습니다."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Zurücksetzen versucht. Löschung ungeprüft."
+            "value": "Löschung nicht überprüfbar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Réinitialisation tentée. Suppression non vérifiée."
+            "value": "Suppression non vérifiée."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Se intentó restablecer. Borrado sin verificar."
+            "value": "No se pudo verificar el borrado."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Redefinição tentada. Exclusão não verificada."
+            "value": "Não foi possível confirmar a remoção."
+          }
+        }
+      }
+    },
+    "simulator.sidebar.deviceErased.android.removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching items removed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已删除匹配的项目。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已刪除符合條件的項目。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "該当する項目を削除しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "일치하는 항목을 삭제했습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Passende Einträge gelöscht."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Éléments correspondants supprimés."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se eliminaron los elementos coincidentes."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Itens correspondentes removidos."
+          }
+        }
+      }
+    },
+    "simulator.sidebar.deviceErased.android.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching items found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "未找到匹配的项目。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "找不到符合條件的項目。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "該当する項目がありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "일치하는 항목이 없습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Keine passenden Einträge gefunden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucun élément correspondant."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se encontraron elementos coincidentes."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhum item correspondente encontrado."
+          }
+        }
+      }
+    },
+    "simulator.sidebar.deviceErased.android.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only some items were removed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "仅删除了部分项目，其余项目删除失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "僅刪除了部分項目，其餘項目刪除失敗。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "一部の項目しか削除できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "일부 항목만 삭제했습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nur ein Teil wurde gelöscht."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Suppression partielle des éléments."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Solo se eliminaron algunos elementos."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Apenas alguns itens foram removidos."
+          }
+        }
+      }
+    },
+    "simulator.sidebar.deviceErased.android.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read the emulator folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法读取模拟器目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法讀取模擬器目錄。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "エミュレータのフォルダを読み取れませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "에뮬레이터 폴더를 읽지 못했습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Emulatorordner konnte nicht gelesen werden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Impossible de lire le dossier de l’émulateur."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se pudo leer la carpeta del emulador."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível ler a pasta do emulador."
+          }
+        }
+      }
+    },
+    "simulator.sidebar.deviceErased.android.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removal failed. Data may be missing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "删除失败，部分数据可能已被删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "刪除失敗，部分資料可能已被刪除。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "削除に失敗しました。一部のデータは削除された可能性があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "삭제에 실패했습니다. 일부 데이터는 이미 삭제되었을 수 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Löschfehler. Daten fehlen möglicherweise."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Échec de suppression. Perte de données possible."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Error al borrar. Pueden faltar datos."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Falha na remoção. Pode haver perda de dados."
           }
         }
       }
@@ -80753,6 +81225,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "確定要清除「%@」的所有內容和設定嗎？"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.eraseConfirmTitle.android": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove data from “%@”?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "确定删除“%@”的部分数据？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "確定要刪除「%@」的部分資料嗎？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「%@」のデータを一部削除しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”의 데이터 일부를 삭제하시겠습니까?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Daten von „%@“ löschen?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Supprimer des données de « %@ » ?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "¿Eliminar datos de «%@»?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Remover dados de “%@”?"
           }
         }
       }
@@ -91691,55 +92222,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The configuration file changed externally while saving. Pending edits were kept — retry to apply them or cancel to discard."
+            "value": "The configuration file changed externally while saving. Pending edits were kept. In Settings, retry to apply them or cancel to discard them."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "保存期间配置文件被外部修改。待提交的编辑已保留——可重试以应用，或取消以放弃。"
+            "value": "保存期间配置文件被外部修改。待提交的编辑已保留。请在“设置”中选择“重试”以应用，或选择“取消”以放弃。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "儲存期間設定檔被外部修改。待提交的編輯已保留——可重試以套用，或取消以放棄。"
+            "value": "儲存期間設定檔被外部修改。待提交的編輯已保留。請在「設定」中選擇「重試」以套用，或選擇「取消」以放棄。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "保存中に設定ファイルが外部で変更されました。保留中の編集は保持されています。再試行して適用するか、キャンセルして破棄してください。"
+            "value": "保存中に設定ファイルが外部で変更されました。保留中の編集は保持されています。「設定」で再試行して適用するか、キャンセルして破棄してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "저장하는 동안 구성 파일이 외부에서 변경되었습니다. 대기 중인 편집이 유지되었습니다. 다시 시도하여 적용하거나 취소하여 버리세요."
+            "value": "저장하는 동안 구성 파일이 외부에서 변경되었습니다. 대기 중인 편집이 유지되었습니다. 설정에서 다시 시도하여 적용하거나 취소하여 버리세요."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Die Konfigurationsdatei wurde während des Sicherns extern geändert. Ausstehende Änderungen wurden behalten – erneut versuchen zum Anwenden oder abbrechen zum Verwerfen."
+            "value": "Die Konfigurationsdatei wurde beim Sichern extern geändert. Die ausstehenden Änderungen bleiben erhalten. Versuche es in den Einstellungen erneut, um sie anzuwenden, oder brich dort ab, um sie zu verwerfen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Le fichier de configuration a été modifié à l’extérieur pendant l’enregistrement. Les modifications en attente ont été conservées — réessayez pour les appliquer ou annulez pour les ignorer."
+            "value": "Le fichier de configuration a été modifié ailleurs pendant l’enregistrement. Les modifications en attente ont été conservées. Dans les réglages, réessayez pour les appliquer ou annulez pour les abandonner."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "El archivo de configuración cambió externamente al guardar. Se conservaron las ediciones pendientes: reintenta para aplicarlas o cancela para descartarlas."
+            "value": "El archivo de configuración cambió externamente al guardar. Se conservaron las ediciones pendientes. En Ajustes, vuelve a intentarlo para aplicarlas o cancela para descartarlas."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "O arquivo de configuração foi alterado externamente ao salvar. As edições pendentes foram mantidas — tente novamente para aplicá-las ou cancele para descartá-las."
+            "value": "O arquivo de configuração foi alterado externamente ao salvar. As edições pendentes foram mantidas. Nos ajustes, tente novamente para aplicá-las ou cancele para descartá-las."
           }
         }
       }

@@ -44,20 +44,8 @@ extension SimulatorSidebarViewController {
 
     func confirmAndEraseSelectedDevice() {
         guard let target = model.selectedDevice, !model.isBooting else { return }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = L10n.format("simulator.sidebar.eraseConfirmTitle", target.name)
-        let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
-        alert.informativeText = L10n.text(isAndroid
-            ? "simulator.sidebar.eraseConfirmMessage.android" : "simulator.sidebar.eraseConfirmMessage")
-        alert.addButton(withTitle: L10n.text("simulator.sidebar.eraseConfirmAction"))
-        let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
-        alert.requireExplicitChoice(cancel: cancel)
-        if let eraseButton = alert.buttons.first {
-            eraseButton.hasDestructiveAction = true
-        }
-
-        let performErase: @MainActor () -> Void = { [weak self] in
+        confirmErase(of: target) { [weak self] target in
+            let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
             guard let self, !SimulatorDeviceRegistry.shared.isStarting(target.udid) else { return }
             self.prepareToErase(target.udid)
             knownOrientations.removeValue(forKey: target.udid.simulatorKey)
@@ -67,16 +55,18 @@ extension SimulatorSidebarViewController {
             SimulatorLifecycleTracker.shared.markShutdown(udid: target.udid)
             Task { [weak self] in
                 do {
+                    let message: String
                     if isAndroid {
-                        try await AndroidEmulatorManager.erase(udid: target.udid)
+                        message = await Self.androidEraseMessage {
+                            try await AndroidEmulatorManager.erase(udid: target.udid)
+                        }
                     } else {
                         try await SimctlManager.erase(udid: target.udid)
+                        message = L10n.text("simulator.sidebar.deviceErased")
                     }
                     await MainActor.run {
                         guard let self else { return }
-                        // Android removal is best effort, including directory enumeration.
-                        self.showToast(L10n.text(isAndroid
-                            ? "simulator.sidebar.deviceErased.android" : "simulator.sidebar.deviceErased"))
+                        self.showToast(message)
                         self.refreshDevices(autoAttachBooted: false)
                     }
                 } catch {
@@ -86,8 +76,43 @@ extension SimulatorSidebarViewController {
                 }
             }
         }
+    }
 
-        confirm(alert, perform: performErase)
+    func confirmErase(of target: CortaIPCDevice, perform: @escaping @MainActor (CortaIPCDevice) -> Void) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
+        alert.messageText = L10n.format(isAndroid
+            ? "simulator.sidebar.eraseConfirmTitle.android" : "simulator.sidebar.eraseConfirmTitle", target.name)
+        alert.informativeText = L10n.text(isAndroid
+            ? "simulator.sidebar.eraseConfirmMessage.android" : "simulator.sidebar.eraseConfirmMessage")
+        alert.addButton(withTitle: L10n.text("simulator.sidebar.eraseConfirmAction"))
+        let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
+        alert.requireExplicitChoice(cancel: cancel)
+        if let eraseButton = alert.buttons.first {
+            eraseButton.hasDestructiveAction = true
+        }
+
+        confirm(alert) { perform(target) }
+    }
+
+    static func androidEraseMessage(
+        _ erase: @MainActor () async throws -> AndroidEmulatorManager.EraseResult
+    ) async -> String {
+        do {
+            switch try await erase() {
+            case .noMatches: return L10n.text("simulator.sidebar.deviceErased.android.empty")
+            case .removed: return L10n.text("simulator.sidebar.deviceErased.android.removed")
+            case .partial: return L10n.text("simulator.sidebar.deviceErased.android.partial")
+            case .failed: return L10n.text("simulator.sidebar.deviceErased.android.failed")
+            case .unreadable: return L10n.text("simulator.sidebar.deviceErased.android.unreadable")
+            }
+        } catch {
+            if (error as? CortaIPCError)?.code == "DEVICE_NOT_FOUND" {
+                return L10n.text("simulator.sidebar.deviceErased.android.unreadable")
+            }
+            return L10n.text("simulator.sidebar.deviceErased.android")
+        }
     }
 
     private func prepareToErase(_ udid: String) {

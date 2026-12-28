@@ -322,8 +322,7 @@ extension ConfigurationStore {
             }
         }
         guard hasPendingEdits else { return nil }
-        if isDraining { return POSIXError(.ETIMEDOUT).localizedDescription }
-        return (lastWriteError ?? readError)?.localizedDescription ?? L10n.text("settings.status.writeFailedUnknown")
+        return isDraining ? writeFailureMessage(for: TimedOutError()) : writeFailureMessage
     }
 
     private func finishDraining() {
@@ -332,5 +331,51 @@ extension ConfigurationStore {
         quitWaiters.removeAll()
         for waiter in waiting.values { waiter.resume() }
         resumeIdleWaitersIfIdle()
+    }
+}
+
+extension ConfigurationStore {
+    /// The status row and quit alert use Corta's language even when Foundation
+    /// describes a file system error in a different system language.
+    var writeFailureMessage: String {
+        if let pendingConflict { return pendingConflict.localizedDescription }
+        return writeFailureMessage(for: lastWriteError ?? readError)
+    }
+
+    private func writeFailureMessage(for error: Error?) -> String {
+        L10n.format("settings.status.writeFailed", Self.writeFailureReason(error, path: fileURL.path))
+    }
+
+    static func writeFailureReason(_ error: Error?, path: String) -> String {
+        guard let error else { return L10n.text("settings.status.writeFailedUnknown") }
+        switch error {
+        case is TimedOutError, is PermissionDeniedError, is UnreadableFileError,
+             is WriteTooLargeError, is UserFile.TooLargeError, is ExternalConflictError:
+            return error.localizedDescription
+        default:
+            break
+        }
+
+        // Directory creation can wrap a POSIX cause in a generic Cocoa error.
+        // Bound traversal even for a malformed chain of underlying errors.
+        var cause = error as NSError
+        for _ in 0..<8 {
+            switch (cause.domain, cause.code) {
+            case (NSPOSIXErrorDomain, Int(EACCES)), (NSPOSIXErrorDomain, Int(EPERM)),
+                 (NSCocoaErrorDomain, CocoaError.fileWriteNoPermission.rawValue):
+                return L10n.format("settings.status.writePermissionDenied", path)
+            case (NSPOSIXErrorDomain, Int(ENOSPC)), (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue):
+                return L10n.format("settings.status.writeOutOfSpace", path)
+            case (NSPOSIXErrorDomain, Int(ETIMEDOUT)), (NSURLErrorDomain, NSURLErrorTimedOut):
+                return L10n.text("settings.status.configTimedOut")
+            case ("Corta.Settings", 1):
+                return L10n.text("settings.status.undoConflict")
+            default:
+                break
+            }
+            guard let underlying = cause.userInfo[NSUnderlyingErrorKey] as? Error else { break }
+            cause = underlying as NSError
+        }
+        return L10n.format("settings.status.writeErrorDetail", "\(cause.domain) \(cause.code)")
     }
 }

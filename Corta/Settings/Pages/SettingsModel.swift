@@ -398,21 +398,13 @@ extension SettingsModel {
         }
     }
 
-    /// The write failed — a read-only home directory, a full disk, a
-    /// `~/.config/corta` someone has made a symlink to nowhere. The page has
-    /// already rolled the value back (`ConfigurationStore.update`), so the
-    /// controls show what the file still says; this is what tells the user
-    /// why their change did not take, and offers the one action that can
-    /// help.
+    /// A queued edit stays available for explicit retry or cancellation.
     private func reportWriteFailure() {
         clearTask?.cancel()
-        let reason =
-            store.lastWriteError?.localizedDescription
-            ?? L10n.text("settings.status.writeFailedUnknown")
         let canCancel = store.hasPendingEdits || store.hasConflict
         saveStatus = RowStatus(
             kind: .failed,
-            message: store.hasConflict ? reason : L10n.format("settings.status.writeFailed", reason),
+            message: store.writeFailureMessage,
             actionTitle: L10n.text("settings.status.retry"),
             secondaryActionTitle: canCancel ? L10n.text("common.cancel") : nil)
     }
