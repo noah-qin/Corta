@@ -148,7 +148,7 @@ struct SettingsPageTests {
             "settings.label.scrollback", "settings.label.bell", "settings.label.optionAsMeta",
             "settings.label.copyOnSelect", "settings.label.openLinksWith",
             "settings.label.allowClipboardCopy", "settings.label.openFileCommand",
-            "settings.label.shellIntegration", "settings.label.newWindow",
+            "settings.label.shellIntegration", "settings.label.newWindow", "settings.label.appLanguage",
             "settings.label.restoreWindows", "settings.label.restoreSSHDestinations",
             "settings.label.confirmClose",
             "settings.label.notifyOnLongTasks", "settings.label.longerThan",

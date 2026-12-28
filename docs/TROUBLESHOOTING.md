@@ -602,9 +602,9 @@ before saving, so it does not overwrite that edit.
 
 ### The interface is in the wrong language
 
-Corta follows the language macOS chooses for it (System Settings ▸ General
-▸ Language & Region ▸ Applications). Restart Corta after changing it.
-Number formatting follows the region and can differ from the language.
+Open Settings (⌘,) and search for `app-language`. Each language appears in its own
+language. Select one and quit and reopen Corta. With **Follow System**, check
+System Settings ▸ General ▸ Language & Region ▸ Applications.
 
 ---
 

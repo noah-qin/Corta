@@ -676,10 +676,10 @@ integration, the shell retains its own input-tab behavior.
 
 ### Language
 
-The app follows macOS’s preferred language for Corta: English, Simplified and
-Traditional Chinese, Japanese, Korean, German, French, Spanish and Brazilian
-Portuguese. Restart Corta after changing its app-language preference in macOS.
-Numeric formatting follows the current locale.
+In **Settings ▸ General ▸ App Language**, choose English, Simplified or Traditional Chinese,
+Japanese, Korean, German, French, Spanish or Brazilian Portuguese. **Follow System** uses
+the language macOS chooses for Corta. Quit and reopen Corta to apply your choice.
+Changing the app language leaves your macOS region and shell locale unchanged.
 
 ## When a session ends
 

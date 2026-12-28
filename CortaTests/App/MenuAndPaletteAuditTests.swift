@@ -152,7 +152,8 @@ struct LocalizationCoverageTests {
     ]
 
     @Test func activeLanguageUsesTheMatchingResources() throws {
-        let language = try #require(Bundle.main.preferredLocalizations.first)
+        let choice = L10n.language
+        let language = try #require(choice == .system ? Bundle.main.preferredLocalizations.first : choice.rawValue)
         let region = Locale.current.identifier
         Attachment.record(Array("\(language) \(region)".utf8), named: "test-locale.txt")
         let url = try #require(Bundle.main.url(forResource: language, withExtension: "lproj"))

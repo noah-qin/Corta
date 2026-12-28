@@ -90,6 +90,20 @@ extension SettingsView {
         }
     }
 
+    var languageSection: some View {
+        SettingsSection(summary: model.configuration.appLanguage == L10n.language
+            ? "" : L10n.text("settings.help.appLanguage")) {
+            Picker(L10n.text("settings.label.appLanguage"), selection: bind(\.appLanguage)) {
+                ForEach(AppLanguage.allCases, id: \.self) { language in
+                    Text(verbatim: language.displayName).tag(language)
+                }
+            }
+            .accessibilityIdentifier("app-language")
+            .help(L10n.text("settings.help.appLanguage"))
+            .settingTarget(.appLanguage)
+        }
+    }
+
     var windowSection: some View {
         SettingsSection(L10n.text("settings.section.window")) {
             LabeledContent(L10n.text("settings.label.newWindow")) {

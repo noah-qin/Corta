@@ -136,6 +136,7 @@ nonisolated extension Configuration {
                     return true
                 },
                 write: { $0.themeChoice }),
+            .choice("app-language", \.appLanguage),
             .choice("appearance", \.appearance),
             .choice("input-source-indicator", \.inputSourceIndicator),
             .choice("input-source-indicator-position", \.inputSourceIndicatorPosition),

@@ -348,6 +348,7 @@ extension SettingsView {
 
     private var generalPage: some View {
         SettingsPage {
+            languageSection
             windowSection
             SettingsSection(L10n.text("settings.section.closing")) {
                 Toggle(

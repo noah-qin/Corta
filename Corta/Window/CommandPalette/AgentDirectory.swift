@@ -122,7 +122,8 @@ final class AgentDirectory: NSObject, NSMenuDelegate {
         formatter.allowedUnits = [.minute]
         formatter.unitsStyle = .short
         var calendar = Calendar.current
-        if let language = Bundle.main.preferredLocalizations.first {
+        let preference = L10n.language
+        if let language = preference == .system ? Bundle.main.preferredLocalizations.first : preference.rawValue {
             calendar.locale = Locale(identifier: language)
         }
         formatter.calendar = calendar

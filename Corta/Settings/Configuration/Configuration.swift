@@ -39,8 +39,7 @@ nonisolated struct Configuration: Equatable, Sendable {
     enum Appearance: String, CaseIterable, Sendable {
         /// Follow macOS, switching live when the system does.
         case auto
-        case light
-        case dark
+        case light, dark
     }
 
     /// What it takes to open a link.
@@ -137,6 +136,7 @@ nonisolated struct Configuration: Equatable, Sendable {
     var theme: String = Theme.corta.name
     /// The dark appearance's theme when it is not `theme`.
     var darkTheme: String?
+    var appLanguage: AppLanguage = .system
     var appearance: Appearance = .auto
     var scrollbackLines: Int = 10_000
     /// Caps `CommandRecordStore`'s structured command records per session,

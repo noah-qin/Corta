@@ -142,7 +142,8 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   Settings window — a sidebar of ten categories, System Settings style —
   backed by `~/.config/corta/config`. Search by configuration key, shortcut
   name or label in English or Simplified Chinese. Choose a match to reveal
-  the control or filter the shortcut list.
+  the control or filter the shortcut list. In General, choose a separate app
+  language or follow macOS. Quit and reopen Corta to switch languages.
 - Rounded glass surfaces for the command palette, connection form, command
   history, directory candidates and centered stopped/failed pane panels.
   Only the host list scrolls in Connect to Host. About and Command History

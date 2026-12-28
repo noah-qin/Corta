@@ -164,6 +164,8 @@ Versioning for compatibility changes.
 
 ### Added
 
+- Choose a language for Corta in Settings ▸ General ▸ App Language. The
+  default follows macOS. Quit and reopen Corta to apply a change.
 - Private windows (⇧⌘N) keep their tabs and splits out of session restore,
   saved workspaces, shared search and agent lists. They skip recent
   directory and SSH host writes, automatic clipboard writes and simulator

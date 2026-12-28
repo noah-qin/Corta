@@ -74,6 +74,7 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | Key | Values | Default | Notes |
 | --- | --- | --- | --- |
 | `theme` | a theme name, or `light:<name>,dark:<name>` | `corta` | One name serves both appearances; the pair gives light and dark mode a theme each, and a side left out is `corta`; a name with `:` or `,` in it cannot be chosen. Built in: `corta`, `solarized` and `mono`, all offered in the UI (§4). A theme defined in this file wins over a built-in of the same name. |
+| `app-language` | `system`, `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR` | `system` | Settings ▸ General ▸ App Language. Choose a language for Corta’s menus and windows. `system` follows the macOS language preference for Corta. Quit and reopen Corta to apply the change. Plural forms use the chosen language. The macOS region and shell locale stay unchanged. |
 | `appearance` | `auto`, `light`, `dark` | `auto` | Which of the theme's two variants is live. `auto` follows macOS and switches while running. |
 | `status-bar` | boolean | `false` | Show a bottom bar of local system metrics. Click it for local host details. Sampling pauses when every enabled bar is hidden. |
 | `status-items` | comma-separated `cpu`, `load`, `memory`, `network`, `disk`, `thermal` | all six | Choose metrics to collect and display. Empty shows the local-host details button without periodic sampling. |
@@ -342,6 +343,7 @@ shown in their own sections.
 ```ini
 # Appearance
 theme = corta
+app-language = system
 appearance = auto
 font-family = system
 font-family-cjk = auto
@@ -1078,6 +1080,7 @@ search away.
 | `columns`, `rows` | The next window opened. |
 | `scrollback-lines` | Sessions started afterwards; a running shell keeps the history it has. |
 | `command-history-limit` | Sessions started afterwards, same reason as `scrollback-lines`. |
+| `app-language` | The next launch. |
 | `restore-windows` | The next launch. |
 | `secure-keyboard-entry` | Immediately, whenever a terminal window is key. |
 | `recall-hotkey`, `sequence.*` | After a successful configuration reload. A conflicting global shortcut remains unavailable. |

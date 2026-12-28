@@ -15,13 +15,80 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import Synchronization
 
-enum L10n {
-    nonisolated static func text(_ key: String, comment: String = "") -> String {
-        NSLocalizedString(key, comment: comment)
+nonisolated enum AppLanguage: String, CaseIterable, Sendable {
+    case system
+    case english = "en"
+    case simplifiedChinese = "zh-Hans"
+    case traditionalChinese = "zh-Hant"
+    case japanese = "ja"
+    case korean = "ko"
+    case german = "de"
+    case french = "fr"
+    case spanish = "es"
+    case brazilianPortuguese = "pt-BR"
+
+    /// Keep the choices recognizable even when the current UI is unfamiliar.
+    var displayName: String {
+        switch self {
+        case .system: L10n.text("settings.appearance.followSystem")
+        case .english: "English"
+        case .simplifiedChinese: "简体中文"
+        case .traditionalChinese: "繁體中文"
+        case .japanese: "日本語"
+        case .korean: "한국어"
+        case .german: "Deutsch"
+        case .french: "Français"
+        case .spanish: "Español"
+        case .brazilianPortuguese: "Português (Brasil)"
+        }
+    }
+}
+
+nonisolated enum L10n {
+    /// AppKit menus and Settings search cache their titles. Resolve all Corta
+    /// strings against one launch snapshot, including calls from background tasks.
+    struct Catalog: Sendable {
+        let language: AppLanguage
+        private let preferences: [Locale.Language]
+
+        init(language: AppLanguage) {
+            self.language = language
+            preferences = language == .system ? [] : [Locale.Language(identifier: language.rawValue)]
+        }
+
+        func text(_ key: String) -> String {
+            guard !preferences.isEmpty else {
+                return Bundle.main.localizedString(forKey: key, value: nil, table: nil)
+            }
+            return Bundle.main.localizedString(forKey: key, value: nil, table: nil, localizations: preferences)
+        }
+
+        func format(_ key: String, arguments: [CVarArg]) -> String {
+            let template = text(key)
+            // A stringsdict substitution (%#@name@ or %1$#@name@) also needs
+            // the language's plural rules. Keep ordinary format strings unchanged.
+            if language != .system, template.contains("#@") {
+                return String(format: template, locale: Locale(identifier: language.rawValue), arguments: arguments)
+            }
+            return String(format: template, arguments: arguments)
+        }
     }
 
-    nonisolated static func format(_ key: String, _ arguments: CVarArg...) -> String {
-        String(format: text(key), arguments: arguments)
+    private static let catalog = Mutex(Catalog(language: .system))
+
+    @MainActor static func configureAtLaunch(_ language: AppLanguage) {
+        catalog.withLock { $0 = Catalog(language: language) }
+    }
+
+    static var language: AppLanguage { catalog.withLock { $0.language } }
+
+    static func text(_ key: String) -> String {
+        catalog.withLock { $0 }.text(key)
+    }
+
+    static func format(_ key: String, _ arguments: CVarArg...) -> String {
+        catalog.withLock { $0 }.format(key, arguments: arguments)
     }
 }

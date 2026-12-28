@@ -256,6 +256,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// Runs before the first window exists, so it opens with the right theme
     /// rather than re-theming a frame later.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        L10n.configureAtLaunch(ConfigurationStore.shared.configuration.appLanguage)
         #if CORTA_HEADLESS_TESTS
         // Command-line CPU/Metal tests must not activate a window, start a
         // shell or alter secure input on the user's desktop.
@@ -265,7 +266,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         installMenus()
         #endif
         #else
-        _ = ConfigurationStore.shared
         _ = UpdateController.shared
         AppearanceController.shared.start()
         // Before any window: Secure Keyboard Entry must see the first window

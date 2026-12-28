@@ -20,6 +20,7 @@ import Foundation
 enum Setting: String, CaseIterable {
 
     // general
+    case appLanguage = "app-language"
     case columns
     case restoreWindows = "restore-windows"
     case restoreSSHDestinations = "restore-ssh-destinations"
@@ -136,6 +137,7 @@ enum Setting: String, CaseIterable {
 
     var details: Details {
         switch self {
+        case .appLanguage: Details(.general, "settings.label.appLanguage")
         case .columns: Details(.general, "settings.label.newWindow", "settings.section.window")
         case .restoreWindows: Details(.general, "settings.label.restoreWindows")
         case .restoreSSHDestinations: Details(.general, "settings.label.restoreSSHDestinations")
@@ -325,7 +327,10 @@ enum SettingsSearch {
         }
         let controls = Setting.allCases.map { setting in
             let details = setting.details
-            let terms = ([details.title] + details.aliases).flatMap { titles($0) }
+            var terms = ([details.title] + details.aliases).flatMap { titles($0) }
+            if setting == .appLanguage {
+                terms += AppLanguage.allCases.filter { $0 != .system }.map(\.displayName)
+            }
             return Entry(.control(setting), keys: setting.keys, terms: terms)
         }
         let metrics = SystemMetrics.Item.allCases.map { item in
