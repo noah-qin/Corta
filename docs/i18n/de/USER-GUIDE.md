@@ -410,6 +410,7 @@ Wähle unter **Shell ▸ Befehle und Ausgabe** entweder **Auswahl an Agentenbere
 **Simulatorberechtigungen**
 
 Die Seitenleiste funktioniert auch ohne CLI (standardmäßig aus). Lege unter **Einstellungen ▸ Simulatoren** die Grenzen fest und aktiviere die CLI im Assistenten. Aufnahme, Steuerung und Installation sind standardmäßig freigebbar, Ausschalten ist deaktiviert. Überspringe optionale KI-Regeln, um keine Dateien der Tools zu ändern. Prüfe Geräteerkennung und eingeschränkten Status in einem neuen normalen Bereich mit `corta sim status --json`. Für `run --app` sind Steuerung und Installation nötig.
+Gib den absoluten Pfad zu einer vorhandenen `.app` für den iOS-Simulator oder einer Android-`.apk` an.
 
 Wähle im betreffenden Bereich unter **Shell ▸ Terminal und Verbindung ▸ Simulatorberechtigungen…** die Rechte und dann **15 Minuten erlauben**. Dort siehst du die Restzeit und kannst **Zugriff entziehen** wählen. Die Einstellungen begrenzen die Auswahl. Alle Prozesse mit den Zugangsdaten des Bereichs teilen die Freigabe. Eine neue Shell benötigt eine neue Freigabe.
 

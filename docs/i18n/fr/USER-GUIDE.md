@@ -410,6 +410,7 @@ Dans **Shell ▸ Commandes et sortie**, choisissez **Envoyer la sélection au pa
 **Autorisations du simulateur**
 
 La barre latérale fonctionne sans la CLI, désactivée par défaut. Dans **Réglages ▸ Simulateurs**, définissez les limites et activez la CLI dans l’assistant. Par défaut, vous pouvez autoriser la capture, le contrôle et l’installation. L’arrêt est désactivé. Ignorez les règles d’IA facultatives pour préserver les fichiers des outils. Dans un nouveau volet ordinaire, vérifiez la détection et l’état limité avec `corta sim status --json`. Pour `run --app`, autorisez le contrôle et l’installation.
+Indiquez le chemin absolu d’une `.app` pour le simulateur iOS ou d’un `.apk` Android déjà présent sur le Mac.
 
 Dans le volet concerné, ouvrez **Shell ▸ Terminal et connexion ▸ Autorisations du simulateur…**, sélectionnez les droits puis **Autoriser 15 min**. Vous pouvez y voir la durée restante et choisir **Révoquer les droits**. Les réglages limitent les droits possibles. Les processus munis des identifiants du volet les partagent. Un nouveau shell exige une nouvelle autorisation.
 

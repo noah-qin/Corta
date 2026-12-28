@@ -399,6 +399,7 @@ En **Shell ▸ Comandos y salida**, elige **Enviar la selección al panel del ag
 **Permisos del simulador**
 
 La barra lateral funciona sin la CLI, desactivada de forma predeterminada. En **Ajustes ▸ Simuladores**, elige los límites y activa la CLI en el asistente. De entrada se pueden autorizar captura, control e instalación, pero no el apagado. Omite las reglas opcionales de IA para dejar intactos los archivos de las herramientas. En un panel normal nuevo, comprueba la detección y el estado limitado con `corta sim status --json`. Para `run --app` se necesitan control e instalación.
+Usa la ruta absoluta de una `.app` para el simulador de iOS o de un `.apk` de Android que ya exista.
 
 En el panel de la herramienta abre **Shell ▸ Terminal y conexión ▸ Permisos del simulador…**, elige permisos y pulsa **Permitir 15 min**. Allí puedes consultar el tiempo restante y elegir **Revocar acceso**. Los ajustes limitan las opciones. Comparten el permiso los procesos con las credenciales del panel. Un shell nuevo requiere otro permiso.
 

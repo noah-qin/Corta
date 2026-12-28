@@ -640,6 +640,7 @@ Capture, control and installation are available to grant by default. Shutdown
 is off. Skip optional AI rules to leave tool files untouched. In a new regular
 pane, check discovery and limited status with `corta sim status --json`. For
 `run --app`, grant both control and installation.
+Use an absolute path to an existing iOS simulator `.app` or Android `.apk`.
 
 Focus the pane running your tool,
 choose **Shell ▸ Terminal and Connection ▸ Simulator Permissions…**, select the access it needs and
