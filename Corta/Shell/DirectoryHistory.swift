@@ -163,6 +163,7 @@ final class DirectoryHistoryStore {
 
     /// A burst of commands is one write.
     static let defaultSaveDelay: TimeInterval = 0.5
+    nonisolated static let maximumFileBytes = 8 << 20
 
     /// Injected: a test asserting the write hasn't happened yet can't race a
     /// real timer, so it passes an unreachable delay and calls `flush()`.
@@ -171,7 +172,7 @@ final class DirectoryHistoryStore {
     private var pendingSave: DispatchWorkItem?
     /// The file on disk is from a newer Corta; it is left alone.
     private(set) var preservesNewerFile = false
-    private var preservesUnreadableFile = false
+    private(set) var preservesUnreadableFile = false
     private(set) var persistenceError: (any Error)?
     private var persistenceGeneration = 0
     /// Serial, so an in-flight write can't undo a clear.
@@ -230,7 +231,7 @@ final class DirectoryHistoryStore {
         for visit in recordedBeforeLoad { history.record(visit.path, at: visit.date) }
         let owed = !recordedBeforeLoad.isEmpty
         recordedBeforeLoad.removeAll()
-        if owed { scheduleSave() }
+        if owed, !preservesNewerFile, !preservesUnreadableFile { scheduleSave() }
     }
 
     /// Waits for the background read, at most until `deadline`, and applies it.
@@ -351,7 +352,8 @@ final class DirectoryHistoryStore {
     nonisolated static func read(_ fileURL: URL) -> LoadOutcome {
         let data: Data
         do {
-            guard let loaded = try PrivateFile.readBounded(fileURL) else { return .nothing }
+            guard let loaded = try PrivateFile.readBounded(fileURL, maximumBytes: maximumFileBytes)
+            else { return .nothing }
             data = loaded
         } catch {
             return .unreadable(error)
@@ -364,15 +366,14 @@ final class DirectoryHistoryStore {
             return .newer
         }
         if let persisted = try? JSONDecoder().decode(Persisted.self, from: data) {
-            // An unknown newer version loads nothing rather than guess, and
-            // is not overwritten: this build's save would replace it with
-            // what little this run records.
-            guard persisted.version <= Persisted.currentVersion else { return .newer }
+            guard persisted.version == Persisted.currentVersion else {
+                return persisted.version > Persisted.currentVersion ? .newer : .unreadable(POSIXError(.EINVAL))
+            }
             return .entries(persisted.entries)
         }
         // Files from before the wrapper are a bare array.
         guard let entries = try? JSONDecoder().decode([DirectoryHistory.Entry].self, from: data)
-        else { return .nothing }
+        else { return .unreadable(POSIXError(.EINVAL)) }
         return .entries(entries)
     }
 
@@ -381,9 +382,11 @@ final class DirectoryHistoryStore {
         case .nothing:
             history = DirectoryHistory()
         case .unreadable(let error):
+            history = DirectoryHistory()
             preservesUnreadableFile = true
             persistenceError = error
         case .newer:
+            history = DirectoryHistory()
             preservesNewerFile = true
         case .entries(let entries):
             history = DirectoryHistory(entries: entries)

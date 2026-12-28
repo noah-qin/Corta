@@ -84,7 +84,7 @@ struct SettingsPageTests {
     }
 
     @Test("settings write through to the configuration, with no second store")
-    func newControlsWriteTheConfiguration() {
+    func newControlsWriteTheConfiguration() async {
         let model = SettingsModel()
         let original = model.configuration
         defer {
@@ -100,11 +100,13 @@ struct SettingsPageTests {
         model.set(\.copyOnSelectLocalOnly, false)
         #expect(model.warnsOnPaste)
         #expect(!model.copyOnSelectLocalOnly)
+        await model.waitForPendingEdits()
         let store = ConfigurationStore.shared.configuration
         #expect(!store.agentStatus)
         #expect(!store.notifyFromPrograms)
         #expect(store.pasteWarning == .always)
         model.setAgentProcesses("agent-one")
+        await model.waitForPendingEdits()
         let file = (try? String(contentsOf: AppPaths.configFileURL, encoding: .utf8)) ?? ""
         for line in ["agent-status = false", "notify-from-programs = false", "paste-warning = always",
             "copy-on-select-local-only = false", "agent-processes = agent-one"]

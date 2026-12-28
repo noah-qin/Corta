@@ -12,6 +12,19 @@ Versioning for compatibility changes.
 
 ### Changed
 
+- The settings page queues edits while the configuration file is busy.
+  Retry keeps earlier failed edits. Import undo checks for external changes,
+  and automatic update checks wait for readable preferences.
+- Explicit shortcuts from older configurations take precedence over new
+  default shortcuts. Existing clipboard preferences are preserved.
+- Before replacing a readable legacy window layout, Corta saves the original
+  as `state.pre-v2.json`. If a different backup already exists, the old
+  layout stays in place. Unreadable history files are left untouched.
+- Workspace saves report failures. Rapid rename undos run in order, and
+  clearing saved layouts removes their folder bookmarks.
+- Continuing a regex search refreshes changed lines. A failed PTY resize
+  keeps the previous grid size. Kitty key releases follow accepted presses.
+
 - Android foldables offer Fold, Unfold, Half open and hinge angle
   presets. Rotate changes the virtual sensor. A separate action can lock
   screen rotation. Touch and keyboard input share an ordered stream.
@@ -161,8 +174,8 @@ Versioning for compatibility changes.
   explicit paste approval for matching and unverified remote sessions.
 - Test iOS and Android apps with simulator status, input, rotation, screen assertions and native MP4 capture from the bundled CLI. The sidebar adds frame styles, 2× zoom and separate tablet widths.
 
-- Automatic cleanup at launch removes retired Corta-owned files
-  (`space.json`, empty development `agent/` directories) and stale
+- Automatic cleanup at launch leaves `space.json` in place. It removes
+  empty development `agent/` directories and stale
   pipeline caches (`<UUID>.metallib`, legacy `QuadPipelines-*` archives,
   and stale `.tmp` files) without following symlinks or touching user
   backups.

@@ -274,7 +274,7 @@ ordinary windows alongside workspaces.
 ### Switch projects
 
 Click the workspace button next to Connect, press **⌥⌘P**, or open **Window ▸
-Workspaces**. The button appears once you save your first layout. The full
+Workspaces**. The default toolbar includes this button even before your first save. The full
 name stays in the button's tooltip and in the Window menu even at narrow
 widths. You can open the switcher from the Window menu with no terminal open.
 
@@ -305,6 +305,10 @@ immediately when closing the window or quitting). New tabs, splits, divider
 proportions, window size, custom tab names, selected tab, focused pane and
 confirmed local working directories (`cd`) stay with the workspace — no
 manual update step is required.
+
+If a final workspace save fails or takes too long, choose **Cancel** to
+stay in Corta and retry, or **Quit Corta** to leave without saving the
+latest changes. A failed write leaves the last saved layout intact.
 
 - Close an individual tab or pane with **⌘W** to remove it from the
   workspace. Closing the last pane closes the window while keeping that
@@ -1166,8 +1170,8 @@ prompts to decide what to upload. Recheck after making changes.
 
 **Remove Link…** forgets only this association. Links are independent
 of saved layouts, so you can still remove one after deleting its
-workspace. You can reach them from **Settings ▸ Privacy & Security ▸
-Local Data ▸ Remote Projects…**.
+workspace. You can reach them from **Settings ▸ Workspaces ▸
+Remote Projects…** or **Window ▸ Remote Projects…**.
 
 ### Connect from a terminal
 

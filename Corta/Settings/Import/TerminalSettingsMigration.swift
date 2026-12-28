@@ -19,11 +19,56 @@ import AppKit
 @MainActor
 final class TerminalSettingsMigration {
     static let shared = TerminalSettingsMigration(store: .shared)
-    private let store: ConfigurationStore
-    private var backup: (text: String, applied: String)?
-    var canUndo: Bool { backup != nil }
+    static let didChange = Notification.Name("dev.noahqin.Corta.terminalSettingsMigrationDidChange")
 
-    init(store: ConfigurationStore) { self.store = store }
+    enum UndoResult: Equatable {
+        case restored
+        case unavailable
+        case stale
+        case writeFailed(String)
+    }
+
+    private struct Backup {
+        let originalText: String
+        let appliedText: String
+        let revision: UInt64
+    }
+
+    private let store: ConfigurationStore
+    private var backup: Backup?
+    private var observers: [NSObjectProtocol] = []
+
+    var canUndo: Bool {
+        guard let backup else { return false }
+        return store.textRevision == backup.revision && store.readError == nil
+    }
+
+    init(store: ConfigurationStore) {
+        self.store = store
+        observers.append(NotificationCenter.default.addObserver(
+            forName: ConfigurationStore.textRevisionDidChange, object: store, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.invalidateIfRevisionChanged() }
+        })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: ConfigurationStore.writeStatusDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.invalidateIfRevisionChanged()
+                NotificationCenter.default.post(name: Self.didChange, object: self)
+            }
+        })
+    }
+
+    isolated deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    private func invalidateIfRevisionChanged() {
+        guard let backup, store.textRevision != backup.revision else { return }
+        self.backup = nil
+        NotificationCenter.default.post(name: Self.didChange, object: self)
+    }
 
     /// Keep only the previous Corta file in memory. The source may contain
     /// secrets and commands. Neither it nor any unsupported values are copied.
@@ -33,15 +78,38 @@ final class TerminalSettingsMigration {
         let prefix = original.isEmpty || original.hasSuffix("\n") ? "" : "\n"
         let updated = original + prefix + "# Imported terminal settings\n"
             + preview.changes.joined(separator: "\n") + "\n"
-        guard store.replaceForImport(updated, expecting: snapshot.text) else { return false }
-        backup = (original, updated)
+        guard store.replaceForImportResult(updated, expecting: snapshot.text) == .replaced else {
+            return false
+        }
+        backup = Backup(originalText: original, appliedText: updated, revision: store.textRevision)
+        NotificationCenter.default.post(name: Self.didChange, object: self)
         return true
     }
 
+    func undoResult() -> UndoResult {
+        guard let backup else { return .unavailable }
+        guard store.textRevision == backup.revision else {
+            self.backup = nil
+            NotificationCenter.default.post(name: Self.didChange, object: self)
+            return .stale
+        }
+        switch store.replaceForImportResult(backup.originalText, expecting: backup.appliedText) {
+        case .replaced:
+            self.backup = nil
+            NotificationCenter.default.post(name: Self.didChange, object: self)
+            return .restored
+        case .stale:
+            self.backup = nil
+            NotificationCenter.default.post(name: Self.didChange, object: self)
+            return .stale
+        case .writeFailed(let reason):
+            NotificationCenter.default.post(name: Self.didChange, object: self)
+            return .writeFailed(reason)
+        }
+    }
+
     func undo() -> Bool {
-        guard let backup, store.replaceForImport(backup.text, expecting: backup.applied) else { return false }
-        self.backup = nil
-        return true
+        undoResult() == .restored
     }
 }
 
@@ -127,11 +195,29 @@ extension AppDelegate {
         alert.messageText = L10n.text("migration.undoPrompt")
         alert.addButton(withTitle: TerminalCommand.undoTerminalImport.title)
         alert.addButton(withTitle: L10n.text("common.cancel"))
-        alert.present(for: window) { response in
+        alert.present(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
-            if !TerminalSettingsMigration.shared.undo() {
-                Self.migrationNotice(L10n.text("migration.changed"), window: window)
+            switch TerminalSettingsMigration.shared.undoResult() {
+            case .restored:
+                break
+            case .unavailable:
+                Self.migrationNotice(L10n.text("migration.noUndo"), window: window)
+            case .stale:
+                Self.presentStaleUndoNotice(window: window) { self?.importTerminalSettings(nil) }
+            case .writeFailed(let reason):
+                Self.migrationNotice(L10n.format("migration.undoWriteFailed", reason), window: window)
             }
+        }
+    }
+
+    private static func presentStaleUndoNotice(window: NSWindow?, reimport: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = L10n.text("migration.undoStale")
+        alert.addButton(withTitle: L10n.text("migration.reimport"))
+        alert.addButton(withTitle: L10n.text("common.cancel"))
+        alert.present(for: window) { response in
+            ConfigurationStore.shared.reload()
+            if response == .alertFirstButtonReturn { reimport() }
         }
     }
 

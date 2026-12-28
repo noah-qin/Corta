@@ -9,7 +9,7 @@
 > Se a versão em inglês mudou desde então, ou se as duas divergirem, vale a versão em inglês.
 > Os nomes da interface seguem a interface em português do Corta; chaves de configuração, comandos e código ficam no original.
 > As mudanças de colagem, links e trabalho remoto foram atualizadas conforme este commit em inglês: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
-> A seção [Espaços de trabalho](../../USER-GUIDE.md#workspaces) acompanha a versão em inglês do commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
+> [Espaços de trabalho · English](../../USER-GUIDE.md#workspaces)
 > Os trechos sobre a V2 acompanham a versão atual do branch de desenvolvimento.
 
 Tudo o que o Corta faz e como chegar lá. Cada seção diz onde o recurso fica — um menu, um atalho, um ajuste — e aponta
@@ -191,7 +191,7 @@ que recebe o foco em cada aba. Você pode manter janelas comuns abertas ao mesmo
 ### Alternar entre projetos
 
 Pressione **⌥⌘P** ou escolha **Janela ▸ Espaços de trabalho**. O menu funciona mesmo com todas as janelas de terminal
-fechadas. Ao salvar o primeiro layout, aparece um botão ao lado de “Conectar” na barra de título.
+fechadas. Por padrão, o botão de espaços de trabalho fica ao lado de “Conectar”.
 Se a janela for estreita, deixe o cursor sobre o botão para ler o nome completo.
 
 ![Dois espaços de trabalho abertos e três fechados na lista](../../brand/workspace-switcher.png)
@@ -220,6 +220,8 @@ na ordem em que entraram na fila.
 Os espaços de trabalho abertos são salvos automaticamente conforme você trabalha (após uma breve pausa e imediatamente ao fechar a janela ou sair).
 Abas adicionadas ou fechadas, divisões, proporções, tamanho da janela, títulos personalizados, aba selecionada, painel em foco e diretórios locais confirmados (`cd`) são mantidos sem atualização manual.
 
+Se o último salvamento falhar ou demorar demais, você pode cancelar a saída e tentar de novo. Se sair, poderá perder as alterações mais recentes.
+
 - **⌘W** fecha o painel ou a aba atual e o remove do espaço. Fechar o último painel fecha a janela mantendo-o.
 - **⇧⌘W** ou o botão de fechar fecha todo o espaço com todas as abas abertas, pronto para reabrir em **⌥⌘P**.
 - Conexões remotas e predefinições continuam manuais; cartões offline, o uso único da pasta de início e um `ssh` digitado manualmente preservam a configuração salva.
@@ -239,8 +241,7 @@ quando a janela é restaurada.
 
 No menu **…** do espaço de trabalho, escolha **Reutilizar layout em outra pasta…**. Selecione a pasta de origem
 e uma pasta de destino que já exista. Clique em **Pré-visualizar alterações** para conferir a pasta
-inicial de cada painel. A prévia usa o último layout salvo. As abas adicionadas depois
-continuam na janela aberta.
+inicial de cada painel. A prévia usa o último layout salvo.
 
 **Abrir temporariamente** abre uma janela comum. **Salvar como novo espaço de trabalho** cria uma cópia independente.
 Se você moveu o projeto, escolha **Alterar caminhos do espaço de trabalho…** e confirme com **Atualizar diretórios iniciais**.
@@ -256,13 +257,13 @@ O Corta não move arquivos.
 
 Arraste uma das abas para fora de uma janela com várias abas para criar uma janela comum. Se for a
 única aba, arrastá-la para um espaço vazio move a janela inteira. Ao soltar a aba em outra janela,
-as tarefas continuam em execução. A janela de origem fecha quando a última aba sai. As abas importadas
-aparecem na próxima revisão do layout.
+as tarefas continuam em execução. Os dois espaços salvam as alterações automaticamente. Quando a última aba sai,
+a janela de origem fecha e mantém o último layout salvo.
 
 **Janela ▸ Juntar todas as janelas** mantém a aba selecionada e pula janelas com caixas de diálogo anexadas.
 Se houver espaços de trabalho, confira a janela de destino e os espaços que serão fechados.
 Com os dois tipos de janela abertos, você pode escolher **Combinar apenas janelas comuns** em uma janela comum.
-Os layouts salvos ficam intactos.
+O espaço de destino salva as abas recebidas automaticamente. Os espaços fechados mantêm os próprios layouts.
 
 No menu **…** da linha ou em **Janela ▸ Espaços de trabalho ▸ Gerenciar espaços de trabalho…**, você pode ver o layout e os caminhos completos (⌘I),
 renomear o espaço (⌘R) ou removê-lo (⌘Delete). Em **Ajustes ▸ Privacidade e Segurança ▸ Dados locais**, confira o total e a lista antes de
@@ -749,7 +750,7 @@ Confirme cada colagem em produção mesmo que os avisos comuns estejam desativad
 
 **Revisar cópias** compara os arquivos locais com as últimas versões remotas conhecidas. Funciona offline, então não detecta uma edição mais nova no servidor. Uma cópia cujo envio foi ignorado ainda pode ter alterações locais. Um arquivo em uso pode já coincidir com o último download. A lista distingue cópias não verificadas, conflitos e transferências. Use os avisos habituais da edição remota para decidir o que enviar. Revise de novo depois de fazer alterações.
 
-**Remover vínculo…** esquece só esta associação. Os vínculos são independentes dos layouts salvos, então você ainda pode remover um depois de apagar o espaço de trabalho. Eles também estão em **Ajustes ▸ Privacidade e Segurança ▸ Dados locais ▸ Projetos remotos…**.
+**Remover vínculo…** esquece só esta associação. Os vínculos são independentes dos layouts salvos, então você ainda pode remover um depois de apagar o espaço de trabalho. Eles também estão em **Ajustes ▸ Espaços de trabalho ▸ Projetos remotos…**.
 
 - **A insígnia do host.** Um painel conectado a outra máquina mostra *Remoto:* no começo do título da janela. Ela nomeia o
   host e a pasta quando o shell remoto os informa (com a integração com o shell instalada lá), e o destino que você digitou

@@ -45,6 +45,11 @@ nonisolated extension WorkspaceStore {
         let paths = Set(records.flatMap(\.panes).compactMap { pane in
             pane.start.kind == .local ? pane.start.directory : nil
         })
+        if paths.isEmpty {
+            guard current() else { return }
+            try? PrivateFile.removeIfPresent(bookmarkFile)
+            return
+        }
         let previous = bookmarks()
         var entries: [String: Data] = [:]
         var budget = 1_900_000

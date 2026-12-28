@@ -70,8 +70,12 @@ nonisolated struct ShortcutSequence: Equatable, Sendable {
 nonisolated extension Keybindings {
     mutating func read(_ key: String, value: String) -> Bool {
         if key.hasPrefix("bind."), let command = TerminalCommand(rawValue: String(key.dropFirst(5))) {
-            // Empty unbinds; malformed keeps the default.
-            self[command] = value.isEmpty ? nil : (Shortcut.parse(value) ?? command.defaultShortcut)
+            if value.isEmpty {
+                self[command] = nil
+                return true
+            }
+            guard let parsed = Shortcut.parse(value) else { return false }
+            self[command] = parsed
             return true
         }
         guard key.hasPrefix("sequence."),

@@ -123,7 +123,7 @@ dotted prefix so the flat format needs no nesting: `theme.<name>.…`
 | `paste-warning` | `dangerous`, `always`, `off` | `dangerous` | Warns for shell pipes (and `bash <(curl …)` / `sh -c "$(curl …)"` feeds), sudo, recursive forced deletion, backslash continuations, hidden Unicode characters, and line breaks even with bracketed paste enabled. `always` is a legacy synonym for `dangerous`. With `off`, commands may run immediately without a warning. Applies immediately. “Don’t warn again for this pane” lasts until the pane closes. Production checks still apply in both cases. |
 | `server-environments` | comma-separated rules or `none` | `none` | Enter `production:api, staging:preview` here or in **Shell ▸ Terminal and Connection ▸ Server Environments…**. Match one exact host or SSH alias per rule, ignoring case, username and port. Production rules require confirmation before each paste to a matching or unverified remote destination. See [server safeguards](USER-GUIDE.md#mark-a-production-or-staging-server) for manual SSH, uploads and limits. |
 | `copy-on-select` | boolean | `true` | In regular windows a finished selection goes straight to the clipboard. Set `false` to copy manually with ⌘C or Copy. Private windows always require a manual copy and keep it local. |
-| `copy-on-select-local-only` | boolean | `true` | Excludes automatic selection copies from Universal Clipboard. Local apps may still read them. Does not affect ⌘C, Copy or the separate `allow-clipboard-write` permission for terminal programs. |
+| `copy-on-select-local-only` | boolean | `true` | New setups exclude automatic selection copies from Universal Clipboard. Upgrades keep a saved `false` value, even when an older release wrote it by default. Local apps may still read them. Does not affect ⌘C, Copy or the separate `allow-clipboard-write` permission for terminal programs. |
 | `mouse-override-modifier` | `option`, `shift`, `control` | `option` | Hold this modifier when beginning a drag to select terminal text while a TUI owns the mouse. Applies immediately. The pane shows a hint on first use; `copy-on-select` controls automatic copying. |
 | `link-activation` | `command`, `click` | `command` | `command` opens a link on ⌘-click. `click` opens a URL on a plain click and underlines it under the pointer; dragging across a URL still selects it. A `path:line` reference takes ⌘ either way, since it starts your editor. |
 | `allow-clipboard-write` | boolean | `false` | Let terminal programs, including those inside `tmux` or over `ssh`, write text using OSC 52, iTerm2 Copy or supported OSC 5522 requests in regular windows. Any output may attempt a write. Private windows block writes. Clipboard reads are always denied (`SECURITY.md` §6). |
@@ -1097,7 +1097,7 @@ managed remote-edit copies. Their contents are not configuration keys.
 | `Configuration` | `~/.config/corta/config` (this file) | Appearance, terminal behaviour, notifications, shell integration and history *toggles*, updates | **Global preference** — applies to every window and pane until changed again |
 | `Configuration.columns`/`.rows` | same file | The grid a *new* window opens with | **Window-launch default** — read once, at the moment a window is created; changing it does nothing to windows already open |
 | `Configuration.presets` | same file | Named shell/directory/environment combinations | **Pane-launch configuration** — read once, at the moment a pane spawns from that preset; never re-applied afterwards (`docs/CONFIGURATION.md` §4a) |
-| `WorkspaceStore` | `workspaces.json` | Named layouts, tab and pane identifiers, split geometry, selected tab, initial focus and confirmed starts | **Saved workspaces** — change only on explicit saves, updates, renames and removals. Review and clear in Privacy & Security ▸ Local Data. |
+| `WorkspaceStore` | `workspaces.json` and `workspace-folders.plist` | Named layouts, tab and pane IDs, tab titles, preferred size, splits, selection, focus, confirmed starts and local folder bookmarks | **Saved workspaces** — explicit changes and automatic saves while open. Manage layouts under **Settings ▸ Workspaces**. Clear them under **Privacy & Security ▸ Local Data**. |
 | `SessionRestore` | `state.json`, `state.failed-restore.json` after an interrupted restore, `state.unread.json` after a file this build could not read in full | Window frames, split arrangement, optional workspace identity and unfinished pane choices | **Window/session state** — the most recent failed or unread arrangement is kept separately for recovery |
 | `DirectoryHistoryStore` | `directory-history.json` | Ranked recent directories | **Temporary interaction history** — gated by `directory-history`; clear it in Privacy & Security ▸ History |
 | `RecentHostsStore` | `recent-hosts.json` | Recently connected SSH/SFTP hosts | **Connection history** — clear it in Privacy & Security ▸ Recent hosts |
@@ -1105,14 +1105,20 @@ managed remote-edit copies. Their contents are not configuration keys.
 | `RemoteEditStore` | `RemoteEdit/manifest.json` and managed copies beneath `RemoteEdit/` | Remote baselines, local edits and approved-upload snapshots | **Managed editing state** — review local copies in **Privacy & Security ▸ Local Data**. Only unused copies matching the last transfer and approval qualify for removal. Automatic cleanup also requires 30 days of inactivity and has a work budget. Preserve unuploaded edits before deleting app data. |
 
 A saved [workspace](USER-GUIDE.md#workspaces) is independent of
-`restore-windows` and `restore-ssh-destinations`. Version 1 of
-`workspaces.json` allows up to 256 layouts, with at most 64 tabs and 128
-panes per layout and a 1 MiB limit for the whole file. Saving a window
-does not make its future directory or divider changes permanent. Updates
-require review. A damaged or newer file is protected from replacement.
+`restore-windows` and `restore-ssh-destinations`. `workspaces.json` uses version 1
+for ordinary layouts and version 2 for mapped or deferred folder choices.
+The file holds up to 256 layouts in 1 MiB, with up to 64 tabs and 128 panes
+per layout. Corta protects a damaged file or one in a newer format.
 
-Version 3 of `state.json` retains workspace IDs and pending actions for
-window restoration. Older arrangements open as ordinary windows. An
+Open workspaces save tabs, splits, divider positions, size, titles, selection,
+focus and confirmed local directories after half a second without changes.
+Closing a window or quitting also triggers a save. If a final save fails or
+times out, you can cancel quitting. Remote and preset slots stay manual.
+A one-time folder choice leaves the saved start unchanged.
+
+Version 3 of `state.json` adds workspace IDs and pending actions. Version 4
+also handles a pending mapped folder or a local start without a path.
+Older arrangements open as ordinary windows. An
 unmatched or conflicting workspace ID leaves its window unbound.
 Removing a saved layout leaves window restoration and temporary
 arrangements intact. See [data at rest](SECURITY.md#5-data-at-rest).

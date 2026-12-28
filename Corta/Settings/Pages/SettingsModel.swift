@@ -21,8 +21,8 @@ import Observation
 /// The settings page's state, as a `SettingsView` binds to it.
 ///
 /// Every field is populated from `ConfigurationStore.shared.configuration`
-/// by `refresh()`, and every setter writes back through
-/// `ConfigurationStore.update` and calls `refresh()` again — so a value the
+/// by `refresh()`. Ordinary changes go through the async write queue in
+/// `ConfigurationStore` and refresh on completion so a value the
 /// store clamped (or refused) reflects back into the field exactly like the
 /// AppKit page's `commit()`/`populate()` round trip did, and an edit made in
 /// `$EDITOR` while this window is open moves the controls the same way.
@@ -100,7 +100,13 @@ final class SettingsModel {
     var aiRulesNotice = RowStatus()
     var simulatorSocketRunning = false
     var simulatorCLIBundled = false
+    private(set) var canUndoTerminalImport = false
+    var updateStatus = RowStatus()
+    var showsUpdateSettings: Bool { updateController.showsEntryPoints }
 
+    private let store: ConfigurationStore
+    private var editFeedback: Task<Void, Never>?
+    private let updateController: UpdateController
     private var clearTask: Task<Void, Never>?
     private var notificationObservers: [NSObjectProtocol] = []
 
@@ -113,8 +119,11 @@ final class SettingsModel {
     /// it is redone only when the family or the installed fonts change.
     private var resolvedFontFamily: String?
 
-    init() {
+    init(store: ConfigurationStore = .shared, updateController: UpdateController = .shared) {
+        self.store = store
+        self.updateController = updateController
         refresh()
+        if store.lastWriteError != nil { reportWriteFailure() }
         followsSystemDark = AppearanceController.shared.isDark
         refreshExternalState()
         notificationObservers.append(NotificationCenter.default.addObserver(
@@ -142,6 +151,20 @@ final class SettingsModel {
         ) { [weak self] _ in
             Task { @MainActor in await self?.fontsDidChange() }
         })
+        notificationObservers.append(NotificationCenter.default.addObserver(
+            forName: TerminalSettingsMigration.didChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.canUndoTerminalImport = TerminalSettingsMigration.shared.canUndo
+            }
+        })
+        notificationObservers.append(NotificationCenter.default.addObserver(
+            forName: UpdateController.stateDidChange, object: updateController, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshUpdateStatus() }
+        })
+        canUndoTerminalImport = TerminalSettingsMigration.shared.canUndo
+        refreshUpdateStatus()
     }
 
     isolated deinit {
@@ -157,7 +180,7 @@ final class SettingsModel {
     /// once per open, from `SettingsWindowController.show`. An existing file
     /// is not rewritten: opening the window is not a change.
     func windowWillShow() {
-        if !ConfigurationStore.shared.createIfMissing() { reportWriteFailure() }
+        if !store.createIfMissing() { reportWriteFailure() }
         TaskNotifier.refreshPermission()
         refresh()
         refreshExternalState()
@@ -167,7 +190,7 @@ final class SettingsModel {
         // `commit` refreshes directly, and the store's `didChange` for that
         // same write arrives here too: without this the page refreshed twice
         // per control change. An external edit differs and still refreshes.
-        guard ConfigurationStore.shared.configuration != configuration else { return }
+        guard !store.isDraining, store.configuration != configuration else { return }
         refresh()
     }
 
@@ -175,8 +198,12 @@ final class SettingsModel {
     /// them. Not the rows whose truth is elsewhere on disk — see
     /// `refreshExternalState`.
     func refresh() {
-        let configuration = ConfigurationStore.shared.configuration
+        display(store.configuration)
+    }
+
+    private func display(_ configuration: Configuration) {
         self.configuration = configuration
+        canUndoTerminalImport = TerminalSettingsMigration.shared.canUndo
         listedThemes = Theme.all(in: configuration)
         previewTheme = Theme.selected(in: configuration)
         if previewedFont?.size != configuration.fontSize || previewedFont?.style != FontStyle(configuration) {
@@ -185,6 +212,30 @@ final class SettingsModel {
         if configuration.fontFamily != resolvedFontFamily { refreshFontStatus() }
         refreshCJKFontNotice()
         refreshNotificationPermissionNotice()
+        refreshUpdateStatus()
+    }
+
+    func refreshUpdateStatus() {
+        switch updateController.availabilityState {
+        case .intentionallyNotShown, .ready:
+            updateStatus = RowStatus()
+        case .temporarilyUnavailable:
+            updateStatus = RowStatus(
+                kind: .adjusted, message: L10n.text("update.status.temporarilyUnavailable"))
+        case .configurationLoadFailed:
+            updateStatus = RowStatus(
+                kind: .failed, message: L10n.text("update.status.configLoadFailed"),
+                actionTitle: L10n.text("settings.status.retry"))
+        case .updaterError(let message, let canRetry):
+            updateStatus = RowStatus(
+                kind: .failed, message: L10n.format("update.status.error", message),
+                actionTitle: canRetry ? L10n.text("settings.status.retry") : nil)
+        }
+    }
+
+    func retryUpdateRecovery() {
+        updateController.recover()
+        refresh()
     }
 
     private func refreshPreviewFont() {
@@ -226,95 +277,7 @@ final class SettingsModel {
     private(set) var preview = FontPreview(font: TerminalFont.primary(ofSize: 12), options: TextOptions())
     var previewFont: CTFont { preview.font }
 
-    var pathLabel: String { ConfigurationStore.fileURL.path }
-
-    // MARK: - Setters
-
-    func setStatusItem(_ item: SystemMetrics.Item, enabled: Bool) {
-        commit { config in
-            if enabled { config.statusItems.insert(item) } else { config.statusItems.remove(item) }
-            return nil
-        }
-    }
-    func setStatusNetworkInterface(_ value: String) {
-        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let (parsed, unknown) = Configuration.parse("status-network-interface = \(name)")
-        guard unknown.isEmpty else { return }
-        commit { $0.statusNetworkInterface = parsed.statusNetworkInterface; return nil }
-    }
-
-    func setInputSourceColor(_ value: String, direct: Bool) {
-        commit { configuration in
-            guard let normalized = value.isEmpty ? "" : Theme.color(value).map(Theme.hex) else {
-                return L10n.text("inputSource.color.invalid")
-            }
-            if direct {
-                configuration.inputSourceDirectColor = normalized
-            } else {
-                configuration.inputSourceIMEColor = normalized
-            }
-            return nil
-        }
-    }
-
-    /// Refused unless the grid can lay the family out, the rule
-    /// `TerminalFont.primary` applies: writing one it would not use would
-    /// make the file say something the app will not do.
-    func setFontFamily(_ value: String) {
-        commit { configuration in
-            guard value == Configuration.systemFontFamily || MonospacedFontCatalog.isUsable(family: value) else {
-                return L10n.text("ui.font.invalid")
-            }
-            configuration.fontFamily = value
-            return nil
-        }
-    }
-
-    /// Refused unless the family can draw CJK, the rule the cascade applies.
-    func setCJKFontFamily(_ value: String) {
-        commit { configuration in
-            guard value == Configuration.automaticCJKFontFamily || MonospacedFontCatalog.isUsableCJK(family: value)
-            else { return L10n.text("ui.font.invalid") }
-            configuration.cjkFontFamily = value
-            return nil
-        }
-    }
-
-    func setLineSpacing(_ value: Double) {
-        commit { $0.lineSpacing = Configuration.snappedLineSpacing(value); return nil }
-    }
-
-    func setFontSize(_ value: Double) {
-        set(\.fontSize, value, clampedTo: Configuration.fontSizeRange, label: L10n.text("settings.label.size"))
-    }
-
-    func setScrollbackLines(_ value: Int) {
-        set(
-            \.scrollbackLines, value, clampedTo: Configuration.scrollbackLinesRange,
-            label: L10n.text("settings.label.scrollback"))
-    }
-
-    func setColumns(_ value: Int) {
-        set(\.columns, value, clampedTo: Configuration.columnsRange, label: L10n.text("settings.label.columns"))
-    }
-
-    func setRows(_ value: Int) {
-        set(\.rows, value, clampedTo: Configuration.rowsRange, label: L10n.text("settings.label.rows"))
-    }
-
-    /// Refused rather than written: the page is a front over the config
-    /// file, and writing a template that cannot be launched would make the
-    /// file say something the app will not do.
-    func setOpenFileCommand(_ value: String) {
-        commit { configuration in
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard Configuration.isUsableOpenFileCommand(trimmed) else {
-                return L10n.text("settings.status.openFileCommand")
-            }
-            configuration.openFileCommand = trimmed
-            return nil
-        }
-    }
+    var pathLabel: String { store.fileURL.path }
 }
 
 extension SettingsModel {
@@ -350,7 +313,7 @@ extension SettingsModel {
 
     /// A numeric field the file clamps: the nearest value in `range` is
     /// written, and the page says so.
-    private func set<Value: Comparable & CustomStringConvertible>(
+    func set<Value: Comparable & CustomStringConvertible>(
         _ path: WritableKeyPath<Configuration, Value>, _ value: Value,
         clampedTo range: ClosedRange<Value>, label: String
     ) {
@@ -361,13 +324,52 @@ extension SettingsModel {
         }
     }
 
-    /// One write path for every setter: mutate, re-read the whole page so a
-    /// clamped or rejected value shows what the file actually says, then
-    /// report what happened.
-    @discardableResult
-    private func commit(_ mutate: (inout Configuration) -> String?) -> Bool {
+    /// Preview the control immediately. Only the queue can acknowledge persistence.
+    func commit(_ mutate: @escaping (inout Configuration) -> String?) {
+        var preview = configuration
+        let message = mutate(&preview)
+        if preview == configuration, let message {
+            setSaveStatus(RowStatus(kind: .adjusted, message: message))
+            return
+        }
+        let window = NSApp?.keyWindow
+        let undo = window?.identifier?.rawValue == "Corta.Settings" ? window?.undoManager : nil
+        store.enqueueUpdate(undoManager: undo) { _ = mutate(&$0) }
+        if store.isDraining {
+            display(preview)
+            if let message {
+                setSaveStatus(RowStatus(kind: .adjusted, message: message))
+            } else {
+                setSaveStatus(RowStatus())
+            }
+        }
+        observeCompletion(message: message)
+    }
+
+    func waitForPendingEdits() async {
+        await editFeedback?.value
+    }
+
+    private func observeCompletion(message: String? = nil) {
+        editFeedback?.cancel()
+        editFeedback = Task { [weak self, store] in
+            await store.waitForIdle()
+            guard !Task.isCancelled, let self else { return }
+            self.refresh()
+            if store.lastWriteError != nil || store.hasPendingEdits {
+                self.reportWriteFailure()
+            } else if let message {
+                self.setSaveStatus(RowStatus(kind: .adjusted, message: message))
+            } else {
+                self.setSaveStatus(RowStatus(kind: .saved, message: L10n.text("settings.status.saved")))
+            }
+        }
+    }
+
+    /// The preset editor closes only when the write actually succeeds.
+    func commitPreset(_ mutate: @escaping (inout Configuration) -> String?) -> Bool {
         var message: String?
-        let saved = ConfigurationStore.shared.update { configuration in
+        let saved = store.update { configuration in
             message = mutate(&configuration)
         }
         refresh()
@@ -404,29 +406,40 @@ extension SettingsModel {
     private func reportWriteFailure() {
         clearTask?.cancel()
         let reason =
-            ConfigurationStore.shared.lastWriteError?.localizedDescription
+            store.lastWriteError?.localizedDescription
             ?? L10n.text("settings.status.writeFailedUnknown")
+        let canCancel = store.hasPendingEdits || store.hasConflict
         saveStatus = RowStatus(
-            kind: .failed, message: L10n.format("settings.status.writeFailed", reason),
-            actionTitle: L10n.text("settings.status.retry"))
+            kind: .failed,
+            message: store.hasConflict ? reason : L10n.format("settings.status.writeFailed", reason),
+            actionTitle: L10n.text("settings.status.retry"),
+            secondaryActionTitle: canCancel ? L10n.text("common.cancel") : nil)
     }
 
     func retryWrite() {
-        if ConfigurationStore.shared.write() {
+        if store.hasPendingEdits {
+            if store.retryPendingEdits() { observeCompletion() }
+        } else if store.write() {
             setSaveStatus(RowStatus(kind: .saved, message: L10n.text("settings.status.saved")))
         } else {
             reportWriteFailure()
         }
     }
 
+    func cancelPendingWrite() {
+        editFeedback?.cancel()
+        store.cancelPendingEdits()
+        refresh()
+        saveStatus = RowStatus()
+    }
+
     /// The store's write status changed from somewhere other than this page —
     /// an external edit that could not be re-serialised, or a retry that
     /// succeeded. Reflect it rather than leaving a stale failure on screen.
     private func handleWriteStatusChanged() {
-        clearTask?.cancel()
-        if ConfigurationStore.shared.lastWriteError != nil {
+        if store.lastWriteError != nil {
             reportWriteFailure()
-        } else {
+        } else if saveStatus.kind == .failed {
             saveStatus = RowStatus()
         }
     }
@@ -437,15 +450,15 @@ extension SettingsModel {
     func revealConfigFile() {
         // An unreadable file is shown as it is: opening it to fix it is the
         // remedy, and a write is refused until it reads again.
-        if ConfigurationStore.shared.readError != nil {
-            NSWorkspace.shared.activateFileViewerSelecting([ConfigurationStore.fileURL])
+        if store.readError != nil {
+            NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
             return
         }
-        guard ConfigurationStore.shared.write() else {
+        guard store.write() else {
             reportWriteFailure()
             return
         }
-        NSWorkspace.shared.activateFileViewerSelecting([ConfigurationStore.fileURL])
+        NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
     }
 
     // MARK: - Font
@@ -515,63 +528,5 @@ extension SettingsModel {
 
     func retryFontResolution() {
         Task { await fontsDidChange() }
-    }
-}
-
-// Editors share the existing config-file write and rollback path.
-extension SettingsModel {
-    func setCommandHistoryLimit(_ value: Int) {
-        set(
-            \.commandHistoryLimit, value, clampedTo: Configuration.commandHistoryLimitRange,
-            label: L10n.text("ui.history.commands"))
-    }
-
-    func setShortcut(_ value: Shortcut?, for command: TerminalCommand) {
-        commit { configuration in
-            if let value,
-                AppDelegate.hasFixedMenuShortcut(value) || configuration.recallHotKey == value
-                    || configuration.keybindings.sequences.values.contains(where: { $0.prefix == value })
-                    || TerminalCommand.allCases.contains(where: {
-                        $0 != command && configuration.keybindings[$0] == value
-                    })
-            {
-                return L10n.text("ui.shortcut.conflict")
-            }
-            configuration.keybindings[command] = value
-            return nil
-        }
-    }
-    func resetShortcut(_ command: TerminalCommand) {
-        commit { $0.keybindings.reset(command); return nil }
-    }
-    enum PresetSaveResult: Equatable {
-        case saved, invalid, writeFailed(String)
-    }
-
-    func savePreset(_ preset: Preset, replacing originalName: String?) -> PresetSaveResult {
-        guard Self.validPresetName(preset.name), preset.isUsable else { return .invalid }
-        var duplicate = false
-        let saved = commit { configuration in
-            guard !configuration.presets.contains(where: { $0.name == preset.name && $0.name != originalName })
-            else {
-                duplicate = true
-                return L10n.text("ui.presets.invalid")
-            }
-            if let index = configuration.presets.firstIndex(where: { $0.name == originalName }) {
-                configuration.presets[index] = preset
-            } else { configuration.presets.append(preset) }
-            return nil
-        }
-        if duplicate { return .invalid }
-        return saved ? .saved : .writeFailed(saveStatus.message)
-    }
-    nonisolated static func validPresetName(_ name: String) -> Bool {
-        !name.isEmpty
-            && !name.contains(where: {
-                $0.isWhitespace || $0 == "." || $0 == "=" || $0 == "#" || $0.isNewline || $0 == "\0"
-            })
-    }
-    func removePreset(_ name: String) {
-        commit { $0.presets.removeAll { $0.name == name }; return nil }
     }
 }

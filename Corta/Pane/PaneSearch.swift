@@ -141,6 +141,7 @@ final class PaneSearch: NSObject {
         var matches: [SelectionRange]
         var status: Status
         var plainHistory: PlainSearchHistory?
+        var gridState: SweepGridState?
         /// Where an older regex slice resumes: the last row of the next
         /// logical line to read, in the swept grid's coordinates. Nil when
         /// nothing older remains, or the sweep was not a timed-out regex.
@@ -151,12 +152,13 @@ final class PaneSearch: NSObject {
 
         nonisolated init(
             matches: [SelectionRange], status: Status, resumeRow: Int? = nil,
-            unsearchedLines: Int = 0
+            unsearchedLines: Int = 0, gridState: SweepGridState? = nil
         ) {
             self.matches = matches
             self.status = status
             self.resumeRow = resumeRow
             self.unsearchedLines = unsearchedLines
+            self.gridState = gridState
         }
 
         enum Status: Sendable {
@@ -443,7 +445,11 @@ extension PaneSearch {
                 self.task = nil
                 return
             }
-            self.applyResults(outcome, generation: generation, scrollsToMatch: scrollsToMatch,
+            var stamped = outcome
+            stamped.gridState = SweepGridState(
+                grid: grid, sessionID: sessionID, query: query,
+                caseSensitive: self.caseSensitive, regex: self.regex)
+            self.applyResults(stamped, generation: generation, scrollsToMatch: scrollsToMatch,
                 totalPushed: grid.scrollback.totalPushed)
         }
     }

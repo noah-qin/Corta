@@ -145,9 +145,15 @@ extension AppDelegate {
         isAskingToTerminate = true
         Task {
             let outcome = await batch.result(until: deadline)
-            let confirmed = outcome == .saved || confirmFailure(outcome)
+            let confirmed: Bool
+            if outcome == .saved {
+                confirmed = true
+            } else {
+                confirmed = confirmFailure(outcome)
+            }
             isAskingToTerminate = false
             guard confirmed else {
+                for id in batch.ownerIDs { workspaces.deferredAutoSaves.insert(id) }
                 workspaces.resumeAutoSave()
                 reply(false)
                 return
@@ -160,8 +166,11 @@ extension AppDelegate {
     private static func confirmUnsavedQuit(_ outcome: WorkspaceQuitSave.Outcome) -> Bool {
         let alert = NSAlert()
         alert.messageText = L10n.text("workspace.savedLayouts")
+        let reason = (NSApp?.delegate as? AppDelegate)?.workspaces.snapshot.isWritable == false
+            ? L10n.text("workspace.readOnly")
+            : L10n.text("workspace.writeFailed")
         alert.informativeText = outcome == .timedOut
-            ? POSIXError(.ETIMEDOUT).localizedDescription : L10n.text("workspace.writeFailed")
+            ? POSIXError(.ETIMEDOUT).localizedDescription : reason
         alert.addButton(withTitle: L10n.text("common.cancel"))
         alert.addButton(withTitle: L10n.text("menu.quitCorta"))
         return alert.runModal() == .alertSecondButtonReturn

@@ -258,11 +258,12 @@ final class RecentHostsStore {
     }
 
     /// Injected so tests use a temporary file.
+    nonisolated static let maximumFileBytes = 8 << 20
     let fileURL: URL
     var targets: [SSHTarget] { history.targets }
     private(set) var preservesNewerFile = false
     private(set) var persistenceError: (any Error)?
-    private var preservesUnreadableFile = false
+    private(set) var preservesUnreadableFile = false
     private let writeQueue: DispatchQueue
     private var persistenceGeneration = 0
     private var history = History()
@@ -340,7 +341,7 @@ final class RecentHostsStore {
             case .remove(let target): history.remove(target)
             }
         }
-        if !changes.isEmpty { save() }
+        if !changes.isEmpty, !preservesNewerFile, !preservesUnreadableFile { save() }
     }
 
     /// Moves `target` to the front, trimmed to `limit`. One entry per
@@ -414,22 +415,14 @@ final class RecentHostsStore {
         writeQueue.waitForHistoryWrites(until: deadline)
     }
 
-    /// `flush` without its wait, for a quit that waits for every store at
-    /// once.
     func flush(into group: DispatchGroup, deadline: DispatchTime) {
         prepareFlush(until: deadline)
         writeQueue.async(group: group) {}
     }
 
     private func prepareFlush(until deadline: DispatchTime) {
-        if let pending = pendingLoad {
-            pending.wait(until: deadline)
-            applyPendingLoad()
-        }
-        if let deletion = clearing?.deletion {
-            deletion.wait(until: deadline)
-            finishClear(deletion)
-        }
+        if let pending = pendingLoad { pending.wait(until: deadline); applyPendingLoad() }
+        if let deletion = clearing?.deletion { deletion.wait(until: deadline); finishClear(deletion) }
     }
 
     /// Waits for writes already scheduled, without blocking the caller.
@@ -474,20 +467,17 @@ final class RecentHostsStore {
         struct VersionProbe: Decodable { let version: Int }
         let data: Data
         do {
-            guard let loaded = try PrivateFile.readBounded(fileURL) else { return .nothing }
+            guard let loaded = try PrivateFile.readBounded(fileURL, maximumBytes: maximumFileBytes)
+            else { return .nothing }
             data = loaded
         } catch {
             return .unreadable(error)
         }
         if let probe = try? JSONDecoder().decode(VersionProbe.self, from: data),
-            probe.version > Persisted.currentVersion
-        {
-            return .newer
-        }
-        guard
-            let persisted = try? JSONDecoder().decode(Persisted.self, from: data),
-            persisted.version <= Persisted.currentVersion
-        else { return .nothing }
+            probe.version > Persisted.currentVersion { return .newer }
+        guard let persisted = try? JSONDecoder().decode(Persisted.self, from: data),
+            persisted.version == Persisted.currentVersion
+        else { return .unreadable(POSIXError(.EINVAL)) }
         let stored = persisted.targets ?? persisted.hosts.compactMap(SSHTarget.named)
         var seen = Set<String>()
         let targets = Array(
@@ -504,9 +494,11 @@ final class RecentHostsStore {
         case .nothing:
             history = History()
         case .unreadable(let error):
+            history = History()
             preservesUnreadableFile = true
             persistenceError = error
         case .newer:
+            history = History()
             preservesNewerFile = true
         case .targets(let targets, let lastUsed):
             history.targets = targets

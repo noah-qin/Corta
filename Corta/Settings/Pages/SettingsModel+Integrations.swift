@@ -153,15 +153,16 @@ extension SettingsModel {
     func refreshDirectoryHistoryStatus() {
         let store = DirectoryHistoryStore.shared
         let count = store.history.entries.count
+        let canClear = count > 0 && !store.isClearing && !store.preservesNewerFile && !store.preservesUnreadableFile
         if let error = store.persistenceError {
             directoryHistoryStatus = RowStatus(
                 kind: .failed, message: L10n.format("settings.status.writeFailed", error.localizedDescription),
-                actionTitle: count > 0 && !store.isClearing ? L10n.text("settings.action.clear") : nil)
+                actionTitle: canClear ? L10n.text("settings.action.clear") : nil)
             return
         }
         directoryHistoryStatus = RowStatus(
             kind: .adjusted, message: L10n.format("settings.status.directoryHistoryCount", count),
-            actionTitle: count > 0 && !store.isClearing ? L10n.text("settings.action.clear") : nil)
+            actionTitle: canClear ? L10n.text("settings.action.clear") : nil)
     }
 
     func clearDirectoryHistory() {
@@ -181,15 +182,16 @@ extension SettingsModel {
     func refreshRecentHostsStatus() {
         let store = RecentHostsStore.shared
         let count = store.targets.count
+        let canClear = count > 0 && !store.isClearing && !store.preservesNewerFile && !store.preservesUnreadableFile
         if let error = store.persistenceError {
             recentHostsStatus = RowStatus(
                 kind: .failed, message: L10n.format("settings.status.writeFailed", error.localizedDescription),
-                actionTitle: count > 0 && !store.isClearing ? L10n.text("settings.action.clear") : nil)
+                actionTitle: canClear ? L10n.text("settings.action.clear") : nil)
             return
         }
         recentHostsStatus = RowStatus(
             kind: .adjusted, message: L10n.format("settings.recentHosts.count", count),
-            actionTitle: count > 0 && !store.isClearing ? L10n.text("settings.action.clear") : nil)
+            actionTitle: canClear ? L10n.text("settings.action.clear") : nil)
     }
 
     func clearRecentHosts() {

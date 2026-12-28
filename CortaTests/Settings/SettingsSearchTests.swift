@@ -387,6 +387,7 @@ extension SettingsSearchTests {
         try window.send(" ", 49, repeated: true)
         try window.send(" ", 49, type: .keyUp)
         try await settle()
+        await model.waitForPendingEdits()
         #expect(model.copyOnSelectLocalOnly != original)
         #expect(changes.withLock { $0 } == 1)
         try await verifySavedChange(model, original: original, control: control, root: root)

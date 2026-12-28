@@ -9,7 +9,7 @@
 > Wurde die englische Fassung seitdem geändert oder weichen die beiden ab, gilt die englische.
 > Namen in der Oberfläche folgen Cortas deutscher Oberfläche; Konfigurationsschlüssel, Befehle und Code bleiben im Original.
 > Die Änderungen zu Einfügen, Links und Fernzugriff wurden mit diesem englischen Commit abgeglichen: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
-> Der Abschnitt [Arbeitsbereiche](../../USER-GUIDE.md#workspaces) entspricht dem englischen Stand von Commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
+> [Arbeitsbereiche · English](../../USER-GUIDE.md#workspaces)
 > Die V2-Abschnitte entsprechen dem aktuellen Entwicklungszweig.
 
 Alles, was Corta kann, und wie du es erreichst. Jeder Abschnitt sagt, wo die Funktion zu finden ist – ein Menü, ein
@@ -194,8 +194,8 @@ der in jedem Tab zuerst den Fokus erhält. Normale Fenster kannst du parallel ve
 ### Zwischen Projekten wechseln
 
 Drücke **⌥⌘P** oder wähle **Fenster ▸ Arbeitsbereiche**. Das Menü funktioniert auch, wenn
-alle Terminalfenster geschlossen sind. Sobald du das erste Layout sicherst, erscheint neben
-„Verbinden“ eine Taste für Arbeitsbereiche. In schmalen Fenstern siehst du den vollständigen
+alle Terminalfenster geschlossen sind. Die Taste für Arbeitsbereiche steht standardmäßig neben
+„Verbinden“. In schmalen Fenstern siehst du den vollständigen
 Namen, wenn du den Zeiger auf die Taste bewegst.
 
 ![Die Liste mit zwei geöffneten und drei geschlossenen Arbeitsbereichen](../../brand/workspace-switcher.png)
@@ -228,6 +228,8 @@ Reihenfolge der Anfragen zu den Bereichen, die auf dich warten.
 Geöffnete Arbeitsbereiche werden während der Arbeit automatisch gespeichert (kurz verzögert sowie sofort beim Schließen des Fensters oder Beenden).
 Neue oder geschlossene Tabs, Splits, Trennlinienpositionen, Fenstergröße, eigene Tab-Namen, ausgewählter Tab, fokussierter Bereich und bestätigte lokale Arbeitsverzeichnisse (`cd`) bleiben erhalten — ein manueller Aktualisierungsschritt ist nicht nötig.
 
+Wenn das Speichern beim Beenden fehlschlägt oder zu lange dauert, kannst du den Vorgang abbrechen und es erneut versuchen. Beim Beenden können die letzten Änderungen verloren gehen.
+
 - **⌘W** schließt den aktuellen Bereich oder Tab und entfernt ihn aus dem Arbeitsbereich. Beim letzten Bereich wird das Fenster geschlossen und der Bereich bleibt erhalten.
 - **⇧⌘W** oder der Schließen-Button legt den gesamten Arbeitsbereich samt allen offenen Tabs ab, damit du ihn über **⌥⌘P** wieder öffnen kannst.
 - Remote-Verbindungen und Voreinstellungen bleiben manuell; fehlende Ordner, Einmal-Overrides („Einmalig Benutzerordner verwenden“) und manuell gestartetes `ssh` lassen den gespeicherten Start unverändert.
@@ -248,8 +250,7 @@ unverändert. Offene Entscheidungen bleiben beim Wiederherstellen des Fensters e
 
 Wähle im Menü **…** des Arbeitsbereichs **Layout in anderem Ordner verwenden…**. Gib den bisherigen Ordner und einen
 bereits vorhandenen Zielordner an. Mit **Änderungen ansehen** prüfst du, wo die einzelnen
-Bereiche starten. Die Vorschau verwendet das zuletzt gespeicherte Layout. Zusätzliche Tabs im
-laufenden Fenster bleiben dort.
+Bereiche starten. Die Vorschau verwendet das zuletzt gespeicherte Layout.
 
 **Vorübergehend öffnen** öffnet ein gewöhnliches Fenster. **Als neuen Arbeitsbereich sichern**
 legt eine separate Kopie an. Ist das Projekt umgezogen, wähle **Arbeitsbereichspfade ändern…**
@@ -265,13 +266,13 @@ startet nicht im Benutzerordner und behält das unbestätigte Ziel nicht. Corta 
 
 Ziehst du einen von mehreren Tabs heraus, erhält er ein normales Fenster. Ziehst du den einzigen
 Tab ins Leere, verschiebst du das ganze Fenster. Beim Wechsel in ein anderes Fenster laufen die
-Aufgaben weiter. Verlässt der letzte Tab ein Fenster, schließt es sich. Beim nächsten Aktualisieren
-siehst du, welche Tabs du übernommen hast.
+Aufgaben weiter. Beide Arbeitsbereiche speichern ihre Tabs automatisch. Verlässt der letzte Tab
+das Fenster, schließt es sich und behält sein zuletzt gesichertes Layout.
 
 **Fenster ▸ Alle Fenster zusammenführen** behält den aktuellen Tab ausgewählt und überspringt Fenster mit
 angehängten Dialogen. Sind Arbeitsbereiche beteiligt, prüfe das Zielfenster und die Liste der
 Arbeitsbereiche, die geschlossen werden. Sind beide Fensterarten offen, kannst du aus einem
-normalen Fenster **Nur normale Fenster zusammenführen** wählen. Die gesicherten Layouts bleiben erhalten.
+normalen Fenster **Nur normale Fenster zusammenführen** wählen. Der Zielarbeitsbereich speichert die übernommenen Tabs. Geschlossene Arbeitsbereiche behalten ihr Layout.
 
 Über **…** in der Zeile oder **Fenster ▸ Arbeitsbereiche ▸ Arbeitsbereiche verwalten …** kannst du das Layout und die
 vollständigen Pfade prüfen (⌘I), den Arbeitsbereich umbenennen (⌘R) oder entfernen (⌘Delete).
@@ -776,7 +777,7 @@ Bestätige jedes Einfügen in Produktion, auch bei abgeschalteten normalen Warnu
 
 **Kopien prüfen** vergleicht lokale Dateien mit den zuletzt bekannten entfernten Versionen. Die Prüfung läuft offline und erkennt keine neuere Serveränderung. Eine übersprungene Übertragung kann weiterhin lokale Änderungen enthalten. Eine Datei in Verwendung kann bereits der letzten Kopie entsprechen. Die Liste kennzeichnet nicht prüfbare Kopien, Konflikte und Übertragungen getrennt. Entscheide in den normalen Hinweisen der entfernten Bearbeitung, was hochgeladen wird. Prüfe nach Änderungen erneut.
 
-**Link entfernen…** vergisst nur diese Zuordnung. Links sind unabhängig von gespeicherten Layouts, daher kannst du einen Link auch nach dem Löschen des Arbeitsbereichs entfernen. Du erreichst sie unter **Einstellungen ▸ Datenschutz & Sicherheit ▸ Lokale Daten ▸ Entfernte Projekte…**.
+**Link entfernen…** vergisst nur diese Zuordnung. Links sind unabhängig von gespeicherten Layouts, daher kannst du einen Link auch nach dem Löschen des Arbeitsbereichs entfernen. Du erreichst sie unter **Einstellungen ▸ Arbeitsbereiche ▸ Entfernte Projekte…**.
 
 - **Das Host-Kennzeichen.** Ein Bereich, der mit einem anderen Rechner verbunden ist, zeigt *Entfernt:* am Anfang des
   Fenstertitels. Es nennt Host und Ordner, wenn die entfernte Shell sie meldet (dort ist die Shell-Integration

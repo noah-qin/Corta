@@ -303,6 +303,7 @@ class TerminalPaneViewController: NSViewController, PaneSearchHost, PaneRemoteHo
         restoredShellSpawn?.cancel()
         restoredShellSpawn = nil
         restoredInput?.cancel()
+        restoredInput = nil
         terminalView?.discardComposition()
         focus.stop()
         inputSourceIndicator.stop()
@@ -709,7 +710,7 @@ extension TerminalPaneViewController {
     private func startRestoredShell(configuration: Configuration, restore: RestoredRemoteAction) {
         let input = RestoredInput()
         restoredInput = input
-        terminalView.onKeyBytes = input.append
+        terminalView.onKeyWrite = input.append
         let directory = inheritedWorkingDirectory
         let checked = inheritedDirectoryChecked
         inheritedDirectoryChecked = false
@@ -721,7 +722,7 @@ extension TerminalPaneViewController {
             guard let result = await PaneSpawn.startRestored(
                 size: size, directory: directory, directoryChecked: checked,
                 configuration: configuration, preset: preset, origin: origin) else { return }
-            guard !Task.isCancelled, let self, !self.didTeardown else {
+            guard !Task.isCancelled, let self, !self.didTeardown, self.restoredInput === input else {
                 if case .success(let started) = result {
                     started.discard()
                 }
@@ -734,10 +735,10 @@ extension TerminalPaneViewController {
                 self.startReader(configuration: configuration, restore: restore)
                 self.updateReaderPriority()
                 self.resizeSessionToFitView(coalesce: false)
-                input.replay { self.sendKeyBytes($0, from: self.terminalView) }
+                input.replay { _ = self.sendKeyBytes($0, from: self.terminalView) }
             case .failure(let error):
                 input.cancel()
-                self.terminalView.onKeyBytes = nil
+                self.terminalView.onKeyWrite = nil
                 self.presentSpawnFailure(error, takesFocus: self.holdsWindowFocus)
             }
             self.restoredInput = nil
@@ -843,6 +844,7 @@ extension TerminalPaneViewController {
     /// Makes `started` this pane's session, coloured by the current theme.
     private func adopt(_ started: PaneSpawn.Started, size: TerminalSize) {
         session = started.session
+        terminalView?.resetDeliveredKeys()
         launchDirectory = started.directory
         lastWorkspaceDirectory = started.directory
         removeBootstrapFolder()
@@ -959,6 +961,7 @@ extension TerminalPaneViewController {
     }
 
     private func installTerminalCallbacks(on view: TerminalView) {
+        view.resetDeliveredKeys()
         frameLoop.install(on: view)
         pointer.install(on: view)
         installInputSourceIndicator(on: view)
@@ -966,8 +969,8 @@ extension TerminalPaneViewController {
         view.onEndedSessionKey = { [weak self] event in self?.sessionEnd.focusActions(event) ?? false }
         // `view` weakly too: the closure is stored on it, and a strong capture
         // kept every closed pane's view — and its drawables — alive.
-        view.onKeyBytes = { [weak self, weak view] bytes in
-            self?.sendKeyBytes(bytes, from: view)
+        view.onKeyWrite = { [weak self, weak view] bytes in
+            self?.sendKeyBytes(bytes, from: view) ?? false
         }
         installKeyboardModes(on: view)
         commands.installNativeIntegrations(on: view)
@@ -988,37 +991,42 @@ extension TerminalPaneViewController {
         inputSourceIndicator.start()
     }
 
-    /// A keystroke's bytes, to the child.
-    private func sendKeyBytes(_ bytes: [UInt8], from view: TerminalView?) {
-        guard isOperable else { return }
+    /// A keystroke's bytes, to the child. Returns true only when the active
+    /// session actually accepted the write.
+    @discardableResult
+    private func sendKeyBytes(_ bytes: [UInt8], from view: TerminalView?) -> Bool {
+        guard isOperable else { return false }
         // Reader priority was raised by the view's `noteUserInput`, and
         // by the session's own write.
         if !isPrivate, bytes.contains(0x0D) { taskNotifier.noteCommandSubmitted(in: view?.window) }
         pointer.returnToBottomOnInput()
-        // Ctrl-C under a large paste: queued behind it, the interrupt
-        // waited for the whole paste — or, past the back-pressure cap,
-        // was refused. It drops what is left of the paste and goes next,
-        // or, with a write blocked on a child not reading, is delivered
-        // as the signal the terminal would raise for it.
         if Paste.isInterrupt(bytes) {
             let interrupt = session.interruptPendingPaste()
             if interrupt.cancelledPaste {
                 view?.showToast(L10n.text("toast.pasteCancelled"), kind: .warning)
             }
-            if interrupt.signalled { return }
+            if interrupt.signalled { return false }
         }
         switch session.write(bytes) {
-        case .accepted, .failed: break // An async failure has its persistent recovery UI.
+        case .accepted:
+            return true
+        case .failed:
+            return false
         case .backpressured:
             view?.showToast(L10n.text("toast.inputBackpressured"), kind: .warning)
+            return false
         case .stopped:
             view?.showToast(L10n.text("toast.shellExited"), kind: .warning)
+            return false
         }
     }
 
     /// What the key encoder asks per keystroke: the terminal's modes and
     /// the settings that change what a key sends.
     private func installKeyboardModes(on view: TerminalView) {
+        view.keySessionID = { [weak self] in
+            self?.session?.id
+        }
         view.isNewLineMode = { [weak self] in
             self?.session?.isNewLineModeEnabled ?? false
         }
@@ -1513,6 +1521,7 @@ extension TerminalPaneViewController {
         restoredShellSpawn?.cancel()
         restoredShellSpawn = nil
         restoredInput?.cancel()
+        restoredInput = nil
         // The grid it is shown at, while a session still says so; a pane
         // that never built starts from the configured one.
         // A restored connection (#519) has no session but sits in a sized

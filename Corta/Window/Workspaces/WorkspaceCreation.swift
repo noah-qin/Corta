@@ -22,7 +22,7 @@ import SwiftUI
 @Observable
 final class WorkspaceCreationModel {
     let coordinator: WorkspaceCoordinator
-    let library: WorkspaceStore.Snapshot
+    var library: WorkspaceStore.Snapshot
     var name: String = ""
     var folder: String = NSHomeDirectory()
     var openAfterCreating = true
@@ -131,8 +131,14 @@ final class WorkspaceCreationModel {
         let record = try Workspace(
             id: UUID(), name: cleanedName, size: windowSize, tabs: [tab], selectedTabIndex: 0
         ).checked()
-        try await coordinator.apply(.create(record), reviewing: library)
-        return record
+        do {
+            try await coordinator.apply(.create(record), reviewing: library)
+            return record
+        } catch WorkspaceStore.Failure.stale {
+            await coordinator.refreshFromDisk()
+            library = coordinator.snapshot
+            throw WorkspaceStore.Failure.stale
+        }
     }
 
     func explain(_ error: Error) {
@@ -143,6 +149,8 @@ final class WorkspaceCreationModel {
             errorMessage = L10n.text("workspace.duplicateName")
         case WorkspaceStore.Failure.invalid:
             errorMessage = L10n.text("workspace.invalidName")
+        case WorkspaceStore.Failure.tooLarge:
+            errorMessage = L10n.text("workspace.cannotSave")
         case WorkspaceStore.Failure.stale:
             errorMessage = L10n.text("workspace.changed")
         default:
@@ -272,6 +280,7 @@ final class WorkspaceCreationPanel: NSPanel, NSWindowDelegate {
                 self.model.explain(error)
                 if error as? WorkspaceStore.Failure == .stale {
                     await self.model.coordinator.refreshFromDisk()
+                    self.model.library = self.model.coordinator.snapshot
                 }
             }
         }

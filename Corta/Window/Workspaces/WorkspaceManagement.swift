@@ -185,19 +185,40 @@ enum WorkspaceManagement {
             undo.registerUndo(withTarget: self) { [self, weak undo, weak owner] _ in
                 guard let undo, let owner else { return }
                 let before = owner.snapshot
-                guard requested != nil || before[id]?.name == expected else {
+                let priorTask = owner.renameTasks[id]
+                guard requested != nil || priorTask != nil || before[id]?.name == expected else {
                     onFailure(L10n.text("workspace.renameConflict"))
                     return
                 }
                 register(expected: restore, restore: expected, in: undo, using: owner)
-                // A rapid Redo can arrive before Undo finishes. Follow the last
-                // request only after the first write succeeds.
+                // A rapid Redo on the same RenameAction coalesces via `requested`.
                 let pending = requested != nil
                 requested = restore
                 guard !pending else { return }
                 owner.suspendAutoSave()
-                Task { await apply(restore, reviewing: before, in: undo, using: owner) }
+                let version = (owner.renameTaskVersions[id] ?? 0) &+ 1
+                owner.renameTaskVersions[id] = version
+                let chained = Task { @MainActor in
+                    defer {
+                        if owner.renameTaskVersions[id] == version {
+                            owner.renameTasks.removeValue(forKey: id)
+                            owner.renameTaskVersions.removeValue(forKey: id)
+                        }
+                    }
+                    if let priorTask { await priorTask.value }
+                    let current = owner.snapshot
+                    guard current[id]?.name == expected else {
+                        requested = nil
+                        owner.resumeAutoSave()
+                        undo.removeAllActions(withTarget: self)
+                        onFailure(L10n.text("workspace.renameConflict"))
+                        return
+                    }
+                    await apply(restore, reviewing: current, in: undo, using: owner)
+                }
+                owner.renameTasks[id] = chained
             }
+            undo.setActionName(L10n.text("workspace.rename"))
         }
 
         private func apply(
@@ -230,6 +251,7 @@ enum WorkspaceManagement {
         switch error {
         case WorkspaceStore.Failure.duplicateName: L10n.text("workspace.duplicateName")
         case WorkspaceStore.Failure.invalid: L10n.text("workspace.invalidName")
+        case WorkspaceStore.Failure.tooLarge: L10n.text("workspace.cannotSave")
         case WorkspaceStore.Failure.stale: L10n.text(undoingRename ? "workspace.renameConflict" : "workspace.changed")
         default: L10n.text("workspace.writeFailed")
         }

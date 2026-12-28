@@ -28,6 +28,7 @@ import AppKit
 enum ApplicationsFolderMover {
     static func promptIfNeeded() {
         guard !AppPaths.isDevelopmentBuild else { return }
+        guard ConfigurationStore.shared.hasResolvedConfiguration else { return }
         guard ConfigurationStore.shared.configuration.suggestApplicationsFolder else { return }
         let bundleURL = Bundle.main.bundleURL
         guard !isUnderApplications(bundleURL), !isDeveloperBuild(bundleURL) else { return }

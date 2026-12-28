@@ -170,7 +170,7 @@ final class WorkspaceBrowser: NSPanel, NSWindowDelegate {
         selection.readOnly = !coordinator.snapshot.isWritable
         canSaveCurrentWindow = false
         selection.footer = nil
-        if let source, source.window === host, !source.isConfirmingWorkspaceClose,
+        if let source, source.window === host, !source.isPrivate, !source.isConfirmingWorkspaceClose,
             source.workspaceName == nil {
             selection.footer = L10n.text("workspace.saveAction")
             canSaveCurrentWindow = true

@@ -9,7 +9,7 @@
 > Si la versión en inglés ha cambiado desde entonces, o si ambas difieren, prevalece la versión en inglés.
 > Los nombres de la interfaz siguen la interfaz en español de Corta; las claves de configuración, los comandos y el código se mantienen en el original.
 > Los cambios de pegado, enlaces y trabajo remoto se han actualizado según este commit inglés: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
-> La sección [Espacios de trabajo](../../USER-GUIDE.md#workspaces) sigue la versión inglesa del commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
+> [Espacios de trabajo · English](../../USER-GUIDE.md#workspaces)
 > Los apartados de la V2 se han actualizado según la rama de desarrollo actual.
 
 Todo lo que hace Corta y cómo llegar a ello. Cada sección dice dónde está la función — un menú, un atajo, un ajuste — y
@@ -193,7 +193,7 @@ pestaña. Puedes seguir usando ventanas normales junto con los espacios de traba
 ### Cambiar de proyecto
 
 Pulsa **⌥⌘P** o elige **Ventana ▸ Espacios de trabajo**. El menú funciona incluso con todas las ventanas
-de terminal cerradas. Al guardar la primera disposición, aparece un botón junto a «Conectar»
+de terminal cerradas. El botón de espacios de trabajo está junto a «Conectar» por defecto
 en la barra de título. Si la ventana es estrecha, deja el puntero sobre el botón para ver el nombre completo.
 
 ![La lista con dos espacios abiertos y tres cerrados](../../brand/workspace-switcher.png)
@@ -222,6 +222,8 @@ tu intervención por orden de llegada.
 Los espacios de trabajo abiertos se guardan automáticamente mientras trabajas (con una breve pausa y al instante al cerrar la ventana o salir).
 Las pestañas nuevas o cerradas, divisiones, proporciones, tamaño de ventana, títulos personalizados, pestaña seleccionada, panel activo y directorios locales confirmados (`cd`) se conservan sin necesidad de actualización manual.
 
+Si falla el guardado al salir o tarda demasiado, puedes cancelar la salida y volver a intentarlo. Si sales, podrías perder los últimos cambios.
+
 - **⌘W** cierra el panel o la pestaña actual y lo quita del espacio de trabajo. Al cerrar el último panel se cierra la ventana conservándolo.
 - **⇧⌘W** o el botón de cierre guarda y cierra el espacio entero con todas sus pestañas abiertas para reabrirlo desde **⌥⌘P**.
 - Las conexiones remotas y los preajustes siguen siendo manuales; las tarjetas sin conexión, el uso único de la carpeta de inicio y un `ssh` escrito a mano preservan el inicio guardado.
@@ -242,7 +244,6 @@ siguen esperando.
 En el menú **…** del espacio de trabajo, elige **Reutilizar disposición en otra carpeta…**. Selecciona la carpeta
 de origen y una carpeta de destino que ya exista. Pulsa **Previsualizar cambios** para
 revisar la carpeta inicial de cada panel. La vista previa usa la última disposición guardada.
-Las pestañas que añadiste después se quedan en la ventana abierta.
 
 **Abrir temporalmente** abre una ventana normal. **Guardar como nuevo espacio de trabajo** crea una copia
 independiente. Si has movido el proyecto, elige **Cambiar rutas del espacio de trabajo…** y confirma con
@@ -258,12 +259,12 @@ arranca en Inicio ni conserva el destino sin confirmar. Corta no mueve archivos.
 
 Arrastra una de varias pestañas fuera de la ventana para crear una ventana normal. Si es la única pestaña,
 arrastrarla a un espacio vacío mueve toda la ventana. Al soltar una pestaña en otra ventana, sus tareas
-continúan. La ventana de origen se cierra al mover la última pestaña. Las pestañas importadas aparecerán
-en la próxima revisión.
+continúan. Ambos espacios guardan los cambios automáticamente. Si mueves la última pestaña,
+se cierra la ventana de origen y se conserva su última disposición.
 
 **Ventana ▸ Combinar todas las ventanas** mantiene la pestaña seleccionada y omite las ventanas con cuadros de diálogo adjuntos.
 Si hay espacios de trabajo, revisa el destino y los espacios que se cerrarán. Con ambos tipos de ventanas
-abiertos, desde una ventana normal puedes elegir **Fusionar solo las ventanas normales**. Se conservan las disposiciones guardadas.
+abiertos, desde una ventana normal puedes elegir **Fusionar solo las ventanas normales**. El espacio de destino guarda las pestañas importadas. Los espacios cerrados conservan su disposición.
 
 En el menú **…** de una fila o en **Ventana ▸ Espacios de trabajo ▸ Gestionar espacios de trabajo…** puedes consultar la disposición y las rutas completas (⌘I),
 cambiar el nombre (⌘R) o eliminar el espacio (⌘Delete). En **Ajustes ▸ Privacidad y seguridad ▸ Datos locales** puedes revisar el total y la
@@ -760,7 +761,7 @@ Confirma cada pegado en producción aunque desactives los avisos normales. Si ha
 
 **Revisar copias** compara los archivos locales con las últimas versiones remotas conocidas. Funciona sin conexión, así que no detecta una edición más nueva en el servidor. Una copia cuyo envío se omitió puede seguir teniendo cambios locales. Un archivo en uso puede coincidir ya con la última descarga. La lista distingue copias no verificadas, conflictos y transferencias. Usa los avisos habituales de la edición remota para decidir qué subir. Vuelve a revisar después de hacer cambios.
 
-**Quitar vínculo…** olvida solo esta asociación. Los vínculos son independientes de los diseños guardados, así que puedes quitar uno después de borrar el espacio de trabajo. También están en **Ajustes ▸ Privacidad y seguridad ▸ Datos locales ▸ Proyectos remotos…**.
+**Quitar vínculo…** olvida solo esta asociación. Los vínculos son independientes de los diseños guardados, así que puedes quitar uno después de borrar el espacio de trabajo. También están en **Ajustes ▸ Espacios de trabajo ▸ Proyectos remotos…**.
 
 - **La insignia del host.** Un panel conectado a otra máquina muestra *Remoto:* al principio del título de la ventana.
   Nombra el host y la carpeta cuando el shell remoto los comunica (con la integración del shell instalada allí), y el

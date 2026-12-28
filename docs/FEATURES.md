@@ -103,14 +103,14 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   start folders after a move.
 - Drag tabs between projects or merge windows while keeping their tasks
   running. Open workspaces auto-save live changes (tabs, splits, window
-  size, custom tab titles and confirmed local directories) without a
-  manual update step. Rename or remove layouts from the switcher, or
-  review all saved layouts in **Privacy & Security ▸ Local Data**.
+  size, divider positions, tab titles, selection, focus and confirmed
+  local directories). Manage layouts in **Settings ▸ Workspaces** or
+  clear them in **Privacy & Security ▸ Local Data**. If the last save
+  fails or times out, you can cancel quitting.
 - Split panes, pane zoom, font zoom and restoration of window arrangements
   and working directories. Reopening a closed pane restores its arrangement,
   not the terminated process.
-- Saved workspace layouts keep tabs, splits and confirmed local directories.
-  Opening a layout checks every tab against the current display first. A
+- Opening a workspace checks every tab against the current display first. A
   missing folder, remote slot or custom preset waits in its own pane for
   Retry, a folder, Connect, a preset or a local terminal. Those choices do
   not rewrite the saved layout. A layout that cannot fit is refused before

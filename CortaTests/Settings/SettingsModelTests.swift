@@ -221,13 +221,14 @@ struct SettingsModelTests {
     }
 
     @Test("a value inside every bound is written unchanged and reported as saved, not adjusted")
-    func valueInBoundsIsNotClamped() {
+    func valueInBoundsIsNotClamped() async {
         let model = SettingsModel()
         let original = model.fontSize
         defer { model.setFontSize(original) }
 
         model.setFontSize(16)
         #expect(model.fontSize == 16)
+        await model.waitForPendingEdits()
         #expect(model.saveStatus.kind == .saved)
     }
 
@@ -256,13 +257,14 @@ struct SettingsModelTests {
     }
 
     @Test("a usable open-file command is written")
-    func openFileCommandAcceptsUsableTemplate() {
+    func openFileCommandAcceptsUsableTemplate() async {
         let model = SettingsModel()
         let original = model.openFileCommand
         defer { model.setOpenFileCommand(original) }
 
         model.setOpenFileCommand("/usr/bin/open {file}:{line}")
         #expect(model.openFileCommand == "/usr/bin/open {file}:{line}")
+        await model.waitForPendingEdits()
         #expect(model.saveStatus.kind == .saved)
     }
 

@@ -56,14 +56,14 @@ extension AppDelegate {
             object: nil)
     }
 
-    private func makeAppMenu(services: NSMenu) -> NSMenu {
+    func makeAppMenu(services: NSMenu, updater: UpdateController = .shared) -> NSMenu {
         let menu = NSMenu(title: L10n.text("menu.corta"))
         menu.addItem(withTitle: L10n.text("menu.aboutCorta"), action: #selector(showAboutWindow(_:)), target: self)
         // "Check for Updates…" directly under About, where Sparkle apps put it.
-        if UpdateController.isAvailable {
+        if updater.showsEntryPoints {
             let update = menu.addItem(
                 withTitle: L10n.text("menu.checkForUpdates"),
-                action: #selector(UpdateController.checkForUpdates(_:)), target: UpdateController.shared)
+                action: #selector(UpdateController.checkForUpdates(_:)), target: updater)
             update.image = NSImage(
                 systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
         }

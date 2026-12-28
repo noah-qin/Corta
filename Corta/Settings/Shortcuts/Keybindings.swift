@@ -412,6 +412,14 @@ nonisolated extension TerminalCommand {
 /// the default — a user who unbinds ⌘W because a TUI wants it must not have
 /// it handed back.
 nonisolated struct Keybindings: Equatable, Sendable {
+    /// Commands introduced in V2 with non-nil defaults. When an explicit user
+    /// override or two-stroke sequence prefix already claims one of these keys,
+    /// the V2 default yields to the user's explicit binding rather than
+    /// silently stealing it.
+    static let v2DefaultCommands: Set<TerminalCommand> = [
+        .newPrivateWindow, .quickJump, .switchWorkspace, .previousWorkspace,
+    ]
+
     var sequences: [TerminalCommand: ShortcutSequence] = [:]
     /// Only the commands the config file mentions. Everything else answers
     /// from `defaultShortcut`, so the file stays short and a changed default
@@ -420,8 +428,26 @@ nonisolated struct Keybindings: Equatable, Sendable {
 
     init() {}
 
+    func hasOverride(_ command: TerminalCommand) -> Bool {
+        overrides[command] != nil
+    }
+
+    private func isClaimedByExplicitBinding(_ shortcut: Shortcut, excluding command: TerminalCommand) -> Bool {
+        overrides.contains { $0.key != command && $0.value == shortcut }
+            || sequences.values.contains { $0.prefix == shortcut }
+    }
+
     subscript(command: TerminalCommand) -> Shortcut? {
-        get { overrides[command] ?? command.defaultShortcut }
+        get {
+            if let explicit = overrides[command] { return explicit }
+            guard let fallback = command.defaultShortcut else { return nil }
+            if Self.v2DefaultCommands.contains(command),
+                isClaimedByExplicitBinding(fallback, excluding: command)
+            {
+                return nil
+            }
+            return fallback
+        }
         set { overrides[command] = .some(newValue) }
     }
 

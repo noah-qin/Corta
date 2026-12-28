@@ -78,6 +78,13 @@ struct WorkspacesSettingsView: View {
                     .cortaSecondaryGlassButton()
                     .disabled(!snapshot.isWritable)
                     .accessibilityIdentifier("workspaces.new")
+                    if !snapshot.isWritable {
+                        Button(action: refreshAll) {
+                            Label(L10n.text("sftp.action.refresh"), systemImage: "arrow.clockwise")
+                        }
+                        .cortaSecondaryGlassButton()
+                        .accessibilityIdentifier("workspaces.refresh")
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 20)

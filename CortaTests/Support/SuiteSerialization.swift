@@ -17,6 +17,8 @@
 import Foundation
 import Testing
 
+@testable import Corta
+
 /// Holds whole suites against each other.
 ///
 /// `.serialized` orders the tests *inside* one suite; it does nothing about
@@ -65,8 +67,16 @@ struct SuiteSerializationTrait: SuiteTrait, TestTrait, TestScoping {
         do {
             try await function()
         } catch {
-            await gate.release()
+            await finish()
             throw error
+        }
+        await finish()
+    }
+
+    private func finish() async {
+        // A deferred settings reset may still be writing when the test returns.
+        if gate === SuiteGate.configuration {
+            await ConfigurationStore.shared.waitForIdle()
         }
         await gate.release()
     }

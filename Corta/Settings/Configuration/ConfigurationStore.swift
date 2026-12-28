@@ -32,30 +32,66 @@ final class ConfigurationStore {
     /// Posted after any change; panes observe it, and new windows read.
     static let didChange = Notification.Name("dev.noahqin.Corta.configurationDidChange")
 
-    /// Posted when a write fails and when a later one succeeds, for the
+    /// Posted when a write fails, changes error kind, or succeeds, for the
     /// settings page.
     static let writeStatusDidChange = Notification.Name(
         "dev.noahqin.Corta.configurationWriteStatusDidChange")
 
-    private(set) var configuration = Configuration()
+    /// Posted whenever the synced file bytes or presence change on disk.
+    /// Identical-byte reloads do not bump `textRevision` or post this.
+    static let textRevisionDidChange = Notification.Name(
+        "dev.noahqin.Corta.configurationTextRevisionDidChange")
+
+    /// Distinguishes fresh install / loaded defaults from an unresolved or
+    /// failed initial load so startup consumers never act on fallback defaults.
+    enum LoadState: Equatable {
+        case loading
+        case missing
+        case loaded
+        case failed
+    }
+
+    enum ReplaceResult: Equatable {
+        case replaced
+        case stale
+        case writeFailed(String)
+    }
+
+    typealias WriteFile = @Sendable (
+        _ text: String,
+        _ url: URL,
+        _ maximumBytes: Int,
+        _ exclusiveCreate: Bool,
+        _ shouldCommit: () -> Bool
+    ) throws -> Void
+
+    var configuration = Configuration()
+    var loadState: LoadState = .loading
+    /// True only once the store knows the file is absent or has read valid text.
+    var hasResolvedConfiguration: Bool { loadState == .missing || loadState == .loaded }
+    /// Monotonic counter bumped only when `syncedText` bytes or presence change.
+    private(set) var textRevision: UInt64 = 0
     /// Why the last write failed; nil after a success.
     private(set) var lastWriteError: Error?
-    /// The file exists but cannot be read as UTF-8 text. Writes are refused
-    /// until it can: writing would replace every setting in it with this
-    /// run's defaults.
+    var lastWriteErrorSignature: String?
+    /// The file exists but cannot be read as UTF-8 text (or timed out, lacked
+    /// permission, or exceeded `maximumFileBytes`). Writes are refused until it
+    /// can: writing would replace every setting in it with defaults.
     private(set) var readError: Error?
+    /// Non-nil when an external edit modified the same key(s) as pending edits.
+    var pendingConflict: ExternalConflictError?
     /// Other versions' keys, carried through writes.
-    private var unknownKeys: [(String, String)] = []
+    var unknownKeys: [(String, String)] = []
 
-    private var fileSource: DispatchSourceFileSystemObject?
-    private var directorySource: DispatchSourceFileSystemObject?
-    private var pendingReloadSince: TimeInterval = 0
-    private static let longestReloadDelay: TimeInterval = 1
-    private var pendingReload: DispatchWorkItem?
+    var fileSource: DispatchSourceFileSystemObject?
+    var directorySource: DispatchSourceFileSystemObject?
+    var pendingReloadSince: TimeInterval = 0
+    static let longestReloadDelay: TimeInterval = 1
+    var pendingReload: DispatchWorkItem?
     /// The file's text as this store last read or wrote it; nil when it was
     /// absent. A write compares the file with it first, so an edit the
     /// watcher has not delivered yet is read in, not written over.
-    private var syncedText: String?
+    private(set) var syncedText: String?
 
     /// Injected so tests use a temporary directory.
     let fileURL: URL
@@ -63,72 +99,47 @@ final class ConfigurationStore {
     /// `~/.config/corta/config`, unless a staged launch moved it (`AppPaths`).
     static var fileURL: URL { AppPaths.configFileURL }
 
-    /// The largest file read: the file is parsed on the main thread, and a
-    /// complete one is a few kilobytes. Larger is treated as unreadable —
-    /// kept, reported, writes refused (`CONFIGURATION.md`).
+    /// The largest file read or written.
     nonisolated static let maximumFileBytes = 1 << 20
-
-    /// How long the main thread waits for the file. A dotfiles symlink can put
-    /// it on a mount that stops answering, and `read` then blocks for minutes.
     static let fileAccessTimeout: DispatchTimeInterval = .seconds(1)
-    /// How soon a file that did not answer is asked again.
     static let retryAfterTimeout: TimeInterval = 5
-    /// Its own: a hung mount takes these few threads, not the shared budget
-    /// the rest of the app's checks draw on. No room counts as no answer.
-    private let accessBudget = PathProbe.Budget(limit: 2)
-    private let readFile: @Sendable (URL) -> UserFile.ReadResult
-    private let fileAccessTimeout: DispatchTimeInterval
-    private let retryDelay: TimeInterval
-    private var retry: DispatchWorkItem?
-    private var watchGeneration = 0
-    private var writePending = false
+
+    let accessBudget = PathProbe.Budget(limit: 2)
+    let readFile: @Sendable (URL) -> UserFile.ReadResult
+    let writeFile: WriteFile
+    let fileAccessTimeout: DispatchTimeInterval
+    let retryDelay: TimeInterval
+    var retry: DispatchWorkItem?
+    var watchGeneration = 0
+    var stateGeneration: UInt64 = 0
+    var writePending = false
+    var isDraining = false
+    var activeAsyncReads = 0
+    var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    var pendingMutations: [PendingMutation] = []
+
+    struct SendableRead: @unchecked Sendable { let result: UserFile.ReadResult }
 
     init(
         fileURL: URL,
         readFile: @escaping @Sendable (URL) -> UserFile.ReadResult = {
             UserFile.readText(at: $0, maximumBytes: ConfigurationStore.maximumFileBytes)
         },
+        writeFile: @escaping WriteFile = { text, url, maximumBytes, exclusiveCreate, shouldCommit in
+            try UserFile.write(
+                text, to: url, maximumBytes: maximumBytes,
+                exclusiveCreate: exclusiveCreate, shouldCommit: shouldCommit)
+        },
         fileAccessTimeout: DispatchTimeInterval = ConfigurationStore.fileAccessTimeout,
         retryDelay: TimeInterval = ConfigurationStore.retryAfterTimeout
     ) {
         self.fileURL = fileURL
         self.readFile = readFile
+        self.writeFile = writeFile
         self.fileAccessTimeout = fileAccessTimeout
         self.retryDelay = retryDelay
         reload()
         if !(readError is TimedOutError) { startWatching() }
-    }
-
-    /// The file did not answer in time: no more known than an unreadable one,
-    /// and treated as one. What is in memory stays and writes are refused,
-    /// never defaults written over a file nobody could read.
-    struct TimedOutError: LocalizedError {
-        var errorDescription: String? { L10n.text("settings.status.configTimedOut") }
-    }
-
-    /// The file's contents, waited for at most `fileAccessTimeout`.
-    private func readFileBounded() -> UserFile.ReadResult {
-        let (url, read) = (fileURL, readFile)
-        let answer = PathProbe.answer(timeout: fileAccessTimeout, budget: accessBudget) {
-            SendableRead(result: read(url))
-        }
-        return answer?.result ?? .unreadable(TimedOutError())
-    }
-
-    private struct SendableRead: @unchecked Sendable { let result: UserFile.ReadResult }
-
-    /// While the file has not answered, ask again; a mount coming back
-    /// delivers no event to a watcher that could not open it.
-    private func scheduleRetry() {
-        guard retry == nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.retry = nil
-            self.reload()
-            if self.readError == nil, self.fileSource == nil || self.directorySource == nil { self.startWatching() }
-        }
-        retry = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + retryDelay, execute: work)
     }
 
     isolated deinit {
@@ -136,95 +147,133 @@ final class ConfigurationStore {
         retry?.cancel()
         fileSource?.cancel()
         directorySource?.cancel()
+        while !idleWaiters.isEmpty { idleWaiters.removeFirst().resume() }
     }
 
     // MARK: - Reading
 
-    /// Reads the file; absent means defaults, so nothing reports settings no
-    /// file persists. Present but unreadable — permissions, or bytes that are
-    /// not UTF-8 — keeps what is in memory and refuses writes until the file
-    /// reads again: loaded as defaults, the next change in Settings wrote the
-    /// defaults over every hand-made theme, binding and preset in it.
+    /// Reads the file synchronously; absent means defaults. Unreadable files
+    /// keep what is in memory and refuse writes until the file reads again.
     func reload() {
+        stateGeneration &+= 1
         apply(readFileBounded())
     }
+}
 
-    private func apply(_ read: UserFile.ReadResult) {
+// MARK: - Applying & Writing
+
+extension ConfigurationStore {
+    func readFileBounded() -> UserFile.ReadResult {
+        let (url, read) = (fileURL, readFile)
+        let answer = PathProbe.answer(timeout: fileAccessTimeout, budget: accessBudget) {
+            SendableRead(result: read(url))
+        }
+        return answer?.result ?? .unreadable(TimedOutError())
+    }
+
+    func updateSyncedText(_ newText: String?) {
+        let samePresence = (syncedText == nil) == (newText == nil)
+        let sameBytes = samePresence && (syncedText ?? "").utf8.elementsEqual((newText ?? "").utf8)
+        guard !sameBytes else { return }
+        syncedText = newText
+        textRevision &+= 1
+        NotificationCenter.default.post(name: Self.textRevisionDidChange, object: self)
+    }
+
+    func apply(_ read: UserFile.ReadResult) {
+        let previousLoadState = loadState
+        let becameResolved = !hasResolvedConfiguration
         let text: String
         switch read {
         case .missing:
             setReadError(nil)
-            syncedText = nil
+            loadState = .missing
+            updateSyncedText(nil)
             unknownKeys = []
             let defaults = Configuration()
-            guard configuration != defaults else { return }
+            let changed = configuration != defaults
             configuration = defaults
-            NotificationCenter.default.post(name: Self.didChange, object: nil)
+            if changed || (becameResolved && previousLoadState != .missing) {
+                NotificationCenter.default.post(name: Self.didChange, object: nil)
+            }
             return
         case .unreadable(let error):
+            loadState = .failed
             setReadError(error)
-            if error is TimedOutError { scheduleRetry() }
+            if Self.isTransientReadError(error) || (fileSource == nil && readError != nil) {
+                scheduleRetry()
+            }
             return
         case .text(let contents):
             setReadError(nil)
+            loadState = .loaded
             text = contents
-            syncedText = contents
+            updateSyncedText(contents)
         }
         let (parsed, unknown) = Configuration.parse(text)
         unknownKeys = unknown
-        guard parsed != configuration else { return }
+        let changed = parsed != configuration
         configuration = parsed
-        NotificationCenter.default.post(name: Self.didChange, object: nil)
-    }
-
-    /// The refusal a write reports while the file is unreadable.
-    struct UnreadableFileError: LocalizedError {
-        let path: String
-        var errorDescription: String? { L10n.format("settings.status.configUnreadable", path) }
+        if changed || (becameResolved && previousLoadState != .loaded) {
+            NotificationCenter.default.post(name: Self.didChange, object: nil)
+        }
     }
 
     // MARK: - Writing
 
     /// Writes a change and reads it back; nothing sets `configuration`
-    /// directly. A failed write is rolled back rather than kept in memory,
-    /// where it wouldn't survive a relaunch; it posts `writeStatusDidChange`,
-    /// not `didChange`. Returns whether it persisted.
-    ///
-    /// The change is applied to the file as it is now. A watcher event is
-    /// delivered a moment after the save it reports, and a change made in
-    /// that moment used to serialise the stale copy in memory — writing an
-    /// external edit back out. The mutation touches only the settings it
-    /// changes, so an external edit to any other setting survives; on the
-    /// same setting the later one, this change, wins. Two processes writing
-    /// at the same instant are not serialised: the file has no lock.
+    /// directly. A failed write is rolled back in memory and retains the
+    /// pending mutation so Retry replays it. Returns whether it persisted.
     @discardableResult
-    func update(_ mutate: (inout Configuration) -> Void) -> Bool {
+    func update(_ mutate: @escaping (inout Configuration) -> Void) -> Bool {
         let window = NSApp?.keyWindow
-        return update(undoManager: window?.identifier?.rawValue == "Corta.Settings" ? window?.undoManager : nil, mutate)
+        return update(
+            undoManager: window?.identifier?.rawValue == "Corta.Settings" ? window?.undoManager : nil,
+            mutate)
     }
 
     @discardableResult
-    func update(undoManager: UndoManager?, _ mutate: (inout Configuration) -> Void) -> Bool {
-        guard !writePending else { return false }
+    func update(undoManager: UndoManager?, _ mutate: @escaping (inout Configuration) -> Void) -> Bool {
+        // Synchronous callers require a real result. Never overwrite a queued edit
+        // or silently schedule an action which its caller already reported failed.
+        guard !writePending, !isDraining, !hasPendingEdits else { return false }
         syncWithFile()
+        guard readError == nil else {
+            noteWriteResult(readError.map { classifyReadError($0) } ?? UnreadableFileError(path: fileURL.path))
+            return false
+        }
         var updated = configuration
         mutate(&updated)
         guard updated != configuration else { return true }
         let previous = configuration
+        let previousUnknown = unknownKeys
+        let expectedText = syncedText
         configuration = updated
-        guard persist() else {
+        switch persist(replacement: nil, expectedText: expectedText) {
+        case .replaced:
+            pendingMutations.removeAll()
+            pendingConflict = nil
+            if let undo = undoManager {
+                registerUndo(in: undo, expected: configuration, restore: previous)
+            }
+            NotificationCenter.default.post(name: Self.didChange, object: nil)
+            return true
+        case .stale:
+            unknownKeys = previousUnknown
             configuration = previous
+            handleSyncConflict(base: previous, mutate: mutate, undoManager: undoManager)
+            return false
+        case .writeFailed:
+            unknownKeys = previousUnknown
+            configuration = previous
+            if !(lastWriteError is WriteTooLargeError) {
+                pendingMutations = [PendingMutation(base: previous, mutate: mutate, undoManager: undoManager)]
+            }
             return false
         }
-        if let undo = undoManager {
-            registerUndo(in: undo, expected: configuration, restore: previous)
-        }
-        NotificationCenter.default.post(name: Self.didChange, object: nil)
-        return true
     }
 
-    /// Never overwrite a different revision, including a manual config edit.
-    private func registerUndo(in manager: UndoManager, expected: Configuration, restore: Configuration) {
+    func registerUndo(in manager: UndoManager, expected: Configuration, restore: Configuration) {
         manager.registerUndo(withTarget: self) { [weak manager] store in
             _ = store.update(undoManager: manager) { current in
                 if current == expected { current = restore }
@@ -236,247 +285,143 @@ final class ConfigurationStore {
     /// discoverable first launch.
     @discardableResult
     func write() -> Bool {
-        guard !writePending else { return false }
-        // Read again first: a fix that leaves no write event — a `chmod` —
-        // would otherwise keep writes refused until the next launch, and an
-        // edit not yet delivered would be written over.
+        guard !writePending, !isDraining, !hasPendingEdits else { return false }
         syncWithFile()
-        return persist()
+        return persist(expectedText: syncedText) == .replaced
     }
 
-    /// Reads in the file if it differs from what this store last read or
-    /// wrote, or could not be read then. One read, so one wait at most.
-    private func syncWithFile() {
+    @discardableResult
+    func createIfMissing() -> Bool {
+        guard !writePending, !isDraining, !hasPendingEdits else { return false }
+        syncWithFile()
+        guard readError == nil else { return false }
+        guard syncedText == nil else { return true }
+        return persist(expectedText: nil) == .replaced
+    }
+
+    func syncWithFile() {
         let read = readFileBounded()
-        if readError != nil || !Self.matches(read, expected: syncedText) { apply(read) }
+        if readError != nil || !Self.matches(read, expected: syncedText) {
+            stateGeneration &+= 1
+            apply(read)
+        }
     }
 
-    /// Serialises the configuration in memory over the file.
-    private func persist(replacement: String? = nil) -> Bool {
+    func persist(replacement: String? = nil, expectedText: String?) -> ReplaceResult {
         guard readError == nil else {
-            noteWriteResult(readError as? UserFile.TooLargeError ?? UnreadableFileError(path: fileURL.path))
-            return false
+            let error = readError.map { classifyReadError($0) } ?? UnreadableFileError(path: fileURL.path)
+            noteWriteResult(error)
+            return .writeFailed(error.localizedDescription)
         }
-        let url = fileURL
         let text = replacement ?? configuration.serialized(preserving: unknownKeys)
+        guard text.utf8.count <= Self.maximumFileBytes else {
+            let error = WriteTooLargeError(path: fileURL.path, maximumBytes: Self.maximumFileBytes)
+            noteWriteResult(error)
+            return .writeFailed(error.localizedDescription)
+        }
+        return performBoundedWrite(text: text, expectedText: expectedText)
+    }
+
+    private func performBoundedWrite(text: String, expectedText: String?) -> ReplaceResult {
+        let url = fileURL
         let mayCommit = Mutex(true)
+        let staleAtCommit = Mutex(false)
+        let exclusiveCreate = expectedText == nil
         var started = true
         let abandoned: @Sendable (Result<Void, any Error>) -> Void = { [weak self] late in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.writePending = false
-                if case .success = late { self.noteWriteResult(nil) }
-                // If rename was already in progress when the wait expired,
-                // reload whichever file the filesystem actually committed.
+                if case .success = late, self.readError == nil, self.pendingConflict == nil {
+                    self.noteWriteResult(nil)
+                }
                 self.startWatching()
             }
         }
-        let write: @Sendable () -> Result<Void, any Error> = { [readFile, syncedText] in
+        let writeClosure: @Sendable () -> Result<Void, any Error> = { [readFile, writeFile] in
             Result {
-                try UserFile.write(text, to: url) {
-                    // Imports stage a whole file. Recheck after staging too,
-                    // just before rename and inside the same I/O time budget.
-                    if replacement != nil, !Self.matches(readFile(url), expected: syncedText) { return false }
+                try writeFile(text, url, Self.maximumFileBytes, exclusiveCreate) {
+                    if !Self.matches(readFile(url), expected: expectedText) {
+                        staleAtCommit.withLock { $0 = true }
+                        return false
+                    }
                     return mayCommit.withLock { $0 }
                 }
             }
         }
         let result = PathProbe.answer(
             timeout: fileAccessTimeout, budget: accessBudget, abandoned: abandoned,
-            onBudgetExhausted: { started = false }, write)
+            onBudgetExhausted: { started = false }, writeClosure)
+        return interpretSyncWriteResult(
+            result,
+            context: SyncWriteContext(
+                text: text, stale: staleAtCommit.withLock { $0 },
+                cancelCommit: { mayCommit.withLock { $0 = false } },
+                started: started, exclusiveCreate: exclusiveCreate))
+    }
+
+    private func interpretSyncWriteResult(
+        _ result: Result<Void, any Error>?, context: SyncWriteContext
+    ) -> ReplaceResult {
         guard let result else {
-            mayCommit.withLock { $0 = false }
-            writePending = started
-            noteWriteResult(TimedOutError())
-            return false
+            context.cancelCommit()
+            writePending = context.started
+            let error = TimedOutError()
+            noteWriteResult(error)
+            return .writeFailed(error.localizedDescription)
+        }
+        if context.stale {
+            reload()
+            return .stale
         }
         if case .failure(let error) = result {
+            if let posix = error as? POSIXError, posix.code == .EEXIST, context.exclusiveCreate {
+                reload()
+                return .stale
+            }
             noteWriteResult(error)
-            return false
+            return .writeFailed(error.localizedDescription)
         }
-        syncedText = text
+        stateGeneration &+= 1
+        loadState = .loaded
+        updateSyncedText(context.text)
         noteWriteResult(nil)
-        // The atomic write replaced the inode; re-watch.
         startWatching()
-        return true
+        return .replaced
     }
 
-}
-
-extension ConfigurationStore {
-    /// Creates the file with current values when there is none, for a
-    /// discoverable first launch; an existing file is left as written.
-    /// Opening Settings used to rewrite it every time, which rearranged a
-    /// hand-made file even when nothing was changed.
-    @discardableResult
-    func createIfMissing() -> Bool {
-        guard !writePending else { return false }
-        syncWithFile()
-        guard readError == nil else { return false }
-        guard syncedText == nil else { return true }
-        return persist()
-    }
-
-    /// Reported through the write status, which Settings shows: a change
-    /// there is what the refusal stops.
-    private func setReadError(_ error: Error?) {
+    func setReadError(_ error: Error?) {
         let wasUnreadable = readError != nil
         readError = error
-        if let error = error as? UserFile.TooLargeError {
-            noteWriteResult(error)
-        } else if error != nil {
-            noteWriteResult(UnreadableFileError(path: fileURL.path))
+        if let error {
+            noteWriteResult(classifyReadError(error))
         } else if wasUnreadable {
             noteWriteResult(nil)
         }
     }
 
-    /// Posts only on a transition, not per successful keystroke.
-    private func noteWriteResult(_ error: Error?) {
-        let wasFailing = lastWriteError != nil
+    func noteWriteResult(_ error: Error?) {
+        let signature = Self.errorSignature(error)
+        let changed = lastWriteErrorSignature != signature
         lastWriteError = error
-        guard wasFailing != (error != nil) else { return }
+        lastWriteErrorSignature = signature
+        guard changed else { return }
         NotificationCenter.default.post(name: Self.writeStatusDidChange, object: nil)
     }
-}
 
-extension ConfigurationStore {
-    // MARK: - Watching
-
-    private func startWatching() {
-        fileSource?.cancel()
-        directorySource?.cancel()
-        fileSource = nil
-        directorySource = nil
-        // Off the main thread, like the read: `open` and the walk up the path
-        // block on a mount that has stopped answering. Late descriptors close.
-        let (file, directory) = (fileURL, fileURL.deletingLastPathComponent())
-        let timeout = fileAccessTimeout
-        let budget = accessBudget
-        watchGeneration += 1
-        let generation = watchGeneration
-        PathProbe.run { [weak self] in
-            let closeLate: @Sendable (WatchDescriptors) -> Void = { $0.closeBoth() }
-            let opened = PathProbe.answer(timeout: timeout, budget: budget, abandoned: closeLate) {
-                WatchDescriptors(
-                    file: open(file.path, O_EVTONLY | O_CLOEXEC),
-                    directory: open(Self.deepestExistingDirectory(under: directory).path, O_EVTONLY | O_CLOEXEC))
-            }
-            Task { @MainActor [weak self] in
-                guard let self, self.watchGeneration == generation else {
-                    opened?.closeBoth()
-                    return
-                }
-                guard let opened else {
-                    self.scheduleRetry()
-                    return
-                }
-                self.fileSource = self.watch(opened.file, mask: [.write, .extend, .delete, .rename, .attrib])
-                self.directorySource = self.watch(opened.directory, mask: [.write, .delete, .rename])
-                // Catch an edit in the gap between the first read and the
-                // watcher opening, after the watchers can observe new edits.
-                self.reloadAfterWatchInstallation(generation: generation)
-            }
-        }
-    }
-
-    private func reloadAfterWatchInstallation(generation: Int) {
-        let (url, read, timeout, budget) = (fileURL, readFile, fileAccessTimeout, accessBudget)
-        PathProbe.run { [weak self] in
-            let result = PathProbe.answer(timeout: timeout, budget: budget) { read(url) }
-            Task { @MainActor [weak self] in
-                guard let self, self.watchGeneration == generation else { return }
-                self.apply(result ?? .unreadable(TimedOutError()))
-            }
-        }
-    }
-
-    private struct WatchDescriptors: Sendable {
-        let file: Int32
-        let directory: Int32
-
-        nonisolated func closeBoth() {
-            if file >= 0 { close(file) }
-            if directory >= 0 { close(directory) }
-        }
-    }
-
-    /// The nearest existing ancestor, whose write event announces the
-    /// directory's creation.
-    private nonisolated static func deepestExistingDirectory(under url: URL) -> URL {
-        var url = url
-        while url.pathComponents.count > 1,
-              !FileManager.default.fileExists(atPath: url.path)
-        {
-            url = url.deletingLastPathComponent()
-        }
-        return url
-    }
-
-    private func watch(_ descriptor: Int32, mask: DispatchSource.FileSystemEvent)
-        -> DispatchSourceFileSystemObject?
-    {
-        guard descriptor >= 0 else { return nil }
-        let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: descriptor, eventMask: mask, queue: .main)
-        source.setEventHandler { [weak self] in
+    func scheduleRetry() {
+        guard retry == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            // Coalesce, or a multi-event save is read mid-rewrite. Up to a limit:
-            // the folder's events count too, and steady writes beside the file
-            // would otherwise put the reload off for as long as they last.
-            let now = ProcessInfo.processInfo.systemUptime
-            if self.pendingReload != nil, now - self.pendingReloadSince >= Self.longestReloadDelay { return }
-            if self.pendingReload == nil { self.pendingReloadSince = now }
-            self.pendingReload?.cancel()
-            let work = DispatchWorkItem { [weak self] in
-                self?.pendingReload = nil
-                self?.reloadFromWatcher()
+            self.retry = nil
+            self.reloadAsync { [weak self] in
+                guard let self else { return }
+                if self.readError == nil, self.fileSource == nil || self.directorySource == nil {
+                    self.startWatching()
+                }
             }
-            self.pendingReload = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
         }
-        source.setCancelHandler { close(descriptor) }
-        source.resume()
-        return source
-    }
-
-    private func reloadFromWatcher() {
-        // Re-watch before reading: an atomic save replaced the inode. The
-        // read happens off the main actor after the replacement is watching.
-        startWatching()
-    }
-}
-
-extension ConfigurationStore {
-    /// A preview belongs to the exact file the user reviewed. Compare bytes,
-    /// including comments and Unicode normalization, before applying or undoing.
-    struct ImportSnapshot {
-        let configuration: Configuration
-        let text: String?
-    }
-
-    private nonisolated static func matches(_ read: UserFile.ReadResult, expected: String?) -> Bool {
-        switch (read, expected) {
-        case (.missing, nil): true
-        case (.text(let text), .some(let original)): text.utf8.elementsEqual(original.utf8)
-        default: false
-        }
-    }
-
-    func snapshotForImport() -> ImportSnapshot? {
-        guard !writePending else { return nil }
-        syncWithFile()
-        guard readError == nil else { return nil }
-        return ImportSnapshot(configuration: configuration, text: syncedText)
-    }
-
-    func replaceForImport(_ text: String, expecting expected: String?) -> Bool {
-        guard text.utf8.count <= Self.maximumFileBytes, let current = snapshotForImport(),
-            (current.text == nil) == (expected == nil),
-            (current.text ?? "").utf8.elementsEqual((expected ?? "").utf8),
-            persist(replacement: text)
-        else { return false }
-        apply(.text(text))
-        return true
+        retry = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + retryDelay, execute: work)
     }
 }

@@ -914,8 +914,8 @@ save, save as, rename, relocation, removal or clear, and auto-saves open
 workspaces (debounced, plus on window close and quit) independently of
 the restore switches. Workspace names, user-assigned tab names and
 confirmed local directories can reveal project information.
-The layout also records identifiers, window size, split proportions,
-initial focus, and manual connection or preset choices with optional
+The layout also records tab and pane IDs, preferred window size, split
+proportions, selected tab, initial focus, and manual connection or preset choices with optional
 local fallback folders. Auto-save only persists kernel-confirmed local
 directories, never creates missing directories or writes when nothing
 changed, preserves pending recovery cards and one-time local overrides
@@ -927,8 +927,10 @@ strictly into the latest record on disk under lock (preserving concurrent
 renames and never resurrecting deleted entries), and omits window
 coordinates, terminal output, commands, drafts, credentials, environment
 variables, host targets and preset definitions. Inspect or remove layouts
-under **Privacy & Security ▸ Local Data**. Removing them keeps other
-stores and running windows intact.
+under **Settings ▸ Workspaces**. Clearing saved workspaces under **Privacy &
+Security ▸ Local Data** also schedules removal of their local folder bookmarks.
+Running windows, restoration files and remote project links are independent.
+Private windows cannot be saved as workspaces.
 
 Opening a saved layout requires the designated local start directory to
 be usable when spawning its shell. An unavailable directory leaves that
@@ -963,11 +965,20 @@ and waits for explicit action after restoration. The destination
 of a pane the connect sheet opened over SSH (host, user, port, and the identity
 file's path; never the key's contents) is written only when
 `restore-ssh-destinations` is on. Pending workspace slots never store
-preset names or SSH destinations. Setting `restore-windows = false` disables
-restoration, and writes no destination: the state file is cleared instead. A file
-this build cannot read in full is copied to `state.unread.json` before later
-saves resume. The file is
-owner-only (`0600`), as are `directory-history.json` and `recent-hosts.json`.
+preset names or SSH destinations. Version 4 can also retain a pending mapped or pathless local start.
+
+Turning off `restore-windows` stops restoration. The next layout save or
+quit clears the live `state.json` and `restore-in-progress` marker.
+The following recovery copies can still contain private layout metadata.
+
+- `state.failed-restore.json` holds a layout set aside after a failed restore.
+- `state.unread.json` preserves original data Corta could only partly read.
+- `state.pre-v2.json` preserves a readable legacy layout before V2 replaces it.
+  If an existing copy differs, Corta leaves the legacy layout and copy intact.
+
+Clearing saved workspaces or disabling restoration leaves these copies in
+place. No automatic expiry is applied. New state files use owner-only
+permissions (`0600`), as do `directory-history.json` and `recent-hosts.json`.
 Saved directories and host/preset metadata may themselves be sensitive.
 
 This is separate from AppKit restoration. Terminal windows set
@@ -1006,7 +1017,8 @@ port, alias selection flag and absolute remote directory to
 enters these or picks an alias. No pane report, window title or pending
 card supplies a destination. The file contains no key paths, passwords
 or prompt answers. Removing a workspace leaves this independent record
-available for removal under **Local Data ▸ Remote Projects…**. A new
+available for removal under **Settings ▸ Workspaces ▸ Remote Projects…** or
+**Window ▸ Remote Projects…**. A new
 workspace with the same name cannot claim it.
 
 Selecting or typing an alias reads the host list from SSH configuration.

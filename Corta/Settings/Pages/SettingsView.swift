@@ -145,7 +145,10 @@ struct SettingsView: View {
         if model.saveStatus.kind == .failed || model.saveStatus.kind == .adjusted {
             StatusRowView(
                 status: model.saveStatus,
-                action: Self.action(if: model.saveStatus.kind == .failed) { model.retryWrite() }
+                action: Self.action(if: model.saveStatus.kind == .failed) { model.retryWrite() },
+                secondaryAction: Self.action(if: model.saveStatus.secondaryActionTitle != nil) {
+                    model.cancelPendingWrite()
+                }
             )
             .padding(.horizontal, 24).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -365,12 +368,20 @@ extension SettingsView {
                     .settingTarget(.bestFitSplit)
             }
             notificationsSection
-            if UpdateController.isAvailable {
+            if model.showsUpdateSettings {
                 SettingsSection(L10n.text("ui.section.updates")) {
                     Toggle(L10n.text("ui.update.auto"), isOn: bind(\.updateAutoCheck))
                         .settingTarget(.updateAutoCheck)
                     Toggle(L10n.text("ui.update.applications"), isOn: bind(\.suggestApplicationsFolder))
                         .settingTarget(.suggestApplicationsFolder)
+                    if model.updateStatus.kind != .none {
+                        StatusRowView(
+                            status: model.updateStatus,
+                            action: Self.action(if: model.updateStatus.actionTitle != nil) {
+                                model.retryUpdateRecovery()
+                            },
+                            maximumLines: nil)
+                    }
                 }
             }
             configurationSection
@@ -445,10 +456,18 @@ extension SettingsView {
             }
             .settingTarget(.config)
             LabeledContent {
-                Button(TerminalCommand.importTerminalSettings.title) {
-                    NSApp.sendAction(TerminalCommand.importTerminalSettings.action, to: nil, from: nil)
+                HStack(spacing: 8) {
+                    if model.canUndoTerminalImport {
+                        Button(TerminalCommand.undoTerminalImport.title) {
+                            NSApp.sendAction(TerminalCommand.undoTerminalImport.action, to: nil, from: nil)
+                        }
+                        .cortaSecondaryGlassButton()
+                    }
+                    Button(TerminalCommand.importTerminalSettings.title) {
+                        NSApp.sendAction(TerminalCommand.importTerminalSettings.action, to: nil, from: nil)
+                    }
+                    .cortaSecondaryGlassButton()
                 }
-                .cortaSecondaryGlassButton()
             } label: {
                 Text(verbatim: "iTerm2 · Ghostty")
             }

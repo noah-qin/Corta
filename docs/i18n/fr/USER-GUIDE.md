@@ -9,7 +9,7 @@
 > Si la version anglaise a changé depuis, ou si les deux diffèrent, la version anglaise fait foi.
 > Les noms d’interface suivent l’interface française de Corta ; clés de configuration, commandes et code restent en version originale.
 > Les modifications concernant le collage, les liens et le travail distant suivent ce commit anglais : [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/USER-GUIDE.md).
-> La section [Espaces de travail](../../USER-GUIDE.md#workspaces) suit le texte anglais du commit `fc0e5ed4dfcc3f7f6fb114cefee58685912c8386`.
+> [Espaces de travail · English](../../USER-GUIDE.md#workspaces)
 > Les passages consacrés à la V2 suivent la branche de développement actuelle.
 
 Tout ce que fait Corta, et comment y accéder. Chaque section indique où se trouve la fonctionnalité — un menu, un
@@ -194,8 +194,8 @@ dans chaque onglet. Vous pouvez garder des fenêtres ordinaires ouvertes à côt
 ### Passer d’un projet à un autre
 
 Appuyez sur **⌥⌘P** ou choisissez **Fenêtre ▸ Espaces de travail**. Le menu reste disponible même
-si aucune fenêtre de terminal n’est ouverte. Dès le premier enregistrement, un bouton
-apparaît à côté de « Connexion » dans la barre de titre. Si la fenêtre est étroite,
+si aucune fenêtre de terminal n’est ouverte. Le bouton des espaces de travail se trouve
+par défaut à côté de « Connexion ». Si la fenêtre est étroite,
 survolez ce bouton pour lire le nom complet.
 
 ![Deux espaces de travail ouverts et trois espaces fermés](../../brand/workspace-switcher.png)
@@ -226,6 +226,8 @@ votre intervention, dans l’ordre d’arrivée des demandes.
 Les espaces de travail ouverts sont enregistrés automatiquement à mesure que vous travaillez (avec un léger délai, puis immédiatement à la fermeture de la fenêtre ou à la sortie).
 Onglets ajoutés ou fermés, divisions, proportions, taille de la fenêtre, titres personnalisés, onglet sélectionné, volet actif et dossiers locaux confirmés (`cd`) sont mémorisés sans mise à jour manuelle.
 
+Si le dernier enregistrement échoue ou prend trop de temps, vous pouvez annuler la fermeture et réessayer. Si vous quittez Corta, les dernières modifications risquent d’être perdues.
+
 - **⌘W** ferme le volet ou l’onglet actif et le retire de l’espace. Fermer le dernier volet ferme la fenêtre en le conservant.
 - **⇧⌘W** ou le bouton de fermeture range tout l’espace avec ses onglets ouverts, prêt à être rouvert via **⌥⌘P**.
 - Les connexions distantes et préréglages restent manuels ; les cartes hors ligne, l’utilisation ponctuelle du dossier de départ et un `ssh` saisi manuellement conservent le démarrage enregistré.
@@ -246,7 +248,7 @@ Les volets en attente le restent après restauration.
 Dans le menu **…** de l’espace de travail, choisissez **Réutiliser la disposition dans un autre dossier…**. Indiquez le
 dossier source et un dossier de destination existant. Cliquez sur **Aperçu des modifications**
 pour vérifier le dossier de démarrage de chaque volet. L’aperçu reprend la dernière
-disposition enregistrée. Les onglets ajoutés depuis restent dans la fenêtre ouverte.
+disposition enregistrée.
 
 **Ouvrir temporairement** ouvre une fenêtre ordinaire. **Enregistrer comme nouvel espace** crée une copie
 indépendante. Si vous avez déplacé le projet, choisissez **Modifier les chemins de l’espace de travail…** puis
@@ -263,13 +265,13 @@ destination non confirmée. Corta ne déplace aucun fichier.
 
 Détachez l’un des onglets pour créer une fenêtre ordinaire. Si l’onglet est seul, le faire glisser
 dans un espace vide déplace la fenêtre. Les tâches continuent lorsque vous déposez un onglet
-dans une autre fenêtre. La fenêtre d’origine se ferme au départ du dernier onglet. Les onglets
-importés apparaîtront lors de la prochaine mise à jour.
+dans une autre fenêtre. Les deux espaces enregistrent automatiquement leurs onglets. Quand le dernier onglet quitte
+la fenêtre source, elle se ferme en conservant sa dernière disposition.
 
 **Fenêtre ▸ Fusionner toutes les fenêtres** conserve l’onglet sélectionné et ignore les fenêtres qui affichent une feuille de dialogue.
 Si un espace est concerné, vérifiez la destination et les espaces qui seront fermés.
 Quand les deux types de fenêtres sont ouverts, une fenêtre ordinaire propose aussi **Fusionner les fenêtres ordinaires uniquement**.
-Les dispositions enregistrées sont conservées.
+L’espace de destination enregistre les onglets importés. Les espaces fermés conservent leur propre disposition.
 
 Avec **…** sur une ligne ou **Fenêtre ▸ Espaces de travail ▸ Gérer les espaces de travail…**, vous pouvez consulter la disposition et les chemins complets
 (⌘I), renommer l’espace (⌘R) ou le supprimer (⌘Delete). Sous **Réglages ▸ Confidentialité et sécurité ▸ Données locales**, vérifiez le nombre et la liste
@@ -777,7 +779,7 @@ Confirmez chaque collage en production, même si les avertissements ordinaires s
 
 **Vérifier les copies** compare les fichiers locaux à leurs dernières versions distantes connues. La vérification fonctionne hors ligne et ne détecte pas une modification plus récente sur le serveur. Une copie dont l’envoi a été ignoré peut encore contenir des modifications locales. Un fichier en cours d’utilisation peut déjà correspondre au dernier téléchargement. La liste distingue les copies non vérifiées, les conflits et les transferts. Utilisez les invites habituelles de l’édition distante pour décider quoi envoyer. Revérifiez après des modifications.
 
-**Supprimer le lien…** oublie uniquement cette association. Les liens sont indépendants des dispositions enregistrées, vous pouvez donc encore en supprimer un après avoir effacé l’espace de travail. Ils sont aussi accessibles depuis **Réglages ▸ Confidentialité et sécurité ▸ Données locales ▸ Projets distants…**.
+**Supprimer le lien…** oublie uniquement cette association. Les liens sont indépendants des dispositions enregistrées, vous pouvez donc encore en supprimer un après avoir effacé l’espace de travail. Ils sont aussi accessibles depuis **Réglages ▸ Espaces de travail ▸ Projets distants…**.
 
 - **Le badge d’hôte.** Un volet connecté à une autre machine affiche *Distant :* au début du titre de la fenêtre. Il nomme
   l’hôte et le dossier quand le shell distant les signale (intégration du shell installée là-bas), et la destination que

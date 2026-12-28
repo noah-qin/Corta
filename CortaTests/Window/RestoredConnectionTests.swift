@@ -308,9 +308,9 @@ struct RestoredInputTests {
     func overflowDiscardsTheWholeAttempt() {
         let input = RestoredInput()
         var writes: [[UInt8]] = []
-        input.append([UInt8](repeating: 0x61, count: 4_095))
-        input.append(Array("界".utf8))
-        input.append([0x0D])
+        #expect(input.append([UInt8](repeating: 0x61, count: 4_095)))
+        #expect(!input.append(Array("界".utf8)))
+        #expect(!input.append([0x0D]))
         input.replay { writes.append($0) }
         #expect(writes.isEmpty)
     }
@@ -321,9 +321,9 @@ struct RestoredInputTests {
         var writes: [[UInt8]] = []
         let prefix = [UInt8](repeating: 0x61, count: 4_092)
         let suffix = Array("界\r".utf8)
-        input.append(prefix)
-        input.append(Array(suffix.prefix(1)))
-        input.append(Array(suffix.dropFirst()))
+        #expect(input.append(prefix))
+        #expect(input.append(Array(suffix.prefix(1))))
+        #expect(input.append(Array(suffix.dropFirst())))
         input.replay { writes.append($0) }
         input.replay { writes.append($0) }
         #expect(writes == [prefix + suffix])
@@ -333,17 +333,17 @@ struct RestoredInputTests {
     func nextRestoreStartsClean(cancel: Bool) {
         var writes: [[UInt8]] = []
         let previous = RestoredInput()
-        previous.append([0x61])
+        #expect(previous.append([0x61]))
         if cancel {
             previous.cancel()
         } else {
-            previous.append([UInt8](repeating: 0x62, count: 4_096))
+            #expect(!previous.append([UInt8](repeating: 0x62, count: 4_096)))
         }
         let next = RestoredInput()
-        next.append([0x63])
-        previous.append([0x0D])
+        #expect(next.append([0x63]))
+        #expect(!previous.append([0x0D]))
         previous.replay { writes.append($0) }
-        next.append([0x0D])
+        #expect(next.append([0x0D]))
         next.replay { writes.append($0) }
         #expect(writes == [[0x63, 0x0D]])
     }

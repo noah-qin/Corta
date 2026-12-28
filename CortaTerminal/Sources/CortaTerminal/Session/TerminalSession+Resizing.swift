@@ -49,6 +49,11 @@ extension TerminalSession {
     /// work stays off the caller's thread. Frames meanwhile draw the old size.
     /// Bytes written before the signal may land at the new width — bounded by
     /// one batch, and repainted by the child. `onOutput` then wakes a redraw.
+    /// Wait for already-enqueued resize work to finish (for deterministic tests).
+    func waitForPendingResizes() {
+        resizeQueue.sync {}
+    }
+
     public func resize(to size: TerminalSize) {
         let serial = requestedResize.withLock { requested -> UInt64 in
             let next = (requested?.serial ?? 0) + 1
@@ -58,23 +63,21 @@ extension TerminalSession {
         resizeQueue.async { [self] in
             resizeWorkGate?()
             guard !isStopped, requestedResize.withLock({ $0?.serial == serial }) else { return }
-            guard rebuildGrid(for: size, serial: serial) else { return }
+            guard rebuildGrid(for: size, serial: serial), !isStopped else { return }
             scheduleCompression()
-            try? pty.resize(to: size)
+            guard !isStopped else { return }
             callbacks.withLock { $0.onOutput }?()
         }
     }
 
     /// The reflow outside the lock, which every frame's snapshot needs: with
     /// the reader parked (`State.isResizing`) nothing should touch the grid,
-    /// so a copy is rebuilt and swapped in. What can still touch it — a clear,
-    /// a reset, a scale change on the main thread — moves `gridGeneration`, and
-    /// the resize is then redone from the current grid in the commit's lock:
-    /// slower, and it loses nothing. False when a newer request supersedes this
-    /// one; that request does the commit and the signal.
+    /// so a copy is rebuilt and swapped in. Apply `TIOCSWINSZ` before
+    /// committing while the reader stays parked: if the ioctl fails, the grid
+    /// is never moved out of sync with the child, and if it succeeds, the
+    /// reader still waits for the commit before parsing any `SIGWINCH` redraw.
     private func rebuildGrid(for size: TerminalSize, serial: UInt64) -> Bool {
         let rows = Int(size.rows), columns = Int(size.columns)
-        // Registered: `SIGWINCH` waits on this commit.
         let (original, generation) = registerStateWaiter {
             state.withLock { current in
                 current.isResizing = true
@@ -86,25 +89,38 @@ extension TerminalSession {
         resizeCommitGate?()
         let finished = rebuilt
         let current = !isStopped && requestedResize.withLock { $0?.serial == serial }
+        var ptyUpdated = false
+        if current {
+            do {
+                if let resizeSink {
+                    try resizeSink(size) { next throws(PTYError) in
+                        try pty.resize(to: next)
+                    }
+                } else {
+                    try pty.resize(to: size)
+                }
+                ptyUpdated = true
+            } catch {
+                // Leave grid and child consistent at the old size; no busy-retry.
+                ptyUpdated = false
+            }
+        }
+        let shouldCommit = ptyUpdated && !isStopped
         registerStateWaiter {
             state.withLock { locked in
                 defer { locked.isResizing = false }
-                guard current else { return }
+                guard shouldCommit else { return }
                 if locked.terminal.gridGeneration == generation {
                     locked.terminal.grid = finished
                 } else {
                     locked.terminal.resize(rows: rows, columns: columns)
                 }
-                // Set after, and even with rows and columns unchanged:
-                // a font change alters only the pixels.
                 locked.terminal.grid.cellPixelHeight = size.cellPixelHeight
                 locked.terminal.grid.cellPixelWidth = size.cellPixelWidth
             }
         }
-        // Superseded resizes must also release both the reader and compressor.
         wakeResizeWaiters()
-        // Freed here rather than in the lock: a whole scrollback's arenas.
         withExtendedLifetime(original) {}
-        return current
+        return shouldCommit
     }
 }

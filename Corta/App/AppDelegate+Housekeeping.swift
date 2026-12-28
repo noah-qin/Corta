@@ -135,6 +135,7 @@ extension AppDelegate {
         DirectoryHistoryStore.shared.flush(into: writes, deadline: deadline)
         RecentHostsStore.flushSharedAtQuit(into: writes, deadline: deadline)
         RemoteEditStore.flushSharedAtQuit(into: writes)
+        WorkspaceStore.bookmarkQueue.async(group: writes) {}
         return (writes, deadline)
     }
 
