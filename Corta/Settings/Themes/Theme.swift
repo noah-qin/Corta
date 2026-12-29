@@ -321,10 +321,19 @@ nonisolated extension Configuration {
 // MARK: - User-defined themes
 
 extension Theme {
+    /// Reject the whole list if a malformed entry would shift later slots.
+    nonisolated static func ansiColors(_ value: String) -> [SIMD4<Float>]? {
+        let entries = value.split(separator: ",", omittingEmptySubsequences: false)
+        guard (1...16).contains(entries.count) else { return nil }
+        let colors = entries.compactMap { color(String($0)) }
+        return colors.count == entries.count ? colors : nil
+    }
+
     /// `#rgb` or `#rrggbb`, with or without the `#`.
     nonisolated static func color(_ text: String) -> SIMD4<Float>? {
         var digits = Substring(text.trimmingCharacters(in: .whitespaces))
         if digits.hasPrefix("#") { digits = digits.dropFirst() }
+        guard digits.allSatisfy(\.isHexDigit) else { return nil }
         let characters = Array(digits)
         func value(_ slice: [Character]) -> Float? {
             guard let byte = UInt8(String(slice), radix: 16) else { return nil }

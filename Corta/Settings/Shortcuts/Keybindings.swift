@@ -47,6 +47,7 @@ nonisolated struct Shortcut: Equatable, Sendable {
         ("enter", "\r"),
         ("tab", "\t"),
         ("space", " "),
+        ("hash", "#"),  // A literal # after modifiers starts a config comment.
         ("escape", "\u{1B}"),
         ("delete", "\u{8}"),
     ]
@@ -133,6 +134,7 @@ nonisolated struct Shortcut: Equatable, Sendable {
         ("\r", "⏎"),
         ("\t", "⇥"),
         (" ", "␣"),
+        ("#", "#"),
         ("\u{1B}", "⎋"),
         ("\u{8}", "⌫"),
     ]

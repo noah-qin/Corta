@@ -220,7 +220,7 @@ nonisolated struct Configuration: Equatable, Sendable {
     static func isUsableOpenFileCommand(_ template: String) -> Bool {
         // A newline would serialise as a second config line — a stray key. The
         // settings field takes pastes, so trimming isn't enough.
-        guard !template.contains(where: \.isNewline) else { return false }
+        guard !template.contains(where: \.isNewline), commentStart(in: template) == nil else { return false }
         let parts = template.split(whereSeparator: \.isWhitespace).map(String.init)
         guard let executable = parts.first else { return true }
         guard executable.hasPrefix("/") else { return false }
@@ -317,6 +317,9 @@ nonisolated struct Configuration: Equatable, Sendable {
         // Each preset's applied lines, as written: a preset that turns out
         // unusable is kept in the file verbatim, not dropped by the next save.
         var presetLines: [String: [(String, String)]] = [:]
+        // Swift treats CRLF as one Character. Normalize before checking the
+        // legacy header too, leaving the store's original bytes intact for undo.
+        let text = text.replacingOccurrences(of: "\r\n", with: "\n")
         var notificationMigration = ProgramNotificationMigration(generated: text.hasPrefix(Self.generatedHeader))
         for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let line = keyAndValue(of: rawLine) else { continue }
@@ -377,9 +380,9 @@ nonisolated struct Configuration: Equatable, Sendable {
         guard !line.isEmpty, !line.hasPrefix("#"), let separator = line.firstIndex(of: "=")
         else { return nil }
         let key = line[..<separator].trimmingCharacters(in: .whitespaces)
-        var value = line[line.index(after: separator)...]
-            .trimmingCharacters(in: .whitespaces)
-        if let comment = commentStart(in: value) {
+        var value = line[line.index(after: separator)...].trimmingCharacters(in: .whitespaces)
+        let shortcut = key.hasPrefix("bind.") || key.hasPrefix("sequence.") || key == "recall-hotkey"
+        if let comment = commentStart(in: value, allowColorsAfterComma: !shortcut) {
             value = String(value[..<comment]).trimmingCharacters(in: .whitespaces)
         }
         guard !key.isEmpty else { return nil }
@@ -491,11 +494,11 @@ nonisolated extension Configuration {
     /// follows a comma is a colour: `ansi = #000, #f00` is a list, and
     /// cutting it at the second `#` kept only its first slot — which a theme
     /// the editor wrote and read back then lost.
-    static func commentStart(in value: String) -> String.Index? {
+    static func commentStart(in value: String, allowColorsAfterComma: Bool = true) -> String.Index? {
         var previous: Character?
         for index in value.indices {
             let character = value[index]
-            if character == "#", index != value.startIndex, previous != "," { return index }
+            if character == "#", index != value.startIndex, !allowColorsAfterComma || previous != "," { return index }
             if !character.isWhitespace { previous = character }
         }
         return nil
@@ -514,13 +517,12 @@ nonisolated extension Configuration {
     ) -> Bool {
         if field == "ansi" {
             // Comma-separated; a shorter list is a prefix (`ansi = #000, #f00`).
-            let colors = value.split(separator: ",").compactMap { Theme.color(String($0)) }
-            guard !colors.isEmpty else { return false }
+            guard let colors = Theme.ansiColors(value) else { return false }
             for (index, color) in colors.enumerated() { draft.ansi[index] = color }
             return true
         }
         if field.hasPrefix("ansi"), let index = Int(field.dropFirst("ansi".count)) {
-            guard let color = Theme.color(value) else { return false }
+            guard (0..<16).contains(index), let color = Theme.color(value) else { return false }
             draft.ansi[index] = color
             return true
         }

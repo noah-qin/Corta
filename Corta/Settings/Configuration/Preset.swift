@@ -99,3 +99,49 @@ nonisolated struct Preset: Equatable, Sendable {
         return lines
     }
 }
+
+nonisolated extension Preset {
+    /// The editor accepts one NAME=value per line. Reject fields the file
+    /// would silently trim or cut off at an inline comment.
+    static func edited(
+        name: String, shell: String, directory: String, arguments: String, environment: String
+    ) -> Preset? {
+        var preset = Preset(name: name.trimmingCharacters(in: .whitespaces))
+        guard SettingsModel.validPresetName(preset.name),
+            !arguments.contains(where: { $0.isWhitespace && $0 != " " }),
+            !arguments.contains(/(?:^| )(?:"[^"]* [^"]*"|'[^']* [^']*')/)
+        else {
+            return nil
+        }
+        preset.shell = shell.isEmpty ? nil : shell
+        preset.directory = directory.isEmpty ? nil : (directory as NSString).expandingTildeInPath
+        preset.arguments = arguments.split(separator: " ").map(String.init)
+        for line in environment.split(whereSeparator: \.isNewline) {
+            guard let separator = line.firstIndex(of: "="), separator != line.startIndex else {
+                return nil
+            }
+            let key = String(line[..<separator])
+            let value = String(line[line.index(after: separator)...])
+            guard !key.contains(where: { $0.isWhitespace || $0 == "\0" }), preset.environment[key] == nil else {
+                return nil
+            }
+            preset.environment[key] = value
+        }
+        return preset.isUsable && preset.hasRepresentableValues ? preset : nil
+    }
+
+    var hasRepresentableValues: Bool {
+        // The model can also receive a preset directly. Its arguments and
+        // environment keys must survive the file's space and "=" delimiters.
+        guard arguments.allSatisfy({ !$0.isEmpty && !$0.contains(where: \.isWhitespace) }),
+              environment.keys.allSatisfy({ key in
+                  !key.isEmpty && !key.contains(where: { $0.isWhitespace || $0 == "=" || $0 == "\0" })
+              }) else { return false }
+        let values = [shell, directory, arguments.joined(separator: " ")].compactMap { $0 }
+        return (values + environment.values).allSatisfy { value in
+            value == value.trimmingCharacters(in: .whitespaces)
+                && !value.contains(where: { $0.isNewline || $0 == "\0" })
+                && Configuration.commentStart(in: value) == nil
+        }
+    }
+}

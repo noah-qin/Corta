@@ -213,30 +213,9 @@ private struct PresetEditor: View {
     }
 
     private var validatedPreset: Preset? {
-        var preset = Preset(name: name.trimmingCharacters(in: .whitespaces))
-        guard SettingsModel.validPresetName(preset.name),
-            !shell.contains(where: { $0.isNewline || $0 == "\0" }),
-            !directory.contains(where: { $0.isNewline || $0 == "\0" }),
-            !arguments.contains(where: { $0.isNewline || $0 == "\0" })
-        else {
-            return nil
-        }
-        preset.shell = shell.isEmpty ? nil : shell
-        preset.directory = directory.isEmpty ? nil : (directory as NSString).expandingTildeInPath
-        preset.arguments = arguments.split(separator: " ").map(String.init)
-        for line in environment.split(separator: "\n") {
-            guard let separator = line.firstIndex(of: "="), separator != line.startIndex else {
-                return nil
-            }
-            let key = String(line[..<separator])
-            let value = String(line[line.index(after: separator)...])
-            guard !key.contains(where: { $0.isWhitespace || $0 == "\0" }), !value.contains("\0") else {
-                return nil
-            }
-            preset.environment[key] = value
-        }
-        guard preset.isUsable,
-              !model.presets.contains(where: { $0.name == preset.name && $0.name != draft.originalName })
+        guard let preset = Preset.edited(
+            name: name, shell: shell, directory: directory, arguments: arguments, environment: environment),
+            !model.presets.contains(where: { $0.name == preset.name && $0.name != draft.originalName })
         else { return nil }
         return preset
     }

@@ -278,3 +278,32 @@ extension ConfigurationStoreTests {
         #expect(try String(contentsOf: file, encoding: .utf8) == "font-size = 12")
     }
 }
+
+extension ConfigurationStoreTests {
+    @Test func ordinaryUndoDoesNotReviveAnExpiredImportBackup() throws {
+        defer { removeDirectory() }
+        try writeFile("font-size = 12\nfuture = keep")
+        let store = ConfigurationStore(fileURL: file)
+        let importer = TerminalSettingsMigration(store: store)
+        let snapshot = try #require(store.snapshotForImport())
+        let plan = try TerminalImport.ghostty("font-size = 16").preview(in: snapshot.configuration)
+        try #require(importer.apply(plan, to: snapshot))
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        #expect(store.update(undoManager: undo) { $0.fontSize = 20 })
+        undo.endUndoGrouping()
+        #expect(!importer.canUndo)
+        undo.undo()
+        #expect(store.configuration.fontSize == 16)
+        #expect(!importer.undo())
+        undo.redo()
+        #expect(store.configuration.fontSize == 20)
+        let external = Data("font-size = 21\nfuture = keep".utf8)
+        try external.write(to: file, options: .atomic)
+        undo.undo()
+        #expect(store.lastWriteError != nil)
+        #expect(try Data(contentsOf: file) == external)
+        #expect(!importer.canUndo)
+    }
+}
