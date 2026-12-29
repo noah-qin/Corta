@@ -346,6 +346,9 @@ jobs:
       - name: Build and test
         shell: bash scripts/ci-time.sh app-unit {0}
         id: tests
+        # Leave time to collect a stalled test host and any partial result
+        # before the 45-minute job limit terminates the entire runner.
+        timeout-minutes: 35
         if: needs.changes.outputs.app != 'false'
         env:
           TEST_RUNNER_CORTA_TEST_TIMEOUT_SCALE: "3"
@@ -401,19 +404,31 @@ jobs:
       - name: Summarise the test run
         if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         run: |
-          # Without pipefail the step's status is jq's: xcresulttool failing
-          # (no bundle, a renamed key, a future Xcode) would leave the step
-          # green with no `tests:` line — the one thing keeping "passed" and
-          # "never ran" apart, gone, silently. That is the failure class
-          # this whole gate exists to remove.
-          # xcodebuild can exit successfully with a recorded failure. Fail
-          # this step too so the next one retains the bundle for diagnosis.
-          set -o pipefail
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/unit-evidence"
           xcrun xcresulttool get test-results summary \
-            --path TestResults.xcresult --format json \
-            | jq -er '
-                "tests: total=\(.totalTestCount) passed=\(.passedTests) failed=\(.failedTests) skipped=\(.skippedTests) expected-failures=\(.expectedFailures)",
-                if .failedTests == 0 then empty else error("Expected zero failed tests in xcresult") end'
+            --path TestResults.xcresult --format json > "$RUNNER_TEMP/unit-evidence/summary.json"
+          python3 -B scripts/ci-unit-summary.py "$RUNNER_TEMP/unit-evidence/summary.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Keep method identities (including skips) for comparison without
+      # having to download a complete xcresult on every successful run.
+      - name: Export app test details
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
+        run: |
+          xcrun xcresulttool get test-results tests \
+            --path TestResults.xcresult --format json > "$RUNNER_TEMP/unit-evidence/tests.json"
+
+      - name: Keep app test evidence
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-test-evidence
+          path: |
+            ${{ runner.temp }}/unit-evidence/
+            ${{ runner.temp }}/corta-unit-sample.txt
+          if-no-files-found: error
+          retention-days: 14
 
       # Without the bundle a failed run is a scrolled-off log line. With it
       # the failing test, its message and its attachments come back.

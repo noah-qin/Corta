@@ -21,6 +21,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -122,3 +123,24 @@ class RoutingTests(unittest.TestCase):
                                     env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)})
             self.assertEqual(result.returncode, 17)
             self.assertIn("exit 17", summary.read_text())
+
+    def test_unit_gate_requires_real_passes_and_consistent_counts(self):
+        counts = dict(totalTestCount=3, passedTests=2, failedTests=0, skippedTests=1, expectedFailures=0)
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "summary.json"
+
+            def check(summary):
+                data.write_text(json.dumps(summary))
+                return subprocess.run([sys.executable, "-B", SCRIPTS / "ci-unit-summary.py", data],
+                                      text=True, capture_output=True)
+
+            result = check(counts)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("tests: total=3 passed=2 failed=0 skipped=1 expected-failures=0", result.stdout)
+            for bad in ({}, dict(counts, totalTestCount=0, passedTests=0, skippedTests=0),
+                        dict(counts, passedTests=0, skippedTests=3),
+                        dict(counts, passedTests=1, failedTests=1),
+                        dict(counts, passedTests=1, expectedFailures=1),
+                        dict(counts, totalTestCount=5), dict(counts, skippedTests=True)):
+                with self.subTest(bad=bad):
+                    self.assertNotEqual(check(bad).returncode, 0)
