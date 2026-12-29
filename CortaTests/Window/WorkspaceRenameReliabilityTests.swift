@@ -108,7 +108,23 @@ struct WorkspaceRenameReliabilityTests {
         #expect(store.load()[first.id]?.name == "Alpha")
         #expect(coordinator.snapshot[first.id]?.name == "Alpha")
         #expect(failures.isEmpty)
-        #expect(coordinator.renameTasks.isEmpty)
-        #expect(coordinator.renameTaskVersions.isEmpty)
+        #expect(coordinator.renameTasks.isEmpty && coordinator.renameTaskVersions.isEmpty)
+
+        try await verifyRapidRoundTrip(undo, coordinator: coordinator, id: first.id)
+        #expect(failures.isEmpty)
+    }
+
+    private func verifyRapidRoundTrip(_ undo: UndoManager, coordinator: WorkspaceCoordinator, id: UUID) async throws {
+        undo.redo() // Alpha -> Beta
+        undo.redo() // Beta -> Gamma
+        undo.undo() // Gamma -> Beta
+        undo.undo() // Beta -> Alpha, before the first redo starts writing.
+        let last = try #require(coordinator.renameTasks[id])
+        await last.value
+        #expect(coordinator.snapshot[id]?.name == "Alpha")
+        #expect(coordinator.store.load()[id]?.name == "Alpha")
+        #expect(coordinator.autoSaveSuspensionCount == 0)
+        #expect(coordinator.renameTasks.isEmpty && coordinator.renameTaskVersions.isEmpty)
+        #expect(undo.canRedo && !undo.canUndo)
     }
 }

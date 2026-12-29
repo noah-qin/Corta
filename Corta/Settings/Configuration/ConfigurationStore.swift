@@ -405,7 +405,8 @@ extension ConfigurationStore {
         readError = error
         if let error {
             noteWriteResult(classifyReadError(error))
-        } else if wasUnreadable {
+        } else if wasUnreadable, !hasPendingEdits {
+            // A watcher reload alone cannot resolve a stopped write queue.
             noteWriteResult(nil)
         }
     }

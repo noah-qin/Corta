@@ -208,10 +208,7 @@ struct ConfigurationUpgradeReliabilityTests {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent("config")
-        let probe = Configuration().serialized(preserving: [("future-note", "")])
-        let remaining = ConfigurationStore.maximumFileBytes - probe.utf8.count
-        let exact = Configuration().serialized(
-            preserving: [("future-note", String(repeating: "a", count: remaining))])
+        let exact = fullConfiguration()
         #expect(exact.utf8.count == ConfigurationStore.maximumFileBytes)
         let exactData = Data(exact.utf8)
         try exactData.write(to: file)
@@ -295,5 +292,35 @@ struct ConfigurationUpgradeReliabilityTests {
         #expect(!FileManager.default.fileExists(atPath: file.path))
         try UserFile.write("abcde", to: file, maximumBytes: 5)
         #expect(try String(contentsOf: file, encoding: .utf8) == "abcde")
+    }
+}
+
+extension ConfigurationUpgradeReliabilityTests {
+    private func fullConfiguration() -> String {
+        let probe = Configuration().serialized(preserving: [("future-note", "")])
+        let remaining = ConfigurationStore.maximumFileBytes - probe.utf8.count
+        return Configuration().serialized(
+            preserving: [("future-note", String(repeating: "a", count: remaining))])
+    }
+
+    @Test("Retry preserves an oversized queued edit until the file has room")
+    func retryOversizedQueuedEdit() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        let exact = fullConfiguration()
+        try Data(exact.utf8).write(to: file)
+        let store = ConfigurationStore(fileURL: file)
+        store.enqueueUpdate { $0.bell = .audible }
+        await store.waitForIdle()
+        #expect(store.lastWriteError is ConfigurationStore.WriteTooLargeError)
+        try #require(store.hasPendingEdits)
+        #expect(try Data(contentsOf: file) == Data(exact.utf8))
+
+        try Data(Configuration().serialized().utf8).write(to: file, options: .atomic)
+        #expect(store.retryPendingEdits())
+        await store.waitForIdle()
+        #expect(!store.hasPendingEdits && store.lastWriteError == nil)
+        #expect(ConfigurationStore(fileURL: file).configuration.bell == .audible)
     }
 }

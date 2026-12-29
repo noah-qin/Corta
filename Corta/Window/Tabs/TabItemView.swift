@@ -321,6 +321,7 @@ final class TabItemView: NSView, NSTextFieldDelegate {
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard !textView.hasMarkedText() else { return false }
         if selector == #selector(NSResponder.cancelOperation(_:)) {
             editor?.stringValue = item?.name ?? ""
             cancelling = true

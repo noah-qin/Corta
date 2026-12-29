@@ -35,7 +35,8 @@ extension PaneSearch: NSSearchFieldDelegate {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector)
         -> Bool
     {
-        guard control === field else { return false }
+        // Field-editor commands can also arrive outside the Escape monitor.
+        guard control === field, !textView.hasMarkedText() else { return false }
         if commandSelector == #selector(NSResponder.insertNewline(_:)) {
             showNextMatch()
             return true

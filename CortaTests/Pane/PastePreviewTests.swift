@@ -47,6 +47,12 @@ struct PastePreviewTests {
         #expect(scroll.documentVisibleRect.minY == 0)
         #expect(scroll.documentVisibleRect.height > preview.textContainerInset.height)
 
+        // Presentation can displace the viewport after accessory layout.
+        preview.scrollRangeToVisible(middle)
+        try #require(scroll.documentVisibleRect.minY > 0)
+        scroll.viewWillDraw()
+        #expect(scroll.documentVisibleRect.minY == 0)
+
         let last = (preview.string as NSString).range(of: "C4096 END")
         preview.setSelectedRange(last)
         preview.scrollRangeToVisible(last)
@@ -54,6 +60,7 @@ struct PastePreviewTests {
         box.frame.size.height += 12
         scroll.needsLayout = true
         box.layoutSubtreeIfNeeded()
+        scroll.viewWillDraw()
         #expect(preview.selectedRange() == last)
         #expect(scroll.documentVisibleRect.minY > 0)
     }

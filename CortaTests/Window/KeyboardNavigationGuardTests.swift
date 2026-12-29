@@ -32,6 +32,44 @@ struct KeyboardNavigationGuardTests {
             isARepeat: isRepeat, keyCode: keyCode))
     }
 
+    @Test func simulatorCaptureLeavesCompositionAndPanelKeysLocal() throws {
+        let routing = SimulatorKeyboardRouting()
+        let terminal = TerminalViewIMETests.makeView()
+        for code: UInt16 in [36, 53, 125] {
+            let press = try Self.keyEvent(keyCode: code)
+            let repeated = try Self.keyEvent(keyCode: code, isRepeat: true)
+            let release = try Self.keyEvent(.keyUp, keyCode: code)
+            terminal.setMarkedText(
+                "zhong", selectedRange: NSRange(location: 5, length: 0),
+                replacementRange: NSRange(location: NSNotFound, length: 0))
+            #expect(terminal.hasMarkedText())
+            #expect(!routing.shouldCapture(press, responder: terminal, panelOpen: false))
+            terminal.unmarkText()
+            #expect(!routing.shouldCapture(repeated, responder: terminal, panelOpen: false))
+            #expect(!routing.shouldCapture(release, responder: terminal, panelOpen: false))
+            #expect(routing.shouldCapture(press, responder: terminal, panelOpen: false))
+            #expect(routing.shouldCapture(release, responder: terminal, panelOpen: false))
+            #expect(!routing.shouldCapture(press, responder: terminal, panelOpen: true))
+            #expect(!routing.shouldCapture(release, responder: terminal, panelOpen: false))
+            #expect(!routing.shouldCapture(press, responder: NSTextField(), panelOpen: false))
+            #expect(routing.shouldCapture(press, responder: terminal, panelOpen: false))
+        }
+    }
+
+    @Test func tabRenameLeavesEscapeToMarkedText() throws {
+        let strip = TabStripView(frame: NSRect(x: 0, y: 0, width: 600, height: TabStripView.height))
+        let tab = TabItemView(strip: strip)
+        let field = NSTextField()
+        let editor = NSTextView(frame: .zero)
+        editor.setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0),
+                             replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(editor.hasMarkedText())
+        let cancel = #selector(NSResponder.cancelOperation(_:))
+        #expect(!tab.control(field, textView: editor, doCommandBy: cancel))
+        editor.unmarkText()
+        #expect(tab.control(field, textView: editor, doCommandBy: cancel))
+    }
+
     @Test("WorkspaceKeys swallows repeat Return and Keypad Enter, matching keyUp, and recovers after missed keyUp")
     func workspaceKeysRepeatAndFocusLossRecovery() throws {
         defer { WorkspaceKeys.resetHeldKeys() }
