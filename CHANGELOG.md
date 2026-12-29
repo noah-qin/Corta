@@ -294,6 +294,7 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- The Quick Jump shortcut no longer types a letter in a private terminal.
 - ⇧⌘W closes the whole terminal window through the same confirmation
   as the red close button. Rebind it with `bind.close-window`. Existing
   shortcuts and sequence prefixes keep priority.

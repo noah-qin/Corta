@@ -867,6 +867,7 @@ extension TerminalPaneViewController {
         if sizingView { self.view.setFrameSize(contentSize) }
 
         let view = TerminalView(frame: NSRect(origin: .zero, size: contentSize))
+        view.isPrivateSession = isPrivate
         self.view.addSubview(view)
         view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
