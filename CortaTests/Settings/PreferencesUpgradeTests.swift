@@ -44,6 +44,7 @@ struct PreferencesUpgradeTests {
         let cases: [OverrideCase] = [
             .init(legacy: .splitRight, spec: "shift+cmd+n", v2Command: .newPrivateWindow),
             .init(legacy: .splitDown, spec: "shift+cmd+j", v2Command: .quickJump),
+            .init(legacy: .splitRight, spec: "shift+cmd+w", v2Command: .closeWindow),
             .init(legacy: .find, spec: "alt+cmd+p", v2Command: .switchWorkspace),
             .init(legacy: .copy, spec: "alt+cmd+b", v2Command: .previousWorkspace),
         ]

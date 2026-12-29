@@ -44,6 +44,7 @@ nonisolated extension TerminalCommand {
             .selectTab7, .selectTab8, .selectLastTab:
             return Shortcut(String(tabNumber ?? 9), .command)
         case .close: return Shortcut("w", .command)
+        case .closeWindow: return Shortcut("w", [.command, .shift])
         case .splitRight: return Shortcut("d", .command)
         case .splitDown: return Shortcut("d", [.command, .shift])
         case .focusLeft: return Shortcut(Shortcut.parse("left")!.key, [.command, .option])

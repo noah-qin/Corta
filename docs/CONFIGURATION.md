@@ -850,6 +850,7 @@ The renderer shapes each terminal cell independently. A programming ligature spa
 | `select-tab-8` | Show Tab 8 | `cmd+8` |
 | `select-last-tab` | Show Last Tab | `cmd+9` |
 | `close` | Close | `cmd+w` |
+| `close-window` | Close Window | `shift+cmd+w` |
 | `split-right` | Split Pane Right | `cmd+d` |
 | `split-down` | Split Pane Down | `shift+cmd+d` |
 | `focus-left` | Move Focus Left | `alt+cmd+left` |

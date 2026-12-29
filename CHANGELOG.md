@@ -294,6 +294,9 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- ⇧⌘W closes the whole terminal window through the same confirmation
+  as the red close button. Rebind it with `bind.close-window`. Existing
+  shortcuts and sequence prefixes keep priority.
 - Escape cancels a running-job close prompt. Return still cancels it.
 - Find Next and Find Previous navigate terminal matches while the search
   field has focus, including with ⌘G and ⇧⌘G.

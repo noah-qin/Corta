@@ -55,6 +55,7 @@ nonisolated extension TerminalCommand {
             return "command.selectTab"
         case .selectLastTab: return "command.selectLastTab"
         case .close: return "command.close"
+        case .closeWindow: return "menu.closeWindow"
         case .splitRight: return "command.splitRight"
         case .splitDown: return "command.splitDown"
         case .splitBestFit: return "command.splitBestFit"
