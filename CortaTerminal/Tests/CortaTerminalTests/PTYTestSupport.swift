@@ -17,7 +17,6 @@
 import CortaPOSIX
 import Foundation
 import Darwin
-import Testing
 
 @testable import CortaTerminal
 
@@ -37,22 +36,6 @@ enum PTYFixture {
             size: size,
             terminationHandler: terminationHandler
         )
-    }
-
-    /// A null buffer reports space to reserve, including unused slots. Only
-    /// the filled buffer's byte count describes the live descriptors.
-    static func openDescriptorCount() throws -> Int {
-        let capacity = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nil, 0)
-        try #require(capacity > 0)
-        let bytes = withUnsafeTemporaryAllocation(
-            byteCount: Int(capacity), alignment: MemoryLayout<proc_fdinfo>.alignment
-        ) {
-            proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, $0.baseAddress, capacity)
-        }
-        let stride = MemoryLayout<proc_fdinfo>.stride
-        try #require(bytes > 0 && bytes < capacity && Int(bytes).isMultiple(of: stride),
-            "failed or truncated descriptor list (\(bytes) bytes in a \(capacity)-byte buffer)")
-        return Int(bytes) / stride
     }
 }
 

@@ -22,11 +22,13 @@ extension TerminalSession {
     /// Sleep only while the reflow is outstanding. Test the predicates
     /// under the condition to cover a commit or stop just before wait().
     /// Publishers release both state locks before taking the condition.
-    func waitOutResize() -> Bool {
+    /// Tests signal arrival under the condition, just before each wait.
+    func waitOutResize(willWait: () -> Void = {}) -> Bool {
         resizeCompletion.lock()
         defer { resizeCompletion.unlock() }
         while !isStopped {
             if !state.withLock({ $0.isResizing }) { return true }
+            willWait()
             resizeCompletion.wait()
         }
         return false

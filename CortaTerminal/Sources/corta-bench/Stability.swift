@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CortaTerminal
+import CortaPOSIX
 import Darwin
 import Foundation
 
@@ -75,5 +76,94 @@ private enum Stability {
             if grid.columns == 110, grid.rows == 21, grid.dump().contains(marker) { return }
         }
         throw Failure.timedOut
+    }
+}
+
+/// Process-wide descriptor counts in a fresh process. The first sample is
+/// the baseline, followed by one sample after each cycle. The open/close
+/// control also samples with the descriptor still open.
+func probePTYDescriptors() {
+    do {
+        let counts = try DescriptorProbe.measure(CommandLine.arguments.last)
+        print(counts.map(String.init).joined(separator: " "))
+    } catch {
+        FileHandle.standardError.write(Data("PTY descriptor probe failed: \(error)\n".utf8))
+        exit(1)
+    }
+}
+
+private enum DescriptorProbe {
+    enum Failure: Error { case mode, descriptorList, open, childExit, unexpectedSpawn, retainedPTY }
+
+    static func measure(_ mode: String?) throws -> [Int] {
+        switch mode {
+        case "open":
+            let baseline = try count()
+            let during: Int
+            do {
+                let descriptor = open("/dev/null", O_RDONLY | O_CLOEXEC)
+                guard descriptor >= 0 else { throw Failure.open }
+                defer { close(descriptor) }
+                during = try count()
+            }
+            return [baseline, during, try count()]
+        case "close", "drop":
+            return try samples(iterations: 25) { try spawn(close: mode == "close") }
+        case "failure":
+            return try samples(iterations: 10) {
+                do {
+                    _ = try PTY.spawn(executable: "/nonexistent/corta-does-not-exist")
+                    throw Failure.unexpectedSpawn
+                } catch PTYError.spawnFailed(code: ENOENT) {}
+            }
+        default:
+            throw Failure.mode
+        }
+    }
+
+    private static func samples(iterations: Int, cycle: () throws -> Void) throws -> [Int] {
+        for _ in 0..<3 { try cycle() }
+        var counts = [try count()]
+        for _ in 0..<iterations {
+            try cycle()
+            counts.append(try count())
+        }
+        return counts
+    }
+
+    // waitForExit publishes the exit while the reaper still holds the PTY.
+    // Its handler goes away with that last owner, even in the no-close case.
+    private final class Lifetime: Sendable {
+        let released: DispatchSemaphore
+        init(_ released: DispatchSemaphore) { self.released = released }
+        deinit { released.signal() }
+    }
+
+    private static func spawn(close: Bool) throws {
+        let released = DispatchSemaphore(value: 0)
+        do {
+            let pty = try PTY.spawn(executable: "/usr/bin/true") { [token = Lifetime(released)] _ in
+                withExtendedLifetime(token) {}
+            }
+            _ = try pty.waitUntilReadable(timeoutMilliseconds: 0) // Creates the wakeup pipe.
+            guard pty.waitForExit() == .exited(code: 0) else { throw Failure.childExit }
+            if close { pty.close() }
+        }
+        guard released.wait(timeout: .now() + 10) == .success else { throw Failure.retainedPTY }
+    }
+
+    // A null buffer includes unused slots. Only the filled buffer's byte
+    // count describes live descriptors. Reject truncated and partial lists.
+    private static func count() throws -> Int {
+        let capacity = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, nil, 0)
+        guard capacity > 0 else { throw Failure.descriptorList }
+        let bytes = withUnsafeTemporaryAllocation(
+            byteCount: Int(capacity), alignment: MemoryLayout<proc_fdinfo>.alignment
+        ) {
+            proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, $0.baseAddress, capacity)
+        }
+        let stride = MemoryLayout<proc_fdinfo>.stride
+        guard bytes > 0, bytes < capacity, Int(bytes).isMultiple(of: stride) else { throw Failure.descriptorList }
+        return Int(bytes) / stride
     }
 }

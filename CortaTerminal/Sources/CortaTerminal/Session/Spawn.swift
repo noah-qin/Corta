@@ -70,15 +70,19 @@ enum Spawn {
             throw error
         }
 
-        // `corta-exec` holds its own reference once `posix_spawn` returns, so
-        // close now: waiting could make this the *last* close, and on Darwin a
-        // last close by the primary's holder discards unread child output. Never a
-        // gap with no reference either — that reset the size to 0×0.
+        // The spawn actions have opened the replica. Keep the helper
+        // suspended until our initial-size reference is gone. Otherwise
+        // a fast command can write and close first, and Darwin discards
+        // unread output on the last close by the primary's holder.
         close(parentReplica)
         parentReplicaClosed = true
-
         close(writeEnd)
         defer { close(readEnd) }
+        guard kill(pid, SIGCONT) == 0 else {
+            let code = errno
+            Self.reapFailedChild(pid)
+            throw .spawnFailed(code: code)
+        }
         // Bounded: the UI calls this synchronously.
         let status = Self.readHelperStatus(
             from: readEnd,
@@ -132,12 +136,13 @@ enum Spawn {
         // child — 0–2 and the inherited `writeEnd`. Without it every
         // descriptor this process opened without `FD_CLOEXEC` (a file-transfer
         // pipe, a file mid-transfer) would be the shell's too.
-        posix_spawnattr_setflags(
+        let flagsResult = posix_spawnattr_setflags(
             &attributes,
             Int16(
                 POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGDEF
-                    | POSIX_SPAWN_SETSIGMASK)
+                    | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_START_SUSPENDED)
         )
+        guard flagsResult == 0 else { throw .spawnFailed(code: flagsResult) }
         resetSignals(of: &attributes)
 
         var childArguments = [helperPath, String(writeEnd), command.executable]

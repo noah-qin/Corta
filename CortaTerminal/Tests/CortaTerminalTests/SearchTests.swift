@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import Darwin
 import Foundation
 import Testing
 
@@ -167,9 +168,16 @@ struct SearchTests {
         terminal.feed([UInt8](repeating: UInt8(ascii: "a"), count: 131_072))
         let query = String(repeating: "a", count: 4095) + "b"
         let started = SuspendingClock.now
-        #expect(Search.find(query, in: terminal.grid).isEmpty)
-        // Linear: well under the quarter-second the quadratic scan took.
-        #expect(started.duration(to: .now) < .seconds(2))
+        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let matches = Search.find(query, in: terminal.grid)
+        let cpu = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpuStart)
+        let elapsed = started.duration(to: .now)
+        #expect(matches.isEmpty)
+        // Keep the same bound on the scan's work even if a sanitizer
+        // and other parallel tests compete for this thread's time.
+        #expect(cpu < .seconds(2))
+        let budget = isRunningUnderSanitizer ? testTimeout(2) : .seconds(2)
+        #expect(elapsed < budget)
 
         var polls = 0
         _ = Search.find(query, in: terminal.grid, shouldStop: {
@@ -390,7 +398,7 @@ struct SearchTests {
     /// The issue's scale: 99,000 lines of 80-character log text behind the
     /// only match, in the oldest line. A budget that ends before it says
     /// where to continue, and the resumed sweep finds it.
-    @Test func aHundredThousandLineScrollbackFindsItsOldestMatch() {
+    @Test func aHundredThousandLineScrollbackFindsItsOldestMatch() throws {
         var terminal = Terminal(rows: 40, columns: 120, scrollbackLimit: 100_000)
         terminal.feed(Array("ERROR oldest match\r\n".utf8))
         let line = Array((String(repeating: "log ", count: 18) + "line\r\n").utf8)
@@ -403,12 +411,19 @@ struct SearchTests {
         let first = Search.findRegex("ERROR \\w+", in: terminal.grid, timeBudget: .zero)
         #expect(first.matches.isEmpty)
         #expect(first.isIncomplete)
+        #expect(first.timedOut && first.unsearchedLines == 0)
+        let resume = try #require(first.resumeRow)
+        // The final CRLF leaves the cursor on the only empty row.
+        #expect(resume == terminal.grid.cursor.row - 1)
+        // The same 99,000 lines must finish in one continuation even when
+        // instrumentation slows every cell read in the sweep.
+        let budget = isRunningUnderSanitizer ? testTimeout(30) : .seconds(30)
         let continued = Search.findRegex(
-            "ERROR \\w+", in: terminal.grid, timeBudget: .seconds(30),
-            from: first.resumeRow)
-        #expect(continued.matches.count == 1)
-        #expect(continued.matches[0].start.row == terminal.grid.documentRowRange.lowerBound)
+            "ERROR \\w+", in: terminal.grid, timeBudget: budget, from: resume)
         #expect(!continued.isIncomplete)
+        #expect(continued.resumeRow == nil)
+        try #require(continued.matches.count == 1)
+        #expect(continued.matches.first?.start.row == terminal.grid.documentRowRange.lowerBound)
     }
 
     /// `from` starts at the logical line whose last row it names, so a

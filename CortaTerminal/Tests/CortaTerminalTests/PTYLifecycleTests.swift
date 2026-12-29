@@ -244,67 +244,52 @@ struct PTYLifecycleTests {
 
     // MARK: Repeated open/close stability
 
-    // `.serialized` orders this suite only. Run each process-wide measurement
-    // in its own child so other suites cannot add or hide a descriptor.
     @Test("the descriptor count follows a single open and close")
-    func descriptorCountTracksOpenAndClose() async {
-        await #expect(processExitsWith: .success) {
-            let baseline = try PTYFixture.openDescriptorCount()
-            do {
-                let descriptor = open("/dev/null", O_RDONLY | O_CLOEXEC)
-                try #require(descriptor >= 0)
-                defer { close(descriptor) }
-                let during = try PTYFixture.openDescriptorCount()
-                #expect(during == baseline + 1)
-            }
-            let after = try PTYFixture.openDescriptorCount()
-            #expect(after == baseline)
-        }
+    func descriptorCountTracksOpenAndClose() throws {
+        let samples = try descriptorCounts("open")
+        try #require(samples.count == 3)
+        #expect(samples[1] == samples[0] + 1)
+        #expect(samples[2] == samples[0])
     }
 
     @Test("repeated spawn and close leaks no descriptors")
-    func repeatedSpawnAndCloseLeaksNoDescriptors() async {
-        await #expect(processExitsWith: .success) {
-            try Self.checkDescriptorRecovery(iterations: 25) {
-                let pty = try PTY.spawn(executable: "/usr/bin/true")
-                _ = try pty.waitUntilReadable(timeoutMilliseconds: 0)
-                _ = pty.waitForExit()
-                pty.close()
-            }
-        }
+    func repeatedSpawnAndCloseLeaksNoDescriptors() throws {
+        try checkDescriptorRecovery("close", iterations: 25)
     }
 
-    /// No `close()`: the wakeup pipe's `GuardedDescriptor`s close it as the
-    /// PTY goes, the same as the primary.
     @Test("a pty dropped without close leaks no wakeup pipe")
-    func droppedPTYClosesItsWakeupPipe() async {
-        await #expect(processExitsWith: .success) {
-            try Self.checkDescriptorRecovery(iterations: 25) {
-                let pty = try PTY.spawn(executable: "/usr/bin/true")
-                // The first wait creates the close-wakeup pipe.
-                _ = try pty.waitUntilReadable(timeoutMilliseconds: 0)
-                _ = pty.waitForExit()
-            }
-        }
+    func droppedPTYClosesItsWakeupPipe() throws {
+        try checkDescriptorRecovery("drop", iterations: 25)
     }
 
     @Test("a failed spawn leaks no descriptors")
-    func failedSpawnLeaksNoDescriptors() async {
-        await #expect(processExitsWith: .success) {
-            try Self.checkDescriptorRecovery(iterations: 10) {
-                #expect(throws: PTYError.spawnFailed(code: ENOENT)) {
-                    try PTY.spawn(executable: "/nonexistent/corta-does-not-exist")
-                }
-            }
-        }
+    func failedSpawnLeaksNoDescriptors() throws {
+        try checkDescriptorRecovery("failure", iterations: 10)
     }
 
-    private static func checkDescriptorRecovery(iterations: Int, cycle: () throws -> Void) throws {
-        for _ in 0..<3 { try cycle() }
-        let baseline = try PTYFixture.openDescriptorCount()
-        for _ in 0..<iterations { try cycle() }
-        let after = try PTYFixture.openDescriptorCount()
-        #expect(after == baseline, "descriptor count changed from \(baseline) to \(after) over \(iterations) cycles")
+    private func checkDescriptorRecovery(_ mode: String, iterations: Int) throws {
+        let samples = try descriptorCounts(mode)
+        try #require(samples.count == iterations + 1)
+        #expect(samples.allSatisfy { $0 == samples[0] }, "descriptor counts: \(samples)")
+    }
+
+    private final class BundleAnchor {}
+
+    // `.serialized` orders this suite only. Measure each case in a separate
+    // executable linked with the same sanitizer. Swift Testing's exit-test
+    // child loads the runtime too late, when it opens the test bundle.
+    private func descriptorCounts(_ mode: String) throws -> [Int] {
+        let process = Process()
+        process.executableURL = Bundle(for: BundleAnchor.self).bundleURL.deletingLastPathComponent()
+            .appendingPathComponent("corta-bench")
+        process.arguments = ["--pty-descriptors", mode]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let data = try output.fileHandleForReading.readToEnd() ?? Data()
+        process.waitUntilExit()
+        try #require(process.terminationReason == .exit && process.terminationStatus == 0)
+        return try fields(of: String(decoding: data, as: UTF8.self)).map { try #require(Int($0)) }
     }
 
     // MARK: Foreground/background tracking

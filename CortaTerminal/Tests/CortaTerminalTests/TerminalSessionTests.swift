@@ -151,19 +151,16 @@ import Testing
     @Test func resizeAppliesAsynchronouslyAndSignalsOnOutput() throws {
         let session = try TerminalSession(executable: "/bin/cat")
         defer { session.stop() }
-        let signaled = Mutex(false)
-        session.onOutput = { signaled.withLock { $0 = true } }
+        let signaled = DispatchSemaphore(value: 0)
+        session.onOutput = { signaled.signal() }
         session.start()
 
         session.resize(to: TerminalSize(rows: 30, columns: 100))
 
-        let deadline = SuspendingClock.now + .seconds(10)
-        while session.snapshot().columns != 100, SuspendingClock.now < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
-        }
+        // The new grid is visible before the callback is delivered.
+        try #require(signaled.wait(timeout: .now() + testTimeoutInterval(10)) == .success)
         #expect(session.snapshot().rows == 30)
         #expect(session.snapshot().columns == 100)
-        #expect(signaled.withLock { $0 })
     }
 
     /// Resize ordering (a TUI redraws garbled after a window drag
@@ -384,17 +381,25 @@ extension TerminalSessionTests {
         try heldResize { session, _ in
             let finished = DispatchGroup()
             let results = Mutex<[Bool]>([])
-            for _ in 0..<2 {
+            // A shared queue can be starved while this test is blocking.
+            // Give each waiter a thread and a distinct signal so a spurious
+            // wakeup cannot stand in for the other waiter's arrival.
+            let arrivals = (0..<2).map { _ in
+                let arrived = DispatchSemaphore(value: 0)
                 finished.enter()
-                DispatchQueue.global().async {
-                    let committed = session.waitOutResize()
+                Thread.detachNewThread {
+                    defer { finished.leave() }
+                    let committed = session.waitOutResize { arrived.signal() }
                     results.withLock { $0.append(committed) }
-                    finished.leave()
                 }
+                return arrived
             }
-            #expect(finished.wait(timeout: .now() + 0.02) == .timedOut)
+            for arrived in arrivals {
+                try #require(arrived.wait(timeout: .now() + testTimeoutInterval(2)) == .success)
+            }
+            #expect(results.withLock { $0.isEmpty })
             session.stop()
-            #expect(finished.wait(timeout: .now() + 2) == .success)
+            #expect(finished.wait(timeout: .now() + testTimeoutInterval(2)) == .success)
             #expect(results.withLock { $0 } == [false, false])
             #expect(!session.waitOutResize())
         }

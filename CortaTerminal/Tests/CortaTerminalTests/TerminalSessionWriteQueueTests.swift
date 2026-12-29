@@ -386,15 +386,23 @@ extension TerminalSessionWriteQueueTests {
         let result = Mutex<TerminalSession.WriteOutcome?>(nil)
         let finished = DispatchGroup()
         let timeout = testTimeout(5)
+        // Both workers must make progress while the test holds callbacks,
+        // even when every thread in the shared pool is busy.
         let (checking, stopping) = session.callbacks.withLock { _ in
-            DispatchQueue.global().async(group: finished) {
+            finished.enter()
+            Thread.detachNewThread {
+                defer { finished.leave() }
                 let outcome = session.write([0x61])
                 result.withLock { $0 = outcome }
             }
             let checking = awaitCondition(timeout: timeout) {
                 session.pendingWrites.withLockIfAvailable { _ in true } == nil
             }
-            DispatchQueue.global().async(group: finished) { session.stop() }
+            finished.enter()
+            Thread.detachNewThread {
+                defer { finished.leave() }
+                session.stop()
+            }
             return (checking, awaitCondition(timeout: timeout) { session.isStopped })
         }
         #expect(checking)
