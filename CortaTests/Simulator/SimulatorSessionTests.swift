@@ -114,6 +114,7 @@ struct SimulatorSessionTests {
         try await Task.sleep(for: .seconds(2))
         #expect(frames.withLock { $0 } > 0)
         let geometry = try #require(await AndroidEmulatorManager.displayGeometry(for: id, serial: serial))
+        var transitions = 0
         for mode in [AndroidEmulatorMessages.Mode.phone, .tablet, .desktop, .foldable, .phone] {
             guard let size = sizes[mode], geometry.supports(size) else { continue }
             if try await AndroidEmulatorControl.displayMode(serial: serial) == mode { continue }
@@ -127,7 +128,9 @@ struct SimulatorSessionTests {
             print("Corta AVD \(mode) frames \(frames.withLock { $0 } - count)")
             #expect(received.withLock { $0 } == mode)
             #expect(frames.withLock { $0 } > count)
+            transitions += 1
         }
+        #expect(transitions > 0, "The selected AVD must support a change of display mode")
     }
 
     @Test func resizableNeedsHiddenControllerAndGuestModeSupport() throws {
@@ -143,12 +146,20 @@ struct SimulatorSessionTests {
         #expect(AndroidEmulatorMessages.displayModeRequest(.tablet) == [8, 2])
     }
 
-    @Test func lcdStreamDropsObsoleteSelections() {
+    @Test func lcdStreamDropsObsoleteSelections() throws {
         let renderer = SimulatorMetalRenderer()
         let old = renderer.beginSession()
         let latest = renderer.beginSession()
         #expect(old != latest)
+        let surface = try #require(IOSurface(properties: [.width: 8, .height: 8, .bytesPerElement: 4]))
+        renderer.update(surface: surface, session: old)
+        #expect(!renderer.hasSurface)
+        renderer.update(surface: surface, session: latest)
+        #expect(renderer.hasSurface)
         renderer.update(surface: nil, session: old)
+        #expect(renderer.hasSurface)
+        renderer.update(surface: nil, session: latest)
+        #expect(!renderer.hasSurface)
         #expect(!renderer.hasPresented)
     }
 
@@ -159,6 +170,7 @@ extension SimulatorSessionTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_STREAM_PROBE"] != nil))
     func firstSurface() async throws {
         let ids = (ProcessInfo.processInfo.environment["CORTA_STREAM_PROBE"] ?? "").split(separator: ",")
+        try #require(!ids.isEmpty, "CORTA_STREAM_PROBE needs at least one device")
         for id in ids {
             let udid = String(id)
             let panel = try await SimulatorIntegratedPanel.confirmed(udid: udid)
@@ -253,7 +265,9 @@ extension SimulatorSessionTests {
             samples.append((CACurrentMediaTime() - start) * 1_000)
         }
         print("Corta warm single-screen reattach presented ms \(samples.sorted())")
-        let other = try #require(devices.first { $0.name.hasPrefix("Corta-Isolated-") && $0.state == "Booted" })
+        let other = try #require(devices.first {
+            $0.udid != device.udid && $0.name.hasPrefix("Corta-Isolated-") && $0.state == "Booted"
+        })
         for index in 0..<20 {
             sidebar.selectDevice(index.isMultiple(of: 2) ? other : device)
             try await Task.sleep(for: .milliseconds(100))

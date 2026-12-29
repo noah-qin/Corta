@@ -77,6 +77,24 @@ extension SimulatorMotionTests {
         #expect(sidebar.model.hasLiveStream && sidebar.model.liveSurfaceSize == size)
     }
 
+    @MainActor @Test func switchingFromDuoToAirRetiresTheNativeCanvas() {
+        let model = SimulatorSidebarModel()
+        defer { model.device = nil }
+        let duo = CortaIPCDevice(udid: "A", name: "Duo", runtime: "iOS", state: "Booted")
+        model.device = duo
+        model.nativeDisplayID = duo.udid
+        model.nativeCanvasReady = true
+        model.nativePoseInput = true
+        model.activeIOSPanel = SimulatorIntegratedPanel(id: 2, type: 0, orientation: 3, lit: true)
+        let session = model.nativeSession
+        #expect(model.nativeControlsReady && model.isPresenting)
+        model.device = CortaIPCDevice(udid: "B", name: "Air", runtime: "iOS", state: "Booted")
+        #expect(model.nativeSession != session)
+        #expect(model.activeIOSPanel == nil && model.nativeDisplayID == nil)
+        #expect(!model.nativeCanvasReady && model.nativePoseInput == nil)
+        #expect(!model.isPresenting && !model.nativeControlsReady)
+    }
+
     @MainActor @Test func duoTouchWaitsForTheConfirmedPanelToPresent() {
         let sidebar = SimulatorSidebarViewController()
         defer { sidebar.stop() }

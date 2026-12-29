@@ -303,12 +303,37 @@ extension AndroidEmulatorManagerTests {
         #expect(String(decoding: format, as: UTF8.self).contains("file:///tmp/frame"))
 
         // Image { format { width: 540, height: 1200 } seq: 7 }
-        var image: [UInt8] = [0x0A, 0x06, 0x18, 0x9C, 0x04, 0x20, 0xB0, 0x09, 0x28, 0x07]
+        let image: [UInt8] = [0x0A, 0x06, 0x18, 0x9C, 0x04, 0x20, 0xB0, 0x09, 0x28, 0x07]
         let frame = AndroidEmulatorMessages.frame(from: image[...])
         #expect(frame?.width == 540)
         #expect(frame?.height == 1200)
         #expect(frame?.sequence == 7)
-        image.removeAll()
+    }
+
+    @Test func rotatedFramePreservesTimingAndFoldGeometry() throws {
+        // ImageFormat with a quarter turn, 540 x 1200 pixels and a folded region.
+        let image: [UInt8] = [
+            10, 20, 18, 2, 8, 3, 24, 156, 4, 32, 176, 9,
+            58, 8, 8, 100, 16, 120, 24, 4, 32, 6, 40, 7, 48, 172, 2,
+        ]
+        let frame = try #require(AndroidEmulatorMessages.frame(from: image[...]))
+        #expect(frame.width == 540 && frame.height == 1200)
+        #expect(frame.display.orientation == .landscapeRight)
+        #expect(frame.display.folded == CGRect(x: 4, y: 6, width: 100, height: 120))
+        #expect(frame.sequence == 7 && frame.timestampUs == 300)
+    }
+
+    @Test func malformedFrameMetadataIsRejected() {
+        let samples: [[UInt8]] = [
+            [10, 3, 24, 1], // Truncated format.
+            [10, 2, 24, 128], // Unterminated width.
+            [10, 4, 18, 2, 8, 4], // Unknown rotation.
+            [10, 6, 58, 4, 8, 129, 128, 1], // Fold width exceeds 16384.
+            [10, 2, 24, 1, 48, 128], // Truncated timestamp after a valid format.
+        ]
+        for sample in samples {
+            #expect(AndroidEmulatorMessages.frame(from: sample[...]) == nil, "Invalid frame \(sample)")
+        }
     }
 
     @Test("discovery reads the gRPC port and key directory for a live emulator serial")

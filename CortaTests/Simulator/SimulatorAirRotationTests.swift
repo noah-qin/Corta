@@ -110,6 +110,8 @@ extension SimulatorMotionTests {
         }
         let duration = CACurrentMediaTime() - start
         try await Task.sleep(for: .milliseconds(450))
+        try #require(window.occlusionState.contains(.visible) && sidebar.liveDisplayController.renderer.hasPresented)
+        try #require(!sidebar.isRotatingLocally, "The rotation must settle before inspecting the result")
         let panel = try #require(stream.confirmedPanel)
         let samples = observer.samples.withLock { $0.filter { $0.time >= start } }
         let angled = samples.filter { abs($0.tilt) > capture.1.width / 6 }

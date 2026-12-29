@@ -21,6 +21,25 @@ import Testing
 @testable import Corta
 
 struct SimulatorLaunchTests {
+    @MainActor @Test func ownershipKeepsCaseDistinctAVDsSeparate() {
+        let tracker = SimulatorLifecycleTracker()
+        let first = UUID(), second = UUID()
+        let owned = "android:Twin", external = "android:twin"
+        tracker.markBootedByCorta(udid: owned)
+        tracker.attach(owned, window: first)
+        tracker.attach(external, window: second)
+        #expect(tracker.canClose(owned, releasing: first))
+        #expect(!tracker.canClose(external, releasing: second))
+        tracker.attach(owned, window: second)
+        #expect(!tracker.canClose(owned, releasing: first))
+        tracker.attach(nil, window: second)
+        tracker.markShutdown(udid: external)
+        #expect(tracker.canClose(owned, releasing: first))
+        #expect(tracker.drainOwnedUDIDs() == [owned])
+        #expect(tracker.drainOwnedUDIDs().isEmpty)
+        #expect(!tracker.canClose(owned, releasing: first))
+    }
+
     @MainActor @Test func oneLaunchPerDeviceThroughTransientScans() async {
         let registry = SimulatorDeviceRegistry()
         var phone = CortaIPCDevice(udid: "android:Pixel", name: "Pixel", runtime: "Android",

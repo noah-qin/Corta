@@ -89,13 +89,17 @@ struct WorkspaceSpawnTests {
         }
     }
 
-    @Test func directoryErrorReportsMissingFileAndPermission() throws {
+    @Test func directoryErrorReportsMissingAndNonDirectoryPaths() throws {
         let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         #expect(PaneSpawn.directoryError(missing.path) == ENOENT)
         let file = missing.appendingPathExtension("file")
         try Data().write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         #expect(PaneSpawn.directoryError(file.path) == ENOTDIR)
+    }
+
+    @Test(.enabled(if: getuid() != 0, "Root can search a mode-000 directory"))
+    func inaccessibleDirectoryPreventsSpawn() throws {
         let locked = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try PrivateFile.createDirectory(at: locked)
         defer {
@@ -104,9 +108,6 @@ struct WorkspaceSpawnTests {
             try? FileManager.default.removeItem(at: locked)
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
-        // Root can still search a mode-000 directory; the refusal is for the
-        // owner the app normally runs as.
-        guard getuid() != 0 else { return }
         #expect(PaneSpawn.directoryError(locked.path) == EACCES)
         var attempts = [String]()
         #expect(throws: PTYError.spawnFailed(code: EACCES)) {
