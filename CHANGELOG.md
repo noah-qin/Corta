@@ -294,6 +294,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Selecting English on a Mac set to another language keeps Settings
+  titles and the search field in English after relaunch.
 - Long paste warnings show the first line when they open and leave the
   preview where you scroll it.
 - Short-lived commands keep their final output even when the terminal

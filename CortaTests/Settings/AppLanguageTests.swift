@@ -42,8 +42,9 @@ struct AppLanguageTests {
         let path = try #require(Bundle.main.path(forResource: language.rawValue, ofType: "lproj"))
         let expected = try #require(Bundle(path: path))
         let catalog = L10n.Catalog(language: language)
-        for key in ["settings.label.appLanguage", "settings.help.appLanguage", "settings.tab.general",
-                    "common.cancel", "command.focusDown"] {
+        let sidebar = SettingsView.Category.allCases.map(\.titleKey)
+        for key in sidebar + ["settings.label.appLanguage", "settings.help.appLanguage",
+                             "settings.search.placeholder", "common.cancel", "command.focusDown"] {
             let value = catalog.text(key)
             #expect(value != key)
             #expect(value == expected.localizedString(forKey: key, value: nil, table: nil))
