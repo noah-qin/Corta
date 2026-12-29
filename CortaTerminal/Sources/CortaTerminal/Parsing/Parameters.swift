@@ -45,6 +45,14 @@ public struct Parameters: Equatable, Sendable {
     /// one before it (`SGR 4:3`, ITU T.416's `38:2::r:g:b`).
     private var subparameterMask: UInt16 = 0
 
+    /// Missing parameters usually default to zero, but a colour component
+    /// must be explicit. Keep this separate from the numeric defaults.
+    private var omittedMask: UInt16 = 0
+
+    func isOmitted(_ index: Int) -> Bool {
+        omittedMask & (1 << index) != 0
+    }
+
     public init() {}
 
     public init(_ values: [UInt16]) {
@@ -62,7 +70,14 @@ public struct Parameters: Equatable, Sendable {
     /// Parameters given with colons and the indices that followed one, for
     /// tests: `Parameters([4, 3], subparameters: [1])` is `4:3`.
     public init(_ values: [UInt16], subparameters: Set<Int>) {
+        self.init(values, subparameters: subparameters, omitted: [])
+    }
+
+    init(_ values: [UInt16], subparameters: Set<Int>, omitted: Set<Int>) {
         self.init(values)
+        for index in omitted where index >= 0 && index < count && values[index] == 0 {
+            omittedMask |= 1 << index
+        }
         for index in subparameters where index > 0 && index < count {
             subparameterMask |= 1 << UInt16(index)
         }
@@ -94,19 +109,24 @@ public struct Parameters: Equatable, Sendable {
         guard !didOverflow else { return }
         if count == 0 { count = 1 }
         let index = count - 1
+        omittedMask &= ~(1 << index)
         let value = UInt32(values[index]) * 10 + UInt32(digit)
         values[index] = value > UInt32(Self.maxValue) ? Self.maxValue : UInt16(value)
     }
 
     mutating func separate() {
         guard !didOverflow else { return }
-        if count == 0 { count = 1 }
+        if count == 0 {
+            count = 1
+            omittedMask = 1
+        }
         guard count < Self.maxCount else {
             didOverflow = true
             return
         }
         count += 1
         values[count - 1] = 0
+        omittedMask |= 1 << (count - 1)
     }
 
     /// A colon: a separator whose next parameter belongs to this one.
@@ -127,6 +147,7 @@ public struct Parameters: Equatable, Sendable {
         self.count = count
         self.didOverflow = didOverflow
         self.subparameterMask = 0
+        self.omittedMask = 0
     }
 
     @inline(__always)
@@ -134,12 +155,13 @@ public struct Parameters: Equatable, Sendable {
         count = 0
         didOverflow = false
         subparameterMask = 0
+        omittedMask = 0
         values[0] = 0
     }
 
     public static func == (lhs: Parameters, rhs: Parameters) -> Bool {
         guard lhs.count == rhs.count, lhs.didOverflow == rhs.didOverflow,
-            lhs.subparameterMask == rhs.subparameterMask
+            lhs.subparameterMask == rhs.subparameterMask, lhs.omittedMask == rhs.omittedMask
         else { return false }
         for index in 0..<min(lhs.count, maxCount) where lhs.values[index] != rhs.values[index] {
             return false

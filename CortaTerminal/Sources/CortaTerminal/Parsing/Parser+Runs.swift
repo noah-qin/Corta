@@ -159,6 +159,9 @@ extension Parser {
             if byte >= 0x30, byte <= 0x39 {
                 accumulateCSIDigit(byte, paramCount: &paramCount, acc: &acc, overflow: overflow)
             } else if byte == 0x3B {
+                // Leave empty fields to the incremental path, which tracks
+                // omissions separately from explicit zeroes.
+                guard paramCount > 0, cursor + 1 < count, (0x30...0x39).contains(span[cursor + 1]) else { return nil }
                 finishCSIParameter(paramCount: &paramCount, acc: &acc, overflow: &overflow)
             } else if byte >= 0x40, byte <= 0x7E {
                 if !overflow, paramCount > 0 { parameters.setFastValue(UInt16(acc), at: paramCount - 1) }

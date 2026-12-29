@@ -294,6 +294,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Terminal output with a missing colour component keeps the previous
+  colour. An explicit zero and an empty colour-space ID still work.
 - Upload warnings for edited remote files name the upload and its
   destination, including when a remote version has changed.
 - Development and staged launches skip the disk shader archive after a
