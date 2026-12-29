@@ -93,6 +93,10 @@ python3 -B scripts/v2test report core --input core.xml
 python3 -B scripts/v2test report quick --input quick.log
 ```
 
+Some SwiftPM versions write Swift Testing results to
+`core-swift-testing.xml`. The core runner prefers this file when present.
+Use that filename for offline replay on those toolchains.
+
 Repeat `--input` for distinct runs in the same selection. Supply a summary
 only with its single corresponding xcresult export. The tool checks the
 summary against parent test cases before accepting the report. Argument
@@ -158,6 +162,7 @@ overlap between either run in the table and B19.
 The current run skipped the entire SwiftPM job, separate from Unit skips.
 
 Linux verification covers source comparison, script execution, synthetic
-exports and blocked plans. Actual Xcode discovery, result bundle export,
-SwiftPM XML, Metal, UI automation, simulator behavior and Benchmark execution
+exports and blocked plans. Offline replay on macOS covers archived xcresult
+exports and a targeted SwiftPM XML run. Full Xcode discovery, live export,
+Metal, UI automation, simulator behavior and Benchmark execution
 remain unverified on macOS.

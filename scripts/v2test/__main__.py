@@ -100,7 +100,10 @@ def execute(group, cmd, out):
         run = subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT)
     path = log
     if group == "core":
-        path = out / "core.xml"
+        # SwiftPM can reserve the requested path for XCTest and append
+        # the testing library name for the package's Swift Testing suites.
+        swift_testing = out / "core-swift-testing.xml"
+        path = swift_testing if swift_testing.is_file() else out / "core.xml"
     elif group != "quick":
         path = out / (group + ".json")
         with path.open("w") as stream:

@@ -217,6 +217,20 @@ extension Example {
                 self.assertEqual(report["totals"]["executions"], 0)
                 self.assertIn("missing UI permission" if missing_ui else "no Metal", report["errors"][0])
 
+    def test_core_reads_the_swift_testing_export_or_the_requested_path(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run") as run:
+            out = Path(tmp)
+            run.return_value.returncode = 0
+            requested = out / "core.xml"
+            named = out / "core-swift-testing.xml"
+            cmd = cli["command"]("core", [], out)
+            self.assertEqual(cmd[-1], str(requested))
+            for path in (requested, named):
+                path.touch()
+                self.assertEqual(cli["execute"]("core", cmd, out), (path, 0))
+            requested.unlink()
+            self.assertEqual(cli["execute"]("core", cmd, out), (named, 0))
+
     def test_no_live_device_environment_inheritance(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {
             "CORTA_TEST_INPUT_SERIAL": "serial", "TEST_RUNNER_CORTA_TEST_RESTART": "id"
