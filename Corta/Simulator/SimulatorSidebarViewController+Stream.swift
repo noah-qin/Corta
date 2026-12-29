@@ -21,6 +21,32 @@ import SwiftUI
 import Synchronization
 import UniformTypeIdentifiers
 
+/// One stream publishes changes from its display queue. The main actor
+/// can fall behind, including a gap followed by a surface of the same size.
+nonisolated final class SimulatorSurfaceReports: Sendable {
+    private struct State {
+        var hasSurface = false
+        var size = CGSize.zero
+        var revision: UInt64 = 0
+    }
+
+    private let state = Mutex(State())
+
+    func update(hasSurface: Bool, size: CGSize) -> UInt64? {
+        state.withLock {
+            guard $0.hasSurface != hasSurface || $0.size != size else { return nil }
+            $0.hasSurface = hasSurface
+            $0.size = size
+            $0.revision &+= 1
+            return $0.revision
+        }
+    }
+
+    func isCurrent(_ revision: UInt64) -> Bool {
+        state.withLock { $0.revision == revision }
+    }
+}
+
 extension SimulatorSidebarViewController {
     func startLiveStream(for udid: String) {
         guard canStream, model.device?.udid.simulatorKey == udid.simulatorKey,
@@ -107,7 +133,7 @@ extension SimulatorSidebarViewController {
         let renderer = liveDisplayController.renderer
         let session = renderer.beginSession()
         let epoch = streamEpoch
-        let reportState = Mutex<(hasSurface: Bool, size: CGSize)>((false, .zero))
+        let reports = SimulatorSurfaceReports()
         let stream = SimulatorScreenStream(
             udid: normalized, initial: initial,
             onSurfaceUpdate: { [weak self] surface, source in
@@ -115,18 +141,10 @@ extension SimulatorSidebarViewController {
                 let hasSurface = surface != nil
                 let panelID = source.integratedIDs.count == 2 ? source.id : nil
                 renderer.update(surface: surface, session: session, panelID: panelID)
-                let changed = reportState.withLock { state -> Bool in
-                    if state.hasSurface == hasSurface, state.size == size {
-                        return false
-                    }
-                    state.hasSurface = hasSurface
-                    state.size = size
-                    return true
-                }
-                guard changed else { return }
+                guard let revision = reports.update(hasSurface: hasSurface, size: size) else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.streamEpoch == epoch, self.screenStream?.udid == normalized,
-                        reportState.withLock({ $0.hasSurface == hasSurface && $0.size == size }) else { return }
+                        reports.isCurrent(revision) else { return }
                     self.reportSurface(hasSurface, size: size)
                 }
             },

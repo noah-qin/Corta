@@ -116,6 +116,19 @@ extension SimulatorMotionTests {
 /// cancellation callbacks the controller receives from a real subscription.
 @MainActor
 struct SimulatorPreviewHandoffTests {
+    @Test func aQueuedReportCannotOutliveAGapAndAnIdenticalReplacement() throws {
+        let reports = SimulatorSurfaceReports()
+        #expect(reports.update(hasSurface: false, size: .zero) == nil)
+        let first = try #require(reports.update(hasSurface: true, size: size))
+        #expect(reports.update(hasSurface: true, size: size) == nil)
+        #expect(reports.isCurrent(first))
+        let gap = try #require(reports.update(hasSurface: false, size: .zero))
+        let replacement = try #require(reports.update(hasSurface: true, size: size))
+        #expect(!reports.isCurrent(first))
+        #expect(!reports.isCurrent(gap))
+        #expect(reports.isCurrent(replacement))
+    }
+
     private let id = UUID().uuidString
     private let size = CGSize(width: 1260, height: 2736)
 
