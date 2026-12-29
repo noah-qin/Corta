@@ -75,6 +75,8 @@ jobs:
       fuzz: ${{ steps.changes.outputs.fuzz }}
       languages: ${{ steps.changes.outputs.languages }}
       codeql_baselines: ${{ steps.changes.outputs.codeql_baselines }}
+      refresh_swift: ${{ steps.changes.outputs.refresh_swift }}
+      package_tests_only: ${{ steps.changes.outputs.package_tests_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,12 +98,40 @@ jobs:
         if: github.event_name != 'push' || steps.changes.outputs.script_tests != 'false'
         run: python3 -B -m unittest discover -s scripts/tests -v
 
+  swift-baseline:
+    name: Recheck pending main analysis
+    needs: changes
+    if: needs.changes.outputs.refresh_swift == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    permissions:
+      actions: read
+      contents: read
+      security-events: read
+    outputs:
+      languages: ${{ steps.refresh.outputs.languages }}
+      baselines: ${{ steps.refresh.outputs.baselines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Look for a verified result from the same main revision
+        id: refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LANGUAGES: ${{ needs.changes.outputs.languages }}
+          BASELINES: ${{ needs.changes.outputs.codeql_baselines }}
+        run: python3 -B scripts/ci-routing.py --refresh-swift
+
   codeql:
     name: Code scanning
-    needs: changes
+    needs: [changes, swift-baseline]
+    # A skipped or unavailable refresh must never skip the scan or gate.
+    if: ${{ !cancelled() }}
     with:
-      languages: ${{ needs.changes.outputs.languages || '["swift","c-cpp","python","actions"]' }}
-      baselines: ${{ needs.changes.outputs.codeql_baselines || '{}' }}
+      languages: ${{ needs.swift-baseline.result == 'success' && needs.swift-baseline.outputs.languages || needs.changes.outputs.languages || '["swift","c-cpp","python","actions"]' }}
+      baselines: ${{ needs.swift-baseline.result == 'success' && needs.swift-baseline.outputs.baselines || needs.changes.outputs.codeql_baselines || '{}' }}
     uses: ./.github/workflows/codeql.yml
     permissions:
       contents: read
@@ -145,7 +175,7 @@ jobs:
   core:
     # Keep the release evidence name on the job that actually runs Test.
     # On main/full dispatch debug and optimized builds have disjoint outputs.
-    # PRs keep Build and fuzz in the required job, along with the debug suite.
+    # PRs keep any selected build, tests and fuzz replay in one required job.
     name: ${{ matrix.lane == 'release' && 'Terminal core (Release)' || 'Terminal core (SwiftPM)' }}
     strategy:
       fail-fast: false
@@ -180,7 +210,9 @@ jobs:
 
       - name: Build
         shell: bash scripts/ci-time.sh build {0}
-        if: matrix.lane != 'debug' && needs.changes.outputs.core != 'false'
+        if: >-
+          matrix.lane != 'debug' && needs.changes.outputs.core != 'false' &&
+          (matrix.lane == 'release' || needs.changes.outputs.package_tests_only != 'true')
         run: swift build --package-path CortaTerminal -c release
 
       # #129 taught the SFTP rig's deadlines to scale with this, for the

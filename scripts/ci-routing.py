@@ -35,6 +35,7 @@ SCOPES = {
     "ssh": {"core", "ssh", "script_tests"},
     "app": {"app"},
     "core": {"core", "app", "ssh", "fuzz"},
+    "package-tests": {"core", "ssh"},
 }
 DOCS = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md",
         "SECURITY.md", "CLAUDE.md"}
@@ -62,6 +63,13 @@ def category(path):
         return "build"
     if path.startswith("website/") and path.endswith((".tsx", ".ts", ".mjs", ".json", ".css", ".md", ".lock")):
         return "website"
+    folder, _, filename = path.rpartition("/")
+    if filename.endswith(".swift") and folder in {
+        "CortaTerminal/Tests/CortaIPCTests", "CortaTerminal/Tests/CortaSFTPTests",
+        "CortaTerminal/Tests/CortaTerminalTests", "CortaTerminal/Tests/LicenseHeadersTests",
+        "CortaTerminal/Tests/ReleaseCheckTests",
+    }:
+        return "package-tests"
     if path.startswith(("CortaTerminal/Sources/", "CortaTerminal/Tests/")) and path.endswith(
             (".swift", ".c", ".h", ".md", ".in", ".txt")):
         return "core"
@@ -115,6 +123,77 @@ def select():
     return values, group, previous, candidate, selected
 
 
+def can_refresh(group, values, event_name):
+    # These three categories never route Swift production sources. Do not
+    # second-guess explicit language selection or recover a failed classifier.
+    return (event_name == "pull_request" and group in ("docs", "website", "package-tests")
+            and "swift" in json.loads(values["languages"]))
+
+
+def active_main(base):
+    repo = os.environ["GITHUB_REPOSITORY"]
+    route = (f"repos/{repo}/actions/workflows/ci.yml/runs"
+             f"?event=push&branch=main&head_sha={base}&per_page=10")
+    runs = json.loads(subprocess.check_output(["gh", "api", route], timeout=15))["workflow_runs"]
+    return any(run["head_sha"] == base and run["head_branch"] == "main" and run["event"] == "push"
+               and run["status"] in ("queued", "in_progress") for run in runs)
+
+
+def wait_for_main(base, lookup, *, active=active_main, clock=time.monotonic, sleep=time.sleep):
+    # Check once even if the main run finished while this job was queued.
+    deadline = clock() + 25 * 60
+    while True:
+        analysis = lookup()
+        if analysis is not None:
+            return analysis
+        if clock() >= deadline or not active(base):
+            return None
+        sleep(min(30, max(0, deadline - clock())))
+
+
+def refresh_swift():
+    # Runs in parallel with tests on Linux. The original language plan
+    # remains authoritative on any error, timeout or missing evidence.
+    try:
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        base = event["pull_request"]["base"]
+        sha = os.environ["GITHUB_SHA"]
+        old = runpy.run_path(str(Path(__file__).with_name("ci-docs-only.py")))
+        paths = old["changed_paths"](os.environ["GITHUB_EVENT_NAME"], event)
+        values = {"languages": os.environ["LANGUAGES"]}
+        group = plan(paths, set())[0]
+        if (base["ref"] != "main" or not can_refresh(group, values, os.environ["GITHUB_EVENT_NAME"])
+                or "swift" in old["scope_for_paths"](paths)["languages"]):
+            return
+
+        def git(args):
+            return subprocess.check_output(["git", *args], timeout=15, stderr=subprocess.DEVNULL)
+
+        def api(path):
+            return json.loads(subprocess.check_output(["gh", "api", path], timeout=15))
+
+        def lookup():
+            row = old["main_baselines"](api).get("swift")
+            if row is None or row[1] != base["sha"]:
+                return None
+            return old["reusable_baselines"]({"swift": row}, sha, git).get("swift")
+
+        analysis_id = wait_for_main(base["sha"], lookup)
+        if analysis_id is None:
+            print("No verified Swift baseline available. Keeping the original scan.")
+            return
+        languages = json.loads(values["languages"])
+        languages.remove("swift")
+        baselines = json.loads(os.environ["BASELINES"])
+        baselines["swift"] = analysis_id
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print("languages=" + json.dumps(languages), file=output)
+            print("baselines=" + json.dumps(baselines), file=output)
+        print("Rechecked Swift inputs against the completed main analysis. SARIF validation still required.")
+    except (KeyError, ValueError, TypeError, AttributeError, OSError, subprocess.SubprocessError) as error:
+        print(f"::warning::Cannot refresh Swift baseline ({type(error).__name__}). Keeping the original scan.")
+
+
 def main():
     start = time.monotonic()
     try:
@@ -126,6 +205,10 @@ def main():
         group, previous, candidate, selected = "error", None, None, FULL
 
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        refresh = selected != FULL and can_refresh(group, values, os.environ.get("GITHUB_EVENT_NAME"))
+        package_tests = group == "package-tests" and selected != FULL
+        print(f"package_tests_only={str(package_tests).lower()}", file=output)
+        print(f"refresh_swift={str(refresh).lower()}", file=output)
         for key in ("docs_only", "languages", "codeql_baselines"):
             print(f"{key}={values[key]}", file=output)
         for key in CHECKS:
@@ -144,4 +227,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--refresh-swift"]:
+        refresh_swift()
+    else:
+        main()

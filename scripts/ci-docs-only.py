@@ -51,6 +51,13 @@ def full_scope():
     return {**{name: True for name in CHECKS}, "languages": list(LANGUAGES)}
 
 
+# Only Swift test sources in these SwiftPM targets are absent from app
+# and fuzz builds. Fixtures, manifests, new targets and tools stay broad.
+PACKAGE_TEST_ROOTS = tuple(f"CortaTerminal/Tests/{target}/" for target in (
+    "CortaIPCTests", "CortaSFTPTests", "CortaTerminalTests", "LicenseHeadersTests", "ReleaseCheckTests",
+))
+
+
 def scope_for_paths(paths):
     if not paths:
         return full_scope()
@@ -61,6 +68,9 @@ def scope_for_paths(paths):
             continue
         if path == "docs/CONFIGURATION.md":
             scope["app"] = True
+        elif (path.startswith(PACKAGE_TEST_ROOTS) and path.count("/") == 3
+              and path.endswith(".swift") and not path.endswith("Package.swift")):
+            scope.update(core=True, ssh=True)
         elif path.startswith("CortaTerminal/"):
             scope.update(core=True, app=True, ssh=True, fuzz=True)
             if path.endswith(".swift") and "/Tests/" not in path:
