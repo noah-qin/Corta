@@ -66,7 +66,7 @@ struct SFTPBrowserView: View {
         .sheet(item: conflictBinding) { prompt in
             ConflictSheet(prompt: prompt, model: model)
         }
-        .sheet(item: $model.textPrompt) { prompt in
+        .sheet(item: textPromptBinding) { prompt in
             TextPromptSheet(prompt: prompt, model: model)
         }
         .sheet(item: deleteBinding) { prompt in
@@ -105,6 +105,14 @@ struct SFTPBrowserView: View {
         return Binding(
             get: { model.conflictPrompts.first },
             set: { if $0 == nil, let presented { model.resolveConflict(presented, choice: .skip) } })
+    }
+
+    /// A sheet can write nil after a different rename or folder prompt opened.
+    var textPromptBinding: Binding<SFTPBrowserModel.TextPrompt?> {
+        let presented = model.textPrompt?.id
+        return Binding(
+            get: { model.textPrompt },
+            set: { if $0 == nil, let presented, model.textPrompt?.id == presented { model.textPrompt = nil } })
     }
 
     private var deleteBinding: Binding<SFTPBrowserModel.DeleteConfirmation?> {
