@@ -22,6 +22,14 @@ import Testing
 
 /// Submission failures need no Metal device or drawable.
 struct MetalSubmissionTests {
+    @Test func onlyAnUnstagedLaunchOrExplicitArchiveTestUsesDisk() {
+        let stage = URL(fileURLWithPath: "/tmp/test-stage", isDirectory: true)
+        #expect(!QuadPipelineCache.usesDiskArchive(stageDirectory: stage, exerciseArchive: false))
+        #expect(QuadPipelineCache.usesDiskArchive(stageDirectory: stage, exerciseArchive: true))
+        #expect(QuadPipelineCache.usesDiskArchive(stageDirectory: nil, exerciseArchive: false))
+        #expect(QuadPipelineCache.usesDiskArchive(stageDirectory: nil, exerciseArchive: true))
+    }
+
     @Test func rejectedRenderReleasesOnlyItsSlotWithoutCompletingOlderWork() {
         let feedback = Metal4Backend.FrameCompletion()
         let slot = DispatchSemaphore(value: 0)

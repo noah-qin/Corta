@@ -294,6 +294,9 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Development and staged launches skip the disk shader archive after a
+  startup crash in Metal while writing it. Panes still share pipelines
+  in memory. Installed releases keep their normal disk cache.
 - Selecting English on a Mac set to another language keeps Settings
   titles and the search field in English after relaunch.
 - Long paste warnings show the first line when they open and leave the

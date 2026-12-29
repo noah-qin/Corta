@@ -559,6 +559,13 @@ the edge density at 12 pt (`Shaders.metal`). Linear-space blending would
 need real stem darkening to look right and is not done
 (`QuadPipelineCache`).
 
+Each device shares compiled pipelines across panes. Normal installed
+releases also use a binary archive between launches. Development builds,
+test hosts and launches with an explicit `CORTA_STAGE_DIR` keep the
+in-process cache and skip disk archives. This avoids registering new paths
+for disposable stages after a startup crash in Metal archive serialization.
+Only the archive integration tests opt back in under a stage.
+
 ### 7.6 Ownership and synchronization
 
 Every mutable-state owner on the input/output path, and what makes each
