@@ -294,6 +294,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Escape dismisses the upload prompt for an edited remote file on
+  ordinary hosts without sending changes or discarding the local edit.
 - Terminal output with a missing colour component keeps the previous
   colour. An explicit zero and an empty colour-space ID still work.
 - Upload warnings for edited remote files name the upload and its

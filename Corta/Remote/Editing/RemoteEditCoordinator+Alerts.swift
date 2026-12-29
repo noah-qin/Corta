@@ -63,6 +63,17 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
     private static func promptToUpload(
         _ pending: RemoteEditCoordinator.PendingUpload, coordinator: RemoteEditCoordinator?
     ) {
+        let protected = productionLabel(pending.copy.host)
+        let alert = uploadAlert(pending, protected: protected)
+        if alert.runModal() == .alertFirstButtonReturn, protected == productionLabel(pending.copy.host) {
+            coordinator?.upload(pending)
+        } else {
+            coordinator?.dismissUpload(pending)
+        }
+    }
+
+    @MainActor
+    static func uploadAlert(_ pending: RemoteEditCoordinator.PendingUpload, protected: String?) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = L10n.text("remoteEdit.changed.title")
         alert.informativeText = L10n.format(
@@ -70,18 +81,16 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
             SSHTarget.displayName(forKey: pending.copy.host))
         let upload = alert.addButton(withTitle: L10n.text("remoteEdit.upload"))
         let dismiss = alert.addButton(withTitle: L10n.text("remoteEdit.dismiss"))
-        let protected = productionLabel(pending.copy.host)
         if let protected {
             alert.alertStyle = .warning
             alert.messageText = protected
             upload.hasDestructiveAction = true
             alert.requireExplicitChoice(cancel: dismiss)
-        }
-        if alert.runModal() == .alertFirstButtonReturn, protected == productionLabel(pending.copy.host) {
-            coordinator?.upload(pending)
         } else {
-            coordinator?.dismissUpload(pending)
+            // AppKit does not infer Escape from the localized “Not Now” title.
+            dismiss.keyEquivalent = "\u{1B}"
         }
+        return alert
     }
 
     @MainActor
