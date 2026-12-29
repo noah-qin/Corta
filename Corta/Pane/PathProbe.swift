@@ -27,19 +27,18 @@ nonisolated enum PathProbe {
     /// Checks started and not yet returned, against a cap.
     final class Budget: Sendable {
         let limit: Int
-        private let count = Mutex(0)
+        private let slots: DispatchSemaphore
 
-        init(limit: Int) { self.limit = limit }
-
-        func take() -> Bool {
-            count.withLock { count in
-                guard count < limit else { return false }
-                count += 1
-                return true
-            }
+        init(limit: Int) {
+            self.limit = limit
+            self.slots = DispatchSemaphore(value: limit)
         }
 
-        func give() { count.withLock { $0 -= 1 } }
+        func take(until deadline: DispatchTime = .now()) -> Bool {
+            slots.wait(timeout: deadline) == .success
+        }
+
+        func give() { slots.signal() }
     }
 
     /// Shared by every caller in the app.
@@ -84,15 +83,18 @@ nonisolated enum PathProbe {
     }
 
     /// `body`'s answer if it comes within `timeout`, else nil, on a thread of
-    /// its own under `budget`; no room in the budget is nil at once. What a
-    /// late `body` returns goes to `abandoned`, for a descriptor to be closed.
+    /// its own under `budget`. A full budget fails immediately by default.
+    /// A background worker may spend part of the same timeout waiting for a
+    /// slot. A late answer goes to `abandoned` so descriptors can be closed.
     static func answer<Answer: Sendable>(
         timeout: DispatchTimeInterval, budget: Budget = PathProbe.sharedBudget,
+        waitForBudget: Bool = false,
         abandoned: @escaping @Sendable (Answer) -> Void = { _ in },
         onBudgetExhausted: () -> Void = {},
         _ body: @escaping @Sendable () -> Answer
     ) -> Answer? {
-        guard budget.take() else {
+        let deadline = waitForBudget ? DispatchTime.now() + timeout : nil
+        guard budget.take(until: deadline ?? .now()) else {
             onBudgetExhausted()
             return nil
         }
@@ -109,7 +111,7 @@ nonisolated enum PathProbe {
             budget.give()
             done.signal()
         }
-        _ = done.wait(timeout: .now() + timeout)
+        _ = done.wait(timeout: deadline ?? (.now() + timeout))
         return slot.withLock { slot in
             slot.waiting = false
             return slot.answer

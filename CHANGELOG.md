@@ -20,6 +20,8 @@ Versioning for compatibility changes.
   Corta reports where to find both copies even after cancellation.
 - The release checker verifies the bundled CLI and simulator helper.
 - The settings page queues edits while the configuration file is busy.
+  A new edit made immediately after cancelling a save waits for the
+  earlier file reads to finish within the usual timeout.
   Retry keeps earlier failed edits. Import undo checks for external changes,
   and automatic update checks wait for readable preferences.
 - Explicit shortcuts from older configurations take precedence over new
