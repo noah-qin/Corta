@@ -50,6 +50,22 @@ struct ServerEnvironmentTests {
         #expect(!ServerEnvironments().destination(.unknown).needsConfirmation)
     }
 
+    @Test func uploadsNameTheActionAndKeepTheSameProtectionAsPaste() throws {
+        let rules = try #require(ServerEnvironments("production:api, staging:preview"))
+        let target = "alice@API:2222"
+        let live = rules.destination(.connected(target: target, directory: nil))
+        #expect(live.uploadChallenge == L10n.format("remoteEdit.confirmProductionUpload", target))
+        #expect(live.challenge == L10n.format("environment.confirm", target))
+        #expect(live.uploadChallenge != live.challenge)
+
+        let unknown = rules.destination(.unknown)
+        #expect(unknown.uploadChallenge == L10n.text("remoteEdit.confirmUnverifiedUpload"))
+        #expect(unknown.uploadChallenge != unknown.challenge)
+        #expect(rules.destination(.connected(target: "preview", directory: nil)).uploadChallenge == nil)
+        #expect(rules.destination(.local).uploadChallenge == nil)
+        #expect(ServerEnvironments().destination(.unknown).uploadChallenge == nil)
+    }
+
     @Test func checkAgainWhenHostChangesAndOnlyMatchWholeNames() throws {
         let rules = try #require(ServerEnvironments("production:api, staging:preview"))
         let staging = PaneRemoteState.connected(target: "preview", directory: nil)

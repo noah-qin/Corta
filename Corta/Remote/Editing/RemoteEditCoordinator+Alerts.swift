@@ -87,7 +87,7 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
     @MainActor
     private static func productionLabel(_ host: String) -> String? {
         let rules = ConfigurationStore.shared.configuration.serverEnvironments
-        return rules.destination(.connected(target: host, directory: nil)).challenge
+        return rules.destination(.connected(target: host, directory: nil)).uploadChallenge
     }
 
     /// The conflict alert: upload anyway, download again (not for a deleted
