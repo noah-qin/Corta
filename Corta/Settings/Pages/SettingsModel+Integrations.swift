@@ -50,6 +50,10 @@ extension SettingsModel {
                 message: L10n.format(
                     "settings.status.shellIntegrationInstalled", path),
                 actionTitle: L10n.text("settings.action.remove"))
+        case .incomplete(let path):
+            shellIntegrationStatus = RowStatus(
+                kind: .failed,
+                message: L10n.format("settings.status.shellIntegrationIncomplete", path))
         case .unreadable(let path):
             shellIntegrationStatus = RowStatus(
                 kind: .failed,
@@ -76,7 +80,7 @@ extension SettingsModel {
             switch integration.status() {
             case .notInstalled, .conflicting, .outdated: integration.install()
             case .installed: integration.uninstall()
-            case .unreadable: []
+            case .unreadable, .incomplete: []
             }
         }
     }

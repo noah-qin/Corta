@@ -235,9 +235,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let turningOn = !ConfigurationStore.shared.configuration.secureKeyboardEntry
         guard saveFromMenu({ $0.secureKeyboardEntry = turningOn }) else { return }
         // A toast, because the effect itself is invisible.
-        let key = turningOn ? "secureInput.toast.on" : "secureInput.toast.off"
-        NSApp.keyWindow?.terminalSplit?
-            .focusedPane?.terminalView?.showToast(L10n.text(key))
+        let input = SecureInput.shared
+        NSApp.keyWindow?.terminalSplit?.focusedPane?.terminalView?.showToast(
+            L10n.text(input.statusMessageKey), kind: input.engaged == turningOn ? .confirmation : .warning)
     }
 
     @objc func selectTheme(_ sender: NSMenuItem) {
@@ -374,7 +374,7 @@ extension AppDelegate: NSMenuItemValidation {
                 Configuration.Appearance.allCases[menuItem.tag] == configuration.appearance
                 ? .on : .off
         case #selector(toggleSecureKeyboardEntry(_:)):
-            menuItem.state = configuration.secureKeyboardEntry ? .on : .off
+            menuItem.state = SecureInput.shared.menuState
         default:
             break
         }

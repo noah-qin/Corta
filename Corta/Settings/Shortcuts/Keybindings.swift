@@ -70,6 +70,9 @@ nonisolated struct Shortcut: Equatable, Sendable {
         var parts = trimmed.components(separatedBy: "+")
         if parts.count > 1, parts.last?.isEmpty == true {
             parts.removeLast()
+            // Only "+" and a final "++" spell a literal plus. Never
+            // replace a modifier (or an unknown token) in a partial binding.
+            guard parts.last == "" else { return nil }
             parts[parts.count - 1] = "+"
         }
         guard let last = parts.popLast() else { return nil }

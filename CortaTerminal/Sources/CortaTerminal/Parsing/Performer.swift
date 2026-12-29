@@ -297,6 +297,11 @@ struct Performer: ParserPerformer, Sendable {
             consumed = 0
         } else {
             guard let (found, count) = Self.extendedColor(parameters, at: index) else { return nil }
+            // A semicolon colour needs plain operands. A colon inside one
+            // can otherwise shift an RGB component into the next SGR code.
+            if parameters.hasSubparameters {
+                for offset in 2...count where parameters.isSubparameter(index + offset) { return nil }
+            }
             color = found
             consumed = count - 1
         }

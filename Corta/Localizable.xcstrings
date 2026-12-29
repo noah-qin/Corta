@@ -41528,6 +41528,124 @@
         }
       }
     },
+    "secureInput.toast.inactive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secure Keyboard Entry is not active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "安全键盘输入尚未生效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "安全鍵盤輸入尚未生效"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "セキュアキーボード入力は有効になっていません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "보안 키보드 입력이 활성화되지 않았습니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die sichere Tastatureingabe ist nicht aktiv"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La saisie sécurisée au clavier est inactive"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La entrada segura de teclado no está activa"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A entrada segura pelo teclado não está ativa"
+          }
+        }
+      }
+    },
+    "secureInput.toast.stillOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secure Keyboard Entry is still active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "安全键盘输入仍处于开启状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "安全鍵盤輸入仍處於開啟狀態"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "セキュアキーボード入力は引き続き有効です"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "보안 키보드 입력이 여전히 활성화되어 있습니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die sichere Tastatureingabe ist weiterhin aktiv"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La saisie sécurisée au clavier reste active"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La entrada segura de teclado sigue activa"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A entrada segura pelo teclado continua ativa"
+          }
+        }
+      }
+    },
     "secureInput.toast.on": {
       "extractionState": "manual",
       "localizations": {
@@ -53118,6 +53236,65 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "O Corta não consegue ler %@ como texto UTF-8, então não vai sobrescrevê-lo. Corrija ou remova o arquivo para alterar os ajustes aqui."
+          }
+        }
+      }
+    },
+    "settings.status.shellIntegrationIncomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the shell integration markers in %@. Corta can’t identify a single complete block to edit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "请检查 %@ 中的 Shell 集成标记。Corta 无法确定唯一且完整的配置块。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請檢查 %@ 中的 Shell 整合標記。Corta 無法辨識唯一且完整的設定區塊。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ のシェル統合マーカーを確認してください。編集できる完全なブロックを 1 つに特定できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@의 셸 통합 표시를 확인하세요. 편집할 완전한 블록 하나를 식별할 수 없습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Prüfe die Markierungen für die Shell-Integration in %@. Corta kann keinen eindeutigen vollständigen Block erkennen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vérifiez les marqueurs d’intégration du shell dans %@. Corta ne peut pas identifier un bloc complet unique."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Revisa los marcadores de integración del shell en %@. Corta no puede identificar un único bloque completo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Verifique os marcadores de integração do shell em %@. O Corta não consegue identificar um único bloco completo."
           }
         }
       }
