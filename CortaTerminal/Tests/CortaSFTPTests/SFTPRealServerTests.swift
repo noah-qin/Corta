@@ -42,10 +42,12 @@ struct SFTPRealServerTests {
     }
 
     /// A connection whose "ssh" is the server itself.
-    private static func connect(root: URL) async throws -> SFTPConnection {
+    private static func connect(root: URL, limit: UInt64? = nil) async throws -> SFTPConnection {
+        var configuration = SFTPTransferEngine.Configuration()
+        configuration.maximumDownloadBytes = limit
         let client = SFTPConnection(
             host: "local", sshExecutable: server, arguments: ["-d", root.path],
-            environment: ProcessInfo.processInfo.environment)
+            environment: ProcessInfo.processInfo.environment, engineConfiguration: configuration)
         _ = try await client.connect()
         return client
     }
@@ -439,5 +441,62 @@ extension SFTPRealServerTests {
             return
         }
         #expect(diagnostics.contains("Permission denied"))
+    }
+}
+
+extension SFTPRealServerTests {
+    @Test("the managed download limit admits exactly 64 MiB and preserves the destination above it")
+    func managedDownloadBoundary() async throws {
+        let root = try Self.makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let limit: UInt64 = 64 * 1024 * 1024
+        let client = try await Self.connect(root: root, limit: limit)
+        defer { client.close() }
+        let source = root.appendingPathComponent("srv/app/source")
+        let destination = root.appendingPathComponent("copy")
+        try Data([42]).write(to: source)
+        let handle = try FileHandle(forWritingTo: source)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: limit)
+        let receipt = try await client.download(
+            remotePath: source.path, to: destination, policy: .fail, partialDisposition: .remove, progress: nil)
+        #expect(receipt.bytesTransferred == limit)
+        #expect(FileManager.default.contentsEqual(atPath: source.path, andPath: destination.path))
+
+        let marker = Data("previous copy".utf8)
+        try marker.write(to: destination)
+        try handle.truncate(atOffset: limit + 1)
+        await #expect(throws: SFTPError.localIOFailed(operation: "download size limit", code: EFBIG)) {
+            try await client.download(
+                remotePath: source.path, to: destination, policy: .overwrite,
+                partialDisposition: .remove, progress: nil)
+        }
+        #expect(try Data(contentsOf: destination) == marker)
+    }
+
+    @Test("empty hidden files round-trip without replacing a same-name file")
+    func emptyHiddenFile() async throws {
+        let root = try Self.makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let client = try await Self.connect(root: root)
+        defer { client.close() }
+        let source = root.appendingPathComponent(".empty")
+        let remote = root.appendingPathComponent("srv/app/.empty")
+        let destination = root.appendingPathComponent("srv/.empty")
+        try Data().write(to: source)
+        let upload = try await client.upload(
+            from: source, to: remote.path, policy: .fail, partialDisposition: .remove, progress: nil)
+        #expect(upload.bytesTransferred == 0)
+        #expect(try Data(contentsOf: remote).isEmpty)
+        try Data([42]).write(to: destination)
+        await #expect(throws: SFTPError.self) {
+            try await client.download(
+                remotePath: remote.path, to: destination, policy: .fail, partialDisposition: .remove, progress: nil)
+        }
+        #expect(try Data(contentsOf: destination) == Data([42]))
+        let download = try await client.download(
+            remotePath: remote.path, to: destination, policy: .overwrite, partialDisposition: .remove, progress: nil)
+        #expect(download.bytesTransferred == 0)
+        #expect(try Data(contentsOf: destination).isEmpty)
     }
 }

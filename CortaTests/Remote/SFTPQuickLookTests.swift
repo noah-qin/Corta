@@ -289,3 +289,37 @@ struct SFTPQuickLookTests {
         #expect(!FileManager.default.fileExists(atPath: shared.path))
     }
 }
+
+extension SFTPQuickLookTests {
+    @Test("Preview and Share follow the current single regular file selection")
+    func previewAndShareMenu() async throws {
+        let fake = FakeSFTPClient()
+        fake.listings["/srv/app"] = [
+            makeEntry("regular"), makeEntry("folder", permissions: 0o040755),
+            makeEntry("link", permissions: 0o120777),
+        ]
+        let model = await connectedModel(fake: fake)
+        defer { model.disconnect() }
+        await model.entryPreparation?.value
+        let owner = SFTPListingTable.Coordinator(model)
+        owner.rows = Array(model.listedEntries)
+        let table = SFTPTableView()
+        table.owner = owner
+        table.dataSource = owner
+        table.delegate = owner
+        table.allowsMultipleSelection = true
+        table.reloadData()
+        let file = try #require(owner.rows.firstIndex { $0.name == "regular" })
+        let folder = try #require(owner.rows.firstIndex { $0.name == "folder" })
+        let link = try #require(owner.rows.firstIndex { $0.name == "link" })
+        for rows in [[file], [folder], [link], [file, folder], [file]] {
+            table.selectRowIndexes(IndexSet(rows), byExtendingSelection: false)
+            let menu = try #require(table.contextMenu(forRow: rows[0]))
+            for key in ["preview", "share"] {
+                let item = try #require(menu.items.first { $0.representedObject as? String == key })
+                #expect(item.isEnabled == (rows == [file]))
+            }
+        }
+        #expect(model.transfers.isEmpty)
+    }
+}

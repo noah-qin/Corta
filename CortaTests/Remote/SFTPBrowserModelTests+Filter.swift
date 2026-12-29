@@ -36,6 +36,73 @@ extension SFTPBrowserModelTests {
         model.requestEdit()
     }
 
+    @Test("byte-distinct remote folders do not share selections, filters or upload refreshes")
+    func distinctRemotePaths() async {
+        let fake = FakeSFTPClient()
+        let first = "/srv/é"
+        let second = "/srv/e\u{301}"
+        fake.listings[first] = [makeEntry("same")]
+        let model = await connectedModel(fake: fake, startDirectory: first)
+        defer { model.disconnect() }
+        model.filterDirectory("same")
+        await model.entryPreparation?.value
+        model.selection = ["same"]
+        model.navigate(to: second)
+        #expect(model.isNavigating)
+        await model.loadTask?.value
+        #expect(model.currentPath.utf8.elementsEqual(second.utf8))
+        #expect(model.filterText.isEmpty)
+        #expect(model.selection.isEmpty)
+        #expect(!model.canDownloadSelection)
+        model.uploadFinished(in: first)
+        #expect(model.uploadRefresh == nil)
+        model.navigateBack()
+        await model.loadTask?.value
+        #expect(model.currentPath.utf8.elementsEqual(first.utf8))
+    }
+
+    @Test func historyKeepsTheLastFiftySuccessfulSteps() async {
+        let fake = FakeSFTPClient()
+        let model = await connectedModel(fake: fake, startDirectory: "/")
+        defer { model.disconnect() }
+        model.navigateUp()
+        #expect(model.backStack.isEmpty)
+        for index in 1...52 {
+            model.navigate(to: "/目录 \(index)")
+            await model.loadTask?.value
+        }
+        #expect(model.backStack == (2...51).map { "/目录 \($0)" })
+        model.navigateBack()
+        await model.loadTask?.value
+        #expect(model.currentPath == "/目录 51")
+        #expect(model.forwardStack == ["/目录 52"])
+    }
+
+    @Test(arguments: [1_999, 2_000, 2_001])
+    func selectAllStaysOnTheVisiblePage(_ count: Int) async {
+        let fake = FakeSFTPClient()
+        fake.listings["/srv/app"] = (0..<count).map { makeEntry("item-\($0)") } + [makeEntry(".hidden")]
+        let model = await connectedModel(fake: fake)
+        defer { model.disconnect() }
+        await model.entryPreparation?.value
+        #expect(model.listingPageCount == (count > 2_000 ? 2 : 1))
+        model.selection = Set(model.listedEntries.map(\.id))
+        let firstPage = model.selection
+        model.showListingPage(-1)
+        model.showListingPage(model.listingPageCount)
+        #expect(model.listingPage == 0)
+        #expect(model.selection == firstPage)
+        #expect(model.selectedEntries.count == min(count, 2_000))
+        #expect(!firstPage.contains(".hidden"))
+        if count > 2_000 {
+            model.showListingPage(1)
+            #expect(model.selection.isEmpty)
+            #expect(model.visibleEntries(for: firstPage).isEmpty)
+            model.selection = Set(model.listedEntries.map(\.id))
+            #expect(model.selectedEntries.map(\.name) == ["item-2000"])
+        }
+    }
+
     @Test("filename filtering spans pages and restores the previous page without listing again")
     func filterAcrossPages() async throws {
         let fake = FakeSFTPClient()

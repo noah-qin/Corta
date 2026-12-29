@@ -65,6 +65,8 @@ struct SFTPBrowserFormattingTests {
 
     @Test("keep-both candidates count up from 2 and keep the extension")
     func keepBothNames() {
+        #expect(SFTPBrowserModel.keepBothCandidate("/.env", attempt: 1) == "/.env 2")
+        #expect(SFTPBrowserModel.keepBothCandidate("/report.pdf", attempt: 2) == "/report 3.pdf")
         #expect(
             SFTPBrowserModel.keepBothCandidate("/tmp/report.pdf", attempt: 1)
                 == "/tmp/report 2.pdf")
