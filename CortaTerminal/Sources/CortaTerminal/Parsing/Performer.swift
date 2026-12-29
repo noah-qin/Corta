@@ -219,9 +219,11 @@ struct Performer: ParserPerformer, Sendable {
             break
         }
     }
+}
 
-    // MARK: - SGR
+// MARK: - SGR
 
+extension Performer {
     /// SGR — ECMA-48 §8.3.117, plus the xterm 256-colour and direct-colour
     /// extensions.
     ///
