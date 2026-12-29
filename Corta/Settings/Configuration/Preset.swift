@@ -131,6 +131,12 @@ nonisolated extension Preset {
     }
 
     var hasRepresentableValues: Bool {
+        // The model can also receive a preset directly. Its arguments and
+        // environment keys must survive the file's space and "=" delimiters.
+        guard arguments.allSatisfy({ !$0.isEmpty && !$0.contains(where: \.isWhitespace) }),
+              environment.keys.allSatisfy({ key in
+                  !key.isEmpty && !key.contains(where: { $0.isWhitespace || $0 == "=" || $0 == "\0" })
+              }) else { return false }
         let values = [shell, directory, arguments.joined(separator: " ")].compactMap { $0 }
         return (values + environment.values).allSatisfy { value in
             value == value.trimmingCharacters(in: .whitespaces)

@@ -42,6 +42,23 @@ struct SettingsRoundTripTests {
         }
     }
 
+    @Test func directPresetSavesRejectLossyArgumentAndKeyBoundaries() {
+        var preset = Preset(name: "demo")
+        for arguments in [["two words"], ["one", "", "two"], ["a\tb"]] {
+            preset.arguments = arguments
+            #expect(!preset.hasRepresentableValues)
+        }
+        preset.arguments = ["-l", "-i"]
+        for key in ["", "BAD=KEY", "VAR ", "BAD\nKEY", "A\0B"] {
+            preset.environment = [key: "value"]
+            #expect(!preset.hasRepresentableValues)
+        }
+        preset.environment = ["FIRST": "a=b", "OTHER": "#abc"]
+        #expect(preset.hasRepresentableValues)
+        let text = preset.serializedLines.joined(separator: "\n")
+        #expect(Configuration.parse(text).configuration.presets == [preset])
+    }
+
     @Test func symbolBindingsSurviveConfigComments() throws {
         for key in ["#", "+", "=", ",", ";", "/"] {
             var configuration = Configuration()
