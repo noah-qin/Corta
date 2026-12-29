@@ -104,6 +104,7 @@ extension SimulatorMotionTests {
         #expect(sidebar.model.orientation == .landscapeRight)
         sidebar.rotateDevice(.left)
         await sidebar.rotationTask?.value
+        try await checkTablet(sidebar, window, name: "restored")
         #expect(sidebar.model.orientation == .portrait)
     }
 
@@ -120,6 +121,8 @@ extension SimulatorMotionTests {
         let screenRect = window.convertToScreen(view.convert(view.bounds, to: nil))
         let physical = screen.convertRectToBacking(screenRect)
         let clipped = window.convertToBacking(view.convert(view.visibleRect, to: nil))
+        try #require(window.occlusionState.contains(.visible) && !clipped.isEmpty)
+        try #require(native.width > 0 && native.height > 0 && sidebar.liveDisplayController.renderer.hasPresented)
         print("Corta iPad screen", physical, "visible", clipped, "scale", window.backingScaleFactor)
         for edge in [physical.minX, physical.maxX, physical.minY, physical.maxY] {
             #expect(abs(edge - edge.rounded()) < 0.001)

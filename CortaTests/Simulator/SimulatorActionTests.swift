@@ -67,6 +67,34 @@ struct SimulatorActionTests {
         #expect(sidebar.model.hidError == nil)
     }
 
+    @Test(arguments: [true, false])
+    func switchingBackDuringAPKInstallInvalidatesTheResult(fails: Bool) async throws {
+        let sidebar = SimulatorSidebarViewController()
+        let model = sidebar.model
+        defer { model.device = nil }
+        let original = CortaIPCDevice(
+            udid: "android:Twin", name: "Twin", runtime: "35", state: "Booted", platform: "android")
+        var other = original
+        other.udid = "android:twin"
+        model.device = original
+        let target = try #require(model.actionTarget)
+        let apk = URL(fileURLWithPath: "/demo.apk")
+        var dispatched = false
+        await sidebar.installAndLaunchDroppedApp(apk, target: target) { url in
+            #expect(url == apk)
+            dispatched = true
+            model.device = other
+            model.device = original
+            model.bundleId = "current"
+            if fails { throw CocoaError(.fileReadUnknown) }
+            return "obsolete"
+        }
+        #expect(dispatched)
+        #expect(model.actionTarget != target)
+        #expect(model.bundleId == "current")
+        #expect(model.toastMessage == nil && model.hidError == nil && model.actionIssue == nil)
+    }
+
     @Test func targetsExpireAcrossWindowsPlatformChangesAndClose() throws {
         let model = SimulatorSidebarModel()
         let other = SimulatorSidebarModel()
@@ -99,6 +127,17 @@ extension SimulatorActionTests {
         #expect(!inventory.canUninstall(app))
         inventory.apps = [system]
         #expect(!inventory.canUninstall(app))
+    }
+
+    @Test func aReplacementWithTheSameBundleIDNeedsFreshUninstallConfirmation() {
+        let pending = SimulatorInstalledApp(bundleID: "one", name: "App", version: "1", isSystem: false, path: nil)
+        let update = SimulatorInstalledApp(bundleID: "one", name: "App", version: "2", isSystem: false, path: nil)
+        var inventory = SimulatorAppInventory(apps: [pending])
+        #expect(inventory.canUninstall(pending))
+        inventory.beginReload()
+        inventory.apps = [update]
+        #expect(!inventory.canUninstall(pending))
+        #expect(inventory.canUninstall(update))
     }
 
     @Test func duplicateNamesUseOnlyEnoughIdentityToDistinguishTargets() {

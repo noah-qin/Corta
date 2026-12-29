@@ -221,7 +221,9 @@ struct AndroidSkinTests {
             #expect(AndroidDisplayGeometry.parse(display(unknown), panel: panel)?.camera == nil)
         }
     }
+}
 
+extension AndroidSkinTests {
     @MainActor
     @Test("A rotated tablet snapshot and live stream use the same natural panel")
     func rotatedTablet() throws {
@@ -282,9 +284,13 @@ struct AndroidSkinTests {
         #expect(official.screenClipRadii == .uniform(official.screen.width * 4 / size.width))
         model.frameStyle = .screen
         #expect(AndroidStageFrame(model: model, layout: layout) == nil)
+        model.androidDisplay = .init(rotation: 3, folded: CGRect(x: 0, y: 0, width: 12, height: 24))
+        model.androidTurnDegrees = 90
         model.device = CortaIPCDevice(udid: "android:other", name: "Other", runtime: "37",
                                       state: "Booted", platform: "android")
         #expect(model.chromeProfile.androidSkin == nil && model.chromeProfile.androidCamera == nil)
+        #expect(model.androidDisplay == AndroidEmulatorMessages.Display())
+        #expect(model.androidTurnDegrees == 0)
         #expect(model.frameStyle == .screen)
         model.device = nil
         #expect(model.frameStyle == .screen)
