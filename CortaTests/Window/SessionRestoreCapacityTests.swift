@@ -36,11 +36,13 @@ struct SessionRestoreCapacityTests {
     @Test func missingDirectoryRepairKeepsGroupedTabsAndPendingWorkspace() throws {
         defer { try? FileManager.default.removeItem(at: store.directory) }
         let slot = WorkspaceSlot(id: UUID(), pending: .manualRemote(fallbackDirectory: nil))
+        // A pending workspace never persists a live directory. Exercise directory
+        // repair on its local neighbour and verify both panes survive the reload.
         func layout(_ path: String?) -> PaneLayout {
             .split(
                 vertical: true, position: 0.25,
-                first: .pane(directory: path, isFocused: true, workspace: slot),
-                second: .pane(directory: nil, presetName: "work"))
+                first: .pane(directory: nil, isFocused: true, workspace: slot),
+                second: .pane(directory: path, presetName: "work"))
         }
         var selected = state(0)
         selected.layout = layout(store.directory.appendingPathComponent("removed").path)
