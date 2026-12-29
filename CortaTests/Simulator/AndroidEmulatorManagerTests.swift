@@ -171,11 +171,12 @@ struct AndroidEmulatorManagerTests {
             .appendingPathComponent("corta-avd-test-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
+        let abi = AndroidEmulatorManager.preferredABI
         let image = AndroidSystemImage(
             apiLevel: "37.0",
             tag: "google_apis_playstore",
-            abi: "arm64-v8a",
-            relativeSysdir: "system-images/android-37.0/google_apis_playstore/arm64-v8a/")
+            abi: abi,
+            relativeSysdir: "system-images/android-37.0/google_apis_playstore/\(abi)/")
         let udid = try await AndroidEmulatorManager.createAVD(
             name: "Test Phone",
             preset: AndroidDevicePreset.presets[0],
@@ -186,7 +187,16 @@ struct AndroidEmulatorManagerTests {
         #expect(FileManager.default.fileExists(atPath: tempRoot
             .appendingPathComponent("Test_Phone.avd/config.ini").path))
 
+        let config = tempRoot.appendingPathComponent("Test_Phone.avd/config.ini")
+        let original = try Data(contentsOf: config)
+        let twin = try await AndroidEmulatorManager.createAVD(
+            name: "Test Phone", preset: AndroidDevicePreset.presets[0],
+            systemImage: image, avdRootOverride: tempRoot)
+        #expect(twin == "android:Test_Phone_2")
+        try await AndroidEmulatorManager.deleteAVD(udid: twin, avdRootOverride: tempRoot)
+        #expect(try Data(contentsOf: config) == original)
         try await AndroidEmulatorManager.deleteAVD(udid: udid, avdRootOverride: tempRoot)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: tempRoot.path).isEmpty)
         #expect(!FileManager.default.fileExists(atPath: tempRoot.appendingPathComponent("Test_Phone.ini").path))
         #expect(!FileManager.default.fileExists(atPath: tempRoot.appendingPathComponent("Test_Phone.avd").path))
     }

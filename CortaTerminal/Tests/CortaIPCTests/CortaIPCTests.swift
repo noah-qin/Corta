@@ -240,3 +240,22 @@ struct CortaIPCTests {
         }
     }
 }
+
+extension CortaIPCTests {
+    @Test func ambiguousDeviceOptionsFailBeforeDispatch() {
+        let commands = [
+            ["run"], ["screenshot"], ["tap", "--x", "1", "--y", "0"],
+            ["swipe", "--from-x", "0", "--from-y", "0", "--to-x", "1", "--to-y", "1"],
+        ]
+        for command in commands {
+            for options in [["--udid", "android:Twin", "--udid", "android:twin"], ["--udid", "--json"]] {
+                let args = ["sim"] + command + options + ["--selection-epoch", "7"]
+                #expect(throws: CortaCLICommand.ParseError.self) { try CortaCLICommand.parse(args).get() }
+            }
+        }
+        for option in ["--device", "--platform"] {
+            let args = ["sim", "run", option, "ios", option, "android"]
+            #expect(throws: CortaCLICommand.ParseError.self) { try CortaCLICommand.parse(args).get() }
+        }
+    }
+}

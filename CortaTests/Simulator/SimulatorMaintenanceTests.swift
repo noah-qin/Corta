@@ -225,3 +225,47 @@ extension SimulatorMaintenanceTests {
         #expect(try Data(contentsOf: files[0]) == Data("recover".utf8))
     }
 }
+
+extension SimulatorMaintenanceTests {
+    @Test func displayChangesAndRecordingsShareTheSameDeviceKey() throws {
+        let recordings = SimulatorRecordings()
+        try recordings.beginDisplayChange("abcd")
+        #expect(recordings.blocksPose("ABCD"))
+        #expect(throws: CortaIPCError.self) { try recordings.beginDisplayChange("ABCD") }
+        recordings.endDisplayChange("ABCD")
+        #expect(!recordings.blocksPose("abcd"))
+        try recordings.beginDisplayChange("abcd")
+        defer { recordings.endDisplayChange("abcd") }
+        #expect(throws: CortaIPCError.self) {
+            let entry = try recordings.reserve("ABCD", owner: "pane", destination: root)
+            recordings.abandonStartup(entry, id: "ABCD")
+        }
+        try recordings.beginDisplayChange("android:Twin")
+        defer { recordings.endDisplayChange("android:Twin") }
+        let other = try recordings.reserve("android:twin", owner: "pane", destination: root)
+        recordings.abandonStartup(other, id: "android:twin")
+    }
+
+    @Test func closingOneOwnerDuringStartupLeavesOtherWindowsAlone() throws {
+        let recordings = SimulatorRecordings()
+        let tracker = SimulatorLifecycleTracker()
+        let first = UUID()
+        let second = UUID()
+        tracker.attach(device, window: first)
+        tracker.attach(device, window: second)
+        tracker.markBootedByCorta(udid: device)
+        #expect(!tracker.canClose(device, releasing: first))
+        let entry = try recordings.reserve(device, owner: "pane", destination: root)
+        defer { recordings.abandonStartup(entry, id: device) }
+        let other = try recordings.reserve("android:twin", owner: "other", destination: root)
+        defer { recordings.abandonStartup(other, id: "android:twin") }
+        recordings.retirePane("pane")
+        tracker.attach(nil, window: first)
+        #expect(entry.stopRequested && entry.retired)
+        #expect(!other.stopRequested && !other.retired)
+        #expect(recordings.state(device, owner: "other") == "busy")
+        #expect(throws: CortaIPCError.self) { try recordings.beginDisplayChange(device) }
+        #expect(tracker.canClose(device, releasing: second))
+        #expect(!tracker.canClose("android:twin", releasing: second))
+    }
+}

@@ -408,6 +408,7 @@ extension SimulatorRecordings {
     /// The UI and IPC can request a change on the same device concurrently.
     /// Claim it before either path suspends to query the current display.
     func beginDisplayChange(_ id: String) throws {
+        let id = id.simulatorKey
         guard !isBusy(id) else {
             throw CortaIPCError(code: "RECORD_BUSY", message: "Stop recording before switching panels.")
         }
@@ -417,12 +418,13 @@ extension SimulatorRecordings {
     }
 
     func blocksPose(_ id: String) -> Bool {
-        isBusy(id) || changingDisplays.contains(id)
+        isBusy(id) || changingDisplays.contains(id.simulatorKey)
     }
 
     /// The native control has no public "settled" callback. Protect only
     /// concurrent capture and CLI requests, never block the next native tap.
     func nativeInteraction(_ id: String, recovery: SimulatorPoseRecovery? = nil) {
+        let id = id.simulatorKey
         guard !blocksPose(id) else { return }
         nativeChanges[id]?.cancel()
         nativeChanges[id] = Task { [weak self] in
@@ -438,6 +440,6 @@ extension SimulatorRecordings {
     }
 
     func endDisplayChange(_ id: String) {
-        changingDisplays.remove(id)
+        changingDisplays.remove(id.simulatorKey)
     }
 }
