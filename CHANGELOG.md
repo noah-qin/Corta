@@ -294,6 +294,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Upload warnings for edited remote files name the upload and its
+  destination, including when a remote version has changed.
 - Development and staged launches skip the disk shader archive after a
   startup crash in Metal while writing it. Panes still share pipelines
   in memory. Installed releases keep their normal disk cache.

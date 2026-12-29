@@ -66,6 +66,14 @@ nonisolated struct ServerEnvironments: Equatable, Sendable {
             default: nil
             }
         }
+
+        var uploadChallenge: String? {
+            guard needsConfirmation else { return nil }
+            if case .connected(let key, _) = self {
+                return L10n.format("remoteEdit.confirmProductionUpload", SSHTarget.displayName(forKey: key))
+            }
+            return L10n.text("remoteEdit.confirmUnverifiedUpload")
+        }
     }
 
     enum ParseError: Error, Equatable, Sendable {
