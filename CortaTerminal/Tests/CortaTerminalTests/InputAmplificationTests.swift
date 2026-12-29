@@ -128,8 +128,11 @@ struct InputAmplificationTests {
         terminal.feed(Array(String(repeating: cell, count: columns * rows - 1).utf8))
         let start = SuspendingClock.now
         let line = terminal.grid.logicalLine(containing: rows - 1)
-        #expect(SuspendingClock.now - start < .seconds(1))
+        let elapsed = SuspendingClock.now - start
+        let budget = isRunningUnderSanitizer ? testTimeout(1) : .seconds(1)
+        #expect(elapsed < budget)
         #expect(line.text.count == columns * rows - 1)
+        #expect(line.text.unicodeScalars.count == (columns * rows - 1) * GraphemeTable.maximumClusterScalars)
         #expect(line.position(at: columns)?.row == 1)
         #expect(line.position(at: columns)?.column == 0)
     }

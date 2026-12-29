@@ -14,7 +14,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import Darwin
 import Foundation
 import Testing
 
@@ -165,25 +164,28 @@ struct SearchTests {
     @Test("a near-miss query on a long line is linear and stops when asked")
     func nearMissOnALongLineStopsWhenAsked() {
         var terminal = Terminal(rows: 50, columns: 80, scrollbackLimit: 4096)
-        terminal.feed([UInt8](repeating: UInt8(ascii: "a"), count: 131_072))
+        let input = [UInt8](repeating: UInt8(ascii: "a"), count: 131_072)
+        terminal.feed(input)
         let query = String(repeating: "a", count: 4095) + "b"
+        var fullScanPolls = 0
         let started = SuspendingClock.now
-        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-        let matches = Search.find(query, in: terminal.grid)
-        let cpu = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpuStart)
+        let matches = Search.find(query, in: terminal.grid, shouldStop: {
+            fullScanPolls += 1
+            return false
+        })
         let elapsed = started.duration(to: .now)
         #expect(matches.isEmpty)
-        // Keep the same bound on the scan's work even if a sanitizer
-        // and other parallel tests compete for this thread's time.
-        #expect(cpu < .seconds(2))
+        // One poll before the line, then one for each full interval scanned.
+        #expect(fullScanPolls == 1 + input.count / Search.stopPollInterval)
         let budget = isRunningUnderSanitizer ? testTimeout(2) : .seconds(2)
         #expect(elapsed < budget)
 
         var polls = 0
-        _ = Search.find(query, in: terminal.grid, shouldStop: {
+        let cancelled = Search.find(query, in: terminal.grid, shouldStop: {
             polls += 1
             return polls > 1
         })
+        #expect(cancelled.isEmpty)
         // The first poll is before the line; the second, inside it, stops it.
         #expect(polls == 2)
     }
