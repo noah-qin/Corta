@@ -123,19 +123,26 @@ extension SSHAskpassBrokerTests {
     /// The limit is on the whole request: a byte every so often used to reset it.
     @Test func aRequestHasOneDeadlineHoweverItDribbles() throws {
         var pair: [Int32] = [0, 0]
-        #expect(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0)
-        defer { pair.forEach { close($0) } }
+        try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0)
         let writer = pair[1]
-        let dribble = Thread {
+        let stop = DispatchSemaphore(value: 0)
+        let dribble = DispatchWorkItem { @Sendable in
             var byte = UInt8(ascii: "x")
             for _ in 0..<40 {
                 guard write(writer, &byte, 1) == 1 else { return }
-                Thread.sleep(forTimeInterval: 0.05)
+                if stop.wait(timeout: .now() + .milliseconds(50)) == .success { return }
             }
             // So a reader with no deadline fails this test rather than hanging it.
             shutdown(writer, SHUT_WR)
         }
-        dribble.start()
+        DispatchQueue.global(qos: .userInitiated).async(execute: dribble)
+        defer {
+            // Closing the reader during a write can raise SIGPIPE. Keep both
+            // descriptors alive until the last write or shutdown has returned.
+            stop.signal()
+            dribble.wait()
+            pair.forEach { close($0) }
+        }
         let clock = SuspendingClock()
         var line: Data? = Data()
         let elapsed = clock.measure {
