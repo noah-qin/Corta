@@ -67,6 +67,10 @@ final class PastePreviewScrollView: NSScrollView {
     private func showFirstLine() {
         guard let preview = documentView as? NSTextView else { return }
         preview.setSelectedRange(NSRange(location: 0, length: 0))
+        // Let TextKit resolve the first line before the clip view gets
+        // its final origin. A pending scroll to the old selection can
+        // otherwise move the viewport again on macOS 26.
+        preview.scrollToBeginningOfDocument(nil)
         contentView.scroll(to: .zero)
         reflectScrolledClipView(contentView)
     }
