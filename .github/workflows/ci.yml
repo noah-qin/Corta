@@ -19,10 +19,9 @@ name: CI
 # PRs validate source; main pushes test what each merge changed, run the
 # Release-only hot-path allocation suite, and update CodeQL baselines for
 # languages whose analysed inputs changed since main's last analysis of them.
-# A PR uploads that analysis for a language it leaves unchanged — and for
-# Swift and C/C++, built on macOS, even one it changes, unless it changes the
-# analysis pipeline (`scripts/ci-docs-only.py`): main scans them after the
-# merge. Metadata edits have a separate, read-only title workflow.
+# A PR may reuse an analysis only when its inputs are unchanged. The
+# language selector owns that decision independently of the test plan.
+# Metadata edits have a separate, read-only title workflow.
 
 # Verified 2026-09-05: both the macos-26 runner label and ad-hoc signing of
 # the test host work on a hosted runner (workflow_dispatch run 33895022048,
@@ -213,7 +212,7 @@ jobs:
           swift test --package-path CortaTerminal -c release
           --filter 'HotPathAllocationTests|snapshotIsolationAcrossCompaction|SFTPTransferTests/siblingListings'
 
-      # The step above skips the real-OpenSSH suite: it needs an sshd. This
+      # The ordinary test suite skips real OpenSSH without an sshd. This
       # one starts a throwaway sshd on 127.0.0.1 with its own keys and config
       # in a temporary directory, runs `SFTPSSHIntegrationTests` against it,
       # and removes all of it. Nothing else exercised authentication and
