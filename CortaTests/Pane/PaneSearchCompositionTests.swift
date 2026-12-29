@@ -83,6 +83,22 @@ struct PaneSearchCompositionTests {
         editor.performFindPanelAction(item)
         #expect(host.search.currentMatchIndex == 2)
         #expect(editor.hasMarkedText())
+        try checkFindKeysDuringComposition(editor, in: window)
+        #expect(host.search.currentMatchIndex == 2)
+    }
+
+    private func checkFindKeysDuringComposition(_ editor: NSTextView, in window: NSWindow) throws {
+        let before = editor.string
+        for key in ["g", "G"] {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero,
+                modifierFlags: key == "g" ? [.command] : [.command, .shift],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 5))
+            #expect(editor.performKeyEquivalent(with: event))
+            #expect(editor.string == before)
+            #expect(editor.hasMarkedText())
+        }
     }
 
     private func escapeEvent(in window: NSWindow) throws -> NSEvent {

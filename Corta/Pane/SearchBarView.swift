@@ -266,6 +266,17 @@ private final class PaneFindEditor: NSTextView {
         return field.delegate as? PaneSearch
     }
 
+    // With the menu disabled during composition, AppKit can pass the
+    // equivalent through as a literal g to the active input method.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if hasMarkedText(), window?.firstResponder === self,
+            event.modifierFlags.intersection([.command, .control, .option]) == .command,
+            event.charactersIgnoringModifiers?.lowercased() == "g" {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let search = navigationTarget(menuItem) else { return super.validateMenuItem(menuItem) }
         return !hasMarkedText() && !search.matches.isEmpty
