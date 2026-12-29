@@ -35,7 +35,7 @@ struct SelectionRewriteTests {
 
     /// A tab behind another draws nothing, but its bell, title and history go
     /// on, and what it did not draw is drawn when it comes back.
-    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, "needs a working pane"))
+    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
     func aHiddenPaneRunsItsEffectsAndOwesItsPixels() async throws {
         let pane = TerminalPaneViewController()
         pane.loadViewIfNeeded()
@@ -73,7 +73,7 @@ struct SelectionRewriteTests {
 
     /// A link already running when its tab goes behind used to run for as long
     /// as the output did, drawing what nobody could see.
-    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, "needs a working pane"))
+    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
     func aRunningLinkStopsWhenItsPaneIsHidden() async throws {
         let pane = TerminalPaneViewController()
         pane.loadViewIfNeeded()
@@ -86,20 +86,31 @@ struct SelectionRewriteTests {
         defer { pane.teardown(); window.close() }
         let session = try #require(pane.session)
         let view = try #require(pane.terminalView)
+        let visible = await waitForCondition(timeout: .seconds(5)) { window.occlusionState.contains(.visible) }
+        try #require(visible, "Expose the test window so the frame link can start")
+        defer { session.write([0x03]) }
         session.write(Array("yes\n".utf8))
         let flooding = await waitForCondition(timeout: .seconds(5)) {
             session.snapshot().logicalLines().contains { $0.text == "y" }
         }
         try #require(flooding)
-        guard await waitForCondition(timeout: .seconds(2), { !view.isFrameLinkPaused }) else {
-            // A covered test window never runs one; there is nothing to stop.
-            session.write([0x03])
-            return
-        }
+        let running = await waitForCondition(timeout: .seconds(2)) { !view.isFrameLinkPaused }
+        try #require(running, "The output flood must start the frame link before hiding the pane")
+        try #require(window.occlusionState.contains(.visible) && !pane.view.isHiddenOrHasHiddenAncestor)
         pane.view.isHidden = true
         let stopped = await waitForCondition(timeout: .seconds(2)) { view.isFrameLinkPaused }
-        session.write([0x03])
-        #expect(stopped, "the flood is still running, and nothing should be drawing it")
+        try #require(stopped, "The link must pause while output continues")
+
+        // Observe another output batch after the pause. A covered window
+        // would stop the link independently of the hidden pane.
+        let onBatch = pane.frameLoop.onOutputBatch
+        defer { pane.frameLoop.onOutputBatch = onBatch }
+        var received = false
+        pane.frameLoop.onOutputBatch = { received = true; onBatch?() }
+        let continued = await waitForCondition(timeout: .seconds(2)) { received }
+        try #require(continued, "The flood must still reach the hidden pane")
+        #expect(window.occlusionState.contains(.visible), "Window occlusion invalidates this check")
+        #expect(view.isFrameLinkPaused, "Hidden output must not restart the frame link")
     }
 
     @Test func aRewrittenRowDropsTheSelectionAndScrollingDoesNot() {

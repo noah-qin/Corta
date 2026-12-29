@@ -34,9 +34,7 @@ private let countingLogger: MallocLogger = { type, _, _, _, _, _ in
     guard type & 2 != 0, let thread = countedThread, pthread_equal(thread, pthread_self()) != 0 else { return }
     allocationCount.add(1, ordering: .relaxed)
 }
-private func allocations(during body: () -> Void) -> Int {
-    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger") else { return -1 }
-    let slot = symbol.assumingMemoryBound(to: MallocLogger?.self)
+private func allocations(slot: UnsafeMutablePointer<MallocLogger?>, during body: () -> Void) -> Int {
     allocationCount.store(0, ordering: .relaxed)
     countedThread = pthread_self()
     let previous = slot.pointee
@@ -63,7 +61,10 @@ extension PerformanceSuites {
         }
 
         @Test func allocationsPerFrame() throws {
-            guard let device = MTLCreateSystemDefaultDevice() else { return }
+            let device = try #require(MTLCreateSystemDefaultDevice())
+            try #require(device.supportsFamily(.metal4))
+            let symbol = try #require(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger"))
+            let slot = symbol.assumingMemoryBound(to: MallocLogger?.self)
             let font = CTFontCreateWithName("Menlo" as CFString, 14, nil)
             let renderer = try TerminalRenderer(device: device, font: font, scale: 1)
             let columns = 120, rows = 40
@@ -73,7 +74,7 @@ extension PerformanceSuites {
             let rect = CGRect(x: 0, y: 0, width: width, height: height)
             let completed = DispatchSemaphore(value: 0)
             func frame(_ terminal: Terminal) -> Int {
-                let count = allocations {
+                let count = allocations(slot: slot) {
                     renderer.render(
                         grid: terminal.grid, scrollOffset: 0, cursorVisible: true, selection: nil,
                         into: FrameTarget(

@@ -265,7 +265,7 @@ struct TerminalRendererTests {
     /// be exactly the point metrics times the scale, or the grid drifts out
     /// of the drawable it is being measured against.
     @Test func pixelMetricsArePointMetricsTimesScale() throws {
-        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        let device = try #require(MTLCreateSystemDefaultDevice())
         let font = CTFontCreateWithName("Menlo" as CFString, 14, nil)
         for scale in [CGFloat(1), 2, 3] {
             let renderer = try TerminalRenderer(device: device, font: font, scale: scale)
