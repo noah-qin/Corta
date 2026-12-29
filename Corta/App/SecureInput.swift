@@ -52,6 +52,17 @@ final class SecureInput {
 
     private(set) var engaged = false
 
+    /// A mixed mark means the requested preference and actual system state differ.
+    var menuState: NSControl.StateValue {
+        guard wanted == engaged else { return .mixed }
+        return engaged ? .on : .off
+    }
+
+    var statusMessageKey: String {
+        if wanted != engaged { return engaged ? "secureInput.toast.stillOn" : "secureInput.toast.inactive" }
+        return engaged ? "secureInput.toast.on" : "secureInput.toast.off"
+    }
+
     /// Posted when `engaged` changes, so the menu and titlebar show the
     /// actual state, not the setting.
     static let didChange = Notification.Name("SecureInput.didChange")
@@ -143,7 +154,7 @@ final class SecureInput {
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
-    /// Releases unconditionally, for `applicationWillTerminate`.
+    /// Attempts to release our share at `applicationWillTerminate`.
     func disengage() {
         guard engaged, system.disable() else { return }
         engaged = false

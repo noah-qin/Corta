@@ -68,14 +68,18 @@ struct SecureInputTests {
         input.update(applicationIsActive: true, terminalWindowIsKey: true)
         input.update(wanted: true)
         #expect(input.wanted && !input.engaged)
+        #expect(input.statusMessageKey == "secureInput.toast.inactive" && input.menuState == .mixed)
         input.update(wanted: false)
         #expect(counter.disables == 0)
         input.update(wanted: true)
         #expect(input.engaged && counter.enables == 2)
+        #expect(input.statusMessageKey == "secureInput.toast.on" && input.menuState == .on)
         input.update(wanted: false)
         #expect(input.engaged && counter.disables == 1)
+        #expect(input.statusMessageKey == "secureInput.toast.stillOn" && input.menuState == .mixed)
         input.disengage()
         #expect(!input.engaged && counter.disables == 2)
+        #expect(input.statusMessageKey == "secureInput.toast.off" && input.menuState == .off)
     }
 
     @Test("the counter never goes above one however often the inputs repeat")

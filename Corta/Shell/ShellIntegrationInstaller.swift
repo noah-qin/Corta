@@ -125,6 +125,9 @@ nonisolated struct ShellIntegration: Sendable {
         for status in each {
             if case .unreadable = status { return status }
         }
+        for status in all {
+            if case .incomplete = status { return status }
+        }
         if each.allSatisfy({ $0 == .installed }) { return .installed }
         for status in all {
             if case .conflicting = status { return status }
@@ -143,7 +146,7 @@ nonisolated struct ShellIntegration: Sendable {
             case .installed: false
             case .outdated: !installer.update()
             case .notInstalled, .conflicting: !installer.install()
-            case .unreadable: true
+            case .unreadable, .incomplete: true
             }
         }.map(\.displayPath)
     }
@@ -176,6 +179,8 @@ nonisolated enum ShellIntegrationStatus: Equatable, Sendable {
     /// can be said about it — and nothing is written to it: installing into
     /// a file read as empty replaced the whole rc file with Corta's block.
     case unreadable(String)
+    /// Markers exist, but no single unambiguous block can be changed.
+    case incomplete(String)
 }
 
 /// Installs, diagnoses and removes shell integration, which is optional:
@@ -227,10 +232,8 @@ nonisolated struct ShellIntegrationInstaller: Sendable {
         case .unreadable: return .unreadable(displayPath)
         case .text(let contents): text = contents
         }
-        if text.contains(Self.beginMarker) {
-            // A block whose end marker is gone cannot be updated in place;
-            // calling it outdated would offer an Update that does nothing.
-            guard let script = installedScript(in: text) else { return .installed }
+        if hasMarkers(in: text) {
+            guard let script = installedScript(in: text) else { return .incomplete(displayPath) }
             return script == shell.script ? .installed : .outdated
         }
         for entry in Self.knownConflictSignatures where text.contains(entry.signature) {
@@ -261,9 +264,11 @@ nonisolated struct ShellIntegrationInstaller: Sendable {
             created = false
             existing = contents
         }
-        guard !existing.contains(Self.beginMarker) else { return true }
+        if hasMarkers(in: existing) { return installedScript(in: existing) != nil }
+        guard created || FileManager.default.isWritableFile(atPath: rcFileURL.path) else { return false }
         if created { existing = Self.createdHeader + "\n" }
-        if !existing.isEmpty, !existing.hasSuffix("\n") { existing += "\n" }
+        // The block owns exactly one leading LF, even if the original
+        // file lacked a final newline. Remove only that LF on uninstall.
         let block = "\n\(Self.beginMarker)\n\(shell.script)\n\(Self.endMarker)\n"
         return write(existing + block)
     }
@@ -275,7 +280,8 @@ nonisolated struct ShellIntegrationInstaller: Sendable {
     @discardableResult
     func update() -> Bool {
         guard case .text(let existing) = UserFile.readTextBounded(at: rcFileURL),
-            let range = scriptRange(in: existing)
+            let range = scriptRange(in: existing),
+            FileManager.default.isWritableFile(atPath: rcFileURL.path)
         else { return false }
         var updated = existing
         updated.replaceSubrange(range, with: shell.script)
@@ -287,11 +293,22 @@ nonisolated struct ShellIntegrationInstaller: Sendable {
         scriptRange(in: text).map { String(text[$0]) }
     }
 
+    private func hasMarkers(in text: String) -> Bool {
+        text.contains(Self.beginMarker) || text.contains(Self.endMarker)
+    }
+
     private func scriptRange(in text: String) -> Range<String.Index>? {
-        guard let begin = text.range(of: Self.beginMarker + "\n"),
-            let end = text.range(of: "\n" + Self.endMarker, range: begin.upperBound..<text.endIndex)
+        guard let begin = text.range(of: Self.beginMarker),
+              let end = text.range(of: Self.endMarker),
+              begin.upperBound < end.lowerBound,
+              begin.lowerBound == text.startIndex || text[..<begin.lowerBound].last == "\n",
+              end.upperBound == text.endIndex || text[end.upperBound] == "\n",
+              !text[begin.upperBound...].contains(Self.beginMarker),
+              !text[end.upperBound...].contains(Self.endMarker)
         else { return nil }
-        return begin.upperBound..<end.lowerBound
+        let body = text[begin.upperBound..<end.lowerBound]
+        guard body.first == "\n", body.last == "\n", body.count >= 2 else { return nil }
+        return text.index(after: begin.upperBound)..<text.index(before: end.lowerBound)
     }
 
     /// Removes exactly the block `install()` wrote, with its separator line,
@@ -309,7 +326,9 @@ nonisolated struct ShellIntegrationInstaller: Sendable {
         case .unreadable: return false
         case .text(let contents): existing = contents
         }
-        guard let range = blockRange(in: existing) else { return true }
+        guard hasMarkers(in: existing) else { return true }
+        guard let range = blockRange(in: existing),
+              FileManager.default.isWritableFile(atPath: rcFileURL.path) else { return false }
         var updated = existing
         updated.removeSubrange(range)
         let remainder = updated.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -324,8 +343,8 @@ nonisolated struct ShellIntegrationInstaller: Sendable {
     }
 
     private func blockRange(in text: String) -> Range<String.Index>? {
-        guard let begin = text.range(of: Self.beginMarker),
-            let end = text.range(of: Self.endMarker, range: begin.upperBound..<text.endIndex)
+        guard scriptRange(in: text) != nil, let begin = text.range(of: Self.beginMarker),
+              let end = text.range(of: Self.endMarker)
         else { return nil }
         var lower = begin.lowerBound
         if lower > text.startIndex {
@@ -334,6 +353,11 @@ nonisolated struct ShellIntegrationInstaller: Sendable {
         }
         var upper = end.upperBound
         if upper < text.endIndex, text[upper] == "\n" { upper = text.index(after: upper) }
+        // Keep the only separator between two user lines if the user
+        // appended content after a file without a final newline.
+        if upper < text.endIndex, lower > text.startIndex, text[..<lower].last?.isNewline != true {
+            lower = begin.lowerBound
+        }
         return lower..<upper
     }
 
