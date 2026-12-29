@@ -195,7 +195,9 @@ struct SimulatorInspectorPopover: View {
             Text(title).font(.system(size: 12))
             Spacer()
             if let value {
-                Toggle(title, isOn: Binding(get: { value }, set: set))
+                // Adapt the callback here. Passing it directly requires a
+                // function isolation conversion that crashes Swift 6.3 IRGen.
+                Toggle(title, isOn: Binding(get: { value }, set: { set($0) }))
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
