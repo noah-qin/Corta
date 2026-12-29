@@ -84,6 +84,32 @@ struct V2UpdateRecoveryTests {
         #expect(backend.events == [.automatic(false), .start, .check, .check])
     }
 
+    @Test func finishingACycleRevealsAnUnresolvedConfigurationUntilRecovery() throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("config")
+        try Data("update-auto-check = true\n".utf8).write(to: file)
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let backend = Backend()
+        let controller = UpdateController(buildType: .release, store: store) { backend }
+        controller.checkForUpdates(nil)
+        try Data([0xFF]).write(to: file)
+        store.reload()
+        let failure = try #require(store.readError)
+        let error = POSIXError(.EIO)
+        backend.onUpdateCycleFinished?(error)
+        backend.canCheckForUpdates = true
+        #expect(controller.availabilityState == .updaterError(message: error.localizedDescription, canRetry: true))
+
+        backend.onUpdateCycleFinished?(nil)
+        #expect(controller.availabilityState == .configurationLoadFailed(reason: failure.localizedDescription))
+        try Data("update-auto-check = false\n".utf8).write(to: file)
+        controller.recover()
+        #expect(controller.availabilityState == .ready)
+        #expect(!backend.automaticallyChecksForUpdates)
+        #expect(backend.events == [.automatic(true), .start, .check, .automatic(false)])
+    }
+
     // The backend exposes cycle completion only. Sparkle owns the actual
     // Skip This Version decision and its persistence across launches.
     @Test("A benign completion clears an earlier error without starting another check", arguments: [

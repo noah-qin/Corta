@@ -19,6 +19,14 @@ import Testing
 
 @testable import CortaTerminal
 
+private func text(_ line: Line) -> String {
+    var text = ""
+    for column in 0..<line.count {
+        text.unicodeScalars.append(Unicode.Scalar(line[column].scalar) ?? "?")
+    }
+    return text
+}
+
 /// The scrollback ring buffer.
 @Suite("Scrollback")
 struct ScrollbackTests {
@@ -28,14 +36,6 @@ struct ScrollbackTests {
             line[column] = Cell(scalar: scalar.value)
         }
         return line
-    }
-
-    private func text(_ line: Line) -> String {
-        var text = ""
-        for column in 0..<line.count {
-            text.unicodeScalars.append(Unicode.Scalar(line[column].scalar) ?? "?")
-        }
-        return text
     }
 
     @Test("history reads oldest first")
@@ -163,7 +163,12 @@ struct GridScrollbackTests {
 
         terminal.feed(try Golden.decode("\\e[3J"))
         #expect(terminal.grid.scrollback.count == 0)
-        #expect(terminal.grid[0, 0].scalar == 0x74)
+        #expect(Search.find("one", in: terminal.grid).isEmpty)
+        #expect(Search.find("two", in: terminal.grid).isEmpty)
+        #expect(Search.find("three", in: terminal.grid).count == 1)
+        terminal.feed(Array("\r\nfour".utf8))
+        try #require(terminal.grid.scrollback.count == 1)
+        #expect(text(terminal.grid.scrollback[0]) == "three")
     }
 
     @Test("flooding a small screen leaves the last lines and a full ring")
@@ -176,11 +181,6 @@ struct GridScrollbackTests {
         #expect(terminal.grid.scrollback.isFull)
         // The screen holds the tail; 9999 is on the row above the cursor.
         #expect(terminal.grid.cursor == Cursor(row: 3, column: 0))
-        let lastRow = terminal.grid.line(2)
-        var text = ""
-        for column in 0..<lastRow.count {
-            text.unicodeScalars.append(Unicode.Scalar(lastRow[column].scalar) ?? "?")
-        }
-        #expect(text == "line 9999")
+        #expect(text(terminal.grid.line(2)) == "line 9999")
     }
 }

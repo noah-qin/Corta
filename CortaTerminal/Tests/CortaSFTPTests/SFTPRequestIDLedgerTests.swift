@@ -165,6 +165,17 @@ struct SFTPRequestIDLedgerTests {
         #expect(accepted, "the late reply is expected and swallowed")
         let acceptedTwice = ledger.acceptLateReply(ticket.id)
         #expect(!acceptedTwice, "and only once")
+
+        let reused = ledger.allocate()
+        #expect(reused.id == ticket.id)
+        ledger.resolved(ticket)  // A late write failure from the cancelled generation.
+        let concurrent = ledger.allocate()
+        #expect(concurrent.id != reused.id && concurrent.id != other.id)
+        ledger.cancelledWhileInFlight(reused)
+        #expect(ledger.retainedLateReplyCount == 1)
+        let acceptedAgain = ledger.acceptLateReply(reused.id)
+        #expect(acceptedAgain)
+        #expect(ledger.retainedLateReplyCount == 0)
     }
 
     @Test("a reply for an id nobody is waiting on is not mistaken for a late one")

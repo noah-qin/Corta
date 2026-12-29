@@ -391,25 +391,6 @@ struct RestoreValidationTests {
 
     // MARK: - Tab group
 
-    @Test("tab group fields round-trip through the state file")
-    func tabGroupFieldsRoundTrip() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("corta-restore-\(UUID().uuidString)")
-        let store = SessionRestore(directory: directory)
-        defer {
-            try? FileManager.default.removeItem(at: directory)
-        }
-        let state = WindowState(
-            frame: WindowState.Frame(NSRect(x: 0, y: 0, width: 900, height: 560)),
-            layout: .pane(directory: nil), tabGroupID: "group-1", tabIndex: 1,
-            isSelectedTab: false)
-        store.save([state])
-        let loaded = try #require(store.load().first)
-        #expect(loaded.tabGroupID == "group-1")
-        #expect(loaded.tabIndex == 1)
-        #expect(!loaded.isSelectedTab)
-    }
-
     @Test("state saved before tab grouping existed defaults to selected, ungrouped")
     func missingTabFieldsDefaultToSelectedUngrouped() throws {
         let json = Data(

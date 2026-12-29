@@ -191,6 +191,8 @@ struct PreferencesUpgradeTests {
         let plan = try TerminalImport.ghostty("font-size = 16").preview(in: snapshot.configuration)
         #expect(importer.apply(plan, to: snapshot))
 
+        let imported = try Data(contentsOf: file)
+        try #require(imported != Data(original.utf8))
         failWrite.withLock { $0 = true }
         if case .writeFailed = importer.undoResult() {
             // Expected
@@ -199,8 +201,12 @@ struct PreferencesUpgradeTests {
         }
         #expect(importer.canUndo, "backup must be kept so user can retry Undo")
 
+        #expect(try Data(contentsOf: file) == imported)
+        #expect(store.configuration.fontSize == 16)
         failWrite.withLock { $0 = false }
         #expect(importer.undoResult() == .restored)
+        #expect(store.configuration.fontSize == 12)
+        #expect(store.lastWriteError == nil)
         #expect(!importer.canUndo)
         #expect(try String(contentsOf: file, encoding: .utf8) == original)
     }

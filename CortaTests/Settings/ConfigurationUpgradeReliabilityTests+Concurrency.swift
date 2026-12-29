@@ -287,7 +287,8 @@ extension ConfigurationUpgradeReliabilityTests {
         let store = ConfigurationStore(fileURL: file)
         store.enqueueUpdate { $0.fontSize = 19 }
         store.cancelPendingEdits()
-        await store.waitForIdle()
+        // Queue the replacement before either the stale read or the reload
+        // can deliver its completion on the main actor.
         store.enqueueUpdate { $0.rows = 42 }
         await store.waitForIdle()
         let reloaded = ConfigurationStore(fileURL: file)

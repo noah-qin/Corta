@@ -142,10 +142,18 @@ struct UTF8DecoderTests {
         var dropped = decoder.flush()
         #expect(!dropped)
         _ = decoder.decode(0xF0)
+        _ = decoder.decode(0x90)
+        _ = decoder.decode(0x80)
         dropped = decoder.flush()
         #expect(dropped)
         dropped = decoder.flush()
         #expect(!dropped)
+        let orphan = decoder.decode(0x80)
+        #expect(orphan == .invalid)
+        _ = decoder.decode(0xC2)
+        let recovered = decoder.decode(0x80)
+        #expect(recovered == .scalar(0x80))
+        #expect(!decoder.isPending)
     }
 
     /// The decoder is fed by a hostile stream and must be total: no trap, no
