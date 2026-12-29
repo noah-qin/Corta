@@ -16,12 +16,11 @@
 
 name: Render tests (Metal 4 hardware)
 
-# The hosted `macos-26` runner cannot run these. Its GPU is an "Apple
-# Paravirtual device" reporting only `MTLGPUFamily.apple5`, so every Metal 4
-# suite is skipped there (issue #107, measured 2026-09-25) — and once #109
-# makes Metal 4 the only backend, no render test can run on it at all. This
-# workflow is where those tests run instead: a self-hosted Apple silicon
-# machine with a real GPU.
+# Metal 4 is the only terminal renderer. The hosted macos-26 GPU reported
+# only apple5 (#107), so hosted Unit runs skip Metal 4 suites and exercise
+# the unavailable-device pane. Run the hardware suites here on Apple silicon.
+# Unit and UI use Debug. UI requires an interactive desktop and staged
+# fixtures. Release measurements use Benchmark separately (docs/TESTING.md).
 #
 # **Manual trigger only, deliberately.** Corta is a public repository, and a
 # self-hosted runner executes whatever the workflow's ref contains. A
@@ -60,10 +59,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Recorded, not silently accepted. A self-hosted machine has whatever
-      # Xcode its owner installed, and this job is the only place the Metal 4
-      # tests can run — so a pass produced by a toolchain CI never uses is
-      # still worth having, as long as the log says which one produced it.
       # A self-hosted machine has its own Xcode wherever its owner
       # installed it, so this checks the version rather than a path. A
       # mismatch is a warning rather than a failure because changing
@@ -111,10 +106,9 @@ jobs:
       # there is no bundle, and reporting "corrupted result bundle" on top of
       # a clear "this machine has no Metal 4" helps nobody.
       #
-      # `skipped=2` is the expected reading here: the two
-      # `Metal4UnavailablePaneTests`, which run only on a GPU without Metal 4.
-      # Anything more means this machine is not the hardware the runner was
-      # registered to be.
+      # Inspect skipped cases by name. Unit skips the unavailable-device
+      # suite on Metal 4 and has opt-in live simulator and stress checks.
+      # UI has separate fixture requirements. Neither plan has a fixed count.
       - name: Summarise the test run
         if: always() && steps.tests.conclusion != 'skipped'
         run: |
