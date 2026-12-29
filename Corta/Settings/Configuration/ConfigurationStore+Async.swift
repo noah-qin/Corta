@@ -157,7 +157,9 @@ extension ConfigurationStore {
         stateGeneration = generation
         let (url, read, timeout, budget) = (fileURL, readFile, fileAccessTimeout, accessBudget)
         PathProbe.run { [weak self] in
-            let readAnswer = PathProbe.answer(timeout: timeout, budget: budget) {
+            // A cancelled read and the reload it triggered can still occupy
+            // both slots. Only the save worker waits, within its I/O deadline.
+            let readAnswer = PathProbe.answer(timeout: timeout, budget: budget, waitForBudget: true) {
                 SendableRead(result: read(url))
             }
             Task { @MainActor [weak self] in
@@ -235,7 +237,7 @@ extension ConfigurationStore {
             }
         }
         PathProbe.run { [weak self] in
-            let answer = PathProbe.answer(timeout: timeout, budget: budget) { writeClosure() }
+            let answer = PathProbe.answer(timeout: timeout, budget: budget, waitForBudget: true) { writeClosure() }
             // Revoke the write on the worker as soon as it times out. Only
             // immutable results cross back to the main actor.
             if case nil = answer { mayCommit.withLock { $0 = false } }

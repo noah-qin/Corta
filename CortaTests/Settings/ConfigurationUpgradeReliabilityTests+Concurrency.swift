@@ -296,4 +296,72 @@ extension ConfigurationUpgradeReliabilityTests {
         #expect(reloaded.configuration.rows == 42)
         #expect(!store.hasPendingEdits)
     }
+
+    @Test("An exhausted file budget keeps the edit for retry without writing")
+    func queuedSaveTimesOutWithNoSlot() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "rows = 24\n".write(to: file, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(
+            fileURL: file, fileAccessTimeout: .milliseconds(500 * testTimeoutScale), retryDelay: 60)
+        await waitUntil("configuration watches") { store.fileSource != nil && store.directorySource != nil }
+        await store.waitForIdle()
+        do {
+            try #require(store.accessBudget.take())
+            defer { store.accessBudget.give() }
+            try #require(store.accessBudget.take())
+            defer { store.accessBudget.give() }
+            store.enqueueUpdate { $0.rows = 42 }
+            await store.waitForIdle()
+            #expect(store.readError is ConfigurationStore.TimedOutError)
+            #expect(store.hasPendingEdits)
+            #expect(try String(contentsOf: file, encoding: .utf8) == "rows = 24\n")
+        }
+        try #require(store.retryPendingEdits())
+        await store.waitForIdle()
+        #expect(!store.hasPendingEdits)
+        #expect(ConfigurationStore(fileURL: file).configuration.rows == 42)
+    }
+
+    @Test("A replacement save survives both file slots being occupied by cancelled work")
+    func replacementWaitsForFileAccess() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("config")
+        try "font-size = 12\nrows = 24\n".write(to: file, atomically: true, encoding: .utf8)
+        let gate = DispatchSemaphore(value: 0)
+        let heldReads = Mutex<Int?>(nil)
+        let timeout = DispatchTimeInterval.seconds(5 * testTimeoutScale)
+        let store = ConfigurationStore(fileURL: file, readFile: { url in
+            let hold = heldReads.withLock { count in
+                guard let current = count, current < 2 else { return false }
+                count = current + 1
+                return true
+            }
+            if hold, gate.wait(timeout: .now() + timeout) == .timedOut {
+                Issue.record("The test did not release the configuration read")
+            }
+            return UserFile.readText(at: url, maximumBytes: ConfigurationStore.maximumFileBytes)
+        }, fileAccessTimeout: timeout)
+        await waitUntil("configuration watches") { store.fileSource != nil && store.directorySource != nil }
+        await store.waitForIdle()
+        heldReads.withLock { $0 = 0 }
+        store.enqueueUpdate { $0.fontSize = 19 }
+        await waitUntil("original read") { heldReads.withLock { $0 == 1 } }
+        store.cancelPendingEdits()
+        await waitUntil("cancellation reload") { heldReads.withLock { $0 == 2 } }
+        store.enqueueUpdate { $0.rows = 42 }
+        // Simulate two slow reads. Only waitForIdle determines when the save finished.
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(100)) {
+            gate.signal()
+            gate.signal()
+        }
+        await store.waitForIdle()
+        #expect(store.readError == nil)
+        #expect(!store.hasPendingEdits)
+        let reloaded = ConfigurationStore(fileURL: file)
+        #expect(reloaded.configuration.fontSize == 12)
+        #expect(reloaded.configuration.rows == 42)
+    }
 }
