@@ -119,6 +119,16 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 results.read_summary(self.path)
 
+    def test_summary_counts_parents_and_detects_a_truncated_export(self):
+        case = {"nodeType": "Test Case", "nodeIdentifier": "Suite/f(value:)", "result": "Passed",
+                "children": [{"nodeType": "Arguments", "result": "Passed", "name": str(i)}
+                             for i in (1, 2)]}
+        self.path.write_text(json.dumps(tree(case)))
+        summary = dict(totalTestCount=1, passedTests=1, failedTests=0, skippedTests=0, expectedFailures=0)
+        self.assertEqual(len(list(results.parse(self.path, summary))), 2)
+        with self.assertRaisesRegex(ValueError, "case totals"):
+            list(results.parse(self.path, dict(summary, totalTestCount=2, passedTests=2)))
+
     def test_xml_and_unittest(self):
         xml = self.path.with_suffix(".xml")
         xml.write_text('<testsuite><testcase classname="CortaTests.Suite" name="g()">'
@@ -181,6 +191,31 @@ extension Example {
             sys.argv[1] = "plan"
             self.assertEqual(cli["main"](), 0)
             run.assert_not_called()
+
+    def test_release_preflights_all_groups_before_starting_any(self):
+        methods = {
+            "scripts/test_x.Tests/test_x": {"plans": [], "path": "scripts/tests/test_x.py"},
+            "CoreTests/X/f()": {"plans": [], "path": "CortaTerminal/Tests/CoreTests/X.swift"},
+            A: {"plans": ["Unit", "UI", "Release"], "path": "CortaTests/X.swift"},
+        }
+        for missing_ui in (True, False):
+            with self.subTest(missing_ui=missing_ui), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                execute = unittest.mock.Mock()
+                def checks(group, args):
+                    return ["missing UI permission"] if missing_ui and group == "ui" else []
+                with patch.dict(cli["main"].__globals__, {
+                    "inventory": lambda: {"methods": methods}, "execute": execute, "checks": checks,
+                }), patch.object(sys, "argv", ["v2test", "run", "release", "--out", str(out)]), \
+                        patch("subprocess.run", side_effect=OSError("no Metal")) as probe, \
+                        patch("subprocess.check_output", return_value="head"), patch("builtins.print"):
+                    self.assertEqual(cli["main"](), 1)
+                execute.assert_not_called()
+                self.assertEqual(probe.call_count, 0 if missing_ui else 1)
+                report = json.loads((out / "report.json").read_text())
+                self.assertEqual(set(report["blocked"]), set(methods))
+                self.assertEqual(report["totals"]["executions"], 0)
+                self.assertIn("missing UI permission" if missing_ui else "no Metal", report["errors"][0])
 
     def test_no_live_device_environment_inheritance(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {

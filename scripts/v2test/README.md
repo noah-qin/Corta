@@ -24,7 +24,7 @@ method. Regenerate the inventory after changing tests or plans.
 
 | Group | Selection | Local requirements |
 | --- | --- | --- |
-| quick | Python unittest discovery in scripts/tests, 117 cases including inherited tests, plus 12 tooling tests | CryptoKit fixtures need macOS and Swift |
+| quick | Python unittest discovery in scripts/tests, including inherited tests and the tooling tests | CryptoKit fixtures need macOS and Swift |
 | core | CortaTerminalTests 1,086, CortaSFTPTests 156, LicenseHeadersTests 22, ReleaseCheckTests 25, CortaIPCTests 10 | SwiftPM Debug, serial, 54 parameterized methods |
 | app | Unit, CortaTests 2,494 including 107 parameterized methods | macOS app host, Debug, local signing |
 | simulator | 183 Unit methods under CortaTests/Simulator, including extensions | macOS host, live selectors stripped |
@@ -62,7 +62,9 @@ sources and fixture contents still need operator review.
 
 Only `run` executes tests. Every group except quick requires `--allow-heavy`.
 UI, performance and release also require `--allow-ui`. They take over the
-keyboard and foreground window. Run those commands only on an idle Mac after
+keyboard and foreground window. A release run checks prerequisites for the
+whole selection and probes Metal before starting any tests. A missing
+prerequisite blocks the entire selection. Run those commands on an idle Mac after
 preparing the stages. No command here boots a simulator or selects a physical
 device. The runner strips inherited CORTA switches including live simulator,
 ADB serial, model, stress and recording selectors. Only the two UI stage
@@ -92,8 +94,10 @@ python3 -B scripts/v2test report quick --input quick.log
 ```
 
 Repeat `--input` for distinct runs in the same selection. Supply a summary
-only for the corresponding export. Summary counts are independent context.
-They cannot recover skipped identities or establish case coverage.
+only with its single corresponding xcresult export. The tool checks the
+summary against parent test cases before accepting the report. Argument
+and retry rows contribute to the separate execution totals.
+Summary counts alone cannot recover skipped identities or establish case coverage.
 The parser accepts xcresulttool testNodes JSON, SwiftPM xUnit XML,
 verbose unittest logs and JSON shaped like
 `{"observations":[{"id":"Target/Suite/f(value:)","status":"passed"}]}`.
@@ -120,8 +124,11 @@ runtime case counts. Check unresolved IDs against actual discovery on macOS.
 
 ## Historical check against the B19 figure
 
-The repository has no identified B19 method manifest. A separately verifiable
-299-skip run exists on PR #728. Both linked jobs reported an Apple Paravirtual
+The [historical B19 run](https://github.com/noah-qin/Corta/actions/runs/52218405032)
+recorded 2,306 methods, including 2,006 passes, one failure and 299 skips.
+Replaying the archived export reproduced all 299 skipped IDs. The reviewed
+manifest lives outside the repository. A separate 299-skip run exists on
+PR #728. Both jobs in the table reported an Apple Paravirtual
 device with metal4=false and only aggregate outcomes in the quiet log.
 
 | Unit job | Total | Passed | Failed | Skipped | Expected failures |
@@ -146,8 +153,8 @@ Each snapshot has the same 293 positive Metal gates, three inverse gates
 and three installed profile or artwork conditions. Environment-gated Unit
 methods grew from four to 25. See `previous_unit_conditions` and
 `unit_conditions` for the IDs. The 21 added gates explain a possible source
-of the numerical difference. Neither the membership of B19 nor the actual
-overlap of the two CI skip sets can be established from these totals.
+of the numerical difference. Only per-method exports can establish the
+overlap between either run in the table and B19.
 The current run skipped the entire SwiftPM job, separate from Unit skips.
 
 Linux verification covers source comparison, script execution, synthetic

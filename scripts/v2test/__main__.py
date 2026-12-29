@@ -189,7 +189,20 @@ def main():
     probe = ["swift", "scripts/metal-capability.swift", "--require-metal4"]
     if metal and args.action != "report":
         print(shlex.join(probe))
-    verified = False
+    # Preflight the entire selection before running even its first group.
+    # A blocked UI stage must not leave a release run building the app.
+    prerequisites = {} if args.action == "report" else {g: checks(g, args) for g in groups}
+    if args.action == "run" and metal:
+        failures = [f"{g}: {', '.join(issues)}" for g, issues in prerequisites.items() if issues]
+        if failures:
+            errors.extend(failures)
+        else:
+            try:
+                subprocess.run(probe, cwd=ROOT, check=True)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                errors.append(str(exc))
+        if errors:
+            prerequisites = {g: [args.group + " preflight failed"] for g in groups}
     for group in groups:
         keys = {k: v for k, v in methods.items() if selected(group, k, v)}
         if not keys:
@@ -198,13 +211,10 @@ def main():
         if args.action == "report":
             continue
         cmd = command(group, keys, out)
-        issues = checks(group, args)
+        issues = prerequisites[group]
         print(group, len(keys), shlex.join(cmd))
         if args.action == "run" and not issues:
             try:
-                if metal and group in PLANS and not verified:
-                    subprocess.run(probe, cwd=ROOT, check=True)
-                    verified = True
                 path, code = execute(group, cmd, out)
                 inputs.append(path)
                 if code:
@@ -233,11 +243,13 @@ def main():
                 errors.append("non-passing xcresult summary")
             if not inputs:
                 errors.append("summary has no method identities")
+            elif len(inputs) != 1:
+                errors.append("a summary needs exactly one matching xcresult export")
         except (ValueError, OSError) as exc:
             errors.append(str(exc))
     for path in inputs:
         try:
-            parsed = list(parse(path))
+            parsed = list(parse(path, summary=summary if len(inputs) == 1 else None))
             if not parsed:
                 raise ValueError("no observations")
             rows.extend(parsed)

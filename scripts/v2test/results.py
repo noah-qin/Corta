@@ -80,8 +80,30 @@ def xcresult(nodes, target="", suite="", case="", depth=0):
             yield from xcresult(children, target, suite, case, depth+1)
 
 
-def parse(path):
+def check_case_totals(nodes, summary):
+    # xcresult summaries count test cases, not the argument and retry nodes
+    # that we retain as individual observations. Verify the two levels apart.
+    counts = Counter()
+    pending = list(nodes)
+    while pending:
+        node = pending.pop()
+        if node["nodeType"] == "Test Case":
+            result = node.get("result")
+            if not isinstance(result, str) or result.lower() not in STATUS:
+                raise ValueError("missing or invalid xcresult case result")
+            counts[STATUS[result.lower()]] += 1
+        else:
+            pending.extend(node.get("children", []))
+    expected = {"passed": summary["passedTests"], "failed": summary["failedTests"],
+                "skipped": summary["skippedTests"], "expected_failure": summary["expectedFailures"]}
+    if any(counts[k] != n for k, n in expected.items()) or sum(counts.values()) != summary["totalTestCount"]:
+        raise ValueError("xcresult case totals do not match the supplied summary")
+
+
+def parse(path, summary=None):
     data = path.read_text()
+    if summary and path.suffix in (".xml", ".log"):
+        raise ValueError("an xcresult summary requires testNodes JSON")
     if path.suffix == ".xml":
         if "<!DOCTYPE" in data.upper():
             raise ValueError("unexpected DTD")
@@ -119,7 +141,11 @@ def parse(path):
             raise ValueError("expected JSON object")
         if "testNodes" in obj:
             yield from xcresult(obj["testNodes"])
+            if summary:
+                check_case_totals(obj["testNodes"], summary)
         elif isinstance(obj.get("observations"), list):
+            if summary:
+                raise ValueError("an xcresult summary requires testNodes JSON")
             if obj.get("errors") or obj.get("blocked") or obj.get("unmatched"):
                 raise ValueError("cannot replay a report with errors or blocked tests")
             for row in obj["observations"]:
