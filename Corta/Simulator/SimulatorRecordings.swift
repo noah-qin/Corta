@@ -33,6 +33,9 @@ final class SimulatorRecordings {
         let local: URL
         let remote: String
         var android: (AndroidSDKPaths, String)?
+        var androidReady: SuspendingClock.Instant?
+        var androidElapsed: Duration?
+        var pulled = false
         var stopRequested = false
         var destination: URL
         var state = "starting"
@@ -47,7 +50,8 @@ final class SimulatorRecordings {
             try FileManager.default.createDirectory(
                 at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             local = folder.appendingPathComponent("capture.mp4")
-            remote = "/sdcard/corta_" + UUID().uuidString + ".mp4"
+            // External storage may still be unmounted after sys.boot_completed.
+            remote = "/data/local/tmp/corta_" + UUID().uuidString + ".mp4"
         }
     }
 
@@ -96,7 +100,7 @@ final class SimulatorRecordings {
         let process = entry.process
         saved[udid] = nil
         entry.completion = completion
-        try? await Task.sleep(for: .milliseconds(500))
+        try await waitForStartup(entry, udid: udid)
         guard process.isRunning else {
             entry.state = "failed"
             sessions[udid] = nil
@@ -114,6 +118,24 @@ final class SimulatorRecordings {
         if Task.isCancelled || quitting || entry.stopRequested {
             _ = try? await finish(udid, owner: owner)
             throw CancellationError()
+        }
+    }
+
+    private func waitForStartup(_ entry: Session, udid: String) async throws {
+        if let (sdk, serial) = entry.android {
+            // A pane may disappear during launch. Still wait for a signalable
+            // recorder before finalizing it, even if the caller was cancelled.
+            let remote = entry.remote
+            let ready = Task { try await AndroidRecording.waitForOutput(sdk: sdk, serial: serial, remote: remote) }
+            if (try? await ready.value) != nil {
+                entry.androidReady = .now
+            } else if entry.process.isRunning {
+                entry.state = "recording"
+                _ = try await finish(udid, owner: entry.owner)
+                throw CortaIPCError(code: "RECORD_FAILED", message: "Android recorder did not become ready.")
+            }
+        } else {
+            try? await Task.sleep(for: .milliseconds(500))
         }
     }
 
@@ -195,7 +217,7 @@ final class SimulatorRecordings {
             return entry.destination
         } catch {
             entry.state = "failed"
-            let location = entry.android == nil ? entry.local.path : entry.remote
+            let location = entry.android == nil || entry.pulled ? entry.local.path : entry.remote
             let reason = (error as? CortaIPCError)?.message ?? error.localizedDescription
             let failure = CortaIPCError(code: "RECORD_EXPORT_FAILED", message:
                 "Export failed. Retry recording export. Recovery location: \(location). \(reason)")
@@ -203,7 +225,9 @@ final class SimulatorRecordings {
             throw failure
         }
     }
+}
 
+extension SimulatorRecordings {
     private static func waitForExit(_ signal: AsyncStream<Void>) async {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { for await _ in signal {} }
@@ -238,28 +262,44 @@ final class SimulatorRecordings {
                     done
                     exit 1
                     """
+                let elapsed = entry.androidReady?.duration(to: .now)
                 try await adb(["shell", stop], timeout: 5)
+                if entry.androidElapsed == nil { entry.androidElapsed = elapsed }
             } else {
                 kill(process.processIdentifier, SIGINT)
             }
             await Self.waitForExit(entry.exit.stream)
             guard !process.isRunning else { throw CocoaError(.fileWriteUnknown) }
         }
-        if entry.android != nil {
+        if entry.android != nil, !entry.pulled {
             try await adb(["pull", entry.remote, entry.local.path], timeout: 30)
+            entry.pulled = true
         }
-        try await Self.validateAndPublish(entry.local, to: entry.destination)
+        // An unexpected exit gives no evidence for a static tail.
+        let elapsed = process.terminationStatus == 0 ? entry.androidElapsed : nil
+        try await Self.validateAndPublish(entry.local, to: entry.destination, androidElapsed: elapsed)
         if entry.android != nil {
             try? await adb(["shell", "rm", "-f", entry.remote], timeout: 4)
         }
         try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
     }
 
-    @concurrent nonisolated static func validateAndPublish(_ url: URL, to destination: URL) async throws {
+    @concurrent nonisolated static func validateAndPublish(
+        _ url: URL, to destination: URL, androidElapsed: Duration? = nil
+    ) async throws {
         let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard bytes > 0, bytes <= 1_073_741_824 else { throw CocoaError(.fileReadTooLarge) }
         let asset = AVURLAsset(url: url)
-        guard try await asset.load(.isPlayable), try await asset.load(.duration).seconds > 0,
+        guard try await asset.load(.isPlayable) else { throw CocoaError(.fileReadCorruptFile) }
+        if let androidElapsed {
+            let output = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mp4")
+            defer { try? FileManager.default.removeItem(at: output) }
+            if try await AndroidRecording.finalize(asset, elapsed: androidElapsed, to: output) {
+                try await validateAndPublish(output, to: destination)
+                return
+            }
+        }
+        guard try await asset.load(.duration).seconds > 0,
             try await !asset.loadTracks(withMediaType: .video).isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         try SimulatorTempStorage.publish(Data(contentsOf: url, options: .mappedIfSafe), to: destination)
     }
