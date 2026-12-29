@@ -44,6 +44,47 @@ struct PaneSearchCompositionTests {
         return host
     }
 
+    @Test func findMenuStepsThroughTerminalMatchesWhileEditing() throws {
+        let host = makeHost()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host.view
+        defer {
+            host.search.close()
+            window.close()
+        }
+        host.search.show()
+        let field = try #require(host.search.field)
+        #expect(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        field.stringValue = "P"
+        let ranges = [0, 4, 8].map { column in
+            SelectionRange(
+                start: SelectionPoint(row: 0, column: column),
+                end: SelectionPoint(row: 0, column: column))
+        }
+        host.search.setMatches(ranges, totalPushed: 0)
+        host.search.currentMatchIndex = 2
+        let item = NSMenuItem(title: "", action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: "g")
+        item.tag = 2
+        editor.performFindPanelAction(item)
+        #expect(host.search.currentMatchIndex == 0)
+        item.tag = 3
+        editor.performFindPanelAction(item)
+        #expect(host.search.currentMatchIndex == 2)
+        #expect(field.currentEditor() === editor)
+        #expect(field.stringValue == "P")
+
+        editor.setMarkedText(
+            "ni", selectedRange: NSRange(location: 2, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+        editor.performFindPanelAction(item)
+        #expect(host.search.currentMatchIndex == 2)
+        #expect(editor.hasMarkedText())
+    }
+
     private func escapeEvent(in window: NSWindow) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,

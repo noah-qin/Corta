@@ -294,6 +294,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Find Next and Find Previous navigate terminal matches while the search
+  field has focus, including with ⌘G and ⇧⌘G.
 - Escape dismisses the upload prompt for an edited remote file on
   ordinary hosts without sending changes or discarding the local edit.
 - Terminal output with a missing colour component keeps the previous
