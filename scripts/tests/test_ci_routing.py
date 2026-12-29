@@ -66,6 +66,102 @@ class RoutingTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.compare([path]), expected)
 
+    def test_only_package_test_sources_skip_the_app_and_fuzz(self):
+        targets = ("CortaIPCTests", "CortaSFTPTests", "CortaTerminalTests",
+                   "LicenseHeadersTests", "ReleaseCheckTests")
+        paths = [f"CortaTerminal/Tests/{target}/Example.swift" for target in targets]
+        self.assertEqual(self.compare(paths), {"core", "ssh"})
+        for path in paths:
+            self.assertEqual(self.compare([path]), {"core", "ssh"})
+        for extra in ("CortaTerminal/Tests/CortaSFTPTests/Package.swift",
+                      "CortaTerminal/Tests/CortaSFTPTests/Fixtures/Example.swift",
+                      "CortaTerminal/Tests/CortaSFTPTests/Sample.txt",
+                      "CortaTerminal/Tests/CortaSFTPTests/Test.c",
+                      "CortaTerminal/Tests/CortaSFTPTests2/Test.swift",
+                      "CortaTerminal/Tests/Fuzz/Fuzz.swift", "CortaTerminal/Sources/Parser.swift",
+                      "Corta/Foo.swift", "README.md", ".github/workflows/ci.yml"):
+            self.assertEqual(self.compare(paths + [extra]), v2.FULL, extra)
+            if extra.startswith("CortaTerminal/"):
+                self.assertTrue({"app", "fuzz"} <= self.compare([extra]), extra)
+
+    def test_package_flags_only_on_agreement(self):
+        path = "CortaTerminal/Tests/CortaSFTPTests/SFTPTransferTests+Downloads.swift"
+        values = {key: str(key in ("core", "ssh")).lower() for key in old.CHECKS}
+        values.update(docs_only="false", languages='["swift"]',
+                      codeql_baselines='{"python":1, "actions":2, "c-cpp":3}')
+        with patch.object(v2, "legacy_outputs", return_value=values), \
+                patch.object(v2.runpy, "run_path", return_value={"changed_paths": lambda *_: [path]}):
+            result = self.run_selector("pull_request", {})
+            self.assertEqual(result["package_tests_only"], "true")
+            self.assertEqual(result["refresh_swift"], "true")
+            self.assertEqual(result["app"], "false")
+            self.assertEqual(result["fuzz"], "false")
+            self.assertEqual(self.run_selector("push", {})["refresh_swift"], "false")
+            values["app"] = "true"
+            result = self.run_selector("pull_request", {})
+            self.assertEqual(result["package_tests_only"], "false")
+            self.assertEqual(result["refresh_swift"], "false")
+            self.assertEqual(result["app"], "true")
+
+    def test_only_refresh_missing_swift_for_unaffected_prs(self):
+        for group in ("website", "docs", "package-tests"):
+            self.assertTrue(v2.can_refresh(group, {"languages": '["swift"]'}, "pull_request"))
+            self.assertFalse(v2.can_refresh(group, {"languages": '["python"]'}, "pull_request"))
+        for group in ("app", "core", "mixed", "error", "build", "unknown"):
+            self.assertFalse(v2.can_refresh(group, {"languages": '["swift"]'}, "pull_request"))
+
+    def test_wait_for_main_is_bounded_and_stops_on_evidence_or_completion(self):
+        for result, running, elapsed in ((123, True, 30), (None, False, 0), (None, True, 1500)):
+            now = [0]
+
+            def sleep(seconds):
+                now[0] += seconds
+
+            actual = v2.wait_for_main("base", lambda: result if now[0] else None,
+                                      active=lambda _: running, clock=lambda: now[0], sleep=sleep)
+            self.assertEqual(actual, result)
+            self.assertEqual(now[0], elapsed)
+
+    def test_wait_requires_active_push_of_the_exact_base(self):
+        run = dict(head_branch="main", head_sha="a" * 40, event="push", status="in_progress")
+        with patch.dict(os.environ, GITHUB_REPOSITORY="owner/repo"), \
+                patch.object(subprocess, "check_output") as api:
+            for extra in ({}, {"status": "queued"}, {"status": "completed"}, {"event": "pull_request"},
+                          {"head_sha": "b" * 40}, {"head_branch": "topic"}):
+                api.return_value = json.dumps({"workflow_runs": [{**run, **extra}]})
+                self.assertEqual(v2.active_main(run["head_sha"]), extra in ({}, {"status": "queued"}))
+
+    def test_refresh_verifies_exact_base_and_merge_inputs(self):
+        base, head = "a" * 40, "b" * 40
+        event = {"pull_request": {"base": {"ref": "main", "sha": base}, "head": {"sha": head}}}
+        row = dict(ref="refs/heads/main", category="/language:swift", tool={"name": "CodeQL"},
+                   commit_sha=base, id=17, error="", warning="", rules_count=1, results_count=0, sarif_id="id")
+        with tempfile.TemporaryDirectory() as tmp:
+            payload, output = Path(tmp) / "event", Path(tmp) / "outputs"
+            payload.write_text(json.dumps(event))
+            with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request", GITHUB_EVENT_PATH=str(payload),
+                            GITHUB_SHA="c" * 40, GITHUB_REPOSITORY="owner/repo", GITHUB_OUTPUT=str(output),
+                            LANGUAGES='["swift", "python"]', BASELINES='{"actions":9,"c-cpp":2}'), \
+                    patch.object(subprocess, "check_output") as command:
+                def run(*responses):
+                    output.write_text("")
+                    command.side_effect = [b"README.md\0", *responses]
+                    v2.refresh_swift()
+                    return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+                valid = json.dumps([row])
+                inactive = '{"workflow_runs":[]}'
+                result = run(valid, b"", b"README.md\0")
+                self.assertEqual(json.loads(result["languages"]), ["python"])
+                self.assertEqual(json.loads(result["baselines"]), {"actions": 9, "c-cpp": 2, "swift": 17})
+                self.assertIn(base + ".." + "c" * 40, command.call_args.args[0])
+                self.assertEqual(run(valid, b"", b"Corta/App.swift\0", inactive), {})
+                self.assertEqual(run(valid, subprocess.CalledProcessError(1, "git"), inactive), {})
+                self.assertEqual(run(json.dumps([dict(row, commit_sha=head)]), inactive), {})
+                self.assertEqual(run(json.dumps([dict(row, error="failed"), row]), inactive), {})
+                self.assertEqual(run(subprocess.TimeoutExpired("gh", 15)), {})
+                self.assertEqual(run("bad response"), {})
+
     def test_full_fallback(self):
         for paths in ([], ["new"], ["website/unknown.xyz"], ["Corta/new.setting"],
                       ["CortaTerminal/Package.swift"], ["CortaTerminal/Package.resolved"],

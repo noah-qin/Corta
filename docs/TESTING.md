@@ -55,7 +55,8 @@ its language decisions separately. For a single category, expect these checks.
 | Recognized website sources | The website workflow builds and checks the site |
 | `docs/CONFIGURATION.md` | App tests, including the compiled configuration/command/default checks |
 | App sources, resources, icons or app tests | App tests; CodeQL for affected production languages |
-| `CortaTerminal/` | Core and app tests, SSH integration and fuzz; CodeQL for affected production languages |
+| Swift test files directly under known SwiftPM test targets | Full Debug package tests and SSH integration. Main retains the Release lane. |
+| Other `CortaTerminal/` changes | Core and app tests, SSH integration and fuzz; CodeQL for affected production languages |
 | Recognized Python helpers under `scripts/` | Python tests and Python CodeQL |
 | SSH integration fixture | Core tests and real-SSH integration, plus Python CodeQL |
 | `appcast.xml` or its verifier/fixtures | Offline feed validation and signed ZIP/DMG fixtures, without app tests |
@@ -73,9 +74,10 @@ without recompiling the app. Empty/missing diffs still fall back to full checks.
 
 When core work is required on main or a manual dispatch, the Debug tests
 and isolated SSH fixture run alongside a separate Release build, optimized
-tests and fuzz replay. PRs keep the combined core job and its fixed fuzz
-seed. App builds cache package repositories, resolve the pinned dependencies
-and build fresh products. CI and Nightly report stage duration and exit status.
+tests and any selected fuzz replay. PRs keep the combined core job and use the
+fixed seed when fuzzing is selected. App builds cache package repositories,
+resolve the pinned dependencies and build fresh products. CI and Nightly
+report stage duration and exit status.
 
 CodeQL checks Swift, C/C++, Python and Actions. PRs scan changed production
 inputs before merge, including Swift and C/C++ on macOS. The selector
@@ -84,6 +86,12 @@ failed or unrelated baseline requires a fresh scan. Build settings, project
 files, package pins and extraction scripts also affect this decision.
 For unchanged inputs a PR revalidates the baseline and submits its report
 under the corresponding language category for the tested revision.
+
+A PR limited to docs, website files or known SwiftPM tests may start
+while its base revision is still being scanned. A Linux job checks
+for that exact revision's Swift result in parallel with the tests for up
+to 25 minutes. The same ancestry, input diff, report and upload checks
+apply. Without a matching analysis, CI keeps the fresh Swift scan.
 
 CI verifies compiled sources before upload and checks GitHub's processed
 analysis against the uploaded report. The final CodeQL gate requires all
