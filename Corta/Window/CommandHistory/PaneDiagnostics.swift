@@ -64,21 +64,24 @@ extension TerminalPaneViewController {
         let origin = DiagnosticOrigin(record: source.record, state: remote.state,
                                       currentHost: session.remoteContext?.host)
         scanOutput {
-            FailureDiagnostics(grid: source.grid, record: source.record).entries.map { entry in
+            let report = FailureDiagnostics(grid: source.grid, record: source.record)
+            let items = report.entries.map { entry in
                 DiagnosticItem(entry: entry, destination: entry.reference.flatMap(origin.destination(for:)))
             }
-        } completion: { pane, items in
-            pane.reviewDiagnostics(items, origin: origin, target: target)
+            return (items: items, isPartial: report.isPartial)
+        } completion: { pane, result in
+            pane.reviewDiagnostics(result.items, isPartial: result.isPartial, origin: origin, target: target)
         }
     }
 
     private func reviewDiagnostics(
-        _ items: [DiagnosticItem], origin: DiagnosticOrigin, target: RecentFailures.Target
+        _ items: [DiagnosticItem], isPartial: Bool, origin: DiagnosticOrigin, target: RecentFailures.Target
     ) {
         guard let window = view.window,
               currentFailure(target, origin: origin, content: nil) else { return }
+        let scopeNote = isPartial ? L10n.text("arguments.partialScope") : nil
         guard !items.isEmpty else {
-            terminalView?.showToast(L10n.text("diagnostics.empty"), kind: .warning)
+            terminalView?.showToast(scopeNote ?? L10n.text("diagnostics.empty"), kind: .warning)
             return
         }
         let editor = ConfigurationStore.shared.configuration.openFileCommand
@@ -88,7 +91,9 @@ extension TerminalPaneViewController {
             return PaneReview.Row(id: index, group: entry.reference?.path ?? L10n.text("diagnostics.other"),
                                   summary: entry.summary, preview: entry.context, destination: destination)
         }
-        PaneReview.present(in: window, kind: .diagnostics, rows: rows) { [weak self, weak window] choice in
+        PaneReview.present(
+            in: window, kind: .diagnostics, rows: rows, scopeNote: scopeNote
+        ) { [weak self, weak window] choice in
             guard let self, let window, self.view.window === window else { return }
             switch choice {
             case .use(let index):

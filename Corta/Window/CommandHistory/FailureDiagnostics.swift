@@ -43,12 +43,15 @@ nonisolated struct FailureDiagnostics {
     }
 
     let entries: [Entry]
+    private(set) var isPartial = false
     static let limit = 100
 
     init(grid: Grid, record: CommandRecord) {
         guard record.didFail, let output = PaneOutputLines.markedOutput(of: record, in: grid)
         else { entries = []; return }
-        let lines = PaneOutputLines(grid: grid, rows: output.start.row...output.end.row).lines
+        let scan = PaneOutputLines(grid: grid, rows: output.start.row...output.end.row)
+        isPartial = scan.hasOlderLines || scan.skippedLines
+        let lines = scan.lines
         var results: [Entry] = []
         var indices: [Identity: Int] = [:]
         for index in lines.indices.reversed() {
@@ -62,6 +65,11 @@ nonisolated struct FailureDiagnostics {
                 results[previous].count += 1
                 continue
             }
+            // Keep counting repeats in the bounded scan, even when no more groups fit.
+            guard results.count < Self.limit else {
+                isPartial = true
+                continue
+            }
             let neighbors = lines[max(index - 1, 0)...min(index + 1, lines.count - 1)].compactMap { $0 }
             let range = SelectionRange(
                 start: .init(row: neighbors.first?.firstRow ?? line.firstRow, column: 0),
@@ -70,7 +78,6 @@ nonisolated struct FailureDiagnostics {
             indices[key] = results.count
             results.append(Entry(reference: reference, message: message, context: context,
                                  content: Selection.content(of: range, in: grid)))
-            if results.count == Self.limit { break }
         }
         entries = results.reversed()
     }

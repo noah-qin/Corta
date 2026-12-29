@@ -191,6 +191,8 @@ final class QuickJump {
     private func filter() {
         let old = selection
         rows = entries.filter { (!onlyWorktrees || $0.matchesWorktree) && $0.matches(query) }
+        // A late worktree index must not arm another target after a failed activation.
+        guard notice == nil else { return }
         if !rows.contains(where: { $0.id == old }) { selection = rows.first?.id }
     }
 
