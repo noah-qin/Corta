@@ -65,6 +65,27 @@ struct CortaIPCTests {
         #expect(decodedResponse == response)
     }
 
+    @Test func multilineFailureDoesNotSplitOrConsumeTheNextResponse() throws {
+        let failure = CortaIPCResponse.failure(code: "invalid", message: "路径\r\n\"quoted\"\nline")
+        let success = CortaIPCResponse.success(message: "ready")
+        let stream = try failure.encodeLine() + success.encodeLine()
+        #expect(stream.last == 0x0A)
+        let lines = stream.split(separator: 0x0A, omittingEmptySubsequences: false)
+        try #require(lines.count == 3)
+        #expect(lines[2].isEmpty)
+        let decoded = try lines.prefix(2).map { try JSONDecoder().decode(CortaIPCResponse.self, from: $0) }
+        #expect(decoded == [failure, success])
+    }
+
+    @Test func unknownRootCommandReturnsRootUsage() throws {
+        guard case .failure(let error) = CortaCLICommand.parse(["unknown", "--help"]) else {
+            Issue.record("An unknown command must fail even with a trailing help flag")
+            return
+        }
+        #expect(error.usage == CortaCLICommand.rootHelp)
+        #expect(error.message.contains("unknown"))
+    }
+
     @Test("socketAddress enforces macOS sun_path length limit")
     func socketAddressLengthLimit() {
         #expect(CortaIPCSocket.socketAddress("") == nil)

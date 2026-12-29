@@ -38,7 +38,7 @@ struct PTYWindowSizeTests {
         defer { pty.close() }
 
         // `stty size` prints "rows columns".
-        let output = pty.readOutput(containing: "24")
+        let output = pty.readOutput(containing: "24 80")
         #expect(fields(of: output) == ["24", "80"])
         #expect(pty.waitForExit() == .exited(code: 0))
     }
@@ -56,7 +56,7 @@ struct PTYWindowSizeTests {
         try pty.resize(to: TerminalSize(rows: 40, columns: 100))
         try pty.write(text: "\n")
 
-        let output = pty.readOutput(containing: "40")
+        let output = pty.readOutput(containing: "40 100")
         #expect(output.contains("40 100"))
         #expect(pty.waitForExit() == .exited(code: 0))
     }
@@ -84,11 +84,12 @@ struct PTYWindowSizeTests {
         )
         defer { pty.close() }
 
-        _ = pty.readOutput(containing: "READY")
+        let ready = pty.readOutput(containing: "READY")
+        try #require(ready.contains("READY"))
         try pty.resize(to: TerminalSize(rows: 50, columns: 132))
 
-        let output = pty.readOutput(containing: "50")
-        #expect(output.contains("50 132"))
+        let output = pty.readOutput(containing: "50 132")
+        try #require(output.contains("50 132"))
         #expect(pty.waitForExit() == .exited(code: 0))
     }
 

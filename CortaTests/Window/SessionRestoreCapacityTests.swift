@@ -33,6 +33,28 @@ struct SessionRestoreCapacityTests {
         return saved
     }
 
+    @Test func missingDirectoryRepairKeepsGroupedTabsAndPendingWorkspace() throws {
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        let slot = WorkspaceSlot(id: UUID(), pending: .manualRemote(fallbackDirectory: nil))
+        func layout(_ path: String?) -> PaneLayout {
+            .split(
+                vertical: true, position: 0.25,
+                first: .pane(directory: path, isFocused: true, workspace: slot),
+                second: .pane(directory: nil, presetName: "work"))
+        }
+        var selected = state(0)
+        selected.layout = layout(store.directory.appendingPathComponent("removed").path)
+        selected.workspaceID = UUID()
+        selected.workspaceTabID = UUID()
+        selected.customTabTitle = "构建"
+        store.save([selected, state(1)])
+
+        let reopened = SessionRestore(directory: store.directory)
+        #expect(reopened.loadUnchecked() == [selected, state(1)])
+        selected.layout = layout(nil)
+        #expect(reopened.load() == [selected, state(1)])
+    }
+
     @Test(arguments: [511, 512, 513], [false, true])
     func saveRespectsRestoreCapacity(count: Int, hasPrevious: Bool) throws {
         defer { try? FileManager.default.removeItem(at: store.directory) }

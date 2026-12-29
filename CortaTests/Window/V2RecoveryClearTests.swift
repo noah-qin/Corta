@@ -214,8 +214,12 @@ struct V2RecoveryClearTests {
         await history.clear()
         let recent = RecentHostsStore(fileURL: hosts, loadsInBackground: true)
         await recent.clear()
-        #expect(history.isLoaded && (history.preservesNewerFile || history.preservesUnreadableFile))
-        #expect(recent.isLoaded && (recent.preservesNewerFile || recent.preservesUnreadableFile))
+        let newer = input == #"{"version":99}"#
+        #expect(history.isLoaded && recent.isLoaded)
+        #expect(history.preservesNewerFile == newer)
+        #expect(history.preservesUnreadableFile == !newer)
+        #expect(recent.preservesNewerFile == newer)
+        #expect(recent.preservesUnreadableFile == !newer)
         #expect(try Data(contentsOf: directories) == bytes)
         #expect(try Data(contentsOf: hosts) == bytes)
     }

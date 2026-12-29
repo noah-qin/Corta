@@ -89,9 +89,10 @@ struct KeyboardProtocolTests {
 
     @Test("the set form's three modes replace, add and remove")
     func setModes() {
-        #expect(response(to: "\u{1B}[=1;1u\u{1B}[?u") == "\u{1B}[?1u")
-        #expect(response(to: "\u{1B}[=1;2u\u{1B}[?u") == "\u{1B}[?1u")
-        #expect(response(to: "\u{1B}[=1;1u\u{1B}[=1;3u\u{1B}[?u") == "\u{1B}[?0u")
+        let csi = "\u{1B}["
+        let commands = [">2u", ">2u", "=1;2u", "?u", "=1;3u", "?u", "=1;1u", "?u", "<1u", "?u"]
+        let input = commands.map { csi + $0 }.joined()
+        #expect(response(to: input) == "\(csi)?3u\(csi)?2u\(csi)?1u\(csi)?2u")
     }
 
     /// The stack is pushed by the byte stream, so it is unbounded input and
@@ -100,7 +101,12 @@ struct KeyboardProtocolTests {
     func stackIsBounded() {
         var stack = KeyboardProtocolStack()
         for _ in 0..<1000 { stack.push(.disambiguate) }
-        #expect(stack.depth <= KeyboardProtocolStack.maximumDepth)
+        stack.push([])
+        #expect(stack.depth == KeyboardProtocolStack.maximumDepth)
+        #expect(stack.current.isEmpty)
+        stack.pop(1)
         #expect(stack.current == .disambiguate)
+        stack.pop(.max)
+        #expect(stack.depth == 1)
     }
 }

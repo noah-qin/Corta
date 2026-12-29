@@ -112,6 +112,21 @@ struct SearchPageTests {
         #expect(older.older == nil)
     }
 
+    @Test func cancelledPageCanResumeAfterMoreOutputWithoutIncludingNewHits() throws {
+        var terminal = Terminal(rows: 3, columns: 12, scrollbackLimit: 20)
+        for index in 0..<8 { terminal.feed(Array("hit \(index)\r\n".utf8)) }
+        let first = Search.linePage("hit", in: terminal.grid, limit: 2)
+        #expect(first.hits.map(\.excerpt) == ["hit 7", "hit 6"])
+        let cursor = try #require(first.older)
+        let cancelled = Search.linePage("hit", in: terminal.grid, from: cursor) { true }
+        #expect(cancelled.hits.isEmpty && !cancelled.expired)
+        let retry = try #require(cancelled.older)
+        terminal.feed(Array("hit later\r\n".utf8))
+        let rest = Search.linePage("hit", in: terminal.grid, from: retry)
+        #expect(rest.hits.map(\.excerpt) == (0..<6).reversed().map { "hit \($0)" })
+        #expect(rest.older == nil && !rest.expired)
+    }
+
     @Test func denseBatchesAndWrapsAgreeWithPlainFind() throws {
         var terminal = Terminal(rows: 5, columns: 13)
         for index in 0..<600 {

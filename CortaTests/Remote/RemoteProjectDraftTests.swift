@@ -38,6 +38,57 @@ extension RemoteProjectModelTests {
         model.draft.directory = "/srv/My Draft"
     }
 
+    @Test func byteDistinctDirectoryEditRevokesApprovalAndSurvivesReentry() async throws {
+        defer { finish() }
+        let model = try await linked()
+        var calls = 0
+        model.open = { _, _ in calls += 1 }
+        model.editingTarget = true
+        model.draft.directory = "/srv/é"
+        model.save()
+        await waitUntil("composed path saved") { model.activity == nil }
+        let original = try #require(model.saved?.directory)
+        try #require(original.utf8.elementsEqual("/srv/é".utf8))
+        let proposal = try #require(model.propose(.sftp))
+
+        let changed = "/srv/e\u{301}"
+        model.editingTarget = true
+        model.draft.directory = changed
+        #expect(model.hasChanges && model.pending == nil)
+        model.approve(proposal)
+        await waitUntil("stale connection ignored") { model.activity == nil }
+        model.reopen(other.id)
+        #expect(model.selection == dev.id && model.editingTarget)
+        #expect(model.draft.directory.utf8.elementsEqual(changed.utf8))
+        let persisted = try #require(model.store.load()[dev.id])
+        #expect(persisted.directory.utf8.elementsEqual(original.utf8))
+        #expect(calls == 0)
+    }
+
+    @Test func editsInvalidateRemovalEvenAfterReturningToTheSavedTarget() async throws {
+        defer { finish() }
+        let model = try await linked()
+        let before = try Data(contentsOf: model.store.fileURL)
+        let saved = try #require(model.saved)
+        let stale = try #require(model.propose(.remove))
+        edit(model)
+        let draft = model.draft
+        #expect(model.pending == nil && model.hasChanges)
+        #expect(model.propose(.remove) == nil)
+        model.approve(stale)
+        await waitUntil("stale removal ignored") { model.activity == nil }
+        #expect(model.draft == draft && model.editingTarget)
+        #expect(model.saved == saved)
+
+        model.cancelEditing()
+        #expect(!model.hasChanges && model.draft == RemoteProjectModel.Draft(saved))
+        let current = try #require(model.propose(.remove))
+        model.approve(stale)
+        #expect(model.pending?.id == current.id)
+        model.cancel(current)
+        #expect(try Data(contentsOf: model.store.fileURL) == before)
+    }
+
     @Test func repeatedRequestsPreserveEveryFieldUntilSave() async throws {
         defer { finish() }
         let model = try await linked()

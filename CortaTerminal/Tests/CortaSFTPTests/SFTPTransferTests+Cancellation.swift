@@ -22,7 +22,7 @@ import Testing
 extension SFTPTransferTests {
     // MARK: - Cancellation
 
-    @Test("cancelling a download aborts it, closes the handle, and keeps or drops the partial per policy")
+    @Test("cancelling a download aborts it, closes the handle, and drops the overwrite partial")
     func cancellationMidDownload() async throws {
         let rig = try await makeRig(configureServer: { server in
             server.replyDelay = .milliseconds(30)
@@ -33,73 +33,45 @@ extension SFTPTransferTests {
         let destination = rig.directory.appendingPathComponent("big.bin")
         let partial = rig.directory.appendingPathComponent("big.bin" + rig.partialName)
 
-        final class Progress: @unchecked Sendable {
-            private let lock = NSLock()
-            private var seen = false
-            func mark() { lock.lock(); seen = true; lock.unlock() }
-            var wasSeen: Bool { lock.lock(); defer { lock.unlock() }; return seen }
-        }
-        let progress = Progress()
-
+        let progress = Mutex(false)
         let task = Task {
             try await rig.engine.download(
                 remotePath: "/big.bin", to: destination, policy: .overwrite
-            ) { _ in progress.mark() }
+            ) { update in
+                if update.completedBytes > 0 { progress.withLock { $0 = true } }
+            }
         }
-        // Wait for the transfer to actually be mid-flight, then cancel.
         let deadline = SuspendingClock.now + .seconds(testTimeoutInterval(15))
-        while !progress.wasSeen, SuspendingClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(progress.wasSeen)
+        let started = try await waitForFlag(progress, until: deadline)
         task.cancel()
-
-        do {
-            _ = try await task.value
-            Issue.record("the cancelled download should have thrown")
-        } catch {
-            #expect(error as? SFTPError == .cancelled)
-        }
-        // No partial content ever reached the destination name; the
-        // overwrite policy removed the partial; the server saw CLOSE.
+        await #expect(throws: SFTPError.cancelled) { try await task.value }
+        #expect(started)
         #expect(!FileManager.default.fileExists(atPath: destination.path))
         #expect(!FileManager.default.fileExists(atPath: partial.path))
         rig.server.waitFor("the close of the aborted handle") { $0.closeCount >= 1 }
     }
 
-    @Test("a cancelled resume-policy download keeps its partial for later")
+    @Test("cancelling after the first block preserves the previous file and only a resumable prefix")
     func cancellationKeepsPartialForResume() async throws {
-        let rig = try await makeRig(configureServer: { server in
-            server.replyDelay = .milliseconds(30)
-        })
+        let rig = try await makeRig { $0.pipelineDepth = 1 }
         defer { teardown(rig) }
-        rig.fileSystem.createFile("/big.bin", data: [UInt8](repeating: 0x66, count: 1 << 20))
-
-        let destination = rig.directory.appendingPathComponent("big.bin")
+        let source = (0..<2048).map { UInt8($0 % 251) }
+        rig.fileSystem.createFile("/big.bin", data: source)
+        let destination = try localFile(rig, "big.bin", contents: [9])
         let partial = rig.directory.appendingPathComponent("big.bin" + rig.partialName)
 
-        final class Progress: @unchecked Sendable {
-            private let lock = NSLock()
-            private var seen = false
-            func mark() { lock.lock(); seen = true; lock.unlock() }
-            var wasSeen: Bool { lock.lock(); defer { lock.unlock() }; return seen }
+        for resume in [true, false] {
+            let task = Task {
+                try await rig.engine.download(
+                    remotePath: "/big.bin", to: destination, policy: resume ? .resume : .overwrite
+                ) { update in
+                    if update.completedBytes == 512 { withUnsafeCurrentTask { $0?.cancel() } }
+                }
+            }
+            await #expect(throws: SFTPError.cancelled) { try await task.value }
+            #expect(localContents(destination) == [9])
+            #expect(localContents(partial) == (resume ? Array(source.prefix(512)) : nil))
         }
-        let progress = Progress()
-        let task = Task {
-            try await rig.engine.download(
-                remotePath: "/big.bin", to: destination, policy: .resume
-            ) { _ in progress.mark() }
-        }
-        let deadline = SuspendingClock.now + .seconds(testTimeoutInterval(15))
-        while !progress.wasSeen, SuspendingClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        task.cancel()
-        _ = try? await task.value
-
-        #expect(!FileManager.default.fileExists(atPath: destination.path))
-        let kept = localContents(partial)
-        #expect(kept != nil && !kept!.isEmpty)
     }
 
     // MARK: - Directory listing

@@ -46,30 +46,32 @@ extension RemoteEditCoordinatorTests {
         #expect(try String(contentsOf: fixture.localCopyURL, encoding: .utf8) == "local v2")
     }
 
+    private func stageConflict(
+        _ fixture: Fixture, _ content: String
+    ) async throws -> RemoteEditCoordinator.UploadConflict {
+        _ = try await fixture.coordinator.open(
+            host: "build-box", remotePath: "/srv/app/main.rs", line: 1, column: nil)
+        // Fresh content each stage: the digest baseline moves with
+        // every resolution, and an unchanged write prompts nothing.
+        try content.write(to: fixture.localCopyURL, atomically: true, encoding: .utf8)
+        await fixture.coordinator.noteLocalWrite(copyID: fixture.copyID)
+        let pending = try #require(fixture.coordinator.pendingUploads.first)
+        fixture.fake.lstatResults["/srv/app/main.rs"] =
+            SFTPAttributes(size: 999, modificationTime: 5000)
+        fixture.coordinator.upload(pending)
+        await waitUntil("conflict presented") {
+            !fixture.coordinator.pendingConflicts.isEmpty
+        }
+        return try #require(fixture.coordinator.pendingConflicts.first)
+    }
+
     @Test("upload anyway overwrites; save-elsewhere and dismiss send nothing")
     func conflictResolutions() async throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
 
-        func stageConflict(_ content: String) async throws -> RemoteEditCoordinator.UploadConflict {
-            _ = try await fixture.coordinator.open(
-                host: "build-box", remotePath: "/srv/app/main.rs", line: 1, column: nil)
-            // Fresh content each stage: the digest baseline moves with
-            // every resolution, and an unchanged write prompts nothing.
-            try content.write(to: fixture.localCopyURL, atomically: true, encoding: .utf8)
-            await fixture.coordinator.noteLocalWrite(copyID: fixture.copyID)
-            let pending = try #require(fixture.coordinator.pendingUploads.first)
-            fixture.fake.lstatResults["/srv/app/main.rs"] =
-                SFTPAttributes(size: 999, modificationTime: 5000)
-            fixture.coordinator.upload(pending)
-            await waitUntil("conflict presented") {
-                !fixture.coordinator.pendingConflicts.isEmpty
-            }
-            return fixture.coordinator.pendingConflicts.first!
-        }
-
         // Upload anyway: the upload is sent despite the drift.
-        var conflict = try await stageConflict("edit one")
+        var conflict = try await stageConflict(fixture, "edit one")
         fixture.coordinator.resolveConflict(conflict.id, choice: .uploadAnyway)
         // The transfer call is recorded at the start of the fake's upload;
         // the manifest re-stamp is the flow's last step. Waiting for the
@@ -85,7 +87,7 @@ extension RemoteEditCoordinatorTests {
         // Save elsewhere: both sides left alone, the copy written out.
         fixture.store.updateRemoteStamp(
             fixture.store.copies[fixture.copyID]!, size: 100, mtime: 1000)
-        conflict = try await stageConflict("edit two")
+        conflict = try await stageConflict(fixture, "edit two")
         // A copy that cannot be written is said, and the decision asked again.
         let prompted = fixture.recorder.conflicts.count
         let errorsBefore = fixture.recorder.errors.count
@@ -102,14 +104,20 @@ extension RemoteEditCoordinatorTests {
         await waitUntil("saved elsewhere") { fixture.coordinator.pendingConflicts.isEmpty }
         #expect((try? String(contentsOf: elsewhere, encoding: .utf8)) == "edit two")
         #expect(fixture.coordinator.pendingConflicts.isEmpty)
+        #expect(try String(contentsOf: fixture.localCopyURL, encoding: .utf8) == "edit two")
         let uploadsBefore = fixture.fake.transferCalls.filter { $0.isUpload }.count
+        #expect(uploadsBefore == 1)
 
         // Dismiss: nothing happens, and nothing is sent.
         fixture.store.updateRemoteStamp(
             fixture.store.copies[fixture.copyID]!, size: 100, mtime: 1000)
-        conflict = try await stageConflict("edit three")
+        conflict = try await stageConflict(fixture, "edit three")
         fixture.coordinator.resolveConflict(conflict.id, choice: .dismiss)
+        fixture.coordinator.resolveConflict(conflict.id, choice: .uploadAnyway)
+        #expect(fixture.coordinator.pendingConflicts.isEmpty)
         #expect(fixture.coordinator.pendingUploads.isEmpty)
+        #expect(try String(contentsOf: fixture.localCopyURL, encoding: .utf8) == "edit three")
+        #expect(try String(contentsOf: elsewhere, encoding: .utf8) == "edit two")
         #expect(
             fixture.fake.transferCalls.filter { $0.isUpload }.count == uploadsBefore,
             "dismiss sends nothing")

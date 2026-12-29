@@ -163,7 +163,12 @@ struct GridScrollbackTests {
 
         terminal.feed(try Golden.decode("\\e[3J"))
         #expect(terminal.grid.scrollback.count == 0)
-        #expect(terminal.grid[0, 0].scalar == 0x74)
+        #expect(Search.find("one", in: terminal.grid).isEmpty)
+        #expect(Search.find("two", in: terminal.grid).isEmpty)
+        #expect(Search.find("three", in: terminal.grid).count == 1)
+        terminal.feed(Array("\r\nfour".utf8))
+        try #require(terminal.grid.scrollback.count == 1)
+        #expect(text(terminal.grid.scrollback[0]) == "three")
     }
 
     @Test("flooding a small screen leaves the last lines and a full ring")

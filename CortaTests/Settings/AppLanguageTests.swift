@@ -60,13 +60,16 @@ struct AppLanguageTests {
         #expect(english.format("ui.sftp.itemCount", arguments: [0]) == "0 items")
         #expect(french.format("sftp.transfer.files", arguments: [0, 4]) == "0 fichier sur 4")
         #expect(english.format("sftp.transfer.files", arguments: [0, 4]) == "0 of 4 files")
+        #expect(french.format("sftp.transfer.files", arguments: [2, 7]) == "2 fichiers sur 7")
+        #expect(english.format("sftp.transfer.files", arguments: [0, 1]) == "0 of 1 file")
     }
 
     @Test func savedChoiceSurvivesReopeningAndCanBeReset() async throws {
         let directory = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("config")
-        try "rows = 42\n".write(to: file, atomically: true, encoding: .utf8)
+        let original = "rows = 42\nbind.close = \nbind.split-right = ctrl+s\n"
+        try original.write(to: file, atomically: true, encoding: .utf8)
         let model = SettingsModel(store: ConfigurationStore(fileURL: file))
         let running = L10n.language
         for language in [AppLanguage.simplifiedChinese, .brazilianPortuguese, .system] {
@@ -75,6 +78,8 @@ struct AppLanguageTests {
             let reopened = ConfigurationStore(fileURL: file)
             #expect(reopened.configuration.appLanguage == language)
             #expect(reopened.configuration.rows == 42)
+            #expect(reopened.configuration.keybindings[.close] == nil)
+            #expect(reopened.configuration.keybindings[.splitRight] == Shortcut.parse("ctrl+s"))
             #expect(model.configuration.appLanguage == language)
             #expect(L10n.language == running)
         }
