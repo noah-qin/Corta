@@ -16,6 +16,7 @@
 
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 @testable import CortaSFTP
 
@@ -207,7 +208,10 @@ extension SFTPSessionTests {
         let server = FakeSFTPServer(connection: connection, fileSystem: fileSystem)
         server.start()
         let transport = StallingTransport(connection.clientTransport())
-        let session = SFTPSession(transport: transport)
+        let senders = ProcessInfo.processInfo.activeProcessorCount + 2
+        var configuration = SFTPSession.Configuration()
+        configuration.maxInFlightRequests = max(configuration.maxInFlightRequests, senders)
+        let session = SFTPSession(transport: transport, configuration: configuration)
         _ = try await session.connect()
         defer {
             transport.release()
@@ -219,18 +223,30 @@ extension SFTPSessionTests {
         // More senders than the pool has threads: if each held one while
         // blocked, nothing else in the process could run.
         transport.stall()
-        let senders = ProcessInfo.processInfo.activeProcessorCount + 2
-        for index in 0..<senders {
+        let requests = (0..<senders).map { index in
             Task.detached { _ = try? await session.stat(path: "/\(index)") }
         }
-        // Blocking, not `Task.sleep`: a starved pool would never resume us.
-        blockThisThread(seconds: 0.3)
-
-        let probe = DispatchSemaphore(value: 0)
-        Task.detached { probe.signal() }
-        #expect(
-            waitBlocking(probe, seconds: testTimeoutInterval(5)),
-            "an unrelated task could not run while SFTP writes were blocked")
+        // The watchdog must neither consume a cooperative thread itself nor
+        // depend on that pool to unstall the transport on a failing run.
+        let (blocked, admitted, ran) = await withCheckedContinuation { continuation in
+            Thread.detachNewThread {
+                let deadline = DispatchTime.now() + testTimeoutInterval(5)
+                let blocked = transport.blockedWrite.wait(timeout: deadline) == .success
+                while session.state.withLock({ $0.inFlight.count }) < senders, .now() < deadline {
+                    Thread.sleep(forTimeInterval: 0.001)
+                }
+                let admitted = session.state.withLock { $0.inFlight.count }
+                let probe = DispatchSemaphore(value: 0)
+                Task.detached { probe.signal() }
+                let ran = probe.wait(timeout: .now() + testTimeoutInterval(5)) == .success
+                transport.release()
+                continuation.resume(returning: (blocked, admitted, ran))
+            }
+        }
+        #expect(blocked)
+        #expect(admitted == senders)
+        #expect(ran, "an unrelated task could not run while SFTP writes were blocked")
+        for request in requests { await request.value }
     }
 }
 

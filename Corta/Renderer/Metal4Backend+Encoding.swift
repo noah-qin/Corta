@@ -17,8 +17,33 @@
 import CoreGraphics
 import Foundation
 import Metal
+import Synchronization
 
 nonisolated extension Metal4Backend {
+    /// Encode the wait before opening the blit encoder. Publish neither event
+    /// value until the copy can actually signal completion. Otherwise a retry
+    /// would wait forever or consume an earlier render's signal.
+    @inline(__always)
+    static func beginCopy<Encoder>(
+        frame: inout UInt64, encodeWaitAndBegin: (UInt64) -> Encoder?
+    ) -> Encoder? {
+        let next = frame + 1
+        guard let encoder = encodeWaitAndBegin(next) else { return nil }
+        frame = next
+        return encoder
+    }
+
+    static func rejectCopy(
+        _ error: Metal4BackendError, drawable: (any MTLDrawable)?,
+        onCompleted: (@Sendable ((any Error)?) -> Void)?
+    ) -> Bool {
+        // FrameScheduler must recycle the drawable even on a drop. The
+        // render is already in flight: only its feedback can release its slot.
+        drawable?.present()
+        onCompleted?(error)
+        return false
+    }
+
     // MARK: - Encoding
 
     func draw(
@@ -220,5 +245,14 @@ nonisolated extension Metal4Backend {
             }
         }
         return true
+    }
+}
+
+nonisolated extension Metal4Backend.FrameCompletion {
+    /// An encoder that never opened has no GPU feedback. Return only its
+    /// own slot and leave retirement to the earlier commits' feedback.
+    func rejectRender(slot: DispatchSemaphore) {
+        failed.store(true, ordering: .releasing)
+        slot.signal()
     }
 }

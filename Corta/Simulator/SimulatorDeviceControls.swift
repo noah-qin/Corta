@@ -25,7 +25,7 @@ struct SimulatorDeviceControls {
     let waiting: Bool
     let changing: Bool
     let recordingBlocksPose: Bool
-    let serial: String?
+    var serial: String? { target?.androidSerial }
     let hingeAction: SimulatorHingeAction?
 
     func allows(_ action: Action) -> Bool {
@@ -42,9 +42,6 @@ struct SimulatorDeviceControls {
 
     func accepts(_ action: Action, current: Self) -> Bool {
         guard target == current.target, allows(action), current.allows(action) else { return false }
-        // Keys can resolve a missing serial on demand. A known serial, however,
-        // must never follow the same AVD name to a replacement emulator.
-        guard serial == nil || serial == current.serial else { return false }
         return action != .hinge || hingeAction == current.hingeAction
     }
 
@@ -76,13 +73,12 @@ struct SimulatorDeviceControls {
 extension SimulatorSidebarModel {
     var deviceControls: SimulatorDeviceControls {
         let target = actionTarget
-        let serial = isAndroid ? target.flatMap { AndroidEmulatorManager.cachedSerial(for: $0.udid) } : nil
         var action = hingeAction
         if hasAndroidHinge, let androidPosture {
             action = androidPosture == .closed ? .unfold : .fold
         }
         return SimulatorDeviceControls(
             target: target, waiting: deviceDisplayWaiting, changing: isChangingHinge,
-            recordingBlocksPose: recordingBlocksPose, serial: serial, hingeAction: action)
+            recordingBlocksPose: recordingBlocksPose, hingeAction: action)
     }
 }

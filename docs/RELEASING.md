@@ -2,14 +2,15 @@
 
 [Documentation index](README.md) · [Contributing](../CONTRIBUTING.md)
 
-Merging code to `main` runs CI without publishing. From 1.9.0 onward,
+Merging to `main` runs CI without releasing the app. [Website changes](../website/README.md#deployment) can deploy independently. From 1.9.0 onward,
 prepare one [version file](releases/README.md) for **every stable release**
 using the [copy template](releases/TEMPLATE.md). Keep technical changes
 and contributor credits in CHANGELOG under Unreleased. Commit the reviewed
 file with the changes it describes. Leave project versions and builds alone.
 
-For example, review [1.9.0](releases/1.9.0.md) locally with
-`python3 -B scripts/prepare-release.py --bump minor --preview`.
+For a major update from 1.9.2, review the proposed `2.0.0.md` locally with
+`python3 -B scripts/prepare-release.py --bump major --preview` after the
+file is in place. A different version’s draft cannot supply the copy.
 Use the same bump in **Actions → Release → Run workflow** on **main**.
 Leave the title empty. The existing title input is an optional assertion
 and must match the file if supplied. Missing, malformed or mismatched copy
@@ -47,8 +48,10 @@ approval step.
    and squash-merges only after the branch's required checks allow it.
    GitHub does not count a dispatched run's checks toward a PR, so
    `scripts/report-ci-statuses.sh` copies each CI job's conclusion onto the
-   PR's head commit as a status of the same name, linked to the job; a job
-   that did not succeed is reported as failed. The feed PR (step 6) does the
+   PR’s head commit as a status of the same name, linked to the job.
+   For the skipped PR-only title job, the script verifies the matching
+   open PR’s actual title before reporting success. Other unsuccessful
+   jobs are reported as failed. The feed PR (step 6) does the
    same. Without it the 1.1.5 version PR sat blocked behind green checks.
    Opening the PR also leaves a `pull_request` run of each PR workflow
    held for approval — the repository holds outside contributors' runs,
@@ -58,7 +61,12 @@ approval step.
    once the branch is deleted, and every release showed red runs beside
    the green one. It only tidies the run list, so it warns instead of
    failing the release.
-4. It checks out that exact merge commit, reruns core/app tests, archives
+4. It checks out that exact merge commit. [Release CI evidence](../scripts/release-ci-evidence.py)
+   allows reuse of successful preparation tests only when the tested head
+   matches the successful run, the source tree and pinned Xcode match, the
+   tracked checkout is clean and the expected core and app test steps
+   actually succeeded. Missing evidence and dry runs repeat testing.
+   It archives
    with the pinned Xcode and Developer ID, exports, packages, notarises,
    staples and checks the app and image with `corta-release-check --require-notarized`.
    Missing signing or Sparkle configuration fails the run; automatic
@@ -190,9 +198,11 @@ original tag-only, per-run-review policy. `docs/DECISIONS.md` records it.
 Other branches and pull request refs are not admitted to this environment.
 
 The repository must permit Actions to create PRs and enable squash and
-auto-merge. The main ruleset continues to require `Terminal core (SwiftPM)`
-and `App, tests and the update feed`. Both generated PRs run those checks;
-the automation does not bypass the ruleset or push directly to `main`.
+auto-merge. Verify the current required checks on both generated PRs. CI separates
+`Terminal core (SwiftPM)` from `Terminal core (Release)`. Inspect the
+app and feed job and the CodeQL gate as well. A workflow job and a
+required branch rule are distinct. Automation does not bypass the
+ruleset or push directly to `main`.
 
 ## Validation
 
@@ -201,7 +211,19 @@ and SDK using the [sidebar checklist](TESTING.md#simulator-presentation-and-cli-
 Check launch without either optional toolchain, Duo Device frame and the
 screen-only fallback, and an Android AVD without an SDK skin. Record the
 tool versions and cases skipped. An ad hoc development build alone cannot
-verify library loading in the distributed app.
+verify library loading in the distributed app. Check the bundled
+`Contents/Resources/bin/corta` and `Contents/MacOS/corta-sim-ax`
+in the signed candidate. Test install and uninstall on disposable devices
+with similar names, including delayed replies, cancellation and two windows.
+Read back the installed apps on both devices. Check the first Android
+recording for duration and decode errors.
+
+For an upgrade from 1.9.2, use a separate copy of the old configuration
+and application data. Verify explicit shortcuts, clipboard preferences
+with and without a saved value, [layout recovery](USER-GUIDE.md#restore-a-v192-layout)
+and conflicting backups. Exercise update, retry, skip and rollback.
+Record the signed candidate, prior version and feed tested separately
+from a source build or an offline release preview.
 
 For terminal V2 release notes, use the scope and units in
 [Performance §5.33](PERFORMANCE.md#533-terminal-v2-measurements). PTY echo

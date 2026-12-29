@@ -242,16 +242,13 @@ func blockThisThread(seconds: TimeInterval) {
     Thread.sleep(forTimeInterval: seconds)
 }
 
-func waitBlocking(_ semaphore: DispatchSemaphore, seconds: TimeInterval) -> Bool {
-    semaphore.wait(timeout: .now() + seconds) == .success
-}
-
 /// Passes writes through until `stall()`, then blocks each until `release()`.
 final class StallingTransport: SFTPChannelTransport, @unchecked Sendable {
     private let base: SFTPChannelTransport
     private let condition = NSCondition()
     private var stalled = false
     private var permits = 0
+    let blockedWrite = DispatchSemaphore(value: 0)
 
     init(_ base: SFTPChannelTransport) {
         self.base = base
@@ -284,7 +281,10 @@ final class StallingTransport: SFTPChannelTransport, @unchecked Sendable {
 
     func write(_ bytes: UnsafeRawBufferPointer) throws(SFTPTransportError) {
         condition.lock()
-        while stalled, permits == 0 { condition.wait() }
+        while stalled, permits == 0 {
+            blockedWrite.signal()
+            condition.wait()
+        }
         if stalled { permits -= 1 }
         condition.unlock()
         try base.write(bytes)

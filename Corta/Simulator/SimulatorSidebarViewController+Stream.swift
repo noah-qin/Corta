@@ -21,6 +21,32 @@ import SwiftUI
 import Synchronization
 import UniformTypeIdentifiers
 
+/// One stream publishes changes from its display queue. The main actor
+/// can fall behind, including a gap followed by a surface of the same size.
+nonisolated final class SimulatorSurfaceReports: Sendable {
+    private struct State {
+        var hasSurface = false
+        var size = CGSize.zero
+        var revision: UInt64 = 0
+    }
+
+    private let state = Mutex(State())
+
+    func update(hasSurface: Bool, size: CGSize) -> UInt64? {
+        state.withLock {
+            guard $0.hasSurface != hasSurface || $0.size != size else { return nil }
+            $0.hasSurface = hasSurface
+            $0.size = size
+            $0.revision &+= 1
+            return $0.revision
+        }
+    }
+
+    func isCurrent(_ revision: UInt64) -> Bool {
+        state.withLock { $0.revision == revision }
+    }
+}
+
 extension SimulatorSidebarViewController {
     func startLiveStream(for udid: String) {
         guard canStream, model.device?.udid.simulatorKey == udid.simulatorKey,
@@ -34,11 +60,10 @@ extension SimulatorSidebarViewController {
             showToast(L10n.text("simulator.sidebar.migrationWarning"))
         }
         let normalized = udid.simulatorKey
-        if model.wantsNativeDisplay ? model.nativeDisplayID == udid : screenStream?.udid == normalized { return }
-        let previous = model.activeIOSPanel
         let native = model.wantsNativeDisplay
-        stopLiveStream(resetOrientation: false)
-        model.activeIOSPanel = previous
+        if native ? model.nativeDisplayID == udid && screenStream == nil : screenStream?.udid == normalized { return }
+        prepareIOSPipeline(for: udid)
+        let previous = model.activeIOSPanel
         if native {
             model.nativeDisplayID = udid
             clearTransitionOverlay()
@@ -52,6 +77,7 @@ extension SimulatorSidebarViewController {
         // ahead of the hinge can block its first command for seconds.
         SimulatorHIDBridge.shared.warmUp(udid: udid)
         guard liveDisplayController.isMetalAvailable else {
+            model.nativeDisplayID = nil
             startPolling()
             capturePreviewNow()
             return
@@ -63,9 +89,20 @@ extension SimulatorSidebarViewController {
         openIOSLiveStream(udid: normalized, initial: hint)
     }
 
+    func prepareIOSPipeline(for udid: String) {
+        let previous = model.activeIOSPanel
+        // Native -> screen -> native can finish before the new stream delivers
+        // a surface. Keep the original view identity through both transitions.
+        let keepNative = model.isActiveBooted && model.device?.udid == udid && model.nativeDisplayID == udid
+            && previous?.integratedIDs.count == 1 && !model.isAndroid
+        if keepNative { model.previewImage = nil }
+        stopLiveStream(resetOrientation: false, keepNativeDisplay: keepNative)
+        model.activeIOSPanel = previous
+    }
+
     func synchronizePipeline() {
         guard let id = model.device?.udid, !model.isAndroid, model.isActiveBooted, canStream else { return }
-        if model.wantsNativeDisplay != (model.nativeDisplayID != nil) {
+        if model.wantsNativeDisplay != (model.nativeDisplayID != nil && screenStream == nil) {
             stopPolling()
             startLiveStream(for: id)
         } else if let panel = model.activeIOSPanel {
@@ -96,7 +133,7 @@ extension SimulatorSidebarViewController {
         let renderer = liveDisplayController.renderer
         let session = renderer.beginSession()
         let epoch = streamEpoch
-        let reportState = Mutex<(hasSurface: Bool, size: CGSize)>((false, .zero))
+        let reports = SimulatorSurfaceReports()
         let stream = SimulatorScreenStream(
             udid: normalized, initial: initial,
             onSurfaceUpdate: { [weak self] surface, source in
@@ -104,17 +141,10 @@ extension SimulatorSidebarViewController {
                 let hasSurface = surface != nil
                 let panelID = source.integratedIDs.count == 2 ? source.id : nil
                 renderer.update(surface: surface, session: session, panelID: panelID)
-                let changed = reportState.withLock { state -> Bool in
-                    if state.hasSurface == hasSurface, state.size == size {
-                        return false
-                    }
-                    state.hasSurface = hasSurface
-                    state.size = size
-                    return true
-                }
-                guard changed else { return }
+                guard let revision = reports.update(hasSurface: hasSurface, size: size) else { return }
                 Task { @MainActor [weak self] in
-                    guard let self, self.streamEpoch == epoch, self.screenStream?.udid == normalized else { return }
+                    guard let self, self.streamEpoch == epoch, self.screenStream?.udid == normalized,
+                        reports.isCurrent(revision) else { return }
                     self.reportSurface(hasSurface, size: size)
                 }
             },
@@ -137,12 +167,13 @@ extension SimulatorSidebarViewController {
             })
         screenStream = stream
         stream.start()
-        scheduleFirstFrameCheck(udid: normalized, epoch: epoch)
+        scheduleFirstFrameCheck(udid: normalized, epoch: epoch, recovering: model.hasLiveStream)
     }
 
     func reportSurface(_ hasSurface: Bool, size: CGSize) {
         if hasSurface {
-            if model.hasLiveStream, model.isDualScreenIOS { firstFrameTask?.cancel() }
+            firstFrameTask?.cancel()
+            if model.isLeavingNativeDisplay { model.nativeDisplayID = nil }
             retryCount = 0
             clearWaitingPlaceholder()
             stopPolling()
@@ -155,15 +186,15 @@ extension SimulatorSidebarViewController {
             }
         } else {
             scheduleExternalSyncRefresh()
-            // Keep the same device's last drawable mounted during a handoff.
-            // The renderer has dropped the source and revoked touch readiness.
-            if model.isDualScreenIOS, model.hasLiveStream, model.isActiveBooted {
+            if model.hasLiveStream, model.isActiveBooted {
                 inputSession.cancel()
                 inputSession = SimulatorInputSession()
                 if !model.usesNativeDuo, let id = screenStream?.udid {
                     scheduleFirstFrameCheck(udid: id, epoch: streamEpoch, recovering: true)
                 }
-                return
+                // Only Duo keeps the old drawable mounted during a panel change.
+                // The renderer has dropped the source and revoked touch readiness.
+                if model.isDualScreenIOS { return }
             }
         }
         if model.hasLiveStream != hasSurface {
@@ -196,7 +227,7 @@ extension SimulatorSidebarViewController {
         }
     }
 
-    private func scheduleFirstFrameCheck(udid normalized: String, epoch: UUID, recovering: Bool = false) {
+    private func scheduleFirstFrameCheck(udid normalized: String, epoch: UUID, recovering: Bool) {
         firstFrameTask?.cancel()
         firstFrameTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(4))
@@ -205,17 +236,21 @@ extension SimulatorSidebarViewController {
                 self.screenStream?.udid == normalized,
                 self.model.isActiveBooted
             else { return }
-            // A persistent gap must not leave a frozen panel marked live.
             if recovering {
                 self.fallBackToSnapshots()
                 return
             }
-            guard !self.model.hasLiveStream else { return }
-            if self.refreshTimer == nil {
-                self.startPolling()
-            }
-            self.capturePreviewNow()
+            self.finishWaitingForSurface()
         }
+    }
+
+    func finishWaitingForSurface() {
+        guard !model.hasLiveStream else { return }
+        // Snapshot polling requires an unmounted native view. Keep the
+        // subscription alive so a late confirmed surface can still take over.
+        if model.isLeavingNativeDisplay { model.nativeDisplayID = nil }
+        if refreshTimer == nil { startPolling() }
+        capturePreviewNow()
     }
 
     func resumeIOSStream() {
@@ -223,8 +258,8 @@ extension SimulatorSidebarViewController {
         stream.setPaused(false)
         // The previous timeout may have expired while the window was hidden.
         // A second nil surface is coalesced, so it cannot restart recovery.
-        if model.hasLiveStream, model.isDualScreenIOS, !liveDisplayController.renderer.hasSurface {
-            scheduleFirstFrameCheck(udid: stream.udid, epoch: streamEpoch, recovering: true)
+        if !liveDisplayController.renderer.hasSurface {
+            scheduleFirstFrameCheck(udid: stream.udid, epoch: streamEpoch, recovering: model.hasLiveStream)
         }
     }
 
@@ -252,7 +287,8 @@ extension SimulatorSidebarViewController {
             if model.isActiveBooted, let udid = model.device?.udid,
                 screenStream == nil, androidScreenStream == nil, model.nativeDisplayID == nil {
                 startLiveStream(for: udid)
-            } else if model.isActiveBooted, !model.isAndroid, model.nativeDisplayID != nil {
+            } else if model.isActiveBooted, !model.isAndroid,
+                model.nativeDisplayID != nil || model.wantsNativeDisplay {
                 synchronizePipeline()
             }
         } else {
@@ -277,7 +313,7 @@ extension SimulatorSidebarViewController {
         }
     }
 
-    private func suspendSources() {
+    func suspendSources() {
         isSuspended = true
         panelTask?.cancel()
         geometryTask?.cancel()
@@ -290,6 +326,11 @@ extension SimulatorSidebarViewController {
             inputSession = SimulatorInputSession()
             stream.stop()
             screenStream = nil
+            // Keep the last drawable mounted, but retire its subscription.
+            // A late update must not make the previous source look current
+            // when the next subscription checks for a missing first frame.
+            liveDisplayController.renderer.beginSession()
+            liveDisplayController.update(surface: nil)
         }
         androidScreenStream?.suspendFrames()
     }

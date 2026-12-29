@@ -51,6 +51,30 @@ struct SettingsWriteFailureTests {
         #expect(reason(readError) == L10n.format("settings.status.configPermissionDenied", path))
     }
 
+    @Test("A successful reload keeps Retry and Cancel available for a stopped queue")
+    func readRecoveryKeepsPendingEdit() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = ConfigurationStore(fileURL: file)
+        try Data([0xff]).write(to: file)
+        store.enqueueUpdate { $0.bestFitSplit = true }
+        await store.waitForIdle()
+        try #require(store.readError != nil && store.hasPendingEdits)
+
+        let original = "best-fit-split = false\n"
+        try original.write(to: file, atomically: true, encoding: .utf8)
+        store.reloadAsync()
+        await store.waitForIdle()
+        #expect(store.readError == nil && store.lastWriteError != nil)
+        let model = SettingsModel(store: store)
+        #expect(model.saveStatus.actionTitle == L10n.text("settings.status.retry"))
+        #expect(model.saveStatus.secondaryActionTitle == L10n.text("common.cancel"))
+        model.cancelPendingWrite()
+        await store.waitForIdle()
+        #expect(!store.hasPendingEdits && store.lastWriteError == nil)
+        #expect(try String(contentsOf: file, encoding: .utf8) == original)
+    }
+
     @Test("The split setting stays queued after a denied save and a cancelled quit")
     func permissionDeniedThenRetry() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

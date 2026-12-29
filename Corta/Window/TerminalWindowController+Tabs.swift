@@ -102,15 +102,22 @@ extension TerminalWindowController {
         sidebar.stop()
         container.setSimulatorSidebar(sidebar, visible: false, animated: true)
         if shutdown, let udid {
+            let tracker = SimulatorLifecycleTracker.shared
+            let window = sidebar.model.windowID
             Task {
                 do {
+                    guard let boot = await tracker.verifiedBoot(udid), tracker.canClose(udid, releasing: window)
+                    else { return }
                     try await SimulatorRecordings.shared.finalizeBeforeShutdown(udid)
+                    guard await tracker.verifiedBoot(udid)?.id == boot.id,
+                        tracker.canClose(udid, releasing: window), !SimulatorRecordings.shared.isBusy(udid)
+                    else { return }
                     if AndroidEmulatorManager.isAndroidUDID(udid) {
-                        try await AndroidEmulatorManager.shutdown(udid: udid)
+                        try await AndroidEmulatorManager.shutdown(udid: udid, expecting: boot.android)
                     } else {
                         try await SimctlManager.shutdown(udid: udid)
                     }
-                    SimulatorLifecycleTracker.shared.markShutdown(udid: udid)
+                    if tracker.stillOwns(boot, udid: udid) { tracker.markShutdown(udid: udid) }
                 } catch {
                     // Retain ownership for the next cleanup attempt.
                 }

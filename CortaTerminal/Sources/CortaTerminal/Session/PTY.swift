@@ -385,60 +385,6 @@ extension PTY {
         return group > 0 ? group : nil
     }
 
-    /// The terminal's foreground group is the child's own — the shell is
-    /// waiting at its prompt, not a job it started. Read from the kernel, so
-    /// no output can forge it, unlike the OSC 133 state. False when unknown.
-    public var isChildInForeground: Bool { foregroundProcessGroup == processIdentifier }
-
-    public var hasForegroundJob: Bool {
-        guard let group = foregroundProcessGroup else { return false }
-        return group != processIdentifier
-    }
-
-    /// `nil` for the shell itself, or when unreadable.
-    public var foregroundProcessName: String? {
-        guard let group = foregroundProcessGroup, group != processIdentifier else { return nil }
-        return Self.processName(ofGroup: group)
-    }
-
-    /// Unlike `foregroundProcessName`, includes the shell: a title bar says
-    /// "zsh"; a close confirmation must not.
-    public var activeProcessName: String? {
-        guard let group = foregroundProcessGroup else { return nil }
-        return Self.processName(ofGroup: group)
-    }
-
-    /// An interpreter's script or module, read from the foreground leader.
-    /// Absent for unreadable processes and native executables.
-    public var activeProcessEntryPoint: String? {
-        guard let group = foregroundProcessGroup, let name = Self.processName(of: group) else { return nil }
-        return ProcessEntryPoint.read(pid: group, process: name)
-    }
-
-    /// The group leader's name, else a live member's: in `seq 1 500 | less`
-    /// the leader is `seq`, gone at once while `less` holds the terminal, and
-    /// a nameless foreground job read as "remote?" in the title.
-    private static func processName(ofGroup group: pid_t) -> String? {
-        if let name = processName(of: group) { return name }
-        // The last listed is the newest — the pipeline's reader, usually.
-        for member in members(ofGroup: group).reversed() {
-            if let name = processName(of: member) { return name }
-        }
-        return nil
-    }
-
-    /// Trusts the length `proc_name` returns; `String(cString:)` on `[CChar]`
-    /// is deprecated.
-    static func processName(of pid: pid_t) -> String? {
-        var buffer = [CChar](repeating: 0, count: 256)
-        let length = proc_name(pid, &buffer, UInt32(buffer.count))
-        guard length > 0 else { return nil }
-        let bytes = buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }
-        let name = String(decoding: bytes, as: UTF8.self)
-        guard !name.isEmpty else { return nil }
-        return VersionedExecutable.resolve(pid: pid, name: name) ?? name
-    }
-
     /// From the kernel (`proc_pidinfo`): stock macOS zsh emits OSC 7 only for
     /// Terminal.app, and this cannot be spoofed by output. Not cached — the
     /// caller decides how often the syscall is worth it.
@@ -544,6 +490,20 @@ extension PTY {
         signalProcessGroup(SIGHUP)
     }
 
+    /// Close a session even if its reader never started or has already
+    /// failed. Keep only the PTY alive until the child has been reaped.
+    /// The exit queue owns both the exit event and the escalation deadline.
+    func stop(gracePeriod: Duration) {
+        terminate()
+        close()
+        guard exitStatus == nil else { return }
+        let deadline = DispatchSource.makeTimerSource(queue: exitQueue)
+        deadline.schedule(deadline: .now() + gracePeriod.dispatchInterval)
+        deadline.setEventHandler { [self] in signalProcessGroup(SIGKILL) }
+        deadline.activate()
+        exited.notify(queue: exitQueue) { deadline.cancel() }
+    }
+
     /// `nil` on timeout. For tests and teardown.
     @discardableResult
     public func waitForExit(timeout: Duration = .seconds(10)) -> ProcessExit? {
@@ -561,20 +521,18 @@ extension PTY {
 
     @discardableResult
     private func reap(blocking: Bool) -> ProcessExit? {
+        var status: Int32 = 0
         let claimed = state.withLock { state -> Bool in
             guard state.exit == nil, !state.isReaping else { return false }
+            // A timeout poll can find a live child. Keep that probe inside
+            // the lock so it cannot turn away the sole exit event or the
+            // escalation signal while temporarily claiming the pid.
+            if !blocking && !waitForChild(&status, options: WNOHANG) { return false }
             state.isReaping = true
             return true
         }
         guard claimed else { return exitStatus }
-
-        var status: Int32 = 0
-        let options = blocking ? 0 : WNOHANG
-        var reaped: pid_t
-        repeat {
-            reaped = waitpid(processIdentifier, &status, options)
-        } while reaped < 0 && errno == EINTR
-        guard reaped == processIdentifier else {
+        if blocking && !waitForChild(&status, options: 0) {
             state.withLock { $0.isReaping = false }
             return nil
         }
@@ -589,6 +547,14 @@ extension PTY {
         exitSource.cancel()
         terminationHandler?(exit)
         return exit
+    }
+
+    private func waitForChild(_ status: inout Int32, options: Int32) -> Bool {
+        var reaped: pid_t
+        repeat {
+            reaped = waitpid(processIdentifier, &status, options)
+        } while reaped < 0 && errno == EINTR
+        return reaped == processIdentifier
     }
 
     /// Idempotent, and never waits. The child sees EOF; `terminate()` first to

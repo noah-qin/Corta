@@ -215,12 +215,13 @@ struct SimulatorOnboardingSheet: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
 
-                commandRow("corta sim list --json")
-                commandRow("corta sim run --udid <id> --app <path> --json")
-                commandRow("corta sim status --udid <id> --json")
-                commandRow("corta sim screenshot --udid <id> --json")
-                commandRow("corta sim record start --udid <id>")
-                commandRow("corta sim record stop --udid <id>")
+                Text(verbatim: L10n.format("simulator.guide.paneAccess",
+                    L10n.text("menu.shell"), L10n.text("menu.terminalState"), L10n.text("privacy.simulator")))
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(Self.examples, id: \.command) { example in
+                    commandRow(example)
+                }
 
                 Text(L10n.text("simulator.guide.readyNote"))
                     .font(.system(size: 11))
@@ -284,11 +285,34 @@ extension SimulatorOnboardingSheet {
             action: action)
     }
 
-    private func commandRow(_ command: String) -> some View {
-        HStack {
-            Text(verbatim: command)
-                .font(.system(size: 11.5, design: .monospaced))
-                .textSelection(.enabled)
+    struct Example {
+        let command: String
+        let permissions: [SimulatorAuthorization.Purpose]
+    }
+
+    static let examples = [
+        Example(command: "corta sim list --json", permissions: []),
+        Example(command: "corta sim run --udid <id> --app <path> --json", permissions: [.input, .install]),
+        Example(command: "corta sim status --udid <id> --json", permissions: []),
+        Example(command: "corta sim screenshot --udid <id> --json", permissions: [.capture]),
+        Example(command: "corta sim record start --udid <id>", permissions: [.capture]),
+        Example(command: "corta sim record stop --udid <id>", permissions: [.capture]),
+    ]
+
+    private func commandRow(_ example: Example) -> some View {
+        let command = example.command
+        return HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: command)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .textSelection(.enabled)
+                Text(verbatim: example.permissions.isEmpty
+                    ? L10n.text("simulator.guide.noExtraAccess")
+                    : example.permissions.map { $0.title }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer()
             Self.copyButton(for: command) {
                 AppPasteboard.clipboard.clearContents()

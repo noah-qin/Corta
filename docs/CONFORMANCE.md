@@ -344,6 +344,15 @@ Device Hub hinge motion, frame clipping and actual presentation timing
 also requires a visible sidebar. Keep those results separate in the
 [verification report](TESTING.md#simulator-presentation-and-cli-verification).
 
+For package actions, use two disposable devices with similar names.
+Record identifiers and the app inventory of both before and after each
+attempt. Delay a drop, switch away and back, close the sidebar and try a
+second window. Cancel and confirm removals separately, including after a
+refresh. A correct prompt alone cannot establish which device changed.
+For the first Android recording check elapsed time and playback. Repeat
+after an export failure using the retry action. Recheck the iPhone Air
+after leaving the native view and iPad corners after rotation.
+
 ## 4. Measuring Completeness
 
 Built during **M1**. Fixing the long tail without these is guesswork.
@@ -871,7 +880,7 @@ See the [recording and review steps](TESTING.md#recorded-cli-sessions).
 | Verified native notifications | Default auto plus fixed 7501 attention; explicit iterm2/ghostty/kitty text, notification clicks and waiting/completed Dock badge screenshots | Auto does not select a Claude text channel for Corta; OS authorization and delivery policy still apply. |
 | Observed Codex 0.166.0 state, generic parser | With Codex hooks off (2026-11-05, Corta `3d23a2c7`): Codex's own OSC 7501 with `app=codex`, no hook and no 7501 probe; `idle → working → done`; `blocked` with kind `permission` at an approval; Codex tab icon and blue, orange and green status dots | Corta has no Codex-specific state handling. Checked on 2026-11-06, real approval in a pane: `working`, then `blocked` kind `permission`, then `done` in the Agents list, with Jump to Next Waiting Pane enabled while it waited. Not checked in Corta: the Dock with Codex, notifications, failure, cancellation and sign-in. Other Codex versions are not covered. |
 | Generic protocols only | OSC 9/777/99 notifications, OSC 9;4 progress and OSC 21337 metadata | Claude 2.1.310 does not enable native progress for Corta's normal identity; its OSC 21337 sender is disabled. Generic support is not evidence of Claude emission. |
-| Not implemented | CLI-specific state adapters beyond the probe reply; OSC 99 activation/close/alive reports, icons and buttons; ConEmu execution commands | Other recognised tools have process detection and generic protocols only, unless they send OSC 7501 themselves as Codex 0.166.0 does. No hooks or tool configuration are installed. |
+| Not implemented | CLI-specific state adapters beyond the probe reply; OSC 99 activation/close/alive reports, icons and buttons; ConEmu execution commands | Other recognised tools have process detection and generic protocols only, unless they send OSC 7501 themselves as Codex 0.166.0 does. Task detection installs no hooks. The [simulator setup](CONFIGURATION.md#simulator-testing) can separately write instructions for tools the user selects. |
 | Wait from an agent only | `blocked` raises Waiting for you only while the foreground program is claude, claude-code, codex, gemini, aider, opencode, agy, antigravity or an `agent-processes` name, or an interpreter running one from a known install directory or a global `node_modules` (Homebrew, `/usr/local`, npm, Bun, or the npx cache — not a project checkout), in the foreground group when the wait arrived — a wrapper such as `caffeinate` in front of the agent included | A wait over SSH, from a shell or from any other program shows as State unknown, Unverified. A command under an arbitrary `bin` directory, or under a project's `node_modules`, is not an install. Real Claude Code and Codex approvals under the gate: see the pull request for #524 |
 | Not guaranteed | Other Claude or Codex versions; 7501 through tmux, Claude background sessions or disabled terminal-title reporting | The upstream minimum 2.1.295 is not a Corta-tested version range. Live regroup/restart click permutations and auth recovery need separate acceptance; routing policy has unit coverage. |
 

@@ -19,24 +19,23 @@ import Foundation
 import Vision
 
 nonisolated enum SimulatorAutomation {
-    static func input(_ text: String, udid: String) async throws {
+    static func input(
+        _ text: String, udid: String, verify: @MainActor @Sendable () throws -> Void
+    ) async throws {
         guard (1...4096).contains(text.utf8.count), !text.utf8.contains(0) else {
             throw CortaIPCError(code: "INVALID_PARAMS", message: "Expected 1 to 4096 bytes of text.")
         }
+        try await verify()
         if AndroidEmulatorManager.isAndroidUDID(udid) {
             guard let serial = await AndroidEmulatorManager.resolvedSerial(for: udid) else {
                 throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Emulator unavailable.")
             }
-            do {
-                try await AndroidEmulatorInput.shared.setClipboard(serial: serial, text: text)
-            } catch {
-                try Task.checkCancellation()
-                guard let argument = androidInputArgument(text) else { throw error }
-                try await AndroidEmulatorManager.runADBInput(serial: serial, ["text", argument])
-                return
+            try await AndroidPasteQueue.shared.paste(text, serial: serial) {
+                try verify()
+                guard AndroidEmulatorManager.cachedSerial(for: udid) == serial else {
+                    throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "The selected emulator changed.")
+                }
             }
-            try await Task.sleep(for: .milliseconds(150))
-            try await AndroidEmulatorManager.runADBInput(serial: serial, ["keyevent", "279"])
         } else {
             // Prefer the keyboard for short strings so common test inputs do
             // not change the clipboard or require paste permission.

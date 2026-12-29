@@ -199,22 +199,14 @@ extension SimulatorSidebarViewController {
     private func configureInputActions() {
         model.onDropAppBundle = { [weak self] url, target in
             Task { [weak self] in
-                await self?.installAndLaunchDroppedApp(url, target: target, install: target.install)
+                await self?.installAndLaunchDroppedApp(url, target: target) { url in
+                    try await target.install(url) { self?.model.actionTarget == target }
+                }
             }
         }
         model.onShowToast = { [weak self] message in self?.showToast(message) }
         model.onCaptureScreenshot = { [weak self] in self?.captureScreenshotToDesktop() }
-        model.onText = { [weak self] text in
-            guard let self, let id = self.model.device?.udid, self.model.isActiveBooted else { return }
-            Task { [weak self] in
-                do {
-                    try await SimulatorAutomation.input(text, udid: id)
-                } catch {
-                    guard self?.model.device?.udid == id else { return }
-                    self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                }
-            }
-        }
+        model.onText = { [weak self] text in self?.inputText(text) }
         model.onToggleRecording = { [weak self] in self?.toggleRecording() }
         model.onToggleHinge = { [weak self] in self?.toggleHinge() }
         model.onChangePreviewStyle = { [weak self] in self?.synchronizePipeline() }

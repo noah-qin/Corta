@@ -34,6 +34,7 @@ final class SimulatorSidebarModel {
     // Closing a sidebar can leave its device selected. Expire UI work
     // independently of the selection epoch exposed to IPC.
     private var session = UUID()
+    private var observedAndroidSerial: String?
 
     func invalidateActions() {
         session = UUID()
@@ -44,17 +45,21 @@ final class SimulatorSidebarModel {
 
     var actionTarget: SimulatorActionTarget? {
         guard let device, isActiveBooted else { return nil }
+        let serial = isAndroid ? AndroidEmulatorManager.cachedSerial(for: device.udid) : nil
         return SimulatorActionTarget(udid: device.udid, platform: device.platform,
-                                     epoch: selectionEpoch, session: session)
+                                     epoch: selectionEpoch, session: session, androidSerial: serial)
     }
 
     var device: CortaIPCDevice? {
         didSet {
+            let serial = device.flatMap { AndroidEmulatorManager.cachedSerial(for: $0.udid) }
             if oldValue?.udid != device?.udid || oldValue?.platform != device?.platform
                 || (oldValue?.state == "Booted" && device?.state != "Booted")
+                || observedAndroidSerial != serial
             {
                 invalidateActions()
             }
+            observedAndroidSerial = serial
             if oldValue?.udid != device?.udid {
                 selectionEpoch &+= 1
                 SimulatorLifecycleTracker.shared.attach(device?.udid, window: windowID)
@@ -95,6 +100,9 @@ final class SimulatorSidebarModel {
     var nativePoseInput: Bool?
     var nativeControlsReady: Bool { nativeCanvasReady && nativePoseInput != nil }
     var wantsNativeDisplay: Bool { !isAndroid && (frameStyle == .native || usesNativeDuo) }
+    // Keep the same single-screen DeviceKit view mounted while its replacement
+    // confirms the route. The departing view must no longer accept gestures.
+    var isLeavingNativeDisplay: Bool { nativeDisplayID != nil && !wantsNativeDisplay }
     var isPresenting: Bool { nativeDisplayID != nil || hasLiveStream }
     var hasLiveStream = false
     var isPolling = false
@@ -158,7 +166,7 @@ final class SimulatorSidebarModel {
     var recordingTarget: SimulatorActionTarget? {
         guard let device else { return nil }
         return SimulatorActionTarget(udid: device.udid, platform: device.platform,
-                                     epoch: selectionEpoch, session: session)
+                                     epoch: selectionEpoch, session: session, androidSerial: nil)
     }
 
     var isChangingHinge = false {
@@ -246,15 +254,31 @@ nonisolated struct SimulatorActionTarget: Hashable, Sendable {
     let platform: String
     let epoch: UInt64
     let session: UUID
+    let androidSerial: String?
 
     var isAndroid: Bool { platform == "android" }
 
     @MainActor
-    func install(_ url: URL) async throws -> String {
+    func install(_ url: URL, isCurrent: @MainActor () -> Bool) async throws -> String {
         if isAndroid {
+            let serial = try await confirmedAppSerial(isCurrent: isCurrent)
             return try await AndroidEmulatorManager.installAndLaunch(
-                udid: udid, apkPath: url.path, packageName: nil)
+                udid: udid, apkPath: url.path, packageName: nil, expectedSerial: serial)
         }
         return try await SimctlManager.installAndLaunch(udid: udid, appPath: url.path, bundleId: nil)
+    }
+
+    // An AVD keeps the same UDID across launches. Its adb port can move or
+    // be reused by a different AVD while the drop provider or alert is open.
+    @MainActor
+    func confirmedAppSerial(
+        isCurrent: @MainActor () -> Bool,
+        probe: @Sendable (String) async throws -> String = AndroidEmulatorManager.runningAVDName
+    ) async throws -> String {
+        guard let androidSerial, let name = AndroidEmulatorManager.avdName(from: udid),
+            isCurrent(), try await probe(androidSerial) == name,
+            !Task.isCancelled, isCurrent(), AndroidEmulatorManager.cachedSerial(for: udid) == androidSerial
+        else { throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "The selected emulator changed.") }
+        return androidSerial
     }
 }

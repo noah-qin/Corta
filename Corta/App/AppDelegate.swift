@@ -197,6 +197,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     } ?? false
                     SimulatorLifecycleTracker.shared.attach(nil, window: model.windowID)
                     controller.closeSimulatorSidebar(shutdown: shutdown)
+                    // Hidden sidebars can return. A closed window cannot retry.
+                    SimulatorRecordings.shared.retirePane(sidebar.recordingOwner)
                 }
             }
             for split in window.terminalSplits { split.teardown() }

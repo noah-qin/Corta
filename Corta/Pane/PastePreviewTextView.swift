@@ -36,3 +36,42 @@ final class PastePreviewTextView: NSTextView {
         super.keyDown(with: event)
     }
 }
+
+/// A long document can move the clip view while the alert installs its
+/// accessory. Position it once, leaving later layouts to the reader.
+final class PastePreviewScrollView: NSScrollView {
+    private var positioned = false
+    private var presented = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, !positioned { needsLayout = true }
+    }
+
+    override func layout() {
+        super.layout()
+        guard !positioned, window != nil, !contentView.bounds.isEmpty else { return }
+        positioned = true
+        showFirstLine()
+    }
+
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        // The sheet can center its accessory after the initial layout.
+        // Correct it at first display only, never during a reader's scroll.
+        guard !presented, window != nil, !contentView.bounds.isEmpty else { return }
+        presented = true
+        showFirstLine()
+    }
+
+    private func showFirstLine() {
+        guard let preview = documentView as? NSTextView else { return }
+        preview.setSelectedRange(NSRange(location: 0, length: 0))
+        // Let TextKit resolve the first line before the clip view gets
+        // its final origin. A pending scroll to the old selection can
+        // otherwise move the viewport again on macOS 26.
+        preview.scrollToBeginningOfDocument(nil)
+        contentView.scroll(to: .zero)
+        reflectScrolledClipView(contentView)
+    }
+}

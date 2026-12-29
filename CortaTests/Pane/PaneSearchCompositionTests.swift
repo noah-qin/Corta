@@ -44,6 +44,14 @@ struct PaneSearchCompositionTests {
         return host
     }
 
+    private func escapeEvent(in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil,
+            characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}",
+            isARepeat: false, keyCode: 53))
+    }
+
     /// An input method's marked text is AppKit's field-editor state, not the
     /// search field's query. Esc belongs to the composition: the monitor must
     /// leave it for the field editor, so the input method can cancel the
@@ -93,15 +101,18 @@ struct PaneSearchCompositionTests {
         #expect(editor.hasMarkedText(), "the input method's preedit is marked")
         #expect(host.search.isComposingText)
 
-        let escape = try #require(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: window.windowNumber, context: nil,
-            characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}",
-            isARepeat: false, keyCode: 53))
+        let escape = try escapeEvent(in: window)
         let handler = PaneSearch.keyMonitorHandler(for: host.search)
         // The event reaches the input method untouched, and the bar is still
         // there with the results it showed before the composition began.
         #expect(handler(escape) === escape)
+        // If AppKit forwards a command during preedit, the delegate must
+        // leave both candidate confirmation and cancellation to the editor.
+        for command in [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.cancelOperation(_:))] {
+            let handled = host.search.control(field, textView: editor, doCommandBy: command)
+            #expect(!handled)
+        }
+        #expect(editor.hasMarkedText())
         #expect(host.search.bar != nil)
         #expect(host.search.matches.count == 1)
         #expect(host.search.barModel.countText == shownCount)

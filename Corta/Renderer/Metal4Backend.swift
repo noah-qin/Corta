@@ -189,7 +189,7 @@ public nonisolated final class Metal4Backend {
     private let completion = FrameCompletion()
 
     /// Written by the feedback handler, read by `beginFrame`.
-    private final class FrameCompletion: Sendable {
+    final class FrameCompletion: Sendable {
         private let completedFrame = Atomic<UInt64>(0)
         let failed = Atomic(false)
 
@@ -398,9 +398,6 @@ nonisolated extension Metal4Backend {
         }
         consecutiveDroppedFrames = 0
         stall = nil
-        frameNumber += 1
-        currentSlot = slot
-        nextSlot = (slot + 1) % Self.frameSlotCount
 
         let allocator = allocators[slot]
         allocator.reset()
@@ -421,12 +418,15 @@ nonisolated extension Metal4Backend {
         else {
             // Nothing will commit, so the slot is free again.
             commandBuffer.endCommandBuffer()
-            slotSemaphores[slot].signal()
-            completion.note(frameNumber)
-            completion.failed.store(true, ordering: .releasing)
+            copyTarget = nil
+            renderPassDescriptor.colorAttachments[0].texture = nil
+            completion.rejectRender(slot: slotSemaphores[slot])
             Metal4Diagnostics.reportCommitFault(Metal4BackendError.commandEncoderUnavailable)
             return false
         }
+        frameNumber += 1
+        currentSlot = slot
+        nextSlot = (slot + 1) % Self.frameSlotCount
         encoder.label = label
         self.encoder = encoder
         lastScissor = nil
@@ -497,19 +497,19 @@ nonisolated extension Metal4Backend {
     /// Commits and presents `drawable` (nil offscreen). `onCompleted` runs
     /// after the GPU finishes, with the commit's error — or at once with
     /// `.frameDropped` for a frame that was not drawn.
+    /// Returns false if the scheduler owes a redraw, including a failed copy.
+    @discardableResult
     func endFrame(
         presenting drawable: (any MTLDrawable)?, echoSnapshotAt: TimeInterval? = nil,
         onCompleted: (@Sendable ((any Error)?) -> Void)?
-    ) {
+    ) -> Bool {
         guard let encoder else {
             // An unpresented drawable is never recycled (`FrameScheduler`),
             // so a dropped frame still presents; it shows the drawable's last
             // contents for one refresh.
-            if let drawable {
-                drawable.present()
-            }
+            drawable?.present()
             onCompleted?(Metal4BackendError.frameDropped)
-            return
+            return false
         }
         encoder.endEncoding()
         self.encoder = nil
@@ -550,7 +550,7 @@ nonisolated extension Metal4Backend {
         if let copyTarget {
             var copyCompleted: (@Sendable ((any Error)?) -> Void)?
             if let join { copyCompleted = { error in join.complete(error) } }
-            copyStaging(
+            return copyStaging(
                 into: copyTarget, presenting: drawable, echoSnapshotAt: echoSnapshotAt,
                 onCompleted: copyCompleted)
         } else if let drawable {
@@ -559,6 +559,7 @@ nonisolated extension Metal4Backend {
             RenderMetrics.notePresent(of: drawable, snapshotAt: echoSnapshotAt)
             drawable.present()
         }
+        return true
     }
 
     /// The classic queue's half of `presentsByCopy`: waits for the Metal 4
@@ -566,26 +567,25 @@ nonisolated extension Metal4Backend {
     private func copyStaging(
         into target: MTLTexture, presenting drawable: (any MTLDrawable)?,
         echoSnapshotAt: TimeInterval?, onCompleted: (@Sendable ((any Error)?) -> Void)?
-    ) {
+    ) -> Bool {
         guard let copyQueue, let copyRendered, let copyCompleted, let staging = copyStaging,
             let copy = copyQueue.makeCommandBuffer()
         else {
-            // As a dropped frame: the drawable still presents, stale.
-            drawable?.present()
-            onCompleted?(Metal4BackendError.commandBufferUnavailable)
-            return
+            return Self.rejectCopy(.commandBufferUnavailable, drawable: drawable, onCompleted: onCompleted)
         }
-        copyFrame += 1
-        queue.signalEvent(copyRendered, value: copyFrame)
         copy.label = "Corta.presentByCopy"
-        // Before any encoder: a wait cannot be encoded while one is open.
-        copy.encodeWaitForEvent(copyRendered, value: copyFrame)
-        let blit = copy.makeBlitCommandEncoder()
-        blit?.copy(
+        guard let blit = Self.beginCopy(frame: &copyFrame, encodeWaitAndBegin: { value in
+            copy.encodeWaitForEvent(copyRendered, value: value)
+            return copy.makeBlitCommandEncoder()
+        }) else {
+            return Self.rejectCopy(.commandEncoderUnavailable, drawable: drawable, onCompleted: onCompleted)
+        }
+        queue.signalEvent(copyRendered, value: copyFrame)
+        blit.copy(
             from: staging, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),
             sourceSize: MTLSize(width: target.width, height: target.height, depth: 1),
             to: target, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
-        blit?.endEncoding()
+        blit.endEncoding()
         copy.encodeSignalEvent(copyCompleted, value: copyFrame)
         if let drawable {
             RenderMetrics.notePresent(of: drawable, snapshotAt: echoSnapshotAt)
@@ -593,6 +593,7 @@ nonisolated extension Metal4Backend {
         }
         if let onCompleted { copy.addCompletedHandler { onCompleted($0.error) } }
         copy.commit()
+        return true
     }
 
     /// Test seam: the GPU runs no later commit until `event` reaches `value`
@@ -605,7 +606,7 @@ nonisolated extension Metal4Backend {
 
 /// A frame presented by copy finishes on two queues, in either order. Its
 /// handler runs once, after both, with the first error either reported.
-nonisolated private final class FrameCompletionJoin: Sendable {
+nonisolated final class FrameCompletionJoin: Sendable {
     private struct State {
         var remaining = 2
         var error: (any Error)?

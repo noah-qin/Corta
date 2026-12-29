@@ -498,26 +498,6 @@ extension PaneCommands {
     }
 }
 
-/// A long document can move the clip view while the alert installs its
-/// accessory. Position it once, leaving later layouts to the reader.
-private final class PastePreviewScrollView: NSScrollView {
-    private var positioned = false
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window != nil, !positioned { needsLayout = true }
-    }
-
-    override func layout() {
-        super.layout()
-        guard !positioned, window != nil, !contentView.bounds.isEmpty,
-            let preview = documentView as? NSTextView else { return }
-        positioned = true
-        preview.setSelectedRange(NSRange(location: 0, length: 0))
-        preview.scrollToBeginningOfDocument(nil)
-    }
-}
-
 /// A kernel foreground-group sample and session identity, never a process name.
 /// Missing samples fail closed; an unrelated new session cannot inherit a drop.
 nonisolated struct FileDropInputContext: Equatable {

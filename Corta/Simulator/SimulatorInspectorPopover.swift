@@ -188,12 +188,16 @@ struct SimulatorInspectorPopover: View {
         }
     }
 
-    private func inspectorToggle(title: String, value: Bool?, set: @escaping (Bool) -> Void) -> some View {
+    private func inspectorToggle(
+        title: String, value: Bool?, set: @escaping @MainActor @Sendable (Bool) -> Void
+    ) -> some View {
         HStack {
             Text(title).font(.system(size: 12))
             Spacer()
             if let value {
-                Toggle(title, isOn: Binding(get: { value }, set: set))
+                // Adapt the callback here. Passing it directly requires a
+                // function isolation conversion that crashes Swift 6.3 IRGen.
+                Toggle(title, isOn: Binding(get: { value }, set: { set($0) }))
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)

@@ -10,6 +10,7 @@
 > Meldungen von macOS stehen zusätzlich im englischen Original.
 > Die Änderungen zu Einfügen, Links und Fernzugriff wurden mit diesem englischen Commit abgeglichen: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
 > App-Sprache · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
+> V2 · [English `1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/docs/TROUBLESHOOTING.md)
 
 Was zu tun ist, wenn Corta sich nicht installieren lässt, nicht startet oder etwas tut, das dein bisheriges Terminal
 nicht getan hat. Jeder Eintrag sagt, was du siehst, warum, und wie es sich beheben lässt – und der letzte Abschnitt
@@ -469,6 +470,12 @@ Bei **Systemeinstellung folgen** prüfe Systemeinstellungen ▸ Allgemein ▸ Sp
 
 <a id="mobile-simulators"></a>
 ## Mobile Simulatoren
+
+**Leeres Bild oder versetzte Eingabe.** Warte beim Duo auf das neue Bild und prüfe die Ausrichtung. Bleibt das iPhone Air nach dem Wechsel zu **Schmaler Rahmen** leer, versuche **Nur Bildschirm**. Prüfe beim iPad nach dem Drehen die Ecken. Ermittle vor dem Tippen die Koordinaten neu.
+
+**Ist die Installation fertig?** Falls du das Gerät gewechselt hast oder Android das installierte Paket nicht erkennt, wähle am ursprünglichen Gerät **App-Liste aktualisieren**. Bereits übermittelte Aktionen können wirksam werden. Prüfe die Kennung vor dem nächsten Versuch.
+
+Scheitert der Export aus der Seitenleiste, wähle am selben Gerät **Aufnahme erneut exportieren**. Wiederhole einen CLI-Export im ursprünglichen Bereich. Prüfe die Spieldauer, besonders bei der ersten Android-Aufnahme.
 
 Fehlt das Duo, prüfe die Gerätetypen von Xcode mit `xcrun simctl list devicetypes`. Die Liste enthält nur angelegte Geräte. Die Klappfunktion erscheint neben der Drehfunktion, sobald die Vorschau bereit ist. Wähle „Nur Bildschirm“, falls die native Ansicht ausfällt. Android verwendet ohne passenden SDK-Skin den integrierten Rahmen.
 

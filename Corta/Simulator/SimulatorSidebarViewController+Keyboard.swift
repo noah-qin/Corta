@@ -22,6 +22,20 @@ import Synchronization
 import UniformTypeIdentifiers
 
 extension SimulatorSidebarViewController {
+    func inputText(_ text: String) {
+        guard let target = model.actionTarget else { return }
+        Task { [weak self] in
+            do {
+                try await SimulatorAutomation.input(text, udid: target.udid) { [weak self] in
+                    guard self?.model.actionTarget == target else { throw CancellationError() }
+                }
+            } catch {
+                guard self?.model.actionTarget == target else { return }
+                self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            }
+        }
+    }
+
     func setKeyboardCapture(_ enabled: Bool) {
         if let monitor = keyboardEventMonitor {
             NSEvent.removeMonitor(monitor)
@@ -57,20 +71,20 @@ extension SimulatorSidebarViewController {
     }
 
     private func installKeyboardMonitor() {
+        let routing = SimulatorKeyboardRouting()
         keyboardEventMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .keyUp, .flagsChanged]
         ) { [weak self] event in
             guard let self,
                 self.model.isCapturingKeyboard,
                 self.model.isActiveBooted,
+                !self.model.isLeavingNativeDisplay,
                 let udid = self.model.device?.udid,
-                event.window === self.view.window,
-                self.view.window?.attachedSheet == nil,
-                !self.model.isShowingInspector,
-                !self.model.isShowingApps,
-                !self.model.isShowingTextInput,
-                !(self.view.window?.firstResponder is NSTextView),
-                !(self.view.window?.firstResponder is NSTextField)
+                let window = self.view.window, event.window === window,
+                routing.shouldCapture(event, responder: window.firstResponder,
+                    panelOpen: window.attachedSheet != nil || self.model.isShowingInspector
+                        || self.model.isShowingApps || self.model.isShowingTextInput
+                        || self.model.isShowingDevicePicker)
             else {
                 return event
             }
@@ -148,5 +162,25 @@ extension SimulatorSidebarViewController {
         default:
             return event
         }
+    }
+}
+
+/// A candidate can disappear on key-down. Keep its repeats and release
+/// with the local editor even after the marked text or panel disappears.
+@MainActor
+final class SimulatorKeyboardRouting {
+    private var localKeys = Set<UInt16>()
+
+    func shouldCapture(_ event: NSEvent, responder: NSResponder?, panelOpen: Bool) -> Bool {
+        if event.type == .keyUp, localKeys.remove(event.keyCode) != nil { return false }
+        if event.type == .keyDown {
+            if event.isARepeat, localKeys.contains(event.keyCode) { return false }
+            if !event.isARepeat { localKeys.remove(event.keyCode) }
+        }
+        if panelOpen || responder is NSTextView || responder is NSTextField || WorkspaceKeys.isComposing(responder) {
+            if event.type == .keyDown { localKeys.insert(event.keyCode) }
+            return false
+        }
+        return true
     }
 }

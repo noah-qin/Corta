@@ -594,8 +594,7 @@ extension TerminalSession {
         if let imageBudget {
             registerStateWaiter { state.withLock { _ in imageBudget.release(ObjectIdentifier(self)) } }
         }
-        pty.terminate()
-        pty.close()
+        pty.stop(gracePeriod: hangupGracePeriod)
     }
 }
 

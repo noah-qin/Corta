@@ -2,9 +2,8 @@
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
-This reference describes the development tree. See `[Unreleased]` for
-the terminal V2 changes that follow the latest published version in the
-[changelog](../CHANGELOG.md).
+This reference describes the development tree. See [Unreleased](../CHANGELOG.md#unreleased) for
+changes since the last published release.
 Configuration keys and defaults are maintained in [Configuration](CONFIGURATION.md);
 the [user guide](USER-GUIDE.md) says where each feature lives and how to use it.
 
@@ -33,6 +32,9 @@ the [user guide](USER-GUIDE.md) says where each feature lives and how to use it.
   169.6 to 14.8 MiB. These are medians of four runs per build.
   [Performance §5.33](PERFORMANCE.md#533-terminal-v2-measurements) separates
   resize, search, text processing, PTY echo and frame CPU costs.
+  [Large-pane tests](PERFORMANCE.md#534-large-pane-updates-and-pty-throughput)
+  found smaller uploads on single-row edits, with mixed results on full
+  redraws, small panes and scrolling. These tests did not time the display.
 - Short keys can reach an idle PTY in one nonblocking write. The ordered
   queue handles any remaining bytes. A reader paused for resize sleeps
   until signalled.
@@ -127,10 +129,9 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   more has no shortcut of its own.
 - Optional, off by default: equal pane sizes that keep dividers you placed,
   focus that follows the mouse, and a split along the pane's longer side.
-- A full-screen window with one pane is presented directly to the display,
-  not through the window server's compositor: about a frame less from
-  keypress to glass. A split, or anything AppKit draws over the text, brings
-  the compositor back while it shows.
+- On macOS 27 or newer, a single pane in full screen can present directly
+  to the display. A split or an AppKit overlay brings the compositor back.
+  macOS 26 uses the [compatibility path](USER-GUIDE.md#speed-and-battery).
 - Scrollback search with case-sensitive and regular-expression modes, in a
   find bar that narrows with a split pane and moves to the bottom while the
   cursor or the current match is under it; text selection, copy and export. Clear Screen, Clear History and Reset Terminal
@@ -159,7 +160,10 @@ Rendering measurements and their conditions are in [Performance](PERFORMANCE.md)
   architecture and variant. The full name is available on hover and to
   assistive technology.
 - Filter installed apps by name or identifier. Refresh Apps updates this list
-  separately from device discovery. Uninstalling an app requires confirmation.
+  separately from device discovery. Check the app name, identifier
+  and target device before confirming uninstall. App data is removed too.
+- Use Inspector to change appearance, text size or a simulated location.
+  Check the result on the device and retry a failed change if needed.
 - [Simulator settings](CONFIGURATION.md#simulator-testing) cover display options,
   recordings and optional local CLI access. The sidebar works with the CLI off.
 
@@ -209,6 +213,7 @@ and [verification limits](CONFORMANCE.md#cli-signal-compatibility).
   failed or last command output. Matching lines link to their original positions,
   including text that wraps across rows.
 - Mark staging and production aliases. Production and unverified remote sessions require paste confirmation when a production rule exists.
+  See [which actions get a production warning](USER-GUIDE.md#mark-a-production-or-staging-server).
 - Inspect errors from a failed command, group diagnostics, jump to a file or add a reviewed excerpt to a local agent draft.
 - Recent Failures lists the newest reported errors across live panes
   and jumps to the matching command. Interrupted commands and missing
@@ -300,8 +305,8 @@ files, remote connections and child-process input.
 
 ## Mobile simulators
 
-- The [sidebar](USER-GUIDE.md#mobile-simulators) supports local iOS
-  simulators and Android AVDs, touch and keyboard input, package
+- The [sidebar](USER-GUIDE.md#mobile-simulators) supports local iPhone
+  and iPad simulators and Android AVDs, touch and keyboard input, package
   installation, launch, PNG capture and MP4 recording.
 - Duo has a native Device frame option on compatible Xcode installations,
   Fold and Unfold controls, and a screen-only fallback. Android uses
@@ -317,6 +322,8 @@ files, remote connections and child-process input.
   assert text or identifiers and export evidence.
   OCR can match text when accessibility is unavailable. Identifiers
   require native inspection. A recording stays on its starting panel.
+  [Troubleshooting](TROUBLESHOOTING.md#mobile-simulators) covers interrupted
+  Duo previews, new bounds after rotation and retrying an export.
 - [Low memory](PERFORMANCE.md#android-emulator-measurements) preserves
   the Android display settings and requests 2 GiB of guest RAM on boot.
   Use Standard when testing memory-sensitive behaviour.

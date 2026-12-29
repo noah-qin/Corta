@@ -12,7 +12,7 @@
 > [Espaços de trabalho · English](../../USER-GUIDE.md#workspaces)
 > As orientações sobre conexão SFTP, compartilhamento, retomada de transferências e restauração do layout anterior das janelas seguem a versão em inglês `1ed577c6`.
 > Idioma do app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
-> A seção [Simuladores móveis](../../USER-GUIDE.md#mobile-simulators) acompanha a versão em inglês do commit `7bef5a2d222173ead842bcbe96bc84a4e9db1bb2`.
+> V2 · [English `1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/docs/USER-GUIDE.md)
 
 Tudo o que o Corta faz e como chegar lá. Cada seção diz onde o recurso fica — um menu, um atalho, um ajuste — e aponta
 para a referência com os detalhes. Os atalhos são os padrões, e todos, exceto Buscar próxima e Buscar anterior, podem ser
@@ -53,6 +53,8 @@ alterados ([Atalhos de teclado](#keyboard-shortcuts)).
 <a id="install-and-update"></a>
 
 ## Instalar e atualizar
+
+Antes de testar a V2, encerre o Corta e faça backup de `~/.config/corta/config` e `~/Library/Application Support/Corta/`, incluindo edições ainda não enviadas. Atalhos personalizados têm prioridade sobre novos padrões. O valor `copy-on-select-local-only = false` salvo é preservado.
 
 Para [restaurar a disposição das janelas da v1.9.2](#restore-a-v192-layout), preserve os dois arquivos antes de desinstalar o Corta.
 
@@ -308,6 +310,8 @@ Nas versões compatíveis, a prévia amplia o aparelho fechado sem alterar a res
 
 Depois de girar ou dobrar o dispositivo, use `find` para consultar a nova posição do controle. As coordenadas de toques e gestos de deslizar na CLI partem do canto superior esquerdo da tela visível.
 
+Ao ocultar a barra lateral, o dispositivo continua em execução. **Desligar** interrompe o dispositivo para todas as janelas e apps. Conclua a exportação das gravações antes de reiniciar o dispositivo, apagar os dados ou excluir o dispositivo. Se a seleção mudar antes da confirmação, atualize a lista e confira o destino novamente. O Corta preserva as imagens de disco do Android se não conseguir confirmar o desligamento ou verificar se o índice, o diretório e o ID do dispositivo correspondem entre si. Use o Android Studio para gerenciar os AVDs salvos em locais personalizados.
+
 Por padrão, o Android solicita 2 GiB de RAM para o sistema convidado e mantém a resolução e a taxa de atualização. Para usar scripts e agentes de IA, ative `simulator-cli`, desativado por padrão, e abra um novo painel.
 
 Se `corta sim capabilities` incluir `pinch`, use `corta sim pinch out` para ampliar o conteúdo no app do iOS e `corta sim pinch in` para reduzi-lo. O gesto no trackpad ajusta a prévia.
@@ -315,6 +319,8 @@ Se `corta sim capabilities` incluir `pinch`, use `corta sim pinch out` para ampl
 No Android com sensor de dobradiça, escolha a posição ou o ângulo nas opções de exibição. Girar mantém o bloqueio de rotação. Arraste com Option para simular dois dedos.
 
 Para ampliar, clique duas vezes segurando Command ou afaste dois dedos no trackpad. Clique no nível de zoom no topo para ajustar a imagem. A prévia do Android solicita mais pixels até a resolução da tela ativa. As capturas mantêm a resolução do dispositivo.
+
+Consulte `corta sim status --json` no mesmo painel e use `--expect-udid` + `--selection-epoch` para detectar mudanças de seleção. Se receber `DEVICE_CHANGED`, confira novamente o destino. Para definir ângulos intermediários no Duo com `corta sim hinge`, use o [executor de testes](../../../scripts/simulator-runner/README.md) opcional para iOS 27.3 ou posterior.
 
 [Configuração e comandos](../../CONFIGURATION.md#simulator-testing) · [Medições](../../PERFORMANCE.md#android-emulator-measurements)
 
@@ -494,6 +500,8 @@ comportamento de Tab.
 <a id="language"></a>
 
 ### Idioma
+
+A ajuda e “Sobre o Corta” abrem o guia em inglês de `main`. Escolha uma tradução no topo da página. O site exibe um link separado para o guia da versão publicada quando a tag contém o arquivo.
 
 Em **Ajustes ▸ Geral ▸ Idioma do app**, escolha inglês, chinês simplificado ou tradicional, japonês, coreano,
 alemão, francês, espanhol ou português do Brasil. **Seguir o sistema** usa o idioma que o macOS escolhe para o Corta.
@@ -799,6 +807,8 @@ Em **Shell ▸ Terminal e conexão ▸ Ambientes de servidor…**, digite `produ
 
 Confirme cada colagem em produção mesmo que os avisos comuns estejam desativados. Se houver regra de produção, destinos remotos não verificados também pedem confirmação, inclusive certas sessões SSH manuais. Uma mudança do destino protegido ou do grupo de processos em primeiro plano cancela a colagem. O editor remoto gerenciado avisa antes de enviar à produção e sugere cancelar por padrão. Esses controles não abrangem digitação direta ou scripts.
 
+A execução pelo histórico e a substituição ou exclusão no navegador SFTP não geram avisos adicionais específicos de produção. Confira o destino.
+
 <a id="link-a-remote-project"></a>
 
 ### Vincular um projeto remoto
@@ -811,6 +821,7 @@ Confirme cada colagem em produção mesmo que os avisos comuns estejam desativad
 ![Um espaço de trabalho local vinculado a uma pasta de projeto remoto](../../brand/remote-projects.png)
 
 **Revisar cópias** compara os arquivos locais com as últimas versões remotas conhecidas. Funciona offline, então não detecta uma edição mais nova no servidor. Uma cópia cujo envio foi ignorado ainda pode ter alterações locais. Um arquivo em uso pode já coincidir com o último download. A lista distingue cópias não verificadas, conflitos e transferências. Use os avisos habituais da edição remota para decidir o que enviar. Revise de novo depois de fazer alterações.
+Cada revisão pode ler até 256 MiB no total para o projeto. Cópias que ultrapassam o limite restante podem aparecer como não verificadas.
 
 **Remover vínculo…** esquece só esta associação. Os vínculos são independentes dos layouts salvos, então você ainda pode remover um depois de apagar o espaço de trabalho. Eles também estão em **Ajustes ▸ Espaços de trabalho ▸ Projetos remotos…**.
 
@@ -918,11 +929,15 @@ não é compatível. Uma imagem maior que o painel é reduzida para caber nele.
 
 ## Criar um dispositivo e buscar apps
 
+**Confira o destino.** A seleção é independente em cada janela. Trocar de dispositivo não interrompe a inicialização em andamento. Solte um `.app` de simulador ou um `.apk` do Android na prévia correspondente. O Corta instala o app e tenta abri-lo. Antes de desinstalar, confira nome, identificador e dispositivo. Os dados do app também serão excluídos.
+
+Use o **Inspetor** para testar a aparência, o tamanho do texto ou uma localização simulada. Aguarde o fim da operação e confira o resultado no dispositivo. Em caso de falha, tente novamente.
+
 Para criar um iPad, o Xcode selecionado precisa oferecer um runtime do iOS instalado e um modelo de iPad compatível.
 
 No menu Visualização, escolha **Mostrar ou ocultar a barra de simuladores**. Selecione um dispositivo ou clique em **Novo Simulador**. No Android, confira o nível da API, a arquitetura e a variante da imagem.
 
-Abra **Apps** com o dispositivo em execução e digite parte do nome ou identificador. Ao limpar a busca, o campo continua em foco. Após instalar um app, escolha **Atualizar lista de apps**.
+Abra **Apps Instalados** com o dispositivo em execução e digite parte do nome ou identificador. Ao limpar a busca, o campo continua em foco. Após instalar um app, escolha **Atualizar lista de apps**.
 
 <a id="the-command-palette"></a>
 
@@ -934,7 +949,7 @@ nome de um grupo (`panes`) ou o nome de configuração de um comando (`new-tab`)
 recentemente aparecem primeiro. Clicar em outra janela fecha a paleta e deixa essa janela na frente. É o jeito mais rápido
 de chegar aos comandos que não têm atalho padrão.
 
-Os títulos agrupam os resultados. Ao navegar com as setas, o VoiceOver lê o resultado selecionado e o atalho de teclado, se houver. O foco permanece no campo de busca.
+Os títulos agrupam os resultados. Quando as setas mudam a seleção, o Corta pede ao VoiceOver que anuncie o novo resultado e o atalho, se houver. O foco permanece no campo de busca.
 
 <a id="macos-integration"></a>
 
@@ -955,7 +970,7 @@ Os títulos agrupam os resultados. Ao navegar com as setas, o VoiceOver lê o re
 
 O Corta faz sozinho o que é rápido; nada aqui precisa de ajuste. Isto é o que ele faz, para você saber o que esperar.
 
-- **Ao digitar, a tela usa a taxa de atualização máxima.** Enquanto você digita, cola ou compõe com um método de entrada, o
+- **Ao digitar, o Corta solicita a taxa de atualização máxima da tela.** Enquanto você digita, cola ou compõe com um método de entrada, o
   Corta pede a taxa de quadros máxima da tela — 120 Hz numa tela ProMotion — e a deixa baixar um segundo depois da última
   tecla. O Modo de Pouca Energia, uma janela inativa e a pressão térmica baixam o teto de novo quando você não está
   digitando; a pressão térmica crítica sempre baixa.
@@ -989,16 +1004,17 @@ arquivo, e editá-lo à mão tem o mesmo suporte:
 
 Os Ajustes são uma barra lateral de categorias, no mesmo arranjo dos Ajustes do Sistema:
 
-- **Geral** — o tamanho de novas janelas, restaurar janelas, confirmar o fechamento, notificações de tarefas longas e
+- **Geral** ([Idioma do app](#language) · `app-language`) — o tamanho de novas janelas, restaurar janelas, confirmar o fechamento, notificações de tarefas longas e
   atualizações.
-- **Aparência** — claro ou escuro, a fonte monoespaçada do sistema, o tamanho e uma pré-visualização ao vivo, a forma e o
-  piscar do cursor e a edição gráfica de temas.
-- **Terminal** — o histórico, o limite do histórico de comandos, o sinal, os padrões de busca, o comando para abrir
-  arquivos, a integração com o shell, o status do sistema opcional e os detalhes do host local.
+- **Aparência** — modo claro ou escuro, fonte, tamanho, prévia, forma e intermitência do cursor, barra de estado inferior e detalhes do host.
+- **Temas** — temas de cada modo e editor gráfico.
+- **Terminal** — histórico de rolagem e comandos, largura de caracteres, sinal sonoro, busca, sugestões e marcas, abertura de arquivos e integração do shell.
 - **Teclado e mouse** — Usar Option como Meta, como os links abrem, o modificador que seleciona texto enquanto um programa
   controla o mouse, copiar ao selecionar e os modos e cores do indicador de fonte de entrada.
 - **Atalhos** — a tecla de cada comando; uma seta de redefinição aparece ao lado dos que você mudou.
 - **Conexões** — Conectar a um host e predefinições salvas.
+- **Espaços de trabalho** — layouts salvos e projetos remotos.
+- **Simuladores** — perfil de recursos do Android, limites de permissões da CLI e instruções opcionais para agentes.
 - **Privacidade e Segurança** — gravação na área de transferência por programas (OSC 52), Entrada de teclado segura, o
   histórico de diretórios e os hosts recentes.
 

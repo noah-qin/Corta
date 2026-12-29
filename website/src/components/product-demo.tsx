@@ -105,12 +105,12 @@ export function ProductDemo({ src, poster, copy, overview }: Props) {
   }
 
   return (
-    <figure id="demo" className="product-shot wrap">
+    <figure id="demo" className="product-shot">
       <div className="demo-stage">
         <img
           src={poster.src}
           srcSet={poster.srcSet}
-          sizes="(max-width: 800px) calc(100vw - 40px), (max-width: 1056px) calc(100vw - 96px), 960px"
+          sizes="(max-width: 960px) calc(100vw - 40px), (max-width: 1440px) 60vw, 846px"
           width={poster.width}
           height={poster.height}
           alt={copy.description}
@@ -121,7 +121,6 @@ export function ProductDemo({ src, poster, copy, overview }: Props) {
           className={hasPlayed && !failed ? "is-playing" : undefined}
           width={poster.width}
           height={poster.height}
-          poster={poster.src}
           aria-label={copy.description}
           muted
           loop
@@ -141,22 +140,19 @@ export function ProductDemo({ src, poster, copy, overview }: Props) {
         </video>
       </div>
       <figcaption>
-        <span className="dot" />
-        {copy.description}
+        <span>{copy.description}</span>
         <button
           className="demo-toggle"
           type="button"
           onClick={toggle}
           disabled={!enhanced || failed}
-          aria-pressed={playing}
         >
           <span aria-hidden="true">{playing ? "Ⅱ" : "▷"}</span>{" "}
           {playing ? copy.pause : copy.play}
         </button>
-        {failed && <a href={src}>{copy.open}</a>}
-        <noscript>
-          <a href={src}>{copy.open}</a>
-        </noscript>
+        <a href={src}>
+          {copy.open} <span aria-hidden="true">↗</span>
+        </a>
         <a href={overview.href}>
           {overview.label} <span aria-hidden="true">→</span>
         </a>

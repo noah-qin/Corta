@@ -55,68 +55,77 @@ export default async function Home({
             <p>{d.fallback}</p>
           </aside>
         )}
-        <section className="hero wrap">
-          <div className="hero-copy">
-            <div className="eyebrow">
-              <span /> macOS · SWIFT · METAL 4
-            </div>
-            <h1>
-              Corta
-              <span className="hero-cursor" />
-            </h1>
-            <p className="hero-description" lang={home.contentLang}>
-              {home.title}
-            </p>
-            <div className="actions">
-              <a className="button" href={download}>
-                {d.download} <span aria-hidden="true">↓</span>
-              </a>
-              <div className="guide-links">
-                {guide ? (
-                  <a
-                    className="text-link"
-                    href={`${repository}/blob/v${manifest.release}/${guide}`}
+        <section className="hero">
+          <div className="wrap hero-inner">
+            <div className="hero-copy">
+              <h1>
+                <img
+                  className="hero-icon"
+                  src={appIcon}
+                  width="128"
+                  height="128"
+                  alt=""
+                />
+                Corta
+              </h1>
+              <p className="hero-description" lang={home.contentLang}>
+                {home.title.replace("。", "。\n")}
+              </p>
+              <div className="actions">
+                <a className="button" href={download}>
+                  {d.download}{" "}
+                  <svg
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                   >
-                    {d.releaseGuide} v{manifest.release}
-                  </a>
-                ) : (
-                  <a className="text-link" href={`${repository}/releases`}>
-                    {d.releases}
-                  </a>
-                )}
-                <a className="text-link" href={href(lang, "user-guide")}>
-                  {d.developmentGuide} (main)
+                    <path d="M10 2v11m-4-4 4 4 4-4M3 14v3h14v-3" />
+                  </svg>
                 </a>
+                <div className="guide-links">
+                  {guide ? (
+                    <a
+                      className="text-link"
+                      href={`${repository}/blob/v${manifest.release}/${guide}`}
+                    >
+                      {d.releaseGuide} v{manifest.release}
+                    </a>
+                  ) : (
+                    <a className="text-link" href={`${repository}/releases`}>
+                      {d.releases}
+                    </a>
+                  )}
+                  <a className="text-link" href={href(lang, "user-guide")}>
+                    {d.developmentGuide} (main)
+                  </a>
+                </div>
               </div>
+              <p className="release">
+                <a href={href(lang, "changelog")}>v{manifest.release}</a>
+                <span>{d.release}</span>
+              </p>
             </div>
-            <p className="release">
-              <a href={href(lang, "changelog")}>v{manifest.release}</a>
-              <span>{d.release}</span>
-            </p>
-          </div>
-          <div className="hero-art">
-            <img
-              className="hero-icon"
-              src={appIcon}
-              width="480"
-              height="480"
-              alt=""
+            <ProductDemo
+              src={asset("interaction-demo.mp4")}
+              poster={{
+                src: asset(manifest.images.screenshot.src),
+                srcSet: manifest.images.screenshot.variants
+                  .map((v) => `${asset(v.file)} ${v.width}w`)
+                  .join(", "),
+                width: manifest.images.screenshot.width,
+                height: manifest.images.screenshot.height,
+              }}
+              copy={interactionDemoCopy[lang] || interactionDemoCopy.en}
+              overview={{ href: href(lang, "overview"), label: d.overview }}
             />
           </div>
         </section>
-        <ProductDemo
-          src={asset("interaction-demo.mp4")}
-          poster={{
-            src: asset(manifest.images.screenshot.src),
-            srcSet: manifest.images.screenshot.variants
-              .map((v) => `${asset(v.file)} ${v.width}w`)
-              .join(", "),
-            width: manifest.images.screenshot.width,
-            height: manifest.images.screenshot.height,
-          }}
-          copy={interactionDemoCopy[lang] || interactionDemoCopy.en}
-          overview={{ href: href(lang, "overview"), label: d.overview }}
-        />
         <aside className="wrap notice feature-status">
           <p>
             {d.development}{" "}
@@ -127,7 +136,6 @@ export default async function Home({
         </aside>
         <section className="wrap features">
           <div className="section-title">
-            <span className="eyebrow">01 / CORTA</span>
             <h2>{home.section}</h2>
             <a className="text-link" href={href(lang, "features")}>
               {d.features} <span aria-hidden="true">→</span>
@@ -139,7 +147,6 @@ export default async function Home({
         </section>
         <section className="wrap reading">
           <div className="section-title">
-            <span className="eyebrow">02 / {d.docs}</span>
             <h2>{d.guide}</h2>
           </div>
           <div className="reading-links">
@@ -149,9 +156,8 @@ export default async function Home({
               "troubleshooting",
               "performance",
               "security",
-            ].map((slug, i) => (
+            ].map((slug) => (
               <a key={slug} href={href(lang, slug)}>
-                <span>0{i + 1}</span>
                 <strong>{d[slug as keyof typeof d]}</strong>
                 <span aria-hidden="true">↗</span>
               </a>
@@ -160,7 +166,6 @@ export default async function Home({
         </section>
         <section className="wrap download-panel">
           <div>
-            <span className="eyebrow">CORTA / macOS</span>
             <h2>{d.download}</h2>
             <h3>{d.requirements}</h3>
             <p lang={home.contentLang}>{home.requirements}</p>

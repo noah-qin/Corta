@@ -27,7 +27,7 @@ enum QuadPipelineError: Error {
 
 /// Render pipelines and sampler shared across panes: one compile per device
 /// per process, every later pane a dictionary lookup. The first compile of a
-/// launch goes through the previous launch's `MTLBinaryArchive`.
+/// normal release launch can use the previous launch's `MTLBinaryArchive`.
 ///
 /// **Colour space.** Colours and the atlas are sRGB-encoded and blend in
 /// that space: the target is `.bgra8Unorm`, not `_srgb`, as in xterm,
@@ -94,12 +94,16 @@ public nonisolated enum QuadPipelineCache {
         entries.withLock { $0.removeAll() }
     }
 
-    /// Disposable XCTest stages cannot reuse a previous launch's archive.
-    /// Avoid registering a new path in Metal's bounded usage index per run.
-    /// The two archive integration tests explicitly exercise serialization.
+    /// Stages can have a unique cache URL per run. Metal records each one
+    /// even after the directory has gone, and serialization has crashed
+    /// inside Metal on a fresh stage before Swift could handle an error.
+    /// Keep the shared in-memory pipelines in every host. Only the archive
+    /// integration tests opt into disk I/O within a stage.
     @TaskLocal static var exerciseArchive = false
-    static let isDisposableHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        && DiagnosticsEnvironment.stageDirectory(in: ProcessInfo.processInfo.environment) == nil
+
+    static func usesDiskArchive(stageDirectory: URL?, exerciseArchive: Bool) -> Bool {
+        stageDirectory == nil || exerciseArchive
+    }
 
     /// Builds the pipelines through the previous launch's binary archive, then
     /// re-serialises it.
@@ -115,7 +119,8 @@ public nonisolated enum QuadPipelineCache {
             throw QuadPipelineError.functionUnavailable
         }
 
-        let archive = isDisposableHost && !exerciseArchive ? nil : loadOrCreateBinaryArchive(device: device)
+        let persist = usesDiskArchive(stageDirectory: AppPaths.stageDirectory, exerciseArchive: exerciseArchive)
+        let archive = persist ? loadOrCreateBinaryArchive(device: device) : nil
 
         func makePipeline(fragment: MTLFunction, premultipliedSource: Bool = false) throws -> MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
@@ -252,8 +257,8 @@ public nonisolated enum QuadPipelineCache {
     /// null C string reaching `strlen`; an upstream report ties it to
     /// `MTLGetShaderCachePath()` returning nil; not reproduced on macOS
     /// 27.0.1): the host's own first creation finds no archive in its
-    /// throwaway stage (`AppPaths`). A hosted run with an explicit, reused
-    /// `CORTA_STAGE_DIR` reads the last run's at launch, as the app would.
+    /// throwaway stage (`AppPaths`). Staged launches normally skip the
+    /// archive entirely, even if a previous run left a cache in the stage.
     private static let firstCreationDone = Mutex(false)
 
     /// Opens the previous launch's archive on the first creation, or a fresh

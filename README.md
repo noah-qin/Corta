@@ -82,11 +82,12 @@ This section covers the development branch. The download above points to the lat
 | | |
 | :--- | :--- |
 | **Quick Jump** | **V2 is in development.** Press ⇧⌘J to [find a pane, workspace or Git worktree](docs/USER-GUIDE.md#quick-jump-and-git-worktrees). [Search output across windows by host, directory or program.](docs/USER-GUIDE.md#search-output-across-windows) |
-| **Simulators** | Run an iOS simulator or Android emulator beside your terminal. Search installed apps by name or identifier. |
+| **Workspaces** | Save a project’s tabs, splits and start folders. Press ⌥⌘P to [switch workspaces](docs/USER-GUIDE.md#workspaces). Reopening a closed layout starts fresh shells. |
+| **Simulators** | [Test on a virtual iPhone, iPad or Android device](docs/USER-GUIDE.md#mobile-simulators) beside the terminal. Find apps by name or identifier and capture a PNG or MP4. |
 | **Native Mac input** | AppKit handles CJK composition, Core Text font fallback, VoiceOver and Secure Keyboard Entry. Set each Option key separately, bind two-stroke shortcuts or recall an open, non-private window with a global shortcut. |
 | **Fast, with evidence** | Resizing reuses unchanged scrollback and compresses rewrapped rows in batches. Short keystrokes can go straight to an idle PTY. |
 | **Remote work built in** | Use your system OpenSSH configuration, filter SFTP files with ⌘F and edit them locally with conflict checks. Mark production hosts to require confirmation before pasting. [Press Space for Quick Look or use Share to send a downloaded copy.](docs/USER-GUIDE.md#preview-or-share-an-sftp-file) |
-| **Find a setting** | Search by config key or shortcut name. Preview supported iTerm2 or Ghostty settings and choose which ones to import. |
+| **Find a setting** | Search by config key or shortcut name. Preview supported iTerm2 or Ghostty settings and choose which ones to import. [Choose the app language](docs/USER-GUIDE.md#language) independently of the shell. |
 | **Review agent drafts** | Inspect an error from a failed command or reuse a recent argument in a draft. Before sharing output with an agent, review the masked preview for missed secrets. Adding a draft never submits it. |
 | **Control local copies** | Copy a rectangular selection with the keyboard. Automatic selection copies stay on this Mac by default. Review pending remote edits before removing local copies. |
 | **Private windows** | Press ⇧⌘N for a [private window](docs/USER-GUIDE.md#private-sessions-and-sharing) excluded from session restore and shared searches. Shells and remote services can still keep records. |
@@ -114,10 +115,8 @@ ordinary tmux sessions run inside Corta as terminal programs.
 ### Test mobile apps beside your terminal
 
 Use the [simulator sidebar](docs/USER-GUIDE.md#mobile-simulators) to
-run a local iOS Simulator or Android Virtual Device, inspect a screen,
-and save a PNG or MP4. The optional [`corta sim` commands](docs/CONFIGURATION.md#simulator-testing)
-let a test script or coding agent repeat those steps from a Corta pane.
-They are disabled by default. Check `corta sim capabilities` for iOS
+inspect a screen and save a PNG or MP4. For iPhone, iPad and Duo, use Xcode with a compatible simulator runtime. For Android, install the SDK emulator, platform tools and a system image. The sidebar works with [`corta sim`](docs/USER-GUIDE.md#simulator-cli-permissions) disabled. Automation is off by default.
+Use the [CLI guide](docs/CONFIGURATION.md#simulator-testing) to set up a test script or coding agent in a regular pane. Check `corta sim capabilities` for iOS
 two-finger input with `pinch in` and `pinch out`.
 
 On iPhone Duo, compatible Xcode builds provide Rotate and three hinge

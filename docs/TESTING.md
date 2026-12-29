@@ -863,8 +863,13 @@ unexecuted on CI for the whole of 1.0 while the job stayed green.
 
 `ci.yml` prints both halves of that on every run: the capability line
 before the build, and `tests: total=… passed=… skipped=…` after it. The
-test command uses `-quiet`, which hides every per-test line, so without
-the counts a green run would still not say what it had skipped.
+hosted Unit step has a 35-minute limit within the 45-minute job so a
+stall can still leave diagnostics. The summary must contain consistent
+counts, at least one pass and no failures (including expected failures).
+Download `app-test-evidence` within 14 days for the summary, method-level
+results and any sample of a slow test host. A failed run also keeps the
+available `xcresult-app` bundle. A terminated run can leave incomplete
+files. Missing results are never evidence of a pass.
 
 Metal 4 hardware is therefore the only place those tests mean anything,
 and there are two ways to get there:

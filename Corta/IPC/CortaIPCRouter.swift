@@ -76,7 +76,7 @@ enum CortaIPCRouter {
         let requested = params.udid ?? (params.device == nil && params.platform == nil ? active : nil)
         if action == .simRun { window.simulatorRequestID = UUID() }
         let epoch = window.simulatorRequestID
-        func verifyPane() throws {
+        @MainActor func verifyPane() throws {
             try Task.checkCancellation()
             try selection.verify(params)
             guard let source = targetPane(paneID: pane), source.splitController?.tab?.controller === window,
@@ -94,7 +94,7 @@ enum CortaIPCRouter {
         let exclusive = try reserve(device.udid, for: action)
         defer { release(device.udid, exclusive: exclusive) }
         if action == .simClose {
-            try await shutDown(device, active: active, window: window)
+            try await shutDown(device, active: active, window: window, verifyPane: verifyPane)
             try verifyPane()
             window.closeSimulatorSidebar(shutdown: false)
             return .success(message: "Device shut down.", data: CortaIPCData(udid: device.udid))
@@ -104,7 +104,7 @@ enum CortaIPCRouter {
         }
         var response = try await execute(action, params,
             device: device, pane: pane, sidebar: window.container.simulatorSidebar,
-            canCapture: permissions.simulatorCLICapture)
+            canCapture: permissions.simulatorCLICapture, verifyInput: verifyPane)
         try verifyPane()
         if action == .simStatus, let data = response.data {
             response.data = selection.contextualized(data, devices: devices)
@@ -132,26 +132,28 @@ enum CortaIPCRouter {
     }
 
     private static func shutDown(
-        _ device: CortaIPCDevice, active: String?, window: TerminalWindowController
+        _ device: CortaIPCDevice, active: String?, window: TerminalWindowController, verifyPane: () throws -> Void
     ) async throws {
         let id = device.udid
         let android = device.platform == "android"
-        guard active == id, SimulatorLifecycleTracker.shared.isOwnedByCorta(udid: id),
+        let tracker = SimulatorLifecycleTracker.shared
+        guard active == id, let boot = await tracker.verifiedBoot(id), window.currentSimulatorUDID() == id,
             (NSApp.delegate as? AppDelegate)?.terminalWindowControllers.contains(where: {
                 $0 !== window && $0.currentSimulatorUDID() == id
             }) == false
         else { throw CortaIPCError(code: "NOT_OWNED",
             message: "Only an unshared Corta-owned device can be shut down.") }
+        try verifyPane()
         if SimulatorRecordings.shared.isBusy(id) {
             throw CortaIPCError(code: "RECORD_BUSY", message: "Finish the recording before shutdown.")
         }
         if android {
-            try await AndroidEmulatorManager.shutdown(udid: id)
+            try await AndroidEmulatorManager.shutdown(udid: id, expecting: boot.android)
         } else {
             SimulatorHIDBridge.shared.invalidate(udid: id)
             try await SimctlManager.shutdown(udid: id)
         }
-        SimulatorLifecycleTracker.shared.markShutdown(udid: id)
+        if tracker.stillOwns(boot, udid: id) { tracker.markShutdown(udid: id) }
     }
 
     private static func open(
@@ -278,7 +280,8 @@ extension CortaIPCRouter {
 extension CortaIPCRouter {
     static func execute(
         _ action: CortaIPCAction, _ params: CortaIPCParams, device: CortaIPCDevice,
-        pane: String, sidebar: SimulatorSidebarViewController? = nil, canCapture: Bool = false
+        pane: String, sidebar: SimulatorSidebarViewController? = nil, canCapture: Bool = false,
+        verifyInput: @MainActor @Sendable () throws -> Void = {}
     ) async throws -> CortaIPCResponse {
         let id = device.udid
         let android = device.platform == "android"
@@ -304,7 +307,11 @@ extension CortaIPCRouter {
             message = data.recording ?? data.recordingState ?? ""
         case .simText:
             guard let text = params.text else { throw invalid }
-            try await SimulatorAutomation.input(text, udid: id)
+            let target = sidebar?.model.actionTarget
+            try await SimulatorAutomation.input(text, udid: id) {
+                try verifyInput()
+                guard sidebar?.model.actionTarget == target else { throw changed }
+            }
             message = "Text input sent to \(id)."
         case .simKey, .simHome, .simBack:
             let key = action == .simHome ? "home" : action == .simBack ? "back" : params.key ?? ""

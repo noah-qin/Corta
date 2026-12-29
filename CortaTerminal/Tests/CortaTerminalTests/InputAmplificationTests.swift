@@ -31,10 +31,14 @@ struct InputAmplificationTests {
         for _ in 0..<2_000 {
             terminal.feed(Array("\u{1B}[65535I\u{1B}[65535Z".utf8))
         }
-        #expect(terminal.grid.cursor.column == 0)
+        let column = terminal.grid.cursor.column
         terminal.feed(Array("ok".utf8))
-        #expect(terminal.grid.rowText(0).hasPrefix("ok"))
-        #expect(SuspendingClock.now - start < .seconds(1))
+        let text = terminal.grid.rowText(0)
+        // Keep test-runner contention out of the terminal work budget.
+        let elapsed = SuspendingClock.now - start
+        #expect(column == 0)
+        #expect(text.hasPrefix("ok"))
+        #expect(elapsed < .seconds(1))
 
         for columns in [1, 17, 80] {
             var grid = Grid(rows: 2, columns: columns)
@@ -124,8 +128,11 @@ struct InputAmplificationTests {
         terminal.feed(Array(String(repeating: cell, count: columns * rows - 1).utf8))
         let start = SuspendingClock.now
         let line = terminal.grid.logicalLine(containing: rows - 1)
-        #expect(SuspendingClock.now - start < .seconds(1))
+        let elapsed = SuspendingClock.now - start
+        let budget = isRunningUnderSanitizer ? testTimeout(1) : .seconds(1)
+        #expect(elapsed < budget)
         #expect(line.text.count == columns * rows - 1)
+        #expect(line.text.unicodeScalars.count == (columns * rows - 1) * GraphemeTable.maximumClusterScalars)
         #expect(line.position(at: columns)?.row == 1)
         #expect(line.position(at: columns)?.column == 0)
     }

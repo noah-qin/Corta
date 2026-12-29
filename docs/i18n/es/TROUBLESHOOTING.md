@@ -10,6 +10,7 @@
 > Los mensajes de macOS van acompañados de su texto original en inglés.
 > Los cambios de pegado, enlaces y trabajo remoto se han actualizado según este commit inglés: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
 > Idioma de la app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
+> V2 · [English `1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/docs/TROUBLESHOOTING.md)
 
 Qué hacer cuando Corta no se instala, no arranca o hace algo que tu terminal anterior no hacía. Cada entrada dice qué
 verás, por qué y cómo solucionarlo — y la última sección explica cómo volver limpiamente a tu terminal de antes si nada de
@@ -461,6 +462,12 @@ Aplicaciones.
 
 <a id="mobile-simulators"></a>
 ## Simuladores móviles
+
+**Vista en blanco o pulsaciones desplazadas.** En Duo, espera a que vuelva la imagen y comprueba la orientación. Si el iPhone Air sigue en blanco al volver a **Marco fino**, prueba **Solo pantalla**. En iPad, revisa las esquinas al girar. Vuelve a obtener las coordenadas antes de tocar la pantalla.
+
+**¿Terminó la instalación?** Si cambiaste de dispositivo o Android no reconoce el paquete instalado, pulsa **Actualizar la lista de apps** en el dispositivo original. Una solicitud ya enviada puede surtir efecto. Comprueba el identificador antes de repetirla.
+
+Si falla la exportación en la barra lateral, elige **Reintentar exportar la grabación** en el mismo dispositivo. Para la CLI, vuelve a intentarlo en el panel original. Comprueba la reproducción y la duración, en especial en la primera grabación de Android.
 
 Si falta el Duo, comprueba los modelos disponibles en Xcode con `xcrun simctl list devicetypes`. La lista solo incluye dispositivos ya creados. Espera a que aparezca la vista previa y busca el botón junto al de rotación. Si falla la vista nativa, elige «Solo pantalla». Android usa el marco integrado si no hay una apariencia compatible en el SDK.
 

@@ -51,18 +51,24 @@ nonisolated enum L10n {
     /// strings against one launch snapshot, including calls from background tasks.
     struct Catalog: Sendable {
         let language: AppLanguage
-        private let preferences: [Locale.Language]
+        private let resources: Bundle
 
         init(language: AppLanguage) {
             self.language = language
-            preferences = language == .system ? [] : [Locale.Language(identifier: language.rawValue)]
+            // Pin the chosen catalog for the entire launch. Preference-based
+            // lookup can return raw keys for English in a non-English host.
+            if language != .system,
+                let path = Bundle.main.path(forResource: language.rawValue, ofType: "lproj"),
+                let bundle = Bundle(path: path)
+            {
+                resources = bundle
+            } else {
+                resources = .main
+            }
         }
 
         func text(_ key: String) -> String {
-            guard !preferences.isEmpty else {
-                return Bundle.main.localizedString(forKey: key, value: nil, table: nil)
-            }
-            return Bundle.main.localizedString(forKey: key, value: nil, table: nil, localizations: preferences)
+            resources.localizedString(forKey: key, value: nil, table: nil)
         }
 
         func format(_ key: String, arguments: [CVarArg]) -> String {

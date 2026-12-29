@@ -10,6 +10,7 @@
 > As mensagens do macOS vêm acompanhadas do texto original em inglês.
 > As mudanças de colagem, links e trabalho remoto foram atualizadas conforme este commit em inglês: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
 > Idioma do app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
+> V2 · [English `1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/docs/TROUBLESHOOTING.md)
 
 O que fazer quando o Corta não instala, não abre ou faz algo que o seu terminal anterior não fazia. Cada entrada diz o que
 você vai ver, por quê, e como resolver — e a última seção explica como voltar de forma limpa para o seu terminal antigo se
@@ -456,6 +457,12 @@ Aplicativos.
 
 <a id="mobile-simulators"></a>
 ## Simuladores móveis
+
+**Prévia em branco ou toques deslocados.** No Duo, espere a imagem voltar e confira a orientação. Se a tela do iPhone Air continuar em branco ao voltar para **Moldura fina**, tente **Apenas tela**. No iPad, verifique os cantos após girar. Obtenha novas coordenadas antes de tocar na tela.
+
+**A instalação terminou?** Se você mudou de dispositivo ou se o Android não reconhece o pacote instalado, selecione **Atualizar lista de apps** no dispositivo original. Uma solicitação já enviada pode ser executada. Verifique o identificador antes de repetir.
+
+Se a exportação falhar na barra lateral, selecione **Tentar exportar a gravação novamente** no mesmo dispositivo. Para a CLI, tente novamente no painel original. Confira a reprodução e a duração, principalmente na primeira gravação do Android.
 
 Se o Duo não aparecer, confira os modelos do Xcode com `xcrun simctl list devicetypes`. A lista só inclui dispositivos já criados. Após carregar a prévia, procure o botão ao lado do controle de rotação. Se a visualização nativa falhar, escolha “Apenas tela”. Sem uma aparência compatível no SDK, o Android usa a moldura integrada.
 

@@ -10,6 +10,7 @@
 > Les messages de macOS sont accompagnés de leur texte anglais d’origine.
 > Les modifications concernant le collage, les liens et le travail distant suivent ce commit anglais : [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
 > Langue de l’app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
+> V2 · [English `1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/docs/TROUBLESHOOTING.md)
 
 Que faire quand Corta ne s’installe pas, ne démarre pas, ou fait quelque chose que votre terminal précédent ne faisait
 pas. Chaque entrée dit ce que vous verrez, pourquoi, et la solution — et la dernière section explique comment revenir
@@ -470,6 +471,12 @@ Général ▸ Langue et région ▸ Applications.
 
 <a id="mobile-simulators"></a>
 ## Simulateurs mobiles
+
+**Aperçu vide ou toucher décalé.** Sur Duo, attendez le retour de l’image et vérifiez l’orientation. Si l’iPhone Air reste vide en revenant à **Cadre fin**, essayez **Écran seul**. Sur iPad, vérifiez les coins après rotation. Relevez à nouveau les coordonnées avant de toucher l’écran.
+
+**L’installation est-elle terminée ?** Si vous avez changé d’appareil ou si Android ne reconnaît pas le paquet installé, choisissez **Actualiser la liste des apps** sur l’appareil initial. Une demande déjà transmise peut aboutir. Vérifiez l’identifiant avant de réessayer.
+
+En cas d’échec de l’export depuis la barre latérale, choisissez **Réessayer d’exporter l’enregistrement** sur le même appareil. Pour la CLI, réessayez dans le volet initial. Vérifiez la lecture et la durée, notamment pour le premier enregistrement Android.
 
 Si le Duo est absent, vérifiez les modèles de Xcode avec `xcrun simctl list devicetypes`. La liste contient uniquement les appareils déjà créés. Une fois l’aperçu chargé, cherchez la commande de pliage à côté de la rotation. Si la vue native échoue, choisissez « Écran seul ». Android utilise le cadre intégré si le SDK ne fournit aucun habillage adapté.
 

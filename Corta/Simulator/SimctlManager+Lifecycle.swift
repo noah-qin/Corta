@@ -82,7 +82,7 @@ nonisolated extension SimctlManager {
     }
 
     static func deleteDevice(udid: String) async throws {
-        try? await shutdown(udid: udid)
+        try await shutdownAndWait(udid: udid)
         let output = try await runSimctl(["delete", udid], timeoutSeconds: 20)
         guard output.status == 0 else {
             throw simctlError(
@@ -139,15 +139,46 @@ nonisolated extension SimctlManager {
                     fallback: "Failed to boot simulator \(udid).")
             }
         }
-        if boot.status == 0, claimOwnership {
-            await SimulatorLifecycleTracker.shared.markBootedByCorta(udid: udid)
-        }
+        // Pin the launch before the potentially long bootstatus wait. An
+        // IDE can restart the same UDID while this command is suspended.
+        let stamp = boot.status == 0 && claimOwnership ? await bootStamp(udid) : nil
         do {
             try await waitUntilBooted(udid: udid)
+            try Task.checkCancellation()
+            if let stamp { await trackBoot(udid: udid, expected: stamp) }
         } catch let error as CortaIPCError where error.code == "SIMCTL_MIGRATION_FAILED" && retry && boot.status == 0 {
             try await shutdownAndWait(udid: udid)
             try await bootAndWait(udid: udid, claimOwnership: claimOwnership, retry: false)
         }
+    }
+
+    static func trackBoot(udid: String, expected: String) async {
+        guard let stamp = await bootStamp(udid), stamp == expected, !Task.isCancelled else { return }
+        await SimulatorLifecycleTracker.shared.markBootedByCorta(udid: udid) {
+            await bootStamp(udid) == stamp
+        }
+    }
+
+    static func bootStamp(_ udid: String) async -> String? {
+        guard let output = try? await runSimctl(["list", "devices", "available", "-j"], timeoutSeconds: 2),
+            output.status == 0 else { return nil }
+        return bootStamp(udid, in: output.stdout)
+    }
+
+    static func bootStamp(_ udid: String, in data: Data) -> String? {
+        struct Listing: Decodable {
+            struct Device: Decodable {
+                let udid: String
+                let state: String
+                let lastBootedAt: String?
+            }
+            let devices: [String: [Device]]
+        }
+        guard let listing = try? JSONDecoder().decode(Listing.self, from: data) else { return nil }
+        let rows = listing.devices.values.joined().filter { $0.udid.simulatorKey == udid.simulatorKey }
+        guard rows.count == 1, rows.first?.state == "Booted",
+            let stamp = rows.first?.lastBootedAt, !stamp.isEmpty else { return nil }
+        return stamp
     }
 
     static func waitUntilBooted(udid: String) async throws {

@@ -25,7 +25,7 @@ import UniformTypeIdentifiers
 struct SimulatorAppsPopover: View {
     let target: SimulatorActionTarget
     let deviceLabel: String
-    let isCurrent: () -> Bool
+    let isCurrent: @MainActor @Sendable () -> Bool
     private var udid: String { target.udid }
     private var isAndroid: Bool { target.isAndroid }
     let onLaunchedBundle: (String) -> Void
@@ -173,7 +173,7 @@ struct SimulatorAppsPopover: View {
         } message: { app in
             Text(L10n.format("simulator.apps.uninstallConfirm", app.name, app.bundleID, deviceLabel))
         }
-        .task(id: udid) {
+        .task(id: target) {
             pendingUninstall = nil
             await reloadApps()
         }
@@ -274,7 +274,9 @@ extension SimulatorAppsPopover {
             guard isCurrent() else { return }
             do {
                 if isAndroid {
-                    try await AndroidEmulatorManager.launchApp(udid: udid, bundleId: app.bundleID)
+                    let serial = try await target.confirmedAppSerial(isCurrent: isCurrent)
+                    try await AndroidEmulatorManager.launchApp(
+                        udid: udid, bundleId: app.bundleID, expectedSerial: serial)
                 } else {
                     try await SimctlManager.launchApp(udid: udid, bundleId: app.bundleID)
                 }
@@ -298,7 +300,10 @@ extension SimulatorAppsPopover {
             guard isCurrent(), inventory.canUninstall(app) else { return }
             do {
                 if isAndroid {
-                    try await AndroidEmulatorManager.uninstallApp(udid: udid, bundleId: app.bundleID)
+                    let serial = try await target.confirmedAppSerial(isCurrent: isCurrent)
+                    guard inventory.canUninstall(app) else { return }
+                    try await AndroidEmulatorManager.uninstallApp(
+                        udid: udid, bundleId: app.bundleID, expectedSerial: serial)
                 } else {
                     try await SimctlManager.uninstallApp(udid: udid, bundleId: app.bundleID)
                 }
@@ -334,7 +339,7 @@ extension SimulatorAppsPopover {
         Task {
             guard isCurrent() else { return }
             do {
-                let bundleID = try await target.install(url)
+                let bundleID = try await target.install(url, isCurrent: isCurrent)
                 guard isCurrent() else { return }
                 onLaunchedBundle(bundleID)
                 onToast(L10n.format("simulator.apps.installedToast", url.lastPathComponent))

@@ -26,7 +26,7 @@ import Observation
 final class SimulatorRecordings {
     static let shared = SimulatorRecordings()
 
-    private final class Session {
+    final class Session {
         let owner: String
         let process = Process()
         let exit = AsyncStream<Void>.makeStream()
@@ -37,6 +37,8 @@ final class SimulatorRecordings {
         var androidElapsed: Duration?
         var pulled = false
         var stopRequested = false
+        var retired = false
+        var failure: CortaIPCError?
         var destination: URL
         var state = "starting"
         var timer: Task<Void, Never>?
@@ -58,17 +60,21 @@ final class SimulatorRecordings {
     private var sessions: [String: Session] = [:]
     private var saved: [String: (String, URL)] = [:]
     private var quitting = false
+    private(set) var managing = Set<String>()
     private var changingDisplays: Set<String> = []
     private var nativeChanges: [String: Task<Void, Never>] = [:]
 
-    func isBusy(_ id: String) -> Bool { sessions[id] != nil }
+    func isBusy(_ id: String) -> Bool { sessions[id.simulatorKey] != nil || managing.contains(id.simulatorKey) }
 
     func state(_ udid: String, owner: String) -> String {
+        let udid = udid.simulatorKey
+        if managing.contains(udid) { return "busy" }
         guard let entry = sessions[udid] else { return saved[udid]?.0 == owner ? "saved" : "idle" }
         return entry.owner == owner ? entry.state : "busy"
     }
 
     func output(_ udid: String, owner: String) -> String? {
+        let udid = udid.simulatorKey
         guard saved[udid]?.0 == owner else { return nil }
         return saved[udid]?.1.path
     }
@@ -76,25 +82,15 @@ final class SimulatorRecordings {
     func start(
         _ udid: String, owner: String, out: String?, completion: ((Result<URL, Error>) -> Void)? = nil
     ) async throws {
+        let udid = udid.simulatorKey
         let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
         let path = out ?? desktop.appendingPathComponent("Corta-\(UUID().uuidString.prefix(12)).mp4").path
         let destination = try SimulatorTempStorage.validateOutputPath(path, fileExtension: "mp4")
-        try Task.checkCancellation()
-        guard !changingDisplays.contains(udid), nativeChanges[udid] == nil else {
-            throw CortaIPCError(code: "DEVICE_BUSY", message: "Wait for the display change to finish.")
-        }
-        guard !quitting, sessions[udid] == nil, sessions.count < 8 else {
-            throw CortaIPCError(code: "RECORD_BUSY", message: "Recording busy or pending retry.")
-        }
-        // Register before the first suspension so closing a pane or revoking
-        // capture during device discovery also cancels this request.
-        let entry = try Session(owner: owner, destination: destination)
-        sessions[udid] = entry
+        let entry = try reserve(udid, owner: owner, destination: destination)
         do {
             try await launch(entry, udid: udid)
         } catch {
-            sessions[udid] = nil
-            try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
+            abandonStartup(entry, id: udid)
             throw error
         }
         let process = entry.process
@@ -102,11 +98,7 @@ final class SimulatorRecordings {
         entry.completion = completion
         try await waitForStartup(entry, udid: udid)
         guard process.isRunning else {
-            entry.state = "failed"
-            sessions[udid] = nil
-            if !FileManager.default.fileExists(atPath: entry.local.path) {
-                try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
-            }
+            abandonStartup(entry, id: udid)
             throw CortaIPCError(code: "RECORD_FAILED", message: "Recorder exited during startup.")
         }
         entry.state = "recording"
@@ -118,6 +110,32 @@ final class SimulatorRecordings {
         if Task.isCancelled || quitting || entry.stopRequested {
             _ = try? await finish(udid, owner: owner)
             throw CancellationError()
+        }
+    }
+
+    func reserve(_ udid: String, owner: String, destination: URL) throws -> Session {
+        let udid = udid.simulatorKey
+        try Task.checkCancellation()
+        guard !changingDisplays.contains(udid), nativeChanges[udid] == nil else {
+            throw CortaIPCError(code: "DEVICE_BUSY", message: "Wait for the display change to finish.")
+        }
+        guard !quitting, !isBusy(udid), sessions.count < 8 else {
+            throw CortaIPCError(code: "RECORD_BUSY", message: "Recording busy or pending retry.")
+        }
+        // Register before the first suspension so closing a pane or revoking
+        // capture during device discovery also cancels this request.
+        let entry = try Session(owner: owner, destination: destination)
+        sessions[udid] = entry
+        return entry
+    }
+
+    func abandonStartup(_ entry: Session, id: String) {
+        guard sessions[id.simulatorKey] === entry, entry.state == "starting" else { return }
+        // A shutdown waiter can still hold this session after removal.
+        entry.state = "failed"
+        sessions[id.simulatorKey] = nil
+        if !FileManager.default.fileExists(atPath: entry.local.path) {
+            try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
         }
     }
 
@@ -149,8 +167,9 @@ final class SimulatorRecordings {
         entry.process.terminationHandler = { [weak self] stopped in
             signal.finish()
             Task { @MainActor [weak self] in
-                guard let self, let live = self.sessions[udid], live.process === stopped,
-                    live.state == "recording" else { return }
+                guard let self, let live = self.sessions[udid], live.process === stopped else { return }
+                self.releaseIfRetired(live, id: udid)
+                guard live.state == "recording" else { return }
                 _ = try? await self.finish(udid, owner: live.owner)
             }
         }
@@ -198,6 +217,7 @@ final class SimulatorRecordings {
     }
 
     func finish(_ udid: String, owner: String, retry: Bool = false, out: String? = nil) async throws -> URL {
+        let udid = udid.simulatorKey
         guard let entry = sessions[udid], entry.owner == owner, entry.state == (retry ? "failed" : "recording") else {
             throw CortaIPCError(code: "RECORD_STATE",
                 message: "No matching recording in this pane. Check record status.")
@@ -210,18 +230,14 @@ final class SimulatorRecordings {
             // Once finalization begins it must outlive cancellation of the IPC request.
             let export = Task { try await self.export(entry) }
             try await export.value
-            entry.state = "saved"
-            saved[udid] = (owner, entry.destination)
-            sessions[udid] = nil
-            entry.completion?(.success(entry.destination))
+            complete(entry, id: udid, failure: nil)
             return entry.destination
         } catch {
-            entry.state = "failed"
             let location = entry.android == nil || entry.pulled ? entry.local.path : entry.remote
             let reason = (error as? CortaIPCError)?.message ?? error.localizedDescription
             let failure = CortaIPCError(code: "RECORD_EXPORT_FAILED", message:
                 "Export failed. Retry recording export. Recovery location: \(location). \(reason)")
-            entry.completion?(.failure(failure))
+            complete(entry, id: udid, failure: failure)
             throw failure
         }
     }
@@ -304,6 +320,39 @@ extension SimulatorRecordings {
         try SimulatorTempStorage.publish(Data(contentsOf: url, options: .mappedIfSafe), to: destination)
     }
 
+    func complete(_ entry: Session, id: String, failure: CortaIPCError?) {
+        let id = id.simulatorKey
+        guard sessions[id] === entry, entry.state == "saving" else { return }
+        if let failure {
+            entry.state = "failed"
+            entry.failure = failure
+            releaseIfRetired(entry, id: id)
+            entry.completion?(.failure(failure))
+        } else {
+            entry.state = "saved"
+            saved[id] = (entry.owner, entry.destination)
+            sessions[id] = nil
+            entry.completion?(.success(entry.destination))
+        }
+    }
+
+    // Only permanent token removal retires a pane. A temporary revoke,
+    // sidebar switch or hidden panel must keep the owner's retry available.
+    func retirePane(_ pane: String) {
+        for (id, entry) in sessions where entry.owner == pane {
+            entry.retired = true
+            releaseIfRetired(entry, id: id)
+        }
+        stopAll(pane: pane)
+    }
+
+    private func releaseIfRetired(_ entry: Session, id: String) {
+        guard entry.retired, entry.state == "failed", !entry.process.isRunning,
+            sessions[id] === entry else { return }
+        // Leave the recovery file untouched, including an unpulled Android copy.
+        sessions[id] = nil
+    }
+
     func stopAll(pane: String? = nil, includeSidebar: Bool = false) {
         for (id, entry) in sessions {
             if let pane, entry.owner != pane { continue }
@@ -319,10 +368,28 @@ extension SimulatorRecordings {
 
     var hasPending: Bool { sessions.values.contains { $0.state != "failed" } }
 
-    func finalizeBeforeShutdown(_ id: String) async throws {
+    func withDeviceChange(_ id: String, perform: @MainActor () async throws -> Void) async throws {
+        let key = id.simulatorKey
+        guard managing.insert(key).inserted else {
+            throw CortaIPCError(code: "DEVICE_BUSY", message: "Device management already in progress.")
+        }
+        defer { managing.remove(key) }
+        try await finalizeBeforeShutdown(key, retry: false)
+        try Task.checkCancellation()
+        try await perform()
+    }
+
+    func finalizeBeforeShutdown(_ id: String, retry: Bool = true) async throws {
+        let id = id.simulatorKey
         guard let session = sessions[id] else { return }
         while session.state == "starting" || session.state == "saving" {
             try await Task.sleep(for: .milliseconds(100))
+        }
+        if session.state == "failed" {
+            guard let failure = session.failure else {
+                throw CortaIPCError(code: "RECORD_FAILED", message: "Recorder exited during startup.")
+            }
+            if !retry || session.retired { throw failure }
         }
         guard sessions[id] === session else { return }
         _ = try await finish(id, owner: session.owner, retry: session.state == "failed")

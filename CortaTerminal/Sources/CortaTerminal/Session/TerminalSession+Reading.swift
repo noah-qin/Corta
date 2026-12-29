@@ -270,13 +270,9 @@ extension TerminalSession {
             return
         }
         if exit == nil, stopped.withLock({ $0 }) {
-            // Closed, and the group ignored `SIGHUP` (`trap '' HUP`, a daemon
-            // that kept the terminal): closing a pane stops what was in it
-            // (`SECURITY.md` §4.4). Left alone it ran on with no terminal,
-            // and nothing was left to reap it once it did exit. Only this
-            // group: a job the shell put in its own is not this pane's to end.
-            pty.signalProcessGroup(SIGKILL)
-            exit = pty.waitForExit(timeout: .seconds(2))
+            // EOF can precede stop. Allow the child's full grace period
+            // from the hangup, then time for the PTY to publish its exit.
+            exit = pty.waitForExit(timeout: hangupGracePeriod + .seconds(2))
         }
         if let exit {
             let callback = callbacks.withLock { state -> (@Sendable (ProcessExit) -> Void)? in

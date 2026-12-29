@@ -590,7 +590,7 @@ nonisolated extension TerminalRenderer {
         defer { access.unlock() }
         let rect = frame.rect
         let drawableSize = frame.drawableSize
-        let drawing = backend.beginFrame(target: frame.texture, clearColor: frame.clearColor, label: label)
+        backend.beginFrame(target: frame.texture, clearColor: frame.clearColor, label: label)
         backend.drawSolidQuads(cachedBackground, rect: rect, drawableSize: drawableSize)
         if !cachedMarks.isEmpty {
             backend.drawSolidQuads(cachedMarks, rect: markRect(beside: rect), drawableSize: drawableSize)
@@ -613,11 +613,10 @@ nonisolated extension TerminalRenderer {
                 backend: backend, drawable: drawable)
         }
         let images = kittyImageRenderer
-        backend.endFrame(presenting: drawable, echoSnapshotAt: echoSnapshotAt) { error in
+        return backend.endFrame(presenting: drawable, echoSnapshotAt: echoSnapshotAt) { error in
             if error == nil { images.noteGPUCompletion() }
             onCompleted?(error)
         }
-        return drawing
     }
 
 }

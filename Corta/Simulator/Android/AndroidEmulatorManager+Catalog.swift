@@ -132,26 +132,12 @@ nonisolated extension AndroidEmulatorManager {
         guard let avdName = avdName(from: udid) else {
             throw CortaIPCError(code: "INVALID_DEVICE", message: "Invalid Android AVD identifier: \(udid)")
         }
-        if avdRootOverride == nil {
-            try? await shutdown(udid: udid)
-        }
-        let avdRoot: URL
-        if let avdRootOverride {
-            avdRoot = avdRootOverride
-        } else if let sdk = AndroidSDKLocator.locate() {
-            avdRoot = sdk.avdRootDirectory
-        } else {
-            throw CortaIPCError(code: "ANDROID_SDK_MISSING", message: "Android SDK was not found.")
-        }
-        let fileManager = FileManager.default
-        let iniURL = avdRoot.appendingPathComponent("\(avdName).ini")
-        let avdDir = avdRoot.appendingPathComponent("\(avdName).avd", isDirectory: true)
-        if fileManager.fileExists(atPath: avdDir.path) {
-            try fileManager.removeItem(at: avdDir)
-        }
-        if fileManager.fileExists(atPath: iniURL.path) {
-            try fileManager.removeItem(at: iniURL)
-        }
+        let target = try await stoppedTarget(udid: udid, rootOverride: avdRootOverride)
+        try FileManager.default.removeItem(at: target.directory)
+        var info = stat()
+        guard lstat(target.index.path, &info) == 0, info.st_ino == target.indexID,
+            try String(contentsOf: target.index, encoding: .utf8) == target.indexText else { throw DiskTarget.changed }
+        try FileManager.default.removeItem(at: target.index)
         metadataByAVDCache.withLock { _ = $0.removeValue(forKey: avdName) }
         serialByAVDCache.withLock { _ = $0.removeValue(forKey: avdName) }
         cacheGeometry(nil, for: udid)

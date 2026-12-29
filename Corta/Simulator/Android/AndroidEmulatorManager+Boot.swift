@@ -96,8 +96,17 @@ nonisolated extension AndroidEmulatorManager {
             if Task.isCancelled && process.isRunning { process.terminate() }
         }
         let serial = try await waitForBoot(process, udid: udid, sdk: sdk, targetName: targetName)
-        if process.isRunning { await SimulatorLifecycleTracker.shared.markBootedByCorta(udid: udid) }
+        try Task.checkCancellation()
+        await trackLaunch(process, name: targetName, serial: serial)
         return serial
+    }
+
+    private static func trackLaunch(_ process: Process, name: String, serial: String) async {
+        guard process.isRunning else { return }
+        let launch = SimulatorLifecycleTracker.AndroidLaunch(process: process, serial: serial)
+        await SimulatorLifecycleTracker.shared.markBootedByCorta(udid: makeUDID(avdName: name), android: launch) {
+            launch.matches(serial) && serialByAVDCache.withLock { $0[name] == serial }
+        }
     }
 
     private static func waitForBoot(
@@ -178,18 +187,26 @@ nonisolated extension AndroidEmulatorManager {
         ] + profile.arguments
     }
 
-    static func shutdown(udid: String) async throws {
+    static func shutdown(
+        udid: String, expecting launch: SimulatorLifecycleTracker.AndroidLaunch? = nil
+    ) async throws {
         guard let sdk = AndroidSDKLocator.locate(),
             let name = avdName(from: udid)
-        else { return }
-        guard let serial = await resolvedSerial(for: udid) else { return }
+        else { throw unconfirmedShutdown }
+        guard let serial = try await liveSerial(named: name, sdk: sdk) else {
+            serialByAVDCache.withLock { _ = $0.removeValue(forKey: name) }
+            return
+        }
+        try Task.checkCancellation()
         let check = try await runProcess(
             executable: sdk.adbPath, arguments: ["-s", serial, "emu", "avd", "name"],
             environment: sdk.environment, timeoutSeconds: 4)
-        guard check.status == 0, String(decoding: check.stdout, as: UTF8.self)
+        guard launch?.matches(serial) != false, check.status == 0,
+            String(decoding: check.stdout, as: UTF8.self)
             .split(whereSeparator: \.isNewline).first == Substring(name) else {
             throw CortaIPCError(code: "DEVICE_CHANGED", message: "Emulator identity changed before shutdown.")
         }
+        try Task.checkCancellation()
         AndroidEmulatorInput.shared.invalidate(serial: serial)
         screenSizeBySerialCache.withLock { _ = $0.removeValue(forKey: serial) }
         let result = try await runProcess(
@@ -202,9 +219,12 @@ nonisolated extension AndroidEmulatorManager {
         }
         serialByAVDCache.withLock { _ = $0.removeValue(forKey: name) }
         cacheGeometry(nil, for: udid)
+        try await waitForShutdown { try await liveSerial(named: name, sdk: sdk) }
     }
 
-    static func shutdownBlocking(udid: String, timeoutSeconds: Double = 2.5) {
+    static func shutdownBlocking(
+        udid: String, expecting launch: SimulatorLifecycleTracker.AndroidLaunch, timeoutSeconds: Double = 2.5
+    ) {
         guard let sdk = AndroidSDKLocator.locate(),
             let name = avdName(from: udid),
             let serial = serialByAVDCache.withLock({ $0[name] })
@@ -220,7 +240,7 @@ nonisolated extension AndroidEmulatorManager {
         guard (try? check.run()) != nil else { return }
         while check.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.025) }
         if check.isRunning { check.terminate(); return }
-        guard check.terminationStatus == 0, Date() < deadline,
+        guard launch.matches(serial), check.terminationStatus == 0, Date() < deadline,
             String(decoding: pipe.fileHandleForReading.availableData, as: UTF8.self)
                 .split(whereSeparator: \.isNewline).first == Substring(name) else { return }
         AndroidEmulatorInput.shared.invalidate(serial: serial)
@@ -243,14 +263,11 @@ nonisolated extension AndroidEmulatorManager {
     }
 
     static func restart(udid: String) async throws {
-        try? await shutdown(udid: udid)
-        let clock = SuspendingClock()
-        let waitEnd = clock.now + .seconds(8)
-        while clock.now < waitEnd {
-            if await resolvedSerial(for: udid) == nil { break }
-            try? await Task.sleep(for: .milliseconds(400))
+        try await SimulatorBootQueue.shared.perform {
+            try await shutdown(udid: udid)
+            try Task.checkCancellation()
+            _ = try await startAVD(udid: udid)
         }
-        _ = try await bootIfNeeded(udid: udid)
     }
 
     /// Only covers the matching entries from this listing. A failed directory
@@ -264,20 +281,8 @@ nonisolated extension AndroidEmulatorManager {
         udid: String, avdRootOverride: URL? = nil,
         remove: @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
     ) async throws -> EraseResult {
-        guard let avdName = avdName(from: udid) else {
-            throw CortaIPCError(code: "INVALID_DEVICE", message: "Invalid Android AVD identifier: \(udid)")
-        }
-        if avdRootOverride == nil {
-            try? await shutdown(udid: udid)
-        }
-        let avdDir: URL
-        if let root = avdRootOverride {
-            avdDir = root.appendingPathComponent("\(avdName).avd", isDirectory: true)
-        } else if let resolved = avdDirectoryURL(for: udid) {
-            avdDir = resolved
-        } else {
-            throw CortaIPCError(code: "DEVICE_NOT_FOUND", message: "Could not locate AVD directory for \(avdName).")
-        }
+        let target = try await stoppedTarget(udid: udid, rootOverride: avdRootOverride)
+        let avdDir = target.directory
         let items: [URL]
         do {
             items = try FileManager.default.contentsOfDirectory(at: avdDir, includingPropertiesForKeys: nil)

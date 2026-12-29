@@ -34,7 +34,7 @@ Rendu Metal 4 · Saisie CJK / IME native · SSH, SFTP et édition à distance
 </div>
 
 > Cette traduction se fonde sur le [README.md](../../../README.md) anglais au commit
-> [`bdcf6da`](https://github.com/noah-qin/Corta/blob/bdcf6daab52425e20f6e953a1b0de152d2dfe2bf/README.md).
+> [`1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/README.md).
 > Les informations sur la V2 suivent la branche de développement. En cas de divergence, la version anglaise fait foi.
 
 ## Installation
@@ -81,11 +81,12 @@ Cette section présente la branche de développement. Le lien de téléchargemen
 | | |
 | :--- | :--- |
 | **Accès rapide** | **La V2 est en développement.** Avec ⇧⌘J, [retrouvez un volet, un espace de travail ou un arbre de travail Git](USER-GUIDE.md#quick-jump-and-git-worktrees). [Recherchez des sorties dans plusieurs fenêtres en filtrant par hôte, dossier ou programme.](USER-GUIDE.md#search-output-across-windows) |
-| **Simulateurs** | Utilisez un simulateur iOS ou un émulateur Android à côté du terminal. Recherchez les apps installées par nom ou identifiant. |
+| **Espaces de travail** | Enregistrez les onglets, les divisions et les dossiers de départ d’un projet. ⌥⌘P permet de [changer d’espace de travail](USER-GUIDE.md#workspaces). Rouvrir une disposition fermée lance de nouveaux shells. |
+| **Simulateurs** | [Testez sur un iPhone, un iPad ou un appareil Android virtuel](USER-GUIDE.md#mobile-simulators) à côté du terminal. Retrouvez les apps par nom ou identifiant et capturez des images PNG ou des vidéos MP4. |
 | **Saisie native sur Mac** | AppKit prend en charge la composition CJK, les polices de secours Core Text, VoiceOver et la saisie clavier sécurisée. Réglez chaque touche Option séparément, définissez des raccourcis en deux temps ou rappelez une fenêtre standard avec un raccourci global. |
 | **Rapide, preuves à l’appui** | Lors du redimensionnement, Corta réutilise les lignes inchangées de l’historique et compresse par lots les lignes redistribuées. Les séquences de touches courtes peuvent aller directement à un PTY libre. |
 | **Travail à distance intégré** | Utilisez la configuration OpenSSH de votre Mac, filtrez les fichiers SFTP avec ⌘F et modifiez-les en local. Corta vérifie les conflits avant l’envoi et demande confirmation avant de coller sur les serveurs marqués comme étant en production. [Appuyez sur Espace pour afficher un aperçu ou partagez une copie téléchargée.](USER-GUIDE.md#preview-or-share-an-sftp-file) |
-| **Retrouver un réglage** | Recherchez une clé de configuration ou un raccourci. Prévisualisez les réglages compatibles d’iTerm2 ou de Ghostty et choisissez ceux à importer. |
+| **Retrouver un réglage** | Recherchez une clé de configuration ou un raccourci. Prévisualisez les réglages compatibles d’iTerm2 ou de Ghostty et choisissez ceux à importer. [Choisissez la langue de l’app](USER-GUIDE.md#language) indépendamment du shell. |
 | **Brouillons pour les agents** | Examinez une commande en échec ou ajoutez un argument récent à un brouillon. Avant de partager une sortie avec un agent, vérifiez dans l’aperçu qu’aucun secret n’a échappé au masquage. Le brouillon n’est jamais envoyé automatiquement. |
 | **Gérer les copies locales** | Copiez une sélection rectangulaire au clavier. Par défaut, les sélections copiées automatiquement restent sur ce Mac. Vérifiez les modifications en attente avant de supprimer les copies locales. |
 | **Fenêtres privées** | ⇧⌘N ouvre une [fenêtre privée](USER-GUIDE.md#private-sessions-and-sharing) exclue de la restauration des sessions et des recherches entre fenêtres. Les shells et les services distants peuvent tenir leurs propres journaux. |
@@ -111,6 +112,8 @@ programmes de terminal.
 ### [Simulateurs mobiles](USER-GUIDE.md#mobile-simulators)
 
 Testez des apps iOS et Android à côté du terminal et enregistrez des captures PNG et des vidéos MP4.
+
+Pour iPhone, iPad et Duo, installez Xcode et un environnement de simulation compatible. Android nécessite l’émulateur du SDK, les outils de plateforme et une image système. L’automatisation par [`corta sim`](USER-GUIDE.md#simulator-cli-permissions) est désactivée par défaut. La barre latérale fonctionne sans elle.
 
 ## À votre façon
 

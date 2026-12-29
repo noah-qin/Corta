@@ -145,7 +145,12 @@ extension SimulatorSidebarViewController {
     }
 
     func presentCreateDeviceSheet() {
-        var sheetController: NSHostingController<SimulatorCreateSheet>?
+        presentAsSheet(makeCreateDeviceSheet())
+    }
+
+    func makeCreateDeviceSheet() -> NSHostingController<SimulatorCreateSheet> {
+        // The hosting controller owns the root view and both callbacks.
+        weak var sheetController: NSHostingController<SimulatorCreateSheet>?
         let sheetView = SimulatorCreateSheet(
             onCreated: { [weak self] newUDID in
                 if let controller = sheetController {
@@ -161,6 +166,6 @@ extension SimulatorSidebarViewController {
             })
         let controller = NSHostingController(rootView: sheetView)
         sheetController = controller
-        presentAsSheet(controller)
+        return controller
     }
 }

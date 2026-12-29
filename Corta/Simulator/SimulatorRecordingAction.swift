@@ -57,7 +57,7 @@ enum SimulatorRecordingAction {
 
 extension SimulatorSidebarModel {
     var deviceDisplayWaiting: Bool {
-        waitingForDisplay || (showsWaitingPlaceholder && !isPresenting && previewImage == nil)
+        isLeavingNativeDisplay || waitingForDisplay || (showsWaitingPlaceholder && !isPresenting && previewImage == nil)
     }
 
     var recordingAction: SimulatorRecordingAction {

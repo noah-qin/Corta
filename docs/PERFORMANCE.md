@@ -5,6 +5,14 @@
 Performance is the first priority (`DESIGN.md` §1). This document states
 the targets, the rules that protect them, and how they are measured.
 
+For V2, start with [history, search, PTY and endurance](#533-terminal-v2-measurements)
+and [large panes and throughput](#534-large-pane-updates-and-pty-throughput).
+The baselines vary by workload. A benchmark process’s physical footprint
+does not isolate scrollback storage. PTY echo ends at the grid. Offscreen
+CPU submission and GPU completion leave presentation and input-to-display
+latency unmeasured. Retain the full-redraw, small-pane, scrolling and
+throughput results when comparing the single-row optimization.
+
 ## Measuring the simulator preview
 
 For the sidebar, follow the [simulator measurement procedure](TESTING.md#simulator-presentation-and-cli-verification).

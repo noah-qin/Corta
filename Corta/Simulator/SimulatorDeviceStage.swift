@@ -179,8 +179,17 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
         _ fit: CGSize, in viewport: CGSize, isTurned: Bool, scale: CGFloat
     ) -> (CGSize, CGPoint) {
         guard scale > 0 else { return (fit, CGPoint(x: viewport.width / 2, y: viewport.height / 2)) }
-        let size = CGSize(width: (fit.width * scale).rounded() / scale,
-                          height: (fit.height * scale).rounded() / scale)
+        var width = (fit.width * scale).rounded()
+        var height = (fit.height * scale).rounded()
+        // AppKit snaps the unturned view first. A quarter turn about its
+        // center then shifts both axes half a pixel if the edges have opposite
+        // parity. Trim one pixel on the axis that best preserves the aspect.
+        if isTurned, width > 1, height > 1, (width - height).truncatingRemainder(dividingBy: 2) != 0 {
+            let trimWidth = abs((width - 1) * fit.height - height * fit.width)
+            let trimHeight = abs(width * fit.height - (height - 1) * fit.width)
+            if trimWidth < trimHeight { width -= 1 } else { height -= 1 }
+        }
+        let size = CGSize(width: width / scale, height: height / scale)
         func centered(_ length: CGFloat, in available: CGFloat) -> CGFloat {
             let start = ((available - length) * scale / 2).rounded() / scale
             return start + length / 2

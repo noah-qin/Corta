@@ -76,7 +76,9 @@ extension SimulatorSidebarViewController {
         return current + delta
     }
 
-    func stopLiveStream(resetOrientation: Bool = true, animateSidebar: Bool = false) {
+    func stopLiveStream(
+        resetOrientation: Bool = true, animateSidebar: Bool = false, keepNativeDisplay: Bool = false
+    ) {
         panelTask?.cancel()
         panelTask = nil
         geometryTask?.cancel()
@@ -89,7 +91,7 @@ extension SimulatorSidebarViewController {
         suspensionTask?.cancel()
         softPaused = false
         isSuspended = false
-        model.nativeDisplayID = nil
+        if !keepNativeDisplay { model.nativeDisplayID = nil }
         inputSession.cancel()
         inputSession = SimulatorInputSession()
         hingeTask?.cancel()

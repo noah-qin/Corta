@@ -179,8 +179,10 @@ extension SimulatorSidebarViewController {
     }
 
     func touchPanel(confirmed: SimulatorIntegratedPanel?, presentedID: UInt32?) -> SimulatorIntegratedPanel? {
-        guard !model.isChangingHinge, !isRotatingLocally, let active = model.activeIOSPanel else { return nil }
+        guard model.nativeDisplayID == nil, !model.isChangingHinge, !isRotatingLocally,
+            let active = model.activeIOSPanel else { return nil }
         guard model.hasLiveStream else {
+            if screenStream != nil && !model.isPolling { return nil }
             if active.integratedIDs.count == 2, !model.isPolling || model.previewImage == nil { return nil }
             return active
         }

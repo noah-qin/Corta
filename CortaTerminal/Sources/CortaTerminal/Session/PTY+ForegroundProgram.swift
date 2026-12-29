@@ -26,6 +26,60 @@ struct ForegroundProgramCache {
 }
 
 extension PTY {
+    /// The terminal's foreground group is the child's own — the shell is
+    /// waiting at its prompt, not a job it started. Read from the kernel, so
+    /// no output can forge it, unlike the OSC 133 state. False when unknown.
+    public var isChildInForeground: Bool { foregroundProcessGroup == processIdentifier }
+
+    public var hasForegroundJob: Bool {
+        guard let group = foregroundProcessGroup else { return false }
+        return group != processIdentifier
+    }
+
+    /// `nil` for the shell itself, or when unreadable.
+    public var foregroundProcessName: String? {
+        guard let group = foregroundProcessGroup, group != processIdentifier else { return nil }
+        return Self.processName(ofGroup: group)
+    }
+
+    /// Unlike `foregroundProcessName`, includes the shell: a title bar says
+    /// "zsh"; a close confirmation must not.
+    public var activeProcessName: String? {
+        guard let group = foregroundProcessGroup else { return nil }
+        return Self.processName(ofGroup: group)
+    }
+
+    /// An interpreter's script or module, read from the foreground leader.
+    /// Absent for unreadable processes and native executables.
+    public var activeProcessEntryPoint: String? {
+        guard let group = foregroundProcessGroup, let name = Self.processName(of: group) else { return nil }
+        return ProcessEntryPoint.read(pid: group, process: name)
+    }
+
+    /// The group leader's name, else a live member's: in `seq 1 500 | less`
+    /// the leader is `seq`, gone at once while `less` holds the terminal, and
+    /// a nameless foreground job read as "remote?" in the title.
+    private static func processName(ofGroup group: pid_t) -> String? {
+        if let name = processName(of: group) { return name }
+        // The last listed is the newest — the pipeline's reader, usually.
+        for member in members(ofGroup: group).reversed() {
+            if let name = processName(of: member) { return name }
+        }
+        return nil
+    }
+
+    /// Trusts the length `proc_name` returns; `String(cString:)` on `[CChar]`
+    /// is deprecated.
+    static func processName(of pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 256)
+        let length = proc_name(pid, &buffer, UInt32(buffer.count))
+        guard length > 0 else { return nil }
+        let bytes = buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }
+        let name = String(decoding: bytes, as: UTF8.self)
+        guard !name.isEmpty else { return nil }
+        return VersionedExecutable.resolve(pid: pid, name: name) ?? name
+    }
+
     /// Every member of the foreground group, leader first, at most sixteen:
     /// an agent run through a wrapper (`caffeinate`, `npx`, `op run`) is a
     /// member, not the leader. Nil when the group cannot be read.

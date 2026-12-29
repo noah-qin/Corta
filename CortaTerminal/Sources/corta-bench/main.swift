@@ -30,6 +30,7 @@ let arguments = CommandLine.arguments
 let modes: [(flag: String, run: () -> Void)] = [
     ("--interactive", benchmarkInteractiveEcho),
     ("--stability", benchmarkStability),
+    ("--pty-descriptors", probePTYDescriptors),
     ("--reader-qos", benchmarkReaderQoS),
     ("--cold-history", probeColdHistory),
     ("--profile-cjk", profileCJKFlood),

@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import Darwin
 import Foundation
 import Testing
 
@@ -279,15 +280,26 @@ struct LinkDetectionTests {
     }
 
     @Test("a line of 25,000 references converts their offsets in linear time")
-    func manyMatchesAreLinear() {
+    func manyMatchesAreLinear() throws {
         var terminal = Terminal(rows: 50, columns: 200, scrollbackLimit: 1_000)
         terminal.feed(Array(String(repeating: "a:1 ", count: 24_950).utf8))
         let grid = terminal.grid
+        let point = SelectionPoint(row: grid.cursor.row, column: 5)
         let start = SuspendingClock.now
-        _ = FileReferenceDetection.reference(at: SelectionPoint(row: grid.cursor.row, column: 5), in: grid)
+        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let found = FileReferenceDetection.reference(at: point, in: grid)
+        let cpu = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpuStart)
         let elapsed = SuspendingClock.now - start
-        // Counted from the line's start per match, this took 7 s.
-        #expect(elapsed < .seconds(1), "took \(elapsed)")
+        // Counting from the start per match took 7 s. Keep the one-second
+        // CPU limit even under instrumentation, where parallel suites can
+        // deschedule this thread for longer than the whole scan.
+        #expect(cpu < .seconds(1), "used \(cpu) of CPU time")
+        let budget = isRunningUnderSanitizer ? testTimeout(1) : .seconds(1)
+        #expect(elapsed < budget, "took \(elapsed)")
+        let hit = try #require(found)
+        #expect(hit.path == "a" && hit.line == 1)
+        #expect(hit.range.start == SelectionPoint(row: point.row, column: 4))
+        #expect(hit.range.end == SelectionPoint(row: point.row, column: 6))
     }
 
     @Test("dense Unicode references retain correct cell positions in linear time")

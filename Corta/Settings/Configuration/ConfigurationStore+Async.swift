@@ -208,7 +208,7 @@ extension ConfigurationStore {
         }
         let serialized = merged.serialized(preserving: unknownKeys)
         guard serialized.utf8.count <= Self.maximumFileBytes else {
-            pendingMutations.removeFirst()
+            // Retry can rebase this edit after the file has been shortened.
             noteWriteResult(WriteTooLargeError(path: fileURL.path, maximumBytes: Self.maximumFileBytes))
             finishDraining()
             return

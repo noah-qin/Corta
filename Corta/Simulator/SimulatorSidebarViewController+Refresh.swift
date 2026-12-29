@@ -120,6 +120,7 @@ extension SimulatorSidebarViewController {
             handleExternalShutdown(udid: id)
             return
         }
+        retireReplacedAndroidStream(for: id)
         let matches = AndroidEmulatorManager.isAndroidUDID(id)
             ? androidScreenStream?.udid == id || pendingAndroidStreamUDID == id
             : screenStream?.udid == id.simulatorKey || model.nativeDisplayID == id

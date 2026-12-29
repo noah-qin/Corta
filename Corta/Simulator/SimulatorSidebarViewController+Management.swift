@@ -25,57 +25,113 @@ extension SimulatorSidebarViewController {
     func restartActiveDevice() {
         onTargetChange?()
         guard let active = model.device, model.isActiveBooted else { return }
-        model.isShowingTextInput = false
-        model.isShowingDevicePicker = false
-        model.isShowingInspector = false
-        model.isShowingApps = false
-        let isAndroid = AndroidEmulatorManager.isAndroidUDID(active.udid)
-        knownOrientations.removeValue(forKey: active.udid.simulatorKey)
-        if !isAndroid { SimulatorHIDBridge.shared.invalidate(udid: active.udid) }
-        model.isSlowAnimationsEnabled = false
-        SimulatorDeviceRegistry.shared.launch(active) {
-            if isAndroid {
-                try await AndroidEmulatorManager.restart(udid: active.udid)
-            } else {
-                try await SimctlManager.restart(udid: active.udid)
-            }
+        manage(active, epoch: model.selectionEpoch, restarting: true) { sidebar in
+            sidebar.model.isShowingTextInput = false
+            sidebar.model.isShowingDevicePicker = false
+            sidebar.model.isShowingInspector = false
+            sidebar.model.isShowingApps = false
+            sidebar.model.isSlowAnimationsEnabled = false
+            await SimulatorDeviceRegistry.shared.launch(active) {
+                if AndroidEmulatorManager.isAndroidUDID(active.udid) {
+                    try await AndroidEmulatorManager.restart(udid: active.udid)
+                } else {
+                    try await SimctlManager.restart(udid: active.udid)
+                }
+            }.value
         }
     }
 
     func confirmAndEraseSelectedDevice() {
         guard let target = model.selectedDevice, !model.isBooting else { return }
+        let epoch = model.selectionEpoch
+        let directory = AndroidEmulatorManager.metadata(for: target.udid)?.avdDirectoryURL
         confirmErase(of: target) { [weak self] target in
-            let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
-            guard let self, !SimulatorDeviceRegistry.shared.isStarting(target.udid) else { return }
-            self.prepareToErase(target.udid)
-            knownOrientations.removeValue(forKey: target.udid.simulatorKey)
-            if !isAndroid {
-                SimulatorHIDBridge.shared.invalidate(udid: target.udid)
-            }
-            SimulatorLifecycleTracker.shared.markShutdown(udid: target.udid)
-            Task { [weak self] in
-                do {
-                    let message: String
-                    if isAndroid {
-                        message = await Self.androidEraseMessage {
-                            try await AndroidEmulatorManager.erase(udid: target.udid)
-                        }
-                    } else {
-                        try await SimctlManager.erase(udid: target.udid)
-                        message = L10n.text("simulator.sidebar.deviceErased")
-                    }
-                    await MainActor.run {
-                        guard let self else { return }
-                        self.showToast(message)
-                        self.refreshDevices(autoAttachBooted: false)
-                    }
-                } catch {
-                    await MainActor.run {
-                        self?.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                    }
+            self?.manage(target, epoch: epoch, directory: directory) { sidebar in
+                sidebar.prepareToErase(target.udid)
+                let message: String
+                if AndroidEmulatorManager.isAndroidUDID(target.udid) {
+                    let result = try await AndroidEmulatorManager.erase(udid: target.udid)
+                    message = await Self.androidEraseMessage { result }
+                } else {
+                    try await SimctlManager.erase(udid: target.udid)
+                    message = L10n.text("simulator.sidebar.deviceErased")
                 }
+                sidebar.didRemove(target, message: message)
             }
         }
+    }
+
+    // A cached row is useful for display, never for confirming a mutation.
+    // Re-read only the target platform after the sheet and any export.
+    static func verifyManagementTarget(_ target: CortaIPCDevice, rows: [CortaIPCDevice]) throws {
+        let matches = rows.filter { $0.udid.simulatorKey == target.udid.simulatorKey }
+        guard matches == [target], ["Booted", "Shutdown"].contains(target.state) else {
+            throw CortaIPCError(code: "DEVICE_CHANGED", message: "Simulator device changed. Refresh and try again.")
+        }
+    }
+
+    private static func managementInventory(
+        for id: String, restarting: Bool, directory: URL?
+    ) async throws -> [CortaIPCDevice] {
+        guard AndroidEmulatorManager.isAndroidUDID(id) else { return try await SimctlManager.listDevices() }
+        let rows = try await AndroidEmulatorManager.deviceInventory()?.get() ?? []
+        if !restarting {
+            guard let directory, AndroidEmulatorManager.metadata(for: id)?.avdDirectoryURL == directory
+            else { throw AndroidEmulatorManager.DiskTarget.changed }
+        }
+        return rows
+    }
+
+    private func manage(
+        _ target: CortaIPCDevice, epoch: UInt64, restarting: Bool = false, directory: URL? = nil,
+        perform: @escaping @MainActor (SimulatorSidebarViewController) async throws -> Void
+    ) {
+        let registry = SimulatorDeviceRegistry.shared
+        let current: @MainActor @Sendable () -> Bool = { [self] in
+            isPanelOpen && model.selectionEpoch == epoch && model.selectedDevice == target
+                && !model.isBooting && !registry.isStarting(target.udid)
+                && registry.inventoryStatus.isSelectable(target)
+        }
+        guard current() else { return }
+        Task {
+            do {
+                let checkedChange: @MainActor @Sendable () async throws -> Void = { [self] in
+                    guard current() else { return }
+                    let rows = try await Self.managementInventory(
+                        for: target.udid, restarting: restarting, directory: directory)
+                    try Task.checkCancellation()
+                    guard current() else { return }
+                    try Self.verifyManagementTarget(target, rows: rows)
+                    knownOrientations.removeValue(forKey: target.udid.simulatorKey)
+                    if !AndroidEmulatorManager.isAndroidUDID(target.udid) {
+                        SimulatorHIDBridge.shared.invalidate(udid: target.udid)
+                    }
+                    try await perform(self)
+                }
+                try await SimulatorRecordings.shared.withDeviceChange(target.udid) {
+                    if restarting {
+                        // Restart acquires the boot queue itself.
+                        try await checkedChange()
+                    } else {
+                        try await SimulatorBootQueue.shared.perform { try await checkedChange() }
+                    }
+                }
+            } catch {
+                guard isPanelOpen, model.selectionEpoch == epoch else { return }
+                if (error as? CortaIPCError)?.code == "RECORD_EXPORT_FAILED" {
+                    model.showIssue(SimulatorIssue(error, context: .record))
+                } else {
+                    model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                }
+                refreshDevices(autoAttachBooted: false)
+            }
+        }
+    }
+
+    private func didRemove(_ target: CortaIPCDevice, message: String) {
+        SimulatorLifecycleTracker.shared.markShutdown(udid: target.udid)
+        if model.selectedDevice?.udid == target.udid { showToast(message) }
+        refreshDevices(autoAttachBooted: false)
     }
 
     func confirmErase(of target: CortaIPCDevice, perform: @escaping @MainActor (CortaIPCDevice) -> Void) {
@@ -117,7 +173,6 @@ extension SimulatorSidebarViewController {
 
     private func prepareToErase(_ udid: String) {
         if model.device?.udid.simulatorKey == udid.simulatorKey {
-            stopActiveRecordingIfNeeded()
             setKeyboardCapture(false)
             model.isShowingInspector = false
             model.isShowingApps = false
@@ -134,7 +189,10 @@ extension SimulatorSidebarViewController {
         guard let target = model.selectedDevice else { return }
         let url: URL
         if AndroidEmulatorManager.isAndroidUDID(target.udid) {
-            guard let avdDir = AndroidEmulatorManager.avdDirectoryURL(for: target.udid) else { return }
+            guard let avdDir = AndroidEmulatorManager.avdDirectoryURL(for: target.udid) else {
+                model.showIssue(SimulatorIssue(L10n.format("simulator.error.avdFolder", target.name)))
+                return
+            }
             url = avdDir
         } else {
             url = SimulatorHIDBridge.shared.deviceDataDirectoryURL(for: target.udid)
@@ -176,42 +234,19 @@ extension SimulatorSidebarViewController {
             deleteButton.hasDestructiveAction = true
         }
 
-        let performDelete: @MainActor () -> Void = { [weak self] in
-            guard let self, !SimulatorDeviceRegistry.shared.isStarting(target.udid) else { return }
-            if self.model.device?.udid.simulatorKey == target.udid.simulatorKey {
-                self.stopActiveRecordingIfNeeded()
-                self.stopLiveStream(animateSidebar: true)
-                self.stopPolling()
-                self.model.previewImage = nil
-                self.model.bundleId = nil
-            }
-            knownOrientations.removeValue(forKey: target.udid.simulatorKey)
-            let isAndroid = AndroidEmulatorManager.isAndroidUDID(target.udid)
-            if !isAndroid {
-                SimulatorHIDBridge.shared.invalidate(udid: target.udid)
-            }
-            SimulatorLifecycleTracker.shared.markShutdown(udid: target.udid)
-            Task { [weak self] in
-                do {
-                    if isAndroid {
-                        try await AndroidEmulatorManager.deleteAVD(udid: target.udid)
-                    } else {
-                        try await SimctlManager.deleteDevice(udid: target.udid)
-                    }
-                    await MainActor.run {
-                        guard let self else { return }
-                        self.showToast(L10n.text("simulator.sidebar.deviceDeleted"))
-                        self.refreshDevices(autoAttachBooted: false)
-                    }
-                } catch {
-                    await MainActor.run {
-                        self?.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                    }
+        let epoch = model.selectionEpoch
+        let directory = AndroidEmulatorManager.metadata(for: target.udid)?.avdDirectoryURL
+        confirm(alert) { [weak self] in
+            self?.manage(target, epoch: epoch, directory: directory) { sidebar in
+                sidebar.prepareToErase(target.udid)
+                if AndroidEmulatorManager.isAndroidUDID(target.udid) {
+                    try await AndroidEmulatorManager.deleteAVD(udid: target.udid)
+                } else {
+                    try await SimctlManager.deleteDevice(udid: target.udid)
                 }
+                sidebar.didRemove(target, message: L10n.text("simulator.sidebar.deviceDeleted"))
             }
         }
-
-        confirm(alert, perform: performDelete)
     }
 
     private func confirm(_ alert: NSAlert, perform: @escaping @MainActor () -> Void) {

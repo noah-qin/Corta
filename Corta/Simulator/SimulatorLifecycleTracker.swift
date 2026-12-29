@@ -23,36 +23,64 @@ import Foundation
 final class SimulatorLifecycleTracker {
     static let shared = SimulatorLifecycleTracker()
 
-    private var cortaOwnedUDIDs: Set<String> = []
+    nonisolated struct Boot: Sendable {
+        let id = UUID()
+        let android: AndroidLaunch?
+        let matches: @Sendable () async -> Bool
+    }
+
+    nonisolated struct AndroidLaunch: Sendable {
+        let process: Process
+        let serial: String
+
+        func matches(_ candidate: String) -> Bool {
+            candidate == serial && process.isRunning
+        }
+    }
+
+    private var boots: [String: Boot] = [:]
     private var attachments: [UUID: String] = [:]
 
     func attach(_ udid: String?, window: UUID) { attachments[window] = udid?.simulatorKey }
 
     func canClose(_ udid: String, releasing window: UUID) -> Bool {
         let key = udid.simulatorKey
-        return cortaOwnedUDIDs.contains(key) && !attachments.contains { $0.key != window && $0.value == key }
+        return boots[key] != nil && !attachments.contains { $0.key != window && $0.value == key }
     }
 
     private var warnings = Set<String>()
     func noteMigrationWarning(_ id: String) { warnings.insert(id.simulatorKey) }
     func consumeMigrationWarning(_ id: String) -> Bool { warnings.remove(id.simulatorKey) != nil }
 
-    func markBootedByCorta(udid: String) {
-        cortaOwnedUDIDs.insert(udid.simulatorKey)
+    func markBootedByCorta(
+        udid: String, android: AndroidLaunch? = nil, matches: @escaping @Sendable () async -> Bool = { false }
+    ) {
+        boots[udid.simulatorKey] = Boot(android: android, matches: matches)
     }
 
     func markShutdown(udid: String) {
-        cortaOwnedUDIDs.remove(udid.simulatorKey)
+        boots[udid.simulatorKey] = nil
     }
 
     func isOwnedByCorta(udid: String) -> Bool {
-        cortaOwnedUDIDs.contains(udid.simulatorKey)
+        boots[udid.simulatorKey] != nil
+    }
+
+    func verifiedBoot(_ udid: String) async -> Boot? {
+        let key = udid.simulatorKey
+        guard let boot = boots[key], await boot.matches(), boots[key]?.id == boot.id else { return nil }
+        return boot
+    }
+
+    func stillOwns(_ boot: Boot, udid: String) -> Bool { boots[udid.simulatorKey]?.id == boot.id }
+
+    func drainBoots() -> [String: Boot] {
+        defer { boots.removeAll() }
+        return boots
     }
 
     func drainOwnedUDIDs() -> [String] {
-        let drained = Array(cortaOwnedUDIDs)
-        cortaOwnedUDIDs.removeAll()
-        return drained
+        Array(drainBoots().keys)
     }
 }
 

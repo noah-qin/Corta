@@ -866,7 +866,7 @@ available. Shell exit, pane closure or disabling IPC revokes the credential.
 A replacement shell gets a new identity. Operations already sent to a
 device can take effect, and explicit exports remain on disk.
 
-- Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, fold and unfold on compatible devices, captures and closure. The API exposes no general shell or terminal input. A visible sidebar pins its device until an explicit `run` switches it. Shutdown is restricted to unshared Corta-owned devices.
+- Fixed actions cover iOS and Android discovery, boot, install, launch, status, inspection, assertions, input, fold and unfold on compatible devices, captures and closure. The API exposes no general shell or terminal input. When a device is selected, a CLI command needs `run` to target a different one. A person can switch devices in the sidebar. Optional `--expect-udid` and `--selection-epoch` checks detect stale selections. A failed response does not undo an action the guest already received. Shutdown is restricted to unshared Corta-owned devices.
 - Input is limited to 64 KiB per request. The server admits 16 clients including running commands. Device mutations are serialized by rejecting concurrent operations. Subprocess pipes, image dimensions and wait durations are bounded.
 - `text` can replace the guest clipboard, which may sync with the host. Arguments may appear in shell history. Inspections, captures and recordings can include sensitive information. Native inspection skips nodes marked as password or secure fields. The iOS helper runs in a separate process with a restricted environment. It receives input text on standard input. Only inspection can retry reading a transient empty tree. Insertion is never replayed by the helper. It uses the simulator accessibility bridge for the foreground guest app. OCR fallback and image captures have no semantic password detection. Inspection is opt-in.
 - Android PNG captures travel over stdout. iOS uses a unique private file, removed after each capture. Private screenshots are pruned on capture by age, count and bytes and removed on disable or quit. Android live frames use a private temporary mapping. A local emulator public key is removed when its registration is released.
@@ -902,8 +902,11 @@ require explicit paste consent too. The destination and terminal session
 are checked again after review. Shell commands, jump hosts and same-user
 processes can obscure the actual destination. These labels give context
 and do not authenticate the remote host. The managed editor flags uploads
-to production and defaults to dismissal. These checks do not intercept
-commands typed directly into the shell.
+to production and defaults to dismissal. Running a command from history
+and overwriting or deleting a file in the SFTP browser have no extra
+production-specific prompt. Ordinary operation-specific confirmations
+still apply. These checks do not intercept commands typed directly into
+the shell or executed by scripts.
 
 ### 4.12 Terminal settings import
 
@@ -1058,6 +1061,11 @@ or prompt answers. Removing a workspace leaves this independent record
 available for removal under **Settings ▸ Workspaces ▸ Remote Projects…** or
 **Window ▸ Remote Projects…**. A new
 workspace with the same name cannot claim it.
+
+An offline project review compares local copies with stored information.
+It does not contact the server. Its 256 MiB read budget is shared across
+the matching copies. Any copy that exceeds the remaining budget can be
+unverified even if it is smaller than 256 MiB.
 
 Selecting or typing an alias reads the host list from SSH configuration.
 Corta checks that alias again when saving or connecting. This checks

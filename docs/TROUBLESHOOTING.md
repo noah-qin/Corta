@@ -538,6 +538,12 @@ Corta, even if you already closed the editor. After relaunching, preview
 cleanup again. Only unused copies matching the last transfer qualify.
 [Review local copies](USER-GUIDE.md#remote-work-ssh-and-sftp) explains the checks.
 
+### An SFTP preview is missing
+
+Select one regular file. Check that the transfer completed on the same
+connection and that macOS has a Quick Look preview for its type. Reconnecting
+invalidates old requests.
+
 ### An SFTP file seems to be missing
 
 Press Esc in the name filter to restore the previous page. Check ⇧⌘. for
@@ -610,6 +616,12 @@ System Settings ▸ General ▸ Language & Region ▸ Applications.
 
 ## Mobile simulators
 
+**The preview is blank or input is offset.** On Duo, wait for the new display and check its orientation. If an iPhone Air stays blank after switching to **Slim frame**, try **Screen only**. On iPad, check the corners after rotating. Refresh the bounds before sending taps.
+
+**Did the install finish?** If you changed devices or Android could not identify the installed package, return to the original device and use **Refresh Apps**. Check the identifier before trying again. A request already delivered can take effect.
+
+If a sidebar recording failed to export, use **Retry Recording Export** on the same device. For a CLI recording, use the original pane. Play back the file and check the duration, especially the first Android clip.
+
 **The device indicator is orange.** Hover over the device picker. The
 tooltip distinguishes a device still starting up from a running device
 waiting for an image. If the CLI reports `SIMCTL_MIGRATION_FAILED`,
@@ -662,10 +674,6 @@ sensor and the local emulator controller. A hardware profile without
 that sensor has no fold menu. Rotate respects the guest's lock. Choose
 **Display options → Lock screen rotation → Use auto-rotate** if you
 want to release it. Test in a resizable app.
-
-**An SFTP preview is missing.** Select one regular file. Check that
-the transfer completed on the same connection and that macOS has a
-Quick Look preview for its type. Reconnecting invalidates old requests.
 
 **Android has no camera hole or uses too much memory.** Check the AVD's
 skin and display dimensions. Without matching artwork the offline frame

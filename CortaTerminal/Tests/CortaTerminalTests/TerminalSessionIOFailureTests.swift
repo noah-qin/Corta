@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import CortaPOSIX
 import Foundation
 import Synchronization
 import Testing
@@ -49,6 +50,29 @@ struct TerminalSessionIOFailureTests {
         session.onIOFailure = { failure in replay.withLock { $0.append(failure) } }
         #expect(replay.withLock { $0 } == failures.withLock { $0 })
         #expect(failures.withLock { $0.count } == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func stopReapsAHangupIgnoringChildWithoutAReader(readerFailed: Bool) throws {
+        var seams = TerminalSession.Seams()
+        seams.hangupGracePeriod = .milliseconds(100)
+        seams.readerSource = ReaderSource(read: { _ in throw PTYError.ioFailed(code: EINVAL) }, isReadable: { false })
+        let session = try TerminalSession(
+            executable: "/bin/sh", arguments: ["-c", "trap '' HUP; printf READY; exec sleep 30"], seams: seams)
+        let pty = session.pty
+        defer {
+            session.stop()
+            pty.signalProcessGroup(SIGKILL)
+            _ = pty.waitForExit()
+        }
+        try #require(pty.readOutput(containing: "READY").contains("READY"))
+        if readerFailed {
+            session.start()
+            try #require(wait { session.ioFailure?.operation == .read })
+        }
+        #expect(pty.exitStatus == nil)
+        session.stop()
+        #expect(pty.waitForExit(timeout: testTimeout(2)) == .signalled(signal: SIGKILL))
     }
 
     @Test func aWriterFailureDiscardsLaterChunksAndRejectsFurtherInput() throws {

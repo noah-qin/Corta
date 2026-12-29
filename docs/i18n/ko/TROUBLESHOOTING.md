@@ -10,6 +10,7 @@
 > macOS 메시지는 영어 원문을 함께 적었습니다.
 > 이번 붙여넣기, 링크 및 원격 작업 관련 변경은 다음 영어 커밋에 맞춰 갱신했습니다: [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
 > 앱 언어 · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
+> V2 · [English `1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/docs/TROUBLESHOOTING.md)
 
 Corta가 설치되지 않거나, 시작되지 않거나, 이전 터미널은 하지 않던 일을 할 때 어떻게 하면 되는지 정리했습니다. 각 항목은 무엇이 보이는지,
 왜 그런지, 어떻게 고치는지를 말합니다. 그리고 마지막 절은 아무것도 도움이 되지 않을 때 원래 터미널로 깔끔하게 돌아가는 방법을 알려 줍니다.
@@ -397,6 +398,12 @@ Corta는 보고된 로컬 디렉터리를 백그라운드에서 확인합니다.
 
 <a id="mobile-simulators"></a>
 ## 모바일 시뮬레이터
+
+**화면이 비거나 터치 위치가 어긋나는 경우.** Duo는 화면이 돌아오면 방향을 확인합니다. iPhone Air에서 **얇은 프레임**으로 돌아간 뒤에도 화면이 비면 **화면만**을 사용해 보세요. iPad 회전 후에는 모서리를 확인합니다. 다시 탭하기 전에 좌표를 새로 가져오세요.
+
+**설치가 끝났나요?** 기기를 전환했거나 Android에서 설치된 패키지를 식별하지 못한 경우 원래 기기에서 **앱 목록 새로 고침**을 선택합니다. 이미 전달된 요청은 실행될 수 있으므로 재시도 전에 식별자를 확인하세요.
+
+사이드바 녹화 내보내기가 실패하면 같은 기기에서 **녹화 내보내기 재시도**를 선택하세요. CLI 녹화는 원래 패널에서 재시도하세요. 특히 Android 첫 녹화는 재생해 길이를 확인하세요.
 
 Duo가 없으면 `xcrun simctl list devicetypes`로 현재 Xcode의 지원 기종을 확인하세요. 목록에는 생성된 기기만 표시됩니다. 미리보기가 나타나면 회전 버튼 옆을 확인하세요. 기본 보기를 사용할 수 없으면 ‘화면만’을 선택하세요. Android는 일치하는 SDK 스킨이 없으면 내장 프레임을 사용합니다.
 

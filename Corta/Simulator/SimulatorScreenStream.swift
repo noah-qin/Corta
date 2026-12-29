@@ -294,7 +294,13 @@ nonisolated extension SimulatorScreenStream {
     }
 
     var isFoldable: Bool { (selected?.integratedIDs.count ?? 0) > 1 }
-    var confirmedPanel: SimulatorIntegratedPanel? { lock.withLock { state.verified ? state.active : nil } }
+    var confirmedPanel: SimulatorIntegratedPanel? {
+        lock.withLock {
+            guard state.verified, let panel = state.visiblePanel, state.registrations[panel.id]?.surface != nil
+            else { return nil }
+            return panel
+        }
+    }
 
     private struct Resume {
         let panel: SimulatorIntegratedPanel?
@@ -318,8 +324,10 @@ nonisolated extension SimulatorScreenStream {
                 return Resume(panel: panel, surface: surface)
             }
             guard let resume else { return }
-            if let panel = resume.panel, panel.integratedIDs.count == 1, let surface = resume.surface {
-                self.onSurfaceUpdate(surface, panel)
+            if let panel = resume.panel, panel.integratedIDs.count == 1 {
+                // A single screen may have lost its surface while paused.
+                // Revalidation of the same ID won't send a second update.
+                self.onSurfaceUpdate(resume.surface, panel)
             }
             // A single built-in screen cannot change identity on wake. A
             // folded device must recheck the route before publishing again.

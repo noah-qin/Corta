@@ -88,7 +88,13 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
         }
         for task in tasks { task.cancel() }
         if self === Self.shared {
-            Task { @MainActor in SimulatorRecordings.shared.stopAll(pane: paneID) }
+            Task { @MainActor in
+                if keepingToken {
+                    SimulatorRecordings.shared.stopAll(pane: paneID)
+                } else {
+                    SimulatorRecordings.shared.retirePane(paneID)
+                }
+            }
         }
     }
 

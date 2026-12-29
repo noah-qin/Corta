@@ -164,25 +164,33 @@ nonisolated extension AndroidEmulatorManager {
         let online = parseADBDevicesOutput(String(decoding: output.stdout, as: UTF8.self))
         for entry in online where entry.state == "device" {
             do {
-                let nameOut = try await runProcess(
-                    executable: sdk.adbPath,
-                    arguments: ["-s", entry.serial, "emu", "avd", "name"],
-                    environment: sdk.environment,
-                    timeoutSeconds: 4)
-                let nameText = String(decoding: nameOut.stdout, as: UTF8.self)
-                guard nameOut.status == 0, let first = nameText
-                    .split(whereSeparator: \.isNewline)
-                    .map({ $0.trimmingCharacters(in: .whitespaces) })
-                    .first(where: { !$0.isEmpty && $0 != "OK" }) else {
-                    throw processError(code: "ADB_NAME_FAILED", stderr: nameOut.stderr,
-                                       fallback: "adb emu avd name failed.")
-                }
-                serialMap[first] = entry.serial
+                let name = try await runningAVDName(entry.serial, sdk: sdk)
+                serialMap[name] = entry.serial
             } catch {
                 if strict { throw error }
             }
         }
         return serialMap
+    }
+
+    static func runningAVDName(_ serial: String) async throws -> String {
+        guard let sdk = AndroidSDKLocator.locate() else {
+            throw CortaIPCError(code: "ANDROID_SDK_MISSING", message: "Android SDK unavailable.")
+        }
+        return try await runningAVDName(serial, sdk: sdk)
+    }
+
+    private static func runningAVDName(_ serial: String, sdk: AndroidSDKPaths) async throws -> String {
+        let output = try await runProcess(
+            executable: sdk.adbPath, arguments: ["-s", serial, "emu", "avd", "name"],
+            environment: sdk.environment, timeoutSeconds: 4)
+        let text = String(decoding: output.stdout, as: UTF8.self)
+        guard output.status == 0, let name = text.split(whereSeparator: \.isNewline)
+            .map({ $0.trimmingCharacters(in: .whitespaces) })
+            .first(where: { !$0.isEmpty && $0 != "OK" }) else {
+            throw processError(code: "ADB_NAME_FAILED", stderr: output.stderr, fallback: "adb emu avd name failed.")
+        }
+        return name
     }
 
     static func resolvedSerial(for udid: String) async -> String? {

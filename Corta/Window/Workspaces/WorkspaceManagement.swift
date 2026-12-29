@@ -173,7 +173,7 @@ enum WorkspaceManagement {
     private final class RenameAction {
         let id: UUID
         let onFailure: (String) -> Void
-        private var requested: String?
+        private var requested: [UInt64: String] = [:]
 
         init(id: UUID, onFailure: @escaping (String) -> Void) {
             self.id = id
@@ -186,20 +186,25 @@ enum WorkspaceManagement {
                 guard let undo, let owner else { return }
                 let before = owner.snapshot
                 let priorTask = owner.renameTasks[id]
-                guard requested != nil || priorTask != nil || before[id]?.name == expected else {
+                guard priorTask != nil || before[id]?.name == expected else {
                     onFailure(L10n.text("workspace.renameConflict"))
                     return
                 }
                 register(expected: restore, restore: expected, in: undo, using: owner)
-                // A rapid Redo on the same RenameAction coalesces via `requested`.
-                let pending = requested != nil
-                requested = restore
-                guard !pending else { return }
+                // Only coalesce adjacent requests. A different rename queued
+                // in between still needs this action's intermediate name.
+                if let tail = owner.renameTaskVersions[id], requested[tail] != nil {
+                    requested[tail] = restore
+                    return
+                }
                 owner.suspendAutoSave()
                 let version = (owner.renameTaskVersions[id] ?? 0) &+ 1
+                requested[version] = restore
                 owner.renameTaskVersions[id] = version
                 let chained = Task { @MainActor in
                     defer {
+                        requested[version] = nil
+                        owner.resumeAutoSave()
                         if owner.renameTaskVersions[id] == version {
                             owner.renameTasks.removeValue(forKey: id)
                             owner.renameTaskVersions.removeValue(forKey: id)
@@ -208,13 +213,11 @@ enum WorkspaceManagement {
                     if let priorTask { await priorTask.value }
                     let current = owner.snapshot
                     guard current[id]?.name == expected else {
-                        requested = nil
-                        owner.resumeAutoSave()
                         undo.removeAllActions(withTarget: self)
                         onFailure(L10n.text("workspace.renameConflict"))
                         return
                     }
-                    await apply(restore, reviewing: current, in: undo, using: owner)
+                    await apply(restore, version: version, reviewing: current, in: undo, using: owner)
                 }
                 owner.renameTasks[id] = chained
             }
@@ -222,13 +225,9 @@ enum WorkspaceManagement {
         }
 
         private func apply(
-            _ name: String, reviewing snapshot: WorkspaceStore.Snapshot,
+            _ name: String, version: UInt64, reviewing snapshot: WorkspaceStore.Snapshot,
             in undo: UndoManager, using owner: WorkspaceCoordinator
         ) async {
-            defer {
-                requested = nil
-                owner.resumeAutoSave()
-            }
             do {
                 var next = name
                 var previous = snapshot
@@ -236,8 +235,8 @@ enum WorkspaceManagement {
                     try await owner.apply(.rename(id, next), reviewing: previous)
                     previous = owner.snapshot
                     guard previous[id]?.name == next else { throw WorkspaceStore.Failure.stale }
-                    guard let requested, requested != next else { return }
-                    next = requested
+                    guard let target = requested[version], target != next else { return }
+                    next = target
                 }
             } catch {
                 undo.removeAllActions(withTarget: self)
