@@ -169,7 +169,7 @@ extension SFTPTransferTests {
         rig.fileSystem.createFile("/tree/out", data: [1, 2, 3])
         let partial = try localFile(rig, "out.corta-part", contents: [9, 8, 7])
         for policy in [SFTPTransferEngine.ConflictPolicy.fail, .overwrite, .resume] {
-            await #expect(throws: SFTPError.destinationConflict(path: partial.path)) {
+            await #expect(throws: SFTPError.destinationConflict(path: partial.standardizedFileURL.path)) {
                 try await rig.engine.downloadDirectory(remotePath: "/tree", to: rig.directory, policy: policy)
             }
             #expect(localContents(partial) == [9, 8, 7])
@@ -231,7 +231,7 @@ extension SFTPTransferTests {
         rig.fileSystem.createFile("/tree/out.corta-part", data: [2])
         let existing = try localFile(rig, "out", contents: [9])
         let partial = rig.directory.appendingPathComponent("out.corta-part")
-        await #expect(throws: SFTPError.destinationConflict(path: partial.path)) {
+        await #expect(throws: SFTPError.destinationConflict(path: partial.standardizedFileURL.path)) {
             try await rig.engine.downloadDirectory(remotePath: "/tree", to: rig.directory, policy: .overwrite)
         }
         #expect(localContents(existing) == [9])
