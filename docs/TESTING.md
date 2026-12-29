@@ -32,30 +32,37 @@ what you could not verify; an unchecked item is not a passing result.
 
 ## CI scope and extraction
 
-PRs validate source changes; metadata edits run only the title checker in
+Run `python3 -B scripts/v2test plan release` to preview the local test groups
+and their prerequisites. `python3 -B scripts/v2test inventory` writes a
+method inventory. The runner's guide in `scripts/v2test/README.md` explains
+how to compare results and review skipped methods. Keep hardware and
+interactive acceptance separate from hosted test results.
+
+PRs validate source changes. Metadata edits run the title checker in
 `pr-title.yml`. Reopen a PR or push a commit after changing its base branch
-to validate the new merge base. A PR need not be up to date with main to
-merge: main tests each merge instead. Main pushes run the core and app tests
-for what the push changed — the Release-only hot-path allocations among them
-— without dependency review, update CodeQL baselines, and rescan only the
-languages whose analysed inputs changed (below). Each main push runs to the
-end; only a PR's newer push cancels its older one. Scheduled CodeQL and
-Nightly remain full scans. CI uses the complete merge-base diff for PRs and all
-commits in a main push, selecting the union of affected checks:
+to validate the new merge base. Only a newer run for the same PR cancels
+an earlier run. Each push to main tests what the merge changed.
+
+`scripts/ci-routing.py` compares the test selection against the existing
+classifier over the complete Git diff. The job summary shows both selections
+and the checks that will run. Mixed categories, unknown paths, an empty or
+unavailable diff, or any lost check select the full test set. CodeQL makes
+its language decisions separately. For a single category, expect these checks.
 
 | Changes | CI checks beyond the common checks |
 | :--- | :--- |
-| Root contributor Markdown or Markdown under `docs/` and `.github/` | No app/core test build or compiled CodeQL extraction |
+| Root contributor Markdown or Markdown under `docs/` and `.github/` | No app/core test build |
+| Recognized website sources | The website workflow builds and checks the site |
 | `docs/CONFIGURATION.md` | App tests, including the compiled configuration/command/default checks |
 | App sources, resources, icons or app tests | App tests; CodeQL for affected production languages |
 | `CortaTerminal/` | Core and app tests, SSH integration and fuzz; CodeQL for affected production languages |
-| Python helpers under `scripts/` | Python tests and Python CodeQL |
+| Recognized Python helpers under `scripts/` | Python tests and Python CodeQL |
 | SSH integration fixture | Core tests and real-SSH integration, plus Python CodeQL |
 | `appcast.xml` or its verifier/fixtures | Offline feed validation and signed ZIP/DMG fixtures, without app tests |
 | Build settings, dependencies, workflows, routing/extraction helpers or unknown paths | All checks |
 
-Local Markdown links, Python helper tests and repository license headers
-remain common checks. The license checker builds only its small SwiftPM
+PRs check local Markdown links, Python helpers and repository license headers.
+The license checker builds only its small SwiftPM
 product on macOS when the full core suite is unnecessary. PR title and
 dependency review retain their existing check names. Run the link check with
 `python3 -B scripts/check-doc-links.py`. Empty or unavailable diffs, manual
@@ -64,29 +71,26 @@ CodeQL scans always run in full. The feed bot explicitly selects `scope=changed`
 which compares its branch against actual `origin/main`, so it validates the feed
 without recompiling the app. Empty/missing diffs still fall back to full checks.
 
-CodeQL retains all four required matrix check names. Each language is
-compared with main's latest successful analysis of it: if none of its analysed
-inputs changed between that analysis's commit and the commit under test, the
-language is unaffected. Analysed inputs are production Swift (not tests),
-C/C++/Objective-C sources and headers, Python, workflow and action YAML;
-package manifests, `project.pbxproj` and `.xcconfig` count for Swift and
-C/C++, and `codeql.yml` or `scripts/codeql-extract.py` for every language.
-On a PR an unaffected language uploads main's analysis under its own category
-from a lightweight Linux job: the inputs are the same, so the results are
-too, and the scanning rule sees every main configuration. A PR scans every
-language its routing selects (the table above) except Swift and C/C++: those
-are built on macOS under the tracer — the Swift scan took ~31 minutes of
-every PR and raised no alert — so a PR uploads main's latest analysis for
-them even when it changes them, and main scans the change after the merge.
-A PR that changes the analysis pipeline — `codeql.yml`,
-`scripts/codeql-extract.py`, the `select-xcode` action, package manifests,
-`project.pbxproj`, `.xcconfig` — still scans them before merging. A main push scans only
-the changed languages, so a docs or workflow merge does not repeat the Swift
-extraction. Comparing against the analysis rather than the push means a
-cancelled or failed main scan is retried by the next push, and a language
-with no usable main analysis — unreadable, failed, or not an ancestor — is
-always scanned. Extraction results for affected languages use
-the existing categories. The C shim is compiled directly with the project's
+When core work is required on main or a manual dispatch, the Debug tests
+and isolated SSH fixture run alongside a separate Release build, optimized
+tests and fuzz replay. PRs keep the combined core job and its fixed fuzz
+seed. App builds cache package repositories, resolve the pinned dependencies
+and build fresh products. CI and Nightly report stage duration and exit status.
+
+CodeQL checks Swift, C/C++, Python and Actions. PRs scan changed production
+inputs before merge, including Swift and C/C++ on macOS. The selector
+compares each language's inputs with its latest main analysis. A missing,
+failed or unrelated baseline requires a fresh scan. Build settings, project
+files, package pins and extraction scripts also affect this decision.
+For unchanged inputs a PR revalidates the baseline and submits its report
+under the corresponding language category for the tested revision.
+
+CI verifies compiled sources before upload and checks GitHub's processed
+analysis against the uploaded report. The final CodeQL gate requires all
+four languages to succeed. On PRs it checks for open CodeQL alerts at every
+severity. An incomplete analysis and an alert both require attention.
+
+The C shim is compiled directly with the project's
 GNU17/debug/arm64/macOS 26 settings. A changed native source inventory falls
 back to the Xcode build. Swift extraction builds the app and embedded helpers
 once, then compiles the remaining SwiftPM targets using those freshly built

@@ -19,10 +19,9 @@ name: CI
 # PRs validate source; main pushes test what each merge changed, run the
 # Release-only hot-path allocation suite, and update CodeQL baselines for
 # languages whose analysed inputs changed since main's last analysis of them.
-# A PR uploads that analysis for a language it leaves unchanged — and for
-# Swift and C/C++, built on macOS, even one it changes, unless it changes the
-# analysis pipeline (`scripts/ci-docs-only.py`): main scans them after the
-# merge. Metadata edits have a separate, read-only title workflow.
+# A PR may reuse an analysis only when its inputs are unchanged. The
+# language selector owns that decision independently of the test plan.
+# Metadata edits have a separate, read-only title workflow.
 
 # Verified 2026-09-05: both the macos-26 runner label and ad-hoc signing of
 # the test host work on a hosted runner (workflow_dispatch run 33895022048,
@@ -46,8 +45,8 @@ on:
 # end: the next one tests and scans only its own diff, so a cancelled push's
 # changes would never be checked.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only is all either job needs. Without this the workflow inherits the
 # repository default, which is broader than a build has any use for.
@@ -86,14 +85,15 @@ jobs:
         id: changes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/ci-docs-only.py
+        run: python3 -B scripts/ci-routing.py
       - name: Validate versioned release copy
         run: python3 -B scripts/prepare-release.py --check-copy
       - name: Check local documentation links
         if: github.event_name != 'push'
         run: python3 -B scripts/check-doc-links.py
       - name: Check change detection and documentation checker
-        if: github.event_name != 'push'
+        shell: bash scripts/ci-time.sh script-tests {0}
+        if: github.event_name != 'push' || steps.changes.outputs.script_tests != 'false'
         run: python3 -B -m unittest discover -s scripts/tests -v
 
   codeql:
@@ -143,11 +143,18 @@ jobs:
         run: python3 -B scripts/check-pr-title.py
 
   core:
-    name: Terminal core (SwiftPM)
+    # Keep the release evidence name on the job that actually runs Test.
+    # On main/full dispatch debug and optimized builds have disjoint outputs.
+    # PRs keep Build and fuzz in the required job, along with the debug suite.
+    name: ${{ matrix.lane == 'release' && 'Terminal core (Release)' || 'Terminal core (SwiftPM)' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(github.event_name != 'pull_request' && needs.changes.outputs.core != 'false' && '["debug","release"]' || '["combined"]') }}
     needs: changes
     # Always retain the repository license check on a PR; compile/test the
     # core only when affected. On main, only a push that changed the core.
-    if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.core == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.core != 'false') }}
     runs-on: macos-26
     # A hung test otherwise holds a runner for the six-hour default.
     timeout-minutes: 30
@@ -163,12 +170,17 @@ jobs:
 
       - name: Select the pinned Xcode
         uses: ./.github/actions/select-xcode
+        with:
+          scope: job
 
       - name: Check repository license headers
+        shell: bash scripts/ci-time.sh license {0}
+        if: matrix.lane != 'release'
         run: swift run --package-path CortaTerminal corta-license check
 
       - name: Build
-        if: needs.changes.outputs.core == 'true'
+        shell: bash scripts/ci-time.sh build {0}
+        if: matrix.lane != 'debug' && needs.changes.outputs.core != 'false'
         run: swift build --package-path CortaTerminal -c release
 
       # #129 taught the SFTP rig's deadlines to scale with this, for the
@@ -179,7 +191,8 @@ jobs:
       # reaches the tests directly; the app job needs the TEST_RUNNER_
       # prefix because its tests live inside a separate host.
       - name: Test
-        if: needs.changes.outputs.core == 'true'
+        shell: bash scripts/ci-time.sh test {0}
+        if: matrix.lane != 'release' && needs.changes.outputs.core != 'false'
         env:
           CORTA_TEST_TIMEOUT_SCALE: "3"
         # Swift Testing runs suites concurrently by default. On a hosted VM,
@@ -193,24 +206,27 @@ jobs:
       # guards against an optimizer miscompile. Build the Release tests on
       # main and manual runs since that rebuild takes about seven minutes.
       - name: Hot-path allocations and snapshot isolation
-        if: needs.changes.outputs.core == 'true' && github.event_name != 'pull_request'
+        shell: bash scripts/ci-time.sh release-tests {0}
+        if: matrix.lane == 'release'
         run: >-
           swift test --package-path CortaTerminal -c release
           --filter 'HotPathAllocationTests|snapshotIsolationAcrossCompaction|SFTPTransferTests/siblingListings'
 
-      # The step above skips the real-OpenSSH suite: it needs an sshd. This
+      # The ordinary test suite skips real OpenSSH without an sshd. This
       # one starts a throwaway sshd on 127.0.0.1 with its own keys and config
       # in a temporary directory, runs `SFTPSSHIntegrationTests` against it,
       # and removes all of it. Nothing else exercised authentication and
       # host-key failure against real ssh on every change.
       - name: Real SSH and SFTP against an isolated sshd
-        if: needs.changes.outputs.ssh == 'true'
+        shell: bash scripts/ci-time.sh ssh {0}
+        if: matrix.lane != 'release' && needs.changes.outputs.ssh != 'false'
         run: python3 -B scripts/verify-ssh-integration.py
 
       # One corpus per target: the raw feed, OSC and Kitty payloads framed
       # as their sequences, and SFTP frames from a hostile server.
       - name: Replay the fuzz corpus
-        if: needs.changes.outputs.fuzz == 'true'
+        shell: bash scripts/ci-time.sh replay {0}
+        if: matrix.lane != 'debug' && needs.changes.outputs.fuzz != 'false'
         run: |
           fuzz=CortaTerminal/.build/release/corta-fuzz
           $fuzz CortaTerminal/Tests/Fuzz/corpus/*
@@ -222,7 +238,8 @@ jobs:
       # check, and a different seed every run means a failure a reviewer
       # cannot reproduce. Rotating seeds are the nightly lane's job.
       - name: Short mutation fuzz run
-        if: needs.changes.outputs.fuzz == 'true'
+        shell: bash scripts/ci-time.sh mutations {0}
+        if: matrix.lane != 'debug' && needs.changes.outputs.fuzz != 'false'
         run: |
           fuzz=CortaTerminal/.build/release/corta-fuzz
           $fuzz --fuzz 200000 --seed 1 CortaTerminal/Tests/Fuzz/corpus
@@ -231,7 +248,7 @@ jobs:
           done
 
       - name: Keep the crashing input when the fuzzer finds one
-        if: failure()
+        if: failure() && matrix.lane != 'debug'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-failure-core
@@ -252,7 +269,7 @@ jobs:
     # waits for a check that will never report again.
     name: App, tests and the update feed
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app == 'true' || needs.changes.outputs.feed == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false' || needs.changes.outputs.feed != 'false') }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -267,6 +284,8 @@ jobs:
 
       - name: Select the pinned Xcode
         uses: ./.github/actions/select-xcode
+        with:
+          scope: job
 
       # Metal 4 is the only renderer (#109), and it needs
       # `MTLGPUFamily.metal4`. This runner is a virtual machine on Apple
@@ -275,7 +294,7 @@ jobs:
       # pane is skipped (docs/TESTING.md). Printed before the build, so
       # the value is in the log even when the tests fail.
       - name: Report the runner's Metal capability
-        if: needs.changes.outputs.app == 'true'
+        if: needs.changes.outputs.app != 'false'
         run: swift scripts/metal-capability.swift
 
       # `appcast.xml` on `main` *is* the live update feed — `SUFeedURL`
@@ -303,19 +322,31 @@ jobs:
       # runner. A ceiling only costs time when it is reached, so a healthy
       # run is no slower, and a local run keeps the written number.
       - name: Check signed update-feed fixtures
+        shell: bash scripts/ci-time.sh feed-fixtures {0}
         run: python3 -B -m unittest discover -s scripts/tests -p test_appcast_formats.py -v
+
+      # Cache only bare package repositories. Always materialize fresh
+      # checkouts against the lock file; never restore executable build output.
+      - name: Cache pinned package repositories
+        if: needs.changes.outputs.app != 'false'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/corta-unit/SourcePackages/repositories
+          key: corta-spm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xcode-version', 'Corta.xcodeproj/project.pbxproj', 'Corta.xcodeproj/**/Package.resolved') }}
 
       # Resolve the pinned graph once, outside the build. A slow fetch should
       # be distinguishable from compilation or a test that stops responding.
       - name: Resolve app dependencies
-        if: needs.changes.outputs.app == 'true'
+        shell: bash scripts/ci-time.sh resolve {0}
+        if: needs.changes.outputs.app != 'false'
         run: |
           xcodebuild -resolvePackageDependencies -project Corta.xcodeproj -scheme Corta \
             -derivedDataPath "$RUNNER_TEMP/corta-unit" -onlyUsePackageVersionsFromResolvedFile
 
       - name: Build and test
+        shell: bash scripts/ci-time.sh app-unit {0}
         id: tests
-        if: needs.changes.outputs.app == 'true'
+        if: needs.changes.outputs.app != 'false'
         env:
           TEST_RUNNER_CORTA_TEST_TIMEOUT_SCALE: "3"
         run: |
@@ -354,7 +385,7 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG CORTA_HEADLESS_TESTS' \
             -derivedDataPath "$RUNNER_TEMP/corta-unit" \
-            -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
+            -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution -skipPackageUpdates \
             -hideShellScriptEnvironment -showBuildTimingSummary \
             COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGN_IDENTITY="-" \
