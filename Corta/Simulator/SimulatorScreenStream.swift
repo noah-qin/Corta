@@ -86,7 +86,7 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
     private let streamQueue: DispatchQueue
     private let lock = NSLock()
     private var state = StreamState()
-    private let onSurfaceUpdate: @Sendable (IOSurface?, UInt32) -> Void
+    private let onSurfaceUpdate: @Sendable (IOSurface?, SimulatorIntegratedPanel) -> Void
     private let onFrame: @Sendable () -> Void
     private let onOrientationChange: @Sendable (SimulatorIntegratedPanel) -> Void
     private let onFailure: @Sendable (String) -> Void
@@ -94,7 +94,7 @@ nonisolated final class SimulatorScreenStream: @unchecked Sendable {
     init(
         udid: String,
         initial: SimulatorIntegratedPanel?,
-        onSurfaceUpdate: @escaping @Sendable (IOSurface?, UInt32) -> Void,
+        onSurfaceUpdate: @escaping @Sendable (IOSurface?, SimulatorIntegratedPanel) -> Void,
         onFrame: @escaping @Sendable () -> Void,
         onOrientationChange: @escaping @Sendable (SimulatorIntegratedPanel) -> Void,
         onFailure: @escaping @Sendable (String) -> Void
@@ -284,13 +284,13 @@ nonisolated extension SimulatorScreenStream {
     }
 
     private func replaceSurface(_ surface: IOSurface?, id: UInt32) {
-        let orientation = lock.withLock { () -> UInt32? in
+        let source = lock.withLock { () -> SimulatorIntegratedPanel? in
             guard !state.stopped else { return nil }
             state.registrations[id]?.surface = surface
             guard let panel = state.visiblePanel, panel.id == id else { return nil }
-            return panel.orientation
+            return panel
         }
-        if let orientation { onSurfaceUpdate(surface, orientation) }
+        if let source { onSurfaceUpdate(surface, source) }
     }
 
     var isFoldable: Bool { (selected?.integratedIDs.count ?? 0) > 1 }
@@ -319,7 +319,7 @@ nonisolated extension SimulatorScreenStream {
             }
             guard let resume else { return }
             if let panel = resume.panel, panel.integratedIDs.count == 1, let surface = resume.surface {
-                self.onSurfaceUpdate(surface, panel.orientation)
+                self.onSurfaceUpdate(surface, panel)
             }
             // A single built-in screen cannot change identity on wake. A
             // folded device must recheck the route before publishing again.
@@ -408,7 +408,7 @@ nonisolated extension SimulatorScreenStream {
             return
         }
         SimulatorHIDBridge.shared.setTouchPanel(panel, for: udid)
-        if change.changed { onSurfaceUpdate(change.surface, panel.orientation) }
+        if change.changed { onSurfaceUpdate(change.surface, panel) }
         onOrientationChange(panel)
     }
 }

@@ -46,6 +46,35 @@ extension SimulatorMotionTests {
         }
     }
 
+    @MainActor @Test func phonePixelsAndTouchShareTheRotatedScreen() {
+        let panel = CGSize(width: 1260, height: 2736)
+        let display = SimulatorDeviceChromeProfile.defaultPhone.display(matching: panel)
+        for scale: CGFloat in [1, 2] {
+            let poses: [SimctlManager.PhysicalOrientation] = [
+                .portrait, .landscapeRight, .portraitUpsideDown, .landscapeLeft,
+            ]
+            for pose in poses {
+                let layout = SimulatorDeviceStageLayout(
+                    panelAspectSize: panel, availableSize: CGSize(width: 594.5, height: 733.5),
+                    isTurned: pose.isLandscape, isAndroid: false, isTablet: false,
+                    display: display, backingScale: scale)
+                let size = layout.screenSize
+                let pixels = layout.pixelSize(scale: scale)
+                let width = pose.isLandscape ? size.height : size.width
+                let height = pose.isLandscape ? size.width : size.height
+                let x = (layout.center.x - width / 2) * scale
+                let y = (layout.center.y - height / 2) * scale
+                #expect(x == x.rounded() && y == y.rounded())
+                #expect(size.width * scale == pixels.width && size.height * scale == pixels.height)
+                #expect(layout.pixelSize(scale: scale * 2).width == pixels.width * 2)
+                let overlay = SimulatorTouchOverlayView(screenSize: size, bezelPadding: layout.bezel, onTouch: nil)
+                let local = overlay.normalized(CGPoint(x: size.width / 4, y: size.height * 0.75))
+                let route = SimulatorIntegratedPanel(id: 1, type: 0, orientation: pose.rawValue, lit: true)
+                #expect(route.digitizerPoint(local, surfaceLocal: true) == CGPoint(x: 0.25, y: 0.75))
+            }
+        }
+    }
+
     /// Run against a booted, disposable portrait iPad showing Settings or CortaProbe.
     @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_TEST_TABLET"] != nil))
     func tabletDisplay() async throws {
@@ -87,6 +116,14 @@ extension SimulatorMotionTests {
         let layer = try #require(view.metalLayer)
         let native = sidebar.model.liveSurfaceSize
         let frame = window.convertToBacking(view.convert(view.bounds, to: nil))
+        let screen = try #require(window.screen)
+        let screenRect = window.convertToScreen(view.convert(view.bounds, to: nil))
+        let physical = screen.convertRectToBacking(screenRect)
+        let clipped = window.convertToBacking(view.convert(view.visibleRect, to: nil))
+        print("Corta iPad screen", physical, "visible", clipped, "scale", window.backingScaleFactor)
+        for edge in [physical.minX, physical.maxX, physical.minY, physical.maxY] {
+            #expect(abs(edge - edge.rounded()) < 0.001)
+        }
         print("Corta iPad", name, "source", native, "frame", frame, "layer", layer.drawableSize,
               "bounds", view.bounds, "magnification", view.enclosingScrollView?.magnification ?? 0)
         #expect(layer.drawableSize == view.requestedPixelSize)
