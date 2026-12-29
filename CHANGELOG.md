@@ -294,6 +294,7 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Escape cancels a running-job close prompt. Return still cancels it.
 - Find Next and Find Previous navigate terminal matches while the search
   field has focus, including with ⌘G and ⇧⌘G.
 - Escape dismisses the upload prompt for an edited remote file on

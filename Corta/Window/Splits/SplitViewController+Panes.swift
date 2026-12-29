@@ -141,11 +141,15 @@ extension SplitViewController {
                 "close.running.multiple", ListFormatter.localizedString(byJoining: Array(Set(names)).sorted()))
         let action = replacingSession ? "connect.replaceRunning.button" : "close.running.closeAnyway"
         alert.addButton(withTitle: L10n.text(action))
-        alert.addButton(withTitle: L10n.text("common.cancel"))
-        // Keep the destructive action explicit; Return defaults to Cancel.
+        let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
         alert.buttons.first?.hasDestructiveAction = true
         alert.buttons.first?.keyEquivalent = ""
-        alert.buttons.last?.keyEquivalent = "\r"
+        // AppKit gives a button only one equivalent. Keep Return on Cancel
+        // and route Escape to the same button only inside this alert.
+        cancel.keyEquivalent = "\r"
+        let escape = CloseAlertEscapeKey(frame: .zero)
+        escape.cancel = cancel
+        alert.window.contentView?.addSubview(escape)
         alert.window.identifier = Self.closeConfirmationIdentifier
         return alert
     }
@@ -269,5 +273,18 @@ extension SplitViewController {
         addChild(pane)
         _ = pane.view
         return pane
+    }
+}
+
+private final class CloseAlertEscapeKey: NSView {
+    weak var cancel: NSButton?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.keyCode == 53,
+            event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
+            let cancel, cancel.isEnabled
+        else { return super.performKeyEquivalent(with: event) }
+        cancel.performClick(nil)
+        return true
     }
 }
