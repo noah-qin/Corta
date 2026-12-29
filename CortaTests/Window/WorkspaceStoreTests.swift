@@ -107,6 +107,38 @@ struct WorkspaceStoreTests {
         #expect(try PrivateFile.read(store.fileURL) == bytes)
     }
 
+    @Test func nameByteLimitRejectsTheWholeEditWithoutTruncation() throws {
+        defer { removeFixture() }
+        let name = String(repeating: "界", count: 170) + "ab"
+        let saved = try store.replace([example(name)], reviewing: store.load())
+        #expect(store.load().records.first?.name == name)
+        #expect(throws: WorkspaceStore.Failure.invalid) {
+            try store.replace([example(name + "c")], reviewing: saved)
+        }
+        #expect(store.load() == saved)
+    }
+
+    @Test func lateLayoutWritesRespectRenamesAndCannotResurrectRemovedRecords() throws {
+        defer { removeFixture() }
+        let original = example("Dev")
+        let neighbor = example("Dev 2")
+        let saved = try store.replace([original, neighbor], reviewing: store.load())
+        var renamed = original
+        renamed.name = "Dev 1"
+        let other = WorkspaceStore(directory: store.directory)
+        _ = try other.replace([renamed, neighbor], reviewing: saved)
+        #expect(throws: WorkspaceStore.Failure.stale) { try store.replace([], reviewing: saved) }
+
+        var delayed = original
+        delayed.tabs[0].customTitle = "Updated"
+        let written = try #require(try store.updateRecord(original.id) { _ in delayed })
+        delayed.name = renamed.name
+        #expect(other.load().records == [delayed, neighbor])
+        let remaining = try other.replace([neighbor], reviewing: written)
+        let late = try store.updateRecord(original.id) { _ in original }
+        #expect(late == nil && store.load() == remaining)
+    }
+
     @Test func unicodeDuplicatesUseTheSameRuleAtLoadAndSave() throws {
         defer { removeFixture() }
         for (first, second) in [("Straße", "STRASSE"), ("Σ", "ς"), ("ﬀ", "ff"), ("É", "e\u{301}")] {
