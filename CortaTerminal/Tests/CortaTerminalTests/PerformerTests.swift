@@ -249,6 +249,38 @@ struct SGRTests {
         #expect(malformed.attributes == .bold)
     }
 
+    @Test("an empty colour operand leaves the pen alone",
+          arguments: ["48:2::32:40", "38:2:1::3", "58:2::1:2:", "38:5:", "48;2;1;;3", "38;5;", "58;2;;2;3"])
+    func missingColourOperand(_ parameters: String) throws {
+        let bytes = try Golden.decode("\\e[1;33;41mA\\e[\(parameters)mB\\e[38;2;0;1;0mC")
+        for chunk in [1, 3, bytes.count] {
+            var terminal = Terminal()
+            for offset in stride(from: 0, to: bytes.count, by: chunk) {
+                terminal.feed(bytes[offset..<min(offset + chunk, bytes.count)])
+            }
+            let previous = terminal.grid[0, 0]
+            let current = terminal.grid[0, 1]
+            #expect(current.scalar == 66)
+            #expect(current.attributes == .bold)
+            #expect(current.background == previous.background)
+            #expect(current.foreground == previous.foreground)
+            #expect(current.underlineColorID == 0)
+            #expect(terminal.grid.pen.underlineColorID == 0)
+            #expect(terminal.grid[0, 2].foreground == .rgb(0, 1, 0))
+        }
+    }
+
+    @Test("explicit zero is a component, and an empty colour space is allowed")
+    func zeroColourOperand() throws {
+        #expect(try cell("\\e[38:2::0:0:0mx").foreground == .rgb(0, 0, 0))
+        #expect(try cell("\\e[38:2:0:32:40mx").foreground == .rgb(0, 32, 40))
+        #expect(try cell("\\e[48:5:0mx").background == .indexed(0))
+        #expect(try cell("\\e[38;5;0mx").foreground == .indexed(0))
+        #expect(try cell("\\e[48:2::32:40;1mx").attributes == .bold)
+        #expect(try cell("\\e[38:2:0:0:2:3mx").foreground == .rgb(0, 2, 3))
+        #expect(try cell("\\e[31m\\e[38;2;1;;3m\\e[38;2;1;0;3mx").foreground == .rgb(1, 0, 3))
+    }
+
     /// The underline colour is not drawn, but its operands must not be read
     /// as attributes: `58;2;r;g;b` once turned on dim.
     @Test("an underline colour is consumed, not read as attributes")

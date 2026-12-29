@@ -325,10 +325,11 @@ struct Performer: ParserPerformer, Sendable {
     /// `38:2:id:r:g:b` with its colour-space id, empty or not.
     private static func extendedColor(subparameters parameters: Parameters, after index: Int, count: Int) -> Color? {
         switch parameters[index + 1] {
-        case 5 where count >= 2:
+        case 5 where count >= 2 && !parameters.isOmitted(index + 2):
             return .indexed(UInt8(min(parameters[index + 2], 255)))
         case 2 where count >= 4:
             let first = index + (count >= 5 ? 3 : 2)
+            for channel in first...(first + 2) where parameters.isOmitted(channel) { return nil }
             return .rgb(
                 UInt8(min(parameters[first], 255)),
                 UInt8(min(parameters[first + 1], 255)),
@@ -344,9 +345,10 @@ struct Performer: ParserPerformer, Sendable {
     /// The colon-separated forms are `extendedColor(subparameters:after:count:)`.
     private static func extendedColor(_ parameters: Parameters, at index: Int) -> (Color, Int)? {
         switch parameters[index + 1] {
-        case 5 where index + 2 < parameters.count:
+        case 5 where index + 2 < parameters.count && !parameters.isOmitted(index + 2):
             return (.indexed(UInt8(min(parameters[index + 2], 255))), 3)
         case 2 where index + 4 < parameters.count:
+            for channel in (index + 2)...(index + 4) where parameters.isOmitted(channel) { return nil }
             let color = Color.rgb(
                 UInt8(min(parameters[index + 2], 255)),
                 UInt8(min(parameters[index + 3], 255)),

@@ -122,7 +122,9 @@ struct ParserTests {
         #expect(try actions("\\e[H") == [.csi(CSISequence(final: 0x48))])
 
         let semicolonFirst = try actions("\\e[;5H")
-        #expect(semicolonFirst == [.csi(CSISequence(parameters: Parameters([0, 5]), final: 0x48))])
+        let omitted = Parameters([0, 5], subparameters: [], omitted: [0])
+        #expect(semicolonFirst == [.csi(CSISequence(parameters: omitted, final: 0x48))])
+        #expect(omitted != Parameters([0, 5]))
         guard case .csi(let sequence) = semicolonFirst[0] else { return }
         #expect(sequence.parameters.count == 2)
         #expect(sequence.parameters[0] == 0)
@@ -163,7 +165,8 @@ struct ParserTests {
         #expect(
             result == [
                 .csi(CSISequence(
-                    parameters: Parameters([38, 2, 0, 1, 2, 3], subparameters: [1, 2, 3, 4, 5]), final: 0x6D)),
+                    parameters: Parameters([38, 2, 0, 1, 2, 3], subparameters: [1, 2, 3, 4, 5], omitted: [2]),
+                    final: 0x6D)),
                 .print(0x58),
             ])
     }
