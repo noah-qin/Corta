@@ -16,12 +16,13 @@
 
 import AppKit
 import CortaIPC
+import IOSurface
 import Testing
 
 @testable import Corta
 
 extension SimulatorMotionTests {
-    @MainActor @Test func duoKeepsTheMountedPreviewAcrossASurfaceGap() {
+    @MainActor @Test func duoKeepsTheMountedPreviewAcrossASurfaceGap() throws {
         let sidebar = SimulatorSidebarViewController()
         defer { sidebar.stop() }
         let model = sidebar.model
@@ -39,12 +40,23 @@ extension SimulatorMotionTests {
         sidebar.reportSurface(false, size: .zero)
         #expect(model.hasLiveStream)
         #expect(model.liveSurfaceSize == size)
-        let recovery = sidebar.firstFrameTask
-        #expect(recovery?.isCancelled == false)
+        let interrupted = try #require(sidebar.firstFrameTask)
+        #expect(!interrupted.isCancelled)
+        // The timeout can expire behind another window. A repeated nil surface
+        // is coalesced, so resuming must restore the timeout without a callback.
+        interrupted.cancel()
+        sidebar.resumeIOSStream()
+        let recovery = try #require(sidebar.firstFrameTask)
+        #expect(recovery != interrupted)
+        #expect(!recovery.isCancelled)
         let inside = CGSize(width: 1800, height: 2100)
+        let surface = try #require(IOSurface(properties: [.width: 8, .height: 8, .bytesPerElement: 4]))
+        sidebar.liveDisplayController.update(surface: surface)
         sidebar.reportSurface(true, size: inside)
         #expect(model.hasLiveStream && model.liveSurfaceSize == inside)
-        #expect(recovery?.isCancelled == true)
+        #expect(recovery.isCancelled)
+        sidebar.resumeIOSStream()
+        #expect(sidebar.firstFrameTask == recovery)
         sidebar.stopLiveStream()
         #expect(!model.hasLiveStream && model.liveSurfaceSize == .zero)
     }

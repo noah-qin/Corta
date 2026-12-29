@@ -81,6 +81,8 @@ nonisolated final class SimulatorMetalRenderer: @unchecked Sendable {
         surface.pixelFormat == kCVPixelFormatType_32RGBA ? .rgba8Unorm : .bgra8Unorm
     }
 
+    var hasSurface: Bool { lock.withLock { state.surface != nil } }
+
     var hasPresented: Bool { lock.withLock { state.presented } }
 
     var presentedPanelID: UInt32? {

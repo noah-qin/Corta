@@ -218,6 +218,16 @@ extension SimulatorSidebarViewController {
         }
     }
 
+    func resumeIOSStream() {
+        guard let stream = screenStream else { return }
+        stream.setPaused(false)
+        // The previous timeout may have expired while the window was hidden.
+        // A second nil surface is coalesced, so it cannot restart recovery.
+        if model.hasLiveStream, model.isDualScreenIOS, !liveDisplayController.renderer.hasSurface {
+            scheduleFirstFrameCheck(udid: stream.udid, epoch: streamEpoch, recovering: true)
+        }
+    }
+
     func windowOcclusionChanged(_ changed: ObjectIdentifier?) {
         guard isPanelOpen, let window = view.window, changed == ObjectIdentifier(window) else { return }
         changeVisibility(visible: window.occlusionState.contains(.visible) && !window.isMiniaturized)
@@ -229,7 +239,6 @@ extension SimulatorSidebarViewController {
             suspensionTask?.cancel()
             softPaused = false
             liveDisplayController.setPaused(false)
-            screenStream?.setPaused(false)
             androidScreenStream?.setPaused(false)
             if isSuspended {
                 isSuspended = false
@@ -239,6 +248,7 @@ extension SimulatorSidebarViewController {
                     openIOSLiveStream(udid: id.simulatorKey, initial: model.activeIOSPanel)
                 }
             }
+            resumeIOSStream()
             if model.isActiveBooted, let udid = model.device?.udid,
                 screenStream == nil, androidScreenStream == nil, model.nativeDisplayID == nil {
                 startLiveStream(for: udid)
