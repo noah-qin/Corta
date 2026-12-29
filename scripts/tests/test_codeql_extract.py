@@ -95,26 +95,38 @@ class CoverageTests(unittest.TestCase):
     def test_swift_archive_includes_the_embedded_adapter(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            with patch.object(extract, "ROOT", root), patch.object(extract, "PACKAGE", root / "Package"):
+            (root / "scripts/device-kit").mkdir(parents=True)
+            for name in ("Actions", "Canvas"):
+                (root / f"scripts/device-kit/{name}.swift").write_text("source")
+            with patch.object(extract, "ROOT", root), patch.object(extract, "tracked_sources", return_value=[]):
                 with zipfile.ZipFile(root / "src.zip", "w"):
                     pass
                 with self.assertRaisesRegex(RuntimeError, "scripts/device-kit/Actions.swift"):
                     extract.verify_coverage("swift", root)
                 with zipfile.ZipFile(root / "src.zip", "a") as archive:
-                    archive.writestr("repo/scripts/device-kit/Actions.swift", "source")
+                    archive.writestr("scripts/device-kit/Actions.swift", "source")
                 with self.assertRaisesRegex(RuntimeError, "scripts/device-kit/Canvas.swift"):
                     extract.verify_coverage("swift", root)
                 with zipfile.ZipFile(root / "src.zip", "a") as archive:
-                    archive.writestr("repo/scripts/device-kit/Canvas.swift", "source")
+                    archive.writestr("scripts/device-kit/Canvas.swift", "source")
                 extract.verify_coverage("swift", root)
 
     def test_missing_native_file_fails_coverage(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory)
+            source = database / "Corta/SharedMemory.c"
+            source.parent.mkdir()
+            source.write_text("source")
+            root = patch.object(extract, "ROOT", database)
+            root.start()
+            self.addCleanup(root.stop)
             with zipfile.ZipFile(database / "src.zip", "w") as archive:
-                archive.writestr("repo/Corta/SharedMemory.c", "source")
+                archive.write(source)
             with patch.object(extract, "native_sources", return_value=["Corta/SharedMemory.c"]):
                 extract.verify_coverage("c-cpp", database)
+                source.write_text("new")
+                with self.assertRaisesRegex(RuntimeError, "SharedMemory.c"):
+                    extract.verify_coverage("c-cpp", database)
             with patch.object(extract, "native_sources", return_value=["Corta/New.c"]):
                 with self.assertRaisesRegex(RuntimeError, "Corta/New.c"):
                     extract.verify_coverage("c-cpp", database)

@@ -55,9 +55,13 @@ def build_app(derived_data):
          "OTHER_SWIFT_FLAGS=$(inherited) -driver-batch-size-limit 8", "-showBuildTimingSummary"])
 
 
-def native_sources():
+def tracked_sources():
     files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-    return sorted(path for path in files if Path(path).suffix in NATIVE_SUFFIXES)
+    return sorted(path for path in files if path)
+
+
+def native_sources():
+    return [path for path in tracked_sources() if Path(path).suffix.lower() in NATIVE_SUFFIXES]
 
 
 def build_c(derived_data):
@@ -124,17 +128,25 @@ def build_swift_tools(derived_data):
 def verify_coverage(language, database):
     archive = database / "src.zip"
     if language == "swift":
-        expected = [p.relative_to(ROOT).as_posix() for folder in (ROOT / "Corta", PACKAGE / "Sources")
-                    for p in folder.rglob("*.swift")]
+        expected = [path for path in tracked_sources()
+                    if path.startswith(("Corta/", "CortaTerminal/Sources/")) and path.endswith(".swift")]
         # The optional adapter is compiled by an Xcode script build phase.
         # Compile-only declarations emit import metadata, never executable code.
         expected.extend(["scripts/device-kit/Actions.swift", "scripts/device-kit/Canvas.swift"])
     else:
         expected = native_sources()
+    if not expected:
+        raise RuntimeError("Empty production source inventory")
+    # A suffix match can pick up a dependency or another copy of the project.
+    # CodeQL archives absolute paths without the leading slash, or relative paths.
+    missing = []
     with zipfile.ZipFile(archive) as source_archive:
-        extracted = source_archive.namelist()
-    missing = [path for path in expected if not any(name.endswith("/" + path) or name == path
-                                                   for name in extracted)]
+        entries = {entry.filename.lstrip("/"): entry for entry in source_archive.infolist()}
+        for path in expected:
+            source = ROOT / path
+            entry = entries.get(source.as_posix().lstrip("/")) or entries.get(path)
+            if not entry or source_archive.read(entry) != source.read_bytes():
+                missing.append(path)
     if missing:
         # Extractor crashes do not necessarily fail the compiler invocation.
         # Surface the frontend's context without dumping commands or env vars.
@@ -144,7 +156,7 @@ def verify_coverage(language, database):
                      if any(marker in line for marker in markers)]
             for line in lines[-30:]:
                 print(line[:1000], file=sys.stderr)
-        raise RuntimeError("Production files missing from CodeQL source archive: " + ", ".join(missing))
+        raise RuntimeError("Missing or stale production files in CodeQL source archive: " + ", ".join(missing))
     print(f"Verified {len(expected)} production {language} source files in CodeQL's archive.", flush=True)
 
 

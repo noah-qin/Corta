@@ -212,6 +212,7 @@ class CodeQLBaselineTests(DiffTests):
     def test_analysed_inputs_by_language(self):
         cases = {
             "Corta/App.swift": {"swift"},
+            "scripts/device-kit/build.sh": {"swift"},
             "CortaTerminal/Sources/CortaTerminal/Parsing/Parser.swift": {"swift"},
             "CortaTerminal/Tests/CortaTerminalTests/ParserTests.swift": set(),
             "CortaTests/AppTests.swift": set(),
@@ -233,17 +234,19 @@ class CodeQLBaselineTests(DiffTests):
                 self.assertEqual(ci.analysed_languages(path), languages)
 
     def test_latest_successful_main_analysis_per_language(self):
+        swift = {"id": 4, "category": "/language:swift", "commit_sha": self.base,
+                 "ref": "refs/heads/main", "tool": {"name": "CodeQL"}, "error": "", "warning": "",
+                 "rules_count": 2, "results_count": 0, "sarif_id": "upload"}
         analyses = [
-            {"id": 5, "category": "/language:swift", "commit_sha": "b", "error": "failed"},
-            {"id": 4, "category": "/language:swift", "commit_sha": "a", "error": ""},
-            {"id": 3, "category": "/language:python", "commit_sha": "a", "error": ""},
-            {"id": 2, "category": "/language:swift", "commit_sha": "old", "error": ""},
-            {"id": 1, "category": "custom", "commit_sha": "a", "error": ""},
+            dict(swift, id=5, error="failed"), swift,
+            dict(swift, id=3, category="/language:python"),
+            dict(swift, id=2, category="/language:actions", ref="refs/pull/1/merge"),
+            dict(swift, id=1, category="/language:c-cpp", rules_count=0),
         ]
         requested = []
         with patch.dict(os.environ, GITHUB_REPOSITORY="owner/repo"):
             baselines = ci.main_baselines(lambda path: requested.append(path) or analyses)
-        self.assertEqual(baselines, {"swift": (4, "a"), "python": (3, "a")})
+        self.assertEqual(baselines, {"python": (3, self.base)})
         self.assertIn("ref=refs/heads/main", requested[0])
 
     def test_unchanged_inputs_reuse_and_changed_inputs_rescan(self):
@@ -275,44 +278,25 @@ class CodeQLBaselineTests(DiffTests):
         analyse, reused = ci.select_languages("pull_request", ["python"], reusable)
         self.assertEqual(analyse, ["python"])
         self.assertEqual(reused, {"swift": 1, "c-cpp": 2, "actions": 4})
-        # Routing changes validate every lane but the deferred ones, which a
-        # pipeline change scans; a missing baseline is scanned.
         self.assertEqual(ci.select_languages("pull_request", list(ci.LANGUAGES), reusable),
-                         (["python", "actions"], {"swift": 1, "c-cpp": 2}))
-        self.assertEqual(ci.select_languages("pull_request", list(ci.LANGUAGES), reusable, pipeline_changed=True),
                          (list(ci.LANGUAGES), {}))
         self.assertEqual(ci.select_languages("pull_request", [], {"python": 3}),
                          (["swift", "c-cpp", "actions"], {"python": 3}))
 
-    def test_pull_request_defers_the_macos_languages_to_main(self):
-        latest = {"swift": 1, "c-cpp": 2, "python": 3, "actions": 4}
-        # A Swift change: main's latest Swift analysis is uploaded, not rescanned.
-        analyse, reused = ci.select_languages("pull_request", ["swift"], {"python": 3, "actions": 4}, latest)
-        self.assertEqual(analyse, [])
-        self.assertEqual(reused, {"swift": 1, "c-cpp": 2, "python": 3, "actions": 4})
-        # Other languages are scanned as before.
-        analyse, reused = ci.select_languages("pull_request", ["swift", "python"], {"actions": 4}, latest)
-        self.assertEqual(analyse, ["python"])
-        self.assertEqual(reused, {"swift": 1, "c-cpp": 2, "actions": 4})
-        # A change to how CodeQL builds is scanned before merging.
-        analyse, _ = ci.select_languages("pull_request", ["swift"], {"python": 3, "actions": 4}, latest,
-                                         pipeline_changed=True)
-        self.assertEqual(analyse, ["swift", "c-cpp"])
-        # A language main has never analysed has nothing to upload.
-        analyse, _ = ci.select_languages("pull_request", ["swift"], {}, {"python": 3})
-        self.assertEqual(analyse, ["swift", "c-cpp", "python", "actions"])
-        # Main still scans what the merge changed.
-        analyse, _ = ci.select_languages("push", ["swift"], {"python": 3, "actions": 4}, latest)
-        self.assertEqual(analyse, ["swift", "c-cpp"])
+    def test_compiled_changes_rescan_even_if_the_event_only_routes_docs(self):
+        for path, language in [("Corta/code.swift", "swift"), ("Corta/Bridge.cxx", "c-cpp"),
+                               ("Corta/Bridge.hh", "c-cpp"), ("scripts/device-kit/Canvas.swift", "swift")]:
+            with self.subTest(path=path):
+                self.write(path, "changed")
+                current = self.commit()
+                reusable = ci.reusable_baselines(self.baseline(language), current, self.git)
+                self.assertNotIn(language, reusable)
+                self.assertIn(language, ci.select_languages("pull_request", [], reusable)[0])
+                self.base = current
 
-    def test_the_analysis_pipeline(self):
-        self.assertTrue(ci.changes_analysis_pipeline([".github/workflows/codeql.yml"]))
-        self.assertTrue(ci.changes_analysis_pipeline(["scripts/codeql-extract.py"]))
-        self.assertTrue(ci.changes_analysis_pipeline([".xcode-version"]))
-        self.assertTrue(ci.changes_analysis_pipeline([".github/actions/select-xcode/action.yml"]))
-        self.assertTrue(ci.changes_analysis_pipeline(["Corta.xcodeproj/project.pbxproj"]))
-        self.assertTrue(ci.changes_analysis_pipeline(["CortaTerminal/Package.resolved"]))
-        self.assertFalse(ci.changes_analysis_pipeline(["Corta/Pane/TerminalPaneViewController.swift", "README.md"]))
+    def test_pipeline_changes_invalidate_every_language(self):
+        for path in ci.ANALYSIS_INPUTS:
+            self.assertEqual(ci.analysed_languages(path), set(ci.LANGUAGES))
 
     def test_main_push_rescans_changed_inputs_only(self):
         reusable = {"swift": 1, "c-cpp": 2, "python": 3}
