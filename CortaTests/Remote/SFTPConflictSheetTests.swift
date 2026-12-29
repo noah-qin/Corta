@@ -44,4 +44,21 @@ struct SFTPConflictSheetTests {
         view.conflictBinding.wrappedValue = nil
         #expect(model.conflictPrompts.isEmpty)
     }
+
+    @Test func delayedDismissalLeavesTheReplacementTextPromptOpen() {
+        func prompt() -> SFTPBrowserModel.TextPrompt {
+            .init(action: .newDirectory, directory: "/fixture", connection: 1,
+                  title: "New folder", message: "Name", initialText: "")
+        }
+        let model = SFTPBrowserModel(host: nil, startDirectory: nil)
+        let view = SFTPBrowserView(model: model)
+        model.textPrompt = prompt()
+        let old = view.textPromptBinding
+        let next = prompt()
+        model.textPrompt = next
+        old.wrappedValue = nil
+        #expect(model.textPrompt?.id == next.id)
+        view.textPromptBinding.wrappedValue = nil
+        #expect(model.textPrompt == nil)
+    }
 }

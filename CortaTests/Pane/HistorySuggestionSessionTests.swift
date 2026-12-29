@@ -81,6 +81,20 @@ import CortaTerminal
         }
     }
 
+    @Test func typingPastAnOversizedSuffixMakesItEligibleWithoutExecuting() throws {
+        let suffix = String(repeating: "中", count: 128)
+        try withSession(startup: "print -s -- 'echo xy\(suffix)'") { session in
+            write(session, "echo x")
+            try wait(session) { session.snapshot().dump().contains("READY> echo x") }
+            #expect(session.historySuggestion == nil)
+            write(session, "y")
+            try wait(session) { session.historySuggestion?.suffix == suffix }
+            write(session, "\u{1b}[94~")
+            try wait(session) { session.historySuggestion == nil }
+            #expect(session.commandRecords.records.compactMap(\.exitStatus).isEmpty)
+        }
+    }
+
     @Test func shorteningPrefixSearchesAgainForTheNewestMatch() throws {
         try withSession(startup: "print -s -- 'echo abc'\nprint -s -- 'echo abd'") { session in
             write(session, "echo ab")

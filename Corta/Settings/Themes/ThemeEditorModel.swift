@@ -54,7 +54,7 @@ import Observation
         let name = draft.displayName
         if name.isEmpty { return L10n.text("settings.themeNameRequired") }
         if name.count > 80 { return L10n.text("settings.themeNameLong") }
-        if name.contains("#") || name.contains("\n") || name.contains("\r") {
+        if name.contains("#") || name.contains(where: \.isNewline) {
             return L10n.text("theme.invalidName")
         }
         return nil
@@ -101,17 +101,25 @@ import Observation
 
     @discardableResult func save(to store: ConfigurationStore = .shared) -> Bool {
         guard canSave else { return false }
-        if let baseline, store.configuration.customThemes.first(where: { $0.name == themeID }) != baseline {
-            error = L10n.text("theme.conflict")
-            return false
-        }
         let value = draft
         let side = selectsForDark
-        guard store.update({ config in
+        var conflict = false
+        // update refreshes from disk before invoking the mutation. The file
+        // watcher may not have delivered a concurrent edit yet.
+        let saved = store.update { [baseline] config in
+            guard config.customThemes.first(where: { $0.name == value.name }) == baseline else {
+                conflict = true
+                return
+            }
             config.customThemes.removeAll { $0.name == value.name }
             config.customThemes.append(value)
             if let side { config.setTheme(value.name, dark: side) } else { config.setTheme(value.name) }
-        }) else {
+        }
+        if conflict {
+            error = L10n.text("theme.conflict")
+            return false
+        }
+        guard saved else {
             error = store.lastWriteError?.localizedDescription ?? L10n.text("theme.saveFailed")
             return false
         }

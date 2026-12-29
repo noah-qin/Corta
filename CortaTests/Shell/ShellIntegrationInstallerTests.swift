@@ -225,7 +225,9 @@ struct ShellIntegrationInstallerTests {
     func aBrokenBlockIsNotOutdated() throws {
         defer { removeDirectory() }
         try writeFile("# >>> Corta shell integration >>>\n# older hooks\n")
-        #expect(installer.status() == .installed)
+        #expect(installer.status() == .incomplete(installer.displayPath))
+        #expect(!installer.install())
+        #expect(!installer.uninstall())
         #expect(!installer.update())
         #expect(try String(contentsOf: file, encoding: .utf8) == "# >>> Corta shell integration >>>\n# older hooks\n")
     }
@@ -388,5 +390,60 @@ extension ShellIntegrationInstallerTests {
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         #expect(process.terminationStatus == 0)
         #expect(output == "ok\n", "dash printed: \(output)")
+    }
+}
+
+extension ShellIntegrationInstallerTests {
+    @Test func ambiguousMarkersNeverReplaceOrDeleteUserLines() throws {
+        defer { removeDirectory() }
+        let begin = "# >>> Corta shell integration >>>"
+        let end = "# <<< Corta shell integration <<<"
+        let group = ShellIntegration(targets: [installer])
+        for text in ["\(end)\n", "\(begin)\nexport USER_VAR=1\n\(begin)\n\(end)\n",
+                     "echo '\(begin)'\nexport USER_VAR=1\n\(end)\n", "\(begin)\n# hooks\n\(end) extra\n"] {
+            try writeFile(text)
+            #expect(group.status() == .incomplete(installer.displayPath))
+            #expect(group.install() == [installer.displayPath])
+            #expect(!installer.update())
+            #expect(group.uninstall() == [installer.displayPath])
+            #expect(try Data(contentsOf: file) == Data(text.utf8))
+        }
+    }
+
+    @Test(arguments: [ShellKind.zsh, .bash, .fish])
+    func preservesExistingLineEndings(_ shell: ShellKind) throws {
+        defer { removeDirectory() }
+        let target = ShellIntegrationInstaller(shell: shell, rcFileURL: file)
+        for text in ["", "export A=1", "export A=1\n", "export A=1\r\n"] {
+            try writeFile(text)
+            #expect(target.install())
+            #expect(target.install())
+            #expect(target.status() == .installed)
+            #expect(target.uninstall())
+            #expect(try Data(contentsOf: file) == Data(text.utf8))
+        }
+        try writeFile("export A=1")
+        #expect(target.install())
+        let installed = try String(contentsOf: file, encoding: .utf8)
+        try writeFile(installed + "export B=2\n")
+        #expect(target.uninstall())
+        #expect(try String(contentsOf: file, encoding: .utf8) == "export A=1\nexport B=2\n")
+    }
+
+    @Test func readOnlyStartupFileBlocksAtomicReplacement() throws {
+        defer { removeDirectory() }
+        let files = FileManager.default
+        let text = "export A=1"
+        try writeFile(text)
+        try files.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+        #expect(!installer.install())
+        #expect(try Data(contentsOf: file) == Data(text.utf8))
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(installer.install())
+        let installed = try Data(contentsOf: file)
+        try files.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+        #expect(!installer.update())
+        #expect(!installer.uninstall())
+        #expect(try Data(contentsOf: file) == installed)
     }
 }

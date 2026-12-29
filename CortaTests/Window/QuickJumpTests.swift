@@ -133,6 +133,11 @@ struct QuickJumpTests {
         #expect(model.notice == L10n.text("jump.unavailable"))
         #expect(model.rows.map(\.id) == [survivor.id])
 
+        // Discovery can finish after Return has invalidated the selected session.
+        model.apply(GitWorktreeIndex(directories: []))
+        #expect(model.selection == nil)
+        #expect(model.notice == L10n.text("jump.unavailable"))
+
         model.move(1)
         #expect(model.selection == survivor.id && model.notice == nil)
         let ok2 = model.activate(survivor.id) { item in
@@ -189,6 +194,8 @@ struct QuickJumpTests {
             isARepeat: true, keyCode: 36))
         #expect(panel.handle(returnKey, requireVisible: false))
         #expect(panel.handle(repeatReturn, requireVisible: false))
+        model.apply(GitWorktreeIndex(directories: []))
+        #expect(panel.handle(returnKey, requireVisible: false))
         #expect(attempts == [stale.id])
         #expect(model.query == "API" && !panel.didRequestClose)
         #expect(announcements.contains { $0.0 == L10n.text("jump.unavailable") && $0.1 == .high })

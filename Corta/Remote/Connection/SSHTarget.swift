@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import Darwin
 import Foundation
 
 /// Where an SSH or SFTP connection goes, as the user entered it: a host or
@@ -174,7 +175,9 @@ nonisolated struct SSHTarget: Hashable, Codable, Sendable {
         if rest.hasPrefix("["), let close = rest.firstIndex(of: "]") {
             host = String(rest[rest.index(after: rest.startIndex)..<close])
             let after = rest[rest.index(after: close)...]
-            guard host.contains(":"), after.isEmpty || after.hasPrefix(":") else { return nil }
+            guard host.contains(":"), after.isEmpty || (after.hasPrefix(":") && after.count > 1) else {
+                return nil
+            }
             port = String(after.dropFirst())
         } else if rest.count(where: { $0 == ":" }) == 1, let colon = rest.firstIndex(of: ":") {
             host = String(rest[..<colon])
@@ -197,9 +200,11 @@ nonisolated struct SSHTarget: Hashable, Codable, Sendable {
     static func isAcceptableHost(_ host: String) -> Bool {
         let allowed = CharacterSet(
             charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-:")
-        return !host.isEmpty && host.count <= 255 && !host.hasPrefix("-")
-            && host.unicodeScalars.allSatisfy(allowed.contains)
-            && host.count(where: { $0 == ":" }) != 1
+        guard !host.isEmpty, host.count <= 255, !host.hasPrefix("-"),
+            host.unicodeScalars.allSatisfy(allowed.contains) else { return false }
+        guard host.contains(":") else { return true }
+        var address = in6_addr()
+        return inet_pton(AF_INET6, host, &address) == 1
     }
 
     static func isAcceptableUser(_ user: String) -> Bool {

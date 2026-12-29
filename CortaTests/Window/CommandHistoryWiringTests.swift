@@ -232,6 +232,22 @@ struct CommandHistoryModelTests {
         #expect(recorder.writtenBytes == [Array(live.utf8)])
     }
 
+    @Test(arguments: ["echo\tok", "echo one\necho two", "echo one\r\necho two"])
+    func refusedHistoryReviewNeverFallsThroughToRun(_ text: String) {
+        let model = CommandHistoryModel()
+        let recorder = RunRecorder()
+        model.noteShownCommandWidth(10_000, id: 1)
+        recorder.shouldWrite = false
+        let actions = recorder.actions(liveText: text)
+        #expect(model.performRun(id: 1, shown: text, actions: actions) == .failed)
+        #expect(recorder.writtenBytes.isEmpty && !model.reviewing)
+        #expect(recorder.toasts == [L10n.text("toast.cannotFillPrompt")])
+        recorder.shouldWrite = true
+        #expect(model.performRun(id: 1, shown: text, actions: actions) == .filledForReview)
+        #expect(recorder.runCalls == 0 && recorder.fillCalls == 2)
+        #expect(recorder.writtenBytes == [Array(text.utf8)])
+    }
+
     @Test("performRun writes Return bytes once only when safe and notifies on fill fallback")
     func performRunByteAndCountVerification() {
         let model = CommandHistoryModel()

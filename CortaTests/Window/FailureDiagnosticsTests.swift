@@ -74,6 +74,29 @@ struct FailureDiagnosticsTests {
         #expect(FailureDiagnostics(grid: other.terminal.grid, record: success).entries.isEmpty)
     }
 
+    @Test func duplicateBeyondTheHundredthGroupStillCounts() throws {
+        let messages = (1...100).map { "src/app.swift:\($0):1: error" }
+        let sample = try failure([messages[99]] + messages)
+        let report = FailureDiagnostics(grid: sample.terminal.grid, record: sample.record)
+        #expect(report.entries.count == 100)
+        #expect(report.entries.last?.count == 2)
+        #expect(!report.isPartial)
+    }
+
+    @Test func distinguishesOmittedErrorsFromACompleteReport() throws {
+        let sample = try failure((1...101).map { "file.c:\($0):2: error: bad" })
+        let report = FailureDiagnostics(grid: sample.terminal.grid, record: sample.record)
+        #expect(report.isPartial && report.entries.count == 100)
+        #expect(report.entries.first?.reference?.line == 2)
+
+        let longLine = "error: " + String(repeating: "x", count: 4_090)
+        let wrapped = try failure([longLine, "src/main.rs:8:4: error: retained"], columns: 28)
+        let filtered = FailureDiagnostics(grid: wrapped.terminal.grid, record: wrapped.record)
+        #expect(filtered.isPartial && filtered.entries.count == 1)
+        #expect(filtered.entries.first?.reference?.line == 8)
+        #expect(filtered.entries.first?.context == "src/main.rs:8:4: error: retained")
+    }
+
     @Test func refusesChangedSourceAndLimitsLargeReports() throws {
         let sample = try failure(["src/app.swift:2:3: error"])
         var terminal = sample.terminal

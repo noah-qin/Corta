@@ -171,6 +171,27 @@ struct RecentCommandsTests {
         #expect(summary.hasHistory)
     }
 
+    @Test(arguments: [0, 1, 512, 10_000])
+    func commandLimitAndClearLeaveScrollbackIndependent(limit: Int) {
+        var terminal = Terminal(rows: 3, columns: 16, scrollbackLimit: 8, commandHistoryLimit: limit)
+        for _ in 0..<(limit + 4) { terminal.feed(command("D;1")) }
+        let records = terminal.commandRecords.records
+        #expect(records.count == limit)
+        #expect(records.first?.id == (limit == 0 ? nil : 4))
+        let before = terminal.grid
+        #expect(before.scrollback.count > 0)
+        let target = terminal.recentCommands.failures.first
+        #expect((target == nil) == (limit == 0))
+        terminal.clearCommandRecords()
+        #expect(terminal.commandRecords.records.isEmpty)
+        #expect(terminal.recentCommands.failures.isEmpty)
+        #expect(terminal.grid.scrollback.count == before.scrollback.count)
+        for row in before.documentRowRange {
+            #expect(terminal.grid.documentLine(row) == before.documentLine(row))
+        }
+        if let target { #expect(terminal.resolveFailure(for: target) == nil) }
+    }
+
     @Test func honorsAnExplicitSummaryLimitForLargeHistories() {
         var terminal = Terminal(commandHistoryLimit: 10_000)
         for _ in 0..<700 { terminal.feed(command("D;1")) }

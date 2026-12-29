@@ -36,7 +36,9 @@ struct SecureInputTests {
     private func make() -> (SecureInput, Counter) {
         let counter = Counter()
         let input = SecureInput(
-            system: .init(enable: { counter.enables += 1 }, disable: { counter.disables += 1 }))
+            system: .init(
+                enable: { counter.enables += 1; return true },
+                disable: { counter.disables += 1; return true }))
         return (input, counter)
     }
 
@@ -50,6 +52,34 @@ struct SecureInputTests {
         input.update(applicationIsActive: true, terminalWindowIsKey: true)
         #expect(input.engaged)
         #expect(counter.depth == 1)
+    }
+
+    @Test func rejectedTransitionsDoNotChangeOwnershipAndCanBeRetried() {
+        let counter = Counter()
+        let input = SecureInput(system: .init(
+            enable: {
+                counter.enables += 1
+                return counter.enables > 1
+            },
+            disable: {
+                counter.disables += 1
+                return counter.disables > 1
+            }))
+        input.update(applicationIsActive: true, terminalWindowIsKey: true)
+        input.update(wanted: true)
+        #expect(input.wanted && !input.engaged)
+        #expect(input.statusMessageKey == "secureInput.toast.inactive" && input.menuState == .mixed)
+        input.update(wanted: false)
+        #expect(counter.disables == 0)
+        input.update(wanted: true)
+        #expect(input.engaged && counter.enables == 2)
+        #expect(input.statusMessageKey == "secureInput.toast.on" && input.menuState == .on)
+        input.update(wanted: false)
+        #expect(input.engaged && counter.disables == 1)
+        #expect(input.statusMessageKey == "secureInput.toast.stillOn" && input.menuState == .mixed)
+        input.disengage()
+        #expect(!input.engaged && counter.disables == 2)
+        #expect(input.statusMessageKey == "secureInput.toast.off" && input.menuState == .off)
     }
 
     @Test("the counter never goes above one however often the inputs repeat")

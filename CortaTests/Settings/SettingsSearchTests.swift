@@ -410,4 +410,36 @@ extension SettingsSearchTests {
         root.layoutSubtreeIfNeeded()
         #expect(control.state == (original ? .on : .off))
     }
+
+    @Test func emptySearchAnnouncesThePageAndEscapeKeepsKeyboardHistory() async throws {
+        let navigation = SettingsNavigation()
+        navigation.open(.control(.fontSize))
+        var announcements = [String]()
+        let sidebar = SettingsSidebar(navigation: navigation, announce: { announcements.append($0) })
+        let window = NSWindow(contentViewController: NSHostingController(rootView: sidebar))
+        defer { window.close() }
+        window.setContentSize(NSSize(width: 220, height: 340))
+        let root = try #require(window.contentView)
+        root.layoutSubtreeIfNeeded()
+        try await settle()
+        let field = try #require(views(root).compactMap { $0 as? SettingsSearchTextField }.first)
+        #expect(field.accessibilityLabel() == L10n.text("settings.search.placeholder"))
+        try #require(window.makeFirstResponder(field))
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        try await type("no-such-setting-9834421", in: editor)
+        try await key("\u{f701}", 125, in: editor)
+        try await key("\r", 36, in: editor)
+        #expect(announcements == [L10n.text("settings.search.empty") + " · " + SettingsView.Category.appearance.title])
+        #expect(navigation.destination == .control(.fontSize))
+        try await key("\u{1b}", 53, in: editor)
+        #expect(navigation.search.isEmpty)
+        #expect(field.currentEditor() === editor)
+        try await type("cursor-blink", in: editor)
+        try await key("\r", 36, in: editor)
+        #expect(navigation.destination == .control(.cursorBlink))
+        navigation.goBack()
+        #expect(navigation.destination == .control(.fontSize))
+        navigation.goForward()
+        #expect(navigation.destination == .control(.cursorBlink))
+    }
 }

@@ -105,6 +105,42 @@ struct WorkspaceSearchTests {
         #expect(search.status.contains(L10n.format("workspaceFind.unavailable", 1)))
     }
 
+    @Test func queryLimitCountsUTF8BytesBeforeRequestingSnapshots() async {
+        let host = SearchTestHost()
+        let search = TestWorkspaceSearchScope(host).makeSearch()
+        search.query = String(repeating: "界", count: 170) + "ab"
+        #expect(search.canSearch)
+        search.start()
+        await search.task?.value
+        #expect(host.snapshots == 1)
+        search.query += "c"
+        search.start()
+        #expect(!search.canSearch && search.status == L10n.text("workspaceFind.tooLong"))
+        #expect(host.snapshots == 1 && search.task == nil)
+    }
+
+    @Test func pageBoundaryReplacesSelectionAndKeepsLongLineWarning() async throws {
+        let host = SearchTestHost()
+        host.print((1...101).map { "hit \($0)\n" }.joined())
+        host.print(String(repeating: "x", count: 17_000) + "hit\n")
+        let search = TestWorkspaceSearchScope(host).makeSearch()
+        search.query = "hit"
+        search.start()
+        await search.task?.value
+        try #require(search.rows.count == 100 && search.hasOlder)
+        let previous = try #require(search.current)
+        let firstPage = Set(search.rows.map { $0.hit.rowNumber })
+        #expect(firstPage.count == 100 && search.skippedLongLines)
+        search.nextPage()
+        #expect(search.current == nil)
+        await search.task?.value
+        #expect(search.rows.map { $0.hit.excerpt } == ["hit 1"])
+        #expect(search.rows.allSatisfy { !firstPage.contains($0.hit.rowNumber) })
+        #expect(!search.reveal(previous.id) && search.skippedLongLines)
+        search.metadata = "other"
+        #expect(search.rows.isEmpty && search.current == nil && !search.skippedLongLines)
+    }
+
     @Test func alternateScreenStaysPendingUntilTheShellReturns() async {
         let host = SearchTestHost()
         host.print("error\u{1b}[?1049herror")

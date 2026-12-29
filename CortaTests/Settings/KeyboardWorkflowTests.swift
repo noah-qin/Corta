@@ -277,3 +277,21 @@ struct KeyboardWorkflowTests {
             characters: text, charactersIgnoringModifiers: ignoring ?? text, isARepeat: false, keyCode: keyCode)!
     }
 }
+
+extension KeyboardWorkflowTests {
+    @Test func startingCompositionCancelsAnAlreadyPendingSequence() {
+        let view = TerminalViewIMETests.makeView()
+        let bindings = Configuration.parse("sequence.split-right = ctrl+cmd+k > r").configuration.keybindings
+        view.keybindings = { bindings }
+        var bytes: [UInt8] = []
+        view.onKeyBytes = { bytes += $0 }
+        let first = view.pendingSequence.advance(prefix, at: 1, bindings: bindings)
+        #expect(first == .waiting)
+        let replacement = NSRange(location: NSNotFound, length: 0)
+        view.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: replacement)
+        #expect(!view.pendingSequence.isWaiting && bytes.isEmpty)
+        view.insertText("你", replacementRange: replacement)
+        #expect(!view.handleSequence(Self.event("r", modifiers: [])))
+        #expect(bytes == Array("你".utf8))
+    }
+}

@@ -84,13 +84,13 @@ extension SFTPListingTable.Coordinator {
         _ info: any NSDraggingInfo, row: Int, operation: NSTableView.DropOperation
     ) -> SFTPDropDestination? {
         guard model.connectionState == .connected, info.draggingSource == nil,
-              model.appliedFilter == model.filterText, path == model.currentPath,
+              model.appliedFilter == model.filterText, path.utf8.elementsEqual(model.currentPath.utf8),
               FileDropPolicy.accepts(types: info.draggingPasteboard.types ?? [], isLocal: false) else { return nil }
         return SFTPDropDestination.resolve(row: operation == .on ? row : nil, entries: rows, currentPath: path)
     }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
-        guard rows.indices.contains(row), path == model.currentPath else { return nil }
+        guard rows.indices.contains(row), path.utf8.elementsEqual(model.currentPath.utf8) else { return nil }
         guard rows[row].kind == .file else {
             if rows[row].kind == .directory { model.receptionError = L10n.text("sftp.drag.useDownload") }
             return nil

@@ -33,12 +33,12 @@ final class SecureInput {
 
     /// Injectable, so tests never flip the machine's input mode.
     struct System {
-        var enable: () -> Void
-        var disable: () -> Void
+        var enable: () -> Bool
+        var disable: () -> Bool
 
         static let live = System(
-            enable: { EnableSecureEventInput() },
-            disable: { DisableSecureEventInput() })
+            enable: { EnableSecureEventInput() == 0 },
+            disable: { DisableSecureEventInput() == 0 })
     }
 
     private let system: System
@@ -51,6 +51,17 @@ final class SecureInput {
     private(set) var terminalWindowIsKey = false
 
     private(set) var engaged = false
+
+    /// A mixed mark means the requested preference and actual system state differ.
+    var menuState: NSControl.StateValue {
+        guard wanted == engaged else { return .mixed }
+        return engaged ? .on : .off
+    }
+
+    var statusMessageKey: String {
+        if wanted != engaged { return engaged ? "secureInput.toast.stillOn" : "secureInput.toast.inactive" }
+        return engaged ? "secureInput.toast.on" : "secureInput.toast.off"
+    }
 
     /// Posted when `engaged` changes, so the menu and titlebar show the
     /// actual state, not the setting.
@@ -136,15 +147,16 @@ final class SecureInput {
     private func reconcile() {
         let target = shouldBeEngaged
         guard target != engaged else { return }
-        if target { system.enable() } else { system.disable() }
+        // A rejected transition leaves our share of the system counter
+        // unchanged. Keep the indicator truthful and allow a later retry.
+        guard target ? system.enable() : system.disable() else { return }
         engaged = target
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
-    /// Releases unconditionally, for `applicationWillTerminate`.
+    /// Attempts to release our share at `applicationWillTerminate`.
     func disengage() {
-        guard engaged else { return }
-        system.disable()
+        guard engaged, system.disable() else { return }
         engaged = false
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }

@@ -47,6 +47,7 @@ nonisolated struct Shortcut: Equatable, Sendable {
         ("enter", "\r"),
         ("tab", "\t"),
         ("space", " "),
+        ("hash", "#"),  // A literal # after modifiers starts a config comment.
         ("escape", "\u{1B}"),
         ("delete", "\u{8}"),
     ]
@@ -69,6 +70,9 @@ nonisolated struct Shortcut: Equatable, Sendable {
         var parts = trimmed.components(separatedBy: "+")
         if parts.count > 1, parts.last?.isEmpty == true {
             parts.removeLast()
+            // Only "+" and a final "++" spell a literal plus. Never
+            // replace a modifier (or an unknown token) in a partial binding.
+            guard parts.last == "" else { return nil }
             parts[parts.count - 1] = "+"
         }
         guard let last = parts.popLast() else { return nil }
@@ -133,6 +137,7 @@ nonisolated struct Shortcut: Equatable, Sendable {
         ("\r", "⏎"),
         ("\t", "⇥"),
         (" ", "␣"),
+        ("#", "#"),
         ("\u{1B}", "⎋"),
         ("\u{8}", "⌫"),
     ]

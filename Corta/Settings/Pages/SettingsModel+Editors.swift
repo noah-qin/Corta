@@ -148,7 +148,9 @@ extension SettingsModel {
     }
 
     func savePreset(_ preset: Preset, replacing originalName: String?) -> PresetSaveResult {
-        guard Self.validPresetName(preset.name), preset.isUsable else { return .invalid }
+        guard Self.validPresetName(preset.name), preset.isUsable, preset.hasRepresentableValues else {
+            return .invalid
+        }
         var duplicate = false
         let saved = commitPreset { configuration in
             guard !configuration.presets.contains(where: { $0.name == preset.name && $0.name != originalName })

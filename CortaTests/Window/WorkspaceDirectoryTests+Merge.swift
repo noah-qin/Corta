@@ -77,6 +77,37 @@ extension WorkspaceDirectoryTests {
         #expect(alert.window.defaultButtonCell?.title == L10n.text("common.cancel"))
     }
 
+    @Test func rejectedTabTransfersAndStaleMergeLeaveOwnersIntact() throws {
+        let manager = try registry()
+        let source = open(first, manager)
+        let receiver = open(second, manager)
+        let state = third.manualStates(frame: CGRect(x: 0, y: 0, width: 920, height: 580))[0]
+        let hidden = TerminalWindowController(setup: .init(
+            isPrivate: true, restore: state, deferRestoredShellSpawn: true))
+        defer { finish(source, receiver, hidden) }
+        let tab = try #require(source.selectedTab)
+        let destination = try #require(receiver.selectedTab)
+        let plan = try #require(WorkspaceMerge(receiver: receiver, windows: [source, hidden]))
+        #expect(plan.sources.map(\.window) == [ObjectIdentifier(source)])
+        hidden.take(tab, from: source, at: 0)
+        #expect(hidden.tabs.count == 1 && source.selectedTab === tab)
+        receiver.isConfirmingWorkspaceClose = true
+        receiver.take(tab, from: source, at: 0)
+        receiver.isConfirmingWorkspaceClose = false
+        #expect(source.tabs.count == 1 && tab.controller === source)
+        #expect(receiver.tabs.count == 1 && receiver.selectedTab === destination)
+
+        let newcomer = open(third, manager, ordinary: true)
+        defer {
+            for tab in newcomer.tabs { tab.split.teardown() }
+            newcomer.window?.close()
+        }
+        #expect(!receiver.completeMerge(plan, choice: .all, windows: [source, hidden, newcomer]))
+        #expect(manager.owner(first.id) === source && manager.owner(second.id) === receiver)
+        #expect(receiver.selectedTab === destination && source.selectedTab === tab)
+        #expect(newcomer.tabs.count == 1)
+    }
+
     @Test func aBusyOrChangedSourceRequiresANewDecision() throws {
         let manager = try registry()
         let dev = open(first, manager)

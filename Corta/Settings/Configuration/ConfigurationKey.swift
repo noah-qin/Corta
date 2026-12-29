@@ -100,7 +100,7 @@ nonisolated struct ConfigurationKey: Sendable {
 
     /// A whole number without its `.0`, as a person writes it.
     static func number(_ value: Double) -> String {
-        value == value.rounded() ? String(Int(value)) : String(value)
+        Int(exactly: value).map(String.init) ?? String(value)
     }
 }
 
@@ -341,7 +341,8 @@ nonisolated extension Configuration {
             !name.isEmpty && name.utf8.count <= agentProcessNameByteLimit && !name.contains("/")
                 && !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
         }) else { return nil }
-        return names.joined(separator: ",")
+        let normalized = names.joined(separator: ",")
+        return commentStart(in: normalized) == nil ? normalized : nil
     }
 
     /// Validates without truncating and flags entries whose UTF-8 length
