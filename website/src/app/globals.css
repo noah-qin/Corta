@@ -101,7 +101,9 @@ img {
   justify-content: center;
   gap: 12px;
   padding: 14px 23px;
-  background: linear-gradient(#146dff, #084bea);
+  /* Slide one opaque gradient so the fill and hit area stay intact on hover. */
+  background:
+    #084bea linear-gradient(#146dff, #084bea, #063ab9) top / 100% 200%;
   color: white;
   border: 1px solid #1256e1;
   box-shadow:
@@ -111,14 +113,11 @@ img {
   font-size: 14px;
   font-weight: 550;
   line-height: 1.3;
-  transition:
-    background 0.2s,
-    transform 0.2s;
+  transition: background-position 160ms ease;
 }
 .button:hover {
-  background: #0641bf;
+  background-position: bottom;
   color: white;
-  transform: translateY(-1px);
 }
 .button.small {
   padding: 9px 16px;
