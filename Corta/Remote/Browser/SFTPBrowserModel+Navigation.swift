@@ -75,20 +75,21 @@ extension SFTPBrowserModel {
     /// The visible directory and an in-flight destination can each have
     /// a stale snapshot. Wait for navigation to settle before choosing one.
     func uploadFinished(in directory: String) {
-        guard directory == currentPath || directory == loadingPath else { return }
-        dirtyDirectories.insert(directory)
+        guard directory.utf8.elementsEqual(currentPath.utf8)
+            || loadingPath?.utf8.elementsEqual(directory.utf8) == true else { return }
+        dirtyDirectories.insert(Data(directory.utf8))
         if !isLoading { scheduleUploadRefresh() }
     }
 
     private func scheduleUploadRefresh() {
         let path = currentPath
-        dirtyDirectories.formIntersection([path])
+        dirtyDirectories.formIntersection([Data(path.utf8)])
         guard !dirtyDirectories.isEmpty, uploadRefresh == nil else { return }
         let connection = connectionGeneration
         uploadRefresh = Task { [weak self, waitForUploadBurst] in
             do { try await waitForUploadBurst() } catch { return }
             guard !Task.isCancelled, let self, connectionGeneration == connection,
-                currentPath == path, !isLoading
+                currentPath.utf8.elementsEqual(path.utf8), !isLoading
             else { return }
             uploadRefresh = nil
             refresh()
@@ -107,7 +108,7 @@ extension SFTPBrowserModel {
     /// The listed folder becomes the current one, and Back and Forward
     /// follow how it was reached.
     private func moveTo(_ destination: String, history: HistoryMove, originalField: String) {
-        if destination != currentPath {
+        if !destination.utf8.elementsEqual(currentPath.utf8) {
             receptionNotice = nil
             selection.removeAll()
             switch history {
@@ -129,7 +130,7 @@ extension SFTPBrowserModel {
         }
         currentPath = destination
         if projectDirectory != nil { projectDirectory = destination }
-        if history != .none, pathField == originalField { pathField = currentPath }
+        if history != .none, pathField.utf8.elementsEqual(originalField.utf8) { pathField = currentPath }
     }
 
     private func load(_ path: String, history: HistoryMove = .visit) {
@@ -140,7 +141,9 @@ extension SFTPBrowserModel {
         uploadRefresh = nil
         // This request covers earlier writes to its destination. Retain
         // writes to the current path in case the navigation fails.
-        dirtyDirectories = dirtyDirectories.filter { $0 == currentPath && $0 != destination }
+        let changingDirectory = !destination.utf8.elementsEqual(currentPath.utf8)
+        dirtyDirectories.formIntersection([Data(currentPath.utf8)])
+        dirtyDirectories.remove(Data(destination.utf8))
         loadingPath = destination
         isLoading = true
         listingError = nil
@@ -156,7 +159,7 @@ extension SFTPBrowserModel {
                 let listing = try await client.listDirectory(path: path)
                 deadline.cancel()
                 guard generation == directoryGeneration else { return }
-                await applyEntries(listing, changingDirectory: destination != currentPath) {
+                await applyEntries(listing, changingDirectory: changingDirectory) {
                     moveTo(destination, history: history, originalField: originalField)
                 }
                 guard generation == directoryGeneration else { return }
@@ -171,23 +174,28 @@ extension SFTPBrowserModel {
                     return
                 default:
                     let reason = Self.errorMessage(failure, host: host ?? "")
-                    if let projectDirectory, projectDirectory == destination {
+                    if let projectDirectory, projectDirectory.utf8.elementsEqual(destination.utf8) {
                         reportProjectFailure(destination, reason: reason)
                     } else {
                         listingError = reason
                     }
                 }
-                // A step that no longer opens (deleted, or its permissions
-                // changed) is dropped, so Back and Forward do not stick on it
-                // and what lies beyond stays reachable.
-                let failed = Self.normalized(path: path)
-                if history == .back, backStack.last == failed { backStack.removeLast() }
-                if history == .forward, forwardStack.last == failed { forwardStack.removeLast() }
+                discardFailedStep(history, destination: destination)
             }
             guard generation == directoryGeneration else { return }
             loadingPath = nil
             isLoading = false
             scheduleUploadRefresh()
+        }
+    }
+
+    /// Drop a failed step so Back and Forward can reach the folders beyond it.
+    private func discardFailedStep(_ history: HistoryMove, destination: String) {
+        if history == .back, backStack.last?.utf8.elementsEqual(destination.utf8) == true {
+            backStack.removeLast()
+        }
+        if history == .forward, forwardStack.last?.utf8.elementsEqual(destination.utf8) == true {
+            forwardStack.removeLast()
         }
     }
 

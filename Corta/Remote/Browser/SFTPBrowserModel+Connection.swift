@@ -308,6 +308,7 @@ extension SFTPBrowserModel {
     /// controller when the window closes.
     func disconnect() {
         preview?.disconnect()
+        textPrompt = nil
         connectionGeneration += 1
         connectDeadline?.cancel()
         connectDeadline = nil

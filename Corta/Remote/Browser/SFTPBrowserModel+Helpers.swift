@@ -105,7 +105,7 @@ extension SFTPBrowserModel {
         let base = `extension`.isEmpty ? name : stem
         let candidate = "\(base) \(attempt + 1)"
         let renamed = `extension`.isEmpty ? candidate : "\(candidate).\(`extension`)"
-        return directory.isEmpty ? renamed : "\(directory)/\(renamed)"
+        return directory.isEmpty ? renamed : joinPath(directory, renamed)
     }
 
     /// "4.2 MB, modified 12 Sep 2026 …", or the unknown wording when the

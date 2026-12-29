@@ -53,6 +53,14 @@ struct SSHConnectionTests {
         #expect(try target("u@2001:db8::1").get().displayName == "u@2001:db8::1")
     }
 
+    @Test(arguments: ["::", "[::ffff:192.0.2.1]", "2001:db8::1"])
+    func ipv6KeysRoundTrip(_ host: String) throws {
+        for port in ["", "1", "65535"] {
+            let value = try target(host, user: "demo", port: port).get()
+            #expect(SSHTarget(key: value.key) == value)
+        }
+    }
+
     @Test func aChosenKeyIsTheOnlyOneOffered() throws {
         let key = FileManager.default.temporaryDirectory.appendingPathComponent("corta-key-\(UUID().uuidString)")
         try Data("key".utf8).write(to: key)
@@ -75,6 +83,7 @@ struct SSHConnectionTests {
     @Test(arguments: [
         "", "-oProxyCommand=bad", "a;touch", "a\nb", "user@", "a@b@c", "a b", "a$(echo)", "host%h", "box:22",
         "[2001:db8::1]:22", "[::1", "[box]", "box]",
+        ":::", "[fe80:::1]", "api:x:22", "[::ffff:192.0.2.999]", "1:2:3:4:5:6:7:8:9",
     ])
     func rejectsInvalidHosts(_ host: String) {
         #expect(target(host) == .failure(.host))
@@ -116,7 +125,7 @@ struct SSHConnectionTests {
         #expect(SSHTarget(host: "box", identityFile: "/k").key == "box -i /k")
         #expect(SSHTarget(host: "box", identityFile: "/k").displayName == "box")
         #expect(SSHTarget.displayName(forKey: "u@box:22 -i /k") == "u@box:22")
-        for bad in ["", "@box", "box:", "[box]:22", "-oEvil", "box -i relative"] {
+        for bad in ["", "@box", "box:", "[::1]:", "[box]:22", "-oEvil", "box -i relative"] {
             #expect(SSHTarget(key: bad) == nil, "\(bad)")
         }
     }

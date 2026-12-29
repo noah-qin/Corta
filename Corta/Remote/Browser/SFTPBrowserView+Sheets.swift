@@ -86,7 +86,7 @@ extension SFTPBrowserView {
 
         private func submit() {
             guard canSubmit else { return }
-            model.commitTextPrompt(text)
+            model.commitTextPrompt(text, id: prompt.id)
         }
 
         var body: some View {
@@ -107,7 +107,9 @@ extension SFTPBrowserView {
                 }
                 HStack {
                     Spacer()
-                    Button(L10n.text("common.cancel")) { model.textPrompt = nil }
+                    Button(L10n.text("common.cancel")) {
+                        if model.textPrompt?.id == prompt.id { model.textPrompt = nil }
+                    }
                         .cortaSecondaryGlassButton()
                         .keyboardShortcut(.cancelAction)
                     Button(prompt.title, action: submit)

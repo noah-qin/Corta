@@ -180,7 +180,7 @@ final class SFTPBrowserModel {
     var connectFailure: ConnectFailure?
     var currentPath = "/" {
         didSet {
-            if currentPath != oldValue { resetFilter() }
+            if !currentPath.utf8.elementsEqual(oldValue.utf8) { resetFilter() }
         }
     }
     /// The path field's text, kept in sync with `currentPath` on every
@@ -292,8 +292,10 @@ final class SFTPBrowserModel {
     /// The listing being loaded: a newer one replaces it.
     @ObservationIgnored var loadTask: Task<Void, Never>?
     var loadingPath: String?
-    var isNavigating: Bool { isLoading && loadingPath != currentPath }
-    @ObservationIgnored var dirtyDirectories: Set<String> = []
+    var isNavigating: Bool { isLoading && loadingPath?.utf8.elementsEqual(currentPath.utf8) != true }
+    // SFTP paths are byte strings. Distinct server directories can compare
+    // equal as Swift strings when their Unicode normalization differs.
+    @ObservationIgnored var dirtyDirectories: Set<Data> = []
     @ObservationIgnored var uploadRefresh: Task<Void, Never>?
     @ObservationIgnored var waitForUploadBurst: () async throws -> Void = {
         try await Task.sleep(for: .milliseconds(200), clock: .suspending)

@@ -44,22 +44,21 @@ extension SFTPBrowserModel {
 
     nonisolated static func validPromptName(_ text: String) -> Bool {
         let name = text.trimmingCharacters(in: .whitespaces)
-        return !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\0")
+        return isPlainEntryName(name) && displayName(text) == text
     }
 
-    /// The text sheet's confirm. A name that is empty, `.`/`..`, or
-    /// contains `/` is rejected before the server ever hears about it.
-    func commitTextPrompt(_ text: String) {
-        guard let prompt = textPrompt else { return }
+    /// A dismissed sheet can outlive its connection or a newer prompt.
+    func commitTextPrompt(_ text: String, id: UUID) {
+        guard let prompt = textPrompt, prompt.id == id else { return }
         textPrompt = nil
-        let name = text.trimmingCharacters(in: .whitespaces)
-        guard Self.validPromptName(name) else {
+        guard Self.validPromptName(text) else {
             listingError = L10n.text("sftp.name.invalid")
             return
         }
         guard let client, let host, prompt.connection == connectionGeneration else { return }
         // Navigation may finish behind the sheet; act on the directory it named.
         let directory = prompt.directory
+        let name = text.trimmingCharacters(in: .whitespaces)
         Task {
             do {
                 switch prompt.action {

@@ -201,25 +201,55 @@ extension SFTPBrowserModelTests {
         model.requestNewDirectory()
         let prompt = try #require(model.textPrompt)
         #expect(prompt.message.contains("/srv/app"))
-        model.commitTextPrompt("newdir")
+        model.commitTextPrompt("newdir", id: prompt.id)
         await waitUntil("mkdir") { fake.madeDirectories == ["/srv/app/newdir"] }
 
         let entry = try #require(model.entries.first { $0.name == "a.txt" })
         model.requestRename(entry)
         #expect(model.textPrompt?.initialText == "a.txt")
-        model.commitTextPrompt("b.txt")
+        model.commitTextPrompt("b.txt", id: try #require(model.textPrompt).id)
         await waitUntil("rename") { !fake.renamed.isEmpty }
         #expect(fake.renamed.first.map { [$0.from, $0.to] } == ["/srv/app/a.txt", "/srv/app/b.txt"])
     }
 
+    @Test func promptNamesMustBeSingleVisibleComponents() {
+        for name in ["   ", ".", "..", "a/\u{301}b", "a\nb", "a\tb", "a\u{7F}b",
+                     "a\u{202E}b", "a\u{200B}b", "a\u{2066}b"] {
+            #expect(!SFTPBrowserModel.validPromptName(name))
+        }
+        for name in ["中文 图.png", "👩‍💻", ".hidden"] {
+            #expect(SFTPBrowserModel.validPromptName(name))
+        }
+    }
+
+    @Test func staleSheetCannotSubmitTheReplacementPrompt() async throws {
+        let fake = FakeSFTPClient()
+        fake.listings["/srv/app"] = [makeEntry("a.txt")]
+        let model = await connectedModel(fake: fake)
+        defer { model.disconnect() }
+        model.requestNewDirectory()
+        let old = try #require(model.textPrompt)
+        model.requestRename(try #require(model.entries.first))
+        let current = try #require(model.textPrompt)
+        model.commitTextPrompt("stale", id: old.id)
+        #expect(model.textPrompt?.id == current.id)
+        model.commitTextPrompt("a\u{202E}b", id: current.id)
+        #expect(model.listingError == L10n.text("sftp.name.invalid"))
+        model.requestNewDirectory()
+        model.disconnect()
+        #expect(model.textPrompt == nil)
+        #expect(fake.madeDirectories.isEmpty)
+        #expect(fake.renamed.isEmpty)
+    }
+
     @Test("a name with a slash is rejected before the server hears about it")
-    func invalidNameRejected() async {
+    func invalidNameRejected() async throws {
         let fake = FakeSFTPClient()
         fake.listings["/srv/app"] = []
         let model = await connectedModel(fake: fake)
         defer { model.disconnect() }
         model.requestNewDirectory()
-        model.commitTextPrompt("a/b")
+        model.commitTextPrompt("a/b", id: try #require(model.textPrompt).id)
         #expect(model.listingError == L10n.text("sftp.name.invalid"))
         #expect(fake.madeDirectories.isEmpty)
     }

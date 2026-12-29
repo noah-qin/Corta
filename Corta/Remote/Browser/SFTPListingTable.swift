@@ -61,7 +61,7 @@ struct SFTPListingTable: NSViewRepresentable {
         let owner = context.coordinator
         owner.updating = true
         defer { owner.updating = false }
-        let reset = path != owner.path || page != owner.page || filter != owner.filter
+        let reset = !path.utf8.elementsEqual(owner.path.utf8) || page != owner.page || filter != owner.filter
         let columnsChanged = table.tableColumns.isEmpty || owner.details != details
         if columnsChanged { table.configureColumns(details: details) }
         let reload = reset || columnsChanged || owner.rows != rows

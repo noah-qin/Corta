@@ -60,7 +60,7 @@ final class SFTPQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDel
                 let file = try await item.export()
                 guard !Task.isCancelled, let self, let table, table.window != nil,
                     let model, model.connectionGeneration == generation, model.connectionState == .connected,
-                    model.currentPath == directory, model.selection == [entry.id],
+                    model.currentPath.utf8.elementsEqual(directory.utf8), model.selection == [entry.id],
                     let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
                     values.isRegularFile == true, values.isSymbolicLink != true else {
                     await item.delivered(file)
