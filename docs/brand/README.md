@@ -145,7 +145,9 @@ To extract the README still from the existing GIF without opening a window, run 
 ffmpeg -i docs/brand/interaction-demo@2x.gif -ss 2.35 -frames:v 1 docs/brand/screenshot.png
 ```
 
-The homepage uses a separate 16-second silent H.264 recording. ScreenCaptureKit
+The homepage uses a separate 16-second silent H.264 recording of Corta’s
+light appearance. Keep the built-in `corta` theme in both the poster and the
+video, even when the site follows a dark system appearance. ScreenCaptureKit
 captured a single isolated CortaDev window directly at its native 2× pixel
 size, 1968 × 1076. The MP4 runs at 30 fps. Keep its PNG poster at the same
 dimensions. The movie and poster use the original window controls from
