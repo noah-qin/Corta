@@ -28,10 +28,10 @@ README in every language.
 | `quick-jump.png` | Quick Jump showing two local worktrees and their branch names |
 | `agent-draft.png` | Local draft preview with a synthetic credential masked and source included |
 | `native-tab-icon.png` | The tab strip in the titlebar row, with single-pane and split-pane program icons, from an isolated development build |
-| `screenshot.png` | Three-pane still from the interaction demo, 1920 × 1176 PNG |
+| `screenshot.png` | Three-pane still from `interaction-demo@2x.gif`, 1920 × 1176 PNG |
 | `interaction-demo@2x.gif` | Optional interaction loop, 1920 × 1176, 10 seconds; not embedded in READMEs |
-| `interaction-demo.mp4` | Website interaction loop, 1600 × 980, 60 fps, 12 seconds, no audio |
-| `interaction-demo-poster.png` | Website video poster, 1600 × 980 |
+| `interaction-demo.mp4` | Website interaction loop, H.264, 1968 × 1076, 30 fps, 16 seconds, no audio |
+| `interaction-demo-poster.png` | Website video poster, 1968 × 1076 PNG |
 | `input-source-indicator.png` | Independent Chinese input-source badge, separated from toolbar action buttons, from an isolated demo shell |
 | `input-source-long-command.png` | Right-edge badge moved below a long command, without changing the grid |
 | `history-suggestions.png` | Local zsh history suffix, from the isolated history-suggestions UI fixture |
@@ -139,14 +139,23 @@ swiftc -O scripts/brand/compose-screenshot.swift -o /tmp/compose
 
 All nine READMEs use the same PNG showing Git history, Swift code in Vim and a Python session in three panes. Each screenshot links directly to that locale's homepage `#demo` section. Only the display width is specified, so GitHub can scale the image proportionally within its article column.
 
-To extract the still from the current recording without opening a window, run this from the repository root.
+To extract the README still from the existing GIF without opening a window, run this from the repository root.
 
 ```sh
 ffmpeg -i docs/brand/interaction-demo@2x.gif -ss 2.35 -frames:v 1 docs/brand/screenshot.png
 ```
 
-The homepage retains its dedicated 12-second silent MP4, edited from an isolated light-theme development-build recording. It shows pane splits, moving running sessions, tab interactions and detached windows. Pauses are shortened and the end returns to the beginning with a crossfade. It reflects the main development tree, including changes listed in Unreleased.
+The homepage uses a separate 16-second silent H.264 recording. ScreenCaptureKit
+captured a single isolated CortaDev window directly at its native 2× pixel
+size, 1968 × 1076. The MP4 runs at 30 fps. Keep its PNG poster at the same
+dimensions. The movie and poster use the original window controls from
+a clean capture of the same window in place of the recording indicator.
+Check the exported video for duration, frame size and an absent
+audio track before replacing the pair.
 
-`render-interaction-demo.swift` composes the video, poster and optional raw GIF frames from an app-only recording and a clean window-button capture. `website/scripts/encode-interaction-gif.mjs` encodes those frames using Sharp. The READMEs embed a single frame from the GIF so they stay still. A different recording requires adjusting the renderer's source rectangles and edit timeline.
+The earlier `render-interaction-demo.swift` compositing workflow and
+`website/scripts/encode-interaction-gif.mjs` produced the GIF used for the
+README still. Neither script produced this homepage recording. Replacing
+the homepage video leaves the GIF and README screenshot independent.
 
 The homepage initially renders a responsive poster and loads the muted video when visible. It includes a pause/play button and respects reduced motion by default.

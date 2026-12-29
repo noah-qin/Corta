@@ -34,7 +34,7 @@ Metal-4-Rendering · Native CJK-Eingabe / IME · SSH, SFTP und Bearbeiten aus de
 </div>
 
 > Grundlage dieser Übersetzung ist die englische [README.md](../../../README.md) im Commit
-> [`bdcf6da`](https://github.com/noah-qin/Corta/blob/bdcf6daab52425e20f6e953a1b0de152d2dfe2bf/README.md).
+> [`1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/README.md).
 > Die Angaben zu V2 entsprechen dem Entwicklungszweig. Bei Abweichungen gilt die englische Fassung.
 
 ## Installation
@@ -81,11 +81,12 @@ Dieser Abschnitt beschreibt den Entwicklungszweig. Der Download oben führt zur 
 | | |
 | :--- | :--- |
 | **Schnellwechsel** | **V2 ist in Entwicklung.** Mit ⇧⌘J [findest du Bereiche, Arbeitsbereiche und Git-Worktrees](USER-GUIDE.md#quick-jump-and-git-worktrees). [Filtere Ausgaben bei der fensterübergreifenden Suche nach Host, Verzeichnis oder Programm.](USER-GUIDE.md#search-output-across-windows) |
-| **Simulatoren** | Nutze einen iOS-Simulator oder Android-Emulator neben dem Terminal. Suche installierte Apps nach Namen oder Kennung. |
+| **Arbeitsbereiche** | Speichere Tabs, Teilungen und Startordner eines Projekts. Mit ⌥⌘P [wechselst du den Arbeitsbereich](USER-GUIDE.md#workspaces). Beim erneuten Öffnen starten neue Shells. |
+| **Simulatoren** | [Teste Apps auf einem virtuellen iPhone, iPad oder Android-Gerät](USER-GUIDE.md#mobile-simulators) neben dem Terminal. Suche nach Name oder Kennung und speichere PNG-Bilder oder MP4-Videos. |
 | **Native Mac-Eingabe** | AppKit unterstützt CJK-Eingabe per IME, Ersatzschriften über Core Text, VoiceOver und sichere Tastatureingabe. Belege die Wahltasten getrennt, lege zweistufige Kurzbefehle fest oder hole mit einem globalen Kurzbefehl ein reguläres Fenster nach vorn. |
 | **Schnell, mit Belegen** | Beim Ändern der Fenstergröße verwendet Corta unveränderten Verlauf weiter und komprimiert neu umgebrochene Zeilen in Blöcken. Kurze Tasteneingaben können direkt an ein freies PTY gehen. |
 | **Remote-Arbeit eingebaut** | Nutze die OpenSSH-Konfiguration deines Macs, filtere SFTP-Dateien mit ⌘F und bearbeite sie lokal. Corta prüft vor dem Hochladen auf Konflikte. Für markierte Produktionsserver musst du das Einfügen bestätigen. [Mit der Leertaste öffnest du die Vorschau. Über „Teilen“ sendest du eine heruntergeladene Kopie.](USER-GUIDE.md#preview-or-share-an-sftp-file) |
-| **Einstellungen finden** | Suche nach Konfigurationsschlüssel oder Kurzbefehl. Prüfe die Vorschau und wähle aus, welche unterstützten Einstellungen du aus iTerm2 oder Ghostty übernimmst. |
+| **Einstellungen finden** | Suche nach Konfigurationsschlüssel oder Kurzbefehl. Prüfe die Vorschau und wähle aus, welche unterstützten Einstellungen du aus iTerm2 oder Ghostty übernimmst. [Wähle die App-Sprache](USER-GUIDE.md#language) unabhängig von der Shell. |
 | **Entwürfe für Agenten** | Untersuche fehlgeschlagene Befehle oder übernimm ein kürzlich verwendetes Argument in einen Entwurf. Prüfe vor der Weitergabe, ob die Vorschau alle vertraulichen Angaben verdeckt. Corta sendet den Entwurf nicht automatisch ab. |
 | **Lokale Kopien verwalten** | Kopiere rechteckige Auswahlen per Tastatur. Automatisch kopierte Auswahlen bleiben standardmäßig auf diesem Mac. Prüfe vor dem Löschen lokaler Kopien, ob noch Änderungen hochzuladen sind. |
 | **Private Fenster** | Mit ⇧⌘N öffnest du ein [privates Fenster](USER-GUIDE.md#private-sessions-and-sharing). Es bleibt von der Sitzungswiederherstellung und der fensterübergreifenden Suche ausgenommen. Shells und entfernte Dienste können eigene Protokolle führen. |
@@ -110,6 +111,8 @@ Dass Corta nur macOS unterstützt und keinen tmux-Steuermodus, keine eingebaute 
 ### [Mobile Simulatoren](USER-GUIDE.md#mobile-simulators)
 
 Teste iOS- und Android-Apps neben dem Terminal und speichere Screenshots als PNG und Aufnahmen als MP4.
+
+Für iPhone, iPad und Duo brauchst du Xcode mit einer passenden Simulatorlaufzeit. Für Android brauchst du den SDK-Emulator, die Plattformtools und ein Systemabbild. Die Automatisierung mit [`corta sim`](USER-GUIDE.md#simulator-cli-permissions) ist standardmäßig deaktiviert. Die Seitenleiste funktioniert auch ohne sie.
 
 ## Mach es zu deinem
 

@@ -9,6 +9,7 @@
 > 此後英文版如有更新，或兩者有出入，以英文版為準。macOS 的提示文字以英文原文為準，中文為對照譯文。
 > 本次貼上、連結和遠端工作相關更新已同步至英文提交 [`6e5f7d5`](https://github.com/noah-qin/Corta/blob/6e5f7d5/docs/TROUBLESHOOTING.md).
 > 介面語言 · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/TROUBLESHOOTING.md#the-interface-is-in-the-wrong-language)
+> V2 · [English `1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/docs/TROUBLESHOOTING.md)
 
 Corta 裝不起來、打不開，或者做了你以前的終端機不會做的事時，該怎麼辦。每一條都說明你會看到什麼、原因是什麼、
 如何修復——最後一節說明如果都沒用，如何乾淨地回到你原來的終端機，因為一份「我換回去了，原因是這樣」的報告
@@ -388,6 +389,12 @@ Corta 在背景檢查回報的本機目錄。如果裝載很慢，或已有兩�
 
 <a id="mobile-simulators"></a>
 ## 行動裝置模擬器
+
+**預覽空白或觸控位置偏移。** Duo 換螢幕時先等畫面恢復，再核對方向。iPhone Air 切回 **細邊框** 後若仍空白，試試 **純螢幕**。iPad 旋轉後檢查四角。再次點按前重新取得座標。
+
+**安裝完成了嗎？** 若曾切換裝置或 Android 無法識別已安裝的套件，回到原裝置點 **重新整理 App 列表**。先核對識別碼再決定是否重試。已送達的操作仍可能生效。
+
+側邊欄錄影輸出失敗時，在同一裝置選取 **重試輸出螢幕錄影**。CLI 錄影需在原窗格重試。請播放並核對長度，尤其是 Android 的第一段錄影。
 
 找不到 Duo 時，請執行 `xcrun simctl list devicetypes` 確認目前 Xcode 支援的機型。裝置列表只列出已建立的裝置。預覽出現後，展開或闔上按鈕會在旋轉按鈕旁。若無法使用原生檢視，請選「純螢幕」。Android 找不到相符的 SDK 外觀時會使用內建外框。
 

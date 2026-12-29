@@ -28,7 +28,6 @@ export function Header({ lang, slug = "" }: { lang: string; slug?: string }) {
           <a className="wordmark" href={href(lang)}>
             <img src={appIcon} alt="" width="40" height="40" />
             Corta
-            <span className="cursor" />
           </a>
           <nav aria-label={d.home}>
             <a
@@ -49,6 +48,19 @@ export function Header({ lang, slug = "" }: { lang: string; slug?: string }) {
           </nav>
           <details className="language">
             <summary>
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <circle cx="10" cy="10" r="8" />
+                <ellipse cx="10" cy="10" rx="3.5" ry="8" />
+                <path d="M2 10h16" />
+              </svg>
               {languages.find((l) => l.code === lang)?.name}
               <svg
                 width="12"
@@ -98,7 +110,6 @@ export function Footer({ lang }: { lang: string }) {
       <div>
         <a className="wordmark" href={href(lang)}>
           Corta
-          <span className="cursor" />
         </a>
         <p>{d.footer}</p>
       </div>

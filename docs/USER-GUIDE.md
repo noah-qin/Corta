@@ -38,8 +38,12 @@ and Find Previous can be changed ([Keyboard shortcuts](#keyboard-shortcuts)).
 - [Settings and the config file](#settings-and-the-config-file)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [When something goes wrong](#when-something-goes-wrong)
+- [Coding-agent state and program notifications](#coding-agent-state-and-program-notifications)
+- [Programs using OSC extensions](#programs-using-osc-extensions)
 
 ## Install and update
+
+Before trying V2, quit Corta and back up `~/.config/corta/config` and `~/Library/Application Support/Corta/`, including unuploaded edits. Explicit bindings take precedence over new defaults. An existing `copy-on-select-local-only = false` is preserved.
 
 To [restore the v1.9.2 window layout](#restore-a-v192-layout), keep both state files.
 Deleting application data during uninstall removes the recovery copy too.
@@ -303,7 +307,7 @@ widths. You can open the switcher from the Window menu with no terminal open.
 
 ### Live saving and reopening
 
-Open workspaces save automatically as you work (after a short debounce, and
+Windows linked to a saved workspace update that layout automatically (after a short debounce, and
 immediately when closing the window or quitting). New tabs, splits, divider
 proportions, window size, custom tab names, selected tab, focused pane and
 confirmed local working directories (`cd`) stay with the workspace — no
@@ -395,13 +399,20 @@ Project files, automatic window restoration, history and remote edits stay
 intact. Choose names and paths with care, since both are stored locally in
 [plaintext metadata](SECURITY.md#5-data-at-rest).
 
+Before replacing a readable, nonempty legacy window layout, Corta keeps
+`state.pre-v2.json`. Clearing workspaces removes layouts and their folder
+bookmarks. Clearing workspaces and disabling restoration both leave
+`state.pre-v2.json`, `state.failed-restore.json` and `state.unread.json`
+in place. These [recovery files](SECURITY.md#5-data-at-rest) have no automatic expiry.
+
 <a id="restore-a-v192-layout"></a>
 
 **Returning to v1.9.2.** It skips windows saved in formats 3 and 4.
 Quit Corta and look in `~/Library/Application Support/Corta/`. If there
-is no `state.pre-v2.json`, stop. Save separate copies of that file and
-the current `state.json`. Move the current file aside, then copy
-`state.pre-v2.json` to `state.json`. Start v1.9.2 with `restore-windows`
+is no `state.pre-v2.json`, use your own pre-upgrade layout backup if available.
+Without either backup, leave the current state in place. With a backup,
+save separate copies of the legacy file and the current `state.json`.
+Move the current file aside, then copy the legacy file to `state.json`. Start v1.9.2 with `restore-windows`
 enabled. This recovers only the earlier window layout. It cannot convert
 V2 workspaces or resume processes. On upgrade, a backup that differs
 from the legacy state blocks replacement of that state. Corta keeps both
@@ -435,9 +446,7 @@ magnified preview. Android keeps its resolution while scrolling. Power
 saver and high system temperatures reduce preview sampling. Screenshots
 still use the guest's full resolution.
 
-1. Boot the device and wait for the preview. Drag a simulator `.app` or
-   an Android `.apk` onto the matching preview to install it. Use the
-   app list to launch an installed app.
+1. Boot the device and wait for the preview. Use the [app list](#simulators) to install or launch an app.
 2. Use **Display options** to select the frame or **Screen only**.
    Command-double-click to zoom, or pinch to choose a magnification.
    Scroll to pan. Click the magnification in the header to fit again.
@@ -458,7 +467,7 @@ still use the guest's full resolution.
    controls. Compatible versions enlarge the folded phone without
    changing screenshot size. On iOS 27.3 the
    new screen may go black during a switch. The app can rotate again
-   or remain sideways. Check the [Duo troubleshooting steps](TROUBLESHOOTING.md)
+   or remain sideways. Check the [Duo troubleshooting steps](TROUBLESHOOTING.md#mobile-simulators)
    before tapping or capturing if this happens. On other Xcode builds or in **Screen only**,
    use **Fold** and **Unfold**.
 4. Use the capture controls to save a screenshot or recording to the
@@ -468,6 +477,14 @@ still use the guest's full resolution.
 5. After rotating or folding, use the new screenshot or control bounds
    for CLI taps and swipes. Coordinates start at the top left of the
    visible display.
+
+Hiding the sidebar and shutting down a device have different effects.
+**Shut Down** stops the device for all windows and apps. Finish exporting
+recordings before you restart, erase or delete a device. If the selected
+device changes while you are deciding, refresh the list and check the
+target again. Corta leaves Android disk images alone when it cannot
+confirm shutdown or match the index, directory and device ID. Manage
+custom AVD locations in Android Studio.
 
 For repeatable tests, enable only the [simulator permissions](SECURITY.md#410-local-simulator-ipc-simulator-cli)
 you need. Open a new pane, run `corta sim status --json` and follow the
@@ -481,12 +498,12 @@ with `--expect-udid` and `--selection-epoch` to guard a command against
 a change of selection. On `DEVICE_CHANGED`, check status again. Use
 `corta sim list --booted --json` to see all running devices and their
 `attachedToCurrentWindow` flags. You can install the optional Antigravity
-CLI (agy) rule through Corta’s AI settings.
+CLI (agy) rule under **Settings ▸ Simulators**.
 
 On a Duo, `orientation` refers to the physical pose. The active screen's
 pixel dimensions can change when you fold it. The native controls work
 without a test session. For an intermediate angle such as
-`corta sim hinge 130`, see the [optional iOS test runner](../scripts/simulator-runner/README.md).
+`corta sim hinge 130`, see the [optional iOS 27.3+ test runner](../scripts/simulator-runner/README.md).
 
 When `corta sim capabilities` lists `pinch`, use `corta sim pinch out`
 to spread two fingers in an iOS app or `corta sim pinch in` to bring
@@ -758,6 +775,8 @@ columns, and full-screen programs continue receiving the Tab key. Without the
 integration, the shell retains its own input-tab behavior.
 
 ### Language
+
+Help and About open the English guide on `main`. Choose a translation at the top of the page. The website links the release guide separately when the tagged file is available.
 
 In **Settings ▸ General ▸ App Language**, choose English, Simplified or Traditional Chinese,
 Japanese, Korean, German, French, Spanish or Brazilian Portuguese. **Follow System** uses
@@ -1205,7 +1224,9 @@ may only be identifiable as an unverified remote session.
 Confirm each paste to production after reviewing the preview. A change
 of protected destination or foreground process group cancels the paste.
 The managed remote editor also flags production uploads and defaults
-to dismissal.
+to dismissal. Running a command from history, overwriting a file in the
+SFTP browser or deleting it there adds no production-specific warning.
+Check the destination yourself.
 These checks do not control text typed directly into a shell or commands
 run by scripts.
 
@@ -1252,6 +1273,8 @@ remote file to Finder to start a download when the drop is accepted.
 
 **Review Copies** compares local files with their last known remote
 versions. It works offline, so it cannot detect a newer server edit.
+Each review shares a 256 MiB read budget across the project. A copy
+larger than the remaining budget may show as unverified.
 A skipped upload may still contain local changes. A file in use may
 already match the last download. The list identifies unverified copies,
 conflicts and transfers separately. Use the normal remote editor
@@ -1443,11 +1466,15 @@ pane is scaled to fit it.
 
 ## Create a device and find apps
 
+**Check the target.** Each window selects its own device. Changing the selection leaves a pending boot running. Drop a simulator `.app` or an Android `.apk` on the matching preview to install it and attempt launch. Check the app name, identifier and device before confirming removal. Uninstalling deletes the app’s data too.
+
+Use **Inspector** to test appearance, text size or a simulated location. Wait for the change to finish and verify the result in the guest. A failed request can be retried.
+
 For an iPad, the selected Xcode must offer an installed iOS runtime and a compatible iPad model.
 
 In View, choose **Toggle Simulator Sidebar**. Select a device or use **New Simulator**. For Android, check the API level, architecture and image variant before creating the device.
 
-Open **Apps** on a running device and type part of a name or identifier. Clearing the search keeps the field ready for typing. Use **Refresh Apps** after installing an app.
+Open **Installed Apps** on a running device and type part of a name or identifier. Clearing the search keeps the field ready for typing. Use **Refresh Apps** after installing an app.
 
 ## The command palette
 
@@ -1461,7 +1488,7 @@ a project to return to its live window or reopen its saved layout.
 Clicking another window closes the palette and leaves that window in front.
 It is the quickest way to reach the commands that have no default shortcut.
 
-Group headings label the results. While you use the arrow keys, VoiceOver reads the selected result and its shortcut, if assigned. Keyboard focus stays in the search field.
+Group headings label the results. When an arrow key changes the selection, Corta asks VoiceOver to announce the new result and any assigned shortcut. Keyboard focus stays in the search field.
 
 ## macOS integration
 
@@ -1498,7 +1525,7 @@ Group headings label the results. While you use the arrow keys, VoiceOver reads 
 Corta does the fast thing on its own; nothing here needs a setting. This is
 what it does, so you know what to expect.
 
-- **Typing gets the panel's full refresh rate.** While you type, paste or
+- **Typing requests the panel’s full refresh rate.** While you type, paste or
   compose with an input method, Corta asks for the display's maximum frame
   rate — 120 Hz on a ProMotion panel — and lets it settle a second after the
   last key. Low Power Mode, an inactive window and thermal pressure lower the
@@ -1542,7 +1569,7 @@ as supported:
 
 Settings is a sidebar of categories, the way System Settings is laid out:
 
-- **General** — the new-window size, restoring windows, confirming close,
+- **General** — [App Language](#language) (`app-language`), the new-window size, restoring windows, confirming close,
   panes (*Keep panes equal in size*, *Split along the longer side*),
   notifications and agents (program notices, agent status, more agent
   programs, long-task notifications) and updates.
@@ -1558,7 +1585,9 @@ Settings is a sidebar of categories, the way System Settings is laid out:
   while a program owns the mouse, copy on select and focus following the mouse.
 - **Shortcuts** — every command's key; a reset arrow appears beside one you
   have changed.
-- **Connections** — Connect to Host, and saved presets.
+- **Connections** — Connect to Host, server environments and saved presets.
+- **Workspaces** — saved layouts and remote projects.
+- **Simulators** — Android resource profile, CLI permission limits and optional agent instructions.
 - **Privacy & Security** — clipboard writes from programs (OSC 52), Secure
   Keyboard Entry, the directory history, recent hosts and the space dropped-file
   copies take.

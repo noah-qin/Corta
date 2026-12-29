@@ -161,7 +161,10 @@ export async function generate() {
       copied.add(target);
       return `${basePath}/content-assets/${target}${suffix}`;
     }
-    return `${repository}/blob/main/${target}${suffix}`;
+    const directory = fs
+      .statSync(path.join(contentRoot, target), { throwIfNoEntry: false })
+      ?.isDirectory();
+    return `${repository}/${directory ? "tree" : "blob"}/main/${target}${suffix}`;
   };
   for (const lang of languages) {
     for (const doc of documents) {

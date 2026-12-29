@@ -12,7 +12,7 @@
 > [Espaces de travail · English](../../USER-GUIDE.md#workspaces)
 > Les indications sur les connexions SFTP, le partage, la reprise des transferts et le retour à l’ancienne disposition des fenêtres suivent la version anglaise `1ed577c6`.
 > Langue de l’app · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
-> La section [Simulateurs mobiles](../../USER-GUIDE.md#mobile-simulators) suit le texte anglais du commit `7bef5a2d222173ead842bcbe96bc84a4e9db1bb2`.
+> V2 · [English `1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/docs/USER-GUIDE.md)
 
 Tout ce que fait Corta, et comment y accéder. Chaque section indique où se trouve la fonctionnalité — un menu, un
 raccourci, un réglage — et renvoie à la référence qui donne les détails. Les raccourcis sont ceux par défaut, et tous
@@ -53,6 +53,8 @@ sauf Rechercher le suivant et Rechercher le précédent peuvent être modifiés 
 <a id="install-and-update"></a>
 
 ## Installer et mettre à jour
+
+Avant d’essayer la V2, quittez Corta et sauvegardez `~/.config/corta/config` et `~/Library/Application Support/Corta/`, y compris les modifications non envoyées. Les raccourcis personnalisés priment sur les nouvelles valeurs par défaut. La valeur `copy-on-select-local-only = false` enregistrée est conservée.
 
 Pour [retrouver la disposition des fenêtres de la v1.9.2](#restore-a-v192-layout), conservez les deux fichiers avant toute désinstallation.
 
@@ -317,6 +319,8 @@ Avec les versions compatibles, le téléphone replié apparaît plus grand sans 
 
 Après une rotation ou un pliage, utilisez `find` pour actualiser la position du contrôle. Les coordonnées des gestes dans la CLI ont pour origine le coin supérieur gauche de l’écran visible.
 
+Masquer la barre latérale laisse l’appareil en marche. **Éteindre** l’arrête pour toutes les fenêtres et toutes les apps. Terminez l’exportation des enregistrements avant de redémarrer, d’effacer ou de supprimer un appareil. Si la sélection change avant la confirmation, actualisez la liste et vérifiez à nouveau la cible. Corta conserve les images disque Android s’il ne peut pas confirmer l’arrêt de l’appareil ou vérifier la concordance entre l’index, le répertoire et l’identifiant de l’appareil. Gérez les AVD dont vous avez personnalisé l’emplacement dans Android Studio.
+
 Android demande par défaut 2 Gio de mémoire pour le système invité et conserve la résolution et la fréquence de rafraîchissement. Pour les scripts et agents IA, activez `simulator-cli`, désactivé par défaut, puis ouvrez un nouveau volet.
 
 Si `corta sim capabilities` affiche `pinch`, utilisez `corta sim pinch out` pour agrandir le contenu dans l’app iOS et `corta sim pinch in` pour le réduire. Le pincement sur le trackpad règle le zoom de l’aperçu.
@@ -324,6 +328,8 @@ Si `corta sim capabilities` affiche `pinch`, utilisez `corta sim pinch out` pour
 Sur Android avec capteur de charnière, choisissez la position ou l’angle dans les options d’affichage. La rotation préserve le verrouillage de l’écran. Faites glisser avec Option pour simuler deux doigts.
 
 Pour agrandir, double-cliquez en maintenant Commande ou écartez deux doigts sur le pavé tactile. Cliquez sur le facteur de zoom en haut pour ajuster la vue. L’aperçu Android demande davantage de pixels dans la limite de la résolution de l’écran actif. Les captures conservent la résolution de l’appareil.
+
+Dans le même volet, consultez `corta sim status --json` et utilisez `--expect-udid` + `--selection-epoch` pour détecter un changement de sélection. En cas de `DEVICE_CHANGED`, vérifiez à nouveau la cible. Pour les angles intermédiaires du Duo avec `corta sim hinge`, il faut le [lanceur de tests](../../../scripts/simulator-runner/README.md) facultatif pour iOS 27.3 ou version ultérieure.
 
 [Configuration et commandes](../../CONFIGURATION.md#simulator-testing) · [Mesures](../../PERFORMANCE.md#android-emulator-measurements)
 
@@ -515,6 +521,8 @@ recevoir la touche Tab. Sans l’intégration, le shell garde son propre comport
 <a id="language"></a>
 
 ### Langue
+
+L’aide et « À propos de Corta » ouvrent le guide anglais de `main`. Sélectionnez une traduction en haut de page. Le site propose un lien distinct vers le guide de la version publiée si le tag le contient.
 
 Dans **Réglages ▸ Général ▸ Langue de l’app**, choisissez l’anglais, le chinois simplifié ou traditionnel,
 le japonais, le coréen, l’allemand, le français, l’espagnol ou le portugais du Brésil. **Suivre le système** utilise
@@ -832,6 +840,8 @@ Dans **Shell ▸ Terminal et connexion ▸ Environnements serveur…**, saisisse
 
 Confirmez chaque collage en production, même si les avertissements ordinaires sont désactivés. Une règle de production impose aussi la confirmation pour les destinations distantes non vérifiées, y compris certaines connexions SSH manuelles. Un changement de cible protégée ou de groupe de processus au premier plan annule le collage. L’éditeur distant géré avertit avant un envoi en production et propose l’annulation par défaut. La saisie directe et les scripts échappent à ces contrôles.
 
+L’exécution depuis l’historique et le remplacement ou la suppression dans le navigateur SFTP ne déclenchent aucune alerte supplémentaire liée à la production. Vérifiez la destination.
+
 <a id="link-a-remote-project"></a>
 
 ### Lier un projet distant
@@ -844,6 +854,7 @@ Confirmez chaque collage en production, même si les avertissements ordinaires s
 ![Un espace de travail local lié à un dossier de projet distant](../../brand/remote-projects.png)
 
 **Vérifier les copies** compare les fichiers locaux à leurs dernières versions distantes connues. La vérification fonctionne hors ligne et ne détecte pas une modification plus récente sur le serveur. Une copie dont l’envoi a été ignoré peut encore contenir des modifications locales. Un fichier en cours d’utilisation peut déjà correspondre au dernier téléchargement. La liste distingue les copies non vérifiées, les conflits et les transferts. Utilisez les invites habituelles de l’édition distante pour décider quoi envoyer. Revérifiez après des modifications.
+Chaque vérification peut lire 256 MiB au total pour le projet. Une copie qui dépasse le quota restant peut apparaître comme non vérifiée.
 
 **Supprimer le lien…** oublie uniquement cette association. Les liens sont indépendants des dispositions enregistrées, vous pouvez donc encore en supprimer un après avoir effacé l’espace de travail. Ils sont aussi accessibles depuis **Réglages ▸ Espaces de travail ▸ Projets distants…**.
 
@@ -957,11 +968,15 @@ grande que le volet est réduite pour y tenir.
 
 ## Créer un appareil et rechercher des apps
 
+**Vérifiez la cible.** Chaque fenêtre a sa propre sélection. Changer d’appareil n’interrompt pas le démarrage en cours. Déposez une `.app` pour simulateur ou un `.apk` Android sur l’aperçu correspondant. Corta installe l’app et tente de la lancer. Avant de la désinstaller, vérifiez le nom, l’identifiant et l’appareil. Ses données seront également supprimées.
+
+Testez l’apparence, la taille du texte ou une position simulée avec l’**Inspecteur**. Attendez la fin de l’opération et vérifiez le résultat sur l’appareil. En cas d’échec, vous pouvez réessayer.
+
 Pour créer un iPad, la version de Xcode sélectionnée doit proposer un environnement d’exécution iOS installé et un modèle d’iPad compatible.
 
 Dans le menu Présentation, choisissez **Afficher ou masquer les simulateurs**. Sélectionnez un appareil ou cliquez sur **Nouveau simulateur**. Pour Android, vérifiez le niveau d’API, l’architecture et la variante de l’image.
 
-Sur un appareil en marche, ouvrez **Apps** et saisissez une partie du nom ou de l’identifiant. Le champ reste actif après effacement. Après une installation, choisissez **Actualiser la liste des apps**.
+Sur un appareil en marche, ouvrez **Apps installées** et saisissez une partie du nom ou de l’identifiant. Le champ reste actif après effacement. Après une installation, choisissez **Actualiser la liste des apps**.
 
 <a id="the-command-palette"></a>
 
@@ -973,7 +988,7 @@ Tapez quelques lettres et appuyez sur Retour. Les lettres correspondent dans l�
 trouve aussi. Les commandes récemment exécutées apparaissent en premier. Cliquer sur une autre fenêtre ferme la palette et
 laisse cette fenêtre au premier plan. C’est le moyen le plus rapide d’atteindre les commandes sans raccourci par défaut.
 
-Les titres regroupent les résultats. Lorsque vous utilisez les flèches, VoiceOver lit le résultat sélectionné et son éventuel raccourci clavier. Le champ de recherche garde le focus.
+Les titres regroupent les résultats. Si une flèche change la sélection, Corta demande à VoiceOver d’annoncer le nouveau résultat et son éventuel raccourci clavier. Le champ de recherche garde le focus.
 
 <a id="macos-integration"></a>
 
@@ -996,7 +1011,7 @@ Les titres regroupent les résultats. Lorsque vous utilisez les flèches, VoiceO
 Corta fait de lui-même ce qui est rapide ; rien ici ne demande de réglage. Voici ce qu’il fait, pour que vous sachiez à
 quoi vous attendre.
 
-- **La frappe obtient la fréquence maximale de l’écran.** Pendant que vous tapez, collez ou composez avec une méthode de
+- **Pendant la frappe, Corta demande la fréquence maximale de l’écran.** Pendant que vous tapez, collez ou composez avec une méthode de
   saisie, Corta demande la fréquence d’images maximale de l’écran — 120 Hz sur un écran ProMotion — et la laisse
   redescendre une seconde après la dernière touche. Le mode économie d’énergie, une fenêtre inactive et la pression
   thermique abaissent de nouveau le plafond quand vous ne tapez pas ; une pression thermique critique le fait toujours.
@@ -1030,17 +1045,18 @@ ce même fichier, et le modifier à la main est tout aussi pris en charge :
 
 Les Réglages se présentent comme une barre latérale de catégories, à la manière de Réglages Système :
 
-- **Général** — la taille des nouvelles fenêtres, la restauration des fenêtres, la confirmation de fermeture, les
+- **Général** ([Langue de l’app](#language) · `app-language`) — la taille des nouvelles fenêtres, la restauration des fenêtres, la confirmation de fermeture, les
   notifications des tâches longues et les mises à jour.
-- **Apparence** — clair ou sombre, la police système à largeur fixe, la taille et un aperçu en direct, la forme et le
-  clignotement du curseur, et l’édition graphique des thèmes.
-- **Terminal** — l’historique, la limite de l’historique des commandes, le bip, les valeurs par défaut de la recherche,
-  la commande d’ouverture de fichier, l’intégration du shell, l’état du système facultatif et les détails de l’hôte local.
+- **Apparence** — mode clair ou sombre, police, taille, aperçu en direct, forme et clignotement du curseur, barre d’état inférieure et détails de l’hôte.
+- **Thèmes** — thèmes de chaque mode et éditeur graphique.
+- **Terminal** — historique de défilement et des commandes, largeur des caractères, bip, recherche, suggestions et repères, ouverture des fichiers et intégration du shell.
 - **Clavier et souris** — Utiliser Option comme Meta, la façon d’ouvrir les liens, la touche de modification qui
   sélectionne du texte quand un programme a la souris, la copie à la sélection, et les modes et couleurs de l’indicateur
   de source de saisie.
 - **Raccourcis** — la touche de chaque commande ; une flèche de réinitialisation apparaît à côté de celles que vous avez modifiées.
 - **Connexions** — Se connecter à un hôte et préréglages enregistrés.
+- **Espaces de travail** — dispositions enregistrées et projets distants.
+- **Simulateurs** — profil de ressources Android, limites des autorisations CLI et instructions facultatives pour les agents.
 - **Confidentialité et sécurité** — l’écriture dans le presse-papiers par les programmes (OSC 52), la Saisie clavier
   sécurisée, l’historique des dossiers et les hôtes récents.
 

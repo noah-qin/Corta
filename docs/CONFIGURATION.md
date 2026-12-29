@@ -438,6 +438,22 @@ step leaves their files alone. After a partial write, check the named
 tools and retry the remaining selections. Removing all managed rules
 requires confirmation and leaves other instructions in place.
 
+The optional rules are English instructions for external tools.
+Review the destination before installing or updating them. These files
+can affect other projects that use the same tool.
+
+| Tool | Instruction file |
+| --- | --- |
+| Claude Code | `~/.claude/CLAUDE.md` |
+| Codex | `~/.codex/AGENTS.md` |
+| Gemini CLI | `~/.gemini/GEMINI.md` |
+| Antigravity (`agy`) | `~/.agents/skills/corta-simulator/SKILL.md` |
+
+Installing instructions does not grant screen or input access. Revoking
+a pane’s permissions does not remove installed instructions. See
+[task-state compatibility](CONFORMANCE.md#cli-signal-compatibility) for
+the separate question of which tools report their own status.
+
 The Android sidebar starts in **Device frame**. In **Display options**,
 choose **Slim frame** for a narrow bezel or **Screen only** for the raw
 display. Duo keeps its own frame selection for that sidebar.
@@ -506,9 +522,37 @@ snapshot so the previous RAM setting cannot override the request. They can
 change boot time, app behaviour and background process retention. The host
 process also uses memory for graphics, the emulator and device state.
 
-The individual `simulator-cli-*` switches set upper bounds on temporary grants. A disabled purpose is unavailable in the permissions sheet. Turning it back on requires a fresh grant. Before the example using `sim run`, `wait` and `record`, grant control and screen access in the shell running those commands.
+#### Permissions and target selection
 
-Open a new shell after enabling `simulator-cli`. List devices with `corta sim list --booted --json`. For an offline device omit `--booted`. Use the exact UDID, including the case of the Android AVD name. Select another device with `run` before sending commands to it.
+The `simulator-cli-*` settings limit which permissions can be granted.
+Select the new regular pane and choose **Shell ▸ Terminal and Connection ▸
+Simulator Permissions…**. A grant lasts 15 minutes and is shared by
+processes using that pane’s credential. A new split needs its own grant.
+Turning a setting back on requires a fresh grant. Private panes receive
+no credential.
+
+| Access | Commands |
+| --- | --- |
+| Basic, with the CLI enabled | `list`, limited `status` and `capabilities` |
+| Screen access | `inspect`, `find`, `wait`, `assert`, `screenshot` and `record`, including status and retry |
+| Control | `run`, `launch`, `close`, `tap`, `swipe`, `pinch`, `key`, `text`, `home`, `back`, `rotate`, `fold`, `unfold`, `hinge`, where supported |
+| Installation and control | `run --app` with a simulator `.app` or an Android `.apk` |
+| Shutdown, disabled in Settings by default | `close --shutdown` for the selected, unshared device booted by Corta, after recording finishes |
+
+Check capabilities on a booted device with the needed grants. Screen
+access also affects reported dimensions, recording state and the iOS
+gesture list. A capability does not guarantee the guest app accepts a
+gesture or exposes an identifier.
+
+#### Run a test
+
+Grant control and screen access in the pane running this example.
+Set `DEVICE` to the exact device ID from the list and `APP_ID` to an
+installed app’s identifier. Replace the text and coordinates with
+values from that app. Use new output names under your home or temporary
+directory. Check each result before moving on.
+
+List devices with `corta sim list --booted --json`. For an offline device omit `--booted`. Use the exact UDID, including the case of the Android AVD name. Select another device with `run` before sending commands to it.
 
 ```sh
 corta sim run --udid "$DEVICE" --bundle-id "$APP_ID" --json
@@ -519,6 +563,28 @@ corta sim tap --udid "$DEVICE" --units normalized --x 0.5 --y 0.3 --json
 corta sim screenshot --udid "$DEVICE" --out "$PWD/page.png" --json
 corta sim record stop --udid "$DEVICE" --json
 ```
+
+With `--json`, check `ok` before using `data`. On failure inspect
+`error.code`. The CLI exits with 0 on success, 1 for a failed operation
+or IPC error, 2 for invalid arguments and 10 when the Corta connection
+is unavailable. A timeout can leave an action in progress.
+
+In a script, check `data.windowId`, `data.paneId` and `data.selectedDevice`
+from `corta sim status --json` after opening the sidebar. If a device
+is selected, compare its `udid` with the target and set `EPOCH` to its
+`selectionEpoch`. This example checks both before looking for a label.
+
+```sh
+corta sim find --text "Settings" --udid "$DEVICE" \
+  --expect-udid "$DEVICE" --selection-epoch "$EPOCH" --json
+```
+
+`--udid` names the command’s target. The two guards check the window’s
+existing selection, including a switch away and back in the same sidebar.
+On `DEVICE_CHANGED`, inspect the actual device and request fresh status
+before retrying. A request already delivered may have taken effect.
+On `PERMISSION_DENIED`, review the settings and the current pane’s grant.
+See [simulator IPC](SECURITY.md#410-local-simulator-ipc-simulator-cli).
 
 On a booted foldable, check `corta sim capabilities --udid "$DEVICE" --json`
 for `fold` and `unfold`. These actions require input permission. Finish
@@ -1115,6 +1181,7 @@ managed remote-edit copies. Their contents are not configuration keys.
 | `Configuration.columns`/`.rows` | same file | The grid a *new* window opens with | **Window-launch default** — read once, at the moment a window is created; changing it does nothing to windows already open |
 | `Configuration.presets` | same file | Named shell/directory/environment combinations | **Pane-launch configuration** — read once, at the moment a pane spawns from that preset; never re-applied afterwards (`docs/CONFIGURATION.md` §4a) |
 | `WorkspaceStore` | `workspaces.json` and `workspace-folders.plist` | Named layouts, tab and pane IDs, tab titles, preferred size, splits, selection, focus, confirmed starts and local folder bookmarks | **Saved workspaces** — explicit changes and automatic saves while open. Manage layouts under **Settings ▸ Workspaces**. Clear them under **Privacy & Security ▸ Local Data**. |
+| `RemoteProjectStore` | `remote-projects.json` | Workspace ID, SSH host or alias, optional username and port, alias flag and absolute remote folder | **Remote project links** — stored separately from layouts. [Remove the link](USER-GUIDE.md#link-a-remote-project) separately, even after deleting a workspace. |
 | `SessionRestore` | `state.json`, `state.failed-restore.json` after an interrupted restore, `state.unread.json` after an incomplete read, `state.pre-v2.json` before replacing a readable legacy layout | Window frames, split arrangement, optional workspace identity and unfinished pane choices | **Window/session state** — the most recent failed or unread arrangement is kept separately for recovery |
 | `DirectoryHistoryStore` | `directory-history.json` | Ranked recent directories | **Temporary interaction history** — gated by `directory-history`; clear it in Privacy & Security ▸ History |
 | `RecentHostsStore` | `recent-hosts.json` | Recently connected SSH/SFTP hosts | **Connection history** — clear it in Privacy & Security ▸ Recent hosts |
@@ -1138,7 +1205,13 @@ also handles a pending mapped folder or a local start without a path.
 Older arrangements open as ordinary windows. An
 unmatched or conflicting workspace ID leaves its window unbound.
 Removing a saved layout leaves window restoration and temporary
-arrangements intact. See [data at rest](SECURITY.md#5-data-at-rest).
+arrangements intact. Clearing workspaces also clears their folder bookmarks.
+Clearing workspaces or turning off restoration leaves the three recovery
+copies in place, with no automatic expiry. They may contain private paths.
+Keep your own pre-upgrade backup of the config and application data,
+including pending remote edits. A readable, supported, nonempty v0–v2
+layout is preserved before replacement. Corta reuses a byte-identical
+backup and leaves the original in place if preservation fails. See [data at rest](SECURITY.md#5-data-at-rest).
 
 **Returning to v1.9.2.** That version skips windows saved in formats 3
 and 4. To recover an earlier layout, quit Corta and look in

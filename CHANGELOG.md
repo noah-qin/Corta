@@ -10,8 +10,92 @@ Versioning for compatibility changes.
 
 ## [Unreleased]
 
+### Added
+
+- Choose a language for Corta in Settings ▸ General ▸ App Language. The
+  default follows macOS. Quit and reopen Corta to apply a change.
+- Private windows (⇧⌘N) keep their tabs and splits out of session restore,
+  saved workspaces, shared search and agent lists. They skip recent
+  directory and SSH host writes, automatic clipboard writes and simulator
+  CLI credentials. External programs can still keep their own records.
+- Quick Jump (⇧⌘J) brings live panes, workspaces, agent status, failures,
+  recent folders and Git worktrees into one search.
+- Find in Workspace can include other windows, filter by host, folder
+  or program, and search or copy completed command output.
+- Inspect errors from Recent Failures, use keyboard copy mode with
+  rectangular selection, or add a recent argument to a draft.
+- Recall the terminal with an optional global shortcut and configure
+  left and right Option keys, two-stroke shortcuts and font diagnostics.
+- Import selected iTerm2 and Ghostty settings with a preview and undo.
+- Mark SSH aliases as staging or production. Production rules require
+  explicit paste approval for matching and unverified remote sessions.
+- Test iOS and Android apps with simulator status, input, rotation, screen assertions and native MP4 capture from the bundled CLI. The sidebar adds frame styles, 2× zoom and separate tablet widths.
+
+- Automatic cleanup at launch leaves `space.json` in place. It removes
+  empty development `agent/` directories and stale
+  pipeline caches (`<UUID>.metallib`, legacy `QuadPipelines-*` archives,
+  and stale `.tmp` files) without following symlinks or touching user
+  backups.
+- Released dropped-file and SFTP drag staging copies now expire
+  automatically after 24 hours (checked at launch, hourly in the
+  background, and on new drops). Empty `DroppedFiles/` and
+  `SFTPDragStaging/` folders are reclaimed automatically once the last
+  copy is removed.
+- Reuse the last saved layout in another existing directory. Preview
+  each affected folder, open a temporary window, save a separate copy,
+  or update the saved paths after moving a project. Unresolved slots
+  can wait for a folder without starting a shell
+  ([#685](https://github.com/noah-qin/Corta/issues/685)).
+- Save a project window as a workspace with its tabs, split proportions,
+  focused panes and local start folders. Workspace names must contain
+  visible text and are unique regardless of case. Reopening a closed workspace
+  starts fresh shells in the saved folders. Move, resize or close the
+  window without changing that layout
+  ([#679](https://github.com/noah-qin/Corta/issues/679)).
+- Switch between project windows with ⌥⌘P or return to the previous
+  workspace with ⌥⌘B. Search saved names and folders from the command
+  palette. The title bar shows the current workspace, and the Agents
+  list shows the workspace, tab and pane for each task.
+- Review, rename and remove saved layouts from the switcher. Manage
+  or clear them in Settings ▸ Privacy & Security ▸ Local Data
+  ([#683](https://github.com/noah-qin/Corta/issues/683)).
+- Link a workspace to a host and remote folder in **Window ▸ Remote
+  Projects…**. Confirm before opening SSH or browsing the folder in
+  SFTP. Review local copies, skipped uploads and conflicts offline.
+  Opening the workspace leaves the connection manual
+  ([#687](https://github.com/noah-qin/Corta/issues/687)).
+- Review every tab, split, start folder and initial focus when saving
+  a workspace. Updates call out moved, changed, imported and removed
+  panes. Keep saved folders by default or select individual changes.
+  Press Tab to reach a pane and Space to review its start options.
+  Save As preserves the old layout and keeps the window running
+  ([#682](https://github.com/noah-qin/Corta/issues/682)).
+- Search terminal text from **Window ▸ Find in Workspace…**. A saved
+  workspace searches its live panes; an ordinary window searches its own
+  tabs. Select a matching line to reveal it in the original pane. Use
+  **Search Older** to replace the page with older retained output
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
+- Find recently failed commands across live windows from **Window ▸
+  Recent Failures…**. See the workspace, tab, pane and reported status.
+  Jump back to the original prompt without typing or running anything
+  ([#686](https://github.com/noah-qin/Corta/issues/686)).
+- Workspace windows check that every saved tab fits before opening.
+  When several tabs need more space, scroll through their names and
+  minimum sizes with Retry and Cancel always in reach.
+  A missing directory, remote connection or custom preset waits for
+  your choice in its own pane. Expand the folder path to inspect or
+  copy it. Retry, pick a folder or use a local terminal once without
+  changing the saved layout
+  ([#681](https://github.com/noah-qin/Corta/issues/681)).
+
 ### Changed
 
+- The website pairs the blue app icon with a new light and dark layout.
+  Watch a split terminal at work in a new 2× recording, pause it or
+  open the full video. Reduce Motion starts with a still frame.
+- The simulator setup guide identifies which examples need access
+  in the current pane. The shutdown button explains its effect on
+  other windows and apps sharing the device.
 - Cancelling sign-in in one file browser leaves other attempts to connect
   to the same host running. Shared SFTP downloads stay available while
   a sharing service finishes reading them.
@@ -187,86 +271,6 @@ Versioning for compatibility changes.
   Pending offline recovery cards, one-time local overrides and manual
   remote/preset slots remain preserved.
 
-### Added
-
-- Choose a language for Corta in Settings ▸ General ▸ App Language. The
-  default follows macOS. Quit and reopen Corta to apply a change.
-- Private windows (⇧⌘N) keep their tabs and splits out of session restore,
-  saved workspaces, shared search and agent lists. They skip recent
-  directory and SSH host writes, automatic clipboard writes and simulator
-  CLI credentials. External programs can still keep their own records.
-- Quick Jump (⇧⌘J) brings live panes, workspaces, agent status, failures,
-  recent folders and Git worktrees into one search.
-- Find in Workspace can include other windows, filter by host, folder
-  or program, and search or copy completed command output.
-- Inspect errors from Recent Failures, use keyboard copy mode with
-  rectangular selection, or add a recent argument to a draft.
-- Recall the terminal with an optional global shortcut and configure
-  left and right Option keys, two-stroke shortcuts and font diagnostics.
-- Import selected iTerm2 and Ghostty settings with a preview and undo.
-- Mark SSH aliases as staging or production. Production rules require
-  explicit paste approval for matching and unverified remote sessions.
-- Test iOS and Android apps with simulator status, input, rotation, screen assertions and native MP4 capture from the bundled CLI. The sidebar adds frame styles, 2× zoom and separate tablet widths.
-
-- Automatic cleanup at launch leaves `space.json` in place. It removes
-  empty development `agent/` directories and stale
-  pipeline caches (`<UUID>.metallib`, legacy `QuadPipelines-*` archives,
-  and stale `.tmp` files) without following symlinks or touching user
-  backups.
-- Released dropped-file and SFTP drag staging copies now expire
-  automatically after 24 hours (checked at launch, hourly in the
-  background, and on new drops). Empty `DroppedFiles/` and
-  `SFTPDragStaging/` folders are reclaimed automatically once the last
-  copy is removed.
-- Reuse the last saved layout in another existing directory. Preview
-  each affected folder, open a temporary window, save a separate copy,
-  or update the saved paths after moving a project. Unresolved slots
-  can wait for a folder without starting a shell
-  ([#685](https://github.com/noah-qin/Corta/issues/685)).
-- Save a project window as a workspace with its tabs, split proportions,
-  focused panes and local start folders. Workspace names must contain
-  visible text and are unique regardless of case. Reopening a closed workspace
-  starts fresh shells in the saved folders. Move, resize or close the
-  window without changing that layout
-  ([#679](https://github.com/noah-qin/Corta/issues/679)).
-- Switch between project windows with ⌥⌘P or return to the previous
-  workspace with ⌥⌘B. Search saved names and folders from the command
-  palette. The title bar shows the current workspace, and the Agents
-  list shows the workspace, tab and pane for each task.
-- Review, rename and remove saved layouts from the switcher. Manage
-  or clear them in Settings ▸ Privacy & Security ▸ Local Data
-  ([#683](https://github.com/noah-qin/Corta/issues/683)).
-- Link a workspace to a host and remote folder in **Window ▸ Remote
-  Projects…**. Confirm before opening SSH or browsing the folder in
-  SFTP. Review local copies, skipped uploads and conflicts offline.
-  Opening the workspace leaves the connection manual
-  ([#687](https://github.com/noah-qin/Corta/issues/687)).
-- Review every tab, split, start folder and initial focus when saving
-  a workspace. Updates call out moved, changed, imported and removed
-  panes. Keep saved folders by default or select individual changes.
-  Press Tab to reach a pane and Space to review its start options.
-  Save As preserves the old layout and keeps the window running
-  ([#682](https://github.com/noah-qin/Corta/issues/682)).
-- Search terminal text from **Window ▸ Find in Workspace…**. A saved
-  workspace searches its live panes; an ordinary window searches its own
-  tabs. Select a matching line to reveal it in the original pane. Use
-  **Search Older** to replace the page with older retained output
-  ([#686](https://github.com/noah-qin/Corta/issues/686)).
-- Find recently failed commands across live windows from **Window ▸
-  Recent Failures…**. See the workspace, tab, pane and reported status.
-  Jump back to the original prompt without typing or running anything
-  ([#686](https://github.com/noah-qin/Corta/issues/686)).
-- Workspace windows check that every saved tab fits before opening.
-  When several tabs need more space, scroll through their names and
-  minimum sizes with Retry and Cancel always in reach.
-  A missing directory, remote connection or custom preset waits for
-  your choice in its own pane. Expand the folder path to inspect or
-  copy it. Retry, pick a folder or use a local terminal once without
-  changing the saved layout
-  ([#681](https://github.com/noah-qin/Corta/issues/681)).
-
-### Changed
-
 - Reduced terminal hot-path overhead across parsing, scrolling, PTY
   draining, and rendering: single-step region scrolls use bitwise moves
   within one buffer borrow, simple CSI sequences take a fast-path
@@ -290,6 +294,30 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Long paste warnings show the first line when they open and leave the
+  preview where you scroll it.
+- Short-lived commands keep their final output even when the terminal
+  is delayed during startup.
+- Settings keeps unsaved changes available for Retry after the file
+  becomes readable again or an oversized configuration is shortened.
+  Rapidly undoing and redoing several workspace renames preserves order.
+- Find and tab renaming leave uncommitted text to the input method.
+  The simulator keyboard also yields to text input and open popovers.
+- Switching from the native iPhone frame to a compact preview keeps the
+  same device visible while its first frame arrives. Input stays off
+  during the handoff. A stalled single-screen stream can recover.
+  Rotated tablet previews align their frame and touch overlay to the
+  same display pixels.
+- Android app actions recheck the selected emulator. Concurrent pastes
+  from the sidebar and command line keep their text and key events
+  together on that emulator.
+- Simulator management rechecks the target after confirmation and waits
+  for pending recording exports. Android erase and delete stop if Corta
+  cannot confirm shutdown or match the AVD index to its storage.
+- Closing a pane reaps a child that ignores hangup even if the terminal
+  reader failed or never started.
+- A failed render or copy encoder no longer advances the completion
+  counter for work that was never submitted.
 - Android recordings now keep the final screen visible until Stop, even
   when the emulator stops sending new frames on a still screen.
 - Settings offers Retry after an update check fails. Check for Updates

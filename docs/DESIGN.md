@@ -23,14 +23,15 @@ conflicts with a row here, the row wins.
 | Platform     | **macOS only**                    | A single target lets us use the fastest native API directly       |
 | Performance  | **First priority**                | The bottleneck is the GPU pipeline design, not the language       |
 | Complexity   | **Small, not heavy**              | Anything the OS or tmux can do, we do not reimplement             |
-| Language     | **Pure Swift**                    | One language end to end, no FFI, memory layout tuned for the grid |
+| Language     | **Swift terminal core**           | Direct control of parser and grid memory layout |
 | Rendering    | **Metal** (no wgpu/abstraction)   | One platform needs no portability layer                           |
 | Text shaping | **Core Text**                     | Best CJK fallback, emoji and ligature quality on macOS            |
 | Shell / IME  | **AppKit** (SwiftUI optional)     | CJK input, clipboard and key handling come for free               |
 
 **The accepted core trade-off:** we write the VT parser ourselves. In
-exchange we get zero FFI, the tightest possible system integration, and a
-single-language codebase. The cost is maintaining protocol correctness,
+exchange the parser and grid share Swift’s memory model and have no
+third-party dependencies. The app uses Metal shaders and a small
+[Darwin ABI wrapper](DECISIONS.md#d02--pure-swift-no-ffi) for `shm_open`. The cost is maintaining protocol correctness,
 resource limits and a regression suite alongside the parser.
 
 ---
@@ -255,6 +256,10 @@ Xcode filesystem-synchronized groups; SwiftPM discovers sources recursively.
 | --- | --- |
 | `Corta/DesignSystem/` | Shared colors, shapes, spacing, action styles and adaptive content surfaces. See the [design system](DESIGN-SYSTEM.md). |
 | `Corta/Simulator/` | Device discovery, sidebar, display, installed apps and local simulator control. Setup lives in Settings. |
+| `Corta/Simulator/Android/` | SDK and AVD discovery, emulator lifecycle, display streams, input and recording. |
+| `Corta/IPC/` | Local socket server, per-pane authorization, simulator routing and inspection queries. |
+| `Corta/Integrations/` | Optional simulator instructions for external coding agents. |
+| `CortaTerminal/Sources/CortaIPC/`, `corta/`, `corta-sim-ax/` | Shared request types, argument parser, CLI client and separate iOS accessibility helper. |
 | `Corta/Window/Splits/` | Split tree, split controller, pane dragging and drop planning |
 | `Corta/Window/Tabs/` | Tabs, tab strip, tab icons and waiting-pane queue |
 | `Corta/Window/CommandPalette/`, `CommandHistory/`, `Navigation/`, `StatusBar/` | Palette and agent directory, history UI, Quick Jump and worktrees, system metrics and status UI |
@@ -262,6 +267,8 @@ Xcode filesystem-synchronized groups; SwiftPM discovers sources recursively.
 | `Corta/Window/` | Window controller, content composition, restore and shared window UI |
 | `Corta/Remote/Connection/`, `Authentication/` | Host selection, connection consent, SSH targets and askpass |
 | `Corta/Remote/Browser/`, `Transfers/`, `Editing/` | SFTP browser, transfer queue and managed remote-file editing |
+| `Corta/Remote/Projects/` | SSH destination and folder associations, project review and offline inspection. |
+| `Corta/Settings/Import/` | Translate supported iTerm2 and Ghostty settings for review. |
 | `Corta/Settings/Configuration/` | Configuration values, keys, store, bell mode and presets |
 | `Corta/Settings/Pages/`, `Components/`, `Previews/` | Settings pages and model, shared controls and visual previews |
 | `Corta/Settings/Themes/`, `Shortcuts/` | Theme values and editor; keybindings, command metadata and shortcut UI |
@@ -270,7 +277,7 @@ Xcode filesystem-synchronized groups; SwiftPM discovers sources recursively.
 | `CortaTerminal/Sources/CortaTerminal/Session/` | PTY, spawn, environment, session lifecycle and I/O |
 | `CortaTerminal/Sources/CortaTerminal/Text/`, `Graphics/` | Width tables, text lookup, selection and search; image protocols and budgets |
 | `CortaTerminal/Sources/CortaTerminal/Input/`, `ShellIntegration/`, `Support/` | Keyboard protocol; command records, history and remote context; duration and version helpers |
-| `CortaTests/` | `App`, `Window`, `Pane`, `TerminalView`, `Renderer`, `Remote`, `Settings` and `Shell` tests; shared helpers in `Support` |
+| `CortaTests/` | `App`, `Window`, `Pane`, `TerminalView`, `Renderer`, `Remote`, `Settings`, `Shell` and `Simulator` tests; shared helpers in `Support` |
 
 `TerminalPaneViewController.swift` is in `Corta/Pane/`, next to the pane's
 collaborators. Renderer reference PNGs live beside their tests in
@@ -366,6 +373,24 @@ has no role in selecting a display, mapping touches or routing capture.
 Screen only uses Corta's Metal preview and gesture mapping. A screenshot
 or recording reads guest pixels directly. See [the switching checks](TESTING.md#simulator-presentation-and-cli-verification).
 
+Device discovery is shared. Selection, zoom and presentation belong to
+each window. A `SimulatorActionTarget` holds the device ID, platform,
+selection epoch and sidebar session. The UI checks that identity before applying
+delayed actions and results. Closing a sidebar invalidates its outstanding
+UI work even if the same device stays selected. A boot already in progress
+can continue. `SimulatorRecordings` coordinates recording ownership and
+panel changes across windows and CLI panes.
+
+The bundled `corta` client parses a fixed set of commands. The local
+socket server associates a request with the originating regular pane.
+`SimulatorAuthorization` intersects that pane’s temporary grants with
+the enabled settings. `CortaIPCRouter` resolves the owning window and
+applies optional selection guards. On iOS, `corta-sim-ax` runs separately
+for native accessibility queries and supported text insertion. The
+[optional XCUI companion](../scripts/simulator-runner/README.md) runs
+in the simulator’s test session. See [CLI usage](CONFIGURATION.md#simulator-testing)
+and [IPC boundaries](SECURITY.md#410-local-simulator-ipc-simulator-cli).
+
 ## 5. Milestones
 
 The original M1–M10 plan and its measurements are preserved in
@@ -384,7 +409,7 @@ Explicitly out of scope. Each has been considered and rejected.
 | Built-in multiplexer (daemon, attach/detach)  | tmux exists and is better; heaviest possible feature        |
 | Cross-platform                                | Forfeits Metal and Core Text, the entire premise            |
 | tmux control mode (`-CC`)                     | A second protocol *and* a second window model; same cost class as building a multiplexer |
-| AI features, command blocks, cloud sync       | Conflicts with "small, not heavy"                           |
+| Built-in AI, command blocks, cloud sync | Coding agents run as external terminal programs. Draft previews, terminal status signals and opt-in simulator instructions are described in the [user guide](USER-GUIDE.md#coding-agent-state-and-program-notifications). |
 | Automation that runs commands (a "run this" intent or URL) | An external input reaching a child's stdin; `SECURITY.md` §4.6. Opening a window in a folder ships; execution does not |
 | Implementing SSH or git                       | They are programs running on a PTY; rendering correctly is the whole job |
 | Bidirectional text (RTL)                      | Large complexity, and a security footgun (see `SECURITY.md`) |

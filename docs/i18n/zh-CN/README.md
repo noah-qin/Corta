@@ -34,7 +34,7 @@ Metal 4 渲染 · 原生中日韩输入法 · SSH、SFTP 与远程编辑
 </div>
 
 > 译文最初基于英文版 [README.md](../../../README.md) 的提交
-> [`bdcf6da`](https://github.com/noah-qin/Corta/blob/bdcf6daab52425e20f6e953a1b0de152d2dfe2bf/README.md)。
+> [`1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/README.md)。
 > V2 相关内容已根据开发分支更新。如有出入，以英文版为准。
 
 ## 安装
@@ -78,11 +78,12 @@ shasum -a 256 -c Corta-x.y.z.dmg.sha256
 | | |
 | :--- | :--- |
 | **快速跳转** | **V2 正在开发中。** 按 ⇧⌘J [查找窗格、工作区或 Git 工作树](USER-GUIDE.md#quick-jump-and-git-worktrees)。[跨窗口搜索输出时，可按主机、目录或程序筛选。](USER-GUIDE.md#search-output-across-windows) |
-| **模拟器** | 把 iOS 或 Android 模拟器放在终端旁，按名称或标识符查找已安装的应用。 |
+| **工作区** | 保存项目的标签页、分屏和起始目录。按 ⌥⌘P [切换工作区](USER-GUIDE.md#workspaces)。重新打开已关闭的布局时会启动新的 shell。 |
+| **模拟器** | 在终端旁[测试 iPhone、iPad 或 Android 模拟器](USER-GUIDE.md#mobile-simulators)。按名称或标识符找应用，保存 PNG 截图或 MP4 录像。 |
 | **原生 Mac 输入** | 通过 AppKit 支持中日韩输入法组字、Core Text 字体回退、VoiceOver 和安全键盘输入。可分别设置左右 Option 键，绑定两段式快捷键，或用全局快捷键唤回已打开的普通窗口。 |
 | **快，而且有证据** | 调整窗格大小时，终端会复用未变化的回滚记录，分批压缩重排后的行。短按键序列可直接写入空闲的伪终端。 |
 | **内置远程工作流** | 沿用系统 OpenSSH 配置。按 ⌘F 筛选 SFTP 文件，在本地编辑，上传前检查冲突。标记生产主机后，粘贴前需确认。 [按空格键快速查看，或共享下载的副本。](USER-GUIDE.md#preview-or-share-an-sftp-file) |
-| **快速定位设置** | 按配置键或快捷键名称搜索。导入 iTerm2 或 Ghostty 设置前，可预览支持的选项并逐项选择。 |
+| **快速定位设置** | 按配置键或快捷键名称搜索。导入 iTerm2 或 Ghostty 设置前，可预览支持的选项并逐项选择。 可单独[选择界面语言](USER-GUIDE.md#language)，不改变 shell 的语言环境。 |
 | **预览代理草稿** | 查看失败命令的错误，或把最近用过的参数加入草稿。将输出交给 AI 代理前，请检查脱敏预览中是否还有敏感信息。添加到草稿不会自动发送。 |
 | **管理本地副本** | 用键盘框选并复制文本。自动复制的选区默认仅留在这台 Mac 上。删除本地副本前，可检查尚未上传的远程文件修改。 |
 | **私密窗口** | 按 ⇧⌘N 打开[私密窗口](USER-GUIDE.md#private-sessions-and-sharing)。它不参与会话恢复或跨窗口搜索。Shell 和远程服务仍可能自行保留记录。 |
@@ -104,6 +105,8 @@ Corta 只做 macOS，不支持 tmux 控制模式、内置 AI 和脚本引擎，�
 ### [移动设备模拟器](USER-GUIDE.md#mobile-simulators)
 
 在终端旁测试 iOS 和 Android 应用，可保存 PNG 截图和 MP4 录像。
+
+iPhone、iPad 和 Duo 需要 Xcode 与兼容的模拟器运行时。Android 需要 SDK 模拟器、平台工具和系统镜像。[`corta sim`](USER-GUIDE.md#simulator-cli-permissions) 自动化默认关闭，使用侧边栏无需开启。
 
 ## 按你的方式来
 

@@ -12,7 +12,7 @@
 > [Arbeitsbereiche · English](../../USER-GUIDE.md#workspaces)
 > Die Hinweise zu SFTP-Verbindungen, Teilen, Fortsetzen und zur Rückkehr zum früheren Fensterlayout folgen der englischen Fassung `1ed577c6`.
 > App-Sprache · [English `17080fe7`](https://github.com/noah-qin/Corta/blob/17080fe79d85305012bd485831c950ef475c54a0/docs/USER-GUIDE.md#language)
-> Der Abschnitt [Mobile Simulatoren](../../USER-GUIDE.md#mobile-simulators) entspricht dem englischen Stand von Commit `7bef5a2d222173ead842bcbe96bc84a4e9db1bb2`.
+> V2 · [English `1a04fd08`](https://github.com/noah-qin/Corta/blob/1a04fd08358ca0f4c9b386a30958766b843e99c0/docs/USER-GUIDE.md)
 
 Alles, was Corta kann, und wie du es erreichst. Jeder Abschnitt sagt, wo die Funktion zu finden ist – ein Menü, ein
 Kurzbefehl, eine Einstellung – und verweist auf die Referenz mit den Details. Die Kurzbefehle sind die Standardwerte,
@@ -53,6 +53,8 @@ und alle außer „Nächsten suchen“ und „Vorherigen suchen“ lassen sich �
 <a id="install-and-update"></a>
 
 ## Installieren und aktualisieren
+
+Beende Corta vor dem ersten Start von V2 und sichere `~/.config/corta/config` und `~/Library/Application Support/Corta/` einschließlich noch nicht hochgeladener Änderungen. Eigene Kurzbefehle haben Vorrang vor neuen Vorgaben. Ein gespeichertes `copy-on-select-local-only = false` bleibt erhalten.
 
 Für die [Fensteranordnung aus v1.9.2](#restore-a-v192-layout) brauchst du die Sicherung. Bewahre beide Dateien auf, bevor du Corta deinstallierst.
 
@@ -318,6 +320,8 @@ Bei kompatiblen Versionen erscheint das zugeklappte Gerät größer. Die Auflös
 
 Rufen Sie nach dem Drehen oder Falten mit `find` die aktuelle Position des Steuerelements ab. Die CLI verwendet für Tipp- und Wischgesten die linke obere Ecke des sichtbaren Displays als Ursprung.
 
+Wenn du die Seitenleiste ausblendest, läuft das Gerät weiter. **Ausschalten** stoppt es für alle Fenster und Apps. Schließe den Export deiner Aufnahmen ab, bevor du ein Gerät neu startest, löschst oder seine Daten entfernst. Ändert sich die Auswahl vor der Bestätigung, aktualisiere die Liste und prüfe das Ziel erneut. Corta lässt Android-Disk-Images unverändert, wenn sich das Ausschalten oder die Übereinstimmung von Index, Verzeichnis und Geräte-ID nicht bestätigen lässt. Verwalte AVDs mit benutzerdefiniertem Speicherort in Android Studio.
+
 Android fordert standardmäßig 2 GiB Gast-RAM an und behält Auflösung und Bildwiederholrate bei. Für Skripte und KI-Agenten aktiviere das standardmäßig ausgeschaltete `simulator-cli` und öffne einen neuen Bereich.
 
 Wenn `corta sim capabilities` den Eintrag `pinch` enthält, vergrößert `corta sim pinch out` die Ansicht in der iOS-App und `corta sim pinch in` verkleinert sie. Auf dem Trackpad zoomt die Geste die Vorschau.
@@ -325,6 +329,8 @@ Wenn `corta sim capabilities` den Eintrag `pinch` enthält, vergrößert `corta 
 Bei Android-Geräten mit Scharniersensor lassen sich in den Anzeigeoptionen Faltposition und Winkel wählen. Drehen behält die Rotationssperre bei. Ziehen mit der Wahltaste simuliert zwei Finger.
 
 Zum Vergrößern mit gedrückter Befehlstaste doppelklicken oder zwei Finger auf dem Trackpad auseinanderziehen. Ein Klick auf den Zoomfaktor oben setzt die Ansicht zurück. Die Android-Vorschau lädt bei Bedarf mehr Pixel bis zur Auflösung des aktiven Displays. Screenshots behalten die Geräteauflösung.
+
+Frage im selben Bereich `corta sim status --json` ab. Mit `--expect-udid` + `--selection-epoch` lassen sich Änderungen der Auswahl erkennen. Prüfe bei `DEVICE_CHANGED` das Ziel erneut. Für Zwischenwinkel am Duo mit `corta sim hinge` brauchst du den optionalen [Test-Runner](../../../scripts/simulator-runner/README.md) für iOS 27.3 oder neuer.
 
 [Konfiguration und Befehle](../../CONFIGURATION.md#simulator-testing) · [Messwerte](../../PERFORMANCE.md#android-emulator-measurements)
 
@@ -513,6 +519,8 @@ Ohne die Integration behält die Shell ihr eigenes Tab-Verhalten.
 <a id="language"></a>
 
 ### Sprache
+
+Hilfe und „Über Corta“ öffnen das englische Handbuch von `main`. Wähle oben eine Übersetzung. Die Website verlinkt die Anleitung zur Veröffentlichung separat, wenn sie im jeweiligen Tag vorliegt.
 
 Unter **Einstellungen ▸ Allgemein ▸ App-Sprache** stehen Englisch, vereinfachtes und traditionelles Chinesisch,
 Japanisch, Koreanisch, Deutsch, Französisch, Spanisch und brasilianisches Portugiesisch zur Wahl.
@@ -827,6 +835,8 @@ Trage unter **Shell ▸ Terminal und Verbindung ▸ Serverumgebungen…** etwa `
 
 Bestätige jedes Einfügen in Produktion, auch bei abgeschalteten normalen Warnungen. Mit einer Produktionsregel gilt das auch für ungeklärte entfernte Ziele, etwa manuell gestartetes SSH. Wechselt das geschützte Ziel oder die Vordergrundprozessgruppe, wird das Einfügen abgebrochen. Der verwaltete Remote-Editor warnt vor Produktionsuploads und wählt standardmäßig Abbrechen. Direkte Eingaben und Skripte sind ausgenommen.
 
+Beim Ausführen aus dem Verlauf und beim Überschreiben oder Löschen im SFTP-Browser gibt es keine zusätzliche Produktionswarnung. Prüfe selbst das Ziel.
+
 <a id="link-a-remote-project"></a>
 
 ### Ein entferntes Projekt verknüpfen
@@ -839,6 +849,7 @@ Bestätige jedes Einfügen in Produktion, auch bei abgeschalteten normalen Warnu
 ![Ein lokaler Arbeitsbereich, verknüpft mit einem entfernten Projektordner](../../brand/remote-projects.png)
 
 **Kopien prüfen** vergleicht lokale Dateien mit den zuletzt bekannten entfernten Versionen. Die Prüfung läuft offline und erkennt keine neuere Serveränderung. Eine übersprungene Übertragung kann weiterhin lokale Änderungen enthalten. Eine Datei in Verwendung kann bereits der letzten Kopie entsprechen. Die Liste kennzeichnet nicht prüfbare Kopien, Konflikte und Übertragungen getrennt. Entscheide in den normalen Hinweisen der entfernten Bearbeitung, was hochgeladen wird. Prüfe nach Änderungen erneut.
+Pro Prüfung können insgesamt 256 MiB für das Projekt gelesen werden. Kopien, die das verbleibende Limit überschreiten, können ungeprüft bleiben.
 
 **Link entfernen…** vergisst nur diese Zuordnung. Links sind unabhängig von gespeicherten Layouts, daher kannst du einen Link auch nach dem Löschen des Arbeitsbereichs entfernen. Du erreichst sie unter **Einstellungen ▸ Arbeitsbereiche ▸ Entfernte Projekte…**.
 
@@ -951,11 +962,15 @@ Bereich ist, wird passend skaliert.
 
 ## Geräte erstellen und Apps finden
 
+**Prüfe das Ziel.** Jedes Fenster hat seine eigene Geräteauswahl. Beim Wechsel startet das bisherige Gerät weiter. Ziehe eine Simulator-`.app` oder Android-`.apk` auf die passende Vorschau. Corta installiert die App und versucht, sie zu starten. Prüfe vor der Deinstallation Name, Kennung und Gerät. Die App-Daten werden ebenfalls gelöscht.
+
+Teste Darstellung, Textgröße oder einen simulierten Standort im **Inspektor**. Warte das Ergebnis ab und prüfe es auf dem Gerät. Fehlgeschlagene Vorgänge lassen sich wiederholen.
+
 Für ein iPad muss das ausgewählte Xcode eine installierte iOS-Laufzeit und ein damit kompatibles iPad-Modell anbieten.
 
 Wähle im Menü „Darstellung“ den Eintrag **Simulator-Seitenleiste ein-/ausblenden**. Wähle ein Gerät oder **Neuer Simulator**. Prüfe bei Android die API-Stufe, die Architektur und die Variante des Systemabbilds.
 
-Öffne auf dem laufenden Gerät **Apps** und gib einen Teil des Namens oder der Kennung ein. Nach dem Leeren bleibt der Fokus im Suchfeld. Wähle nach einer Installation **App-Liste aktualisieren**.
+Öffne auf dem laufenden Gerät **Installierte Apps** und gib einen Teil des Namens oder der Kennung ein. Nach dem Leeren bleibt der Fokus im Suchfeld. Wähle nach einer Installation **App-Liste aktualisieren**.
 
 <a id="the-command-palette"></a>
 
@@ -967,7 +982,7 @@ Tippe ein paar Buchstaben und drücke Return. Buchstaben passen in ihrer Reihenf
 (`new-tab`) findet ihn. Kürzlich ausgeführte Befehle stehen oben. Ein Klick auf ein anderes Fenster schließt die Palette
 und lässt dieses Fenster vorne. Sie ist der schnellste Weg zu den Befehlen ohne Standard-Kurzbefehl.
 
-Die Überschriften gliedern die Treffer. Beim Wechsel mit den Pfeiltasten liest VoiceOver den ausgewählten Eintrag und den zugewiesenen Kurzbefehl vor. Der Fokus bleibt im Suchfeld.
+Die Überschriften gliedern die Treffer. Wenn du mit den Pfeiltasten die Auswahl änderst, fordert Corta VoiceOver auf, den neuen Eintrag und den zugewiesenen Kurzbefehl vorzulesen. Der Fokus bleibt im Suchfeld.
 
 <a id="macos-integration"></a>
 
@@ -990,7 +1005,7 @@ Die Überschriften gliedern die Treffer. Beim Wechsel mit den Pfeiltasten liest 
 Corta tut von selbst das Schnelle; nichts hier braucht eine Einstellung. Das ist es, was es tut, damit du weißt, was du
 erwarten kannst.
 
-- **Beim Tippen gibt es die volle Bildwiederholrate des Displays.** Während du tippst, einfügst oder mit einer
+- **Beim Tippen fordert Corta die maximale Bildwiederholrate an.** Während du tippst, einfügst oder mit einer
   Eingabemethode zusammensetzt, fordert Corta die maximale Bildrate des Displays an – 120 Hz auf einem ProMotion-Display –
   und lässt sie eine Sekunde nach der letzten Taste wieder sinken. Stromsparmodus, ein inaktives Fenster und thermische
   Last senken die Obergrenze wieder, wenn du nicht tippst; kritische thermische Last tut das immer.
@@ -1024,16 +1039,17 @@ dieselbe Datei, und das Bearbeiten der Datei von Hand wird genauso unterstützt:
 
 Die Einstellungen sind eine Seitenleiste mit Kategorien, aufgebaut wie die Systemeinstellungen:
 
-- **Allgemein** – die Größe neuer Fenster, Fenster wiederherstellen, Schließen bestätigen, Benachrichtigungen bei langen
+- **Allgemein** ([App-Sprache](#language) · `app-language`) – die Größe neuer Fenster, Fenster wiederherstellen, Schließen bestätigen, Benachrichtigungen bei langen
   Aufgaben und Updates.
-- **Erscheinungsbild** – hell oder dunkel, die System-Festbreitenschrift, Größe und eine Live-Vorschau, Cursorform/-blinken
-  und grafische Themenbearbeitung.
-- **Terminal** – Verlauf, die Begrenzung des Befehlsverlaufs, der Signalton, Suchvorgaben, der Befehl zum Öffnen von Dateien,
-  Shell-Integration, optionaler Systemstatus und lokale Hostdetails.
+- **Erscheinungsbild** — Hell oder Dunkel, Schriftart, Größe, Live-Vorschau, Cursorform und Blinken, untere Statusleiste und Hostdetails.
+- **Themen** — Themen für jeden Modus und grafischer Editor.
+- **Terminal** — Scrollback, Befehlsverlauf, Zeichenbreite, Signalton, Suche, Shell-Vorschläge und Markierungen, Dateiaufruf und Shell-Integration.
 - **Tastatur & Maus** – Wahltaste als Meta, wie Links sich öffnen, die Sondertaste, die Text auswählt, während ein
   Programm die Maus belegt, Kopieren beim Auswählen sowie Modi und Farben der Eingabequellenanzeige.
 - **Tastaturkurzbefehle** – die Taste jedes Befehls; neben einer geänderten erscheint ein Pfeil zum Zurücksetzen.
 - **Verbindungen** – Mit Host verbinden und gespeicherte Vorgaben.
+- **Arbeitsbereiche** — Gespeicherte Layouts und Remote-Projekte.
+- **Simulatoren** — Android-Ressourcenprofil, Grenzen für CLI-Berechtigungen und optionale Agentenregeln.
 - **Datenschutz & Sicherheit** – Schreiben in die Zwischenablage durch Programme (OSC 52), Sichere Tastatureingabe, der
   Verzeichnisverlauf und zuletzt verbundene Hosts.
 
