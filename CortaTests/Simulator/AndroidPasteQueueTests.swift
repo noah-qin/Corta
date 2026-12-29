@@ -28,7 +28,7 @@ struct AndroidPasteQueueTests {
         let gate = AsyncStream.makeStream(of: Void.self)
         defer { gate.continuation.finish() }
 
-        @Sendable func paste(_ text: String, serial: String) async throws {
+        let paste: @Sendable (String, String) async throws -> Void = { text, serial in
             try await queue.paste(text, serial: serial, write: { _, value in
                 log.withLock { $0.append("write " + value) }
             }, wait: {}, send: { _, command in
@@ -40,19 +40,19 @@ struct AndroidPasteQueueTests {
             }, verify: {})
         }
 
-        let first = Task { try await paste("first", serial: "A") }
+        let first = Task { try await paste("first", "A") }
         defer { first.cancel() }
         try await waitUntil { log.withLock { $0 == ["write first"] } }
-        let second = Task { try await paste("second", serial: "A") }
+        let second = Task { try await paste("second", "A") }
         defer { second.cancel() }
         try await waitUntil { await queue.pending(for: "A") == 1 }
-        let cancelled = Task { try await paste("cancelled", serial: "A") }
+        let cancelled = Task { try await paste("cancelled", "A") }
         defer { cancelled.cancel() }
         try await waitUntil { await queue.pending(for: "A") == 2 }
         cancelled.cancel()
         try await waitUntil { await queue.pending(for: "A") == 1 }
         await #expect(throws: CancellationError.self) { try await cancelled.value }
-        try await paste("other", serial: "B")
+        try await paste("other", "B")
         #expect(log.withLock { $0 } == ["write first", "write other", "paste other"])
         gate.continuation.finish()
         try await first.value
