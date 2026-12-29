@@ -67,6 +67,29 @@ struct KeyEquivalentDispatchTests {
             "no menu item claims the keystroke for: \(unclaimed.joined(separator: ", "))")
     }
 
+    @Test func eachCommandCanBeReboundAndResetWithoutLeavingAGhostKey() throws {
+        let temporary = try #require(Shortcut.parse("ctrl+shift+cmd+9"))
+        let event = Self.eventFor(temporary)
+        for command in TerminalCommand.allCases {
+            var config = Configuration()
+            let original = config.keybindings[command]
+            config.keybindings[command] = temporary
+            var restored = Configuration.parse(config.serialized()).configuration
+            #expect(restored.keybindings.commands(boundTo: event) == [command])
+            if let original {
+                let oldEvent = Self.eventFor(original)
+                #expect(!restored.keybindings.commands(boundTo: oldEvent).contains(command))
+            }
+            restored.keybindings.reset(command)
+            let reset = Configuration.parse(restored.serialized()).configuration.keybindings
+            #expect(reset.commands(boundTo: event).isEmpty)
+            #expect(reset[command] == original)
+            if let original {
+                #expect(reset.commands(boundTo: Self.eventFor(original)) == [command])
+            }
+        }
+    }
+
     /// Three keystrokes that could be ghost bindings, each claimed by the
     /// menu item for the command that owns it — never by a literal.
     @Test func theGhostBindingKeystrokesBelongToTheirOwners() throws {

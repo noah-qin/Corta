@@ -177,6 +177,17 @@ import Testing
         #expect(Shortcut.parse("cmd+notakey") == nil)
     }
 
+    @Test func incompleteBindingsCannotBecomePlusShortcuts() {
+        for text in ["cmd+", "ctrl+cmd+", "bogus+", "d+"] {
+            #expect(Shortcut.parse(text) == nil)
+            #expect(ShortcutSequence("ctrl+cmd+k > " + text) == nil)
+        }
+        for text in ["+", "cmd++", "ctrl+cmd++"] {
+            #expect(Shortcut.parse(text)?.text == text)
+        }
+        #expect(ShortcutSequence("ctrl+cmd+k > +")?.suffix == Shortcut("+", []))
+    }
+
     /// AppKit takes an uppercase key equivalent to *mean* shift; setting both
     /// makes a menu item render "⇧⇧".
     @Test("a shifted letter becomes an uppercase key equivalent")

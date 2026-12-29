@@ -275,6 +275,18 @@ struct SGRTests {
         #expect(try cell("\\e[38mx").foreground == .default)
     }
 
+    @Test("a colon inside a semicolon colour cannot set unrelated attributes",
+          arguments: ["38;5;42:7", "48;2;10:20;30;1", "58;5:2;4"])
+    func mixedColourSeparators(_ parameters: String) throws {
+        var terminal = Terminal()
+        terminal.feed(try Golden.decode("\\e[1mA\\e[\(parameters)mB\\e[0mC"))
+        let cell = terminal.grid[0, 1]
+        #expect(cell.attributes == .bold)
+        #expect(cell.foreground == .default)
+        #expect(cell.background == .default)
+        #expect(terminal.grid[0, 2].attributes.isEmpty)
+    }
+
     @Test("an unknown SGR code is skipped and the rest still applies")
     func unknownCodesAreSkipped() throws {
         #expect(try cell("\\e[1;73;31mx").foreground == .indexed(1))

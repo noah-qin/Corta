@@ -33,12 +33,12 @@ final class SecureInput {
 
     /// Injectable, so tests never flip the machine's input mode.
     struct System {
-        var enable: () -> Void
-        var disable: () -> Void
+        var enable: () -> Bool
+        var disable: () -> Bool
 
         static let live = System(
-            enable: { EnableSecureEventInput() },
-            disable: { DisableSecureEventInput() })
+            enable: { EnableSecureEventInput() == 0 },
+            disable: { DisableSecureEventInput() == 0 })
     }
 
     private let system: System
@@ -136,15 +136,16 @@ final class SecureInput {
     private func reconcile() {
         let target = shouldBeEngaged
         guard target != engaged else { return }
-        if target { system.enable() } else { system.disable() }
+        // A rejected transition leaves our share of the system counter
+        // unchanged. Keep the indicator truthful and allow a later retry.
+        guard target ? system.enable() : system.disable() else { return }
         engaged = target
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 
     /// Releases unconditionally, for `applicationWillTerminate`.
     func disengage() {
-        guard engaged else { return }
-        system.disable()
+        guard engaged, system.disable() else { return }
         engaged = false
         NotificationCenter.default.post(name: Self.didChange, object: self)
     }
