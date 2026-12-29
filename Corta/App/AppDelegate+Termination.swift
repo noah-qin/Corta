@@ -109,19 +109,21 @@ extension AppDelegate {
         // Shut down simulators that Corta itself booted without interrupting
         // externally managed Xcode/DeviceHub instances.
         SimulatorDeviceRegistry.shared.cancelLaunchesOnQuit()
-        let ownedUDIDs = SimulatorLifecycleTracker.shared.drainOwnedUDIDs()
-        for udid in ownedUDIDs {
+        for (udid, boot) in SimulatorLifecycleTracker.shared.drainBoots() {
+            guard !SimulatorRecordings.shared.isBusy(udid) else { continue }
             if !AndroidEmulatorManager.isAndroidUDID(udid) {
                 SimulatorHIDBridge.shared.invalidate(udid: udid)
             }
             writes.enter()
-            DispatchQueue.global(qos: .userInitiated).async {
+            Task.detached(priority: .userInitiated) {
+                defer { writes.leave() }
+                guard await boot.matches() else { return }
                 if AndroidEmulatorManager.isAndroidUDID(udid) {
-                    AndroidEmulatorManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
+                    guard let launch = boot.android else { return }
+                    AndroidEmulatorManager.shutdownBlocking(udid: udid, expecting: launch, timeoutSeconds: 2.5)
                 } else {
                     SimctlManager.shutdownBlocking(udid: udid, timeoutSeconds: 2.5)
                 }
-                writes.leave()
             }
         }
         // Not left to the panes' background removals: the process is ending.

@@ -74186,6 +74186,65 @@
         }
       }
     },
+    "simulator.error.avdFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t locate the AVD folder for “%@”. Check the Android SDK and device configuration, then try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "找不到“%@”的 AVD 文件夹。请检查 Android SDK 和设备配置后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "找不到「%@」的 AVD 資料夾。請檢查 Android SDK 和裝置設定後再試一次。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「%@」の AVD フォルダが見つかりません。Android SDK とデバイスの設定を確認して、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@”의 AVD 폴더를 찾을 수 없습니다. Android SDK 및 기기 설정을 확인한 후 다시 시도하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der AVD-Ordner für „%@“ wurde nicht gefunden. Prüfe das Android SDK und die Gerätekonfiguration und versuche es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Impossible de trouver le dossier AVD de « %@ ». Vérifiez le SDK Android et la configuration de l’appareil, puis réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se encontró la carpeta AVD de «%@». Comprueba el SDK de Android y la configuración del dispositivo e inténtalo de nuevo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível localizar a pasta AVD de “%@”. Verifique o SDK do Android e a configuração do dispositivo e tente novamente."
+          }
+        }
+      }
+    },
     "simulator.error.apps": {
       "extractionState": "manual",
       "localizations": {
@@ -75757,6 +75816,124 @@
           "stringUnit": {
             "state": "translated",
             "value": "提示詞預覽（英文）"
+          }
+        }
+      }
+    },
+    "simulator.guide.noExtraAccess": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No extra permissions needed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无需额外权限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "不需額外權限"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "追加の権限は不要です"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "추가 권한 필요 없음"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Keine zusätzlichen Rechte erforderlich"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aucune autorisation supplémentaire requise"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se necesitan permisos adicionales"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nenhuma permissão adicional necessária"
+          }
+        }
+      }
+    },
+    "simulator.guide.paneAccess": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the regular pane where you’ll run the command, choose %1$@ ▸ %2$@ ▸ %3$@ to grant the permissions shown below for 15 minutes or check the time remaining."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在要运行命令的普通窗格中，打开“%1$@ ▸ %2$@ ▸ %3$@”，授予下方所列权限（有效期 15 分钟）或查看剩余时间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在要執行指令的一般窗格中，開啟「%1$@ ▸ %2$@ ▸ %3$@」，授予下列權限（有效期限為 15 分鐘）或查看剩餘時間。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "コマンドを実行する通常のペインで「%1$@ ▸ %2$@ ▸ %3$@」を開き、以下の権限を 15 分間付与するか、残り時間を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "명령을 실행할 일반 패널에서 %1$@ ▸ %2$@ ▸ %3$@ 메뉴를 열어 아래 권한을 15분 동안 부여하거나 남은 시간을 확인하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wähle im normalen Bereich, in dem du den Befehl ausführst, %1$@ ▸ %2$@ ▸ %3$@, um die unten genannten Rechte für 15 Minuten zu erteilen oder die Restzeit zu prüfen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dans le volet standard où vous exécuterez la commande, ouvrez %1$@ ▸ %2$@ ▸ %3$@ pour accorder les autorisations indiquées ci-dessous pendant 15 minutes ou vérifier le temps restant."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "En el panel normal donde ejecutarás el comando, abre %1$@ ▸ %2$@ ▸ %3$@ para conceder los permisos indicados abajo durante 15 minutos o consultar el tiempo restante."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No painel comum onde você executará o comando, abra %1$@ ▸ %2$@ ▸ %3$@ para conceder as permissões abaixo por 15 minutos ou consultar o tempo restante."
           }
         }
       }
@@ -84082,6 +84259,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 Finder 中顯示"
+          }
+        }
+      }
+    },
+    "simulator.sidebar.shutdownHelp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shuts down the device for all windows and apps, even if another app started it. Hide the sidebar to leave it running."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "关机会中断所有窗口和应用对这台设备的使用，即使设备由其他应用启动。要让设备继续运行，请隐藏侧栏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "關機會中斷所有視窗和 App 對這部裝置的使用，即使裝置由其他 App 啟動。若要讓裝置繼續執行，請隱藏側邊欄。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "別のアプリが起動したデバイスでも、すべてのウインドウとアプリでシャットダウンされます。動作を続けるにはサイドバーを隠してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "다른 앱에서 시작한 기기라도 모든 윈도우와 앱에서 기기가 종료됩니다. 계속 실행하려면 사이드바를 숨기세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Schaltet das Gerät für alle Fenster und Apps aus, auch wenn eine andere App es gestartet hat. Blende die Seitenleiste aus, damit es weiterläuft."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Éteint l’appareil pour toutes les fenêtres et apps, même si une autre app l’a démarré. Masquez la barre latérale pour le laisser fonctionner."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Apaga el dispositivo para todas las ventanas y apps, aunque lo haya iniciado otra app. Oculta la barra lateral para que siga funcionando."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Desliga o dispositivo em todas as janelas e apps, mesmo se outro app o iniciou. Oculte a barra lateral para mantê-lo em execução."
           }
         }
       }

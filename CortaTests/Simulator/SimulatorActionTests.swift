@@ -17,6 +17,7 @@
 import AppKit
 import CortaIPC
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -113,6 +114,58 @@ struct SimulatorActionTests {
         let beforeClose = try #require(model.actionTarget)
         model.invalidateActions()
         #expect(model.actionTarget != beforeClose)
+    }
+
+    @Test func reusingAnAVDNameCannotRetargetADelayedInstallOrAlert() async throws {
+        let name = UUID().uuidString
+        let device = CortaIPCDevice(
+            udid: "android:" + name, name: "Twin", runtime: "35", state: "Booted", platform: "android")
+        let sidebar = SimulatorSidebarViewController()
+        let model = sidebar.model
+        AndroidEmulatorManager.serialByAVDCache.withLock { $0[name] = "original" }
+        defer {
+            sidebar.stop()
+            AndroidEmulatorManager.serialByAVDCache.withLock { $0[name] = nil }
+        }
+        model.device = device
+        let target = try #require(model.actionTarget)
+        let current = { @MainActor in model.actionTarget == target }
+        let serial = try await target.confirmedAppSerial(isCurrent: current) { _ in name }
+        #expect(serial == "original")
+        await #expect(throws: CortaIPCError.self) {
+            try await target.confirmedAppSerial(isCurrent: current) { _ in "AnotherAVD" }
+        }
+        sidebar.androidScreenStream = AndroidScreenStream(
+            udid: device.udid, serial: serial, displaySize: .init(width: 300, height: 500),
+            endpointProvider: { _ in nil }, onSurfaceUpdate: { _, _ in }, onFailure: { _ in })
+        model.hasLiveStream = true
+        model.isShowingApps = true
+        await #expect(throws: CortaIPCError.self) {
+            try await target.confirmedAppSerial(isCurrent: current) { _ in
+                AndroidEmulatorManager.serialByAVDCache.withLock { $0[name] = "replacement" }
+                return name
+            }
+        }
+        model.device = device
+        #expect(!model.isShowingApps && model.actionTarget != target)
+        sidebar.retireReplacedAndroidStream(for: device.udid)
+        #expect(!model.hasLiveStream && sidebar.androidScreenStream == nil)
+        AndroidEmulatorManager.serialByAVDCache.withLock { $0[name] = serial }
+        model.device = device
+        #expect(model.actionTarget != target)
+        await sidebar.installAndLaunchDroppedApp(URL(fileURLWithPath: "/fake.apk"), target: target) { _ in
+            Issue.record("A reused AVD reopened the old installation request")
+            return "obsolete"
+        }
+    }
+
+    @Test func partialAndroidAppListsDoNotRestoreUninstallableRows() throws {
+        let good = SimulatorCommand.Output(status: 0, stdout: Data("package:dev.corta.demo\n".utf8), stderr: Data())
+        let bad = SimulatorCommand.Output(status: 1, stdout: Data(), stderr: Data("unavailable".utf8))
+        #expect(throws: CortaIPCError.self) { try AndroidEmulatorManager.installedApps(user: good, system: bad) }
+        #expect(throws: CortaIPCError.self) { try AndroidEmulatorManager.installedApps(user: bad, system: good) }
+        let complete = try AndroidEmulatorManager.installedApps(user: good, system: good)
+        #expect(complete.map(\.isSystem) == [false, true])
     }
 }
 

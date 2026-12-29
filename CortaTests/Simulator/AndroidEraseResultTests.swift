@@ -30,7 +30,9 @@ struct AndroidEraseResultTests {
 
     private func populate(_ files: [String]) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for file in files {
+        try Data("path=\(directory.path)".utf8).write(to: root.appendingPathComponent("Sample.ini"))
+        try Data("AvdId=Sample".utf8).write(to: directory.appendingPathComponent("config.ini"))
+        for file in files where file != "config.ini" {
             let url = directory.appendingPathComponent(file)
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -52,7 +54,8 @@ struct AndroidEraseResultTests {
         }
         #expect(empty == .noMatches)
         for name in keep {
-            #expect(try Data(contentsOf: directory.appendingPathComponent(name)) == Data(name.utf8))
+            let expected = name == "config.ini" ? "AvdId=Sample" : name
+            #expect(try Data(contentsOf: directory.appendingPathComponent(name)) == Data(expected.utf8))
         }
     }
 

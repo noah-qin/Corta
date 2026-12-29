@@ -43,18 +43,24 @@ nonisolated extension AndroidEmulatorManager {
 
         let userResult = try await userOut
         let sysResult = try await sysOut
-        let userApps = userResult.status == 0
-            ? parsePackagesOutput(String(decoding: userResult.stdout, as: UTF8.self), isSystem: false)
-            : []
-        let sysApps = sysResult.status == 0
-            ? parsePackagesOutput(String(decoding: sysResult.stdout, as: UTF8.self), isSystem: true)
-            : []
+        return try installedApps(user: userResult, system: sysResult)
+    }
+
+    static func installedApps(user: CommandOutput, system: CommandOutput) throws -> [SimulatorInstalledApp] {
+        for result in [user, system] where result.status != 0 {
+            throw processError(code: "ADB_LIST_FAILED", stderr: result.stderr,
+                               fallback: "Could not load the complete app list.")
+        }
+        let userApps = parsePackagesOutput(String(decoding: user.stdout, as: UTF8.self), isSystem: false)
+        let sysApps = parsePackagesOutput(String(decoding: system.stdout, as: UTF8.self), isSystem: true)
         return userApps + sysApps
     }
 
-    static func installAndLaunch(udid: String, apkPath: String, packageName: String?) async throws -> String {
+    static func installAndLaunch(
+        udid: String, apkPath: String, packageName: String?, expectedSerial: String? = nil
+    ) async throws -> String {
         guard let sdk = AndroidSDKLocator.locate(),
-            let serial = await resolvedSerial(for: udid)
+            let serial = await resolvedSerial(for: udid), expectedSerial == nil || serial == expectedSerial
         else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
@@ -93,7 +99,7 @@ nonisolated extension AndroidEmulatorManager {
             throw CortaIPCError(code: "INSTALLED_PACKAGE_UNKNOWN",
                 message: "APK installed. Pass --bundle-id to launch it.")
         }
-        try await launchApp(udid: udid, bundleId: pkg)
+        try await launchApp(udid: udid, bundleId: pkg, expectedSerial: serial)
         return pkg
     }
 
@@ -114,10 +120,10 @@ nonisolated extension AndroidEmulatorManager {
         return "\(package)/\(parts[1])"
     }
 
-    static func launchApp(udid: String, bundleId: String) async throws {
+    static func launchApp(udid: String, bundleId: String, expectedSerial: String? = nil) async throws {
         try requireAndroidName(bundleId)
         guard let sdk = AndroidSDKLocator.locate(),
-            let serial = await resolvedSerial(for: udid)
+            let serial = await resolvedSerial(for: udid), expectedSerial == nil || serial == expectedSerial
         else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
@@ -132,6 +138,11 @@ nonisolated extension AndroidEmulatorManager {
             ? launcherComponent(String(decoding: resolution.stdout, as: UTF8.self), package: bundleId) : nil
         let destination = component.map { ["-n", "'\($0)'"] } ?? target
         try Task.checkCancellation()
+        if expectedSerial != nil {
+            guard try await runningAVDName(serial) == avdName(from: udid), cachedSerial(for: udid) == serial else {
+                throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "The selected emulator changed.")
+            }
+        }
         let out = try await runProcess(
             executable: sdk.adbPath,
             arguments: shell + ["am", "start", "-W"] + intent + destination,
@@ -166,10 +177,10 @@ nonisolated extension AndroidEmulatorManager {
         return nil
     }
 
-    static func uninstallApp(udid: String, bundleId: String) async throws {
+    static func uninstallApp(udid: String, bundleId: String, expectedSerial: String) async throws {
         try requireAndroidName(bundleId)
         guard let sdk = AndroidSDKLocator.locate(),
-            let serial = await resolvedSerial(for: udid)
+            let serial = cachedSerial(for: udid), expectedSerial == serial
         else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }

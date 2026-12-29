@@ -188,7 +188,9 @@ struct SimulatorInspectorPopover: View {
         }
     }
 
-    private func inspectorToggle(title: String, value: Bool?, set: @escaping (Bool) -> Void) -> some View {
+    private func inspectorToggle(
+        title: String, value: Bool?, set: @escaping @MainActor @Sendable (Bool) -> Void
+    ) -> some View {
         HStack {
             Text(title).font(.system(size: 12))
             Spacer()

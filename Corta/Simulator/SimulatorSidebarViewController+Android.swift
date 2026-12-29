@@ -28,7 +28,25 @@ private nonisolated struct AndroidSurfaceState: Equatable, Sendable {
 }
 
 extension SimulatorSidebarViewController {
+    func retireReplacedAndroidStream(for udid: String) {
+        guard let stream = androidScreenStream, stream.udid == udid,
+            let serial = AndroidEmulatorManager.cachedSerial(for: udid), stream.serial != serial else { return }
+        // A new emulator claimed this AVD while the old connection was
+        // still reporting frames. Its old image and pending input must go.
+        setKeyboardCapture(false)
+        stopLiveStream()
+        stopPolling()
+        model.previewImage = nil
+        model.bundleId = nil
+        model.androidDisplay = AndroidEmulatorMessages.Display()
+        model.androidGeometry = nil
+        model.androidPosture = nil
+        model.androidTurnDegrees = 0
+        knownOrientations[udid.simulatorKey] = nil
+    }
+
     func startAndroidLiveStream(for udid: String) {
+        retireReplacedAndroidStream(for: udid)
         if androidScreenStream?.udid == udid || pendingAndroidStreamUDID == udid { return }
         stopLiveStream(resetOrientation: false)
         // Nothing to draw into while hidden; `windowOcclusionChanged` starts it.

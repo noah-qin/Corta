@@ -46,6 +46,41 @@ extension SimulatorMotionTests {
         }
     }
 
+    @MainActor @Test func tabletQuarterTurnsKeepBothTheHostAndTheTouchOverlayAligned() {
+        let panel = CGSize(width: 1668, height: 2420)
+        let display = SimulatorDeviceChromeProfile.defaultTablet.display(matching: panel)
+        for scale: CGFloat in [1, 2] {
+            // Recreate the 725 x 1052 backing pixels from the landscape trace.
+            let viewport = CGSize(width: 1052 / scale + 12, height: 733.5 + 12)
+            let layout = SimulatorDeviceStageLayout(
+                panelAspectSize: panel, availableSize: viewport, isTurned: true,
+                isAndroid: false, isTablet: true, display: display, style: .screen, backingScale: scale)
+            let size = layout.screenSize
+            let pixels = layout.pixelSize(scale: scale)
+            #expect(abs(pixels.width - 725) + abs(pixels.height - 1052) == 1)
+            let hostX = (layout.center.x - size.width / 2) * scale
+            let hostY = (layout.center.y - size.height / 2) * scale
+            #expect(hostX == hostX.rounded() && hostY == hostY.rounded())
+            let left = hostX.rounded() + (pixels.width - pixels.height) / 2
+            let top = hostY.rounded() + (pixels.height - pixels.width) / 2
+            #expect(left == left.rounded() && top == top.rounded())
+            let overlay = SimulatorTouchOverlayView(screenSize: size, onTouch: nil)
+            for pose in [SimctlManager.PhysicalOrientation.landscapeRight, .landscapeLeft] {
+                let angle = SimulatorSidebarViewController.canonicalDegrees(for: pose) * .pi / 180
+                let turn = CGAffineTransform(rotationAngle: angle)
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let fraction: CGFloat = pose == .landscapeRight ? 0.25 : 0.75
+                let screen = CGPoint(x: left + fraction * pixels.height, y: top + fraction * pixels.width)
+                let offset = CGPoint(x: screen.x / scale - layout.center.x, y: screen.y / scale - layout.center.y)
+                let local = offset.applying(turn.inverted())
+                let normalized = overlay.normalized(CGPoint(x: local.x + center.x, y: local.y + center.y))
+                let route = SimulatorIntegratedPanel(id: 1, type: 0, orientation: pose.rawValue, lit: true)
+                let touch = route.digitizerPoint(normalized, surfaceLocal: true)
+                #expect(abs(touch.x - 0.25) < 1e-8 && abs(touch.y - 0.75) < 1e-8)
+            }
+        }
+    }
+
     @MainActor @Test func phonePixelsAndTouchShareTheRotatedScreen() {
         let panel = CGSize(width: 1260, height: 2736)
         let display = SimulatorDeviceChromeProfile.defaultPhone.display(matching: panel)

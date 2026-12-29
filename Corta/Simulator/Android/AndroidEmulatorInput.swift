@@ -17,6 +17,7 @@
 import Foundation
 import CortaIPC
 import os
+import Synchronization
 
 /// Delivers touches and keys to a running emulator over gRPC.
 ///
@@ -54,11 +55,16 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         }
     }
 
+    private final class ClipboardRequest: Sendable {
+        let cancelled = Mutex(false)
+    }
+
     private struct Pending {
         let serial: String
         let event: Event
         var result: (@Sendable (Bool) -> Void)?
         let onUnavailable: (@Sendable () -> Void)?
+        var clipboard: ClipboardRequest?
     }
 
     private static let logger = Logger(subsystem: "dev.noahqin.Corta", category: "android-input")
@@ -86,19 +92,6 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         queue.async {
             for event in events { self.enqueue(Pending(serial: serial, event: event, onUnavailable: nil)) }
             self.sendNext()
-        }
-    }
-
-    func setClipboard(serial: String, text: String) async throws {
-        let sent = await withCheckedContinuation { continuation in
-            queue.async {
-                self.enqueue(Pending(serial: serial, event: .clipboard(text),
-                                     result: { continuation.resume(returning: $0) }, onUnavailable: nil))
-                self.sendNext()
-            }
-        }
-        guard sent else {
-            throw CortaIPCError(code: "INPUT_UNAVAILABLE", message: "Android clipboard service unavailable.")
         }
     }
 
@@ -141,6 +134,11 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     private func sendNext() {
         guard inFlight == nil, !pending.isEmpty else { return }
         let item = pending.removeFirst()
+        if item.clipboard?.cancelled.withLock({ $0 }) == true {
+            item.result?(false)
+            queue.async { self.sendNext() }
+            return
+        }
         SimulatorFrameTrace.event("send \(ProcessInfo.processInfo.systemUptime)")
         guard let connection = connection(for: item.serial) else {
             item.result?(false)
@@ -296,6 +294,37 @@ nonisolated extension AndroidEmulatorInput.Event {
         case .text(let text): return ("sendKey", Message.text(text))
         case .clipboard(let text): return ("setClipboard", Message.clipboard(text))
         case .wheel: return nil
+        }
+    }
+}
+
+nonisolated extension AndroidEmulatorInput {
+    func setClipboard(serial: String, text: String) async throws {
+        let request = ClipboardRequest()
+        let sent: Bool = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                queue.async {
+                    guard !request.cancelled.withLock({ $0 }) else {
+                        continuation.resume(returning: false)
+                        return
+                    }
+                    self.enqueue(Pending(serial: serial, event: .clipboard(text),
+                        result: { continuation.resume(returning: $0) }, onUnavailable: nil, clipboard: request))
+                    self.sendNext()
+                }
+            }
+        } onCancel: {
+            request.cancelled.withLock { $0 = true }
+            self.queue.async {
+                // An in-flight write still owns the queue until its acknowledgement.
+                if let index = self.pending.firstIndex(where: { $0.clipboard === request }) {
+                    self.pending.remove(at: index).result?(false)
+                }
+            }
+        }
+        try Task.checkCancellation()
+        guard sent else {
+            throw CortaIPCError(code: "INPUT_UNAVAILABLE", message: "Android clipboard service unavailable.")
         }
     }
 }

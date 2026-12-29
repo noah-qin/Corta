@@ -1,0 +1,227 @@
+// Copyright 2026 Noah Qin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import CortaIPC
+import Testing
+
+@testable import Corta
+
+@MainActor
+struct SimulatorMaintenanceTests {
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private var directory: URL { root.appendingPathComponent("Twin.avd") }
+    private var index: URL { root.appendingPathComponent("Twin.ini") }
+    private var image: URL { directory.appendingPathComponent("userdata-qemu.img") }
+    private let device = "android:Twin"
+    private let header = "List of devices attached\n"
+
+    private func populate() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("AvdId=Twin".utf8).write(to: directory.appendingPathComponent("config.ini"))
+        try Data("path=\(directory.path)".utf8).write(to: index)
+        try Data("retain".utf8).write(to: image)
+    }
+
+    @Test func onlyAuthoritativeAbsenceConfirmsShutdown() async throws {
+        let stopped = try await AndroidEmulatorManager.confirmedSerial(named: "Twin", listing: header) { _ in
+            Issue.record("Unexpected identity lookup")
+            return ""
+        }
+        #expect(stopped == nil)
+        let online = header + "emulator-5554\tdevice\n"
+        let serial = try await AndroidEmulatorManager.confirmedSerial(named: "Twin", listing: online) { _ in "Twin" }
+        #expect(serial == "emulator-5554")
+        for bad in ["", header + "emulator-5554 offline", online + "emulator-5556 device"] {
+            await #expect(throws: CortaIPCError.self) {
+                try await AndroidEmulatorManager.confirmedSerial(named: "Twin", listing: bad) { _ in "Twin" }
+            }
+        }
+        await #expect(throws: CortaIPCError.self) {
+            try await AndroidEmulatorManager.waitForShutdown(timeout: .zero) { "emulator-5554" }
+        }
+    }
+
+    @Test func failedShutdownOrReplacedIndexNeverYieldsADiskTarget() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try populate()
+        let indexURL = index
+        let original = try Data(contentsOf: index)
+        await #expect(throws: CancellationError.self) {
+            try await AndroidEmulatorManager.stoppedTarget(udid: device, root: root) { _ in throw CancellationError() }
+        }
+        #expect(try Data(contentsOf: index) == original)
+        await #expect(throws: CortaIPCError.self) {
+            try await AndroidEmulatorManager.stoppedTarget(udid: device, root: root) { _ in
+                try original.write(to: indexURL, options: .atomic)
+            }
+        }
+        #expect(try Data(contentsOf: image) == Data("retain".utf8))
+        #expect(try Data(contentsOf: index) == original)
+    }
+
+    @Test func externalIndexDoesNotAuthorizeRemovalOfEitherDirectory() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try populate()
+        let custom = root.appendingPathComponent("Custom.avd")
+        try FileManager.default.copyItem(at: directory, to: custom)
+        let original = Data("path=\(custom.path)".utf8)
+        try original.write(to: index)
+        await #expect(throws: CortaIPCError.self) {
+            try await AndroidEmulatorManager.deleteAVD(udid: device, avdRootOverride: root)
+        }
+        await #expect(throws: CortaIPCError.self) {
+            try await AndroidEmulatorManager.erase(udid: device, avdRootOverride: root)
+        }
+        #expect(try Data(contentsOf: index) == original)
+        #expect(try Data(contentsOf: image) == Data("retain".utf8))
+        #expect(try Data(contentsOf: custom.appendingPathComponent(image.lastPathComponent)) == Data("retain".utf8))
+    }
+
+    @Test func lockedOrMismatchedDirectoryRetainsIndexAndImage() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try populate()
+        let lock = directory.appendingPathComponent("hardware-qemu.ini.lock")
+        try Data().write(to: lock)
+        await #expect(throws: CortaIPCError.self) {
+            try await AndroidEmulatorManager.deleteAVD(udid: device, avdRootOverride: root)
+        }
+        try FileManager.default.removeItem(at: lock)
+        try Data("AvdId=Other".utf8).write(to: directory.appendingPathComponent("config.ini"))
+        await #expect(throws: CortaIPCError.self) {
+            try await AndroidEmulatorManager.deleteAVD(udid: device, avdRootOverride: root)
+        }
+        #expect(FileManager.default.fileExists(atPath: index.path))
+        #expect(try Data(contentsOf: image) == Data("retain".utf8))
+    }
+
+    @Test func staleSelectionIsNotConfirmedByNameOrIdentifierAlone() throws {
+        let target = CortaIPCDevice(udid: device, name: "Twin", runtime: "35", state: "Shutdown", platform: "android")
+        var running = target
+        running.state = "Booted"
+        for rows in [[], [running], [target, target]] {
+            #expect(throws: CortaIPCError.self) {
+                try SimulatorSidebarViewController.verifyManagementTarget(target, rows: rows)
+            }
+        }
+        try SimulatorSidebarViewController.verifyManagementTarget(target, rows: [target])
+    }
+
+    @Test func ownershipIsBoundToTheBootAndNotJustTheUDID() async throws {
+        let tracker = SimulatorLifecycleTracker()
+        tracker.markBootedByCorta(udid: device) { true }
+        let boot = try #require(await tracker.verifiedBoot(device))
+        tracker.markBootedByCorta(udid: device) { false }
+        #expect(!tracker.stillOwns(boot, udid: device))
+        #expect(await tracker.verifiedBoot(device) == nil)
+        let drained = try #require(tracker.drainBoots()[device])
+        let matches = await drained.matches()
+        #expect(!matches)
+        let listing = Data("""
+            {"devices":{"iOS":[{"udid":"A","state":"Booted","lastBootedAt":"stamp"},
+            {"udid":"B","state":"Shutdown","lastBootedAt":"stamp"},{"udid":"C","state":"Booted"}]}}
+            """.utf8)
+        #expect(SimctlManager.bootStamp("a", in: listing) == "stamp")
+        #expect(SimctlManager.bootStamp("B", in: listing) == nil)
+        #expect(SimctlManager.bootStamp("C", in: listing) == nil)
+    }
+}
+
+extension SimulatorMaintenanceTests {
+    @Test func cancelledStartupEndsTheManagementWaitWithoutRunningIt() async throws {
+        let recordings = SimulatorRecordings()
+        let entry = try recordings.reserve(device, owner: "pane", destination: root)
+        defer { try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent()) }
+        let operation = Task {
+            try await recordings.withDeviceChange(device) {
+                Issue.record("Management continued after startup failed")
+            }
+        }
+        defer { operation.cancel() }
+        await waitUntil("waiting for startup") { recordings.managing.contains(device) }
+        recordings.abandonStartup(entry, id: device)
+        await #expect(throws: CortaIPCError.self) { try await operation.value }
+        #expect(!recordings.isBusy(device))
+    }
+
+    @Test(arguments: [true, false])
+    func managementWaitsForExportAndStopsOnFailure(fails: Bool) async throws {
+        let recordings = SimulatorRecordings()
+        let entry = try recordings.reserve(device, owner: "pane", destination: root)
+        defer { try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent()) }
+        entry.state = "saving"
+        var executions = 0
+        let operation = Task {
+            try await recordings.withDeviceChange(device) {
+                #expect(entry.state == "saved")
+                #expect(recordings.isBusy(device))
+                executions += 1
+            }
+        }
+        defer { operation.cancel() }
+        await waitUntil("waiting for the active recording") { recordings.managing.contains(device) }
+        #expect(executions == 0)
+        await #expect(throws: CortaIPCError.self) {
+            try await recordings.withDeviceChange(device) { executions += 1 }
+        }
+        let failure = CortaIPCError(code: "RECORD_EXPORT_FAILED", message: "fixture")
+        recordings.complete(entry, id: device, failure: fails ? failure : nil)
+        if fails {
+            await #expect(throws: failure) { try await operation.value }
+            #expect(recordings.state(device, owner: "pane") == "failed")
+        } else {
+            try await operation.value
+            #expect(recordings.state(device, owner: "pane") == "saved")
+        }
+        #expect(executions == (fails ? 0 : 1))
+        #expect(recordings.managing.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func permanentPaneRemovalReleasesFailedSlotAndRetainsBytes(closeFirst: Bool) throws {
+        let recordings = SimulatorRecordings()
+        var files: [URL] = []
+        defer {
+            for file in files { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        }
+        for index in 0..<8 {
+            let id = "android:fixture-\(index)"
+            let entry = try recordings.reserve(id, owner: id, destination: root)
+            files.append(entry.local)
+            try Data("recover".utf8).write(to: entry.local)
+            entry.state = "saving"
+            if closeFirst && index == 0 {
+                recordings.retirePane(id)
+                #expect(recordings.isBusy(id))
+            }
+            recordings.complete(entry, id: id, failure: CortaIPCError(code: "RECORD_EXPORT_FAILED", message: "test"))
+        }
+        let first = "android:fixture-0"
+        if !closeFirst {
+            recordings.stopAll(pane: first)
+            #expect(recordings.state(first, owner: first) == "failed")
+            #expect(throws: CortaIPCError.self) {
+                try recordings.reserve(device, owner: "new", destination: root)
+            }
+            recordings.retirePane(first)
+        }
+        #expect(!recordings.isBusy(first))
+        #expect(recordings.isBusy("android:fixture-1"))
+        let next = try recordings.reserve(first, owner: "new", destination: root)
+        files.append(next.local)
+        #expect(try Data(contentsOf: files[0]) == Data("recover".utf8))
+    }
+}

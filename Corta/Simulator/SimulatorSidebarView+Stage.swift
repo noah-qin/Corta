@@ -115,6 +115,8 @@ extension SimulatorSidebarView {
         if let udid = model.nativeDisplayID {
             SimulatorDeviceKitPreview(udid: udid, model: model)
                 .id(model.nativeSession)
+                .allowsHitTesting(!model.isLeavingNativeDisplay)
+                .accessibilityHidden(model.isLeavingNativeDisplay)
         } else {
             SimulatorDeviceStage(model: model, liveDisplayController: liveDisplayController)
         }
@@ -352,6 +354,8 @@ extension SimulatorSidebarView {
                             .font(.system(size: 11, weight: .medium))
                     }
                     .cortaSecondaryGlassButton()
+                    .help(L10n.text("simulator.sidebar.shutdownHelp"))
+                    .accessibilityHint(L10n.text("simulator.sidebar.shutdownHelp"))
                     .disabled(!model.canShutdownDevice)
                     .controlSize(.small)
                 }

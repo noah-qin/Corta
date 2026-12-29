@@ -180,6 +180,7 @@ nonisolated extension SimctlManager {
     @discardableResult
     static func restart(udid: String) async throws -> RestartRoute {
         try await SimulatorBootQueue.shared.perform {
+            let owned = await SimulatorLifecycleTracker.shared.verifiedBoot(udid) != nil
             let restart = try await runSimctl(["reboot", udid], timeoutSeconds: 60)
             if restart.status != 0 {
                 guard rebootUnavailable(restart.stderr) else {
@@ -187,17 +188,19 @@ nonisolated extension SimctlManager {
                                       fallback: "Failed to restart simulator \(udid).")
                 }
                 try await shutdownAndWait(udid: udid)
-                try await bootAndWait(udid: udid, claimOwnership: false)
+                try await bootAndWait(udid: udid, claimOwnership: owned)
                 return .legacy
             }
+            let stamp = owned ? await bootStamp(udid) : nil
             do {
                 // Do not pass -b. The reboot command already owns the boot.
                 try await waitUntilBooted(udid: udid)
+                if let stamp { await trackBoot(udid: udid, expected: stamp) }
                 return .reboot
             } catch let error as CortaIPCError where error.code == "SIMCTL_MIGRATION_FAILED" {
                 // Only retry after the health check has failed for 30s.
                 try await shutdownAndWait(udid: udid)
-                try await bootAndWait(udid: udid, claimOwnership: false, retry: false)
+                try await bootAndWait(udid: udid, claimOwnership: owned, retry: false)
                 return .recovery
             }
         }
@@ -212,7 +215,7 @@ nonisolated extension SimctlManager {
     }
 
     static func erase(udid: String) async throws {
-        try? await shutdown(udid: udid)
+        try await shutdownAndWait(udid: udid)
         let output = try await runSimctl(["erase", udid], timeoutSeconds: 30)
         guard output.status == 0 else {
             throw simctlError(

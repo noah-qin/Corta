@@ -34,7 +34,7 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
     private static let firstFrameTimeout = DispatchTimeInterval.seconds(10)
 
     let udid: String
-    private let serial: String
+    let serial: String
     private let displaySize: CGSize
     private let powerSaver: Bool
     private let modeSizes: [AndroidEmulatorMessages.Mode: CGSize]
