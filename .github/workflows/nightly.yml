@@ -63,6 +63,7 @@ jobs:
       # wedged-child ceilings are sized for an uninstrumented run. Scaling
       # them here keeps a slow run from being reported as a hang.
       - name: Test
+        shell: bash scripts/ci-time.sh test {0}
         env:
           CORTA_TEST_TIMEOUT_SCALE: "10"
         run: swift test --package-path CortaTerminal --sanitize=${{ matrix.sanitizer }}
@@ -82,12 +83,14 @@ jobs:
           scope: job
 
       - name: Build
-        run: swift build --package-path CortaTerminal -c release --product corta-fuzz
+        shell: bash scripts/ci-time.sh build {0}
+        run: swift build --package-path CortaTerminal -c release --disable-index-store --product corta-fuzz
 
       # A fixed seed stops expanding coverage after its first clean run. The
       # seed is reported in the log and in the artifact name so a failure can
       # be reproduced exactly.
       - name: Fuzz
+        shell: bash scripts/ci-time.sh long-fuzz {0}
         id: fuzz
         # Through the environment, never spliced into the script: an input
         # interpolated by the expression engine is shell source.
@@ -143,4 +146,5 @@ jobs:
           scope: job
 
       - name: Verify every item in the feed
+        shell: bash scripts/ci-time.sh published-feed {0}
         run: swift scripts/verify-appcast.swift --download
