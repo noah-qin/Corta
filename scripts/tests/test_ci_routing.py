@@ -1,0 +1,124 @@
+# Copyright 2026 Noah Qin
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+
+"""V2 must cover the current selector on real files as well as synthetic diffs."""
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+v2 = load("ci-routing")
+old = load("ci-docs-only")
+
+
+class RoutingTests(unittest.TestCase):
+    def compare(self, paths):
+        old_scope = old.scope_for_paths(paths)
+        previous = {name for name in old.CHECKS if old_scope[name]}
+        group, candidate, selected = v2.plan(paths, previous)
+        self.assertLessEqual(previous, selected, paths)
+        return selected
+
+    def test_each_tracked_file_preserves_legacy_coverage(self):
+        paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=SCRIPTS.parent)
+        self.assertEqual(set(old.CHECKS), v2.FULL)
+        for path in paths.decode().split("\0")[:-1]:
+            self.compare([path])
+
+    def test_single_domain(self):
+        for path, expected in (
+            ("README.md", set()), ("website/src/app/page.tsx", set()),
+            ("website/bun.lock", set()), ("scripts/prepare-release.py", {"script_tests"}),
+            ("docs/CONFIGURATION.md", {"app"}), ("Corta/Foo.swift", {"app"}),
+            ("CortaTerminal/Sources/Parser.swift", {"core", "app", "ssh", "fuzz"}),
+            ("scripts/verify-ssh-integration.py", {"core", "ssh", "script_tests"}),
+            ("appcast.xml", {"feed", "script_tests"}),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.compare([path]), expected)
+
+    def test_full_fallback(self):
+        for paths in ([], ["new"], ["website/unknown.xyz"], ["Corta/new.setting"],
+                      ["CortaTerminal/Package.swift"], ["CortaTerminal/Package.resolved"],
+                      ["Corta.xcodeproj/project.pbxproj"], ["scripts/ci-routing.py"],
+                      [".github/workflows/ci.yml"], ["README.md", "website/src/page.tsx"],
+                      ["scripts/prepare-release.py", "Corta/Test.swift"]):
+            self.assertEqual(self.compare(paths), v2.FULL, paths)
+
+    def test_disagreement_escalates_before_routing(self):
+        group, proposed, effective = v2.plan(["README.md"], {"core"})
+        self.assertEqual((group, proposed, effective), ("docs", set(), v2.FULL))
+
+    def run_selector(self, event_name, event):
+        with tempfile.TemporaryDirectory() as tmp:
+            event_file = Path(tmp) / "event"
+            output = Path(tmp) / "output"
+            summary = Path(tmp) / "summary"
+            event_file.write_text(json.dumps(event))
+            with patch.dict(os.environ, GITHUB_EVENT_NAME=event_name, GITHUB_EVENT_PATH=str(event_file),
+                            GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary)):
+                v2.main()
+            self.assertIn("Effective", summary.read_text())
+            return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+    def assert_full(self, result):
+        for flag in v2.CHECKS:
+            self.assertEqual(result[flag], "true")
+        self.assertEqual(json.loads(result["languages"]), list(old.LANGUAGES))
+        self.assertEqual(json.loads(result["codeql_baselines"]), {})
+
+    def test_manual_default_and_bad_event(self):
+        self.assert_full(self.run_selector("workflow_dispatch", {}))
+        self.assert_full(self.run_selector("pull_request", {}))
+
+    def test_old_classifier_crash(self):
+        with patch.object(v2, "legacy_outputs", side_effect=RuntimeError):
+            self.assert_full(self.run_selector("push", {}))
+
+    def test_feed_dispatch_preserves_codeql_outputs(self):
+        values = {key: "false" for key in old.CHECKS}
+        values.update(feed="true", docs_only="false", languages='["python","actions","c-cpp"]',
+                      codeql_baselines='{"swift": 123}')
+        with patch.object(v2, "legacy_outputs", return_value=values), \
+                patch.object(v2.runpy, "run_path", return_value={"changed_paths": lambda *_: ["appcast.xml"]}):
+            result = self.run_selector("workflow_dispatch", {"inputs": {"scope": "changed"}})
+        for key in ("languages", "codeql_baselines", "feed", "core", "app"):
+            self.assertEqual(result[key], values[key])
+
+    def test_timing_propagates_failure_and_stops_on_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "step"
+            summary = Path(tmp) / "summary"
+            script.write_text("bash -c 'exit 17'\nexit 0\n")
+            result = subprocess.run(["bash", SCRIPTS / "ci-time.sh", "test", script],
+                                    env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)})
+            self.assertEqual(result.returncode, 17)
+            self.assertIn("exit 17", summary.read_text())
