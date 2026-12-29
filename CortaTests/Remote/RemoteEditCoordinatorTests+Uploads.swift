@@ -22,6 +22,27 @@ import Testing
 @testable import Corta
 
 extension RemoteEditCoordinatorTests {
+    @Test("Escape defers an edited file on both ordinary and protected hosts")
+    func escapeDefersUpload() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        _ = try await fixture.coordinator.open(host: "build-box", remotePath: "/srv/app/main.rs", line: 1, column: nil)
+        try "draft".write(to: fixture.localCopyURL, atomically: true, encoding: .utf8)
+        await fixture.coordinator.noteLocalWrite(copyID: fixture.copyID)
+        let pending = try #require(fixture.coordinator.pendingUploads.first)
+        for title in [nil, "Protected destination"] {
+            let alert = RemoteEditCoordinator.RemoteEditPresenter.uploadAlert(pending, protected: title)
+            let dismiss = try #require(alert.buttons.first { $0.title == L10n.text("remoteEdit.dismiss") })
+            let upload = try #require(alert.buttons.first { $0.title == L10n.text("remoteEdit.upload") })
+            #expect(dismiss.keyEquivalent == "\u{1B}")
+            #expect(upload.keyEquivalent != "\u{1B}")
+            if title != nil {
+                #expect(upload.keyEquivalent.isEmpty)
+                #expect(alert.window.defaultButtonCell == nil)
+            }
+        }
+    }
+
     @Test("an edit during preflight cannot replace the approved upload bytes")
     func uploadedBytesAreFrozen() async throws {
         let fixture = try makeFixture()

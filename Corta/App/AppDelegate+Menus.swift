@@ -92,7 +92,7 @@ extension AppDelegate {
         menu.addItem(item(for: .newPrivateWindow))
         menu.addItem(item(for: .newTab))
         menu.addItem(.separator())
-        menu.addItem(item(for: .close))
+        for command in [TerminalCommand.close, .closeWindow] { menu.addItem(item(for: command)) }
         menu.addItem(.separator())
         menu.addItem(item(for: .saveWorkspace))
         menu.addItem(item(for: .saveWorkspaceAs))

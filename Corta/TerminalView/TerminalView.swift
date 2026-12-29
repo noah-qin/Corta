@@ -151,6 +151,7 @@ final class TerminalView: NSView, CALayerDelegate {
     /// The shortcut table in force. Keys `keyDown` handles itself (paste,
     /// scrollback jumps) match against it, never a literal.
     var keybindings: (() -> Keybindings)?
+    var isPrivateSession = false
 
     /// Starts an asynchronous drop bound to the pane's current input target.
     var onFileDrop: ((NSPasteboard) -> Bool)?

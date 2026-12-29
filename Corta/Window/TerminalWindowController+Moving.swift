@@ -20,6 +20,12 @@ import AppKit
 /// running — the same split view and sessions, re-hosted — never a copy
 /// that restarts its shells.
 extension TerminalWindowController {
+    /// Use the red button's path so all tabs participate in the running-job check.
+    @objc func closeTerminalWindow(_ sender: Any?) {
+        guard let window, window.attachedSheet == nil else { return }
+        window.performClose(sender)
+    }
+
     /// Window ▸ Move Tab to New Window.
     @objc func moveTabToNewWindow(_: Any?) {
         guard let selectedTab else { return }

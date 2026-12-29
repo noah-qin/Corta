@@ -193,6 +193,7 @@ nonisolated enum TerminalCommand: String, CaseIterable, Sendable {
     case selectTab7 = "select-tab-7", selectTab8 = "select-tab-8"
     case selectLastTab = "select-last-tab"
     case close
+    case closeWindow = "close-window"
     case splitRight = "split-right"
     case splitDown = "split-down"
     case splitBestFit = "best-fit-split"
@@ -332,6 +333,7 @@ nonisolated extension TerminalCommand {
         case .selectTab8: return #selector(SplitViewController.selectCortaTab8(_:))
         case .selectLastTab: return #selector(SplitViewController.selectLastCortaTab(_:))
         case .close: return #selector(SplitViewController.performClose(_:))
+        case .closeWindow: return #selector(TerminalWindowController.closeTerminalWindow(_:))
         case .splitRight: return #selector(SplitViewController.splitRight(_:))
         case .splitDown: return #selector(SplitViewController.splitDown(_:))
         case .splitBestFit: return #selector(SplitViewController.splitBestFit(_:))
@@ -422,7 +424,7 @@ nonisolated struct Keybindings: Equatable, Sendable {
     /// the V2 default yields to the user's explicit binding rather than
     /// silently stealing it.
     static let v2DefaultCommands: Set<TerminalCommand> = [
-        .newPrivateWindow, .quickJump, .switchWorkspace, .previousWorkspace,
+        .newPrivateWindow, .quickJump, .switchWorkspace, .previousWorkspace, .closeWindow,
     ]
 
     var sequences: [TerminalCommand: ShortcutSequence] = [:]

@@ -175,6 +175,25 @@ struct MenuShortcutTests {
         }
     }
 
+    @Test func closeWindowIsDistinctFromClosingTheFocusedPane() throws {
+        let menu = try #require(NSApp.mainMenu)
+        let items = Self.items(for: .closeWindow, in: menu)
+        #expect(items.count == 1)
+        let item = try #require(items.first?.0)
+        #expect(item.target == nil)
+        #expect(item.action == #selector(TerminalWindowController.closeTerminalWindow(_:)))
+        #expect(item.action != TerminalCommand.close.action)
+        #expect(item.keyEquivalent == "W")
+        #expect(item.keyEquivalentModifierMask == .command)
+        let (custom, unknown) = Configuration.parse("sequence.split-right = shift+cmd+w > r")
+        #expect(unknown.isEmpty)
+        #expect(custom.keybindings[.closeWindow] == nil)
+        #expect(custom.keybindings[.close] == Shortcut.parse("cmd+w"))
+        let (off, unparsed) = Configuration.parse("bind.close-window = ")
+        #expect(unparsed.isEmpty)
+        #expect(off.keybindings[.closeWindow] == nil)
+    }
+
     @Test func commandMinusIsTheViewMenusSmaller() throws {
         let menu = try #require(NSApp.mainMenu)
         let claims = Self.shortcuts(in: menu).filter {

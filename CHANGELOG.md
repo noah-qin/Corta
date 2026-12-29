@@ -294,6 +294,15 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- The Quick Jump shortcut no longer types a letter in a private terminal.
+- ⇧⌘W closes the whole terminal window through the same confirmation
+  as the red close button. Rebind it with `bind.close-window`. Existing
+  shortcuts and sequence prefixes keep priority.
+- Escape cancels a running-job close prompt. Return still cancels it.
+- Find Next and Find Previous navigate terminal matches while the search
+  field has focus, including with ⌘G and ⇧⌘G.
+- Escape dismisses the upload prompt for an edited remote file on
+  ordinary hosts without sending changes or discarding the local edit.
 - Terminal output with a missing colour component keeps the previous
   colour. An explicit zero and an empty colour-space ID still work.
 - Upload warnings for edited remote files name the upload and its

@@ -166,6 +166,8 @@ struct SearchBarView: View {
 
     static func makeField() -> NSSearchField {
         let field = NSSearchField()
+        field.cell = PaneFindCell(textCell: "")
+        field.isEditable = true
         let name = L10n.text("search.placeholder")
         field.placeholderString = name
         field.setAccessibilityLabel(name)
@@ -242,4 +244,50 @@ private struct SearchFieldRepresentable: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSSearchField { field }
     func updateNSView(_ nsView: NSSearchField, context: Context) {}
+}
+
+/// The standard editor handles Find Next in the query itself. Only this
+/// field needs to route the two navigation actions to the terminal.
+private final class PaneFindCell: NSSearchFieldCell {
+    private lazy var editor = PaneFindEditor(frame: .zero)
+
+    override func fieldEditor(for controlView: NSView) -> NSTextView? {
+        editor.isFieldEditor = true
+        return editor
+    }
+}
+
+private final class PaneFindEditor: NSTextView {
+    private func navigationTarget(_ item: NSMenuItem) -> PaneSearch? {
+        guard item.action == #selector(NSTextView.performFindPanelAction(_:)),
+            item.tag == 2 || item.tag == 3,
+            let field = delegate as? NSSearchField, field.currentEditor() === self
+        else { return nil }
+        return field.delegate as? PaneSearch
+    }
+
+    // With the menu disabled during composition, AppKit can pass the
+    // equivalent through as a literal g to the active input method.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if hasMarkedText(), window?.firstResponder === self,
+            event.modifierFlags.intersection([.command, .control, .option]) == .command,
+            event.charactersIgnoringModifiers?.lowercased() == "g" {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard let search = navigationTarget(menuItem) else { return super.validateMenuItem(menuItem) }
+        return !hasMarkedText() && !search.matches.isEmpty
+    }
+
+    override func performFindPanelAction(_ sender: Any?) {
+        guard let item = sender as? NSMenuItem, let search = navigationTarget(item) else {
+            super.performFindPanelAction(sender)
+            return
+        }
+        guard !hasMarkedText() else { return }
+        search.performFindPanelAction(item)
+    }
 }

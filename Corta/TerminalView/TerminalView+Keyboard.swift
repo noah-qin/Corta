@@ -71,6 +71,10 @@ extension TerminalView {
             onPaste?()
             return true
         }
+        // AppKit sends a disabled menu equivalent on to keyDown. In a private
+        // window Quick Jump is unavailable, but its bound key still belongs
+        // to Corta. An explicitly unbound key remains ordinary shell input.
+        if isPrivateSession, bindings[.quickJump]?.matches(event) == true { return true }
         return tabCycleStep(for: event).map { onCycleTab?($0) == true } ?? false
     }
 

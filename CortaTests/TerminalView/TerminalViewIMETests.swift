@@ -257,6 +257,30 @@ struct TerminalViewIMETests {
         #expect(bytes.isEmpty)
     }
 
+    @Test func disabledQuickJumpDoesNotTypeIntoAPrivateShell() {
+        let view = Self.makeView()
+        view.isPrivateSession = true
+        var bytes: [UInt8] = []
+        view.onKeyBytes = { bytes += $0 }
+        let original = Self.keyEvent(characters: "J", modifiers: [.command, .shift], keyCode: 38)
+        let custom = Self.keyEvent(characters: "Y", modifiers: [.command, .shift], keyCode: 16)
+        view.keyDown(with: original)
+        #expect(bytes.isEmpty)
+
+        bytes.removeAll()
+        let rebound = Configuration.parse("bind.quick-jump = shift+cmd+y").0.keybindings
+        view.keybindings = { rebound }
+        view.keyDown(with: original)
+        view.keyDown(with: custom)
+        #expect(bytes == Array("J".utf8))
+
+        bytes.removeAll()
+        let cleared = Configuration.parse("bind.quick-jump = ").0.keybindings
+        view.keybindings = { cleared }
+        view.keyDown(with: original)
+        #expect(bytes == Array("J".utf8))
+    }
+
     /// An unbound command hands its key to the child. With `bind.paste`
     /// and `bind.scroll-to-top` cleared, neither gesture fires and both
     /// keystrokes encode as ordinary input, which is what unbinding is for.

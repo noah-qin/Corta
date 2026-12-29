@@ -70,6 +70,33 @@ struct WindowChromeStateTests {
         #expect(window.frame == frame)
     }
 
+    @Test("Escape and Return both cancel closing a running job")
+    func closeConfirmationKeepsBothCancelKeys() throws {
+        let split = SplitViewController()
+        for replacing in [false, true] {
+            let alert = split.closeAlert(for: [], scope: "test", replacingSession: replacing)
+            let action = try #require(alert.buttons.first)
+            let cancel = try #require(alert.buttons.last)
+            #expect(action !== cancel)
+            #expect(action.hasDestructiveAction)
+            #expect(action.keyEquivalent.isEmpty)
+            #expect(cancel.keyEquivalent == "\r")
+            #expect(alert.window.defaultButtonCell === cancel.cell)
+            let counter = CloseActionCounter()
+            for button in alert.buttons {
+                button.target = counter
+                button.action = #selector(CloseActionCounter.clicked(_:))
+            }
+            let escape = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: alert.window.windowNumber, context: nil, characters: "\u{1B}",
+                charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
+            #expect(alert.window.performKeyEquivalent(with: escape))
+            #expect(counter.buttons == [cancel])
+            #expect(alert.window.identifier == SplitViewController.closeConfirmationIdentifier)
+        }
+    }
+
     @Test("a quit while a window asks about closing finds that window")
     func aQuitFindsTheWindowAlreadyAskingToClose() async throws {
         let window = NSWindow(
@@ -97,4 +124,10 @@ struct WindowChromeStateTests {
         }
         #expect(AppDelegate.windowAskingToClose(among: [other, window]) === window)
     }
+}
+
+@MainActor
+private final class CloseActionCounter: NSObject {
+    var buttons: [NSButton] = []
+    @objc func clicked(_ button: NSButton) { buttons.append(button) }
 }
