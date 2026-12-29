@@ -65,7 +65,7 @@ def scope_for_paths(paths):
             scope.update(core=True, app=True, ssh=True, fuzz=True)
             if path.endswith(".swift") and "/Tests/" not in path:
                 languages.add("swift")
-            if path.endswith((".c", ".cc", ".cpp", ".h", ".hpp", ".m", ".mm")):
+            if path.lower().endswith(NATIVE_SUFFIXES):
                 languages.add("c-cpp")
             if path.endswith(("Package.swift", "Package.resolved")):
                 return full_scope()
@@ -74,7 +74,7 @@ def scope_for_paths(paths):
             scope["app"] = True
             if path.startswith("Corta/") and path.endswith(".swift"):
                 languages.add("swift")
-            if path.endswith((".c", ".cc", ".cpp", ".h", ".hpp", ".m", ".mm")):
+            if path.lower().endswith(NATIVE_SUFFIXES):
                 languages.update(("swift", "c-cpp"))
         elif path == "appcast.xml":
             scope["feed"] = True
@@ -90,7 +90,7 @@ def scope_for_paths(paths):
             # The core job still runs the license check on every pull request.
         elif path == ".github/workflows/website.yml":
             languages.add("actions")
-        elif path in ("scripts/ci-docs-only.py", "scripts/codeql-extract.py"):
+        elif path in ANALYSIS_INPUTS:
             return full_scope()  # Changes to routing/extraction validate every lane.
         elif path.startswith("scripts/") and path.endswith(".py"):
             scope["script_tests"] = True
@@ -101,60 +101,71 @@ def scope_for_paths(paths):
     return scope
 
 
-NATIVE_SUFFIXES = (".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".m", ".mm")
+NATIVE_SUFFIXES = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hxx", ".hpp", ".inc", ".m", ".mm")
 TEST_ROOTS = ("CortaTests/", "CortaUITests/", "CortaPerformanceTests/")
 BUILD_INPUTS = ("Package.swift", "Package.resolved", "project.pbxproj", ".xcode-version")
 TOOLCHAIN_ACTION = ".github/actions/select-xcode/"
-ANALYSIS_INPUTS = (".github/workflows/codeql.yml", "scripts/codeql-extract.py")
-# Built on macOS under the tracer: the Swift scan alone took half an hour of
-# every PR's wait and has never raised an alert. A PR uploads main's latest
-# analysis for these; main scans its own changes after the merge.
-DEFERRED_ON_PULL_REQUEST = ("swift", "c-cpp")
-
-
-def changes_analysis_pipeline(paths):
-    """The PR changes how CodeQL builds or runs — the workflow, the extraction,
-    the toolchain or the build settings: it is scanned before merging."""
-    return any(path in ANALYSIS_INPUTS or path.startswith(TOOLCHAIN_ACTION)
-               or path.rsplit("/", 1)[-1] in BUILD_INPUTS or path.endswith(".xcconfig")
-               for path in paths)
+ANALYSIS_INPUTS = (".github/workflows/codeql.yml", "scripts/codeql-extract.py",
+                   "scripts/ci-docs-only.py", "scripts/codeql-gate.py")
 
 
 def analysed_languages(path):
     """The CodeQL languages whose analysis this path can change."""
     name = path.rsplit("/", 1)[-1]
-    if path in ANALYSIS_INPUTS:
+    if path in ANALYSIS_INPUTS or path.startswith(".github/codeql/"):
         return set(LANGUAGES)
     if path.startswith(TOOLCHAIN_ACTION):
         return {"swift", "c-cpp", "actions"}
-    if name in BUILD_INPUTS or path.endswith(".xcconfig"):
+    if path == "scripts/device-kit/build.sh":
+        return {"swift"}
+    if name in BUILD_INPUTS or path.endswith((".xcconfig", ".xcscheme", ".xcfilelist", ".modulemap")):
         return {"swift", "c-cpp"}
-    if path.startswith(".github/") and path.endswith((".yml", ".yaml")) or name in ("action.yml", "action.yaml"):
+    if (path.startswith(".github/") and path.endswith((".yml", ".yaml"))) or name in ("action.yml", "action.yaml"):
         return {"actions"}
-    if path.endswith(".py"):
+    if path.endswith((".py", ".pyw", ".pyi")):
         return {"python"}
-    if path.endswith(NATIVE_SUFFIXES):
+    if path.lower().endswith(NATIVE_SUFFIXES):
         return {"c-cpp"}
     # Extraction compiles production targets only; tests never reach the database.
-    if path.endswith(".swift") and not path.startswith(TEST_ROOTS) and "/Tests/" not in path:
+    if path.endswith(".swift") and not path.startswith(TEST_ROOTS + ("CortaTerminal/Tests/",)):
         return {"swift"}
     return set()
 
 
+def valid_analysis(row, language, ref):
+    """Require a processed CodeQL result, including explicit evidence of zero findings."""
+    return (row.get("ref") == ref and row.get("tool", {}).get("name") == "CodeQL"
+            and row.get("category") == f"/language:{language}"
+            and row.get("error") == "" and row.get("warning") == ""
+            and type(row.get("id")) is int and row["id"] > 0
+            and type(row.get("rules_count")) is int and row["rules_count"] > 0
+            and type(row.get("results_count")) is int and row["results_count"] >= 0
+            and bool(re.fullmatch(r"[0-9a-f]{40}", row.get("commit_sha", "")))
+            and bool(row.get("sarif_id")))
+
+
 def main_baselines(api=None):
-    """Main's latest successful CodeQL analysis per language: {language: (id, commit)}."""
+    """A failed newest analysis must never expose an older success as current."""
     if api is None:
         def api(path):
             return json.loads(subprocess.check_output(["gh", "api", path]))
     repository = os.environ["GITHUB_REPOSITORY"]
     analyses = api(f"repos/{repository}/code-scanning/analyses"
                    "?ref=refs/heads/main&tool_name=CodeQL&per_page=100")
-    baselines = {}
-    for analysis in analyses:  # Newest first.
-        language = analysis.get("category", "").removeprefix("/language:").strip("/")
-        if language in LANGUAGES and language not in baselines and not analysis.get("error"):
-            baselines[language] = (analysis["id"], analysis["commit_sha"])
-    return baselines
+    return {language: (row["id"], row["commit_sha"])
+            for language, row in latest_analyses(analyses, "refs/heads/main").items()}
+
+
+def latest_analyses(analyses, ref):
+    latest = {}
+    seen = set()
+    for row in analyses:  # Newest first, including failed attempts.
+        language = (row.get("category") or "").removeprefix("/language:")
+        if language in LANGUAGES and language not in seen:
+            seen.add(language)
+            if valid_analysis(row, language, ref):
+                latest[language] = row
+    return latest
 
 
 def reusable_baselines(baselines, head, git):
@@ -172,22 +183,10 @@ def reusable_baselines(baselines, head, git):
     return reusable
 
 
-def select_languages(event_name, routed, reusable, latest=None, pipeline_changed=False):
-    """Languages to analyse, and the main analyses a PR uploads for the rest.
-
-    `latest` is main's newest analysis per language, current or not: a PR
-    uploads it for a deferred language instead of scanning, unless it changes
-    the analysis pipeline. A language main has never analysed is scanned.
-    """
+def select_languages(event_name, routed, reusable):
+    """Only reuse verified, unchanged inputs. PR routing can force extra scans."""
     if event_name == "push":
-        routed = ()  # The PR ran the routed analyses; main rescans changed inputs only.
-    reusable = dict(reusable)
-    if event_name == "pull_request" and not pipeline_changed:
-        for language in DEFERRED_ON_PULL_REQUEST:
-            if language in (latest or {}):
-                reusable.setdefault(language, latest[language])
-        routed = [language for language in routed
-                  if language not in DEFERRED_ON_PULL_REQUEST or language not in reusable]
+        routed = ()
     analyse = [language for language in LANGUAGES if language in routed or language not in reusable]
     return analyse, {language: reusable[language] for language in LANGUAGES if language not in analyse}
 
@@ -230,18 +229,17 @@ def main():
     except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"Cannot classify changes; running full CI: {error}")
         paths, scope, only_docs = [], full_scope(), False
-    reusable, latest = {}, {}
+    reusable = {}
     if paths:  # An unknown diff analyses every language.
         try:
             def git(args):
                 return subprocess.check_output(["git", *args], stderr=subprocess.DEVNULL)
             baselines = main_baselines()
-            latest = {language: analysis_id for language, (analysis_id, _) in baselines.items()}
             reusable = reusable_baselines(baselines, os.environ["GITHUB_SHA"], git)
-        except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
+        except (KeyError, ValueError, TypeError, AttributeError, OSError, subprocess.CalledProcessError) as error:
             print(f"Cannot read main's CodeQL analyses; analysing every language: {error}")
     scope["languages"], baselines = select_languages(
-        event_name, scope["languages"], reusable, latest, changes_analysis_pipeline(paths))
+        event_name, scope["languages"], reusable)
     value = str(only_docs).lower()
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         output.write(f"docs_only={value}\n")
