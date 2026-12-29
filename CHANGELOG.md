@@ -288,6 +288,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Android recordings now keep the final screen visible until Stop, even
+  when the emulator stops sending new frames on a still screen.
 - Settings offers Retry after an update check fails. Check for Updates
   stays available when Corta cannot read the configuration file.
 - Dismissing an SFTP conflict sheet no longer skips the next transfer
