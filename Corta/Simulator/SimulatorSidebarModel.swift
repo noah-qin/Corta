@@ -36,6 +36,12 @@ final class SimulatorSidebarModel {
     private var session = UUID()
     private var observedAndroidSerial: String?
 
+    func matchesSelectionEpoch(_ expected: UInt64) -> Bool {
+        guard selectionEpoch == expected else { return false }
+        // Discovery may replace an AVD before this sidebar reconciles its row.
+        return observedAndroidSerial == device.flatMap { AndroidEmulatorManager.cachedSerial(for: $0.udid) }
+    }
+
     func invalidateActions() {
         session = UUID()
         if actionIssue != nil { hidError = nil }
@@ -57,11 +63,11 @@ final class SimulatorSidebarModel {
                 || (oldValue?.state == "Booted" && device?.state != "Booted")
                 || observedAndroidSerial != serial
             {
+                selectionEpoch &+= 1
                 invalidateActions()
             }
             observedAndroidSerial = serial
             if oldValue?.udid != device?.udid {
-                selectionEpoch &+= 1
                 SimulatorLifecycleTracker.shared.attach(device?.udid, window: windowID)
                 nativeDisplayID = nil
                 activeIOSPanel = nil

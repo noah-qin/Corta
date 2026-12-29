@@ -275,3 +275,65 @@ extension SimulatorActionTests {
         }
     }
 }
+
+extension SimulatorActionTests {
+    @Test func sameNameReplacementExpiresSelectionAndLateDrops() throws {
+        let name = UUID().uuidString
+        let device = CortaIPCDevice(
+            udid: "android:" + name, name: "Twin", runtime: "35", state: "Booted", platform: "android")
+        let model = SimulatorSidebarModel()
+        AndroidEmulatorManager.serialByAVDCache.withLock { $0[name] = "first" }
+        defer {
+            model.device = nil
+            AndroidEmulatorManager.serialByAVDCache.withLock { $0[name] = nil }
+        }
+        model.device = device
+        let original = try #require(model.actionTarget)
+        model.device = device
+        #expect(model.selectionEpoch == original.epoch)
+        #expect(model.matchesSelectionEpoch(original.epoch))
+        let payload = URL(fileURLWithPath: "/fixture.apk").dataRepresentation
+        var received: [SimulatorActionTarget] = []
+        model.onDropAppBundle = { _, target in received.append(target) }
+        AndroidEmulatorManager.serialByAVDCache.withLock { $0[name] = "second" }
+        #expect(!model.matchesSelectionEpoch(original.epoch))
+        model.receiveAppDrop(payload, target: original)
+        model.device = device
+        let replacement = try #require(model.actionTarget)
+        #expect(replacement.epoch != original.epoch)
+        #expect(model.matchesSelectionEpoch(replacement.epoch))
+        model.receiveAppDrop(payload, target: original)
+        model.receiveAppDrop(payload, target: replacement)
+        model.invalidateActions()
+        model.receiveAppDrop(payload, target: replacement)
+        #expect(received == [replacement])
+        model.device?.state = "Shutdown"
+        model.device = device
+        #expect(model.selectionEpoch != replacement.epoch)
+    }
+}
+
+extension SimulatorActionTests {
+    @Test func stoppingSidebarRejectsPendingAPKAndStopsOnlyItsOwnStartup() throws {
+        let sidebar = SimulatorSidebarViewController()
+        let recordings = SimulatorRecordings()
+        let id = "android:" + UUID().uuidString
+        sidebar.model.device = CortaIPCDevice(
+            udid: id, name: "Twin", runtime: "35", state: "Booted", platform: "android")
+        defer { sidebar.model.device = nil }
+        sidebar.model.recordings = recordings
+        let target = try #require(sidebar.model.actionTarget)
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let pending = try recordings.reserve(id, owner: sidebar.recordingOwner, destination: destination)
+        defer { recordings.abandonStartup(pending, id: id) }
+        let other = try recordings.reserve(id + "-other", owner: "ui:other", destination: destination)
+        defer { recordings.abandonStartup(other, id: id + "-other") }
+        sidebar.model.onDropAppBundle = { _, _ in Issue.record("Delivered APK after close") }
+        sidebar.model.onShowToast = { _ in Issue.record("Published a stale drop error") }
+        sidebar.stop()
+        sidebar.model.receiveAppDrop(URL(fileURLWithPath: "/fixture.apk").dataRepresentation, target: target)
+        sidebar.model.receiveAppDrop(nil, target: target)
+        #expect(pending.stopRequested)
+        #expect(!other.stopRequested)
+    }
+}

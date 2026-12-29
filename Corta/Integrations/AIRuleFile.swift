@@ -122,6 +122,10 @@ nonisolated struct AIRuleFile {
     }
 
     func commit(_ text: String?, operation: AIRuleOperation) throws {
+        // Atomic replacement only checks the parent directory. Respect a read-only target too.
+        if version != nil, access(target.path, W_OK) != 0 {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EACCES)
+        }
         // Even an exact created envelope reached through a symlink must
         // leave the link usable. Never recursively remove a path.
         if text == nil, entry == version, version != nil {

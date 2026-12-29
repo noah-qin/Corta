@@ -41,8 +41,8 @@ extension CortaCLICommand {
                 }
                 y = num; index += 2
             case "--udid":
-                guard let raw = value(at: index + 1, in: arguments, flag: arg) else {
-                    return .failure(ParseError(message: "Missing value for '--udid'.", usage: simHelpText))
+                guard udid == nil, let raw = value(at: index + 1, in: arguments, flag: arg) else {
+                    return .failure(ParseError(message: "Missing or duplicate '--udid'.", usage: simHelpText))
                 }
                 udid = raw; index += 2
             default:
@@ -86,8 +86,8 @@ extension CortaCLICommand {
                 }
                 index += 2
             case "--udid":
-                guard let raw = value(at: index + 1, in: arguments, flag: arg) else {
-                    return .failure(ParseError(message: "Missing value for '--udid'.", usage: simHelpText))
+                guard udid == nil, let raw = value(at: index + 1, in: arguments, flag: arg) else {
+                    return .failure(ParseError(message: "Missing or duplicate '--udid'.", usage: simHelpText))
                 }
                 udid = raw; index += 2
             default:
@@ -121,7 +121,7 @@ extension CortaCLICommand {
     static func value(at index: Int, in arguments: [String], flag: String) -> String? {
         guard index < arguments.count else { return nil }
         let candidate = arguments[index]
-        guard !candidate.isEmpty else { return nil }
+        guard !candidate.isEmpty, !candidate.hasPrefix("--") else { return nil }
         return candidate
     }
 }

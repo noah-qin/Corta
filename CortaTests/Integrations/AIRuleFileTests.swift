@@ -142,3 +142,33 @@ struct AIRuleFileTests {
         }
     }
 }
+
+extension AIRuleFileTests {
+    @Test func readOnlyFileCanBeRetriedWithoutRepeatingSuccessfulTargets() throws {
+        try withHome { home, file in
+            let manager = AIRulesManager(homeDirectory: home)
+            let original = Data("Local instructions\n".utf8)
+            try original.write(to: file)
+            let files = FileManager.default
+            try files.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+            let result = SimulatorRuleBatch([.codex, .antigravity]).run(manager)
+            #expect(result.completed == [.antigravity])
+            #expect(result.errors.map(\.agent) == [.codex])
+            #expect(try Data(contentsOf: file) == original)
+            let skill = AIAgentKind.antigravity.fileURL(in: home)
+            let installed = try Data(contentsOf: skill)
+            try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            #expect(manager.installOrUpdate(for: .codex) == nil)
+            let updated = try Data(contentsOf: file)
+            #expect(updated != original)
+            #expect(try Data(contentsOf: skill) == installed)
+            try files.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+            #expect(manager.removeAll() == [manager.displayPath(for: .codex)])
+            #expect(try Data(contentsOf: file) == updated)
+            #expect(!files.fileExists(atPath: skill.path))
+            try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            #expect(manager.remove(for: .codex) == nil)
+            #expect(try Data(contentsOf: file) == original)
+        }
+    }
+}

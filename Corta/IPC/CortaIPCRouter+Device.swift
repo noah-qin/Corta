@@ -179,7 +179,7 @@ extension CortaIPCRouter {
             }
             if let expected = params.selectionEpoch {
                 guard let current = window.container.simulatorSidebar?.model, current === model,
-                    current.selectionEpoch == expected else { throw CortaIPCRouter.changed }
+                    current.matchesSelectionEpoch(expected) else { throw CortaIPCRouter.changed }
             }
         }
 

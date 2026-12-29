@@ -263,9 +263,13 @@ extension CortaCLICommand {
         var app: String?
         var bundleId: String?
         var json = false
+        var seen = Set<String>()
         var index = 0
         while index < arguments.count {
             let arg = arguments[index]
+            guard arg == "--json" || seen.insert(arg).inserted else {
+                return .failure(ParseError(message: "Duplicate option '\(arg)'.", usage: simHelpText))
+            }
             switch arg {
             case "--help", "-h":
                 return .success(.simHelp)
@@ -322,8 +326,8 @@ extension CortaCLICommand {
                 out = value
                 index += 2
             case "--udid":
-                guard let value = value(at: index + 1, in: arguments, flag: arg) else {
-                    return .failure(ParseError(message: "Missing value for '--udid'.", usage: simHelpText))
+                guard udid == nil, let value = value(at: index + 1, in: arguments, flag: arg) else {
+                    return .failure(ParseError(message: "Missing or duplicate '--udid'.", usage: simHelpText))
                 }
                 udid = value
                 index += 2
