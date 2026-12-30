@@ -187,7 +187,13 @@ nonisolated private final class FileDropURLItem: @unchecked Sendable {
     func read() -> URL? {
         guard let string = item.string(forType: .fileURL), let url = URL(string: string), url.isFileURL
         else { return nil }
-        return url
+        // A drag can outlive its source. Check metadata only on drop, with a
+        // bounded wait for unresponsive mounts. Keep the original spelling,
+        // including a symlink to a file or directory.
+        let exists = PathProbe.answer(timeout: .seconds(2), waitForBudget: true) {
+            FileManager.default.fileExists(atPath: url.path)
+        }
+        return exists == true ? url : nil
     }
 }
 
