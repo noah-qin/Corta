@@ -37,6 +37,7 @@ final class SimulatorRecordings {
         var androidFileID: String?
         var pulled: AndroidRecording.FileStamp?
         var stopRequested = false
+        var interruptedHelper = false
         var retired = false
         var failure: CortaIPCError?
         var retryID: UUID?
@@ -281,15 +282,17 @@ extension SimulatorRecordings {
                 try await android.stop()
                 if entry.androidElapsed == nil { entry.androidElapsed = elapsed }
             } else {
-                kill(process.processIdentifier, SIGINT)
+                if kill(process.processIdentifier, SIGINT) == 0 { entry.interruptedHelper = true }
             }
             await Self.waitForExit(entry.exit.stream)
             guard !process.isRunning else { throw CocoaError(.fileWriteUnknown) }
         }
         if let android = entry.android { try await pullIfNeeded(entry, from: android) }
         // An unexpected exit gives no evidence for a static tail.
-        let elapsed = process.terminationStatus == 0 ? entry.androidElapsed : nil
-        try await Self.validateAndPublish(entry.local, to: entry.destination, androidElapsed: elapsed)
+        let completed = process.terminationReason == .exit && process.terminationStatus == 0
+        try await Self.validateAndPublish(entry.local, to: entry.destination,
+            androidElapsed: completed ? entry.androidElapsed : nil,
+            preserveMovieDuration: completed && entry.interruptedHelper)
         if let android = entry.android, let stamp = entry.pulled {
             try? await android.removePublishedCopy(stamp)
         }

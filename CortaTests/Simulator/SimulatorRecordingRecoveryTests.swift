@@ -159,3 +159,35 @@ extension SimulatorRecordingRecoveryTests {
         #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\npull\n")
     }
 }
+
+extension SimulatorRecordingRecoveryTests {
+    @Test func retryPullsOnceThenRepublishesOfflineWithoutLosingRecoveryFiles() async throws {
+        let entry = try prepareTransfer()
+        let first = entry.local
+        let root = first.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let movie = root.appendingPathComponent("movie")
+        let avd = root.appendingPathComponent("avd")
+        let conflict = root.appendingPathComponent("exists.mp4")
+        entry.destination = conflict
+        try Data("existing".utf8).write(to: conflict)
+        try Data("Fixture".utf8).write(to: avd)
+        try await SimulatorRecordingFixture.write(movie, count: 1)
+        let video = try Data(contentsOf: movie)
+        try Data("1:2:\(video.count):5".utf8).write(to: root.appendingPathComponent("stamp"))
+        try Data().write(to: movie)
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner) }
+        try video.write(to: movie)
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner, retry: true) }
+        #expect(entry.pulled?.bytes == video.count)
+        #expect(try Data(contentsOf: entry.local) == video)
+        try Data("Other".utf8).write(to: avd)
+        let saved = root.appendingPathComponent("new.mp4")
+        _ = try await recordings.finish(device, owner: owner, retry: true, out: saved.path)
+        #expect(try Data(contentsOf: saved) == video)
+        #expect(try Data(contentsOf: conflict) == Data("existing".utf8))
+        #expect(try Data(contentsOf: first).isEmpty)
+        #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\npull\n")
+        #expect(!recordings.isBusy(device))
+    }
+}

@@ -14,7 +14,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import AVFoundation
 import CortaIPC
 import Foundation
 
@@ -108,51 +107,5 @@ nonisolated struct AndroidRecording {
         try await verifyDevice()
         let remove = "\(regularFile) && [ \"$(\(metadata))\" = '\(stamp.value)' ] && rm -f '\(remote)'"
         _ = try await adb(["shell", remove])
-    }
-
-    /// Preserve the compressed samples and their presentation timestamps.
-    /// Only the last sample has no following timestamp to define its end.
-    /// Use a cursor because AVAssetReader skips zero-duration tracks.
-    static func finalize(_ asset: AVURLAsset, elapsed: Duration, to output: URL) async throws -> Bool {
-        let duration = try await asset.load(.duration)
-        let seconds = TimeInterval(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-        guard duration.isNumeric, seconds > duration.seconds else { return false }
-        guard let track = try await asset.loadTracks(withMediaType: .video).first,
-            let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder(),
-            let format = try await track.load(.formatDescriptions).first,
-            cursor.presentationTimeStamp == .zero else { throw CocoaError(.fileReadCorruptFile) }
-
-        let scale = try await track.load(.naturalTimeScale)
-        let end = CMTime(seconds: seconds, preferredTimescale: scale)
-        let generator = AVSampleBufferGenerator(asset: asset, timebase: nil)
-        let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
-        writer.movieTimeScale = scale
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: format)
-        input.mediaTimeScale = scale
-        input.transform = try await track.load(.preferredTransform)
-        let receiver = writer.inputReceiver(for: input)
-        try writer.start()
-        defer { if writer.status == .writing { writer.cancelWriting() } }
-        writer.startSession(atSourceTime: .zero)
-        while true {
-            let request = AVSampleBufferRequest(start: cursor)
-            let sample = try generator.makeSampleBuffer(for: request)
-            guard sample.totalSampleSize > 0, sample.presentationTimeStamp < end else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            let last = cursor.stepInDecodeOrder(byCount: 1) == 0
-            if last {
-                let timing = CMSampleTimingInfo(duration: end - sample.presentationTimeStamp,
-                    presentationTimeStamp: sample.presentationTimeStamp, decodeTimeStamp: sample.decodeTimeStamp)
-                let final = try CMSampleBuffer(copying: sample, withNewTiming: [timing])
-                try await receiver.append(CMReadySampleBuffer(unsafeBuffer: final))
-                break
-            }
-            try await receiver.append(CMReadySampleBuffer(unsafeBuffer: sample))
-        }
-        receiver.finish()
-        await writer.finishWriting()
-        guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-        return true
     }
 }
