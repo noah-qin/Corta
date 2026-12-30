@@ -84446,6 +84446,65 @@
         }
       }
     },
+    "simulator.sidebar.rotationUnconfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t confirm Android rotation. Check the device’s auto-rotate setting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "无法确认 Android 旋转设置，请检查设备的自动旋转选项。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法確認 Android 旋轉設定，請檢查裝置的自動旋轉選項。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Android の回転設定を確認できません。端末の自動回転設定を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Android 회전을 확인할 수 없습니다. 기기의 자동 회전 설정을 확인하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Android-Drehung nicht bestätigt. Prüfe die automatische Drehung des Geräts."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Rotation Android non confirmée. Vérifiez la rotation automatique de l’appareil."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se pudo verificar la rotación de Android. Comprueba la rotación automática del dispositivo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível confirmar a rotação do Android. Confira a rotação automática do dispositivo."
+          }
+        }
+      }
+    },
     "simulator.sidebar.rotationLock": {
       "localizations": {
         "de": {

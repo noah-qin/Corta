@@ -44,6 +44,8 @@ final class SimulatorSidebarModel {
 
     func invalidateActions() {
         session = UUID()
+        androidRotationPolicy = nil
+        rotationPolicyVersion &+= 1
         if actionIssue != nil { hidError = nil }
         toastMessage = nil
         isShowingApps = false
@@ -197,6 +199,8 @@ final class SimulatorSidebarModel {
         return AndroidEmulatorManager.metadata(for: id)?.hasHinge == true
     }
     var isCapturingKeyboard = false
+    var androidRotationPolicy: AndroidRotationPolicy?
+    var rotationPolicyVersion: UInt64 = 0
     var isSlowAnimationsEnabled = false
     let inspector = SimulatorInspectorSession()
     var isShowingDevicePicker = false

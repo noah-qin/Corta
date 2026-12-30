@@ -240,14 +240,8 @@ nonisolated enum SimulatorAutomation {
 
     static func screenSize(udid: String, canCapture: Bool = true) async throws -> CGSize {
         let android = AndroidEmulatorManager.isAndroidUDID(udid)
-        if android {
-            if let sdk = AndroidSDKLocator.locate(),
-               let serial = await AndroidEmulatorManager.resolvedSerial(for: udid),
-                let output = try? await AndroidEmulatorManager.runProcess(
-                    executable: sdk.adbPath, arguments: ["-s", serial, "shell", "dumpsys", "window", "displays"],
-                    environment: sdk.environment, timeoutSeconds: 4),
-                let size = currentSize(String(decoding: output.stdout, as: UTF8.self)) { return size }
-        }
+        if android, let serial = await AndroidEmulatorManager.resolvedSerial(for: udid),
+            let size = await AndroidEmulatorManager.windowSize(serial: serial) { return size }
         // Gesture input can use known dimensions without permission to
         // inspect the screen. Reading a PNG is itself a capture.
         try Task.checkCancellation()
@@ -271,8 +265,17 @@ nonisolated enum SimulatorAutomation {
     }
 
     static func currentSize(_ report: String) -> CGSize? {
-        guard let range = report.range(of: #"\bcur=\d{1,4}x\d{1,4}\b"#, options: .regularExpression) else { return nil }
-        let dims = report[range].dropFirst(4).split(separator: "x").compactMap { Int($0) }
+        // dumpsys can list an auxiliary display first.
+        let displays = report.matches(of: /\bmDisplayId=(\d+)\b/)
+        var active = report
+        if !displays.isEmpty {
+            guard let primary = displays.first(where: { $0.1 == "0" }) else { return nil }
+            let start = primary.range.upperBound
+            let end = displays.first(where: { $0.range.lowerBound >= start })?.range.lowerBound ?? report.endIndex
+            active = String(report[start..<end])
+        }
+        guard let range = active.range(of: #"\bcur=\d{1,4}x\d{1,4}\b"#, options: .regularExpression) else { return nil }
+        let dims = active[range].dropFirst(4).split(separator: "x").compactMap { Int($0) }
         guard dims.count == 2, dims.allSatisfy({ (1...8192).contains($0) }) else { return nil }
         return CGSize(width: dims[0], height: dims[1])
     }

@@ -65,19 +65,38 @@ struct AndroidSidebarControls: View {
         }
         Menu(L10n.text("simulator.sidebar.rotationLock")) {
             ForEach(0..<4) { quarter in
-                Button("\(quarter * 90)°") { lock(quarter) }
+                policyButton("\(quarter * 90)°", .locked(quarter))
             }
-            Button(L10n.text("simulator.sidebar.autoRotate")) { lock(nil) }
+            policyButton(L10n.text("simulator.sidebar.autoRotate"), .automatic)
         }
     }
 
-    private func lock(_ quarter: Int?) {
-        guard let id = controls.target?.udid else { return }
-        let failure = L10n.text("simulator.sidebar.rotationLock")
-        controls.applyAndroidControl(on: model) { _ in
-            let args = quarter.map { ["lock", String($0)] } ?? ["free"]
-            try await AndroidEmulatorManager.runADBSetting(
-                udid: id, shellArgs: ["wm", "user-rotation"] + args, fallbackError: failure)
+    private func policyButton(_ title: String, _ policy: AndroidRotationPolicy) -> some View {
+        Button {
+            guard let target = controls.target else { return }
+            let failure = L10n.text("simulator.sidebar.rotationUnconfirmed")
+            controls.applyAndroidControl(on: model) { serial in
+                guard await MainActor.run(body: {
+                    guard model.actionTarget == target else { return false }
+                    model.rotationPolicyVersion &+= 1
+                    model.androidRotationPolicy = nil
+                    return true
+                }) else { return }
+                do {
+                    try await policy.apply(serial: serial, udid: target.udid)
+                } catch {
+                    throw CortaIPCError(code: "ROTATION_UNCONFIRMED",
+                                        message: failure)
+                }
+                await MainActor.run {
+                    guard model.actionTarget == target else { return }
+                    model.androidRotationPolicy = policy
+                    model.hidError = nil
+                    model.onShowToast?(title)
+                }
+            }
+        } label: {
+            if model.androidRotationPolicy == policy { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }
 }

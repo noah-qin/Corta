@@ -62,6 +62,7 @@ struct SimulatorSidebarView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: Bool.self) { $0.size.width < 350 } action: { narrow = $0 }
+        .task(id: model.actionTarget) { await model.loadRotationPolicy() }
         .onChange(of: model.device?.udid) {
             model.isShowingTextInput = false
             model.zoom = 1

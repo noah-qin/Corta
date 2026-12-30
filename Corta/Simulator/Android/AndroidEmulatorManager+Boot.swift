@@ -208,7 +208,6 @@ nonisolated extension AndroidEmulatorManager {
         }
         try Task.checkCancellation()
         AndroidEmulatorInput.shared.invalidate(serial: serial)
-        screenSizeBySerialCache.withLock { _ = $0.removeValue(forKey: serial) }
         let result = try await runProcess(
             executable: sdk.adbPath,
             arguments: ["-s", serial, "emu", "kill"],

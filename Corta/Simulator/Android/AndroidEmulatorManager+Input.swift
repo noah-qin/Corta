@@ -73,7 +73,7 @@ nonisolated extension AndroidEmulatorManager {
     private typealias GestureStart = (point: CGPoint, time: ContinuousClock.Instant)
     private static let gestureStart = Mutex<[String: GestureStart]>([:])
 
-    /// A touch from the sidebar, in the panel's natural orientation.
+    /// The sidebar supplies a point in visible orientation. Only gRPC needs panel coordinates.
     static func enqueueTouch(
         udid: String,
         normalizedPoint: CGPoint,
@@ -123,15 +123,14 @@ nonisolated extension AndroidEmulatorManager {
     ) {
         let held = start.time.duration(to: .now)
         Task {
-            let size = panelSize(for: udid)
             if hypot(end.x - start.point.x, end.y - start.point.y) < 0.025 {
-                try? await tap(udid: udid, normalizedPoint: end, screenSize: size)
+                try? await tap(udid: udid, normalizedPoint: end)
             } else {
                 let seconds = Double(held.components.seconds)
                     + Double(held.components.attoseconds) / 1e18
                 try? await swipe(
                     udid: udid, from: start.point, to: end,
-                    duration: min(max(seconds, 0.12), 1.5), screenSize: size)
+                    duration: min(max(seconds, 0.12), 1.5))
             }
         }
     }
@@ -140,7 +139,7 @@ nonisolated extension AndroidEmulatorManager {
         guard let serial = await resolvedSerial(for: udid) else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
-        let size = await resolveDisplayPixelSize(serial: serial, udid: udid, hint: screenSize)
+        let size = try await resolveDisplayPixelSize(serial: serial, udid: udid, hint: screenSize)
         let (pixelX, pixelY) = panelPixel(normalizedPoint, size: size)
         try await runADBInput(serial: serial, ["tap", "\(pixelX)", "\(pixelY)"])
     }
@@ -155,7 +154,7 @@ nonisolated extension AndroidEmulatorManager {
         guard let serial = await resolvedSerial(for: udid) else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
-        let size = await resolveDisplayPixelSize(serial: serial, udid: udid, hint: screenSize)
+        let size = try await resolveDisplayPixelSize(serial: serial, udid: udid, hint: screenSize)
         guard duration.isFinite, (0.05...5).contains(duration) else {
             throw CortaIPCError(code: "INVALID_PARAMS", message: "Swipe duration must be 0.05...5 seconds.")
         }
@@ -305,36 +304,23 @@ nonisolated extension AndroidEmulatorManager {
         String(String.UnicodeScalarView(text.unicodeScalars.filter { (0x20...0x7E).contains($0.value) }))
     }
 
-    static func resolveDisplayPixelSize(serial: String, udid: String, hint: CGSize?) async -> CGSize {
-        if let hint, hint.width >= 100, hint.height >= 100 {
-            return hint
+    /// ADB gestures are in current window coordinates. The LCD or wm size can
+    /// stay portrait across rotations, and caching it can send touches offscreen.
+    static func resolveDisplayPixelSize(serial: String, udid: String, hint: CGSize?) async throws -> CGSize {
+        if let hint, hint.width.isFinite, hint.height.isFinite,
+           (1...8192).contains(hint.width), (1...8192).contains(hint.height) { return hint }
+        guard let size = await windowSize(serial: serial), cachedSerial(for: udid) == serial else {
+            throw CortaIPCError(code: "DISPLAY_UNAVAILABLE", message: "Waiting for the active Android display.")
         }
-        if metadata(for: udid)?.hasCoverDisplay == true,
-            let panel = await displayGeometry(for: udid, serial: serial)?.activePanel { return panel }
-        if let cached = screenSizeBySerialCache.withLock({ $0[serial] }) {
-            return cached
-        }
-        if let sdk = AndroidSDKLocator.locate(),
-            let out = try? await runProcess(
-                executable: sdk.adbPath,
-                arguments: ["-s", serial, "shell", "wm", "size"],
-                environment: sdk.environment,
-                timeoutSeconds: 4),
-            out.status == 0
-        {
-            let text = String(decoding: out.stdout, as: UTF8.self)
-            let targetLine = text.split(whereSeparator: \.isNewline)
-                .map { String($0) }
-                .last(where: { $0.contains("size:") }) ?? text
-            if let range = targetLine.range(of: #"\d+x\d+"#, options: .regularExpression) {
-                let parts = targetLine[range].split(separator: "x").compactMap { Double($0) }
-                if parts.count == 2, parts[0] > 0, parts[1] > 0 {
-                    let size = CGSize(width: parts[0], height: parts[1])
-                    screenSizeBySerialCache.withLock { $0[serial] = size }
-                    return size
-                }
-            }
-        }
-        return primaryPanelSize(for: udid)
+        return size
+    }
+
+    static func windowSize(serial: String) async -> CGSize? {
+        guard let sdk = AndroidSDKLocator.locate(),
+              let output = try? await runProcess(
+                executable: sdk.adbPath, arguments: ["-s", serial, "shell", "dumpsys", "window", "displays"],
+                environment: sdk.environment, timeoutSeconds: 4),
+              output.status == 0, !Task.isCancelled else { return nil }
+        return SimulatorAutomation.currentSize(String(decoding: output.stdout, as: UTF8.self))
     }
 }

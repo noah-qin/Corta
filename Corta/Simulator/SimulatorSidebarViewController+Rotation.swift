@@ -26,7 +26,10 @@ import UniformTypeIdentifiers
 extension SimulatorSidebarViewController {
     func syncPhysicalOrientation(_ orientation: SimctlManager.PhysicalOrientation, udid: String) async {
         guard model.device?.udid == udid else { return }
-        guard !model.isAndroid else { syncOrientation(orientation); return }
+        if model.isAndroid {
+            if !model.hasLiveStream { syncOrientation(orientation) }
+            return
+        }
         if !isRotatingLocally, model.hasLiveStream, model.activeIOSPanel?.integratedIDs.count == 1 {
             setOrientation(orientation, animated: true)
         }
@@ -56,17 +59,28 @@ extension SimulatorSidebarViewController {
             }
             return
         }
+        rotateAndroid(udid, direction)
+    }
+
+    private func rotateAndroid(_ udid: String, _ direction: SimctlManager.RotationDirection) {
+        let previous = model.orientation
+        let predicted = previous.rotated(direction)
+        let delta: Double = direction == .right ? 90 : -90
         rotationGeneration &+= 1
         let generation = rotationGeneration
         isRotatingLocally = true
-        setOrientation(predicted, animated: true, preferredDelta: delta)
+        // Android supplies already-rotated pixels. Wait for their matching
+        // display metadata before resizing the sidebar or changing the shell.
+        if !model.hasLiveStream { setOrientation(predicted, animated: true, preferredDelta: delta) }
         Task { [weak self] in
             do {
                 let actual = try await AndroidEmulatorManager.rotate(udid: udid, direction: direction)
                 await MainActor.run {
-                    guard let self, self.rotationGeneration == generation else { return }
+                    guard let self, self.rotationGeneration == generation,
+                        self.model.device?.udid == udid else { return }
                     self.isRotatingLocally = false
                     self.model.hidError = nil
+                    guard !self.model.hasLiveStream else { return }
                     self.knownOrientations[udid.simulatorKey] = actual
                     if actual != predicted {
                         self.setOrientation(actual, animated: true)
@@ -77,9 +91,12 @@ extension SimulatorSidebarViewController {
                 }
             } catch {
                 await MainActor.run {
-                    guard let self, self.rotationGeneration == generation else { return }
+                    guard let self, self.rotationGeneration == generation,
+                        self.model.device?.udid == udid else { return }
                     self.isRotatingLocally = false
-                    self.setOrientation(previous, animated: true, preferredDelta: -delta)
+                    if !self.model.hasLiveStream {
+                        self.setOrientation(previous, animated: true, preferredDelta: -delta)
+                    }
                     self.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
                 }
             }
