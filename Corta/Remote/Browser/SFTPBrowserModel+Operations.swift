@@ -293,8 +293,10 @@ extension SFTPBrowserModel {
         guard !chosen.isEmpty else { return }
         // Where the chosen entries are, before the picker lets the listing move.
         let directory = currentPath
+        let connection = connectionGeneration
         Task {
-            guard let destination = await pickDownloadDestination(chosen) else { return }
+            guard let destination = await pickDownloadDestination(chosen),
+                connection == connectionGeneration else { return }
             for entry in chosen {
                 let local: URL
                 switch destination {

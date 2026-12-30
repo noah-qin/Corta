@@ -274,6 +274,10 @@ final class SFTPBrowserModel {
     @ObservationIgnored var openQuestions = 0
     var client: (any SFTPClient)?
     var startDirectory: String?
+    /// The pane's reported directory belongs to this target alone.
+    let startHost: String?
+    /// Until a listing succeeds, "/" is just the initial display value.
+    var hasOpenedDirectory = false
     /// Only the Remote Project form sets this. An explicit destination
     /// takes priority over a reported start and must never fall back.
     var projectDirectory: String?
@@ -316,6 +320,7 @@ final class SFTPBrowserModel {
     ) {
         self.host = host
         self.startDirectory = startDirectory
+        startHost = host ?? suggestedHost
         self.suggestedHost = host == nil ? suggestedHost : nil
         if host == nil, let suggestedHost { fields = SSHTargetFields(host: suggestedHost) }
         self.makeClient = { name, prompt in

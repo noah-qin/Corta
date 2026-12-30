@@ -82,6 +82,7 @@ extension SFTPBrowserModel {
             return
         }
         guard shouldStartConnection?(name) != false else { return }
+        if let startHost, !startHost.utf8.elementsEqual(name.utf8) { startDirectory = nil }
         connectFailure = nil
         connectionState = .connecting
         listingError = nil
@@ -183,6 +184,7 @@ extension SFTPBrowserModel {
                 }
                 currentPath = Self.normalized(path: opened.path)
                 pathField = currentPath
+                hasOpenedDirectory = true
                 connectionState = .connected
             }
             if connectionState == .connected { return }
@@ -334,11 +336,10 @@ extension SFTPBrowserModel {
     func changeHost() {
         disconnect()
         projectSelection = nil
-        if projectDirectory != nil {
-            projectDirectory = nil
-            currentPath = "/"
-            pathField = "/"
-        }
+        projectDirectory = nil
+        hasOpenedDirectory = false
+        currentPath = "/"
+        pathField = "/"
         backStack.removeAll()
         forwardStack.removeAll()
         if let host {
@@ -365,7 +366,7 @@ extension SFTPBrowserModel {
             return
         }
         // The same connection again: back to the folder that was open.
-        connect(resumingAt: currentPath.isEmpty ? nil : currentPath)
+        connect(resumingAt: hasOpenedDirectory ? currentPath : nil)
     }
 
     /// A project can correct its folder as well as its host. Return to
