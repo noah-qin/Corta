@@ -230,4 +230,46 @@ struct PaneCommandsTests {
         #expect(NSApp.sendAction(#selector(PaneCommands.increaseFontSize(_:)), to: pane, from: nil))
         #expect(pane.fontSize == size + 1)
     }
+
+    @Test func directoryChangeGuardsRootBusyPromptAndRemotePaths() throws {
+        for invalid in ["", "/srv/a\nb", "/srv/\u{1B}]0;x\u{07}", "/srv/\u{7F}x", "/srv/\u{9B}x"] {
+            #expect(!PaneCommands.isSendableDirectoryPath(invalid))
+        }
+        #expect(PaneCommands.isSendableDirectoryPath("/srv/app"))
+
+        let context = RemoteContext(
+            host: "box", directory: "/srv/app", provenance: .osc7, reportedAt: Date(timeIntervalSince1970: 0))
+        let remote = PaneRemoteState.resolve(
+            remoteContext: context, hasForegroundJob: true, foregroundProcessName: "ssh", childIsRemoteLauncher: true)
+        #expect(remote == .remote(host: "box", directory: "/srv/app", provenance: .osc7))
+        #expect(
+            PaneRemoteState.resolve(
+                remoteContext: nil, hasForegroundJob: true, foregroundProcessName: "ssh", childIsRemoteLauncher: true)
+                == .remoteUnknown(provenance: .spawnedLauncher))
+        #expect(
+            PaneRemoteState.resolve(
+                remoteContext: nil, hasForegroundJob: true, foregroundProcessName: nil) == .unknown)
+
+        let host = CommandsTestHost()
+        let session = try TerminalSession(
+            executable: "/bin/cat", arguments: [], environment: ChildEnvironment.default(),
+            size: TerminalSize(rows: 10, columns: 60), workingDirectory: "/")
+        defer { session.stop() }
+        session.start()
+        host.session = session
+        host.isOperable = true
+        let marker = UUID().uuidString
+        session.write(Array(("\u{1B}]7;file://localhost/\u{07}\u{1B}]2;" + marker + "\u{07}\n").utf8))
+        let deadline = SuspendingClock.now + .seconds(5 * Double(testTimeoutScale))
+        while session.windowTitle != marker, SuspendingClock.now < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        try #require(session.windowTitle == marker)
+        #expect(host.commands.knownWorkingDirectory == "/")
+        #expect(host.commands.shellDirectory?.path == "/" && host.commands.shellDirectory?.host == nil)
+        #expect(!host.commands.canChangeDirectorySafely)
+        #expect(!host.commands.changeDirectory(to: "/tmp"))
+        host.commands.changeDirectoryToParent(nil)
+        #expect(!session.hasPendingInput)
+    }
 }
