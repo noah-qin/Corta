@@ -73,6 +73,7 @@ final class SimulatorSidebarModel {
                 || observedAndroidSerial != serial
             {
                 selectionEpoch &+= 1
+                nativePreviewUnavailable = false
                 invalidateActions()
             }
             observedAndroidSerial = serial
@@ -124,6 +125,16 @@ final class SimulatorSidebarModel {
     private var chosenFrameStyle: SimulatorFrameStyle?
     private var foldableStyle = SimulatorFrameStyle.device
     private var nativePhone = false
+    // A failed DeviceKit load affects this selection, not the user's frame preferences.
+    private var nativePreviewUnavailable = false
+
+    func nativePreviewDidFail(udid: String, session: UUID) {
+        guard device?.udid == udid, nativeSession == session, wantsNativeDisplay else { return }
+        nativePreviewUnavailable = true
+        onChangePreviewStyle?()
+        onShowToast?(L10n.text("simulator.preview.nativeUnavailable"))
+    }
+
     var activeIOSPanel: SimulatorIntegratedPanel?
     var onNativePoseSettled: (() -> Void)?
     var nativePose: SimulatorNativePose? {
@@ -133,13 +144,16 @@ final class SimulatorSidebarModel {
     var onChangePreviewStyle: (() -> Void)?
     var frameStyle: SimulatorFrameStyle {
         get {
+            if nativePreviewUnavailable { return .screen }
             if isDualScreenIOS { return foldableStyle }
             if !isAndroid, nativePhone { return .native }
             return chosenFrameStyle ?? (isAndroid ? .device : .compact)
         }
         set {
+            let retry = nativePreviewUnavailable
+            nativePreviewUnavailable = false
             if isDualScreenIOS {
-                guard newValue != foldableStyle else { return }
+                guard retry || newValue != foldableStyle else { return }
                 foldableStyle = newValue
                 onChangePreviewStyle?()
                 return
