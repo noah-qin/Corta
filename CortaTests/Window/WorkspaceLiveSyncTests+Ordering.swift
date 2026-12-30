@@ -77,7 +77,45 @@ extension WorkspaceLiveSyncTests {
         let initial = try #require(WorkspaceLiveSync.capture(source, previous: record))
         let records = coordinator.snapshot.records.map { $0.id == record.id ? initial.record : $0 }
         coordinator.install(try store.replace(records, reviewing: coordinator.snapshot))
+        // The clamped fixture is the initial layout for this binding.
+        try #require(coordinator.bind(record.id, to: source))
         return source
+    }
+
+    @Test func liveEditsCannotOverwriteAnExternalLayoutEvenAfterRefresh() async throws {
+        defer { clean() }
+        let coordinator = try prepare()
+        let source = try openFixture("Dev", in: coordinator)
+        defer { close(source, coordinator: coordinator) }
+        let id = try #require(source.workspaceID)
+        var external = try #require(coordinator.snapshot[id])
+        external.tabs[0].customTitle = "External"
+        let changed = try store.replace([external], reviewing: coordinator.snapshot)
+
+        source.tabs[0].customTitle = "Local"
+        await flush(source, coordinator: coordinator)
+        #expect(store.load() == changed)
+        await coordinator.refreshFromDisk()
+        source.tabs[0].customTitle = "Another edit"
+        let batch = coordinator.flushAllAutoSaves()
+        let result = await batch.result(until: .now() + 5)
+        #expect(result == .failed)
+        #expect(store.load() == changed)
+    }
+
+    @Test func liveEditsPreserveAnExternalWorkspaceRename() async throws {
+        defer { clean() }
+        let coordinator = try prepare()
+        let source = try openFixture("Dev", in: coordinator)
+        defer { close(source, coordinator: coordinator) }
+        let id = try #require(source.workspaceID)
+        var renamed = try #require(coordinator.snapshot[id])
+        renamed.name = "Renamed"
+        _ = try store.replace([renamed], reviewing: coordinator.snapshot)
+        source.tabs[0].customTitle = "Local"
+        await flush(source, coordinator: coordinator)
+        #expect(store.load()[id]?.name == "Renamed")
+        #expect(store.load()[id]?.tabs.first?.customTitle == "Local")
     }
 
     @Test func closeRestoresOriginalLayoutBehindBlockedWrite() async throws {
