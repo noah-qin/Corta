@@ -58,6 +58,26 @@ struct AndroidDisplayPolicyTests {
         #expect(resolved == size)
     }
 
+    /// Use an isolated AVD locked to landscape with the physical panel upright.
+    /// Read only. The caller owns the device and its rotation policy.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CORTA_TEST_ROTATED_AVD"] != nil))
+    func exportedScreenshotFollowsLockedGuestInsteadOfPhysicalPanel() async throws {
+        typealias Manager = AndroidEmulatorManager
+        let name = try #require(ProcessInfo.processInfo.environment["CORTA_TEST_ROTATED_AVD"])
+        let id = Manager.makeUDID(avdName: name)
+        let devices = await Manager.listDevices()
+        try #require(devices.filter { $0.state == "Booted" }.map(\.udid) == [id])
+        let serial = try #require(await Manager.resolvedSerial(for: id))
+        try #require(try await Manager.runningAVDName(serial) == name)
+        let visible = try #require(await Manager.windowSize(serial: serial))
+        let panel = try await SimulatorTempStorage.dimensions(AndroidEmulatorControl.screenshot(serial))
+        try #require(visible.width > visible.height && panel.width < panel.height)
+        let png = try await Manager.screenPNG(udid: id)
+        let size = try SimulatorTempStorage.dimensions(png)
+        #expect(CGSize(width: size.width, height: size.height) == visible)
+        #expect(await Manager.windowSize(serial: serial) == visible)
+    }
+
     @Test func transientBlankNeverErasesValidPixelsButPowerOffStillPublishes() throws {
         var gate = AndroidDisplayPower()
         #expect(gate.receive(empty: true) == .publish)

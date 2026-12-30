@@ -34,19 +34,22 @@ nonisolated extension AndroidEmulatorManager {
     }
 
     static func capturePreviewImage(udid: String) async throws -> NSImage? {
-        let png = try await screenPNG(udid: udid)
+        let png = try await screenPNG(udid: udid, preview: true)
         _ = try SimulatorTempStorage.dimensions(png)
         return NSImage(data: png)
     }
 
-    static func screenPNG(udid: String) async throws -> Data {
+    static func screenPNG(udid: String, preview: Bool = false) async throws -> Data {
         guard let sdk = AndroidSDKLocator.locate() else {
             throw CortaIPCError(code: "ANDROID_SDK_MISSING", message: "Android SDK was not found.")
         }
         guard let serial = await resolvedSerial(for: udid) else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
-        if metadata(for: udid)?.hasCoverDisplay != true,
+        // The emulator streams the physical panel, which can stay portrait
+        // when Android is locked to landscape. Only the device preview uses
+        // that orientation. Exports and automation follow the guest display.
+        if preview, metadata(for: udid)?.hasCoverDisplay != true, cachedGeometry(for: udid)?.displayID == nil,
             let png = try? await AndroidEmulatorControl.screenshot(serial),
             (try? SimulatorTempStorage.dimensions(png)) != nil { return png }
         try Task.checkCancellation()
