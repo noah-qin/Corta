@@ -620,7 +620,15 @@ System Settings ▸ General ▸ Language & Region ▸ Applications.
 
 **Did the install finish?** If you changed devices or Android could not identify the installed package, return to the original device and use **Refresh Apps**. Check the identifier before trying again. A request already delivered can take effect.
 
-If a sidebar recording failed to export, use **Retry Recording Export** on the same device. For a CLI recording, use the original pane. Play back the file and check the duration, especially the first Android clip.
+If a sidebar recording failed to export, click the warning to see its
+recovery path. Keep the original device running and use **Retry Recording
+Export**. An empty file contains no video. Android can retry an incomplete
+transfer if the original device file is available. To start a new recording,
+choose **End retry** in the warning details. This keeps the recovery files
+but ends the sidebar retry for that recording. Copy any needed files out of
+temporary storage before restarting. For a CLI recording, use the original
+pane. Play back the file and check the duration, especially the first Android
+clip.
 
 **The device indicator is orange.** Hover over the device picker. The
 tooltip distinguishes a device still starting up from a running device
