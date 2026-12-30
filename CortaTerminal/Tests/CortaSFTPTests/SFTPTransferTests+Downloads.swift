@@ -211,16 +211,23 @@ extension SFTPTransferTests {
         }
     }
 
-    @Test("a source sibling cannot double as an upload’s staging path")
-    func directoryUploadRejectsStagingSibling() async throws {
+    @Test("a source sibling cannot double as an upload’s staging path", arguments: [false, true])
+    func directoryUploadRejectsStagingSibling(mixedCase: Bool) async throws {
         let rig = try await makeRig()
         defer { teardown(rig) }
-        _ = try localFile(rig, "item", contents: [1])
-        _ = try localFile(rig, "item" + rig.partialName, contents: [2])
-        await #expect(throws: SFTPError.destinationConflict(path: "/dest/item" + rig.partialName)) {
-            try await rig.engine.uploadDirectory(from: rig.directory, to: "/dest", policy: .overwrite)
+        let sibling = mixedCase ? "ITEM" + rig.partialName.uppercased() : "item" + rig.partialName
+        let original = try localFile(rig, "item", contents: [1])
+        let staged = try localFile(rig, sibling, contents: [2])
+        let conflict = SFTPError.sourceStagingConflict(relativePath: sibling)
+        #expect(!conflict.isRetryableTransportFailure)
+        for policy in [SFTPTransferEngine.ConflictPolicy.overwrite, .resume, .fail] {
+            await #expect(throws: conflict) {
+                try await rig.engine.uploadDirectory(from: rig.directory, to: "/dest", policy: policy)
+            }
+            #expect(!rig.fileSystem.exists("/dest"))
+            #expect(localContents(original) == [1])
+            #expect(localContents(staged) == [2])
         }
-        #expect(!rig.fileSystem.exists("/dest"))
     }
 
     @Test("a folder Resume upload leaves a remote file already there untouched")

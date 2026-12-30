@@ -201,8 +201,7 @@ extension SFTPBrowserModel {
                 return L10n.format(
                     "sftp.error.unreachable", host, trimmedDiagnostics(diagnostics))
             case .hostKeyUnverified(let diagnostics):
-                return L10n.format(
-                    "sftp.error.hostKey", host, trimmedDiagnostics(diagnostics))
+                return L10n.format("sftp.error.hostKey", host, trimmedDiagnostics(diagnostics))
             case .subprocessFailed(let code, let diagnostics):
                 return L10n.format(
                     "sftp.error.subprocess", host, code, trimmedDiagnostics(diagnostics))
@@ -227,6 +226,8 @@ extension SFTPBrowserModel {
             return managedCopyLimitMessage
         case .localIOFailed(let operation, let code):
             return L10n.format("sftp.error.localIO", operation, code)
+        case .sourceStagingConflict(let relativePath):
+            return L10n.format("sftp.error.sourceStagingConflict", peerText(relativePath))
         case .sourceChanged(let path):
             return L10n.format("sftp.error.sourceChanged", peerText(path))
         case .replaceIncomplete(let destination, let previousCopy, let newCopy):

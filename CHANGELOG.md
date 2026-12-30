@@ -102,6 +102,9 @@ Versioning for compatibility changes.
 - SFTP transfers compare saved bytes with the source before resuming.
   When replacing a file and restoring its previous version both fail,
   Corta reports where to find both copies even after cancellation.
+  Folder uploads now identify the source entry that conflicts with a
+  temporary upload name before creating the destination. Exhaustive
+  switches over `SFTPError` must handle `.sourceStagingConflict(relativePath:)`.
 - The release checker verifies the bundled CLI and simulator helper.
 - The settings page queues edits while the configuration file is busy.
   A new edit made immediately after cancelling a save waits for the

@@ -54184,6 +54184,65 @@
         }
       }
     },
+    "sftp.error.sourceStagingConflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename “%1$@” in the source folder before uploading. Its name conflicts with a temporary upload file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在源文件夹中重命名“%1$@”，再上传。该名称与上传临时文件重名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請先在來源資料夾中重新命名「%1$@」，再上傳。該名稱與上傳暫存檔同名。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アップロードの前に、転送元フォルダの「%1$@」の名前を変更してください。アップロード用の一時ファイルと名前が重複しています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "업로드하기 전에 원본 폴더에서 “%1$@”의 이름을 변경하세요. 임시 업로드 파일과 이름이 같습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Benennen Sie „%1$@“ vor dem Hochladen im Quellordner um. Der Name wird für eine temporäre Upload-Datei benötigt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Renommez « %1$@ » dans le dossier source avant l’envoi. Ce nom est réservé à un fichier temporaire de transfert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cambia el nombre de «%1$@» en la carpeta de origen antes de subirla. El nombre coincide con el de un archivo temporal de subida."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Renomeie “%1$@” na pasta de origem antes do envio. O nome coincide com o de um arquivo temporário de envio."
+          }
+        }
+      }
+    },
     "sftp.error.replaceIncomplete": {
       "extractionState": "manual",
       "localizations": {

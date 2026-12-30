@@ -140,6 +140,17 @@ struct SFTPBrowserFormattingTests {
         #expect(messages.count == cases.count)
     }
 
+    @Test("Upload staging conflicts identify the local source separately from remote destinations")
+    func stagingConflictMessages() {
+        let name = "sub/ITEM.CORTA-PART"
+        let local = SFTPBrowserModel.errorMessage(.sourceStagingConflict(relativePath: name), host: "box")
+        let remote = SFTPBrowserModel.errorMessage(.destinationConflict(path: "/box/" + name), host: "box")
+        #expect(local == L10n.format("sftp.error.sourceStagingConflict", name))
+        #expect(local.contains(name))
+        #expect(local != L10n.format("sftp.error.conflict", name))
+        #expect(remote == L10n.format("sftp.error.conflict", "/box/" + name))
+    }
+
     @Test("the far end's words reach a dialog cleaned and bounded")
     func peerTextIsCleanedAndBounded() {
         #expect(SFTPBrowserModel.peerText("a\u{202E}b\nc\u{1B}[2J") == "a\u{FFFD}b\u{FFFD}c\u{FFFD}[2J")
@@ -169,6 +180,8 @@ struct SFTPBrowserFormattingTests {
             == L10n.format("sftp.error.protocol", host, clean))
         #expect(SFTPBrowserModel.errorMessage(.destinationConflict(path: hostile), host: host)
             == L10n.format("sftp.error.conflict", clean))
+        #expect(SFTPBrowserModel.errorMessage(.sourceStagingConflict(relativePath: hostile), host: host)
+            == L10n.format("sftp.error.sourceStagingConflict", clean))
         #expect(SFTPBrowserModel.errorMessage(.sourceChanged(path: hostile), host: host)
             == L10n.format("sftp.error.sourceChanged", clean))
         #expect(SFTPBrowserModel.errorMessage(

@@ -245,12 +245,9 @@ extension SFTPTransferEngine {
         let plan = try Self.enumerateLocal(root: localDirectory)
         // A source entry may itself have another entry's staging name.
         // Refuse before creating directories, regardless of traversal order.
-        let names = Set((plan.files.map(\.relativePath) + plan.directories).map { $0.lowercased() })
-        for file in plan.files {
-            let partial = Self.partialPath(for: file.relativePath)
-            if names.contains(partial.lowercased()) {
-                throw .destinationConflict(path: Self.join(remotePath, partial))
-            }
+        let stagingNames = Set(plan.files.map { Self.partialPath(for: $0.relativePath).lowercased() })
+        for name in plan.files.map(\.relativePath) + plan.directories where stagingNames.contains(name.lowercased()) {
+            throw .sourceStagingConflict(relativePath: name)
         }
         var receipt = DirectoryTransferReceipt(
             filesTransferred: 0, directoriesCreated: 0, bytesTransferred: 0,
