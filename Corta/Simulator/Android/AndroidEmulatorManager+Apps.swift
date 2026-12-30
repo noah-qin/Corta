@@ -43,7 +43,17 @@ nonisolated extension AndroidEmulatorManager {
 
         let userResult = try await userOut
         let sysResult = try await sysOut
-        return try installedApps(user: userResult, system: sysResult)
+        return try uniqueInstalledApps(installedApps(user: userResult, system: sysResult))
+    }
+
+    // The two package queries can disagree during a refresh. Never offer an
+    // uninstall action for a package also reported by the system query.
+    static func uniqueInstalledApps(_ rows: [SimulatorInstalledApp]) -> [SimulatorInstalledApp] {
+        let protected = Set(rows.lazy.filter(\.isSystem).map(\.bundleID))
+        var seen = Set<String>()
+        return rows.filter { app in
+            (app.isSystem || !protected.contains(app.bundleID)) && seen.insert(app.bundleID).inserted
+        }
     }
 
     static func installedApps(user: CommandOutput, system: CommandOutput) throws -> [SimulatorInstalledApp] {
