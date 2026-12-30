@@ -25465,7 +25465,7 @@
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%1$@ muss zwischen %2$@ und %3$@ liegen – als %4$@ gespeichert."
+            "value": "Für „%1$@“ gilt der Bereich %2$@ bis %3$@. Gespeichert wurde %4$@."
           }
         },
         "fr": {

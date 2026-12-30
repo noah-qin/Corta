@@ -54,6 +54,13 @@ struct AppLanguageTests {
         #expect(Configuration.parse(config.serialized()).configuration.appLanguage == language)
     }
 
+    @Test func germanRangeFeedbackSupportsPluralLabels() {
+        let german = L10n.Catalog(language: .german)
+        let message = german.format(
+            "settings.status.clamped", arguments: [german.text("settings.label.columns"), "20", "500", "500"])
+        #expect(message == "Für „Spalten“ gilt der Bereich 20 bis 500. Gespeichert wurde 500.")
+    }
+
     @Test func explicitLanguageSelectsPluralRulesAndPositionedCounts() {
         let french = L10n.Catalog(language: .french)
         let english = L10n.Catalog(language: .english)
