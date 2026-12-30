@@ -109,4 +109,14 @@ struct KeyboardProtocolTests {
         stack.pop(.max)
         #expect(stack.depth == 1)
     }
+
+    @Test func resetClearsExtendedKeyboardModesWithoutLeak() {
+        var terminal = Terminal(rows: 5, columns: 20)
+        terminal.feed(Array("\u{1B}[>3u\u{1B}[?1049h\u{1B}[>1u".utf8))
+        #expect(terminal.keyboardEnhancements == .disambiguate && terminal.grid.isAlternateScreenActive)
+        terminal.reset()
+        #expect(terminal.keyboardEnhancements.isEmpty && !terminal.grid.isAlternateScreenActive)
+        terminal.feed(Array("\u{1B}[?u".utf8))
+        #expect(String(decoding: terminal.takeOutput(), as: UTF8.self) == "\u{1B}[?0u")
+    }
 }

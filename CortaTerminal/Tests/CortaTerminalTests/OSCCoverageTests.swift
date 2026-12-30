@@ -17,6 +17,8 @@
 import Foundation
 import Testing
 
+@testable import CortaTerminal
+
 @Suite("OSC coverage")
 struct OSCCoverageTests {
     static var root: URL {
@@ -57,5 +59,23 @@ struct OSCCoverageTests {
         let removed = doc.split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.hasPrefix("| `OSC 633`") }.joined(separator: "\n")
         #expect(Self.documentedCodes(removed) != handled)
+    }
+
+    @Test func osc52BoundariesAndUnsupportedFileTransfer() {
+        var terminal = Terminal(rows: 6, columns: 30)
+        let sequences = [
+            "\u{1B}]52;c;?\u{1B}\\",
+            "\u{1B}]52;c;\u{1B}\\",
+            "\u{1B}]52;c;!!!\u{1B}\\",
+            "\u{1B}]1337;File=inline=0;name=a.txt:aGVsbG8=\u{1B}\\",
+            "after-ignored",
+            "\u{1B}]52;c;aGVsbG8=\u{1B}\\",
+        ]
+        for sequence in sequences { terminal.feed(Array(sequence.utf8)) }
+        #expect(terminal.takeOutput().isEmpty)
+        #expect(terminal.grid.imagePlacements.placementCount == 0)
+        #expect(terminal.grid.logicalLines().map(\.text).contains { $0.contains("after-ignored") })
+        #expect(terminal.takeClipboardCopyRequest()?.text == "hello")
+        #expect(terminal.takeClipboardCopyRequest() == nil)
     }
 }
