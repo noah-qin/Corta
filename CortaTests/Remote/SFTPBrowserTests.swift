@@ -190,10 +190,12 @@ struct SFTPBrowserModelTests {
     @Test("a suggested host is prefilled, not connected to, until the user says so")
     func suggestedHostWaitsForTheUser() async {
         let fake = FakeSFTPClient()
+        let other = FakeSFTPClient()
         fake.listings["/srv/app"] = []
         let model = SFTPBrowserModel(
             host: nil, startDirectory: "/srv/app", suggestedHost: "reported-box"
         ) { host in
+            if host == "another-box" { return other }
             fake.connectedHosts.append(host)
             return fake
         }
@@ -211,6 +213,14 @@ struct SFTPBrowserModelTests {
         #expect(fake.connectedHosts == ["box"])
         #expect(model.host == "box")
         #expect(model.currentPath == "/srv/app", "the reported directory is still the start")
+        #expect(fake.listingCalls == ["/srv/app"])
+
+        model.changeHost()
+        model.hostField = "another-box"
+        model.connect()
+        await waitUntil("manual switch") { model.connectionState == .connected }
+        #expect(other.listingCalls == [other.realPathResult])
+        #expect(model.currentPath == other.realPathResult)
     }
 
     /// A decided host never carries a suggestion: the suggestion is only

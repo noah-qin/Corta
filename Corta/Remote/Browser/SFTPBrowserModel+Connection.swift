@@ -82,7 +82,13 @@ extension SFTPBrowserModel {
             return
         }
         guard shouldStartConnection?(name) != false else { return }
-        if let startHost, !startHost.utf8.elementsEqual(name.utf8) { startDirectory = nil }
+        if startDirectory != nil {
+            if let startHost, !startHost.utf8.elementsEqual(name.utf8) {
+                startDirectory = nil
+            } else {
+                startHost = name
+            }
+        }
         connectFailure = nil
         connectionState = .connecting
         listingError = nil

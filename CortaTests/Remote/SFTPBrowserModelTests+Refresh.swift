@@ -122,6 +122,9 @@ extension SFTPBrowserModelTests {
     func staleUpload() async throws {
         let fake = FakeSFTPClient()
         let replacement = FakeSFTPClient()
+        // The second server opens at the same path independently. A host
+        // change must not rely on inheriting the first server's directory.
+        replacement.realPathResult = "/srv/app"
         let model = SFTPBrowserModel(host: "one", startDirectory: "/srv/app") { host in
             host == "one" ? fake : replacement
         }
@@ -144,6 +147,7 @@ extension SFTPBrowserModelTests {
         #expect(timer.isCancelled)
         #expect(model.uploadRefresh == nil)
         #expect(fake.listingCalls == ["/srv/app"])
+        #expect(model.startDirectory == nil)
         #expect(replacement.listingCalls == ["/srv/app"])
     }
 

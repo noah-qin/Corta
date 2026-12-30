@@ -274,8 +274,9 @@ final class SFTPBrowserModel {
     @ObservationIgnored var openQuestions = 0
     var client: (any SFTPClient)?
     var startDirectory: String?
-    /// The pane's reported directory belongs to this target alone.
-    let startHost: String?
+    /// A suggestion can be corrected to an SSH alias before the first
+    /// submission. Only the submitted target owns the reported path.
+    var startHost: String?
     /// Until a listing succeeds, "/" is just the initial display value.
     var hasOpenedDirectory = false
     /// Only the Remote Project form sets this. An explicit destination
@@ -320,7 +321,6 @@ final class SFTPBrowserModel {
     ) {
         self.host = host
         self.startDirectory = startDirectory
-        startHost = host ?? suggestedHost
         self.suggestedHost = host == nil ? suggestedHost : nil
         if host == nil, let suggestedHost { fields = SSHTargetFields(host: suggestedHost) }
         self.makeClient = { name, prompt in
