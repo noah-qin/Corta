@@ -54,7 +54,11 @@ nonisolated final class SimulatorFrameScaler {
            texture.width > output.width || texture.height > output.height,
            MPSSupportsMTLDevice(buffer.device) {
             let scaler = downsampler ?? MPSImageLanczosScale(device: buffer.device)
-            downsampler = scaler
+            if downsampler == nil {
+                // Zero padding darkens the first and last rows of an opaque screen.
+                scaler.edgeMode = .clamp
+                downsampler = scaler
+            }
             scaler.encode(commandBuffer: buffer, sourceTexture: texture, destinationTexture: output)
             return true
         }
