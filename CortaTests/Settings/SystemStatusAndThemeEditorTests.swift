@@ -164,6 +164,54 @@ import Testing
         #expect(store.textRevision == revision)
     }
 
+    @Test func failedSheetSavesKeepTheDraftInTheEditorAndRespectOtherPendingWrites() throws {
+        let (store, directory) = try makeStore()
+        defer {
+            chmod(directory.path, 0o700)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let editor = ThemeEditorModel(source: .corta, editing: false)
+        let model = SettingsModel(store: store)
+        var preset = Preset(name: "local")
+        preset.shell = "/bin/sh"
+        try #require(chmod(directory.path, 0o500) == 0)
+        #expect(!editor.save(to: store))
+        #expect(!store.hasPendingEdits)
+        #expect(model.savePreset(preset, replacing: nil) != .saved)
+        #expect(!store.hasPendingEdits)
+        try #require(chmod(directory.path, 0o700) == 0)
+        editor.displayName = "Corrected"
+        #expect(editor.save(to: store))
+        preset.shell = "/bin/zsh"
+        #expect(model.savePreset(preset, replacing: nil) == .saved)
+        let reopened = ConfigurationStore(fileURL: store.fileURL)
+        #expect(reopened.configuration.customThemes.map(\.displayName) == ["Corrected"])
+        #expect(reopened.configuration.presets == [preset])
+
+        try #require(chmod(directory.path, 0o500) == 0)
+        #expect(!store.update { $0.columns = 180 })
+        let pending = try #require(store.pendingMutations.first?.id)
+        #expect(!editor.save(to: store))
+        #expect(store.pendingMutations.map(\.id) == [pending])
+    }
+
+    @Test func staleEditorWriteAdoptsTheExternalRevisionWithoutQueuingItsDraft() throws {
+        let (store, directory) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = store.fileURL
+        let external = "columns = 173\nfuture-key = new\n"
+        let saved = store.update(retainFailedEdit: false) { configuration in
+            configuration.columns = 148
+            try? external.write(to: file, atomically: true, encoding: .utf8)
+        }
+        #expect(!saved)
+        #expect(!store.hasPendingEdits)
+        #expect(store.configuration.columns == 173)
+        #expect(store.syncedText == external)
+        #expect(store.unknownKeys.first?.1 == "new")
+        #expect(try String(contentsOf: file, encoding: .utf8) == external)
+    }
+
     @Test func themeSaveRejectsInvalidNamesAndConcurrentEdits() throws {
         let (store, directory) = try makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }

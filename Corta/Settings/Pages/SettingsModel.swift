@@ -386,7 +386,7 @@ extension SettingsModel {
     /// The preset editor closes only when the write actually succeeds.
     func commitPreset(_ mutate: @escaping (inout Configuration) -> String?) -> Bool {
         var message: String?
-        let saved = store.update { configuration in
+        let saved = store.update(retainFailedEdit: false) { configuration in
             message = mutate(&configuration)
         }
         refresh()
