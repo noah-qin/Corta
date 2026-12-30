@@ -163,6 +163,33 @@ nonisolated extension AndroidEmulatorManager {
         try await runADBInput(serial: serial, ["swipe", "\(x1)", "\(y1)", "\(endX)", "\(endY)", "\(milliseconds)"])
     }
 
+    /// The emulator's wheel RPC silently drops events on touch-only AVDs.
+    /// Keep the stream for rotary encoders, mice and unrecognized images.
+    static func useShellWheel(help: String, devices: String) -> Bool {
+        guard help.contains("mouse"), help.contains("scroll <x> <y>"), help.contains("--axis"),
+            help.contains("VSCROLL"), help.contains("HSCROLL")
+        else { return false }
+        let sources = devices.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }.filter { $0.hasPrefix("Sources:") }
+        return sources.contains { $0.contains("TOUCHSCREEN") }
+            && !sources.contains { $0.contains("MOUSE") || $0.contains("ROTARY") }
+    }
+
+    static func useShellWheel(serial: String) async throws -> Bool {
+        guard let sdk = AndroidSDKLocator.locate() else { return false }
+        func read(_ command: [String]) async throws -> String {
+            let result = try await runProcess(
+                executable: sdk.adbPath, arguments: ["-s", serial, "shell"] + command,
+                environment: sdk.environment, timeoutSeconds: 3)
+            return result.status == 0 ? String(decoding: result.stdout, as: UTF8.self) : ""
+        }
+        let help = try await read(["input", "help"])
+        guard help.contains("scroll <x> <y>") else { return false }
+        let devices = try await read(["dumpsys", "input"])
+        return useShellWheel(help: help, devices: devices)
+    }
+
     static func runADBInput(serial: String, _ arguments: [String]) async throws {
         guard let sdk = AndroidSDKLocator.locate() else {
             throw CortaIPCError(code: "ANDROID_SDK_MISSING", message: "Android SDK was not found.")
