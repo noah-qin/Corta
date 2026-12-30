@@ -181,14 +181,26 @@ struct ServerEnvironmentTests {
         case cancel, correct, unrelatedPendingEdit
     }
 
+    private func checkInvalidDrafts(
+        _ session: ServerEnvironmentsSession, store: ConfigurationStore, file: URL, original: Data
+    ) throws {
+        for invalid in ["production:api, staging:API", "production:api, unknown:beta"] {
+            session.updateDraft(invalid)
+            #expect(!session.submit(to: store))
+            #expect(session.input == invalid)
+            #expect(try Data(contentsOf: file) == original)
+            #expect(!store.hasPendingEdits)
+        }
+    }
+
     @Test(arguments: DraftRecovery.allCases)
     func failedEnvironmentDraftStaysInDialog(_ recovery: DraftRecovery) async throws {
-        let fm = FileManager.default
-        let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try fm.createDirectory(at: directory, withIntermediateDirectories: false)
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: false)
         defer {
             chmod(directory.path, 0o700)
-            try? fm.removeItem(at: directory)
+            try? fileManager.removeItem(at: directory)
         }
         let file = directory.appendingPathComponent("config")
         let store = ConfigurationStore(fileURL: file)
@@ -199,13 +211,7 @@ struct ServerEnvironmentTests {
         let original = try Data(contentsOf: file)
         #expect(ConfigurationStore(fileURL: file).configuration.serverEnvironments.serialized == seed)
 
-        for invalid in ["production:api, staging:API", "production:api, unknown:beta"] {
-            session.updateDraft(invalid)
-            #expect(!session.submit(to: store))
-            #expect(session.input == invalid)
-            #expect(try Data(contentsOf: file) == original)
-            #expect(!store.hasPendingEdits)
-        }
+        try checkInvalidDrafts(session, store: store, file: file, original: original)
 
         try #require(chmod(directory.path, 0o500) == 0)
         let split = !store.configuration.bestFitSplit
