@@ -221,6 +221,14 @@ final class SimulatorSidebarModel {
         actionIssue = issue
     }
 
+    func refreshMissingFolder(_ issue: SimulatorIssue) {
+        guard !isLoadingDevices, let onRefreshDevices,
+            issue.context == .deviceFolder, actionIssue?.context == .deviceFolder,
+            actionIssue?.details == issue.details, actionIssue?.summary == issue.summary else { return }
+        hidError = nil
+        onRefreshDevices()
+    }
+
     var toastMessage: String?
 
     var onSelectDevice: ((CortaIPCDevice) -> Void)?

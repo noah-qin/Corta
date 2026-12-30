@@ -20,7 +20,7 @@ import SwiftUI
 /// Keep tool diagnostics available without presenting CLI instructions as UI actions.
 struct SimulatorIssue {
     enum Context: String {
-        case apps, create, inspector, record
+        case apps, create, deviceFolder, inspector, record
     }
 
     let context: Context
@@ -32,6 +32,15 @@ struct SimulatorIssue {
         context = .inspector
         self.summary = summary
         details = nil
+        installedWithoutLaunch = false
+    }
+
+    init(missingFolderFor device: String, path: String? = nil) {
+        context = .deviceFolder
+        summary = path == nil
+            ? L10n.format("simulator.error.avdFolder", device)
+            : L10n.format("simulator.error.deviceFolder", device)
+        details = path
         installedWithoutLaunch = false
     }
 
@@ -115,6 +124,13 @@ struct SimulatorSidebarNotice: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 140)
+                if issue.context == .deviceFolder {
+                    Button(L10n.text("simulator.sidebar.refreshDevices")) {
+                        showingDetails = false
+                        model.refreshMissingFolder(issue)
+                    }
+                    .disabled(model.isLoadingDevices || model.onRefreshDevices == nil)
+                }
                 if issue.context == .record, let retry = model.recordingRetryID {
                     Button(L10n.text("simulator.error.endRetry")) { confirmation = retry }
                         .confirmationDialog(
