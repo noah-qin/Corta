@@ -220,6 +220,36 @@ struct HistoryAndSessionUpgradeTests {
         #expect(try Data(contentsOf: store.fileURL) == legacyData)
     }
 
+    @Test("V2 first write over legacy state allows identical backup retry and rejects differing backup",
+          arguments: [true, false])
+    func v2FirstWriteWithExistingPreV2Backup(matchingBytes: Bool) throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SessionRestore(directory: dir)
+        let legacyData = Data("""
+            [{"version":2,"frame":{"x":10,"y":20,"width":800,"height":500},\
+            "layout":{"pane":{"directory":"/tmp"}},"isSelectedTab":true}]
+            """.utf8)
+        let backupData = matchingBytes ? legacyData : Data("different-backup".utf8)
+        try legacyData.write(to: store.fileURL)
+        try backupData.write(to: store.downgradeRecoveryURL)
+
+        let replacement = WindowState(
+            frame: .init(NSRect(x: 12, y: 24, width: 920, height: 610)),
+            layout: .pane(directory: "/tmp"))
+        store.save([replacement])
+
+        #expect(try Data(contentsOf: store.downgradeRecoveryURL) == backupData)
+        let loaded = store.loadUnchecked()
+        if matchingBytes {
+            #expect(loaded.first?.version == WindowState.currentVersion)
+            #expect(loaded.first?.frame == replacement.frame)
+        } else {
+            #expect(loaded.first?.version == 2)
+            #expect(try Data(contentsOf: store.fileURL) == legacyData)
+        }
+    }
+
     @Test("setAsideFailedRestore never overwrites an existing failed-restore copy")
     func setAsideFailedRestoreDoesNotOverwriteExistingCopy() throws {
         let dir = try makeTempDir()
