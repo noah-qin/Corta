@@ -61,4 +61,49 @@ extension SettingsSearchTests {
             #expect(SettingsSearch.results("sequence." + command.rawValue).first == .command(command))
         }
     }
+
+    struct ConditionalSettingCase: Sendable, CustomTestStringConvertible {
+        let setting: Setting
+        let key: String
+        let category: SettingsView.Category
+        var testDescription: String { key }
+    }
+
+    nonisolated private static let conditionalSettingCases: [ConditionalSettingCase] = [
+        .init(setting: .restoreSSHDestinations, key: "restore-ssh-destinations", category: .general),
+        .init(setting: .notificationThreshold, key: "notification-threshold", category: .general),
+        .init(setting: .statusItems, key: "status-items", category: .appearance),
+        .init(setting: .statusNetworkInterface, key: "status-network-interface", category: .appearance),
+        .init(setting: .fontFamilyCJK, key: "font-family-cjk", category: .appearance),
+        .init(setting: .inputSourceIndicatorPosition, key: "input-source-indicator-position",
+              category: .keyboardMouse),
+        .init(setting: .inputSourceDirectColor, key: "input-source-direct-color", category: .keyboardMouse),
+        .init(setting: .inputSourceIMEColor, key: "input-source-ime-color", category: .keyboardMouse),
+    ]
+
+    @Test("child settings gated by a disabled parent remain searchable by key and localized label",
+          arguments: conditionalSettingCases)
+    func conditionalChildSettingsRemainSearchable(_ entry: ConditionalSettingCase) {
+        let byKey = SettingsSearch.results(entry.key, updates: true)
+        #expect(byKey.first == .control(entry.setting))
+        #expect(byKey.first?.category == entry.category)
+        let label = L10n.text(entry.setting.details.title)
+        let byLabel = SettingsSearch.results(label, updates: true)
+        #expect(byLabel.contains(.control(entry.setting)), "\(entry.key) missing for label \(label)")
+    }
+
+    @Test("update availability gates only update settings in search results", arguments: [true, false])
+    func updateAvailabilityGatesOnlyUpdateSettings(_ updatesEnabled: Bool) {
+        let gated: Set<Setting> = [.updateAutoCheck, .suggestApplicationsFolder]
+        for setting in Setting.allCases {
+            for key in setting.keys {
+                let results = SettingsSearch.results(key, updates: updatesEnabled)
+                if !updatesEnabled && gated.contains(setting) {
+                    #expect(!results.contains(.control(setting)), "\(key) should be hidden when updates off")
+                } else {
+                    #expect(results.first == .control(setting), "\(key) should resolve when updates=\(updatesEnabled)")
+                }
+            }
+        }
+    }
 }
