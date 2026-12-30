@@ -21,6 +21,23 @@ import Testing
 
 /// Named shell/directory/environment presets, as config-file data.
 struct PresetTests {
+    @Test func shellAccessCanBeCorrectedWithoutLaunchingAnything() async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var preset = Preset(name: "local")
+        #expect(await preset.shellAccessError() == nil)
+        preset.shell = directory.path
+        #expect(await preset.shellAccessError()?.code == .EACCES)
+        let file = directory.appendingPathComponent("shell with spaces")
+        preset.shell = file.path
+        #expect(await preset.shellAccessError()?.code == .ENOENT)
+        try Data("#!/bin/sh\n".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(await preset.shellAccessError()?.code == .EACCES)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        #expect(await preset.shellAccessError() == nil)
+    }
+
     @Test("a preset's three parts all parse")
     func fullPreset() throws {
         let (parsed, unknown) = Configuration.parse(
