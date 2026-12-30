@@ -78,6 +78,7 @@ struct TaskNotifierIdleTests {
         notifier.taskThreshold = { 0 }
         var delivered: [UNNotificationContent] = []
         notifier.taskDelivery = { delivered.append($0.content) }
+        notifier.programRemove = {}
         notifier.foregroundProcessName = { "old" }
         notifier.noteCommandRunning(true, exitStatus: nil, commandID: nil, in: nil)
         notifier.cancel()
