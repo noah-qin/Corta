@@ -325,16 +325,11 @@ extension SimulatorSidebarView {
     var footer: some View {
         VStack(spacing: 6) {
             if let issue = model.actionIssue ?? model.recordingRecoveryIssue {
-                SimulatorIssueView(issue: issue)
+                SimulatorSidebarNotice(issue: issue, model: model)
                     .id(issue.details)
             } else if let error = model.hidError ?? model.lastError {
-                Text(error)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-                    .lineLimit(3)
-                    .help(error)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                SimulatorSidebarNotice(issue: SimulatorIssue(error), model: model)
+                    .id(error)
             } else if let bundleId = model.bundleId, !bundleId.isEmpty {
                 Text(verbatim: bundleId)
                     .font(.system(size: 10.5, design: .monospaced))

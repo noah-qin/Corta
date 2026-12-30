@@ -120,6 +120,7 @@ final class SimulatorSidebarViewController: NSViewController {
         let hosting = NSHostingView(
             rootView: SimulatorSidebarView(model: model, liveDisplayController: liveDisplayController))
         hosting.safeAreaRegions = []
+        hosting.sizingOptions = []
         hosting.translatesAutoresizingMaskIntoConstraints = false
         hosting.wantsLayer = true
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
