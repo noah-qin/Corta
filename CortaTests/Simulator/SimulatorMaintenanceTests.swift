@@ -120,6 +120,49 @@ struct SimulatorMaintenanceTests {
         try SimulatorSidebarViewController.verifyManagementTarget(target, rows: [target])
     }
 
+    @Test func bootIdentityRequiresTheCurrentLaunchWhenSimctlOmitsLastBootedAt() throws {
+        let id = UUID().uuidString
+        let folder = root.resolvingSymlinksInPath().appendingPathComponent(id)
+        let meta = folder.appendingPathComponent("device.plist")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appendingPathComponent("data").path
+        let listing = Data("""
+            {"devices":{"iOS":[{"udid":"\(id)","state":"Booted","dataPath":"\(path)",
+            "lastUsedAt":"2026-01-01T00:00:00Z"}]}}
+            """.utf8)
+        func stamp() -> String? { SimctlManager.bootStamp(id, in: listing) }
+        var info: [String: Any] = [
+            "UDID": id, "state": 3, "lastUsedAt": Date(timeIntervalSince1970: 1_767_225_600),
+            "launchdJobHostBootSessionUUID": UUID().uuidString, "launchdJobCoalitionID": 42,
+        ]
+        func write() throws {
+            try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0)
+                .write(to: meta, options: .atomic)
+        }
+
+        #expect(stamp() == nil)
+        try write()
+        let first = try #require(stamp())
+        #expect(stamp() == first)
+        // A different job may start within the same timestamp granularity.
+        info["launchdJobCoalitionID"] = 43
+        try write()
+        let second = try #require(stamp())
+        #expect(second != first)
+        info["lastUsedAt"] = Date(timeIntervalSince1970: 1_767_225_601)
+        try write()
+        #expect(stamp() == nil)
+        info["lastUsedAt"] = Date(timeIntervalSince1970: 1_767_225_600)
+        info["UDID"] = UUID().uuidString
+        try write()
+        #expect(stamp() == nil)
+        info["UDID"] = id
+        info["launchdJobCoalitionID"] = nil
+        try write()
+        #expect(stamp() == nil)
+    }
+
     @Test func ownershipIsBoundToTheBootAndNotJustTheUDID() async throws {
         let tracker = SimulatorLifecycleTracker()
         tracker.markBootedByCorta(udid: device) { true }
