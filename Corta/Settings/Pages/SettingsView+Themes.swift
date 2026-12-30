@@ -38,6 +38,8 @@ extension SettingsView {
         let custom = model.listedThemes.filter { customNames.contains($0.name) }
         let selected = model.configuration.themeName(dark: dark)
         let canEdit = customNames.contains(selected)
+        let unavailable = model.configuration.themeFallbackSource(
+            dark: dark, unavailableBases: model.unavailableThemeBases)
         return SettingsSection(
             L10n.text(dark ? "settings.theme.darkMode" : "settings.theme.lightMode"),
             action: SettingsSectionAction(
@@ -53,6 +55,16 @@ extension SettingsView {
                     themeEditor = editor
                 })
         ) {
+            if let unavailable {
+                Label {
+                    Text(verbatim: "\(unavailable) → \(Theme.corta.displayName)")
+                        .lineLimit(2).truncationMode(.middle)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(CortaDesign.Colors.statusBusy)
+                }
+                .accessibilityIdentifier(dark ? "theme-fallback-dark" : "theme-fallback-light")
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 18) {
                     if let standard = builtIn.first(where: { $0.name == Theme.corta.name }) {
@@ -68,12 +80,14 @@ extension SettingsView {
     }
 
     private func themeGroup(_ title: String, themes: [Theme], dark: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let selected = model.configuration.themeName(dark: dark)
+        let effective = Theme.named(selected, in: model.configuration) ?? .corta
+        return VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.callout.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 5)
             HStack(alignment: .top, spacing: 14) {
                 ForEach(themes, id: \.name) { theme in
                     ThemePreviewCard(
-                        theme: theme, isDark: dark, isSelected: model.configuration.themeName(dark: dark) == theme.name
+                        theme: theme, isDark: dark, isSelected: effective == theme
                     ) {
                         model.setTheme(theme.name, dark: dark)
                     }

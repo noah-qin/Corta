@@ -106,6 +106,7 @@ final class SettingsModel {
     var showsUpdateSettings: Bool { updateController.showsEntryPoints }
 
     private let store: ConfigurationStore
+    private(set) var unavailableThemeBases: [String: String] = [:]
     private var editFeedback: Task<Void, Never>?
     private let updateController: UpdateController
     private var clearTask: Task<Void, Never>?
@@ -123,6 +124,7 @@ final class SettingsModel {
     init(store: ConfigurationStore = .shared, updateController: UpdateController = .shared) {
         self.store = store
         self.updateController = updateController
+        observeThemeInheritance()
         refresh()
         if store.lastWriteError != nil { reportWriteFailure() }
         followsSystemDark = AppearanceController.shared.isDark
@@ -166,6 +168,20 @@ final class SettingsModel {
         })
         canUndoTerminalImport = TerminalSettingsMigration.shared.canUndo
         refreshUpdateStatus()
+    }
+
+    private func observeThemeInheritance() {
+        // Correcting an invalid base to Corta changes the text but can
+        // leave both resolved palettes identical.
+        unavailableThemeBases = Configuration.unavailableThemeBases(in: store.syncedText ?? "")
+        notificationObservers.append(NotificationCenter.default.addObserver(
+            forName: ConfigurationStore.textRevisionDidChange, object: store, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.unavailableThemeBases = Configuration.unavailableThemeBases(in: self.store.syncedText ?? "")
+            }
+        })
     }
 
     isolated deinit {
