@@ -101,7 +101,9 @@ def retry_missing_app_sources(derived_data):
         print(f"Retrying Swift extraction for {source.relative_to(ROOT)}", flush=True)
         primary = scratch / f"{index}.txt"
         primary.write_text(f"{source}\n")
-        run(["xcrun", "swift-frontend", "-c", "-module-name", "Corta", "-swift-version", "6",
+        # SwiftMatcher requires -frontend as argv[1]. The compiler also accepts
+        # plain -c, but that would produce an object without tracing this primary.
+        run(["xcrun", "swift-frontend", "-frontend", "-c", "-module-name", "Corta", "-swift-version", "6",
              "-D", "DEBUG", "-enable-testing", "-Onone", "-default-isolation", "MainActor",
              "-enable-upcoming-feature", "MemberImportVisibility",
              "-enable-upcoming-feature", "InferIsolatedConformances",

@@ -71,7 +71,8 @@ class TracedBuildTests(unittest.TestCase):
                 self.assertEqual(run.call_args_list[0].args[0][:3], ["xcodebuild", "clean", "build"])
                 for call, source in zip(run.call_args_list[1:], files[1:]):
                     command = call.args[0]
-                    self.assertEqual(command[:3], ["xcrun", "swift-frontend", "-c"])
+                    # CodeQL ignores a swift-frontend invocation without -frontend first.
+                    self.assertEqual(command[:4], ["xcrun", "swift-frontend", "-frontend", "-c"])
                     self.assertEqual(command[command.index("-filelist") + 1], inputs)
                     self.assertEqual(command[command.index("-plugin-path") + 1],
                                      Path("/toolchain/usr/lib/swift/host/plugins"))
