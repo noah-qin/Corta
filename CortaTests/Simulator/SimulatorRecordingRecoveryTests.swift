@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import AVFoundation
 import CortaIPC
 import Foundation
 import Testing
@@ -189,5 +190,41 @@ extension SimulatorRecordingRecoveryTests {
         #expect(try Data(contentsOf: first).isEmpty)
         #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\npull\n")
         #expect(!recordings.isBusy(device))
+    }
+}
+
+extension SimulatorRecordingRecoveryTests {
+    @Test func revokedAndroidRetryOnlyUsesTheFilteredLocalCopy() async throws {
+        let entry = try prepareTransfer()
+        let root = entry.local.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let movie = root.appendingPathComponent("movie")
+        let existing = root.appendingPathComponent("exists.mp4")
+        entry.destination = existing
+        try Data("existing".utf8).write(to: existing)
+        try Data("Fixture".utf8).write(to: root.appendingPathComponent("avd"))
+        try await SimulatorRecordingFixture.write(movie, count: 10)
+        let tracks = try await AVURLAsset(url: movie).loadTracks(withMediaType: .video)
+        let cursor = try #require(tracks.first?.makeSampleCursorAtFirstSampleInDecodeOrder())
+        let first = cursor.currentSampleStorageRange
+        let size = try Data(contentsOf: movie).count
+        try Data("1:2:\(size):5".utf8).write(to: root.appendingPathComponent("stamp"))
+        let access = SimulatorRecordings.CaptureAccess(until: .now.advanced(by: .seconds(30)))
+        access.observe(identity: "1:2", bytes: Int(first.offset + first.length))
+        entry.access = access
+        access.revoke(at: .now)
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner) }
+        #expect(access.protected && access.removedRemote)
+        #expect(entry.failure?.message.contains(entry.remote) == false)
+        let recovery = try Data(contentsOf: entry.local)
+        let file = root.appendingPathComponent("retry.mp4")
+        try Data("Replaced".utf8).write(to: root.appendingPathComponent("avd"))
+        _ = try await recordings.finish(device, owner: owner, retry: true, out: file.path)
+        let saved = try await AVURLAsset(url: file).loadTracks(withMediaType: .video)
+        let result = try #require(saved.first?.makeSampleCursorAtFirstSampleInDecodeOrder())
+        #expect(result.stepInDecodeOrder(byCount: 1) == 0)
+        #expect(try Data(contentsOf: file) == recovery)
+        #expect(try Data(contentsOf: existing) == Data("existing".utf8))
+        #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\ncleanup\n")
     }
 }

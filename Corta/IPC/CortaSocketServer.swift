@@ -87,14 +87,10 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
             return state.jobs.values.filter { $0.pane == paneID }.map(\.task)
         }
         for task in tasks { task.cancel() }
-        if self === Self.shared {
-            Task { @MainActor in
-                if keepingToken {
-                    SimulatorRecordings.shared.stopAll(pane: paneID)
-                } else {
-                    SimulatorRecordings.shared.retirePane(paneID)
-                }
-            }
+        // A temporary restriction can remove input or install alone. Capture
+        // revocation is handled synchronously by SimulatorAuthorization.
+        if self === Self.shared, !keepingToken {
+            Task { @MainActor in SimulatorRecordings.shared.retirePane(paneID) }
         }
     }
 
@@ -158,7 +154,8 @@ nonisolated final class CortaSocketServer: @unchecked Sendable {
         }
         for job in jobs.values { job.task.cancel() }
         if self === Self.shared {
-            Task { @MainActor in SimulatorRecordings.shared.stopAll() }
+            let stopped = ContinuousClock.now
+            Task { @MainActor in SimulatorRecordings.shared.withdrawCapture(at: stopped) }
         }
         source?.cancel()
         if let path { unlink(path) }

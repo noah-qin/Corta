@@ -145,3 +145,68 @@ extension SimulatorRecordings {
         }
     }
 }
+
+extension SimulatorRecordings {
+    /// An edit list can hide later frames without removing their bytes. Copy
+    /// only complete, contiguous-in-decode-order samples from the verified file.
+    @concurrent nonisolated static func copyAuthorizedSamples(
+        _ source: URL, through limit: Int, to output: URL
+    ) async throws {
+        try validateSize(fileSize(source))
+        let asset = AVURLAsset(url: source)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first,
+            let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder(),
+            cursor.currentSampleSyncInfo.sampleIsFullSync.boolValue,
+            let format = try await track.load(.formatDescriptions).first,
+            cursor.presentationTimeStamp.isNumeric, cursor.decodeTimeStamp == .zero else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: format)
+        let scale = try await track.load(.naturalTimeScale)
+        writer.movieTimeScale = scale
+        input.mediaTimeScale = scale
+        input.transform = try await track.load(.preferredTransform)
+        let receiver = writer.inputReceiver(for: input)
+        try writer.start()
+        defer { if writer.status == .writing { writer.cancelWriting() } }
+        writer.startSession(atSourceTime: cursor.presentationTimeStamp)
+        let end = try await appendAuthorized(asset, cursor: cursor, to: receiver, limit: Int64(limit))
+        writer.endSession(atSourceTime: end)
+        receiver.finish()
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        try await verifyPlayback(AVURLAsset(url: output))
+    }
+
+    private nonisolated static func appendAuthorized(
+        _ asset: AVURLAsset, cursor: AVSampleCursor, to receiver: AVAssetWriterInput.SampleBufferReceiver,
+        limit: Int64
+    ) async throws -> CMTime {
+        let generator = AVSampleBufferGenerator(asset: asset, timebase: nil)
+        var previousEnd: Int64 = 0
+        var end: CMTime?
+        repeat {
+            let range = cursor.currentSampleStorageRange
+            guard range.offset >= previousEnd, range.length > 0, range.offset <= limit,
+                range.length <= limit - range.offset,
+                (cursor.currentChunkStorageURL ?? asset.url).resolvingSymlinksInPath()
+                    == asset.url.resolvingSymlinksInPath() else { break }
+            let sample = try generator.makeSampleBuffer(for: AVSampleBufferRequest(start: cursor))
+            let time = sample.presentationTimeStamp
+            guard sample.numSamples == 1, sample.totalSampleSize == range.length, time.isNumeric,
+                time >= .zero, cursor.currentSampleDuration.isNumeric else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            // Decode order may differ from presentation order. Every copied
+            // sample, including references, must independently fit the limit.
+            try await receiver.append(CMReadySampleBuffer(unsafeBuffer: sample))
+            previousEnd = range.offset + range.length
+            let duration = min(max(cursor.currentSampleDuration, CMTime(value: 1, timescale: 60)),
+                               CMTime(value: 1, timescale: 10))
+            end = max(end ?? .zero, time + duration)
+        } while cursor.stepInDecodeOrder(byCount: 1) == 1
+        guard let end else { throw CocoaError(.fileReadCorruptFile) }
+        return end
+    }
+}

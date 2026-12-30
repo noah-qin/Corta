@@ -31,6 +31,7 @@ final class SimulatorRecordings {
         let exit = AsyncStream<Void>.makeStream()
         var local: URL
         let remote: String
+        var access: CaptureAccess?
         var android: AndroidRecording?
         var androidReady: SuspendingClock.Instant?
         var androidElapsed: Duration?
@@ -59,7 +60,8 @@ final class SimulatorRecordings {
         }
     }
 
-    private var sessions: [String: Session] = [:]
+    private(set) var sessions: [String: Session] = [:]
+    private var discarded: [String: (owner: String, reason: CortaIPCError)] = [:]
     private var saved: [String: (String, URL)] = [:]
     private var quitting = false
     private(set) var managing = Set<String>()
@@ -87,6 +89,11 @@ final class SimulatorRecordings {
         return entry.retryID
     }
 
+    func discardedCapture(_ udid: String, owner: String) -> CortaIPCError? {
+        guard let result = discarded[udid.simulatorKey], result.owner == owner else { return nil }
+        return result.reason
+    }
+
     func cancelRetry(_ udid: String, owner: String, id: UUID) -> Bool {
         // A confirmation can outlive both the capture and a later failed retry.
         // Release just this reservation. Neither recovery copy belongs in cleanup.
@@ -98,11 +105,19 @@ final class SimulatorRecordings {
     func start(
         _ udid: String, owner: String, out: String?, completion: ((Result<URL, Error>) -> Void)? = nil
     ) async throws {
+        try await start(udid, owner: owner, out: out, captureUntil: nil, completion: completion)
+    }
+
+    func start(
+        _ udid: String, owner: String, out: String?, captureUntil: ContinuousClock.Instant?,
+        completion: ((Result<URL, Error>) -> Void)? = nil
+    ) async throws {
         let udid = udid.simulatorKey
         let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
         let path = out ?? desktop.appendingPathComponent("Corta-\(UUID().uuidString.prefix(12)).mp4").path
         let destination = try SimulatorTempStorage.validateOutputPath(path, fileExtension: "mp4")
         let entry = try reserve(udid, owner: owner, destination: destination)
+        if let captureUntil { entry.access = CaptureAccess(until: captureUntil) }
         do {
             try await launch(entry, udid: udid)
         } catch {
@@ -111,19 +126,21 @@ final class SimulatorRecordings {
         }
         let process = entry.process
         saved[udid] = nil
+        discarded[udid] = nil
         entry.completion = completion
         try await waitForStartup(entry, udid: udid)
         guard process.isRunning else {
+            if let access = entry.access, access.isRevoked {
+                entry.state = "recording"
+                _ = try? await finish(udid, owner: owner)
+                throw CancellationError()
+            }
             abandonStartup(entry, id: udid)
             throw CortaIPCError(code: "RECORD_FAILED", message: "Recorder exited during startup.")
         }
         entry.state = "recording"
-        entry.timer = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(170)) } catch { return }
-            guard self?.sessions[udid]?.process === process else { return }
-            _ = try? await self?.finish(udid, owner: owner)
-        }
-        if Task.isCancelled || quitting || entry.stopRequested {
+        monitor(entry, id: udid)
+        if Task.isCancelled || quitting || entry.stopRequested || entry.access?.isRevoked == true {
             _ = try? await finish(udid, owner: owner)
             throw CancellationError()
         }
@@ -155,29 +172,11 @@ final class SimulatorRecordings {
         }
     }
 
-    private func waitForStartup(_ entry: Session, udid: String) async throws {
-        if let android = entry.android {
-            // A pane may disappear during launch. Still wait for a signalable
-            // recorder before finalizing it, even if the caller was cancelled.
-            let ready = Task { try await android.stamp(waitForOutput: true) }
-            if let stamp = try? await ready.value {
-                entry.androidFileID = stamp.identity
-                entry.androidReady = .now
-            } else if entry.process.isRunning {
-                entry.state = "recording"
-                _ = try await finish(udid, owner: entry.owner)
-                throw CortaIPCError(code: "RECORD_FAILED", message: "Android recorder did not become ready.")
-            }
-        } else {
-            try? await Task.sleep(for: .milliseconds(500))
-        }
-    }
-
     private func launch(_ entry: Session, udid: String) async throws {
         entry.android = try await androidTarget(udid, remote: entry.remote)
         let display = try await displayArguments(udid: udid, androidSerial: entry.android?.serial)
         try Task.checkCancellation()
-        guard !quitting, !entry.stopRequested else { throw CancellationError() }
+        guard !quitting, !entry.stopRequested, entry.access?.isRevoked != true else { throw CancellationError() }
         try configureRecorder(entry, udid: udid, display: display)
         let signal = entry.exit.continuation
         entry.process.terminationHandler = { [weak self] stopped in
@@ -185,6 +184,11 @@ final class SimulatorRecordings {
             Task { @MainActor [weak self] in
                 guard let self, let live = self.sessions[udid], live.process === stopped else { return }
                 // An export can time out before the recorder actually exits.
+                if live.state == "failed", live.access?.needsProtection == true {
+                    live.state = "saving"
+                    _ = await self.discardUnverified(live, id: udid)
+                    return
+                }
                 if live.state == "failed" { self.sessions[udid] = live }
                 self.releaseIfRetired(live, id: udid)
                 guard live.state == "recording" else { return }
@@ -250,8 +254,11 @@ final class SimulatorRecordings {
             complete(entry, id: udid, failure: nil)
             return entry.destination
         } catch {
+            if let access = entry.access, access.needsProtection {
+                throw await discardUnverified(entry, id: udid)
+            }
             var location = entry.local.path
-            if entry.android != nil {
+            if entry.android != nil, entry.access?.protected != true {
                 location = FileManager.default.fileExists(atPath: location)
                     ? "\(location). Device copy: \(entry.remote)" : entry.remote
             }
@@ -286,6 +293,16 @@ extension SimulatorRecordings {
             }
             await Self.waitForExit(entry.exit.stream)
             guard !process.isRunning else { throw CocoaError(.fileWriteUnknown) }
+        }
+        if let access = entry.access {
+            access.seal()
+            if access.needsProtection { try await protectCapture(entry, access: access) }
+            if access.protected {
+                try await Self.validateAndPublish(entry.local, to: entry.destination)
+                _ = unlink(entry.local.path)
+                _ = rmdir(entry.local.deletingLastPathComponent().path)
+                return
+            }
         }
         if let android = entry.android { try await pullIfNeeded(entry, from: android) }
         // An unexpected exit gives no evidence for a static tail.
@@ -324,6 +341,10 @@ extension SimulatorRecordings {
         guard sessions[id] === entry, entry.state == "saving" else { return }
         if let failure {
             entry.state = "failed"
+            if failure.code == "RECORD_CAPTURE_REVOKED", !entry.process.isRunning {
+                sessions[id] = nil
+                discarded[id] = (entry.owner, failure)
+            }
             entry.failure = failure
             entry.retryID = UUID()
             releaseIfRetired(entry, id: id)
@@ -339,6 +360,7 @@ extension SimulatorRecordings {
     // Only permanent token removal retires a pane. A temporary revoke,
     // sidebar switch or hidden panel must keep the owner's retry available.
     func retirePane(_ pane: String) {
+        withdrawCapture(pane: pane)
         for (id, entry) in sessions where entry.owner == pane {
             entry.retired = true
             releaseIfRetired(entry, id: id)
