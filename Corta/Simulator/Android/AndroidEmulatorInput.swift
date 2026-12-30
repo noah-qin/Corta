@@ -65,7 +65,8 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
 
     private struct Pending {
         let serial: String
-        let event: Event
+        var event: Event
+        var remaining: ArraySlice<Event> = []
         var result: (@Sendable (Delivery) -> Void)?
         let onUnavailable: (@Sendable () -> Void)?
         var request: InputRequest?
@@ -88,13 +89,6 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     func send(serial: String, _ event: Event, onUnavailable: (@Sendable () -> Void)? = nil) {
         queue.async {
             self.enqueue(Pending(serial: serial, event: event, onUnavailable: onUnavailable))
-            self.sendNext()
-        }
-    }
-
-    func send(serial: String, _ events: [Event]) {
-        queue.async {
-            for event in events { self.enqueue(Pending(serial: serial, event: event, onUnavailable: nil)) }
             self.sendNext()
         }
     }
@@ -205,10 +199,12 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
                     self.complete(request)
                     return
                 }
-                item.result?(succeeded ? .accepted : .failed)
                 if succeeded {
                     self.held[serial, default: HeldInput()].record(item.event)
+                    if self.sendNextKey(after: item, connection: connection) { return }
+                    item.result?(.accepted)
                 } else {
+                    item.result?(.failed)
                     Self.logger.error("\(method, privacy: .public) failed for \(serial, privacy: .public)")
                     self.recover(serial, after: connection)
                     connection.close()
@@ -217,6 +213,20 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
             }
         })
         scheduleTimeout(for: item, request: request, connection: connection)
+    }
+
+    /// Finish a chord on the same connection before accepting any other
+    /// input. If capture ended mid-chord, release only modifiers already down.
+    private func sendNextKey(after item: Pending, connection: AndroidGRPCConnection) -> Bool {
+        var next = item
+        while let event = next.remaining.popFirst() {
+            if next.request?.cancelled.withLock({ $0 }) == true,
+                held[item.serial]?.releaseEvents.contains(event) != true { continue }
+            next.event = event
+            sendUnary(next, connection: connection)
+            return true
+        }
+        return false
     }
 
     private func scheduleTimeout(for item: Pending, request: UInt64, connection: AndroidGRPCConnection) {
@@ -305,14 +315,15 @@ nonisolated extension AndroidEmulatorInput.Event {
 
 nonisolated extension AndroidEmulatorInput {
     func setClipboard(serial: String, text: String) async throws {
-        guard try await submit(serial: serial, event: .clipboard(text)) else {
+        guard try await submit(serial: serial, events: [.clipboard(text)]) else {
             throw CortaIPCError(code: "INPUT_UNAVAILABLE", message: "Android clipboard service unavailable.")
         }
     }
 
     /// False means no request was sent. A timeout or disconnect can happen
     /// after the guest acted, so a caller must never replay it through ADB.
-    func submit(serial: String, event: Event) async throws -> Bool {
+    func submit(serial: String, events: [Event]) async throws -> Bool {
+        guard let event = events.first else { return false }
         let request = InputRequest()
         let result: Delivery = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
@@ -321,7 +332,7 @@ nonisolated extension AndroidEmulatorInput {
                         continuation.resume(returning: .failed)
                         return
                     }
-                    self.enqueue(Pending(serial: serial, event: event,
+                    self.enqueue(Pending(serial: serial, event: event, remaining: events.dropFirst(),
                         result: { continuation.resume(returning: $0) }, onUnavailable: nil, request: request))
                     self.sendNext()
                 }

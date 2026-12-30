@@ -244,19 +244,50 @@ nonisolated extension AndroidEmulatorManager {
         case chord([AndroidEmulatorInput.Event])
         case stroke(AndroidEmulatorInput.Event?, adb: [String])
 
+        var adb: [String]? {
+            switch self {
+            case .stroke(_, let command): return command
+            case .chord(let events):
+                var command = ["keycombination"]
+                for case .key(let name, let action) in events where action != .up {
+                    guard let code = Self.androidCode(name) else { return nil }
+                    command.append(String(code))
+                }
+                return command
+            }
+        }
+
+        private static func androidCode(_ key: String) -> Int? {
+            if key == "Control" { return 113 }
+            if key == "Shift" { return 59 }
+            if let special = SimulatorEditingKey.allCases.first(where: { $0.android.key == key }) {
+                return special.android.keyCode
+            }
+            guard key.utf8.count == 1, let byte = key.utf8.first else { return nil }
+            switch byte {
+            case 97...122: return 29 + Int(byte) - 97 // KEYCODE_A to KEYCODE_Z
+            case 48...57: return 7 + Int(byte) - 48 // KEYCODE_0 to KEYCODE_9
+            case 32: return 62
+            default: return nil
+            }
+        }
+
         func send(serial: String, verify: @MainActor @Sendable () throws -> Void) async throws {
             try Task.checkCancellation()
             try await verify()
+            let events: [AndroidEmulatorInput.Event]
             switch self {
-            case .chord(let events):
-                AndroidEmulatorInput.shared.send(serial: serial, events)
-            case .stroke(let event, let command):
-                if let event, try await AndroidEmulatorInput.shared.submit(serial: serial, event: event) {
-                    break
-                }
+            case .chord(let chord): events = chord
+            case .stroke(let event, _): events = [event].compactMap { $0 }
+            }
+            let accepted = try await AndroidEmulatorInput.shared.submit(serial: serial, events: events)
+            if !accepted {
                 try Task.checkCancellation()
                 try await verify()
-                try await AndroidEmulatorManager.runADBInput(serial: serial, command)
+                guard let adb else {
+                    throw CortaIPCError(code: "INPUT_UNAVAILABLE", message: "Android key combination unavailable.")
+                }
+                try await AndroidEmulatorManager.runADBInput(serial: serial, adb)
             }
             // Injection can finish before the IME applies its edit. Keep
             // successive text and control events out of the same IME batch.

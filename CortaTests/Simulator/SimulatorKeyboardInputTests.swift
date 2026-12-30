@@ -219,6 +219,31 @@ extension SimulatorKeyboardInputTests {
                 .chord([.key("Shift", .down), .key("Tab", .press), .key("Shift", .up)]))
     }
 
+    @Test func androidWithNoControlServiceKeepsModifiersAndChecksBeforeTheWholeChord() async throws {
+        typealias Manager = AndroidEmulatorManager
+        let select = try #require(Manager.capturedKey(keyCode: 123, characters: nil, modifiers: .shift))
+        #expect(select.adb == ["keycombination", "59", "21"])
+        let all = try #require(Manager.capturedKey(keyCode: 0, characters: nil, modifiers: .control, unmodified: "a"))
+        #expect(all.adb == ["keycombination", "113", "29"])
+        let both = Manager.capturedKey(keyCode: 48, characters: nil, modifiers: [.shift, .control])
+        #expect(both?.adb == ["keycombination", "113", "59", "61"])
+        let unsupported = try #require(Manager.capturedKey(keyCode: 44, characters: nil, modifiers: .control,
+                                                         unmodified: "/"))
+        #expect(unsupported.adb == nil)
+        let serial = "no-endpoint-" + UUID().uuidString
+        var checks = 0
+        await #expect(throws: CancellationError.self) {
+            try await select.send(serial: serial) {
+                checks += 1
+                if checks == 2 { throw CancellationError() }
+            }
+        }
+        #expect(checks == 2)
+        await #expect(throws: CortaIPCError.self) {
+            try await unsupported.send(serial: serial) {}
+        }
+    }
+
     @Test func androidWithNoControlServiceRechecksCaptureBeforeUsingADB() async throws {
         let serial = "no-endpoint-" + UUID().uuidString
         let key = try #require(AndroidEmulatorManager.capturedKey(keyCode: 51, characters: nil, modifiers: []))
