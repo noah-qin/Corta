@@ -121,4 +121,86 @@ struct SettingsWriteFailureTests {
         #expect(writes.withLock { $0 } == 2)
         #expect(ConfigurationStore(fileURL: file).configuration.bestFitSplit)
     }
+
+    @Test(arguments: [false, true])
+    func retryOnlyAcceptsReviewedConflict(sameKeyChangedAgain: Bool) async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "font-size = 12\nrows = 24\n".write(to: file, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(fileURL: file)
+        try "font-size = 20\nrows = 24\n".write(to: file, atomically: true, encoding: .utf8)
+        store.enqueueUpdate { $0.fontSize = 18 }
+        store.enqueueUpdate { $0.bestFitSplit = true }
+        let ids = store.pendingMutations.map(\.id)
+        await store.waitForIdle()
+        try #require(store.hasConflict)
+        #expect(store.configuration.fontSize == 20)
+        #expect(store.pendingMutations.map(\.id) == ids)
+
+        // Change the file and retry in one actor turn, before a watcher can reload it.
+        let latest = "font-size = \(sameKeyChangedAgain ? 22 : 20)\nrows = 48\nfuture-ext = kept\n"
+        try latest.write(to: file, atomically: true, encoding: .utf8)
+        try #require(store.retryPendingEdits())
+        await store.waitForIdle()
+        if sameKeyChangedAgain {
+            #expect(store.lastWriteError is ConfigurationStore.ExternalConflictError)
+            #expect(store.hasConflict)
+            #expect(store.pendingMutations.map(\.id) == ids)
+            #expect(try Data(contentsOf: file) == Data(latest.utf8))
+            let final = latest + "future-after-retry = untouched\n"
+            try final.write(to: file, atomically: true, encoding: .utf8)
+            store.cancelPendingEdits()
+            await store.waitForIdle()
+            #expect(try Data(contentsOf: file) == Data(final.utf8))
+            #expect(store.syncedText == final)
+            #expect(store.configuration.fontSize == 22)
+            #expect(!store.configuration.bestFitSplit)
+        } else {
+            let disk = try String(contentsOf: file, encoding: .utf8)
+            let parsed = Configuration.parse(disk).configuration
+            #expect(parsed.fontSize == 18)
+            #expect(parsed.bestFitSplit)
+            #expect(parsed.rows == 48)
+            #expect(disk.components(separatedBy: "future-ext = kept").count == 2)
+        }
+        #expect(store.configuration.rows == 48)
+        #expect(!store.hasPendingEdits)
+        #expect(!store.hasConflict)
+        #expect(store.lastWriteError == nil)
+    }
+
+    @Test(arguments: [1, 2])
+    func retryCommitsOnlyUnfinishedEdits(failedAttempt: Int) async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let original = "font-size = 12\nrows = 24\n"
+        try original.write(to: file, atomically: true, encoding: .utf8)
+        let attempts = Mutex(0)
+        let commits = Mutex<[String]>([])
+        let store = ConfigurationStore(fileURL: file, writeFile: { text, url, maxBytes, exclusive, check in
+            let attempt = attempts.withLock { $0 += 1; return $0 }
+            if attempt == failedAttempt { throw POSIXError(.ENOSPC) }
+            try UserFile.write(text, to: url, maximumBytes: maxBytes, exclusiveCreate: exclusive, shouldCommit: check)
+            commits.withLock { $0.append(text) }
+        })
+        store.enqueueUpdate { $0.fontSize += 1 }
+        store.enqueueUpdate { $0.rows += 1 }
+        let ids = store.pendingMutations.map(\.id)
+        await store.waitForIdle()
+        try #require(store.hasPendingEdits)
+        #expect(store.pendingMutations.map(\.id) == Array(ids.dropFirst(failedAttempt - 1)))
+        #expect(commits.withLock { $0.count } == failedAttempt - 1)
+        let beforeRetry = commits.withLock { $0.last } ?? original
+        #expect(try String(contentsOf: file, encoding: .utf8) == beforeRetry)
+
+        try #require(store.retryPendingEdits())
+        await store.waitForIdle()
+        let texts = commits.withLock { $0 }
+        #expect(attempts.withLock { $0 } == 3)
+        #expect(texts.map { Configuration.parse($0).configuration.fontSize } == [13, 13])
+        #expect(texts.map { Configuration.parse($0).configuration.rows } == [24, 25])
+        #expect(try String(contentsOf: file, encoding: .utf8) == texts.last)
+        #expect(!store.hasPendingEdits)
+        #expect(store.lastWriteError == nil)
+    }
 }
