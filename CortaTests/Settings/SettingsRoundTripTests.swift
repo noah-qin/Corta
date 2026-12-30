@@ -246,7 +246,10 @@ extension SettingsRoundTripTests {
         let model = SettingsModel(store: store)
         #expect(entry.read(model.configuration) == entry.defaultRaw)
 
-        for raw in entry.legalRaws + [entry.defaultRaw] {
+        // Setting the initial default is a no-op and need not create a config file.
+        // Start with a real change so every subsequent read checks persisted bytes.
+        let firstChange = try #require(entry.legalRaws.first { $0 != entry.defaultRaw })
+        for raw in [firstChange] + entry.legalRaws + [entry.defaultRaw] {
             entry.apply(model, raw)
             await model.waitForPendingEdits()
             let reloaded = ConfigurationStore(fileURL: file, retryDelay: 60).configuration
