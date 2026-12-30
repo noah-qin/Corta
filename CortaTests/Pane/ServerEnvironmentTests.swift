@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CortaTerminal
+import Foundation
 import Testing
 
 @testable import Corta
@@ -174,6 +175,72 @@ struct ServerEnvironmentTests {
         #expect(saveCalls == 2)
         #expect(session.input == "production:api.example, staging:preview")
         #expect(session.lastSaved.serialized == "production:api.example, staging:preview")
+    }
+
+    enum DraftRecovery: CaseIterable {
+        case cancel, correct, unrelatedPendingEdit
+    }
+
+    @Test(arguments: DraftRecovery.allCases)
+    func failedEnvironmentDraftStaysInDialog(_ recovery: DraftRecovery) async throws {
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer {
+            chmod(directory.path, 0o700)
+            try? fm.removeItem(at: directory)
+        }
+        let file = directory.appendingPathComponent("config")
+        let store = ConfigurationStore(fileURL: file)
+        let session = ServerEnvironmentsSession(current: store.configuration.serverEnvironments)
+        let seed = "production:api, staging:preview"
+        session.updateDraft(seed)
+        try #require(session.submit(to: store))
+        let original = try Data(contentsOf: file)
+        #expect(ConfigurationStore(fileURL: file).configuration.serverEnvironments.serialized == seed)
+
+        for invalid in ["production:api, staging:API", "production:api, unknown:beta"] {
+            session.updateDraft(invalid)
+            #expect(!session.submit(to: store))
+            #expect(session.input == invalid)
+            #expect(try Data(contentsOf: file) == original)
+            #expect(!store.hasPendingEdits)
+        }
+
+        try #require(chmod(directory.path, 0o500) == 0)
+        let split = !store.configuration.bestFitSplit
+        if recovery == .unrelatedPendingEdit {
+            try #require(!store.update(undoManager: nil) { $0.bestFitSplit = split })
+            try #require(store.hasPendingEdits)
+        }
+        session.updateDraft("staging:api")
+        #expect(!session.submit(to: store))
+        #expect(session.status == .writeFailed(L10n.text("environment.writeFailed")))
+        #expect(session.input == "staging:api")
+        #expect(session.lastSaved.serialized == seed)
+        #expect(store.configuration.serverEnvironments.serialized == seed)
+        #expect(try Data(contentsOf: file) == original)
+        #expect(store.hasPendingEdits == (recovery == .unrelatedPendingEdit))
+
+        try #require(chmod(directory.path, 0o700) == 0)
+        switch recovery {
+        case .cancel, .unrelatedPendingEdit:
+            session.cancel()
+            #expect(session.input == seed)
+            #expect(store.retryPendingEdits())
+            await store.waitForIdle()
+            let reopened = ConfigurationStore(fileURL: file).configuration
+            #expect(reopened.serverEnvironments.serialized == seed)
+            if recovery == .unrelatedPendingEdit {
+                #expect(reopened.bestFitSplit == split)
+            }
+        case .correct:
+            session.updateDraft("production:fixed")
+            #expect(session.submit(to: store))
+            let reopened = ConfigurationStore(fileURL: file).configuration
+            #expect(reopened.serverEnvironments.serialized == "production:fixed")
+        }
+        #expect(!store.hasPendingEdits)
     }
 
     @Test func matchFeedbackNeverMarksUnmatchedOrUnverifiedAsTrusted() throws {
