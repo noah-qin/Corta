@@ -98,6 +98,8 @@ extension SimulatorSidebarViewController {
     func shutdownActiveDevice() {
         onTargetChange?()
         guard let active = model.device, let target = model.actionTarget else { return }
+        let tracker = SimulatorLifecycleTracker.shared
+        let bootID = tracker.trackedBootID(active.udid)
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(active.udid)
         stopActiveRecordingIfNeeded()
         setKeyboardCapture(false)
@@ -118,13 +120,14 @@ extension SimulatorSidebarViewController {
         Task { [weak self] in
             do {
                 try await SimulatorRecordings.shared.finalizeBeforeShutdown(active.udid)
+                guard tracker.trackedBootID(active.udid) == bootID else { return }
                 if isAndroid {
                     try await AndroidEmulatorManager.shutdown(udid: active.udid)
                 } else {
                     try await SimctlManager.shutdown(udid: active.udid)
                 }
                 await MainActor.run {
-                    SimulatorLifecycleTracker.shared.markShutdown(udid: active.udid)
+                    guard tracker.markShutdown(udid: active.udid, ifCurrent: bootID) else { return }
                     guard let self, target.acceptsShutdownResult(
                         current: self.model.actionTarget, panelOpen: self.isPanelOpen) else { return }
                     var shut = active
@@ -135,6 +138,7 @@ extension SimulatorSidebarViewController {
                 }
             } catch {
                 await MainActor.run {
+                    guard tracker.trackedBootID(active.udid) == bootID else { return }
                     guard let self, target.acceptsShutdownResult(
                         current: self.model.actionTarget, panelOpen: self.isPanelOpen) else { return }
                     self.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription

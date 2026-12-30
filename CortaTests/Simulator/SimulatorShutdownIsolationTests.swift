@@ -106,3 +106,23 @@ extension SimulatorShutdownIsolationTests {
         try SimulatorSidebarViewController.verifyManagementTarget(replacement, rows: rows)
     }
 }
+
+extension SimulatorShutdownIsolationTests {
+    @Test(arguments: ["ios", "android"], [true, false])
+    func delayedShutdownCannotReleaseAReplacementBoot(platform: String, originallyOwned: Bool) {
+        let tracker = SimulatorLifecycleTracker()
+        let id = platform == "ios" ? "abcd" : "android:Twin"
+        let key = platform == "ios" ? "ABCD" : id
+        if originallyOwned { tracker.markBootedByCorta(udid: id) }
+        let old = tracker.trackedBootID(id)
+        #expect((old != nil) == originallyOwned)
+        tracker.markBootedByCorta(udid: key)
+        let replacement = tracker.trackedBootID(id)
+        #expect(replacement != nil && replacement != old)
+        #expect(!tracker.markShutdown(udid: id, ifCurrent: old))
+        #expect(tracker.trackedBootID(key) == replacement)
+        #expect(tracker.markShutdown(udid: key, ifCurrent: replacement))
+        #expect(!tracker.isOwnedByCorta(udid: id))
+        #expect(tracker.markShutdown(udid: id, ifCurrent: nil))
+    }
+}

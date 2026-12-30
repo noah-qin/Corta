@@ -58,6 +58,16 @@ final class SimulatorLifecycleTracker {
         boots[udid.simulatorKey] = Boot(android: android, matches: matches)
     }
 
+    func trackedBootID(_ udid: String) -> UUID? { boots[udid.simulatorKey]?.id }
+
+    // A manual shutdown can start on an externally booted device. A nil
+    // snapshot must not clear ownership acquired while it was in flight.
+    func markShutdown(udid: String, ifCurrent expected: UUID?) -> Bool {
+        guard trackedBootID(udid) == expected else { return false }
+        markShutdown(udid: udid)
+        return true
+    }
+
     func markShutdown(udid: String) {
         boots[udid.simulatorKey] = nil
     }
