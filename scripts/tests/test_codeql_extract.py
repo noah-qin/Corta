@@ -38,7 +38,9 @@ class TracedBuildTests(unittest.TestCase):
         self.assertEqual(command[command.index("-jobs") + 1], "1")
         flags = next(arg for arg in command if str(arg).startswith("OTHER_SWIFT_FLAGS="))
         tokens = flags.split()
-        self.assertEqual(tokens[tokens.index("-driver-batch-size-limit") + 1], "8")
+        self.assertEqual(tokens.count("-driver-batch-size-limit"), 1)
+        self.assertEqual(tokens[tokens.index("-driver-batch-size-limit") + 1], "4")
+        self.assertNotIn("-driver-batch-count", tokens)
 
 
 class SupplementalTargetsTests(unittest.TestCase):

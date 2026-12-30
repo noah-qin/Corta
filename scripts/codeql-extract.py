@@ -43,8 +43,9 @@ def run(command):
 
 def build_app(derived_data):
     # Under the tracer each Swift frontend also extracts its primary files.
-    # Two concurrent ten-file extractions on macos-26 lost a whole batch to
-    # SIGKILL. Serialize only the traced build and cap primary files per job.
+    # On macos-26 even a serialized eight-file batch lost every primary
+    # file when its extractor received SIGKILL. Bound each traced job
+    # separately from Xcode concurrency and verify the archive afterwards.
     run(["xcodebuild", "clean", "build", "-jobs", "1", "-project", "Corta.xcodeproj", "-scheme", "Corta",
          "-configuration", "Debug", "-destination", "generic/platform=macOS",
          "-derivedDataPath", derived_data, "-disableAutomaticPackageResolution",
@@ -52,7 +53,7 @@ def build_app(derived_data):
          "CODE_SIGNING_REQUIRED=NO", "DEVELOPMENT_TEAM=", "EXCLUDED_SOURCE_FILE_NAMES=*.metal",
          "COMPILER_INDEX_STORE_ENABLE=NO", "COMPILATION_CACHE_ENABLE_CACHING=NO",
          "SWIFT_ENABLE_COMPILE_CACHE=NO", "ARCHS=arm64", "ONLY_ACTIVE_ARCH=YES",
-         "OTHER_SWIFT_FLAGS=$(inherited) -driver-batch-size-limit 8", "-showBuildTimingSummary"])
+         "OTHER_SWIFT_FLAGS=$(inherited) -driver-batch-size-limit 4", "-showBuildTimingSummary"])
 
 
 def tracked_sources():

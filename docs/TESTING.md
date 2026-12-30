@@ -107,8 +107,8 @@ fall back to the full SwiftPM build. SwiftPM handles the license/release
 tools; the three core-dependent tools reuse the newly compiled Xcode modules.
 Compiled-source archives are checked against every production Swift and C/C++
 source, so an optimization cannot silently remove extraction coverage.
-The app extraction build uses one job with at most eight primary files per
-Swift batch. The Swift scan has a 135-minute limit. Its archive check
+The app extraction build uses one job with at most four primary files per
+Swift batch. The Swift scan has a 180-minute limit. Its archive check
 includes the embedded pose adapter. The build prints a timing summary and
 keeps compiler caching disabled. Ordinary app tests still compile Metal shaders.
 
