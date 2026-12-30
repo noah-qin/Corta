@@ -198,7 +198,7 @@ extension SimulatorRecordingRecoveryTests {
         let entry = try prepareTransfer()
         let root = entry.local.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: root) }
-        let movie = root.appendingPathComponent("movie")
+        let movie = root.appendingPathComponent("source.mp4")
         let existing = root.appendingPathComponent("exists.mp4")
         entry.destination = existing
         try Data("existing".utf8).write(to: existing)
@@ -207,8 +207,9 @@ extension SimulatorRecordingRecoveryTests {
         let tracks = try await AVURLAsset(url: movie).loadTracks(withMediaType: .video)
         let cursor = try #require(tracks.first?.makeSampleCursorAtFirstSampleInDecodeOrder())
         let first = cursor.currentSampleStorageRange
-        let size = try Data(contentsOf: movie).count
-        try Data("1:2:\(size):5".utf8).write(to: root.appendingPathComponent("stamp"))
+        let video = try Data(contentsOf: movie)
+        try video.write(to: root.appendingPathComponent("movie"))
+        try Data("1:2:\(video.count):5".utf8).write(to: root.appendingPathComponent("stamp"))
         let access = SimulatorRecordings.CaptureAccess(until: .now.advanced(by: .seconds(30)))
         access.observe(identity: "1:2", bytes: Int(first.offset + first.length))
         entry.access = access
