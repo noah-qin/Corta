@@ -22,6 +22,32 @@ import Testing
 @testable import CortaTerminal
 
 extension PaneSearchTests {
+    @Test func barChecksWideCursorOnlyAtASlotEdge() {
+        let host = SearchTestHost()
+        host.print("中\r")
+        let top = CGRect(x: 91, y: 34, width: 253, height: 54)
+        let bottom = CGRect(x: 91, y: 429, width: 253, height: 54)
+        func obstacle(_ cell: CGRect) -> CGRect {
+            PaneSearch.cursorObstacle(cell, near: [top, bottom], snapshot: host.snapshot)
+        }
+        let away = CGRect(x: 82, y: 200, width: 8, height: 16)
+        let inside = CGRect(x: 100, y: 67, width: 8, height: 16)
+        #expect(obstacle(away) == away)
+        #expect(obstacle(inside) == inside)
+        #expect(host.snapshots == 0)
+
+        let first = CGRect(x: 82, y: 67, width: 8, height: 16)
+        let below = CGRect(x: 82, y: 440, width: 8, height: 16)
+        #expect(obstacle(first).intersects(top))
+        #expect(obstacle(below).intersects(bottom))
+        host.print("\u{1B}[2G")
+        let second = CGRect(x: 345, y: 67, width: 8, height: 16)
+        #expect(obstacle(second).intersects(top))
+        host.print("\rA\r")
+        #expect(obstacle(first) == first)
+        #expect(obstacle(below) == below)
+    }
+
     @Test(arguments: [false, true])
     func barAvoidsTheLastGlyphOfAHistoryMatch(wide: Bool) async throws {
         let host = SearchTestHost()

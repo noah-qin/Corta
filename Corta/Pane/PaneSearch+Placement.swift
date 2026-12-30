@@ -56,15 +56,14 @@ extension PaneSearch {
                 view.isFlipped ? distanceFromTop : bounds.height - distanceFromTop - size.height
             return CGRect(x: x, y: y, width: size.width, height: size.height)
         }
-        let topFrame = frame(distanceFromTop: topInset + 2)
+        // A little slack, so a row brushing the pill's shadow counts.
+        let topFrame = frame(distanceFromTop: topInset + 2).insetBy(dx: -4, dy: -4)
         let bottomFrame = frame(
-            distanceFromTop: bounds.height - Self.bottomMargin - size.height)
-
-        let obstacles = obstacleRects(in: view, terminalView: terminalView, host: host)
+            distanceFromTop: bounds.height - Self.bottomMargin - size.height).insetBy(dx: -4, dy: -4)
+        let obstacles = obstacleRects(
+            in: view, terminalView: terminalView, host: host, near: [topFrame, bottomFrame])
         func isClear(_ frame: CGRect) -> Bool {
-            // A little slack, so a row brushing the pill's shadow counts.
-            let padded = frame.insetBy(dx: -4, dy: -4)
-            return !obstacles.contains { $0.intersects(padded) }
+            !obstacles.contains { $0.intersects(frame) }
         }
         let wantsBottom: Bool
         if isClear(topFrame) {
@@ -85,12 +84,34 @@ extension PaneSearch {
         }
     }
 
-    /// The cursor and the current match, in `view`'s coordinates.
-    private func obstacleRects(in view: NSView, terminalView: TerminalView, host: PaneSearchHost) -> [CGRect] {
+    /// Only read the cursor's row when the other half of a wide glyph
+    /// could change whether either slot is clear.
+    static func cursorObstacle(_ cell: CGRect, near slots: [CGRect], snapshot: () -> Grid?) -> CGRect {
+        let expanded = cell.insetBy(dx: -cell.width, dy: 0)
+        guard slots.contains(where: { !$0.intersects(cell) && $0.intersects(expanded) }),
+            let grid = snapshot()
+        else { return cell }
+        let attributes = grid.line(grid.cursor.row)[grid.cursor.column].attributes
+        if attributes.contains(.wide) { return cell.union(cell.offsetBy(dx: cell.width, dy: 0)) }
+        if attributes.contains(.wideSpacer) { return cell.union(cell.offsetBy(dx: -cell.width, dy: 0)) }
+        return cell
+    }
+
+    /// The cursor and the current match, in the pane's coordinates.
+    private func obstacleRects(
+        in view: NSView, terminalView: TerminalView, host: PaneSearchHost, near slots: [CGRect]
+    ) -> [CGRect] {
+        var cached: Grid?
+        func snapshot() -> Grid? {
+            if let cached { return cached }
+            cached = host.snapshot()
+            return cached
+        }
         var obstacles: [CGRect] = []
         let cursor = host.scrollOffset == 0 ? terminalView.cursorRectProvider?() : nil
         if let cursor {
-            obstacles.append(terminalView.convert(cursor, to: view))
+            let cell = terminalView.convert(cursor, to: view)
+            obstacles.append(Self.cursorObstacle(cell, near: slots, snapshot: snapshot))
         }
         // Found again only when the match, the viewport or the cursor moved:
         // output that moves none of them leaves the rect where it was.
@@ -100,7 +121,7 @@ extension PaneSearch {
                 scrollOffset: host.scrollOffset, cursor: cursor, liveTotalPushed: host.liveTotalPushed())
             if key != matchRectKey {
                 matchRectKey = key
-                matchRect = currentMatchRect(in: terminalView, host: host)
+                matchRect = currentMatchRect(in: terminalView, host: host, grid: snapshot())
             }
         } else {
             matchRectKey = nil
@@ -114,10 +135,8 @@ extension PaneSearch {
 
     /// The current match's first visible row, in terminal-view coordinates;
     /// `nil` when there is none or it is scrolled out of view.
-    private func currentMatchRect(in terminalView: TerminalView, host: PaneSearchHost) -> CGRect? {
-        guard let index = currentMatchIndex, matches.indices.contains(index),
-            let grid = host.snapshot()
-        else { return nil }
+    private func currentMatchRect(in terminalView: TerminalView, host: PaneSearchHost, grid: Grid?) -> CGRect? {
+        guard let index = currentMatchIndex, matches.indices.contains(index), let grid else { return nil }
         let match = matches[index]
         let cell = terminalView.cellSize
         let row = liveRow(match.start.row, in: grid)
