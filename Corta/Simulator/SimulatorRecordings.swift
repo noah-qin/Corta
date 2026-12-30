@@ -39,6 +39,7 @@ final class SimulatorRecordings {
         var stopRequested = false
         var retired = false
         var failure: CortaIPCError?
+        var retryID: UUID?
         var destination: URL
         var state = "starting"
         var timer: Task<Void, Never>?
@@ -77,6 +78,20 @@ final class SimulatorRecordings {
         let udid = udid.simulatorKey
         guard saved[udid]?.0 == owner else { return nil }
         return saved[udid]?.1.path
+    }
+
+    func retryID(_ udid: String, owner: String) -> UUID? {
+        guard state(udid, owner: owner) == "failed", let entry = sessions[udid.simulatorKey],
+            !entry.process.isRunning else { return nil }
+        return entry.retryID
+    }
+
+    func cancelRetry(_ udid: String, owner: String, id: UUID) -> Bool {
+        // A confirmation can outlive both the capture and a later failed retry.
+        // Release just this reservation. Neither recovery copy belongs in cleanup.
+        guard retryID(udid, owner: owner) == id else { return false }
+        sessions[udid.simulatorKey] = nil
+        return true
     }
 
     func start(
@@ -168,6 +183,8 @@ final class SimulatorRecordings {
             signal.finish()
             Task { @MainActor [weak self] in
                 guard let self, let live = self.sessions[udid], live.process === stopped else { return }
+                // An export can time out before the recorder actually exits.
+                if live.state == "failed" { self.sessions[udid] = live }
                 self.releaseIfRetired(live, id: udid)
                 guard live.state == "recording" else { return }
                 _ = try? await self.finish(udid, owner: live.owner)
@@ -326,6 +343,7 @@ extension SimulatorRecordings {
         if let failure {
             entry.state = "failed"
             entry.failure = failure
+            entry.retryID = UUID()
             releaseIfRetired(entry, id: id)
             entry.completion?(.failure(failure))
         } else {
