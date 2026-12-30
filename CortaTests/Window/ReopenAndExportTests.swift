@@ -111,12 +111,12 @@ struct ReopenClosedPaneTests {
         split.splitFocusedPane(orientation: .columns)
         split.view.layoutSubtreeIfNeeded()
         try #require(split.panes.count == 2)
-        #expect(split.panes.allSatisfy(\.isPrivate))
+        #expect(split.panes.allSatisfy { $0.isPrivate })
 
         let closed = try #require(split.focusedPane)
         split.closePane(closed)
         #expect(split.panes.count == 1)
-        #expect(split.panes.allSatisfy(\.isPrivate))
+        #expect(split.panes.allSatisfy { $0.isPrivate })
         #expect(!split.canReopenClosedPane)
         #expect(split.lastClosedPane == nil)
         let item = NSMenuItem(
