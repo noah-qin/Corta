@@ -45,8 +45,8 @@ extension SimulatorRecordings {
         }
 
         func observe(identity: String, bytes: Int, at now: Instant = .now) {
-            if self.identity == nil { self.identity = identity }
             guard now < until, ended == nil else { return }
+            if self.identity == nil { self.identity = identity }
             guard self.identity == identity, bytes >= size else {
                 revoke(at: observed ?? now)
                 return
@@ -76,6 +76,70 @@ extension SimulatorRecordings {
             guard lstat(file.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
                 info.st_nlink == 1, info.st_size >= 0 else { return nil }
             return ("\(info.st_dev):\(info.st_ino)", Int(info.st_size))
+        }
+
+        /// A cancelled startup can return before simctl opens the movie. Only during
+        /// the existing wait for the recorder, listen for creation in this session's
+        /// directory. An open writer proves identity for cleanup, never sample access.
+        func watchLocalWriter(_ entry: Session) -> DispatchSourceFileSystemObject? {
+            let process = entry.process
+            guard entry.android == nil, identity == nil, process.isRunning else { return nil }
+            let file = entry.local
+            let folder = file.deletingLastPathComponent()
+            let directory = open(folder.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard directory >= 0 else { return nil }
+            let watcher = DispatchSource.makeFileSystemObjectSource(
+                fileDescriptor: directory, eventMask: .write, queue: .main)
+            let identify = { @MainActor [weak self] in
+                guard let self, identity == nil, ended == nil, let stamp = Self.localStamp(file),
+                    Self.hasWriter(process, identity: stamp.identity) else { return }
+                identity = stamp.identity
+            }
+            watcher.setCancelHandler { close(directory) }
+            watcher.setEventHandler { MainActor.assumeIsolated { identify() } }
+            watcher.resume()
+            identify()
+            return watcher
+        }
+
+        private static func recorderChild(of process: Process) -> pid_t? {
+            var child: pid_t = 0
+            let parent = process.processIdentifier
+            guard proc_listchildpids(parent, &child, Int32(MemoryLayout<pid_t>.size)) == 1, child > 1 else {
+                return nil
+            }
+            func executable(_ pid: pid_t) -> String? {
+                var path = [UInt8](repeating: 0, count: 4096)
+                let size = proc_pidpath(pid, &path, UInt32(path.count))
+                return size > 0 ? String(decoding: path.prefix(Int(size)), as: UTF8.self) : nil
+            }
+            guard let path = executable(child), path.hasSuffix("/usr/bin/simctl") || path == executable(parent)
+            else { return nil }
+            return child
+        }
+
+        /// The bundled recording helper owns one direct simctl child. Neither
+        /// a matching path nor a read-only handle establishes ownership.
+        private static func hasWriter(_ process: Process, identity: String) -> Bool {
+            guard process.isRunning else { return false }
+            let helper = process.processIdentifier
+            for pid in [helper, recorderChild(of: process)].compactMap({ $0 }) {
+                var files = [proc_fdinfo](repeating: proc_fdinfo(), count: 256)
+                let count = files.withUnsafeMutableBytes {
+                    proc_pidinfo(pid, PROC_PIDLISTFDS, 0, $0.baseAddress, Int32($0.count))
+                }
+                guard count > 0 else { continue }
+                let handles = files.prefix(Int(count) / MemoryLayout<proc_fdinfo>.stride)
+                for handle in handles where handle.proc_fdtype == PROX_FDTYPE_VNODE {
+                    var info = vnode_fdinfo()
+                    let size = Int32(MemoryLayout<vnode_fdinfo>.size)
+                    guard proc_pidfdinfo(pid, handle.proc_fd, PROC_PIDFDVNODEINFO, &info, size) == size,
+                        info.pfi.fi_openflags & UInt32(FWRITE) != 0 else { continue }
+                    let node = info.pvi.vi_stat
+                    if identity == "\(Int32(bitPattern: node.vst_dev)):\(node.vst_ino)" { return process.isRunning }
+                }
+            }
+            return false
         }
 
         func observe(_ entry: Session) {

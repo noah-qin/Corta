@@ -287,6 +287,8 @@ extension SimulatorRecordings {
     private func export(_ entry: Session) async throws {
         let process = entry.process
         if process.isRunning {
+            let watcher = entry.access?.watchLocalWriter(entry)
+            defer { watcher?.cancel() }
             if let android = entry.android {
                 let elapsed = entry.androidReady?.duration(to: .now)
                 try await android.stop()

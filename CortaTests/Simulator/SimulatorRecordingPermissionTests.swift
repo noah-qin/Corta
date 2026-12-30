@@ -161,3 +161,55 @@ struct SimulatorRecordingPermissionTests {
         #expect(!recordings.isBusy(id))
     }
 }
+
+extension SimulatorRecordingPermissionTests {
+    enum LateFile: CaseIterable { case recorder, readOnly, replaced }
+
+    @Test(arguments: LateFile.allCases)
+    func revokedStartupRequiresTheLiveOriginalWriter(_ file: LateFile) async throws {
+        let recordings = SimulatorRecordings()
+        let id = UUID().uuidString
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent(id + ".mp4")
+        let entry = try recordings.reserve(id, owner: id, destination: output)
+        let folder = entry.local.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let access = Access(until: .now.advanced(by: .seconds(30)))
+        entry.access = access
+        recordings.withdrawCapture(pane: id)
+        let held = Pipe()
+        let process = entry.process
+        let ready = folder.appendingPathComponent("ready")
+        let open = file == .readOnly ? "exec 3<\"$1\"" : "exec 3>\"$1\"; printf frame >&3"
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-ec", "read go; \(open); touch \"$2\"; read done", "record", entry.local.path, ready.path]
+        process.standardInput = held
+        try process.run()
+        defer { if process.isRunning { process.terminate() } }
+        let watcher = try #require(access.watchLocalWriter(entry))
+        defer { watcher.cancel() }
+        let other = Data("independent".utf8)
+        if file == .readOnly { try other.write(to: entry.local) }
+        try held.fileHandleForWriting.write(contentsOf: Data("start\n".utf8))
+        for _ in 0..<200 {
+            if FileManager.default.fileExists(atPath: ready.path), file == .readOnly || access.identity != nil { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(FileManager.default.fileExists(atPath: ready.path))
+        access.observeLocal(entry.local)
+        #expect(access.confirmedBytes == 0)
+        #expect((access.identity == nil) == (file == .readOnly))
+        if file == .replaced { try other.write(to: entry.local, options: .atomic) }
+        try held.fileHandleForWriting.write(contentsOf: Data("end\n".utf8))
+        for _ in 0..<200 where process.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(!process.isRunning && process.terminationStatus == 0)
+        entry.state = "recording"
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(id, owner: id) }
+        #expect(recordings.discardedCapture(id, owner: id)?.code == "RECORD_CAPTURE_REVOKED")
+        #expect(!FileManager.default.fileExists(atPath: output.path) && recordings.retryID(id, owner: id) == nil)
+        if file == .recorder {
+            #expect(!FileManager.default.fileExists(atPath: entry.local.path))
+        } else {
+            #expect(try Data(contentsOf: entry.local) == other)
+        }
+    }
+}
