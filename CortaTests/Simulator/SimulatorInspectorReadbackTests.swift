@@ -29,7 +29,7 @@ struct SimulatorInspectorReadbackTests {
         let scale = AndroidEmulatorManager.contentSizeFontScales[size]
         let font = scale.map { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
         func refresh(_ window: Int) async {
-            await session.load(target, isCurrent: { true }) { publish in
+            await session.load(target, isCurrent: { true }, read: { publish in
                 await SimulatorInspectorField.readAll(publish: publish) { field in
                     let text: String = switch field {
                     case .appearance: "Night mode: yes"
@@ -40,7 +40,7 @@ struct SimulatorInspectorReadbackTests {
                     }
                     return AndroidEmulatorManager.inspectorState(field, text: text)
                 }
-            }?.value
+            })?.value
         }
 
         await refresh(5)
