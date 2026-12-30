@@ -21,7 +21,7 @@ import Testing
 
 /// Named shell/directory/environment presets, as config-file data.
 struct PresetTests {
-    @Test func shellAccessCanBeCorrectedWithoutLaunchingAnything() async throws {
+    @Test @MainActor func shellAccessCanBeCorrectedWithoutLaunchingAnything() async throws {
         let directory = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         var preset = Preset(name: "local")
