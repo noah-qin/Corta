@@ -44,7 +44,8 @@ nonisolated extension TerminalRenderer {
         // After the selection, before the cursor, which stays on top.
         for index in visibleSearchMatches(overlay.searchMatches, grid: grid, offset: offset) {
             Self.appendSelectionQuads(
-                overlay.searchMatches[index], grid: grid, at: QuadPlacement(offset: offset, cell: cell),
+                overlay.searchMatches[index], grid: grid,
+                at: QuadPlacement(offset: offset, cell: cell, isSearchMatch: true),
                 color: index == overlay.currentSearchMatchIndex
                     ? frameOverlay.currentSearchMatch : frameOverlay.searchMatch, into: &overlayScratch)
         }
@@ -182,6 +183,7 @@ nonisolated extension TerminalRenderer {
     struct QuadPlacement {
         let offset: Int
         let cell: SIMD2<Float>
+        var isSearchMatch = false
     }
 
     private static func appendSelectionQuads(
@@ -205,10 +207,18 @@ nonisolated extension TerminalRenderer {
         for row in max(0, firstRow)...min(grid.rows - 1, lastRow) {
             let startColumn =
                 selection.isRectangular || row == firstRow ? min(max(0, selection.start.column), grid.columns) : 0
-            let endColumn =
+            var endColumn =
                 selection.isRectangular || row == lastRow
                 ? min(max(0, selection.end.column) + 1, grid.columns) : grid.columns
             guard endColumn > startColumn else { continue }
+            // The search index stores glyph origins. Paint the final glyph's
+            // spacer too, without changing explicit selection boundaries.
+            if placement.isSearchMatch, row == lastRow, endColumn < grid.columns {
+                let line = grid.documentLine(row - offset)
+                if line[endColumn - 1].attributes.contains(.wide), line[endColumn].attributes.contains(.wideSpacer) {
+                    endColumn += 1
+                }
+            }
             quads.append(
                 QuadInstance(
                     origin: .init(Float(startColumn) * cellWidth, Float(row) * cellHeight),
