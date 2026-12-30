@@ -97,7 +97,7 @@ extension SimulatorSidebarViewController {
 
     func shutdownActiveDevice() {
         onTargetChange?()
-        guard let active = model.device, !model.isBooting else { return }
+        guard let active = model.device, let target = model.actionTarget else { return }
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(active.udid)
         stopActiveRecordingIfNeeded()
         setKeyboardCapture(false)
@@ -125,7 +125,8 @@ extension SimulatorSidebarViewController {
                 }
                 await MainActor.run {
                     SimulatorLifecycleTracker.shared.markShutdown(udid: active.udid)
-                    guard let self, self.isPanelOpen, self.model.device?.udid == active.udid else { return }
+                    guard let self, target.acceptsShutdownResult(
+                        current: self.model.actionTarget, panelOpen: self.isPanelOpen) else { return }
                     var shut = active
                     shut.state = "Shutdown"
                     self.model.device = shut
@@ -134,7 +135,9 @@ extension SimulatorSidebarViewController {
                 }
             } catch {
                 await MainActor.run {
-                    self?.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                    guard let self, target.acceptsShutdownResult(
+                        current: self.model.actionTarget, panelOpen: self.isPanelOpen) else { return }
+                    self.model.lastError = (error as? CortaIPCError)?.message ?? error.localizedDescription
                 }
             }
         }
@@ -163,5 +166,15 @@ extension SimulatorSidebarViewController {
         let controller = NSHostingController(rootView: sheetView)
         sheetController = controller
         return controller
+    }
+}
+
+nonisolated extension SimulatorActionTarget {
+    func acceptsShutdownResult(current: Self?, panelOpen: Bool) -> Bool {
+        guard panelOpen, let current, current.session == session, current.epoch == epoch,
+            current.udid == udid, current.platform == platform else { return false }
+        // Android clears the cached port before the final shutdown check.
+        // A different live port belongs to a replacement, even with the same name.
+        return current.androidSerial == nil || current.androidSerial == androidSerial
     }
 }
