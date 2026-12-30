@@ -277,19 +277,9 @@ extension SimulatorSidebarView {
                     }
                 }
                 .popover(isPresented: $model.isShowingInspector, arrowEdge: .bottom) {
-                    if let udid = model.device?.udid {
-                        SimulatorInspectorPopover(
-                            udid: udid,
-                            isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
-                            isSlowAnimationsEnabled: $model.isSlowAnimationsEnabled,
-                            activeLocationID: $model.activeLocationID,
-                            customLocationText: $model.customLocationText,
-                            onToggleSlowAnimations: { enabled in
-                                model.onToggleSlowAnimations?(enabled)
-                            },
-                            onAfterChange: {
-                                model.onRefreshDevices?()
-                            })
+                    if let target = model.actionTarget {
+                        SimulatorInspectorPopover(target: target, model: model)
+                            .id(target)
                     }
                 }
                 if !narrow && model.isActiveBooted && model.zoom > 1 {

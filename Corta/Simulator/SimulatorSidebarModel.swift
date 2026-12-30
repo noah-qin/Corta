@@ -47,6 +47,13 @@ final class SimulatorSidebarModel {
         if actionIssue != nil { hidError = nil }
         toastMessage = nil
         isShowingApps = false
+        invalidateInspector()
+    }
+
+    func invalidateInspector() {
+        isShowingInspector = false
+        inspector.invalidate()
+        isSlowAnimationsEnabled = false
     }
 
     var actionTarget: SimulatorActionTarget? {
@@ -191,10 +198,13 @@ final class SimulatorSidebarModel {
     }
     var isCapturingKeyboard = false
     var isSlowAnimationsEnabled = false
-    var activeLocationID: String = "none"
-    var customLocationText: String = ""
+    let inspector = SimulatorInspectorSession()
     var isShowingDevicePicker = false
-    var isShowingInspector = false
+    var isShowingInspector = false {
+        didSet {
+            if oldValue && !isShowingInspector { inspector.close() }
+        }
+    }
     var isShowingApps = false
     var lastError: String?
     var hidError: String? {

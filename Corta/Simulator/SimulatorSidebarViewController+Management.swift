@@ -28,9 +28,8 @@ extension SimulatorSidebarViewController {
         manage(active, epoch: model.selectionEpoch, restarting: true) { sidebar in
             sidebar.model.isShowingTextInput = false
             sidebar.model.isShowingDevicePicker = false
-            sidebar.model.isShowingInspector = false
+            sidebar.model.invalidateInspector()
             sidebar.model.isShowingApps = false
-            sidebar.model.isSlowAnimationsEnabled = false
             await SimulatorDeviceRegistry.shared.launch(active) {
                 if AndroidEmulatorManager.isAndroidUDID(active.udid) {
                     try await AndroidEmulatorManager.restart(udid: active.udid)
@@ -174,14 +173,12 @@ extension SimulatorSidebarViewController {
     private func prepareToErase(_ udid: String) {
         if model.device?.udid.simulatorKey == udid.simulatorKey {
             setKeyboardCapture(false)
-            model.isShowingInspector = false
+            model.invalidateInspector()
             model.isShowingApps = false
             stopLiveStream(animateSidebar: true)
             stopPolling()
             model.previewImage = nil
             model.bundleId = nil
-            model.isSlowAnimationsEnabled = false
-            model.activeLocationID = "none"
         }
     }
 

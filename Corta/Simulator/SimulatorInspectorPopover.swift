@@ -20,18 +20,15 @@ import SwiftUI
 /// Lightweight Liquid Glass popover with high-signal UI and environment
 /// toggles for a booted iOS/iPadOS simulator or Android emulator.
 struct SimulatorInspectorPopover: View {
-    let udid: String
-    let isAndroid: Bool
-    @Binding var isSlowAnimationsEnabled: Bool
-    @Binding var activeLocationID: String
-    @Binding var customLocationText: String
-    let onToggleSlowAnimations: (Bool) -> Void
-    let onAfterChange: () -> Void
-
-    @State private var session = SimulatorInspectorSession()
+    let target: SimulatorActionTarget
+    let model: SimulatorSidebarModel
     @State private var dragging = false
 
-    private var busy: Bool { session.isLoading || session.pending != nil || session.device != udid }
+    private var session: SimulatorInspectorSession { model.inspector }
+    private var udid: String { target.udid }
+    private var isAndroid: Bool { target.isAndroid }
+    private var isCurrent: Bool { model.isShowingInspector && model.actionTarget == target }
+    private var busy: Bool { session.pending != nil || session.target != target || !isCurrent }
     private var unknown: String { L10n.text("simulator.inspector.unknown") }
 
     var body: some View {
@@ -40,9 +37,11 @@ struct SimulatorInspectorPopover: View {
                 Text(L10n.text("simulator.inspector.title"))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if busy {
+                if busy || session.isLoading {
                     if session.pending != nil {
                         Text(L10n.text("simulator.inspector.applying")).font(.caption)
+                    } else if session.isLoading {
+                        Text(L10n.text("simulator.inspector.refreshing")).font(.caption)
                     }
                     ProgressView().controlSize(.small)
                 } else if session.needsRead {
@@ -51,12 +50,12 @@ struct SimulatorInspectorPopover: View {
                         .controlSize(.small)
                 }
             }
-            if session.device == udid {
+            if session.target == target, isCurrent {
                 Group {
                     CortaGlassFormCard {
-                        appearance
+                        appearance.disabled(session.waitingForFirstValue(.appearance))
                         Divider().padding(.horizontal, CortaDesign.Spacing.row)
-                        textSize
+                        textSize.disabled(session.waitingForFirstValue(.contentSize))
                     }
                     accessibility
                     location
@@ -73,11 +72,7 @@ struct SimulatorInspectorPopover: View {
         }
         .padding(CortaDesign.Spacing.section)
         .frame(width: 316)
-        .onChange(of: udid, initial: true) { _, _ in
-            dragging = false
-            reload()
-        }
-        .onDisappear { session.close() }
+        .onAppear { reload() }
     }
 
     private var appearance: some View {
@@ -161,7 +156,7 @@ struct SimulatorInspectorPopover: View {
     }
 
     private func submitSize() {
-        guard let size = session.sizeDraft else { return }
+        guard !busy, let size = session.sizeDraft else { return }
         session.sizeDraft = nil
         if size != session.confirmed.contentSize { apply(.contentSize(size)) }
     }
@@ -172,19 +167,27 @@ struct SimulatorInspectorPopover: View {
                 title: L10n.text("simulator.inspector.increaseContrast"),
                 value: session.confirmed.increaseContrast
             ) { apply(.contrast($0)) }
+            .disabled(session.waitingForFirstValue(.contrast))
             Divider().padding(.horizontal, CortaDesign.Spacing.row)
             inspectorToggle(
                 title: L10n.text("simulator.inspector.reduceMotion"),
                 value: session.confirmed.reduceMotion
             ) { apply(.motion($0)) }
+            .disabled(session.waitingForFirstValue(.motion))
             Divider().padding(.horizontal, CortaDesign.Spacing.row)
             inspectorToggle(
                 title: L10n.text("simulator.inspector.slowAnimations"),
-                value: isSlowAnimationsEnabled
+                value: isAndroid ? session.confirmed.slowAnimations : model.isSlowAnimationsEnabled
             ) { enabled in
-                isSlowAnimationsEnabled = enabled
-                onToggleSlowAnimations(enabled)
+                guard !busy else { return }
+                if isAndroid {
+                    apply(.slowAnimations(enabled))
+                } else {
+                    model.isSlowAnimationsEnabled = enabled
+                    model.onToggleSlowAnimations?(enabled)
+                }
             }
+            .disabled(isAndroid && session.waitingForFirstValue(.motion))
         }
     }
 
@@ -222,7 +225,7 @@ extension SimulatorInspectorPopover {
         CortaGlassFormCard {
             VStack(alignment: .leading, spacing: CortaDesign.Spacing.item) {
                 HStack {
-                    Text(L10n.text("simulator.inspector.location")).font(.system(size: 12))
+                    Text(locationLabel).font(.system(size: 12))
                     Spacer()
                     locationMenu
                 }
@@ -231,7 +234,7 @@ extension SimulatorInspectorPopover {
                     HStack(spacing: 6) {
                         TextField("37.3346, -122.0090", text: Binding(
                             get: { session.locationDraft ?? "" },
-                            set: { session.locationDraft = $0 }))
+                            set: { if !busy { session.locationDraft = $0 } }))
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 11, design: .monospaced))
                             .accessibilityLabel(L10n.text("simulator.inspector.locationCustom"))
@@ -260,6 +263,13 @@ extension SimulatorInspectorPopover {
         apply(.location("custom", draft))
     }
 
+    private var locationLabel: String {
+        if session.locationID != nil {
+            return L10n.text("simulator.inspector.locationLastSet")
+        }
+        return L10n.text("simulator.inspector.location")
+    }
+
     private var locationButtonTitle: String {
         switch session.locationID {
         case "none": L10n.text("simulator.inspector.locationNone")
@@ -280,7 +290,8 @@ extension SimulatorInspectorPopover {
             }
             Divider()
             Button(L10n.text("simulator.inspector.locationCustom")) {
-                session.locationDraft = session.locationID == "custom" ? customLocationText : ""
+                guard !busy else { return }
+                session.locationDraft = session.customLocationText ?? ""
             }
         }
         .menuStyle(.borderlessButton)
@@ -288,27 +299,32 @@ extension SimulatorInspectorPopover {
         .padding(.horizontal, 10)
         .frame(height: 24)
         .background(CortaDesign.Colors.surfaceFill, in: .capsule)
-        .accessibilityLabel(L10n.text("simulator.inspector.location"))
+        .accessibilityLabel(locationLabel)
         .accessibilityValue(session.locationID == nil ? unknown : locationButtonTitle)
     }
 
     private func reload() {
-        session.load(udid) {
-            isAndroid
-                ? await AndroidEmulatorManager.fetchInspectorState(udid: udid)
-                : await SimctlManager.fetchInspectorState(udid: udid)
+        let current = { @MainActor [weak model, target] in
+            model?.actionTarget == target && model?.isShowingInspector == true
+        }
+        session.load(target, isCurrent: current) { publish in
+            if isAndroid {
+                guard let serial = try? await target.confirmedAppSerial(isCurrent: current) else { return }
+                await AndroidEmulatorManager.fetchInspectorState(serial: serial, publish: publish)
+            } else {
+                await SimctlManager.fetchInspectorState(udid: udid, publish: publish)
+            }
         }
     }
 
     private func apply(_ change: SimulatorInspectorSession.Change) {
-        session.apply(change, to: udid) {
+        session.apply(change, to: target) {
+            if isAndroid {
+                _ = try await target.confirmedAppSerial { isCurrent }
+            }
             try await write(change)
         } didCommit: {
-            if case .location(let id, let draft) = change {
-                activeLocationID = id
-                if let draft { customLocationText = draft }
-            }
-            onAfterChange()
+            model.onRefreshDevices?()
         }
     }
 
@@ -316,28 +332,30 @@ extension SimulatorInspectorPopover {
         switch change {
         case .appearance(let value):
             if isAndroid {
-                try await AndroidEmulatorManager.setAppearance(udid: udid, appearance: value)
+                try await AndroidEmulatorManager.setAppearance(target: target, appearance: value)
             } else {
                 try await SimctlManager.setAppearance(udid: udid, appearance: value)
             }
         case .contentSize(let value):
             if isAndroid {
-                try await AndroidEmulatorManager.setContentSize(udid: udid, size: value)
+                try await AndroidEmulatorManager.setContentSize(target: target, size: value)
             } else {
                 try await SimctlManager.setContentSize(udid: udid, size: value)
             }
         case .contrast(let value):
             if isAndroid {
-                try await AndroidEmulatorManager.setIncreaseContrast(udid: udid, enabled: value)
+                try await AndroidEmulatorManager.setIncreaseContrast(target: target, enabled: value)
             } else {
                 try await SimctlManager.setIncreaseContrast(udid: udid, enabled: value)
             }
         case .motion(let value):
             if isAndroid {
-                try await AndroidEmulatorManager.setReduceMotion(udid: udid, enabled: value)
+                try await AndroidEmulatorManager.setReduceMotion(target: target, enabled: value)
             } else {
                 try await SimctlManager.setReduceMotion(udid: udid, enabled: value)
             }
+        case .slowAnimations(let enabled):
+            try await AndroidEmulatorManager.setSlowAnimations(target: target, enabled: enabled)
         case .location(let id, let draft):
             try await writeLocation(id, draft: draft)
         }
@@ -356,7 +374,7 @@ extension SimulatorInspectorPopover {
             throw CortaIPCError(code: "INVALID_LOCATION", message: L10n.text("simulator.inspector.locationInvalid"))
         }
         if isAndroid {
-            try await AndroidEmulatorManager.setLocation(udid: udid, latitude: latitude, longitude: longitude)
+            try await AndroidEmulatorManager.setLocation(target: target, latitude: latitude, longitude: longitude)
         } else {
             try await SimctlManager.setLocation(udid: udid, latitude: latitude, longitude: longitude)
         }

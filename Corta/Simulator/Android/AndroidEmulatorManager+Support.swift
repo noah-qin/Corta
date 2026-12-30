@@ -26,9 +26,11 @@ import Synchronization
 nonisolated extension AndroidEmulatorManager {
     // MARK: - Helpers
 
-    static func runADBSetting(udid: String, shellArgs: [String], fallbackError: String) async throws {
+    static func runADBSetting(
+        udid: String, expectedSerial: String? = nil, shellArgs: [String], fallbackError: String
+    ) async throws {
         guard let sdk = AndroidSDKLocator.locate(),
-            let serial = await resolvedSerial(for: udid)
+            let serial = await resolvedSerial(for: udid), expectedSerial == nil || serial == expectedSerial
         else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }

@@ -171,28 +171,15 @@ extension SimulatorSidebarViewController {
         model.onToggleSlowAnimations = { [weak self] enabled in
             guard let self, let target = self.model.actionTarget else { return }
             let udid = target.udid
-            if AndroidEmulatorManager.isAndroidUDID(udid) {
-                Task { [weak self] in
-                    do {
-                        try await AndroidEmulatorManager.setSlowAnimations(udid: udid, enabled: enabled)
-                    } catch {
-                        await MainActor.run {
-                            guard self?.model.actionTarget == target else { return }
-                            self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
-                            self?.model.isSlowAnimationsEnabled = !enabled
-                        }
-                    }
-                }
-            } else {
-                SimulatorHIDBridge.shared.postDarwinNotification(
-                    udid: udid,
-                    name: "com.apple.UIKit.SimulatorToggleSlowAnimations"
-                ) { [weak self] message in
-                    Task { @MainActor [weak self] in
-                        guard self?.model.actionTarget == target else { return }
-                        self?.model.hidError = message
-                        self?.model.isSlowAnimationsEnabled = !enabled
-                    }
+            guard !target.isAndroid else { return }
+            SimulatorHIDBridge.shared.postDarwinNotification(
+                udid: udid,
+                name: "com.apple.UIKit.SimulatorToggleSlowAnimations"
+            ) { [weak self] message in
+                Task { @MainActor [weak self] in
+                    guard self?.model.actionTarget == target else { return }
+                    self?.model.hidError = message
+                    self?.model.isSlowAnimationsEnabled = !enabled
                 }
             }
             self.refreshPreviewSoon()

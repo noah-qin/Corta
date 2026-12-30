@@ -36,10 +36,8 @@ extension SimulatorSidebarViewController {
             stopLiveStream(resetOrientation: isRotatingLocally)
             stopActiveRecordingIfNeeded()
             setKeyboardCapture(false)
-            model.isShowingInspector = false
+            model.invalidateInspector()
             model.isShowingApps = false
-            model.isSlowAnimationsEnabled = false
-            model.activeLocationID = "none"
             model.previewImage = nil
         }
         model.selectedDeviceUDID = chosen.udid
@@ -105,7 +103,7 @@ extension SimulatorSidebarViewController {
         setKeyboardCapture(false)
         model.isShowingTextInput = false
         model.isShowingDevicePicker = false
-        model.isShowingInspector = false
+        model.invalidateInspector()
         model.isShowingApps = false
         stopLiveStream(animateSidebar: true)
         stopPolling()
@@ -117,8 +115,6 @@ extension SimulatorSidebarViewController {
         model.previewImage = nil
         model.lastError = nil
         model.hidError = nil
-        model.isSlowAnimationsEnabled = false
-        model.activeLocationID = "none"
         Task { [weak self] in
             do {
                 try await SimulatorRecordings.shared.finalizeBeforeShutdown(active.udid)
