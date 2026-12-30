@@ -106,6 +106,7 @@ final class SettingsModel {
     var showsUpdateSettings: Bool { updateController.showsEntryPoints }
 
     private let store: ConfigurationStore
+    private(set) var hasInvalidFontWeight = false
     private(set) var unavailableThemeBases: [String: String] = [:]
     private var editFeedback: Task<Void, Never>?
     private let updateController: UpdateController
@@ -124,7 +125,7 @@ final class SettingsModel {
     init(store: ConfigurationStore = .shared, updateController: UpdateController = .shared) {
         self.store = store
         self.updateController = updateController
-        observeThemeInheritance()
+        observeConfigurationText()
         refresh()
         if store.lastWriteError != nil { reportWriteFailure() }
         followsSystemDark = AppearanceController.shared.isDark
@@ -170,16 +171,23 @@ final class SettingsModel {
         refreshUpdateStatus()
     }
 
-    private func observeThemeInheritance() {
+    private func observeConfigurationText() {
         // Correcting an invalid base to Corta changes the text but can
         // leave both resolved palettes identical.
         unavailableThemeBases = Configuration.unavailableThemeBases(in: store.syncedText ?? "")
+        hasInvalidFontWeight = store.unknownKeys.contains { $0.0 == "font-weight" }
         notificationObservers.append(NotificationCenter.default.addObserver(
             forName: ConfigurationStore.textRevisionDidChange, object: store, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.unavailableThemeBases = Configuration.unavailableThemeBases(in: self.store.syncedText ?? "")
+            }
+            // The revision precedes parsing. Read the rejected keys after apply
+            // finishes, even if the effective weight stayed regular.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.hasInvalidFontWeight = self.store.unknownKeys.contains { $0.0 == "font-weight" }
             }
         })
     }

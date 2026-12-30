@@ -138,6 +138,19 @@ struct SettingsModelTests {
         #expect(!model.previewIsDark)
     }
 
+    @Test func invalidWeightNoticeTracksEditsThatKeepTheSameFace() async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("config")
+        try "font-weight = impossible".write(to: file, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(fileURL: file)
+        let model = SettingsModel(store: store)
+        #expect(model.hasInvalidFontWeight && model.fontWeight == .regular)
+        try "font-weight = regular # ok\nfuture = kept".write(to: file, atomically: true, encoding: .utf8)
+        store.reload()
+        #expect(await waitUntil { !model.hasInvalidFontWeight })
+    }
+
     /// The picker writes only what the grid can lay out (D12), and the
     /// preview follows the family it wrote.
     @Test func aFontFamilyIsWrittenOnlyWhenVerified() {
@@ -437,9 +450,7 @@ extension SettingsModelTests {
         threshold.submit("invalid", original: 1.5)
         #expect(model.saveStatus.kind == .failed)
     }
-}
 
-extension SettingsModelTests {
     @Test func disappearingNumericDraftRespectsSameFieldResetAndMergesOtherEdits() async throws {
         let directory = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
