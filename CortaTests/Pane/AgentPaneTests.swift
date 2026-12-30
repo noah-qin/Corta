@@ -147,7 +147,8 @@ struct AgentPaneTargetsTests {
         var buffer = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
         var size = buffer.count
         try #require(sysctlbyname("kern.hostname", &buffer, &size, nil, 0) == 0)
-        let name = try #require(String(validatingCString: buffer))
+        let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+        let name = try #require(String(validating: bytes, as: UTF8.self))
         #expect(PaneCommands.localSelectionHost() == (name.isEmpty ? nil : name))
     }
 

@@ -108,7 +108,9 @@ extension PaneCommands {
     nonisolated static func localSelectionHost() -> String? {
         var buffer = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
         guard gethostname(&buffer, buffer.count - 1) == 0, buffer[0] != 0 else { return nil }
-        return String(validatingCString: buffer)
+        return buffer.withUnsafeBufferPointer { bytes in
+            bytes.baseAddress.flatMap { String(validatingCString: $0) }
+        }
     }
 
     @objc func sendCommandOutputToAgent(_: Any?) {
