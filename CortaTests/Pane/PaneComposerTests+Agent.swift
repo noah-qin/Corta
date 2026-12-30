@@ -213,4 +213,60 @@ extension PaneComposerTests {
         #expect(composer.textView?.string == "new\n\nsecond" + suffix + "\n\nfirst" + suffix)
         #expect(!composer.model.canRecover && writer.chunks.isEmpty)
     }
+
+    private struct RedactionControls {
+        let preview: NSTextView
+        let mask: NSButton
+        let notice: NSTextField
+    }
+
+    private func redactionControls(in root: NSView) throws -> RedactionControls {
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { descendants($0) } }
+        let views = descendants(root)
+        let preview = try #require(views.compactMap { $0 as? NSTextView }.first {
+            $0.accessibilityIdentifier() == "agent-transfer-preview"
+        })
+        let mask = try #require(views.compactMap { $0 as? NSButton }.first {
+            $0.title == L10n.text("privacy.share.mask")
+        })
+        let notice = try #require(views.compactMap { $0 as? NSTextField }.first {
+            $0.accessibilityIdentifier() == "agent-transfer-redaction-notice"
+        })
+        return RedactionControls(preview: preview, mask: mask, notice: notice)
+    }
+
+    @Test func disablingMaskingAndCancellingRestoresDefaultMaskingInFreshDiagnosticPreview() throws {
+        let writer = PasteTestWriter()
+        let fixture = try makeFixture(seams: writer.seams)
+        defer { fixture.tearDown() }
+        let host = PreviewHost(contentRect: fixture.window.frame, styleMask: .titled, backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        defer { host.close() }
+        let first = try #require(AgentPanePayload.make(
+            text: "token=firstSecret", paneName: "Build", host: nil, directory: nil, command: nil, exitStatus: nil))
+        AgentPanePreview.present(first, to: "Local Agent", in: host) { _, _ in
+            Issue.record("Cancelled preview must not confirm")
+        }
+        let firstControls = try redactionControls(in: try #require(host.preview?.contentView))
+        firstControls.mask.performClick(nil)
+        #expect(firstControls.mask.state == .off && !firstControls.notice.isHidden)
+        #expect(firstControls.preview.string.contains("firstSecret"))
+        host.finish?(.alertSecondButtonReturn)
+        #expect(fixture.composer.textView?.string ?? "" == "")
+
+        var terminal = Terminal(rows: 8, columns: 48, scrollbackLimit: 100)
+        terminal.feed(Array("\u{1B}]133;A\u{7}$ test\r\n\u{1B}]133;C\u{7}".utf8))
+        terminal.feed(Array("token=secondSecret\r\nsrc/app.swift:3:1: error: bad\r\n\u{1B}]133;D;1\u{7}".utf8))
+        let record = try #require(terminal.commandRecords.records.first)
+        let entry = try #require(FailureDiagnostics(grid: terminal.grid, record: record).entries.first)
+        let fresh = try #require(entry.agentPayload(paneName: "Build", status: 1))
+        var offered: String?
+        AgentPanePreview.present(fresh, to: "Local Agent", in: host) { text, _ in offered = text }
+        let next = try redactionControls(in: try #require(host.preview?.contentView))
+        #expect(next.mask.state == .on && next.notice.isHidden)
+        #expect(!next.preview.string.contains("secondSecret") && next.preview.string.contains("token=<redacted>"))
+        let expected = next.preview.string
+        host.finish?(.alertFirstButtonReturn)
+        #expect(offered == expected && writer.chunks.isEmpty && !fixture.session.hasPendingPaste)
+    }
 }
