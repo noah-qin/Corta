@@ -78,6 +78,8 @@ final class SimulatorSidebarViewController: NSViewController {
     var externalSyncTask: Task<Void, Never>?
     var chromeTask: Task<Void, Never>?
     var keyboardEventMonitor: Any?
+    var keyboardInput: SimulatorKeyboardInput?
+    var keyboardDelivery: Task<Void, Never>?
     var mouseOutsideMonitor: Any?
     var lastModifierFlags: NSEvent.ModifierFlags = []
     var pendingRefresh = false
