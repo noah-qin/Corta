@@ -33,10 +33,6 @@ nonisolated extension AndroidEmulatorManager {
         return try SimulatorTempStorage.saveScreenshot(png, outputPath: outputPath)
     }
 
-    static func captureScreenshotToDesktop(udid: String) async throws -> String {
-        try await captureScreenshot(udid: udid, outputPath: uniqueDesktopURL(extension: "png").path).path
-    }
-
     static func capturePreviewImage(udid: String) async throws -> NSImage? {
         let png = try await screenPNG(udid: udid)
         _ = try SimulatorTempStorage.dimensions(png)

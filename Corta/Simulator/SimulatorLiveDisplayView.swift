@@ -78,7 +78,7 @@ final class SimulatorMetalSurfaceView: NSView {
     /// SwiftUI supplies the fitted screen in physical pixels, including
     /// magnification. Re-rounding the AppKit frame in points can add a row.
     var requestedPixelSize: CGSize = .zero
-    var filtersTablet = false
+    var usesHighQualityScaling = false
 
     var currentDrawableSize: CGSize {
         if requestedPixelSize.width > 0, requestedPixelSize.height > 0 { return requestedPixelSize }
@@ -143,9 +143,9 @@ final class SimulatorMetalSurfaceView: NSView {
             metalLayer.device = renderer?.device ?? MTLCreateSystemDefaultDevice()
         }
         metalLayer.pixelFormat = .bgra8Unorm
-        // Only iPad opts in to writable drawables for direct Lanczos scaling.
-        let filterChanged = metalLayer.framebufferOnly == filtersTablet
-        if filterChanged { metalLayer.framebufferOnly = !filtersTablet }
+        // Switch to a writable drawable only for downsampling.
+        let filterChanged = metalLayer.framebufferOnly == usesHighQualityScaling
+        if filterChanged { metalLayer.framebufferOnly = !usesHighQualityScaling }
         metalLayer.isOpaque = true
         metalLayer.displaySyncEnabled = true
         metalLayer.maximumDrawableCount = Self.drawableCount
@@ -162,12 +162,12 @@ final class SimulatorMetalSurfaceView: NSView {
 struct SimulatorLiveDisplayView: NSViewRepresentable {
     let controller: SimulatorLiveDisplayController
     let pixelSize: CGSize
-    let filtersTablet: Bool
+    let usesHighQualityScaling: Bool
 
     func makeNSView(context: Context) -> SimulatorMetalSurfaceView {
         let view = SimulatorMetalSurfaceView(frame: .zero)
         view.requestedPixelSize = pixelSize
-        view.filtersTablet = filtersTablet
+        view.usesHighQualityScaling = usesHighQualityScaling
         view.refreshDrawableSize()
         controller.attach(view)
         return view
@@ -175,7 +175,7 @@ struct SimulatorLiveDisplayView: NSViewRepresentable {
 
     func updateNSView(_ nsView: SimulatorMetalSurfaceView, context: Context) {
         nsView.requestedPixelSize = pixelSize
-        nsView.filtersTablet = filtersTablet
+        nsView.usesHighQualityScaling = usesHighQualityScaling
         if nsView.renderer !== controller.renderer { controller.attach(nsView) }
         nsView.refreshDrawableSize()
     }

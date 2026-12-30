@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CortaIPC
+import CoreGraphics
 import Foundation
 import Synchronization
 import Testing

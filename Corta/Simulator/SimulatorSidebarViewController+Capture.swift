@@ -77,12 +77,14 @@ extension SimulatorSidebarViewController {
         guard controls.allows(.input), let target = controls.target else { return }
         let udid = target.udid
         let isAndroid = AndroidEmulatorManager.isAndroidUDID(udid)
+        let output = SimulatorTempStorage.desktopCapture(
+            deviceName: model.device?.name, android: isAndroid, video: false).path
         Task { [weak self] in
             guard let current = self?.model.deviceControls, controls.accepts(.input, current: current) else { return }
             do {
                 let path = isAndroid
-                    ? try await AndroidEmulatorManager.captureScreenshotToDesktop(udid: udid)
-                    : try await SimctlManager.captureScreenshotToDesktop(udid: udid)
+                    ? try await AndroidEmulatorManager.captureScreenshot(udid: udid, outputPath: output).path
+                    : try await SimctlManager.captureScreenshot(udid: udid, outputPath: output).path
                 await MainActor.run {
                     guard self?.model.actionTarget == target, self?.isPanelOpen == true else { return }
                     if self?.model.isPresenting == false {
@@ -135,7 +137,9 @@ extension SimulatorSidebarViewController {
         let session = UUID()
         model.recordingSessions[id] = session
         do {
-            try await model.recordings.start(id, owner: recordingOwner, out: nil) { [weak self] result in
+            let output = SimulatorTempStorage.desktopCapture(
+                deviceName: model.device?.name, android: target.isAndroid, video: true)
+            try await model.recordings.start(id, owner: recordingOwner, out: output.path) { [weak self] result in
                 // The original completion runs again on every retry, even after
                 // closing and reselecting. Keep recovery scoped to that session.
                 guard let self, model.recordingSessions[id] == session else { return }

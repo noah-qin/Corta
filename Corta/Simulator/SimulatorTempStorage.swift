@@ -42,6 +42,32 @@ nonisolated final class SimulatorTempStorage: @unchecked Sendable {
         cleanUpCurrentRun()
     }
 
+    /// Keep device labels in UI exports only. Limit bytes even for long CJK
+    /// names and treat separators and formatting controls as word breaks.
+    static func desktopCapture(deviceName: String?, android: Bool, video: Bool) -> URL {
+        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
+        var label = ""
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_()"))
+        for scalar in (deviceName ?? "").precomposedStringWithCanonicalMapping.unicodeScalars {
+            if label.utf8.count + scalar.utf8.count > 96 { break }
+            if allowed.contains(scalar) {
+                label.unicodeScalars.append(scalar)
+            } else if !label.isEmpty, !label.hasSuffix("-") {
+                label.append("-")
+            }
+        }
+        label = label.trimmingCharacters(in: CharacterSet(charactersIn: "-_"))
+        let platform = android ? "Android" : "Simulator"
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let stamp = formatter.string(from: Date())
+        let prefix = label.isEmpty ? platform : "\(platform)-\(label)"
+        let name = "Corta-\(prefix)-\(stamp)-\(UUID().uuidString.prefix(8))"
+        return desktop.appendingPathComponent(name).appendingPathExtension(video ? "mp4" : "png")
+    }
+
     /// Returns a unique PNG destination URL inside this run's `0700` temp directory.
     func makeUniqueScreenshotURL() throws -> URL {
         let directory = try ensureDirectory()

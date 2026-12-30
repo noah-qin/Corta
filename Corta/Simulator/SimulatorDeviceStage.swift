@@ -130,7 +130,10 @@ nonisolated struct SimulatorDeviceStageLayout: Sendable, Equatable {
 
         let aspect = Self.normalizedAspectSize(panelAspectSize, fallback: display.logicalSize)
         let regular: CGFloat = isAndroid ? (isTablet ? 0.024 : 0.028) : display.bezelRatio
-        let ratio = style == .device ? display.shell?.marginRatio ?? regular : regular
+        // The slim preset trades ornamental margins for usable screen area.
+        // Leave real device assets and DeviceKit geometry at their own scale.
+        let slim = style == .compact ? min(regular, isTablet ? 0.014 : 0.018) : regular
+        let ratio = style == .device ? display.shell?.marginRatio ?? regular : slim
 
         let (fit, bezelWidth) = Self.fitScreen(aspect, in: targetBox, ratio: ratio, style: style)
         let (fittedScreen, position) = Self.placement(

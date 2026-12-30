@@ -22,7 +22,7 @@ import os
 /// viewport needs no new resampling coefficients on subsequent frames.
 nonisolated final class SimulatorFrameScaler {
     private let pipeline: MTLRenderPipelineState
-    private var tabletScaler: MPSImageLanczosScale?
+    private var downsampler: MPSImageLanczosScale?
 
     init?(device: MTLDevice) {
         do {
@@ -48,14 +48,13 @@ nonisolated final class SimulatorFrameScaler {
     func encode(
         _ texture: MTLTexture, into output: MTLTexture, buffer: MTLCommandBuffer, isAndroid: Bool
     ) -> Bool {
-        // Only the iPad stage requests shader-writable drawables. Filter
-        // straight from the IOSurface into the drawable, including when
-        // magnified. Leave native resolution and unsupported GPUs alone.
-        if !isAndroid, !output.isFramebufferOnly, output.usage.contains(.shaderWrite),
+        // A single high-quality pass preserves fine strokes on dense phone
+        // and tablet screens. Native size and power saving keep the render path.
+        if !output.isFramebufferOnly, output.usage.contains(.shaderWrite),
            texture.width > output.width || texture.height > output.height,
            MPSSupportsMTLDevice(buffer.device) {
-            let scaler = tabletScaler ?? MPSImageLanczosScale(device: buffer.device)
-            tabletScaler = scaler
+            let scaler = downsampler ?? MPSImageLanczosScale(device: buffer.device)
+            downsampler = scaler
             scaler.encode(commandBuffer: buffer, sourceTexture: texture, destinationTexture: output)
             return true
         }

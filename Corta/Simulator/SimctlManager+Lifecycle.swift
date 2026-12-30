@@ -248,10 +248,6 @@ nonisolated extension SimctlManager {
         return try SimulatorTempStorage.saveScreenshot(png, outputPath: outputPath)
     }
 
-    static func captureScreenshotToDesktop(udid: String) async throws -> String {
-        try await captureScreenshot(udid: udid, outputPath: uniqueDesktopURL(extension: "png").path).path
-    }
-
     static func panelPreview(udid: String) async throws -> (NSImage?, SimulatorIntegratedPanel?) {
         let (displayID, panel) = try await SimulatorPreviewDisplay.shared.resolve(udid)
         let png = try await screenPNG(udid: udid, displayID: displayID, mask: .black)
@@ -280,21 +276,5 @@ nonisolated extension SimctlManager {
             throw CortaIPCError(code: "INVALID_IMAGE", message: "Oversized iOS screenshot.")
         }
         return try Data(contentsOf: url, options: .mappedIfSafe)
-    }
-
-    private static func uniqueDesktopURL(extension ext: String) -> URL {
-        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let stem = "Corta-Simulator-\(formatter.string(from: Date()))"
-        var destinationURL = desktop.appendingPathComponent("\(stem).\(ext)")
-        var counter = 1
-        while FileManager.default.fileExists(atPath: destinationURL.path) {
-            destinationURL = desktop.appendingPathComponent("\(stem)-\(counter).\(ext)")
-            counter += 1
-        }
-        return destinationURL
     }
 }

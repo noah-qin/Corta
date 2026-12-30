@@ -71,22 +71,6 @@ nonisolated extension AndroidEmulatorManager {
         return nil
     }
 
-    static func uniqueDesktopURL(extension ext: String) -> URL {
-        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let stem = "Corta-Android-\(formatter.string(from: Date()))"
-        var destinationURL = desktop.appendingPathComponent("\(stem).\(ext)")
-        var counter = 1
-        while FileManager.default.fileExists(atPath: destinationURL.path) {
-            destinationURL = desktop.appendingPathComponent("\(stem)-\(counter).\(ext)")
-            counter += 1
-        }
-        return destinationURL
-    }
-
     static func processError(code: String, stderr: Data, fallback: String) -> CortaIPCError {
         let text = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return CortaIPCError(code: code, message: text.isEmpty ? fallback : String(text.prefix(500)))

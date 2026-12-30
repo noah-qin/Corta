@@ -128,11 +128,14 @@ struct SimulatorSidebarView: View {
             }
             Picker(L10n.text("simulator.preview.style"), selection: $model.frameStyle) {
                 if !model.isDualScreenIOS {
-                    if !model.isAndroid { Text("Device Hub").tag(SimulatorFrameStyle.native) }
                     Text(L10n.text("simulator.preview.compact")).tag(SimulatorFrameStyle.compact)
                 }
                 Text(L10n.text("simulator.preview.screen")).tag(SimulatorFrameStyle.screen)
                 Text(L10n.text("simulator.preview.device")).tag(SimulatorFrameStyle.device)
+                if !model.isAndroid && !model.isDualScreenIOS {
+                    Divider()
+                    Text(L10n.text("simulator.preview.nativeFrame")).tag(SimulatorFrameStyle.native)
+                }
             }
             Divider()
             Button(model.zoom == 1 ? "2×" : L10n.text("simulator.preview.fit"), systemImage: "magnifyingglass") {
