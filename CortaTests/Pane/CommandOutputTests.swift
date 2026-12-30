@@ -271,7 +271,11 @@ struct CommandOutputTests {
         let finished = terminal.commandRecords.records.filter { !$0.isRunning }
         #expect(finished.map(\.exitStatus) == [0, 130, 2, nil])
         #expect(finished.map(\.didFail) == [false, false, true, false])
-        #expect(terminal.grid.failedPromptRows == [finished[2].promptRow])
+        try #require(finished.count == 4)
+        #expect(finished.filter(\.didFail).map(\.promptRow) == [finished[2].promptRow])
+        #expect(terminal.grid.failedPromptRows == [finished[1].promptRow, finished[2].promptRow])
+        #expect(terminal.grid.line(atAbsoluteRow: finished[1].promptRow)?.mark == .promptInterrupted)
+        #expect(terminal.grid.line(atAbsoluteRow: finished[2].promptRow)?.mark == .promptFailed)
         let last = try #require(
             PaneShellIntegration.commandOutput(in: terminal.grid, records: terminal.commandRecords, scrollOffset: 0))
         #expect(last.contains("miss-out") && !last.contains("alt-noise"))

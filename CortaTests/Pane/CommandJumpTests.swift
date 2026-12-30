@@ -76,14 +76,23 @@ struct CommandJumpTests {
         }
         try #require(pane.session.windowTitle == marker)
         let grid = pane.session.snapshot()
-        try #require(grid.promptRows.count == 3 && grid.failedPromptRows.count == 1)
+        let prompts = grid.promptRows
+        try #require(prompts.count == 3)
+        // The grid groups both nonzero marks. Failed-only jumps use command records.
+        #expect(grid.failedPromptRows == [prompts[1], prompts[2]])
+        #expect(grid.line(atAbsoluteRow: prompts[1])?.mark == .promptInterrupted)
+        #expect(grid.line(atAbsoluteRow: prompts[2])?.mark == .promptFailed)
+        let failures = pane.session.commandRecords.records.filter(\.didFail)
+        try #require(failures.count == 1)
+        let failedRow = failures[0].promptRow
+        #expect(failedRow == prompts[2])
         let total = grid.scrollback.totalPushed
         pane.shell.jumpToPreviousFailedCommand(nil)
         #expect(ScrollbackCoordinates.viewportTopRow(totalPushed: total, scrollOffset: pane.scrollOffset)
-            == grid.failedPromptRows[0])
+            == failedRow)
         pane.shell.jumpToPreviousFailedCommand(nil)
         #expect(ScrollbackCoordinates.viewportTopRow(totalPushed: total, scrollOffset: pane.scrollOffset)
-            == grid.failedPromptRows[0], "skips success and interruption")
+            == failedRow, "skips success and interruption")
         pane.shell.jumpToPreviousCommand(nil)
         #expect(ScrollbackCoordinates.viewportTopRow(totalPushed: total, scrollOffset: pane.scrollOffset)
             == grid.promptRows[1])
@@ -92,6 +101,6 @@ struct CommandJumpTests {
             == grid.promptRows[2])
         pane.shell.jumpToNextFailedCommand(nil)
         #expect(ScrollbackCoordinates.viewportTopRow(totalPushed: total, scrollOffset: pane.scrollOffset)
-            == grid.failedPromptRows[0])
+            == failedRow)
     }
 }
