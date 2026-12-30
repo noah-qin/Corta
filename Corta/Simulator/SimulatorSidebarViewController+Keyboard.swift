@@ -36,7 +36,16 @@ extension SimulatorSidebarViewController {
         }
     }
 
-    func setKeyboardCapture(_ enabled: Bool) {
+    private func endKeyboardSession() {
+        if let id = keyboardInput?.modifierDevice, !lastModifierFlags.isEmpty {
+            SimulatorHIDBridge.shared.sendModifierChange(
+                udid: id, previousFlags: lastModifierFlags, currentFlags: [])
+        }
+        lastModifierFlags = []
+        keyboardDelivery?.cancel()
+        keyboardDelivery = nil
+        keyboardInput?.detach()
+        keyboardInput = nil
         if let monitor = keyboardEventMonitor {
             NSEvent.removeMonitor(monitor)
             keyboardEventMonitor = nil
@@ -45,15 +54,32 @@ extension SimulatorSidebarViewController {
             NSEvent.removeMonitor(monitor)
             mouseOutsideMonitor = nil
         }
-        guard enabled, model.isActiveBooted else {
+    }
+
+    func setKeyboardCapture(_ enabled: Bool) {
+        endKeyboardSession()
+        guard enabled, let target = model.actionTarget, let window = view.window,
+            !WorkspaceKeys.isComposing(window.firstResponder), window.attachedSheet == nil else {
             if model.isCapturingKeyboard {
                 model.isCapturingKeyboard = false
             }
             return
         }
+        let editor = SimulatorKeyboardInput.make()
+        editor.previousResponder = window.firstResponder
+        view.addSubview(editor)
+        guard window.makeFirstResponder(editor), window.firstResponder === editor else {
+            editor.removeFromSuperview()
+            model.isCapturingKeyboard = false
+            return
+        }
+        keyboardInput = editor
+        editor.onCommit = { [weak self] text in
+            self?.deliverText(text, target: target)
+        }
         model.isCapturingKeyboard = true
-        lastModifierFlags = NSEvent.modifierFlags
-        installKeyboardMonitor()
+        editor.modifierDevice = target.isAndroid ? nil : target.udid
+        installKeyboardMonitor(target: target)
         mouseOutsideMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown]
         ) { [weak self] event in
@@ -70,16 +96,48 @@ extension SimulatorSidebarViewController {
         showToast(L10n.text("simulator.sidebar.captureKeyboardActive"))
     }
 
-    private func installKeyboardMonitor() {
+    /// Keep consecutive commits ordered, including a slow guest clipboard round trip.
+    private func deliverText(_ text: String, target: SimulatorActionTarget) {
+        guard model.actionTarget == target, let editor = keyboardInput else { return }
+        enqueueKeystroke(target: target) { [weak self, weak editor] in
+            guard let editor else { return }
+            do {
+                if target.isAndroid, text.utf8.count == 1, AndroidEmulatorManager.printableASCII(text) == text {
+                    AndroidEmulatorManager.sendMacKeyEvent(
+                        udid: target.udid, keyCode: 0, characters: text, modifiers: [], unmodified: text)
+                } else {
+                    try await SimulatorAutomation.input(text, udid: target.udid) { [weak self, weak editor] in
+                        guard let editor, self?.keyboardInput === editor, self?.model.actionTarget == target else {
+                            throw CancellationError()
+                        }
+                    }
+                }
+            } catch {
+                guard self?.keyboardInput === editor, self?.model.actionTarget == target else { return }
+                self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+            }
+        }
+    }
+
+    private func enqueueKeystroke(target: SimulatorActionTarget, action: @escaping @MainActor () async -> Void) {
+        let previous = keyboardDelivery
+        keyboardDelivery = Task { [weak self, weak editor = keyboardInput] in
+            await previous?.value
+            guard let editor, !Task.isCancelled, self?.keyboardInput === editor,
+                self?.model.actionTarget == target else { return }
+            await action()
+        }
+    }
+
+    private func installKeyboardMonitor(target: SimulatorActionTarget) {
         let routing = SimulatorKeyboardRouting()
         keyboardEventMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .keyUp, .flagsChanged]
         ) { [weak self] event in
             guard let self,
                 self.model.isCapturingKeyboard,
-                self.model.isActiveBooted,
                 !self.model.isLeavingNativeDisplay,
-                let udid = self.model.device?.udid,
+                let editor = self.keyboardInput,
                 let window = self.view.window, event.window === window,
                 routing.shouldCapture(event, responder: window.firstResponder,
                     panelOpen: window.attachedSheet != nil || self.model.isShowingInspector
@@ -87,6 +145,10 @@ extension SimulatorSidebarViewController {
                         || self.model.isShowingDevicePicker)
             else {
                 return event
+            }
+            guard self.model.actionTarget == target else {
+                self.setKeyboardCapture(false)
+                return nil
             }
             if event.type == .keyDown,
                 event.modifierFlags.contains(.command),
@@ -98,69 +160,52 @@ extension SimulatorSidebarViewController {
                 self.setKeyboardCapture(false)
                 return nil
             }
-            if self.model.isAndroid {
-                if event.type == .keyDown, event.modifierFlags.intersection([.control,
-                   .command, .option, .shift]) == .command,
-                    event.charactersIgnoringModifiers?.lowercased() == "v",
-                    let text = NSPasteboard.general.string(forType: .string) {
-                    self.model.onText?(text)
-                    return nil
-                }
-                if !event.modifierFlags.isDisjoint(with: [.command, .option]) {
-                    return event
-                }
+            if window.firstResponder !== editor && !window.makeFirstResponder(editor) {
+                self.setKeyboardCapture(false)
+                return nil
             }
-            return self.sendCapturedKey(event, udid: udid)
+            if editor.interpret(event) { return nil }
+            if self.model.isAndroid && !event.modifierFlags.isDisjoint(with: [.command, .option]) {
+                guard event.type == .keyDown, event.modifierFlags.intersection([.control,
+                    .command, .option, .shift]) == .command,
+                    event.charactersIgnoringModifiers?.lowercased() == "v",
+                    let text = NSPasteboard.general.string(forType: .string) else { return event }
+                self.deliverText(text, target: target)
+                return nil
+            }
+            self.enqueueKeystroke(target: target) { [weak self] in
+                self?.sendCapturedKey(event, target: target)
+            }
+            return nil
         }
     }
 
-    private func sendCapturedKey(_ event: NSEvent, udid: String) -> NSEvent? {
-        switch event.type {
-        case .keyDown:
-            if AndroidEmulatorManager.isAndroidUDID(udid) {
+    private func sendCapturedKey(_ event: NSEvent, target: SimulatorActionTarget) {
+        if target.isAndroid {
+            if event.type == .keyDown {
                 AndroidEmulatorManager.sendMacKeyEvent(
-                    udid: udid,
+                    udid: target.udid,
                     keyCode: event.keyCode,
                     characters: event.characters,
                     modifiers: event.modifierFlags,
                     unmodified: event.charactersIgnoringModifiers)
-                return nil
             }
-            SimulatorHIDBridge.shared.sendKeyEvent(udid: udid, event: event) { [weak self] message in
-                Task { @MainActor [weak self] in
-                    self?.model.hidError = message
-                }
+            return
+        }
+        let report: @Sendable (String) -> Void = { [weak self] message in
+            Task { @MainActor [weak self] in
+                guard self?.model.actionTarget == target else { return }
+                self?.model.hidError = message
             }
-            return nil
-        case .keyUp:
-            if AndroidEmulatorManager.isAndroidUDID(udid) {
-                return nil
-            }
-            SimulatorHIDBridge.shared.sendKeyEvent(udid: udid, event: event) { [weak self] message in
-                Task { @MainActor [weak self] in
-                    self?.model.hidError = message
-                }
-            }
-            return nil
+        }
+        switch event.type {
+        case .keyDown, .keyUp:
+            SimulatorHIDBridge.shared.sendKeyEvent(udid: target.udid, event: event, onError: report)
         case .flagsChanged:
-            if AndroidEmulatorManager.isAndroidUDID(udid) {
-                self.lastModifierFlags = event.modifierFlags
-                return nil
-            }
-            let nextFlags = event.modifierFlags
             SimulatorHIDBridge.shared.sendModifierChange(
-                udid: udid,
-                previousFlags: self.lastModifierFlags,
-                currentFlags: nextFlags
-            ) { [weak self] message in
-                Task { @MainActor [weak self] in
-                    self?.model.hidError = message
-                }
-            }
-            self.lastModifierFlags = nextFlags
-            return nil
-        default:
-            return event
+                udid: target.udid, previousFlags: lastModifierFlags, currentFlags: event.modifierFlags, onError: report)
+            lastModifierFlags = event.modifierFlags
+        default: break
         }
     }
 }
@@ -177,6 +222,7 @@ final class SimulatorKeyboardRouting {
             if event.isARepeat, localKeys.contains(event.keyCode) { return false }
             if !event.isARepeat { localKeys.remove(event.keyCode) }
         }
+        if !panelOpen, responder is SimulatorKeyboardInput { return true }
         if panelOpen || responder is NSTextView || responder is NSTextField || WorkspaceKeys.isComposing(responder) {
             if event.type == .keyDown { localKeys.insert(event.keyCode) }
             return false

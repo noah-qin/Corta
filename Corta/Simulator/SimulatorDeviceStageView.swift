@@ -77,11 +77,16 @@ struct SimulatorDeviceStage: View {
         let pixels = layout.pixelSize(scale: displayScale * zoom)
         // A rounded short edge can otherwise miss the panel by a pixel
         // when magnification reaches native resolution.
-        if !model.isAndroid, model.chromeProfile.isTablet, model.hasLiveStream, model.zoom > 1,
+        if !model.isAndroid, model.hasLiveStream, model.zoom > 1,
            native.width > 0, native.height > 0, pixels.height >= max(native.width, native.height) {
             return CGSize(width: min(native.width, native.height), height: max(native.width, native.height))
         }
         return pixels
+    }
+
+    static func shouldDownsample(source: CGSize, output: CGSize, powerSaver: Bool) -> Bool {
+        guard !powerSaver, output.width >= 1, output.height >= 1 else { return false }
+        return source.width > output.width || source.height > output.height
     }
 
     private var activeSurfaceSize: CGSize {
@@ -183,7 +188,10 @@ struct SimulatorDeviceStage: View {
             if model.hasLiveStream {
                 SimulatorLiveDisplayView(
                     controller: liveDisplayController, pixelSize: pixels,
-                    filtersTablet: !model.isAndroid && model.chromeProfile.isTablet)
+                    usesHighQualityScaling: Self.shouldDownsample(
+                        source: model.liveSurfaceSize, output: pixels,
+                        powerSaver: model.isAndroid &&
+                            ConfigurationStore.shared.configuration.androidPerformance == .powerSaver))
                     .frame(width: layout.screenSize.width, height: layout.screenSize.height)
                     .allowsHitTesting(false)
             } else if let image = model.previewImage {

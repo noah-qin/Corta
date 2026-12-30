@@ -42,7 +42,9 @@ private final class SidebarRecorderStub: SimulatorSidebarRecorder {
         _ udid: String, owner: String, out: String?, completion: ((Result<URL, Error>) -> Void)?
     ) async throws {
         starts += 1
-        #expect(out == nil)
+        let path = try #require(out)
+        #expect(URL(fileURLWithPath: path).lastPathComponent.hasPrefix("Corta-Simulator-Twin-"))
+        #expect(URL(fileURLWithPath: path).pathExtension == "mp4")
         device = udid
         pane = owner
         status = "recording"

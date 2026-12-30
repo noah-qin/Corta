@@ -1248,6 +1248,7 @@ extension TerminalPaneViewController {
         inputMetadata: RenderInputSourceMetadata? = nil
     ) {
         guard session != nil, let terminalRenderer, terminalView != nil else { return }
+        updateScrollAnchor(for: grid, hasOutput: hasOutput)
         terminalView.refreshInputCompositionGeometry()
         let configuration = ConfigurationStore.shared.configuration
         splitController?.placeInputSourceIndicator(from: self, configuration: configuration)
@@ -1268,19 +1269,22 @@ extension TerminalPaneViewController {
                     terminalView.shellOverlay.occupiedRects + (search.bar.map { [$0.frame] } ?? []))
             inputSourceIndicator.update(frame, configuration: configuration, canvas: canvas)
         } else if !inputSourceIndicator.view.isHidden { inputSourceIndicator.view.isHidden = true }
-        if hasOutput, scrollOffset > 0, let anchor = scrollAnchorTotalPushed {
-            // Keep the viewport on the same document row while scrolled away.
-            // From this frame's own snapshot — a separate read could see more rows
-            // and render a batch behind — and pinned to that total directly, since
-            // the `didSet` would re-read the counter.
-            if grid.scrollback.totalPushed > anchor {
-                scrollOffset = ScrollbackCoordinates.reanchoredOffset(
-                    scrollOffset, from: anchor, to: grid.scrollback.totalPushed)
-                scrollAnchorTotalPushed = grid.scrollback.totalPushed
-            }
-        }
         let cursorStyle = focus.effectiveCursorStyle(grid: grid)
         focus.updateCursorBlink(grid: grid, style: cursorStyle, reset: hasOutput, outputRevision: cursorRevision)
+    }
+
+    /// Keep overlays, selection and accessibility on the row the renderer can show.
+    func updateScrollAnchor(for grid: Grid, hasOutput: Bool) {
+        guard scrollOffset > 0 else { return }
+        let total = grid.scrollback.totalPushed
+        let anchor = scrollAnchorTotalPushed ?? total
+        let depth = grid.scrollback.count
+        guard scrollOffset > depth || (hasOutput && total > anchor) else { return }
+        // Once the original row expires, follow the oldest retained row.
+        scrollOffset = min(depth, ScrollbackCoordinates.reanchoredOffset(scrollOffset, from: anchor, to: total))
+        // Pin to this snapshot even when the offset was already at the limit.
+        // The property observer can see a newer total from the live session.
+        scrollAnchorTotalPushed = scrollOffset == 0 ? nil : total
     }
 
     private func renderInputs() -> RenderInputs {

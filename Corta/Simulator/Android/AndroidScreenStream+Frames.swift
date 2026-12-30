@@ -76,6 +76,21 @@ nonisolated final class AndroidFrameSlot: Sendable {
 }
 
 nonisolated extension AndroidScreenStream {
+    struct Frame {
+        let received: TimeInterval
+        let width: Int
+        let height: Int
+        let off: Bool
+        let display: AndroidEmulatorMessages.Display
+    }
+
+    struct Delivery {
+        let surface: IOSurface
+        let lease: AndroidFrameLease
+        let mapping: FrameMapping
+        let frame: Frame
+    }
+
     /// The emulator resamples before writing to shared memory. Preserve
     /// thin strokes through that pass and the final drawable resampling.
     /// Cap only the extra samples, never the visible Retina pixels.
@@ -178,5 +193,39 @@ nonisolated extension AndroidScreenStream {
             munmap(base, allocationSize)
             try? FileManager.default.removeItem(atPath: directory)
         }
+    }
+}
+
+/// A display reconfiguration can briefly report an empty surface. Hold the
+/// last good frame for one bounded interval. Repeated empty frames must not
+/// keep a genuinely powered-off display visible indefinitely.
+nonisolated struct AndroidDisplayPower {
+    enum Decision: Equatable { case publish, wait(UInt64), ignore }
+    private var sequence: UInt64 = 0
+    private var waiting: UInt64?
+    private var showingImage = false
+
+    mutating func receive(empty: Bool) -> Decision {
+        if !empty {
+            showingImage = true
+            waiting = nil
+            return .publish
+        }
+        guard showingImage else { return .publish }
+        guard waiting == nil else { return .ignore }
+        sequence &+= 1
+        waiting = sequence
+        return .wait(sequence)
+    }
+
+    mutating func confirm(_ ticket: UInt64) -> Bool {
+        guard waiting == ticket else { return false }
+        waiting = nil
+        showingImage = false
+        return true
+    }
+
+    mutating func resubscribe() {
+        waiting = nil
     }
 }

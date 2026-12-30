@@ -21,10 +21,49 @@ import SwiftUI
 import Synchronization
 import UniformTypeIdentifiers
 
-private nonisolated struct AndroidSurfaceState: Equatable, Sendable {
+nonisolated struct AndroidSurfaceState: Equatable, Sendable {
     let hasSurface: Bool
     let size: CGSize
     let display: AndroidEmulatorMessages.Display
+}
+
+/// Only geometry transitions need the main actor. Coalesce pending frames
+/// to one lease and never publish older metadata over a newer surface.
+nonisolated final class AndroidSurfaceHandoff: Sendable {
+    private struct State {
+        var current: AndroidSurfaceState?
+        var pending: AndroidSurfaceState?
+        var publish: (@Sendable () -> Void)?
+    }
+    private let state = Mutex(State())
+
+    func submit(_ next: AndroidSurfaceState, publish: @escaping @Sendable () -> Void) -> Bool {
+        state.withLock {
+            if $0.pending == nil, next == $0.current {
+                publish()
+                return false
+            }
+            let schedule = $0.pending == nil
+            $0.pending = next
+            $0.publish = publish
+            return schedule
+        }
+    }
+
+    func present(_ update: (AndroidSurfaceState) -> Void) {
+        while let next = state.withLock({ $0.pending }) {
+            update(next)
+            let finished = state.withLock {
+                guard $0.pending == next else { return false }
+                $0.current = next
+                $0.publish?()
+                $0.publish = nil
+                $0.pending = nil
+                return true
+            }
+            if finished { return }
+        }
+    }
 }
 
 extension SimulatorSidebarViewController {
@@ -177,7 +216,7 @@ extension SimulatorSidebarViewController {
         let renderer = liveDisplayController.renderer
         let session = renderer.beginSession()
         let epoch = streamEpoch
-        let reportState = Mutex<AndroidSurfaceState?>(nil)
+        let handoff = AndroidSurfaceHandoff()
         let stream = AndroidScreenStream(
             udid: udid,
             serial: serial,
@@ -190,20 +229,18 @@ extension SimulatorSidebarViewController {
             onSurfaceUpdate: { [weak self] surface, lease in
                 let size = surface.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
                 let hasSurface = surface != nil
-                renderer.update(surface: surface, lease: lease, session: session)
                 let next = AndroidSurfaceState(hasSurface: hasSurface, size: size, display: lease.display)
-                let changed = reportState.withLock { state -> Bool in
-                    guard state != next else { return false }
-                    state = next
-                    return true
+                let changed = handoff.submit(next) {
+                    renderer.update(surface: surface, lease: lease, session: session)
                 }
                 guard changed else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.streamEpoch == epoch, self.androidScreenStream?.udid == udid else { return }
-                    // Metadata can lead the GPU copy or belong to a dropped frame.
-                    // Publish the shell and the actual pixels in one main-actor turn.
-                    self.updateDisplay(next.display, udid: udid, epoch: epoch)
-                    self.updateAndroidSurface(udid: udid, serial: serial, size: size, hasSurface: hasSurface)
+                    handoff.present { frame in
+                        self.updateDisplay(frame.display, udid: udid, epoch: epoch)
+                        self.updateAndroidSurface(
+                            udid: udid, serial: serial, size: frame.size, hasSurface: frame.hasSurface)
+                    }
                 }
             },
             onFailure: { [weak self] _ in

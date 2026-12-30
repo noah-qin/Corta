@@ -83,6 +83,7 @@ nonisolated struct SimulatorInspectorState: Sendable, Equatable {
     var contentSize: SimulatorContentSize?
     var increaseContrast: Bool?
     var reduceMotion: Bool?
+    var slowAnimations: Bool?
 }
 
 nonisolated struct SimulatorLocationPreset: Sendable, Hashable, Identifiable {

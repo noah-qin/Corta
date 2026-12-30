@@ -294,6 +294,20 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- The simulator sidebar keeps the device picker and controls visible in
+  narrow windows. Error details open separately so the preview keeps its
+  space. Keyboard capture accepts text committed by the Mac input method.
+- Inspector refreshes controls independently and shows the last location
+  set on the selected device. Android checks rotation lock with the guest,
+  uses the current display for taps and keeps the previous frame through
+  a brief display reset.
+- Slim frames leave more room for the preview. Fitted phone and Android
+  previews use higher-quality downsampling. Desktop captures include the
+  device name.
+- Recordings preserve the final still frame through the recorded stop time.
+  Android checks the file before retrying a transfer. Failed sidebar exports
+  can release the recorder without deleting the recovery files.
+
 - The Quick Jump shortcut no longer types a letter in a private terminal.
 - ⇧⌘W closes the whole terminal window through the same confirmation
   as the red close button. Rebind it with `bind.close-window`. Existing

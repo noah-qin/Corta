@@ -32,7 +32,7 @@ struct SimulatorSidebarView: View {
     @State var magnifying = false
     @State private var textInput = ""
     @State private var textControls: SimulatorDeviceControls?
-    @State private var narrow = false
+    @State private var narrow = true
     @State private var interactiveHost: URL?
 
     var canvasForeground: Color {
@@ -45,21 +45,24 @@ struct SimulatorSidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            connectionStatus
+            header.layoutPriority(1)
+            connectionStatus.layoutPriority(1)
             previewStage
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                .clipped()
                 .task {
                     interactiveHost = await Task.detached(priority: .utility) {
                         SimctlManager.interactiveHost()
                     }.value
                 }
             if model.showsRecordingControl {
-                floatingActionBar
+                floatingActionBar.layoutPriority(1)
             }
-            footer
+            footer.layoutPriority(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: Bool.self) { $0.size.width < 350 } action: { narrow = $0 }
+        .task(id: model.actionTarget) { await model.loadRotationPolicy() }
         .onChange(of: model.device?.udid) {
             model.isShowingTextInput = false
             model.zoom = 1
@@ -125,11 +128,14 @@ struct SimulatorSidebarView: View {
             }
             Picker(L10n.text("simulator.preview.style"), selection: $model.frameStyle) {
                 if !model.isDualScreenIOS {
-                    if !model.isAndroid { Text("Device Hub").tag(SimulatorFrameStyle.native) }
                     Text(L10n.text("simulator.preview.compact")).tag(SimulatorFrameStyle.compact)
                 }
                 Text(L10n.text("simulator.preview.screen")).tag(SimulatorFrameStyle.screen)
                 Text(L10n.text("simulator.preview.device")).tag(SimulatorFrameStyle.device)
+                if !model.isAndroid && !model.isDualScreenIOS {
+                    Divider()
+                    Text(L10n.text("simulator.preview.nativeFrame")).tag(SimulatorFrameStyle.native)
+                }
             }
             Divider()
             Button(model.zoom == 1 ? "2×" : L10n.text("simulator.preview.fit"), systemImage: "magnifyingglass") {
@@ -190,19 +196,17 @@ struct SimulatorSidebarView: View {
 
 extension SimulatorSidebarView {
     private var header: some View {
-        GlassEffectContainer(spacing: CortaDesign.Spacing.tight) {
-            headerControls
-        }
-        .padding(.horizontal, CortaDesign.Spacing.row)
-        .padding(.top, CortaDesign.Spacing.row)
-        .padding(.bottom, 6)
+        headerControls
+            .padding(.horizontal, CortaDesign.Spacing.row)
+            .padding(.top, CortaDesign.Spacing.row)
+            .padding(.bottom, 6)
     }
 
     private var headerControls: some View {
         HStack(spacing: 6) {
             devicePicker
             Spacer(minLength: 4)
-            HStack(spacing: 5) {
+            HStack(spacing: narrow ? 4 : 7) {
                 CortaCircularGlassButton(
                     foreground: canvasForeground,
                     symbol: "keyboard",
@@ -213,27 +217,31 @@ extension SimulatorSidebarView {
                     size: CortaDesign.Metrics.circularButtonSmall,
                     iconSize: 11.5,
                     isActive: model.isCapturingKeyboard,
+                    solidWhenActive: true,
                     disabled: !model.isActiveBooted
                 ) {
                     model.onToggleKeyboardCapture?()
                 }
-                CortaCircularGlassButton(
-                    foreground: canvasForeground,
-                    symbol: "square.grid.2x2",
-                    help: L10n.text("simulator.sidebar.apps"),
-                    size: CortaDesign.Metrics.circularButtonSmall,
-                    iconSize: 11.5,
-                    isActive: model.isShowingApps,
-                    disabled: !model.isActiveBooted
-                ) {
-                    model.isShowingDevicePicker = false
-                    model.isShowingInspector = false
-                    model.isShowingApps.toggle()
+                Group {
+                    if narrow {
+                        // Keep the menu's popover anchor without a glass surface or hit target.
+                        Color.clear.frame(width: 0, height: 1).allowsHitTesting(false).accessibilityHidden(true)
+                    } else {
+                        CortaCircularGlassButton(
+                            foreground: canvasForeground,
+                            symbol: "square.grid.2x2",
+                            help: L10n.text("simulator.sidebar.apps"),
+                            size: CortaDesign.Metrics.circularButtonSmall,
+                            iconSize: 11.5,
+                            isActive: model.isShowingApps,
+                            disabled: !model.isActiveBooted
+                        ) {
+                            model.isShowingDevicePicker = false
+                            model.isShowingInspector = false
+                            model.isShowingApps.toggle()
+                        }
+                    }
                 }
-                .opacity(narrow ? 0 : 1)
-                .frame(width: narrow ? 0 : nil)
-                .allowsHitTesting(!narrow)
-                .accessibilityHidden(narrow)
                 .popover(isPresented: $model.isShowingApps, arrowEdge: .bottom) {
                     if let target = model.actionTarget, let device = model.device {
                         SimulatorAppsPopover(
@@ -252,40 +260,33 @@ extension SimulatorSidebarView {
                             .id(target)
                     }
                 }
-                CortaCircularGlassButton(
-                    foreground: canvasForeground,
-                    symbol: "slider.horizontal.3",
-                    help: L10n.text("simulator.sidebar.inspector"),
-                    size: CortaDesign.Metrics.circularButtonSmall,
-                    iconSize: 11.5,
-                    isActive: model.isShowingInspector,
-                    disabled: !model.isActiveBooted
-                ) {
-                    model.isShowingDevicePicker = false
-                    model.isShowingApps = false
-                    model.isShowingInspector.toggle()
-                }
-                .opacity(narrow ? 0 : 1)
-                .frame(width: narrow ? 0 : nil)
-                .allowsHitTesting(!narrow)
-                .accessibilityHidden(narrow)
-                .popover(isPresented: $model.isShowingInspector, arrowEdge: .bottom) {
-                    if let udid = model.device?.udid {
-                        SimulatorInspectorPopover(
-                            udid: udid,
-                            isAndroid: AndroidEmulatorManager.isAndroidUDID(udid),
-                            isSlowAnimationsEnabled: $model.isSlowAnimationsEnabled,
-                            activeLocationID: $model.activeLocationID,
-                            customLocationText: $model.customLocationText,
-                            onToggleSlowAnimations: { enabled in
-                                model.onToggleSlowAnimations?(enabled)
-                            },
-                            onAfterChange: {
-                                model.onRefreshDevices?()
-                            })
+                Group {
+                    if narrow {
+                        // Keep the menu's popover anchor without a glass surface or hit target.
+                        Color.clear.frame(width: 0, height: 1).allowsHitTesting(false).accessibilityHidden(true)
+                    } else {
+                        CortaCircularGlassButton(
+                            foreground: canvasForeground,
+                            symbol: "slider.horizontal.3",
+                            help: L10n.text("simulator.sidebar.inspector"),
+                            size: CortaDesign.Metrics.circularButtonSmall,
+                            iconSize: 11.5,
+                            isActive: model.isShowingInspector,
+                            disabled: !model.isActiveBooted
+                        ) {
+                            model.isShowingDevicePicker = false
+                            model.isShowingApps = false
+                            model.isShowingInspector.toggle()
+                        }
                     }
                 }
-                if model.isActiveBooted && model.zoom > 1 {
+                .popover(isPresented: $model.isShowingInspector, arrowEdge: .bottom) {
+                    if let target = model.actionTarget {
+                        SimulatorInspectorPopover(target: target, model: model)
+                            .id(target)
+                    }
+                }
+                if !narrow && model.isActiveBooted && model.zoom > 1 {
                     Button { model.zoom = 1 } label: {
                         Text(verbatim: "\(Double(model.zoom).formatted(.number.precision(.fractionLength(0...2))))×")
                             .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -308,6 +309,7 @@ extension SimulatorSidebarView {
                     model.onClose?(false)
                 }
             }
+            .fixedSize()
         }
     }
 

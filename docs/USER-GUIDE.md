@@ -447,13 +447,22 @@ saver and high system temperatures reduce preview sampling. Screenshots
 still use the guest's full resolution.
 
 1. Boot the device and wait for the preview. Use the [app list](#simulators) to install or launch an app.
-2. Use **Display options** to select the frame or **Screen only**.
+2. In **Display options**, use **Slim frame** for extra screen space or
+   **Screen only** to hide the border. **Device frame** follows the device
+   profile. **Device Hub (native frame)** uses the frame provided by Xcode.
    Command-double-click to zoom, or pinch to choose a magnification.
-   Scroll to pan. Click the magnification in the header to fit again.
+   Scroll to pan. Click the magnification in the header to fit again,
+   or use the fit command in the More menu on a narrow sidebar.
    Android requests extra pixels up to the active screen's resolution.
-   Screenshots keep the device resolution at any zoom. Control-Escape
-   releases keyboard capture. Click Rotate for clockwise rotation or
+   Screenshots keep the device resolution at any zoom. To type with your
+   Mac keyboard, focus an editable field in the guest and enable keyboard
+   capture. Control-Escape or clicking back in the terminal releases it.
+   Click Rotate for clockwise rotation or
    Option-click for the other direction. Apps can lock orientation.
+   Android rotation lock changes the system setting. A checkmark shows
+   the confirmed setting, even when an app requests a different orientation.
+   Inspector shows the last location set in Corta for this selection.
+   It cannot read live GPS coordinates.
    When you return from Device Hub, Corta checks the iOS display again.
    On Android, the frame and live display turn together. Enable Reduce
    Motion in macOS to skip the preview animation.
@@ -471,8 +480,9 @@ still use the guest's full resolution.
    before tapping or capturing if this happens. On other Xcode builds or in **Screen only**,
    use **Fold** and **Unfold**.
 4. Use the capture controls to save a screenshot or recording to the
-   Desktop. The files contain the guest display without the surrounding
-   frame or hinge animation. Stop recording before switching panels,
+   Desktop. Filenames include the device name. The files contain the
+   guest display without the surrounding frame or hinge animation.
+   Stop recording before switching panels,
    then start a new recording on the other screen.
 5. After rotating or folding, use the new screenshot or control bounds
    for CLI taps and swipes. Coordinates start at the top left of the

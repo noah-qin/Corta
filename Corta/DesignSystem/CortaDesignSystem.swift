@@ -165,6 +165,7 @@ struct CortaCircularGlassButton: View {
     var size: CGFloat = CortaDesign.Metrics.circularButtonRegular
     var iconSize: CGFloat = 12.5
     var isActive: Bool = false
+    var solidWhenActive = false
     var tint: Color?
     var role: ButtonRole?
     var disabled: Bool = false
@@ -190,7 +191,7 @@ struct CortaCircularGlassButton: View {
                 .foregroundStyle(CortaActionInk(
                     fill: isActive ? activeColor : nil,
                     fallback: inactiveForeground,
-                    usesGlass: !reduceTransparency))
+                    usesGlass: !reduceTransparency && !(solidWhenActive && isActive)))
                 .frame(width: size, height: size)
                 .contentShape(.circle)
         }
@@ -198,7 +199,7 @@ struct CortaCircularGlassButton: View {
         .modifier(CircularGlassSurface(
             isActive: isActive,
             activeColor: activeColor,
-            opaque: reduceTransparency,
+            opaque: reduceTransparency || (solidWhenActive && isActive),
             increaseContrast: contrast == .increased))
         .help(help)
         .disabled(disabled)

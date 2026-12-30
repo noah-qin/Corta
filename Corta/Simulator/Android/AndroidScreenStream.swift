@@ -64,17 +64,11 @@ nonisolated final class AndroidScreenStream: @unchecked Sendable {
     private let deliveryLock = NSLock()
     private var nextDelivery = 0
     private var published = 0
-    private struct Frame {
-        let received: TimeInterval
-        let width: Int
-        let height: Int
-        let off: Bool
-        let display: AndroidEmulatorMessages.Display
-    }
     private var pendingFrame: Frame?
     private var generation = 0
     private var longEdge: Int
     private var deliveredFrame = false
+    private var power = AndroidDisplayPower()
 
     init(
         udid: String,
@@ -270,6 +264,7 @@ nonisolated extension AndroidScreenStream {
         guard let current = lock.withLock({ () -> Int? in
             guard !stopped else { return nil }
             deliveredFrame = false
+            power.resubscribe()
             refreshTicket &+= 1
             generation += 1
             pendingFrame = nil
@@ -315,10 +310,26 @@ nonisolated extension AndroidScreenStream {
         SimulatorFrameTrace.event("receive \(received) \(generation) \(incoming.sequence)")
         incoming.display.resolveMode(using: modeSizes)
         let frame = incoming
+        let off = frame.width == 0 || frame.height == 0
+        let decision = lock.withLock { () -> AndroidDisplayPower.Decision in
+            guard !stopped, self.generation == generation else { return .ignore }
+            statistics.record(frame, generation: generation)
+            return power.receive(empty: off)
+        }
+        switch decision {
+        case .ignore: return
+        case .wait(let ticket):
+            let blank = Frame(received: received, width: requested.width, height: requested.height,
+                              off: true, display: lock.withLock { lastDisplay } ?? frame.display)
+            queue.asyncAfter(deadline: .now() + .milliseconds(140)) { [weak self] in
+                self?.deliver(blank, generation: generation, powerTicket: ticket)
+            }
+            return
+        case .publish: break
+        }
         var resize = false
         let changed = lock.withLock {
             guard !stopped, self.generation == generation else { return false }
-            statistics.record(frame, generation: generation)
             guard frame.display != lastDisplay else { return false }
             resize = (lastDisplay?.orientation?.isLandscape ?? false)
                 != (frame.display.orientation?.isLandscape ?? false)
@@ -337,7 +348,6 @@ nonisolated extension AndroidScreenStream {
                 self.subscribe()
             }
         }
-        let off = frame.width == 0 || frame.height == 0
         let width = off ? requested.width : frame.width
         let height = off ? requested.height : frame.height
         deliver(Frame(received: received, width: width, height: height, off: off, display: frame.display),
@@ -346,21 +356,16 @@ nonisolated extension AndroidScreenStream {
 }
 
 nonisolated extension AndroidScreenStream {
-    private struct Delivery {
-        let surface: IOSurface
-        let lease: AndroidFrameLease
-        let mapping: FrameMapping
-        let frame: Frame
-    }
 
     /// The emulator only reports changes. If all surfaces are busy when
     /// scrolling stops, deliver the last update as soon as a reader leaves.
-    private func deliver(_ incoming: Frame?, generation: Int) {
+    private func deliver(_ incoming: Frame?, generation: Int, powerTicket: UInt64? = nil) {
         deliveryLock.lock()
         defer { deliveryLock.unlock() }
         let result: Delivery? = lock.withLock {
             guard !stopped, self.generation == generation, let mapping,
                 let frame = incoming ?? pendingFrame else { return nil }
+            if let powerTicket, !power.confirm(powerTicket) { return nil }
             let width = frame.width
             let height = frame.height
             guard (1...8192).contains(width), (1...8192).contains(height), width * height * 4 <= mapping.length

@@ -82,7 +82,10 @@ struct SimulatorScrollView<Content: View>: NSViewRepresentable {
         scroll.allowsMagnification = true
         scroll.minMagnification = 1
         scroll.maxMagnification = 2
-        scroll.documentView = NSHostingView(rootView: content())
+        let document = NSHostingView(rootView: content())
+        document.sizingOptions = []
+        document.setFrameSize(size)
+        scroll.documentView = document
         let click = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.zoomAtPointer))
         click.numberOfClicksRequired = 2
         click.delegate = context.coordinator
@@ -98,10 +101,22 @@ struct SimulatorScrollView<Content: View>: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator($zoom, $magnifying) }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        size
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? NSHostingView<Content> else { return }
         view.rootView = content()
-        view.setFrameSize(size)
+        if view.frame.size != size {
+            view.setFrameSize(size)
+            let clip = scroll.contentView
+            let origin = clip.constrainBoundsRect(clip.bounds).origin
+            if origin != clip.bounds.origin {
+                clip.scroll(to: origin)
+                scroll.reflectScrolledClipView(clip)
+            }
+        }
         if !context.coordinator.isMagnifying && !scroll.inLiveResize && abs(scroll.magnification - zoom) > 0.001 {
             scroll.setMagnification(zoom, centeredAt: CGPoint(x: view.bounds.midX, y: view.bounds.midY))
         }

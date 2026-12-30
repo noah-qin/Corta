@@ -31,14 +31,66 @@ spec.loader.exec_module(extract)
 
 class TracedBuildTests(unittest.TestCase):
     def test_app_build_bounds_concurrent_swift_extraction(self):
-        with patch.object(extract, "run") as run:
+        with patch.dict(extract.os.environ, clear=True), patch.object(extract, "run") as run:
             extract.build_app(Path("derived-data"))
         run.assert_called_once()
         command = run.call_args.args[0]
         self.assertEqual(command[command.index("-jobs") + 1], "1")
         flags = next(arg for arg in command if str(arg).startswith("OTHER_SWIFT_FLAGS="))
         tokens = flags.split()
+        self.assertEqual(tokens.count("-driver-batch-size-limit"), 1)
         self.assertEqual(tokens[tokens.index("-driver-batch-size-limit") + 1], "8")
+        self.assertNotIn("-driver-batch-count", tokens)
+
+    def test_missing_app_files_are_recompiled_once_and_the_archive_is_read_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            derived = root / "derived"
+            archive = root / "database/src"
+            objects = derived / "Build/Intermediates.noindex/Corta.build/Debug/Corta.build/Objects-normal/arm64"
+            objects.mkdir(parents=True)
+            inputs = objects / "CortaDev.SwiftFileList"
+            files = [root / "Corta" / name for name in ("Good.swift", "Lost.swift", "Other.swift")]
+            inputs.write_text("".join(f"{source}\n" for source in files))
+            for source in files:
+                source.parent.mkdir(exist_ok=True)
+                source.write_text("struct Example {}")
+            good = archive / str(files[0]).lstrip("/")
+            good.parent.mkdir(parents=True)
+            good.write_bytes(files[0].read_bytes())
+            (archive / "Corta").mkdir()
+            other = archive / "Corta/Other.swift"
+            other.write_text("stale")
+            with patch.dict(extract.os.environ, {"CODEQL_EXTRACTOR_SWIFT_SOURCE_ARCHIVE_DIR": str(archive)}), \
+                    patch.object(extract, "ROOT", root), patch.object(extract, "run") as run, \
+                    patch.object(extract.subprocess, "check_output", side_effect=[
+                        b"/sdk\n", b"/toolchain/usr/bin/swift-frontend\n", b"/platform\n"
+                    ]):
+                extract.build_app(derived)
+                self.assertEqual(run.call_count, 3)
+                self.assertEqual(run.call_args_list[0].args[0][:3], ["xcodebuild", "clean", "build"])
+                for call, source in zip(run.call_args_list[1:], files[1:]):
+                    command = call.args[0]
+                    # CodeQL ignores a swift-frontend invocation without -frontend first.
+                    self.assertEqual(command[:4], ["xcrun", "swift-frontend", "-frontend", "-c"])
+                    self.assertEqual(command[command.index("-filelist") + 1], inputs)
+                    self.assertEqual(command[command.index("-plugin-path") + 1],
+                                     Path("/toolchain/usr/lib/swift/host/plugins"))
+                    self.assertEqual(command[command.index("-external-plugin-path") + 1],
+                                     "/platform/Developer/usr/lib/swift/host/plugins#"
+                                     "/platform/Developer/usr/bin/swift-plugin-server")
+                    primary = command[command.index("-primary-filelist") + 1]
+                    self.assertEqual(primary.read_text().splitlines(), [str(source)])
+                    self.assertTrue(command[command.index("-o") + 1].is_relative_to(derived))
+                self.assertEqual(other.read_text(), "stale")
+                self.assertFalse((archive / "Corta/Lost.swift").exists())
+                self.assertEqual(len(list(archive.rglob("*.swift"))), 2)
+
+                (archive / "Corta/Lost.swift").write_bytes(files[1].read_bytes())
+                other.write_bytes(files[2].read_bytes())
+                run.reset_mock()
+                extract.build_app(derived)
+                run.assert_called_once()
 
 
 class SupplementalTargetsTests(unittest.TestCase):
@@ -56,6 +108,19 @@ class SupplementalTargetsTests(unittest.TestCase):
         extras = ("LicenseHeaders", "ReleaseCheck", "corta-license", "corta-release-check",
                   "corta-dump", "corta-bench", "corta-fuzz", "corta-record")
         return {"targets": self.targets + [{"name": name, "type": "regular"} for name in extras]}
+
+    def test_large_archive_gap_is_left_to_the_mandatory_coverage_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            objects = root / "Build/Intermediates.noindex/Corta.build/Debug/Corta.build/Objects-normal/arm64"
+            objects.mkdir(parents=True)
+            inputs = objects / "CortaDev.SwiftFileList"
+            inputs.write_text("".join(f"{root}/Corta/File{i}.swift\n" for i in range(17)))
+            with patch.dict(extract.os.environ, {"CODEQL_EXTRACTOR_SWIFT_SOURCE_ARCHIVE_DIR": str(root / "src")}), \
+                    patch.object(extract, "ROOT", root), patch.object(extract, "run") as run:
+                extract.retry_missing_app_sources(root)
+                run.assert_not_called()
+                self.assertFalse((root / "retry-swift").exists())
 
     def test_existing_layout_reuses_fresh_xcode_modules(self):
         self.assertTrue(extract.supplemental_layout_supported(self.manifest(), self.products))

@@ -146,7 +146,7 @@ extension SimulatorSidebarViewController {
         setKeyboardCapture(false)
         model.isShowingTextInput = false
         model.isShowingDevicePicker = false
-        model.isShowingInspector = false
+        model.invalidateInspector()
         model.isShowingApps = false
         stopLiveStream(animateSidebar: true)
         stopPolling()
@@ -159,7 +159,5 @@ extension SimulatorSidebarViewController {
         model.previewImage = nil
         model.bundleId = nil
         model.hidError = nil
-        model.isSlowAnimationsEnabled = false
-        model.activeLocationID = "none"
     }
 }

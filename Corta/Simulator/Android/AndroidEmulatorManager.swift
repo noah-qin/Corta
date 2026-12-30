@@ -115,7 +115,6 @@ nonisolated enum AndroidEmulatorManager {
     private static let logger = Logger(subsystem: "dev.noahqin.Corta", category: "android-emulator")
     static let serialByAVDCache = Mutex<[String: String]>([:])
     static let metadataByAVDCache = Mutex<[String: AndroidAVDMetadata]>([:])
-    static let screenSizeBySerialCache = Mutex<[String: CGSize]>([:])
     static let displayGeometries = Mutex<[String: AndroidDisplayGeometry]>([:])
 
     static let contentSizeFontScales: [SimulatorContentSize: Double] = [

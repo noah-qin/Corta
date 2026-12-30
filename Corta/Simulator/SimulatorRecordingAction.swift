@@ -24,7 +24,14 @@ protocol SimulatorSidebarRecorder: AnyObject {
         _ udid: String, owner: String, out: String?, completion: ((Result<URL, Error>) -> Void)?
     ) async throws
     func finish(_ udid: String, owner: String, retry: Bool, out: String?) async throws -> URL
+    func retryID(_ udid: String, owner: String) -> UUID?
+    func cancelRetry(_ udid: String, owner: String, id: UUID) -> Bool
     func stopAll(pane: String?, includeSidebar: Bool)
+}
+
+extension SimulatorSidebarRecorder {
+    func retryID(_ udid: String, owner: String) -> UUID? { nil }
+    func cancelRetry(_ udid: String, owner: String, id: UUID) -> Bool { false }
 }
 
 extension SimulatorRecordings: SimulatorSidebarRecorder {}
@@ -97,6 +104,23 @@ extension SimulatorSidebarModel {
     var recordingRecoveryIssue: SimulatorIssue? {
         guard recordingAction == .retry, let id = device?.udid else { return nil }
         return recordingRecovery[id]
+    }
+
+    var recordingRetryID: UUID? {
+        guard recordingAction == .retry, let udid = device?.udid else { return nil }
+        return recordings.retryID(udid, owner: recordingOwner)
+    }
+
+    @discardableResult
+    func cancelRecordingRetry(_ id: UUID) -> Bool {
+        guard recordingRetryID == id, let udid = device?.udid,
+            recordings.cancelRetry(udid, owner: recordingOwner, id: id) else { return false }
+        recordingSessions[udid] = nil
+        recordingRecovery[udid] = nil
+        recordingRevision &+= 1
+        isRecording = false
+        if actionIssue?.context == .record { hidError = nil }
+        return true
     }
 
     var recordingHelp: String {

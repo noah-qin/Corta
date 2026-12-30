@@ -14,7 +14,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import AVFoundation
 import CortaIPC
 import Darwin
 import Foundation
@@ -30,15 +29,18 @@ final class SimulatorRecordings {
         let owner: String
         let process = Process()
         let exit = AsyncStream<Void>.makeStream()
-        let local: URL
+        var local: URL
         let remote: String
-        var android: (AndroidSDKPaths, String)?
+        var android: AndroidRecording?
         var androidReady: SuspendingClock.Instant?
         var androidElapsed: Duration?
-        var pulled = false
+        var androidFileID: String?
+        var pulled: AndroidRecording.FileStamp?
         var stopRequested = false
+        var interruptedHelper = false
         var retired = false
         var failure: CortaIPCError?
+        var retryID: UUID?
         var destination: URL
         var state = "starting"
         var timer: Task<Void, Never>?
@@ -77,6 +79,20 @@ final class SimulatorRecordings {
         let udid = udid.simulatorKey
         guard saved[udid]?.0 == owner else { return nil }
         return saved[udid]?.1.path
+    }
+
+    func retryID(_ udid: String, owner: String) -> UUID? {
+        guard state(udid, owner: owner) == "failed", let entry = sessions[udid.simulatorKey],
+            !entry.process.isRunning else { return nil }
+        return entry.retryID
+    }
+
+    func cancelRetry(_ udid: String, owner: String, id: UUID) -> Bool {
+        // A confirmation can outlive both the capture and a later failed retry.
+        // Release just this reservation. Neither recovery copy belongs in cleanup.
+        guard retryID(udid, owner: owner) == id else { return false }
+        sessions[udid.simulatorKey] = nil
+        return true
     }
 
     func start(
@@ -140,12 +156,12 @@ final class SimulatorRecordings {
     }
 
     private func waitForStartup(_ entry: Session, udid: String) async throws {
-        if let (sdk, serial) = entry.android {
+        if let android = entry.android {
             // A pane may disappear during launch. Still wait for a signalable
             // recorder before finalizing it, even if the caller was cancelled.
-            let remote = entry.remote
-            let ready = Task { try await AndroidRecording.waitForOutput(sdk: sdk, serial: serial, remote: remote) }
-            if (try? await ready.value) != nil {
+            let ready = Task { try await android.stamp(waitForOutput: true) }
+            if let stamp = try? await ready.value {
+                entry.androidFileID = stamp.identity
                 entry.androidReady = .now
             } else if entry.process.isRunning {
                 entry.state = "recording"
@@ -158,8 +174,8 @@ final class SimulatorRecordings {
     }
 
     private func launch(_ entry: Session, udid: String) async throws {
-        entry.android = try await androidTarget(udid)
-        let display = try await displayArguments(udid: udid, androidSerial: entry.android?.1)
+        entry.android = try await androidTarget(udid, remote: entry.remote)
+        let display = try await displayArguments(udid: udid, androidSerial: entry.android?.serial)
         try Task.checkCancellation()
         guard !quitting, !entry.stopRequested else { throw CancellationError() }
         try configureRecorder(entry, udid: udid, display: display)
@@ -168,6 +184,8 @@ final class SimulatorRecordings {
             signal.finish()
             Task { @MainActor [weak self] in
                 guard let self, let live = self.sessions[udid], live.process === stopped else { return }
+                // An export can time out before the recorder actually exits.
+                if live.state == "failed" { self.sessions[udid] = live }
                 self.releaseIfRetired(live, id: udid)
                 guard live.state == "recording" else { return }
                 _ = try? await self.finish(udid, owner: live.owner)
@@ -186,11 +204,11 @@ final class SimulatorRecordings {
 
     private func configureRecorder(_ entry: Session, udid: String, display: [String]) throws {
         let process = entry.process
-        if let (sdk, serial) = entry.android {
-            process.executableURL = URL(fileURLWithPath: sdk.adbPath)
-            process.arguments = ["-s", serial, "shell", "screenrecord", "--bit-rate", "8000000"]
+        if let android = entry.android {
+            process.executableURL = URL(fileURLWithPath: android.sdk.adbPath)
+            process.arguments = ["-s", android.serial, "shell", "screenrecord", "--bit-rate", "8000000"]
                 + display + [entry.remote]
-            process.environment = sdk.environment
+            process.environment = android.sdk.environment
         } else {
             guard let helper = SimulatorAutomation.accessibilityHelper else {
                 throw CortaIPCError(code: "RECORD_FAILED", message: "Simulator helper missing.")
@@ -205,14 +223,13 @@ final class SimulatorRecordings {
         process.standardError = FileHandle.nullDevice
     }
 
-    private func androidTarget(_ udid: String) async throws -> (AndroidSDKPaths, String)? {
-        var target: (AndroidSDKPaths, String)?
-        if AndroidEmulatorManager.isAndroidUDID(udid) {
-            guard let sdk = AndroidSDKLocator.locate(),
-                  let serial = await AndroidEmulatorManager.resolvedSerial(for: udid)
-            else { throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator unavailable.") }
-            target = (sdk, serial)
-        }
+    private func androidTarget(_ udid: String, remote: String) async throws -> AndroidRecording? {
+        guard AndroidEmulatorManager.isAndroidUDID(udid) else { return nil }
+        guard let sdk = AndroidSDKLocator.locate(), let name = AndroidEmulatorManager.avdName(from: udid),
+            let serial = await AndroidEmulatorManager.resolvedSerial(for: udid)
+        else { throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator unavailable.") }
+        let target = AndroidRecording(sdk: sdk, serial: serial, avd: name, remote: remote)
+        try await target.verifyDevice()
         return target
     }
 
@@ -233,7 +250,11 @@ final class SimulatorRecordings {
             complete(entry, id: udid, failure: nil)
             return entry.destination
         } catch {
-            let location = entry.android == nil || entry.pulled ? entry.local.path : entry.remote
+            var location = entry.local.path
+            if entry.android != nil {
+                location = FileManager.default.fileExists(atPath: location)
+                    ? "\(location). Device copy: \(entry.remote)" : entry.remote
+            }
             let reason = (error as? CortaIPCError)?.message ?? error.localizedDescription
             let failure = CortaIPCError(code: "RECORD_EXPORT_FAILED", message:
                 "Export failed. Retry recording export. Recovery location: \(location). \(reason)")
@@ -255,69 +276,47 @@ extension SimulatorRecordings {
 
     private func export(_ entry: Session) async throws {
         let process = entry.process
-        func adb(_ arguments: [String], timeout: Double) async throws {
-            guard let (sdk, serial) = entry.android else { return }
-            let result = try await AndroidEmulatorManager.runProcess(
-                executable: sdk.adbPath, arguments: ["-s", serial] + arguments,
-                environment: sdk.environment, timeoutSeconds: timeout)
-            guard result.status == 0 else {
-                throw CortaIPCError(code: "ADB_RECORD_FAILED",
-                    message: "ADB recording step failed (exit \(result.status)).")
-            }
-        }
         if process.isRunning {
-            if entry.android != nil {
-                // The only interpolated value is generated by Session from a UUID.
-                // Signal one PID whose argv contains this exact output path.
-                let stop = """
-                    for pid in $(pidof screenrecord); do
-                        if tr '\\000' '\\n' < /proc/$pid/cmdline | grep -Fxq '\(entry.remote)'; then
-                            kill -2 "$pid"
-                            exit $?
-                        fi
-                    done
-                    exit 1
-                    """
+            if let android = entry.android {
                 let elapsed = entry.androidReady?.duration(to: .now)
-                try await adb(["shell", stop], timeout: 5)
+                try await android.stop()
                 if entry.androidElapsed == nil { entry.androidElapsed = elapsed }
             } else {
-                kill(process.processIdentifier, SIGINT)
+                if kill(process.processIdentifier, SIGINT) == 0 { entry.interruptedHelper = true }
             }
             await Self.waitForExit(entry.exit.stream)
             guard !process.isRunning else { throw CocoaError(.fileWriteUnknown) }
         }
-        if entry.android != nil, !entry.pulled {
-            try await adb(["pull", entry.remote, entry.local.path], timeout: 30)
-            entry.pulled = true
-        }
+        if let android = entry.android { try await pullIfNeeded(entry, from: android) }
         // An unexpected exit gives no evidence for a static tail.
-        let elapsed = process.terminationStatus == 0 ? entry.androidElapsed : nil
-        try await Self.validateAndPublish(entry.local, to: entry.destination, androidElapsed: elapsed)
-        if entry.android != nil {
-            try? await adb(["shell", "rm", "-f", entry.remote], timeout: 4)
+        let completed = process.terminationReason == .exit && process.terminationStatus == 0
+        try await Self.validateAndPublish(entry.local, to: entry.destination,
+            androidElapsed: completed ? entry.androidElapsed : nil,
+            preserveMovieDuration: completed && entry.interruptedHelper)
+        if let android = entry.android, let stamp = entry.pulled {
+            try? await android.removePublishedCopy(stamp)
         }
-        try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent())
+        // Failed pulls and unrelated files in the directory are not disposable.
+        _ = unlink(entry.local.path)
+        _ = rmdir(entry.local.deletingLastPathComponent().path)
     }
 
-    @concurrent nonisolated static func validateAndPublish(
-        _ url: URL, to destination: URL, androidElapsed: Duration? = nil
-    ) async throws {
-        let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard bytes > 0, bytes <= 1_073_741_824 else { throw CocoaError(.fileReadTooLarge) }
-        let asset = AVURLAsset(url: url)
-        guard try await asset.load(.isPlayable) else { throw CocoaError(.fileReadCorruptFile) }
-        if let androidElapsed {
-            let output = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mp4")
-            defer { try? FileManager.default.removeItem(at: output) }
-            if try await AndroidRecording.finalize(asset, elapsed: androidElapsed, to: output) {
-                try await validateAndPublish(output, to: destination)
-                return
-            }
+    private func pullIfNeeded(_ entry: Session, from android: AndroidRecording) async throws {
+        // A naming conflict at publication can be retried entirely offline.
+        if let pulled = entry.pulled, (try? Self.fileSize(entry.local)) == pulled.bytes { return }
+        entry.pulled = nil
+        try await android.verifyDevice()
+        let stamp = try await android.stamp()
+        guard entry.androidFileID == nil || entry.androidFileID == stamp.identity else {
+            throw CortaIPCError(code: "ADB_RECORD_FAILED", message: "The original device recording was replaced.")
         }
-        guard try await asset.load(.duration).seconds > 0,
-            try await !asset.loadTracks(withMediaType: .video).isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-        try SimulatorTempStorage.publish(Data(contentsOf: url, options: .mappedIfSafe), to: destination)
+        entry.androidFileID = stamp.identity
+        try Self.validateSize(stamp.bytes)
+        if FileManager.default.fileExists(atPath: entry.local.path) {
+            entry.local = entry.local.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mp4")
+        }
+        try await android.pull(to: entry.local, expecting: stamp)
+        entry.pulled = stamp
     }
 
     func complete(_ entry: Session, id: String, failure: CortaIPCError?) {
@@ -326,6 +325,7 @@ extension SimulatorRecordings {
         if let failure {
             entry.state = "failed"
             entry.failure = failure
+            entry.retryID = UUID()
             releaseIfRetired(entry, id: id)
             entry.completion?(.failure(failure))
         } else {

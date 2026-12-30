@@ -44,9 +44,18 @@ final class SimulatorSidebarModel {
 
     func invalidateActions() {
         session = UUID()
+        androidRotationPolicy = nil
+        rotationPolicyVersion &+= 1
         if actionIssue != nil { hidError = nil }
         toastMessage = nil
         isShowingApps = false
+        invalidateInspector()
+    }
+
+    func invalidateInspector() {
+        isShowingInspector = false
+        inspector.invalidate()
+        isSlowAnimationsEnabled = false
     }
 
     var actionTarget: SimulatorActionTarget? {
@@ -190,11 +199,16 @@ final class SimulatorSidebarModel {
         return AndroidEmulatorManager.metadata(for: id)?.hasHinge == true
     }
     var isCapturingKeyboard = false
+    var androidRotationPolicy: AndroidRotationPolicy?
+    var rotationPolicyVersion: UInt64 = 0
     var isSlowAnimationsEnabled = false
-    var activeLocationID: String = "none"
-    var customLocationText: String = ""
+    let inspector = SimulatorInspectorSession()
     var isShowingDevicePicker = false
-    var isShowingInspector = false
+    var isShowingInspector = false {
+        didSet {
+            if oldValue && !isShowingInspector { inspector.close() }
+        }
+    }
     var isShowingApps = false
     var lastError: String?
     var hidError: String? {

@@ -274,9 +274,25 @@ extension RemoteProjectModelTests {
         let model = try await fresh()
         let panel = RemoteProjectsPanel(model: model)
         defer { panel.close() }
-        let bounds = try #require(panel.contentView?.bounds)
-        #expect(bounds.width >= panel.contentMinSize.width)
-        #expect(bounds.height >= panel.contentMinSize.height)
+        let content = try #require(panel.contentView)
+        #expect(content.bounds.width >= panel.contentMinSize.width)
+        #expect(content.bounds.height >= panel.contentMinSize.height)
+
+        // The unexpanded form should show the copy review above the fixed actions.
+        func form(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            for child in view.subviews {
+                if let scroll = form(in: child) { return scroll }
+            }
+            return nil
+        }
+        await waitUntil("remote project form laid out") {
+            content.layoutSubtreeIfNeeded()
+            return (form(in: content)?.documentView?.frame.height ?? 0) > 0
+        }
+        let scroll = try #require(form(in: content))
+        let document = try #require(scroll.documentView)
+        #expect(document.frame.height <= scroll.contentSize.height + 1)
     }
 
     @Test func commandAndPaletteAreUnboundByDefault() {

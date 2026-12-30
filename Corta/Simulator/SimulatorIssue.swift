@@ -76,3 +76,61 @@ struct SimulatorIssueView: View {
         .font(.system(size: 11))
     }
 }
+
+/// Keep the device viewport stable when a long diagnostic or recovery path is opened.
+struct SimulatorSidebarNotice: View {
+    let issue: SimulatorIssue
+    let model: SimulatorSidebarModel
+    @State private var showingDetails = false
+    @State private var confirmation: UUID?
+
+    var body: some View {
+        Button {
+            showingDetails.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(CortaDesign.Colors.statusError)
+                Text(verbatim: issue.summary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "info.circle").foregroundStyle(.secondary)
+            }
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.primary.opacity(0.055), in: .rect(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text("simulator.error.details"))
+        .accessibilityHint(L10n.text("simulator.error.details"))
+        .popover(isPresented: $showingDetails) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(L10n.text("simulator.error.details")).font(.headline)
+                ScrollView {
+                    Text(verbatim: issue.details ?? issue.summary)
+                        .font(.callout)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 140)
+                if issue.context == .record, let retry = model.recordingRetryID {
+                    Button(L10n.text("simulator.error.endRetry")) { confirmation = retry }
+                        .confirmationDialog(
+                            L10n.text("simulator.error.endRetryMessage"),
+                            isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
+                            titleVisibility: .visible, presenting: confirmation
+                        ) { identifier in
+                            Button(L10n.text("simulator.error.endRetry")) {
+                                if model.cancelRecordingRetry(identifier) { showingDetails = false }
+                            }
+                            Button(L10n.text("common.cancel"), role: .cancel) {}
+                        }
+                }
+            }
+            .frame(width: 300)
+            .padding()
+        }
+    }
+}

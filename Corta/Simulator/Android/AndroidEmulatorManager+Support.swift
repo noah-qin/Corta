@@ -26,9 +26,11 @@ import Synchronization
 nonisolated extension AndroidEmulatorManager {
     // MARK: - Helpers
 
-    static func runADBSetting(udid: String, shellArgs: [String], fallbackError: String) async throws {
+    static func runADBSetting(
+        udid: String, expectedSerial: String? = nil, shellArgs: [String], fallbackError: String
+    ) async throws {
         guard let sdk = AndroidSDKLocator.locate(),
-            let serial = await resolvedSerial(for: udid)
+            let serial = await resolvedSerial(for: udid), expectedSerial == nil || serial == expectedSerial
         else {
             throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
         }
@@ -67,22 +69,6 @@ nonisolated extension AndroidEmulatorManager {
             return String(component.dropFirst("android-".count))
         }
         return nil
-    }
-
-    static func uniqueDesktopURL(extension ext: String) -> URL {
-        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let stem = "Corta-Android-\(formatter.string(from: Date()))"
-        var destinationURL = desktop.appendingPathComponent("\(stem).\(ext)")
-        var counter = 1
-        while FileManager.default.fileExists(atPath: destinationURL.path) {
-            destinationURL = desktop.appendingPathComponent("\(stem)-\(counter).\(ext)")
-            counter += 1
-        }
-        return destinationURL
     }
 
     static func processError(code: String, stderr: Data, fallback: String) -> CortaIPCError {

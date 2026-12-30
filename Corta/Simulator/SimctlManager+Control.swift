@@ -225,48 +225,33 @@ nonisolated extension SimctlManager {
         }
     }
 
-    static func fetchInspectorState(udid: String) async -> SimulatorInspectorState {
-        async let appearanceOut = try? runSimctl(["ui", udid, "appearance"], timeoutSeconds: 5)
-        async let contentSizeOut = try? runSimctl(["ui", udid, "content_size"], timeoutSeconds: 5)
-        async let contrastOut = try? runSimctl(["ui", udid, "increase_contrast"], timeoutSeconds: 5)
-        async let reduceMotionOut = try? runSimctl(
-            ["spawn", udid, "defaults", "read", "com.apple.Accessibility", "ReduceMotionEnabled"],
-            timeoutSeconds: 5)
-
-        var state = SimulatorInspectorState()
-        if let out = await appearanceOut, out.status == 0 {
-            let value = String(decoding: out.stdout, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased()
-            if let parsed = SimulatorAppearance(rawValue: value) {
-                state.appearance = parsed
+    static func fetchInspectorState(udid: String, publish: SimulatorInspectorField.Publish) async {
+        await SimulatorInspectorField.readAll(publish: publish) { field in
+            let arguments: [String] = switch field {
+            case .appearance: ["ui", udid, "appearance"]
+            case .contentSize: ["ui", udid, "content_size"]
+            case .contrast: ["ui", udid, "increase_contrast"]
+            case .motion: ["spawn", udid, "defaults", "read", "com.apple.Accessibility", "ReduceMotionEnabled"]
             }
-        }
-        if let out = await contentSizeOut, out.status == 0 {
+            guard let out = try? await runSimctl(arguments, timeoutSeconds: 5), out.status == 0
+            else { return SimulatorInspectorState() }
             let value = String(decoding: out.stdout, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased()
-            if let parsed = SimulatorContentSize(rawValue: value) {
-                state.contentSize = parsed
+                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            var state = SimulatorInspectorState()
+            switch field {
+            case .appearance: state.appearance = SimulatorAppearance(rawValue: value)
+            case .contentSize: state.contentSize = SimulatorContentSize(rawValue: value)
+            case .contrast:
+                if value == "enabled" || value == "disabled" { state.increaseContrast = value == "enabled" }
+            case .motion:
+                switch value {
+                case "1", "true", "yes": state.reduceMotion = true
+                case "0", "false", "no": state.reduceMotion = false
+                default: break
+                }
             }
+            return state
         }
-        if let out = await contrastOut, out.status == 0 {
-            let value = String(decoding: out.stdout, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased()
-            if value == "enabled" || value == "disabled" { state.increaseContrast = value == "enabled" }
-        }
-        if let out = await reduceMotionOut, out.status == 0 {
-            let value = String(decoding: out.stdout, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased()
-            switch value {
-            case "1", "true", "yes": state.reduceMotion = true
-            case "0", "false", "no": state.reduceMotion = false
-            default: break
-            }
-        }
-        return state
     }
 
     static func setAppearance(udid: String, appearance: SimulatorAppearance) async throws {
