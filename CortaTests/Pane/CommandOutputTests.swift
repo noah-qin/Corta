@@ -281,15 +281,15 @@ struct CommandOutputTests {
         var terminal = Terminal(rows: 8, columns: 40, scrollbackLimit: 20)
         terminal.feed(Array("\u{1B}]133;A\u{7}$ broken\r\n\u{1B}]133;C\u{7}boom-detail\r\n\u{1B}]133;D;2\u{7}".utf8))
         terminal.feed(Array("\u{1B}]133;A\u{7}$ ".utf8))
-        let record = try #require(terminal.commandRecords.records.first)
         terminal.resize(rows: 8, columns: 20)
         terminal.resize(rows: 8, columns: 40)
+        let remapped = try #require(terminal.commandRecords.records.first)
         #expect(terminal.grid.failedPromptRows.count == 1)
         let afterReflow = try #require(
-            PaneShellIntegration.commandOutputText(grid: terminal.grid, record: record))
+            PaneShellIntegration.commandOutputText(grid: terminal.grid, record: remapped))
         #expect(afterReflow.contains("boom-detail"))
         for index in 0..<40 { terminal.feed(Array("filler-\(index)\r\n".utf8)) }
-        #expect(PaneShellIntegration.commandOutputText(grid: terminal.grid, record: record) == nil)
+        #expect(PaneShellIntegration.commandOutputText(grid: terminal.grid, record: remapped) == nil)
     }
 }
 
