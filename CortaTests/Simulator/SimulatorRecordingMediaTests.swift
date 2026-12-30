@@ -33,6 +33,7 @@ nonisolated enum SimulatorRecordingFixture {
         input.mediaTimeScale = 600
         let receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: nil)
         try writer.start()
+        defer { if writer.status == .writing { writer.cancelWriting() } }
         writer.startSession(atSourceTime: .zero)
         for index in 0..<count {
             var buffer = try CVMutablePixelBuffer(.init(
@@ -41,7 +42,17 @@ nonisolated enum SimulatorRecordingFixture {
                 let value = UInt8(truncatingIfNeeded: index * 8)
                 for plane in planes { _ = plane.bytes.initializeMemory(as: UInt8.self, repeating: value) }
             }
-            try await receiver.append(CVReadOnlyPixelBuffer(buffer), with: CMTime(value: Int64(index), timescale: 15))
+            // A long fixture can fill the encoder queue. Retry the same frame
+            // without depending on a suspended append to resume under load.
+            let frame = CVReadOnlyPixelBuffer(buffer)
+            let time = CMTime(value: Int64(index), timescale: 15)
+            let deadline = ContinuousClock.now + .seconds(10)
+            while try !receiver.appendImmediately(frame, with: time) {
+                guard writer.status == .writing, ContinuousClock.now < deadline else {
+                    throw writer.error ?? CocoaError(.fileWriteUnknown)
+                }
+                try await Task.sleep(for: .milliseconds(2))
+            }
         }
         writer.endSession(atSourceTime: CMTime(value: movieTicks, timescale: 600))
         receiver.finish()
@@ -63,6 +74,7 @@ struct SimulatorRecordingMediaTests {
         let ticks = count * 40
         try await SimulatorRecordingFixture.write(source, count: count, movieTicks: Int64(ticks))
         let original = try Data(contentsOf: source)
+        #expect(try await sampleTimes(source).count == count * 2)
         #expect(try sampleTicks(original) == ticks)
         try await SimulatorRecordings.validateAndPublish(source, to: output, preserveMovieDuration: true)
         #expect(try Data(contentsOf: output) == original)
