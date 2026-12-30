@@ -307,6 +307,8 @@ Versioning for compatibility changes.
 - Workspace autosave preserves newer edits on disk. Closing a nested
   split keeps the outer divider in place. File drops warn if a source
   disappears before insertion.
+- Selecting either half of a wide character includes the whole character.
+  The find bar leaves room for both cells of the last match character.
 - Settings preserve newer values on disk, keep failed editor drafts
   available for retry and flag an invalid font weight. Removing a rule
   identifies the affected file if the operation fails.
