@@ -161,4 +161,30 @@ extension FileDropTests {
         #expect(pane.host.terminalView.toastLayer != nil)
         #expect(FileManager.default.fileExists(atPath: pane.directory.path))
     }
+
+    @Test func replacedDropAfterForegroundGroupChangeCleansBothCopies() throws {
+        let root = scratchRoot()
+        defer { FileDropStorage.remove(root) }
+        let pane = try ReceivingPane(in: root)
+        defer { pane.session.stop(); pane.host.commands.stop() }
+        let secondDirectory = try FileDropStorage.makeDirectory(in: root)
+        let secondFile = secondDirectory.appendingPathComponent("second")
+        try Data("second".utf8).write(to: secondFile)
+        let current = try #require(pane.host.commands.dropInputContext)
+        let stale = FileDropInputContext(session: current.session, foregroundGroup: current.foregroundGroup + 1)
+
+        // Cancelling the earlier request cleans its directory; a stale foreground group
+        // on the completing drop cleans the second copy without touching the PTY or droppedCopies.
+        pane.host.commands.fileDropRequest?.cancel()
+        pane.host.commands.fileDropRequest = nil
+        pane.host.commands.completeFileDrop(
+            .init(urls: [secondFile], directory: secondDirectory, failed: false, timedOut: false),
+            context: stale)
+
+        #expect(!FileManager.default.fileExists(atPath: pane.directory.path))
+        #expect(!FileManager.default.fileExists(atPath: secondDirectory.path))
+        #expect(pane.host.commands.droppedCopies.isEmpty)
+        #expect(pane.host.terminalView.toastLayer != nil)
+        #expect(!pane.session.hasPendingInput)
+    }
 }

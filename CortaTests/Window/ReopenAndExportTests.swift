@@ -221,6 +221,22 @@ struct ExportTextTests {
         #expect(history.hasSuffix(".txt"))
         #expect(history != selection)
     }
+
+    @Test func emptyAndSnapshotSelectionIsolation() {
+        let empty = Terminal(rows: 4, columns: 10, scrollbackLimit: 10)
+        #expect(PaneCommands.exportableText(grid: empty.grid, selection: nil)
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+        var terminal = Terminal(rows: 4, columns: 12, scrollbackLimit: 10)
+        terminal.feed(Array("alpha-line\r\nbeta-line".utf8))
+        let snapshot = terminal.grid
+        let selection = SelectionRange(
+            anchor: SelectionPoint(row: 0, column: 0),
+            head: SelectionPoint(row: 0, column: 4))
+        terminal.feed(Array("\u{1B}[1;1HZZZZZ".utf8))
+        #expect(PaneCommands.exportableText(grid: snapshot, selection: selection) == "alpha")
+        #expect(PaneCommands.exportableText(grid: terminal.grid, selection: selection) == "ZZZZZ")
+    }
 }
 
 /// The bytes that land on disk. The save panel is AppKit's and is not
