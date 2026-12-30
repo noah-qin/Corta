@@ -175,12 +175,21 @@ struct SimulatorMaintenanceTests {
         try SimulatorSidebarViewController.verifyManagementTarget(target, rows: [target])
     }
 
+    private func prepareDeviceFolder(_ id: String) throws -> URL {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // Foundation may shorten /private/var to the /var symlink.
+        let canonical = try #require(realpath(root.path, nil))
+        defer { free(canonical) }
+        let folder = URL(fileURLWithPath: String(cString: canonical)).appendingPathComponent(id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
     @Test func bootIdentityRequiresTheCurrentLaunchWhenSimctlOmitsLastBootedAt() throws {
         let id = UUID().uuidString
-        let folder = root.resolvingSymlinksInPath().appendingPathComponent(id)
-        let meta = folder.appendingPathComponent("device.plist")
         defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try prepareDeviceFolder(id)
+        let meta = folder.appendingPathComponent("device.plist")
         let path = folder.appendingPathComponent("data").path
         let listing = Data("""
             {"devices":{"iOS":[{"udid":"\(id)","state":"Booted","dataPath":"\(path)",
@@ -213,6 +222,16 @@ struct SimulatorMaintenanceTests {
         try write()
         #expect(stamp() == nil)
         info["UDID"] = id
+        info["state"] = 1
+        try write()
+        #expect(stamp() == nil)
+        info["state"] = 3
+        try write()
+        let other = folder.appendingPathComponent("replacement.plist")
+        try FileManager.default.moveItem(at: meta, to: other)
+        try FileManager.default.createSymbolicLink(at: meta, withDestinationURL: other)
+        #expect(stamp() == nil)
+        try FileManager.default.removeItem(at: meta)
         info["launchdJobCoalitionID"] = nil
         try write()
         #expect(stamp() == nil)
@@ -230,11 +249,13 @@ struct SimulatorMaintenanceTests {
         #expect(!matches)
         let listing = Data("""
             {"devices":{"iOS":[{"udid":"A","state":"Booted","lastBootedAt":"stamp"},
-            {"udid":"B","state":"Shutdown","lastBootedAt":"stamp"},{"udid":"C","state":"Booted"}]}}
+            {"udid":"B","state":"Shutdown","lastBootedAt":"stamp"},{"udid":"C","state":"Booted"},
+            {"udid":"D","state":"Booted","isAvailable":false,"lastBootedAt":"stamp"}]}}
             """.utf8)
         #expect(SimctlManager.bootStamp("a", in: listing) == "stamp")
         #expect(SimctlManager.bootStamp("B", in: listing) == nil)
         #expect(SimctlManager.bootStamp("C", in: listing) == nil)
+        #expect(SimctlManager.bootStamp("D", in: listing) == nil)
     }
 }
 

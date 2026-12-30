@@ -160,7 +160,9 @@ nonisolated extension SimctlManager {
     }
 
     static func bootStamp(_ udid: String) async -> String? {
-        guard let output = try? await runSimctl(["list", "devices", "available", "-j"], timeoutSeconds: 2),
+        // Scanning disk usage for every simulator can outlive a boot check.
+        guard let id = UUID(uuidString: udid),
+            let output = try? await runSimctl(["list", "devices", id.uuidString, "-j"], timeoutSeconds: 5),
             output.status == 0 else { return nil }
         return bootStamp(udid, in: output.stdout)
     }
@@ -170,6 +172,7 @@ nonisolated extension SimctlManager {
             struct Device: Decodable {
                 let udid: String
                 let state: String
+                let isAvailable: Bool?
                 let lastBootedAt: String?
                 let lastUsedAt: String?
                 let dataPath: String?
@@ -178,7 +181,8 @@ nonisolated extension SimctlManager {
         }
         guard let listing = try? JSONDecoder().decode(Listing.self, from: data) else { return nil }
         let rows = listing.devices.values.joined().filter { $0.udid.simulatorKey == udid.simulatorKey }
-        guard rows.count == 1, let device = rows.first, device.state == "Booted" else { return nil }
+        guard rows.count == 1, let device = rows.first, device.isAvailable != false,
+            device.state == "Booted" else { return nil }
         if let stamp = device.lastBootedAt, !stamp.isEmpty { return stamp }
         guard let path = device.dataPath, let used = device.lastUsedAt,
             let date = ISO8601DateFormatter().date(from: used) else { return nil }
