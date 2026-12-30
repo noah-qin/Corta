@@ -82,13 +82,7 @@ extension SFTPBrowserModel {
             return
         }
         guard shouldStartConnection?(name) != false else { return }
-        if startDirectory != nil {
-            if let startHost, !startHost.utf8.elementsEqual(name.utf8) {
-                startDirectory = nil
-            } else {
-                startHost = name
-            }
-        }
+        bindStartDirectory(to: name)
         connectFailure = nil
         connectionState = .connecting
         listingError = nil
@@ -108,6 +102,16 @@ extension SFTPBrowserModel {
         }
         Task {
             await self.performConnect(client: client, host: name, generation: generation, resumePath: resumePath)
+        }
+    }
+
+    private func bindStartDirectory(to name: String) {
+        if startDirectory != nil {
+            if let startHost, !startHost.utf8.elementsEqual(name.utf8) {
+                startDirectory = nil
+            } else {
+                startHost = name
+            }
         }
     }
 
