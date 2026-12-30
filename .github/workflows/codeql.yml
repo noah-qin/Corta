@@ -46,7 +46,7 @@ jobs:
     # Keep required matrix check names; unaffected languages use Linux.
     # Standalone manual and scheduled scans always analyze the full tree.
     runs-on: ${{ contains(fromJSON(inputs.languages || '["swift","c-cpp","python","actions"]'), matrix.language) && matrix.runner || 'ubuntu-latest' }}
-    # Smaller Swift batches start more frontends on cold macOS runners.
+    # Allow the bounded Swift extraction retry on cold macOS runners.
     timeout-minutes: ${{ matrix.language == 'swift' && 180 || 60 }}
     permissions:
       contents: read

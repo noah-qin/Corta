@@ -42,10 +42,7 @@ def run(command):
 
 
 def build_app(derived_data):
-    # Under the tracer each Swift frontend also extracts its primary files.
-    # On macos-26 even a serialized eight-file batch lost every primary
-    # file when its extractor received SIGKILL. Bound each traced job
-    # separately from Xcode concurrency and verify the archive afterwards.
+    # Serialize extraction, then retry a lost batch one file at a time.
     run(["xcodebuild", "clean", "build", "-jobs", "1", "-project", "Corta.xcodeproj", "-scheme", "Corta",
          "-configuration", "Debug", "-destination", "generic/platform=macOS",
          "-derivedDataPath", derived_data, "-disableAutomaticPackageResolution",
@@ -53,7 +50,67 @@ def build_app(derived_data):
          "CODE_SIGNING_REQUIRED=NO", "DEVELOPMENT_TEAM=", "EXCLUDED_SOURCE_FILE_NAMES=*.metal",
          "COMPILER_INDEX_STORE_ENABLE=NO", "COMPILATION_CACHE_ENABLE_CACHING=NO",
          "SWIFT_ENABLE_COMPILE_CACHE=NO", "ARCHS=arm64", "ONLY_ACTIVE_ARCH=YES",
-         "OTHER_SWIFT_FLAGS=$(inherited) -driver-batch-size-limit 4", "-showBuildTimingSummary"])
+         "OTHER_SWIFT_FLAGS=$(inherited) -driver-batch-size-limit 8", "-showBuildTimingSummary"])
+    retry_missing_app_sources(derived_data)
+
+
+def retry_missing_app_sources(derived_data):
+    """Give only missing or stale app primaries one more traced compile."""
+    directory = os.environ.get("CODEQL_EXTRACTOR_SWIFT_SOURCE_ARCHIVE_DIR")
+    if not directory:
+        return
+    archive = Path(directory)
+    objects = derived_data / "Build/Intermediates.noindex/Corta.build/Debug/Corta.build/Objects-normal/arm64"
+    inputs = objects / "CortaDev.SwiftFileList"
+    if not inputs.is_file():
+        print("No app input list; leaving coverage to the final archive check.", flush=True)
+        return
+
+    missing = []
+    for name in inputs.read_text().splitlines():
+        source = Path(name)
+        if source.suffix != ".swift" or not source.is_relative_to(ROOT / "Corta"):
+            continue
+        absolute = archive / name.lstrip("/")
+        entry = absolute if absolute.is_file() else archive / source.relative_to(ROOT)
+        if not entry.is_file() or entry.read_bytes() != source.read_bytes():
+            missing.append(source)
+    if not missing:
+        return
+    # A missing staging directory or a changed layout must not cost a
+    # second full build. The independent src.zip check always runs.
+    if len(missing) > 16:
+        print(f"{len(missing)} app sources absent or stale; skipping unbounded retry.", flush=True)
+        return
+
+    # Reuse this build's complete input list, generated sources and modules.
+    # Re-running Xcode would emit the whole module again, immediately before
+    # the same primary batch that was killed. Never write to CodeQL's archive.
+    products = derived_data / "Build/Products/Debug"
+    scratch = derived_data / "retry-swift"
+    scratch.mkdir(exist_ok=True)
+    sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"]).decode().strip()
+    frontend = Path(subprocess.check_output(["xcrun", "--find", "swift-frontend"]).decode().strip())
+    platform = Path(subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-platform-path"]).decode().strip())
+    # swift-frontend is invoked directly, so supply the driver's macro search
+    # paths for both Observation (toolchain) and SwiftUI (macOS platform).
+    plugins = frontend.parent.parent / "lib/swift/host/plugins"
+    usr = platform / "Developer/usr"
+    external_plugins = f"{usr}/lib/swift/host/plugins#{usr}/bin/swift-plugin-server"
+    for index, source in enumerate(missing):
+        print(f"Retrying Swift extraction for {source.relative_to(ROOT)}", flush=True)
+        primary = scratch / f"{index}.txt"
+        primary.write_text(f"{source}\n")
+        run(["xcrun", "swift-frontend", "-c", "-module-name", "Corta", "-swift-version", "6",
+             "-D", "DEBUG", "-enable-testing", "-Onone", "-default-isolation", "MainActor",
+             "-enable-upcoming-feature", "MemberImportVisibility",
+             "-enable-upcoming-feature", "InferIsolatedConformances",
+             "-enable-upcoming-feature", "NonisolatedNonsendingByDefault",
+             "-enable-experimental-feature", "DebugDescriptionMacro",
+             "-target", "arm64-apple-macosx26.0", "-sdk", sdk, "-I", products, "-F", products,
+             "-F", products / "PackageFrameworks", "-module-cache-path", derived_data / "ModuleCache.noindex",
+             "-plugin-path", plugins, "-external-plugin-path", external_plugins,
+             "-filelist", inputs, "-primary-filelist", primary, "-o", scratch / f"{index}.o"])
 
 
 def tracked_sources():
