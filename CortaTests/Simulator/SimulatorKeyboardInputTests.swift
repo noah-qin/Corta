@@ -22,6 +22,24 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SimulatorKeyboardInputTests {
+    @Test func offscreenCaptureOwnsAndRestoresTheWindowResponder() throws {
+        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 480),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let local = NSTextView(frame: NSRect(x: 0, y: 0, width: 110, height: 30))
+        let content = try #require(window.contentView)
+        content.addSubview(local)
+        try #require(window.makeFirstResponder(local))
+        let editor = SimulatorKeyboardInput.make()
+        editor.previousResponder = window.firstResponder
+        content.addSubview(editor)
+        try #require(window.makeFirstResponder(editor))
+        #expect(window.firstResponder === editor)
+        editor.detach()
+        #expect(window.firstResponder === local)
+        #expect(!window.isVisible)
+        #expect(local.string.isEmpty)
+    }
+
     @Test func commitsMarkedTextExactlyOnceWithoutSendingCandidates() {
         let editor = SimulatorKeyboardInput.make()
         var received = [String]()

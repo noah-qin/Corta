@@ -36,7 +36,12 @@ extension SimulatorSidebarViewController {
         }
     }
 
-    func setKeyboardCapture(_ enabled: Bool) {
+    private func endKeyboardSession() {
+        if let id = keyboardInput?.modifierDevice, !lastModifierFlags.isEmpty {
+            SimulatorHIDBridge.shared.sendModifierChange(
+                udid: id, previousFlags: lastModifierFlags, currentFlags: [])
+        }
+        lastModifierFlags = []
         keyboardDelivery?.cancel()
         keyboardDelivery = nil
         keyboardInput?.detach()
@@ -49,6 +54,10 @@ extension SimulatorSidebarViewController {
             NSEvent.removeMonitor(monitor)
             mouseOutsideMonitor = nil
         }
+    }
+
+    func setKeyboardCapture(_ enabled: Bool) {
+        endKeyboardSession()
         guard enabled, let target = model.actionTarget, let window = view.window,
             !WorkspaceKeys.isComposing(window.firstResponder), window.attachedSheet == nil else {
             if model.isCapturingKeyboard {
@@ -69,7 +78,7 @@ extension SimulatorSidebarViewController {
             self?.deliverText(text, target: target)
         }
         model.isCapturingKeyboard = true
-        lastModifierFlags = NSEvent.modifierFlags
+        editor.modifierDevice = target.isAndroid ? nil : target.udid
         installKeyboardMonitor(target: target)
         mouseOutsideMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown]
@@ -93,7 +102,7 @@ extension SimulatorSidebarViewController {
         enqueueKeystroke(target: target) { [weak self, weak editor] in
             guard let editor else { return }
             do {
-                if target.isAndroid, AndroidEmulatorManager.printableASCII(text) == text {
+                if target.isAndroid, text.utf8.count == 1, AndroidEmulatorManager.printableASCII(text) == text {
                     AndroidEmulatorManager.sendMacKeyEvent(
                         udid: target.udid, keyCode: 0, characters: text, modifiers: [], unmodified: text)
                 } else {
@@ -165,59 +174,38 @@ extension SimulatorSidebarViewController {
                 return nil
             }
             self.enqueueKeystroke(target: target) { [weak self] in
-                _ = self?.sendCapturedKey(event, udid: target.udid)
+                self?.sendCapturedKey(event, target: target)
             }
             return nil
         }
     }
 
-    private func sendCapturedKey(_ event: NSEvent, udid: String) -> NSEvent? {
-        switch event.type {
-        case .keyDown:
-            if AndroidEmulatorManager.isAndroidUDID(udid) {
+    private func sendCapturedKey(_ event: NSEvent, target: SimulatorActionTarget) {
+        if target.isAndroid {
+            if event.type == .keyDown {
                 AndroidEmulatorManager.sendMacKeyEvent(
-                    udid: udid,
+                    udid: target.udid,
                     keyCode: event.keyCode,
                     characters: event.characters,
                     modifiers: event.modifierFlags,
                     unmodified: event.charactersIgnoringModifiers)
-                return nil
             }
-            SimulatorHIDBridge.shared.sendKeyEvent(udid: udid, event: event) { [weak self] message in
-                Task { @MainActor [weak self] in
-                    self?.model.hidError = message
-                }
+            return
+        }
+        let report: @Sendable (String) -> Void = { [weak self] message in
+            Task { @MainActor [weak self] in
+                guard self?.model.actionTarget == target else { return }
+                self?.model.hidError = message
             }
-            return nil
-        case .keyUp:
-            if AndroidEmulatorManager.isAndroidUDID(udid) {
-                return nil
-            }
-            SimulatorHIDBridge.shared.sendKeyEvent(udid: udid, event: event) { [weak self] message in
-                Task { @MainActor [weak self] in
-                    self?.model.hidError = message
-                }
-            }
-            return nil
+        }
+        switch event.type {
+        case .keyDown, .keyUp:
+            SimulatorHIDBridge.shared.sendKeyEvent(udid: target.udid, event: event, onError: report)
         case .flagsChanged:
-            if AndroidEmulatorManager.isAndroidUDID(udid) {
-                self.lastModifierFlags = event.modifierFlags
-                return nil
-            }
-            let nextFlags = event.modifierFlags
             SimulatorHIDBridge.shared.sendModifierChange(
-                udid: udid,
-                previousFlags: self.lastModifierFlags,
-                currentFlags: nextFlags
-            ) { [weak self] message in
-                Task { @MainActor [weak self] in
-                    self?.model.hidError = message
-                }
-            }
-            self.lastModifierFlags = nextFlags
-            return nil
-        default:
-            return event
+                udid: target.udid, previousFlags: lastModifierFlags, currentFlags: event.modifierFlags, onError: report)
+            lastModifierFlags = event.modifierFlags
+        default: break
         }
     }
 }

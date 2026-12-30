@@ -20,6 +20,7 @@ import AppKit
 /// input source compose text without offering it to the terminal underneath.
 @MainActor
 final class SimulatorKeyboardInput: NSTextView {
+    var modifierDevice: String?
     weak var previousResponder: NSResponder?
     var onCommit: ((String) -> Void)?
     private var didCommit = false
