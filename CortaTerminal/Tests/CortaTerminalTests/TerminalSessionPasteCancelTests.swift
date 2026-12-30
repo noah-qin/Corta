@@ -111,6 +111,49 @@ import Testing
         #expect(!session.interruptPendingPaste().cancelledPaste)
     }
 
+    /// Keep the first write at 3 MiB. Only its queued tail competes with
+    /// the 2 MiB paste and its optional brackets for the 4 MiB backlog.
+    @Test(arguments: [false, true], [false, true])
+    func pasteFitsExactlyOrIsRefusedWhole(bracketed: Bool, oneByteOver: Bool) throws {
+        let sink = GatedSink()
+        let session = try makeSession(sink)
+        defer {
+            sink.released.withLock { $0 = true }
+            session.stop()
+        }
+
+        let mebibyte = 1024 * 1024
+        let opening = bracketed ? Array("\u{1B}[200~".utf8) : []
+        let closing = bracketed ? Self.closing : []
+        let payload = [UInt8](repeating: 0x62, count: mebibyte)
+        var paste = [opening + payload, payload]
+        if bracketed { paste.append(closing) }
+        let queued = 2 * mebibyte - opening.count - closing.count + (oneByteOver ? 1 : 0)
+        let first = [UInt8](repeating: 0x41, count: 3 * mebibyte - queued)
+        let tail = [UInt8](repeating: 0x42, count: queued)
+        try #require(session.write(chunks: [first, tail]) == .accepted)
+        try #require(wait { sink.chunks.count == 1 })
+        try #require(session.pendingWrites.withLock { $0.writing && $0.bytes == queued })
+
+        let result = session.write(paste: paste, closing: bracketed ? closing : nil)
+        #expect(result == (oneByteOver ? .backpressured : .accepted))
+        #expect(session.hasPendingPaste == !oneByteOver)
+        let remaining = session.pendingWrites.withLock { $0.bytes }
+        #expect(remaining == (oneByteOver ? queued : 4 * mebibyte))
+
+        sink.released.withLock { $0 = true }
+        session.waitForQueuedWrites()
+        #expect(!session.hasPendingInput)
+        let marker = Array("end".utf8)
+        #expect(session.write(marker) == .accepted)
+        session.waitForQueuedWrites()
+        let expected = [first, tail] + (oneByteOver ? [] : paste) + [marker]
+        let received = sink.chunks
+        let deliveredExactly = received == expected
+        #expect(deliveredExactly, "received chunk sizes \(received.map(\.count))")
+        #expect(!session.hasPendingInput)
+    }
+
     /// Past the back-pressure cap a keystroke is refused; dropping the paste
     /// that filled the queue is what lets Ctrl-C through.
     @Test func cancellingAPasteOverTheCapAdmitsTheNextKeystroke() throws {
