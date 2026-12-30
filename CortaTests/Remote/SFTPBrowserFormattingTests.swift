@@ -21,6 +21,19 @@ import Testing
 @testable import Corta
 
 struct SFTPBrowserFormattingTests {
+    @Test("Oversized managed copies point to Download without mislabeling other file errors")
+    func managedCopyLimit() {
+        let limit = SFTPBrowserModel.errorMessage(
+            .localIOFailed(operation: "download size limit", code: EFBIG), host: "box")
+        #expect(limit.contains("64 MiB"))
+        #expect(limit.contains(L10n.text("sftp.action.edit")))
+        #expect(limit.contains(L10n.text("sftp.action.download")))
+        for (operation, code) in [("write", EFBIG), ("download size limit", EIO)] {
+            #expect(SFTPBrowserModel.errorMessage(.localIOFailed(operation: operation, code: code), host: "box")
+                == L10n.format("sftp.error.localIO", operation, code))
+        }
+    }
+
     @Test("mode bits render as ls spells them")
     func permissionStrings() {
         #expect(SFTPBrowserModel.permissionString(0o100644) == "-rw-r--r--")
