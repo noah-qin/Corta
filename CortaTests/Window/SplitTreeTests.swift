@@ -95,6 +95,32 @@ struct SplitTreeTests {
         #expect(tree.leaves == [a, b])
     }
 
+    @Test(arguments: [true, false], [true, false])
+    func nestedClosePreservesOuterDivider(vertical: Bool, splitFirst: Bool) throws {
+        let first = leaf(), second = leaf(), third = leaf()
+        let tree = SplitTree(root: first)
+        let axis: SplitOrientation = vertical ? .columns : .rows
+        let outer = try #require(tree.split(leaf: first, orientation: axis, newLeaf: second) as? PaneSplitView)
+        outer.frame = NSRect(x: 0, y: 0, width: 1100, height: 1100)
+        outer.adjustSubviews()
+        outer.setPosition(435, ofDividerAt: 0)
+        outer.isUserPositioned = true
+
+        let survivor = splitFirst ? first : second
+        let slot = survivor.frame
+        let inner = tree.split(leaf: survivor, orientation: axis, newLeaf: third)
+        inner.frame = slot
+        inner.adjustSubviews()
+        inner.setPosition(180, ofDividerAt: 0)
+        outer.layoutSubtreeIfNeeded()
+        #expect(inner.frame == slot)
+
+        tree.close(leaf: third)
+        outer.adjustSubviews()
+        outer.layoutSubtreeIfNeeded()
+        #expect(survivor.frame == slot)
+    }
+
     @Test func closingTheRootLeafIsRefused() {
         let a = leaf()
         let tree = SplitTree(root: a)
