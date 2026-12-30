@@ -40,13 +40,17 @@ extension SimulatorSidebarViewController {
         setKeyboardCapture(false)
     }
 
-    private func endKeyboardSession() {
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+    private func releaseCapturedModifiers() {
         if let id = keyboardInput?.modifierDevice, !lastModifierFlags.isEmpty {
             SimulatorHIDBridge.shared.sendModifierChange(
                 udid: id, previousFlags: lastModifierFlags, currentFlags: [])
         }
         lastModifierFlags = []
+    }
+
+    private func endKeyboardSession() {
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        releaseCapturedModifiers()
         keyboardDelivery?.cancel()
         keyboardDelivery = nil
         keyboardInput?.detach()
@@ -108,29 +112,35 @@ extension SimulatorSidebarViewController {
         guard model.actionTarget == target, let editor = keyboardInput else { return }
         enqueueKeystroke(target: target) { [weak self, weak editor] in
             guard let editor else { return }
-            do {
-                if target.isAndroid, text.utf8.count == 1, AndroidEmulatorManager.printableASCII(text) == text {
-                    let key = AndroidEmulatorManager.capturedKey(keyCode: 0, characters: text, modifiers: [])
-                    await self?.sendAndroidKey(key, target: target)
-                } else {
-                    try await SimulatorAutomation.input(text, udid: target.udid) { [weak self, weak editor] in
-                        guard let editor, self?.keyboardInput === editor, self?.model.actionTarget == target else {
-                            throw CancellationError()
-                        }
+            if target.isAndroid, text.utf8.count == 1, AndroidEmulatorManager.printableASCII(text) == text {
+                let key = AndroidEmulatorManager.capturedKey(keyCode: 0, characters: text, modifiers: [])
+                try await self?.sendAndroidKey(key, target: target)
+            } else {
+                try await SimulatorAutomation.input(text, udid: target.udid) { [weak self, weak editor] in
+                    guard let editor, self?.keyboardInput === editor, self?.model.actionTarget == target else {
+                        throw CancellationError()
                     }
                 }
-            } catch {
-                guard self?.keyboardInput === editor, self?.model.actionTarget == target else { return }
-                self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
             }
         }
     }
 
+    private func captureFailed(_ message: String, editor: SimulatorKeyboardInput, target: SimulatorActionTarget) {
+        guard keyboardInput === editor, model.actionTarget == target else { return }
+        // A queued Return must not submit the old contents after an edit
+        // failed. Legacy HID still needs key-up for any key already down.
+        editor.keystrokes.removeAll { !$0.isRelease }
+        releaseCapturedModifiers()
+        model.hidError = message
+    }
+
     /// Keep one cancellable worker per capture. Cancelling only the last
     /// queued key would leave a previous paste or fallback running.
-    func enqueueKeystroke(target: SimulatorActionTarget, action: @escaping @MainActor () async -> Void) {
+    func enqueueKeystroke(
+        target: SimulatorActionTarget, isRelease: Bool = false, action: @escaping @MainActor () async throws -> Void
+    ) {
         guard let editor = keyboardInput, model.actionTarget == target else { return }
-        editor.keystrokes.append(action)
+        editor.keystrokes.append((isRelease, action))
         guard keyboardDelivery == nil else { return }
         keyboardDelivery = Task { [weak self, weak editor] in
             guard let editor else { return }
@@ -143,7 +153,12 @@ extension SimulatorSidebarViewController {
             while !editor.keystrokes.isEmpty, !Task.isCancelled, self?.keyboardInput === editor,
                 self?.model.actionTarget == target {
                 let next = editor.keystrokes.removeFirst()
-                await next()
+                do {
+                    try await next.send()
+                } catch {
+                    let message = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                    self?.captureFailed(message, editor: editor, target: target)
+                }
             }
         }
     }
@@ -192,37 +207,34 @@ extension SimulatorSidebarViewController {
                 self.deliverText(text, target: target)
                 return nil
             }
-            self.enqueueKeystroke(target: target) { [weak self] in
-                await self?.sendCapturedKey(event, target: target)
+            self.enqueueKeystroke(target: target, isRelease: event.type == .keyUp) { [weak self] in
+                try await self?.sendCapturedKey(event, target: target)
             }
             return nil
         }
     }
 
-    private func sendAndroidKey(_ key: AndroidEmulatorManager.CapturedKey?, target: SimulatorActionTarget) async {
+    private func sendAndroidKey(
+        _ key: AndroidEmulatorManager.CapturedKey?, target: SimulatorActionTarget
+    ) async throws {
         guard let key, let editor = keyboardInput else { return }
-        do {
-            guard let serial = target.androidSerial else {
-                throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
+        guard let serial = target.androidSerial else {
+            throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
+        }
+        try await key.send(serial: serial) { [weak self, weak editor] in
+            guard let editor, self?.keyboardInput === editor, self?.model.actionTarget == target else {
+                throw CancellationError()
             }
-            try await key.send(serial: serial) { [weak self, weak editor] in
-                guard let editor, self?.keyboardInput === editor, self?.model.actionTarget == target else {
-                    throw CancellationError()
-                }
-            }
-        } catch {
-            guard keyboardInput === editor, model.actionTarget == target else { return }
-            model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
         }
     }
 
-    private func sendCapturedKey(_ event: NSEvent, target: SimulatorActionTarget) async {
+    private func sendCapturedKey(_ event: NSEvent, target: SimulatorActionTarget) async throws {
         if target.isAndroid {
             if event.type == .keyDown {
                 let key = AndroidEmulatorManager.capturedKey(
                     keyCode: event.keyCode, characters: event.characters,
                     modifiers: event.modifierFlags, unmodified: event.charactersIgnoringModifiers)
-                await sendAndroidKey(key, target: target)
+                try await sendAndroidKey(key, target: target)
             }
             return
         }
@@ -230,20 +242,14 @@ extension SimulatorSidebarViewController {
         // client can compete with the DTU channel for the same device.
         if SimulatorDTUHIDClient.isRequired {
             guard let usage = SimulatorKeyboardInput.keyboardUsage(for: event) else { return }
-            let editor = keyboardInput
-            do {
-                try await SimulatorHIDBridge.shared.performKey(
-                    udid: target.udid, page: 7, usage: usage, modifiers: event.modifierFlags)
-            } catch {
-                guard keyboardInput === editor, model.actionTarget == target else { return }
-                model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
-            }
+            try await SimulatorHIDBridge.shared.performKey(
+                udid: target.udid, page: 7, usage: usage, modifiers: event.modifierFlags)
             return
         }
-        let report: @Sendable (String) -> Void = { [weak self] message in
-            Task { @MainActor [weak self] in
-                guard self?.model.actionTarget == target else { return }
-                self?.model.hidError = message
+        let report: @Sendable (String) -> Void = { [weak self, weak editor = keyboardInput] message in
+            Task { @MainActor [weak self, weak editor] in
+                guard let editor else { return }
+                self?.captureFailed(message, editor: editor, target: target)
             }
         }
         switch event.type {

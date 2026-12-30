@@ -68,7 +68,7 @@ final class SimulatorKeyboardInput: NSTextView {
     var modifierDevice: String?
     weak var previousResponder: NSResponder?
     var onCommit: ((String) -> Void)?
-    var keystrokes: [@MainActor () async -> Void] = []
+    var keystrokes: [(isRelease: Bool, send: @MainActor () async throws -> Void)] = []
     private var didCommit = false
     private var finishingCommit = false
     private var interpretedKeys = Set<UInt16>()

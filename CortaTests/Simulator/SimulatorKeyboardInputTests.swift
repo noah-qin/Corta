@@ -271,6 +271,32 @@ extension SimulatorKeyboardInputTests {
         #expect(!panel.isVisible)
     }
 
+    @Test func failedEditDiscardsQueuedSubmitButKeepsReleaseAndNextInput() async throws {
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 480),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let sidebar = SimulatorSidebarViewController()
+        sidebar.model.device = CortaIPCDevice(udid: UUID().uuidString, name: "Test", runtime: "iOS", state: "Booted")
+        panel.contentViewController = sidebar
+        sidebar.setKeyboardCapture(true)
+        defer { sidebar.setKeyboardCapture(false) }
+        let target = try #require(sidebar.model.actionTarget)
+        let editor = try #require(sidebar.keyboardInput)
+        var events = [String]()
+        editor.insertText(String(repeating: "x", count: 4097),
+                          replacementRange: NSRange(location: NSNotFound, length: 0))
+        sidebar.enqueueKeystroke(target: target) { events.append("submit") }
+        sidebar.enqueueKeystroke(target: target, isRelease: true) { events.append("release") }
+        await sidebar.keyboardDelivery?.value
+        #expect(sidebar.model.hidError == "Expected 1 to 4096 bytes of text.")
+        #expect(events == ["release"])
+        #expect(sidebar.keyboardInput === editor)
+        #expect(editor.keystrokes.isEmpty)
+        sidebar.enqueueKeystroke(target: target) { events.append("new input") }
+        await sidebar.keyboardDelivery?.value
+        #expect(events == ["release", "new input"])
+        #expect(!panel.isVisible)
+    }
+
     @Test func switchingDevicesDropsQueuedKeystrokesEvenIfTheOriginalDeviceReturns() async throws {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 480),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
