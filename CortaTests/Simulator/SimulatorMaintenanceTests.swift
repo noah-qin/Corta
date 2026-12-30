@@ -16,6 +16,7 @@
 
 import Foundation
 import CortaIPC
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -51,7 +52,61 @@ struct SimulatorMaintenanceTests {
             }
         }
         await #expect(throws: CortaIPCError.self) {
-            try await AndroidEmulatorManager.waitForShutdown(timeout: .zero) { "emulator-5554" }
+            try await AndroidEmulatorManager.waitForShutdown(of: "emulator-5554", timeout: .zero) { "emulator-5554" }
+        }
+    }
+
+    @Test(arguments: ["offline", "device"])
+    func shutdownRechecksTransientADBEntries(state: String) async throws {
+        let serial = "emulator-5554"
+        let listing = header + "emulator-5556\tdevice\n"
+        let checks = Mutex(0)
+        try await AndroidEmulatorManager.waitForShutdown(of: serial) {
+            let first = checks.withLock {
+                $0 += 1
+                return $0 == 1
+            }
+            let snapshot = first ? listing + "\(serial)\t\(state)\n" : listing
+            return try await AndroidEmulatorManager.confirmedSerial(named: "Twin", listing: snapshot) {
+                guard $0 != serial else { throw AndroidEmulatorManager.unconfirmedShutdown }
+                return "Other"
+            }
+        }
+        #expect(checks.withLock { $0 } == 2)
+    }
+
+    @Test func shutdownRequiresOwnedProcessToExitEvenAfterADBDisconnects() async throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["30"]
+        try process.run()
+        defer {
+            if process.isRunning { process.terminate() }
+            process.waitUntilExit()
+        }
+        let serial = "emulator-5554"
+        let launch = SimulatorLifecycleTracker.AndroidLaunch(process: process, serial: serial)
+        await #expect(throws: AndroidEmulatorManager.unconfirmedShutdown) {
+            try await AndroidEmulatorManager.waitForShutdown(of: serial, launch: launch, timeout: .zero) { nil }
+        }
+        #expect(process.isRunning)
+    }
+
+    @Test func shutdownRejectsUnconfirmedReplacementAndCancellation() async {
+        let serial = "emulator-5554"
+        await #expect(throws: AndroidEmulatorManager.unconfirmedShutdown) {
+            try await AndroidEmulatorManager.waitForShutdown(of: serial, timeout: .zero) {
+                throw AndroidEmulatorManager.unconfirmedShutdown
+            }
+        }
+        await #expect(throws: CancellationError.self) {
+            try await AndroidEmulatorManager.waitForShutdown(of: serial) { throw CancellationError() }
+        }
+        do {
+            try await AndroidEmulatorManager.waitForShutdown(of: serial, timeout: .zero) { "emulator-5556" }
+            Issue.record("A replacement emulator was mistaken for a completed shutdown")
+        } catch {
+            #expect((error as? CortaIPCError)?.code == "DEVICE_CHANGED")
         }
     }
 
