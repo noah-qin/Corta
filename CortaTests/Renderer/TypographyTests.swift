@@ -64,6 +64,22 @@ struct TypographyConfigurationTests {
         #expect(configuration.serialized().contains("line-spacing = 1.2\n"))
     }
 
+    @Test(arguments: Array(stride(from: 101, through: 139, by: 2)))
+    func lineSpacingMidpoints(hundredths: Int) {
+        let midpoint = Double(hundredths) / 100
+        let lower = Double(hundredths - 1) / 100
+        let upper = Double(hundredths + 1) / 100
+        for (input, expected) in [(midpoint.nextDown, lower), (midpoint, upper), (midpoint.nextUp, upper)] {
+            let (parsed, unknown) = Configuration.parse("line-spacing = \(input)\n")
+            #expect(unknown.isEmpty)
+            #expect(parsed.lineSpacing == expected)
+            let text = parsed.serialized()
+            let number = expected == 1 ? "1" : String(expected)
+            #expect(text.contains("line-spacing = \(number)\n"))
+            #expect(Configuration.parse(text).configuration == parsed)
+        }
+    }
+
     @Test("the user's language picks the CJK face for Han")
     func languagePicksTheLead() {
         typealias Lead = TerminalFont.CJKLead

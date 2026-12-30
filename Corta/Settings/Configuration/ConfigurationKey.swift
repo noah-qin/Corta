@@ -113,7 +113,13 @@ nonisolated extension Configuration {
     /// Clamped and on the 0.02 grid. 59 / 50 is 1.18 exactly as written;
     /// 59 * 0.02 is 1.1800000000000002.
     static func snappedLineSpacing(_ value: Double) -> Double {
-        (lineSpacingRange.clamped(value) / lineSpacingStep).rounded() / (1 / lineSpacingStep)
+        let spacing = lineSpacingRange.clamped(value)
+        let scale = 1 / lineSpacingStep
+        let lower = (spacing * scale).rounded(.down)
+        // Compare in the input scale: 1.17 / 0.02 falls just below 58.5.
+        // A parsed midpoint rounds up, while its nextDown still rounds down.
+        let midpoint = (lower + 0.5) / scale
+        return (spacing < midpoint ? lower : lower + 1) / scale
     }
     static let columnsRange = 20...500
     static let rowsRange = 5...300
