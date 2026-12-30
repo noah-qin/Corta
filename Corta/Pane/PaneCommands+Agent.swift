@@ -16,6 +16,7 @@
 
 import AppKit
 import CortaTerminal
+import Darwin
 
 enum AgentPaneTargets {
     static func candidates(
@@ -80,7 +81,8 @@ enum AgentPaneTargets {
 
 extension PaneCommands {
     @objc func sendSelectionToAgent(_: Any?) {
-        guard let host, host.isOperable, let session = host.session, host.selection != nil else { return }
+        guard let host, !host.isPrivate, host.isOperable, let session = host.session, host.selection != nil
+        else { return }
         let grid = session.snapshot()
         host.pointer.dropSelectionIfRewritten(in: grid)
         guard let selection = host.selection else { return }
@@ -89,7 +91,7 @@ extension PaneCommands {
         let directory: String?
         switch host.remote.state {
         case .local:
-            hostName = ProcessInfo.processInfo.hostName
+            hostName = Self.localSelectionHost()
             directory = session.currentDirectory
         case .remote(let name, let path, _):
             (hostName, directory) = (name, path)
@@ -101,12 +103,20 @@ extension PaneCommands {
         sendToAgent(grid: grid, range: range, hostName: hostName, directory: directory)
     }
 
+    /// A selection only needs the local kernel name. Resolving a network
+    /// name through NSHost can stall the main thread when DNS is slow.
+    nonisolated static func localSelectionHost() -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
+        guard gethostname(&buffer, buffer.count - 1) == 0, buffer[0] != 0 else { return nil }
+        return String(validatingCString: buffer)
+    }
+
     @objc func sendCommandOutputToAgent(_: Any?) {
         sendCommandOutputToAgent(for: host?.effectiveCommand)
     }
 
     func sendCommandOutputToAgent(for record: CommandRecord?) {
-        guard let host, host.isOperable, let session = host.session else { return }
+        guard let host, !host.isPrivate, host.isOperable, let session = host.session else { return }
         let grid = session.snapshot()
         guard let record, !grid.isAlternateScreenActive,
             let range = PaneShellIntegration.commandOutputRange(grid: grid, record: record)
