@@ -237,3 +237,69 @@ struct FontFamilyPicker: View {
         }
     }
 }
+
+/// Keep partial numbers out of the write queue. TextField(value:format:)
+/// can publish on each edit and again on blur, replacing the clamp notice.
+struct SettingsNumberField: View {
+    let model: SettingsModel
+    let label: String
+    let width: CGFloat
+    let range: ClosedRange<Int>
+    let value: String
+    let apply: (Double) -> Bool
+
+    @State private var draft: String?
+    @FocusState private var editing: Bool
+
+    init(
+        _ model: SettingsModel, label: String, width: CGFloat, range: ClosedRange<Int>,
+        value: Int, set: @escaping (Int) -> Void
+    ) {
+        self.model = model
+        self.label = L10n.text(label)
+        self.width = width
+        self.range = range
+        self.value = value.formatted()
+        apply = { number in
+            guard let integer = Int(exactly: number) else { return false }
+            set(integer)
+            return true
+        }
+    }
+
+    init(threshold model: SettingsModel) {
+        self.model = model
+        label = L10n.text("settings.label.longerThan")
+        width = 54
+        let bounds = Configuration.notificationThresholdRange
+        range = Int(bounds.lowerBound)...Int(bounds.upperBound)
+        value = model.notificationThreshold.formatted()
+        apply = { model.setNotificationThreshold($0); return true }
+    }
+
+    var body: some View {
+        TextField(label, text: Binding(get: { draft ?? value }, set: { draft = $0 }))
+            .labelsHidden()
+            .frame(width: width)
+            .multilineTextAlignment(.trailing)
+            .focused($editing)
+            .onSubmit(commit)
+            .onChange(of: editing) { _, active in if !active { commit() } }
+            .onDisappear(perform: commit)
+    }
+
+    private func commit() {
+        guard let text = draft else { return }
+        draft = nil
+        if text != value { submit(text) }
+    }
+
+    func submit(_ text: String) {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        if let number = formatter.number(from: text)?.doubleValue, number.isFinite, apply(number) { return }
+        guard model.saveStatus.kind != .failed else { return }
+        let message = "\(label) · \(range.lowerBound.formatted())–\(range.upperBound.formatted())"
+        model.commit { _ in message }
+    }
+}

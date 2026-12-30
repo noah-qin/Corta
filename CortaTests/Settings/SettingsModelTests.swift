@@ -405,3 +405,36 @@ struct HistoryClearTests {
         #expect(writes == 1 && prompts == 3 && refreshes == 5)
     }
 }
+
+extension SettingsModelTests {
+    @Test func invalidNumberLeavesFileUntouchedAndShowsBounds() async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("config")
+        let model = SettingsModel(store: ConfigurationStore(fileURL: file))
+        let columns = SettingsNumberField(
+            model, label: "settings.label.columns", width: 54, range: Configuration.columnsRange,
+            value: model.columns, set: model.setColumns)
+
+        for text in ["", "invalid", "33xyz", 40.5.formatted()] {
+            columns.submit(text)
+            await model.waitForPendingEdits()
+            #expect(model.columns == 120)
+            #expect(model.saveStatus.kind == .adjusted)
+            #expect(model.saveStatus.message.contains("\(20.formatted())–\(500.formatted())"))
+            #expect(!FileManager.default.fileExists(atPath: file.path))
+        }
+        columns.submit("501")
+        await model.waitForPendingEdits()
+        #expect(model.columns == 500)
+        #expect(model.saveStatus.kind == .adjusted)
+
+        let threshold = SettingsNumberField(threshold: model)
+        threshold.submit(1.5.formatted())
+        await model.waitForPendingEdits()
+        #expect(model.notificationThreshold == 1.5)
+        model.saveStatus = RowStatus(kind: .failed, message: "Retry")
+        threshold.submit("invalid")
+        #expect(model.saveStatus.kind == .failed)
+    }
+}
