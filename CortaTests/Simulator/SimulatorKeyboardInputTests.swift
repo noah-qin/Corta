@@ -199,6 +199,12 @@ extension SimulatorKeyboardInputTests {
 extension SimulatorKeyboardInputTests {
     @Test func androidKeepsEscapeSeparateFromTheBackButtonAndUsesOneFallbackPerStroke() {
         typealias Manager = AndroidEmulatorManager
+        for code: UInt16 in [36, 76] {
+            #expect(Manager.capturedKey(keyCode: code, characters: nil, modifiers: []) ==
+                    .stroke(nil, adb: ["keyevent", "66"]))
+            #expect(Manager.capturedKey(keyCode: code, characters: nil, modifiers: .shift) ==
+                    .chord([.key("Shift", .down), .key("Enter", .press), .key("Shift", .up)]))
+        }
         #expect(Manager.capturedKey(keyCode: 53, characters: "\u{1b}", modifiers: []) ==
                 .stroke(nil, adb: ["keyevent", "111"]))
         #expect(Manager.capturedKey(keyCode: 51, characters: nil, modifiers: []) ==

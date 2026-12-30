@@ -257,9 +257,8 @@ nonisolated extension AndroidEmulatorManager {
                 try Task.checkCancellation()
                 try await verify()
                 try await AndroidEmulatorManager.runADBInput(serial: serial, command)
-                return
             }
-            // An emulator ACK confirms injection, not the IME's edit. Keep
+            // Injection can finish before the IME applies its edit. Keep
             // successive text and control events out of the same IME batch.
             try await Task.sleep(for: .milliseconds(35))
         }
@@ -270,15 +269,16 @@ nonisolated extension AndroidEmulatorManager {
         unmodified: String? = nil
     ) -> CapturedKey? {
         let key = SimulatorEditingKey(rawValue: keyCode)
-        let special = key?.android
-        if let chord = keyChord(key: special?.key ?? unmodified, modifiers: modifiers, special: special != nil) {
+        if let chord = keyChord(key: key?.android.key ?? unmodified, modifiers: modifiers, special: key != nil) {
             return .chord(chord)
         }
-        if let special {
-            // The emulator accepts Escape over gRPC but can consume it
-            // before the guest. Send one KEYCODE_ESCAPE directly instead.
-            return .stroke(key == .escape ? nil : .key(special.key, .press),
-                           adb: ["keyevent", String(special.keyCode)])
+        if let key {
+            // The emulator can consume Escape before the app sees it. An
+            // atomic Enter press can reach the field as key-up alone after
+            // IME processing. Deliver these actions once via Android input.
+            let command = ["keyevent", String(key.android.keyCode)]
+            if key == .escape || key.isEnter { return .stroke(nil, adb: command) }
+            return .stroke(.key(key.android.key, .press), adb: command)
         }
         guard !modifiers.contains(.command), !modifiers.contains(.control),
             let characters
