@@ -255,7 +255,10 @@ final class SimulatorRecordings {
             return entry.destination
         } catch {
             if let access = entry.access, access.needsProtection {
-                throw await discardUnverified(entry, id: udid)
+                // Revoking the grant also cancels the IPC task. The identity checks
+                // and removal of an unpublishable device copy must still run.
+                let cleanup = Task { await self.discardUnverified(entry, id: udid) }
+                throw await cleanup.value
             }
             var location = entry.local.path
             if entry.android != nil, entry.access?.protected != true {

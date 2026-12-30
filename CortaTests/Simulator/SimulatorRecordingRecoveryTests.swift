@@ -194,6 +194,34 @@ extension SimulatorRecordingRecoveryTests {
 }
 
 extension SimulatorRecordingRecoveryTests {
+    @Test(arguments: [true, false])
+    func cancelledAndroidStartupRemovesOnlyTheMatchingDeviceCopy(matching: Bool) async throws {
+        let entry = try prepareTransfer()
+        let root = entry.local.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("Fixture".utf8).write(to: root.appendingPathComponent("avd"))
+        let stamp = matching ? "1:2:4096:5" : "1:3:4096:5"
+        try Data(stamp.utf8).write(to: root.appendingPathComponent("stamp"))
+        let access = SimulatorRecordings.CaptureAccess(until: .now.advanced(by: .seconds(30)))
+        entry.access = access
+        access.revoke(at: .now)
+        access.observe(identity: "1:2", bytes: 4096)
+        #expect(access.confirmedBytes == 0)
+        let finalize = Task { @MainActor in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await recordings.finish(device, owner: owner)
+        }
+        await #expect(throws: CortaIPCError.self) { try await finalize.value }
+        #expect(recordings.discardedCapture(device, owner: owner)?.code == "RECORD_CAPTURE_REVOKED")
+        #expect(!recordings.isBusy(device) && recordings.retryID(device, owner: owner) == nil)
+        let log = root.appendingPathComponent("log")
+        if matching {
+            #expect(try String(contentsOf: log, encoding: .utf8) == "cleanup\n")
+        } else {
+            #expect(!FileManager.default.fileExists(atPath: log.path))
+        }
+    }
+
     @Test func revokedAndroidRetryOnlyUsesTheFilteredLocalCopy() async throws {
         let entry = try prepareTransfer()
         let root = entry.local.deletingLastPathComponent()
