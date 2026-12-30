@@ -244,18 +244,7 @@ nonisolated extension AndroidEmulatorManager {
         udid: String, keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags,
         unmodified: String? = nil
     ) {
-        let special: (key: String, keyCode: Int)? = switch keyCode {
-        case 36, 76: ("Enter", 66)
-        case 51: ("Backspace", 67)
-        case 117: ("Delete", 112)
-        case 48: ("Tab", 61)
-        case 53: ("Escape", 111)
-        case 126: ("ArrowUp", 19)
-        case 125: ("ArrowDown", 20)
-        case 123: ("ArrowLeft", 21)
-        case 124: ("ArrowRight", 22)
-        default: nil
-        }
+        let special = SimulatorEditingKey(rawValue: keyCode)?.android
 
         if let chord = keyChord(key: special?.key ?? unmodified, modifiers: modifiers, special: special != nil) {
             if let serial = cachedSerial(for: udid) {

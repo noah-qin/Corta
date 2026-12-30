@@ -28,7 +28,8 @@ nonisolated extension SimulatorHIDBridge {
     /// HID usage page / usage pair from Apple's device chrome metadata.
     func performKey(
         udid: String, page: UInt32, usage: UInt32,
-        command: Bool = false, shift: Bool = false) async throws {
+        modifiers: NSEvent.ModifierFlags = []
+    ) async throws {
         func set(_ page: UInt32, _ usage: UInt32, _ down: Bool) async throws {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 setHIDUsage(udid: udid, usagePage: page, usage: usage, down: down, onError: { message in
@@ -36,17 +37,36 @@ nonisolated extension SimulatorHIDBridge {
                 }, onSuccess: { continuation.resume() })
             }
         }
-        let modifier: UInt32 = command ? 0xe3 : 0xe1
-        if command || shift { try await set(7, modifier, true) }
+        // Keep the entire chord on the original device, releasing every
+        // pressed key even if capture ends or a later transition fails.
+        var held: [(UInt32, UInt32)] = []
         do {
+            for modifier in Self.keyboardModifiers(modifiers) {
+                try Task.checkCancellation()
+                try await set(7, modifier, true)
+                held.append((7, modifier))
+            }
+            try Task.checkCancellation()
             try await set(page, usage, true)
+            held.append((page, usage))
             try? await Task.sleep(for: .milliseconds(35))
-            try await set(page, usage, false)
+            while let key = held.last {
+                try await set(key.0, key.1, false)
+                held.removeLast()
+            }
         } catch {
-            if command || shift { try? await set(7, modifier, false) }
+            for key in held.reversed() { try? await set(key.0, key.1, false) }
             throw error
         }
-        if command || shift { try await set(7, modifier, false) }
+    }
+
+    static func keyboardModifiers(_ flags: NSEvent.ModifierFlags) -> [UInt32] {
+        var usages: [UInt32] = []
+        if flags.contains(.control) { usages.append(0xe0) }
+        if flags.contains(.shift) { usages.append(0xe1) }
+        if flags.contains(.option) { usages.append(0xe2) }
+        if flags.contains(.command) { usages.append(0xe3) }
+        return usages
     }
 
     func pressHIDUsage(

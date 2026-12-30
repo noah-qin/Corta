@@ -36,7 +36,12 @@ extension SimulatorSidebarViewController {
         }
     }
 
+    @objc private func captureWindowResigned(_ notification: Notification) {
+        setKeyboardCapture(false)
+    }
+
     private func endKeyboardSession() {
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         if let id = keyboardInput?.modifierDevice, !lastModifierFlags.isEmpty {
             SimulatorHIDBridge.shared.sendModifierChange(
                 udid: id, previousFlags: lastModifierFlags, currentFlags: [])
@@ -79,6 +84,8 @@ extension SimulatorSidebarViewController {
         }
         model.isCapturingKeyboard = true
         editor.modifierDevice = target.isAndroid ? nil : target.udid
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(captureWindowResigned), name: NSWindow.didResignKeyNotification, object: window)
         installKeyboardMonitor(target: target)
         mouseOutsideMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown]
@@ -174,13 +181,13 @@ extension SimulatorSidebarViewController {
                 return nil
             }
             self.enqueueKeystroke(target: target) { [weak self] in
-                self?.sendCapturedKey(event, target: target)
+                await self?.sendCapturedKey(event, target: target)
             }
             return nil
         }
     }
 
-    private func sendCapturedKey(_ event: NSEvent, target: SimulatorActionTarget) {
+    private func sendCapturedKey(_ event: NSEvent, target: SimulatorActionTarget) async {
         if target.isAndroid {
             if event.type == .keyDown {
                 AndroidEmulatorManager.sendMacKeyEvent(
@@ -189,6 +196,20 @@ extension SimulatorSidebarViewController {
                     characters: event.characters,
                     modifiers: event.modifierFlags,
                     unmodified: event.charactersIgnoringModifiers)
+            }
+            return
+        }
+        // Modern CoreSimulator drops legacy Indigo keyboard events.
+        // Use the same ordered, balanced keyboard transport as typed text.
+        if SimulatorDTUHIDClient.isRequired {
+            guard let usage = SimulatorKeyboardInput.keyboardUsage(for: event) else { return }
+            let editor = keyboardInput
+            do {
+                try await SimulatorHIDBridge.shared.performKey(
+                    udid: target.udid, page: 7, usage: usage, modifiers: event.modifierFlags)
+            } catch {
+                guard keyboardInput === editor, model.actionTarget == target else { return }
+                model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
             }
             return
         }
