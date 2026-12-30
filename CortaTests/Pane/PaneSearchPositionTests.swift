@@ -23,6 +23,37 @@ import Testing
 
 extension PaneSearchTests {
     @Test(arguments: [false, true])
+    func barAvoidsTheLastGlyphOfAHistoryMatch(wide: Bool) async throws {
+        let host = SearchTestHost()
+        host.view.setFrameSize(NSSize(width: 354, height: 489))
+        let terminal = TerminalView(frame: host.view.bounds)
+        terminal.cellSize = NSSize(width: 8, height: 16)
+        host.terminalView = terminal
+        host.view.addSubview(terminal)
+        host.terminal = Terminal(rows: 28, columns: 41, scrollbackLimit: 100)
+        let query = wide ? "QA中" : "QAz"
+        host.print("first\nnext\n旧命中 \(query)\n" + String(repeating: "log\n", count: 40))
+
+        let search = host.search
+        search.show()
+        defer { search.close() }
+        search.regex = false
+        try #require(search.field).stringValue = query
+        search.updateResults(scrollsToMatch: true)
+        await search.task?.value
+        host.view.layoutSubtreeIfNeeded()
+        search.placeClearOfContent()
+        host.view.layoutSubtreeIfNeeded()
+
+        let hit = try #require(search.matchRect)
+        let bar = try #require(search.bar)
+        let frame = bar.convert(bar.bounds, to: terminal)
+        #expect(host.scrollOffset > 0)
+        #expect(hit.width == (wide ? 4 : 3) * terminal.cellSize.width)
+        #expect(!frame.isEmpty && !frame.intersects(hit))
+    }
+
+    @Test(arguments: [false, true])
     func sameLineSearch(regex: Bool) async throws {
         let host = SearchTestHost()
         let search = host.search

@@ -120,12 +120,18 @@ extension PaneSearch {
         else { return nil }
         let match = matches[index]
         let cell = terminalView.cellSize
-        let screenRow = liveRow(match.start.row, in: grid) + host.scrollOffset
+        let row = liveRow(match.start.row, in: grid)
+        let screenRow = row + host.scrollOffset
         guard screenRow >= 0, screenRow < grid.rows else { return nil }
-        // A match that wraps covers the rest of its first row.
-        let endColumn =
-            match.end.row == match.start.row
-            ? match.end.column + 1 : grid.columns
+        // Search maps the final scalar to its lead cell. Keep the bar off
+        // the other half as well, even for a match in scrollback.
+        let endColumn: Int
+        if match.end.row == match.start.row {
+            let last = grid.documentLine(row)[match.end.column]
+            endColumn = min(grid.columns, match.end.column + (last.attributes.contains(.wide) ? 2 : 1))
+        } else {
+            endColumn = grid.columns
+        }
         return CGRect(
             x: TerminalLayout.insets.left + CGFloat(match.start.column) * cell.width,
             y: host.topInset + CGFloat(screenRow) * cell.height,
