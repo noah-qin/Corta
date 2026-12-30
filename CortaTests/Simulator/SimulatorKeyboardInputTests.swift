@@ -168,6 +168,28 @@ extension SimulatorKeyboardInputTests {
         #expect(SimulatorHIDBridge.keyboardModifiers([]).isEmpty)
     }
 
+    @Test func keyboardStrokeReleasesOnlyHeldModifiersWhenTheNextPressIsCancelled() {
+        var edges = [Int]()
+        #expect(throws: CancellationError.self) {
+            try SimulatorHIDBridge.sendKeyboardStroke([0xe0, 0xe1, 43]) { usage, down in
+                if usage == 43 { throw CancellationError() }
+                edges.append(down ? Int(usage) : -Int(usage))
+            }
+        }
+        #expect(edges == [0xe0, 0xe1, -0xe1, -0xe0])
+    }
+
+    @Test func keyboardStrokeRetriesOnlyTheFailedReleaseAndNeverRepeatsTab() {
+        var edges = [Int]()
+        #expect(throws: CortaIPCError.self) {
+            try SimulatorHIDBridge.sendKeyboardStroke([0xe1, 43]) { usage, down in
+                edges.append(down ? Int(usage) : -Int(usage))
+                if !down && edges.count == 3 { throw CortaIPCError(code: "HID_UNAVAILABLE", message: "Lost release") }
+            }
+        }
+        #expect(edges == [0xe1, 43, -43, -43, -0xe1])
+    }
+
     @Test func resigningOnlyTheCapturingWindowDiscardsCompositionAndReleasesFocus() throws {
         func makePanel() -> NSPanel {
             NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 480),
