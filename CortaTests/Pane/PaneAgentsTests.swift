@@ -296,7 +296,11 @@ extension PaneAgentsTests {
         ConfigurationStore.shared.update { $0.agentStatus = true }
         let exiting = try pane(), resetting = try pane()
         defer {
-            for target in [exiting, resetting] { target.agents.reset(); target.session.stop() }
+            for target in [exiting, resetting] {
+                target.agents.reset()
+                target.session.stop()
+                target.taskNotifier.cancel()
+            }
             ConfigurationStore.shared.update { $0 = original }
         }
         try await send(osc("7501;state=blocked:kind=permission"), to: exiting)

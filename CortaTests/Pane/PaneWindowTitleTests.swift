@@ -361,7 +361,7 @@ extension PaneWindowTitleTests {
         defer { session.stop() }
         session.start()
         let state = WindowState(
-            frame: NSRect(x: 40, y: 40, width: 640, height: 420),
+            frame: .init(NSRect(x: 40, y: 40, width: 640, height: 420)),
             layout: .pane(directory: nil, isFocused: true))
         let controller = TerminalWindowController(
             setup: .init(restore: state, directoriesChecked: true, deferRestoredShellSpawn: true))

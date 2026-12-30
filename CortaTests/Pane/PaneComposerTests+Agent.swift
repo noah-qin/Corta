@@ -252,7 +252,7 @@ extension PaneComposerTests {
         #expect(firstControls.mask.state == .off && !firstControls.notice.isHidden)
         #expect(firstControls.preview.string.contains("firstSecret"))
         host.finish?(.alertSecondButtonReturn)
-        #expect(fixture.composer.textView?.string ?? "" == "")
+        #expect((fixture.composer.textView?.string ?? "") == "")
 
         var terminal = Terminal(rows: 8, columns: 48, scrollbackLimit: 100)
         terminal.feed(Array("\u{1B}]133;A\u{7}$ test\r\n\u{1B}]133;C\u{7}".utf8))

@@ -212,7 +212,7 @@ struct OutputAnnouncementTests {
                 == "done\n" + L10n.text("failure.unknownExit"))
     }
 
-    @Test func unintegratedTerminalHasNoCommandsToAnnounceWhileSnapshotRemainsReadable() {
+    @Test @MainActor func unintegratedTerminalHasNoCommandsToAnnounceWhileSnapshotRemainsReadable() {
         var terminal = Terminal(rows: 8, columns: 40)
         terminal.feed(Array("plain output\r\n".utf8))
         #expect(terminal.commandRecords.records.isEmpty)
