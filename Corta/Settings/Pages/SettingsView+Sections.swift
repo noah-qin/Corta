@@ -111,11 +111,11 @@ extension SettingsView {
                 HStack(spacing: 6) {
                     SettingsNumberField(
                         model, label: "settings.label.columns", width: 54, range: Configuration.columnsRange,
-                        value: model.columns, set: model.setColumns)
+                        value: \.columns, set: model.setColumns)
                     Text(verbatim: "×").foregroundStyle(.secondary)
                     SettingsNumberField(
                         model, label: "settings.label.rows", width: 54, range: Configuration.rowsRange,
-                        value: model.rows, set: model.setRows)
+                        value: \.rows, set: model.setRows)
                 }
             }
             .help(L10n.text("settings.help.newWindow"))

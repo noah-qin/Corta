@@ -245,21 +245,26 @@ struct SettingsNumberField: View {
     let label: String
     let width: CGFloat
     let range: ClosedRange<Int>
-    let value: String
+    private let current: () -> Double
     let apply: (Double) -> Bool
 
-    @State private var draft: String?
+    private struct Draft {
+        let original: Double
+        let text: String
+    }
+
+    @State private var draft: Draft?
     @FocusState private var editing: Bool
 
     init(
         _ model: SettingsModel, label: String, width: CGFloat, range: ClosedRange<Int>,
-        value: Int, set: @escaping (Int) -> Void
+        value: KeyPath<Configuration, Int>, set: @escaping (Int) -> Void
     ) {
         self.model = model
         self.label = L10n.text(label)
         self.width = width
         self.range = range
-        self.value = value.formatted()
+        current = { Double(model.configuration[keyPath: value]) }
         apply = { number in
             guard let integer = Int(exactly: number) else { return false }
             set(integer)
@@ -273,12 +278,15 @@ struct SettingsNumberField: View {
         width = 54
         let bounds = Configuration.notificationThresholdRange
         range = Int(bounds.lowerBound)...Int(bounds.upperBound)
-        value = model.notificationThreshold.formatted()
+        current = { model.notificationThreshold }
         apply = { model.setNotificationThreshold($0); return true }
     }
 
     var body: some View {
-        TextField(label, text: Binding(get: { draft ?? value }, set: { draft = $0 }))
+        let value = current()
+        TextField(label, text: Binding(
+            get: { draft?.text ?? value.formatted() },
+            set: { draft = Draft(original: draft?.original ?? value, text: $0) }))
             .labelsHidden()
             .frame(width: width)
             .multilineTextAlignment(.trailing)
@@ -289,12 +297,22 @@ struct SettingsNumberField: View {
     }
 
     private func commit() {
-        guard let text = draft else { return }
-        draft = nil
-        if text != value { submit(text) }
+        guard let draft else { return }
+        self.draft = nil
+        submit(draft.text, original: draft.original)
     }
 
-    func submit(_ text: String) {
+    func submit(_ text: String, original: Double) {
+        // A reset or file reload can reach the model before the old page
+        // disappears. Only a change to this particular field invalidates it.
+        let latest = current()
+        guard latest == original else {
+            guard model.saveStatus.kind != .failed else { return }
+            let message = "\(label) · \(original.formatted()) → \(latest.formatted())"
+            model.commit { _ in message }
+            return
+        }
+        guard text != latest.formatted() else { return }
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         if let number = formatter.number(from: text)?.doubleValue, number.isFinite, apply(number) { return }

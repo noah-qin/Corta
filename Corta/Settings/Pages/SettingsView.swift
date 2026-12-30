@@ -169,14 +169,14 @@ extension SettingsView {
                 LabeledContent(L10n.text("settings.label.scrollback")) {
                     SettingsNumberField(
                         model, label: "settings.label.scrollback", width: 92, range: Configuration.scrollbackLinesRange,
-                        value: model.scrollbackLines, set: model.setScrollbackLines)
+                        value: \.scrollbackLines, set: model.setScrollbackLines)
                 }
                 .help(L10n.text("settings.help.scrollback"))
                 .settingTarget(.scrollbackLines)
                 LabeledContent(L10n.text("ui.history.commands")) {
                     SettingsNumberField(
                         model, label: "ui.history.commands", width: 92, range: Configuration.commandHistoryLimitRange,
-                        value: model.commandHistoryLimit, set: model.setCommandHistoryLimit)
+                        value: \.commandHistoryLimit, set: model.setCommandHistoryLimit)
                 }
                 .help(L10n.text("ui.history.newSessions"))
                 .settingTarget(.commandHistoryLimit)
