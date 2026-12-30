@@ -43,7 +43,9 @@ nonisolated extension AndroidEmulatorManager {
 
         let userResult = try await userOut
         let sysResult = try await sysOut
-        return try uniqueInstalledApps(installedApps(user: userResult, system: sysResult))
+        let rows = try installedApps(user: userResult, system: sysResult)
+        try await verifyAppTarget(udid: udid, serial: serial)
+        return uniqueInstalledApps(rows)
     }
 
     // The two package queries can disagree during a refresh. Never offer an
@@ -82,6 +84,9 @@ nonisolated extension AndroidEmulatorManager {
                 message: "APK file does not exist or is not an .apk: \(apkURL.path)")
         }
 
+        // The sidebar has just checked its selection. A CLI request has
+        // only a cached port, which can now belong to a different AVD.
+        if expectedSerial == nil { try await verifyAppTarget(udid: udid, serial: serial) }
         let install = try await runProcess(
             executable: sdk.adbPath,
             arguments: ["-s", serial, "install", "-r", apkURL.path],
@@ -111,6 +116,18 @@ nonisolated extension AndroidEmulatorManager {
         }
         try await launchApp(udid: udid, bundleId: pkg, expectedSerial: serial)
         return pkg
+    }
+
+    private static func verifyAppTarget(udid: String, serial: String) async throws {
+        let name = try await runningAVDName(serial)
+        try Task.checkCancellation()
+        try validateAppTarget(udid: udid, serial: serial, runningName: name, cached: cachedSerial(for: udid))
+    }
+
+    static func validateAppTarget(udid: String, serial: String, runningName: String, cached: String?) throws {
+        guard avdName(from: udid) == runningName, cached == serial else {
+            throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "The selected emulator changed.")
+        }
     }
 
     private static func requireAndroidName(_ name: String) throws {
@@ -148,11 +165,7 @@ nonisolated extension AndroidEmulatorManager {
             ? launcherComponent(String(decoding: resolution.stdout, as: UTF8.self), package: bundleId) : nil
         let destination = component.map { ["-n", "'\($0)'"] } ?? target
         try Task.checkCancellation()
-        if expectedSerial != nil {
-            guard try await runningAVDName(serial) == avdName(from: udid), cachedSerial(for: udid) == serial else {
-                throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "The selected emulator changed.")
-            }
-        }
+        try await verifyAppTarget(udid: udid, serial: serial)
         let out = try await runProcess(
             executable: sdk.adbPath,
             arguments: shell + ["am", "start", "-W"] + intent + destination,
