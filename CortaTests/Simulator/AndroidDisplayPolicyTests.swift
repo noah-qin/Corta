@@ -65,13 +65,17 @@ struct AndroidDisplayPolicyTests {
         guard case let .wait(first) = gate.receive(empty: true) else { Issue.record("Expected hold"); return }
         #expect(gate.receive(empty: true) == .ignore)
         #expect(gate.receive(empty: false) == .publish)
-        #expect(!gate.confirm(first))
+        let afterFrame = gate.confirm(first)
+        #expect(!afterFrame)
         guard case let .wait(old) = gate.receive(empty: true) else { Issue.record("Expected hold"); return }
         gate.resubscribe()
-        #expect(!gate.confirm(old))
+        let afterRestart = gate.confirm(old)
+        #expect(!afterRestart)
         guard case let .wait(last) = gate.receive(empty: true) else { Issue.record("Expected hold"); return }
-        #expect(gate.confirm(last))
-        #expect(!gate.confirm(last))
+        let accepted = gate.confirm(last)
+        #expect(accepted)
+        let twice = gate.confirm(last)
+        #expect(!twice)
         #expect(gate.receive(empty: true) == .publish)
     }
 
