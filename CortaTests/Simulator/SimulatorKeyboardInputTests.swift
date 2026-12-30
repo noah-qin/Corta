@@ -195,3 +195,95 @@ extension SimulatorKeyboardInputTests {
         #expect(!panel.isVisible && !other.isVisible)
     }
 }
+
+extension SimulatorKeyboardInputTests {
+    @Test func androidKeepsEscapeSeparateFromTheBackButtonAndUsesOneFallbackPerStroke() {
+        typealias Manager = AndroidEmulatorManager
+        #expect(Manager.capturedKey(keyCode: 53, characters: "\u{1b}", modifiers: []) ==
+                .stroke(nil, adb: ["keyevent", "111"]))
+        #expect(Manager.capturedKey(keyCode: 51, characters: nil, modifiers: []) ==
+                .stroke(.key("Backspace", .press), adb: ["keyevent", "67"]))
+        #expect(Manager.capturedKey(keyCode: 117, characters: nil, modifiers: .function) ==
+                .stroke(.key("Delete", .press), adb: ["keyevent", "112"]))
+        #expect(Manager.capturedKey(keyCode: 18, characters: "1", modifiers: []) ==
+                .stroke(.text("1"), adb: ["text", "'1'"]))
+        #expect(Manager.capturedKey(keyCode: 49, characters: " ", modifiers: []) ==
+                .stroke(.text(" "), adb: ["text", "'%s'"]))
+        #expect(Manager.capturedKey(keyCode: 48, characters: "\t", modifiers: .shift) ==
+                .chord([.key("Shift", .down), .key("Tab", .press), .key("Shift", .up)]))
+    }
+
+    @Test func androidWithNoControlServiceRechecksCaptureBeforeUsingADB() async throws {
+        let serial = "no-endpoint-" + UUID().uuidString
+        let key = try #require(AndroidEmulatorManager.capturedKey(keyCode: 51, characters: nil, modifiers: []))
+        var checks = 0
+        await #expect(throws: CancellationError.self) {
+            try await key.send(serial: serial) {
+                checks += 1
+                if checks == 2 { throw CancellationError() }
+            }
+        }
+        #expect(checks == 2)
+    }
+
+    @Test func queuedKeyboardWorkIsOrderedAndCancelledWithItsEditor() async throws {
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 480),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let sidebar = SimulatorSidebarViewController()
+        sidebar.model.device = CortaIPCDevice(udid: UUID().uuidString, name: "Test", runtime: "iOS", state: "Booted")
+        panel.contentViewController = sidebar
+        sidebar.setKeyboardCapture(true)
+        defer { sidebar.setKeyboardCapture(false) }
+        let target = try #require(sidebar.model.actionTarget)
+        var events = [String]()
+        sidebar.enqueueKeystroke(target: target) {
+            events.append("start")
+            await Task.yield()
+            events.append("end")
+        }
+        sidebar.enqueueKeystroke(target: target) { events.append("next") }
+        await sidebar.keyboardDelivery?.value
+        #expect(events == ["start", "end", "next"])
+
+        sidebar.enqueueKeystroke(target: target) {
+            events.append("active")
+            do {
+                try await Task.sleep(for: .seconds(2))
+                events.append("stale")
+            } catch is CancellationError {
+                events.append("cancelled")
+            } catch { Issue.record(error) }
+        }
+        sidebar.enqueueKeystroke(target: target) { events.append("queued") }
+        let worker = try #require(sidebar.keyboardDelivery)
+        let deadline = ContinuousClock.now + .seconds(1)
+        while events.last != "active", ContinuousClock.now < deadline { await Task.yield() }
+        try #require(events.last == "active")
+        sidebar.setKeyboardCapture(false)
+        await worker.value
+        #expect(events == ["start", "end", "next", "active", "cancelled"])
+        #expect(!panel.isVisible)
+    }
+
+    @Test func switchingDevicesDropsQueuedKeystrokesEvenIfTheOriginalDeviceReturns() async throws {
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 480),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let sidebar = SimulatorSidebarViewController()
+        let original = CortaIPCDevice(udid: UUID().uuidString, name: "One", runtime: "iOS", state: "Booted")
+        sidebar.model.device = original
+        panel.contentViewController = sidebar
+        sidebar.setKeyboardCapture(true)
+        defer { sidebar.setKeyboardCapture(false) }
+        let target = try #require(sidebar.model.actionTarget)
+        let editor = try #require(sidebar.keyboardInput)
+        var delivered = 0
+        sidebar.enqueueKeystroke(target: target) { delivered += 1 }
+        sidebar.model.device = CortaIPCDevice(udid: UUID().uuidString, name: "Two", runtime: "iOS", state: "Booted")
+        sidebar.model.device = original
+        await sidebar.keyboardDelivery?.value
+        #expect(delivered == 0)
+        #expect(editor.keystrokes.isEmpty)
+        #expect(!sidebar.model.isCapturingKeyboard)
+        #expect(!panel.isVisible)
+    }
+}

@@ -21,8 +21,8 @@ import Synchronization
 
 /// Delivers touches and keys to a running emulator over gRPC.
 ///
-/// A single ordered stream carries gestures and keyboard input. Clipboard
-/// writes keep their unary acknowledgement before a subsequent paste.
+/// Gestures and held button transitions share an ordered stream. Captured
+/// strokes and clipboard writes wait for an individual acknowledgement.
 nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     static let shared = AndroidEmulatorInput()
 
@@ -55,16 +55,20 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         }
     }
 
-    private final class ClipboardRequest: Sendable {
+    private enum Delivery: Sendable {
+        case accepted, unavailable, failed
+    }
+
+    private final class InputRequest: Sendable {
         let cancelled = Mutex(false)
     }
 
     private struct Pending {
         let serial: String
         let event: Event
-        var result: (@Sendable (Bool) -> Void)?
+        var result: (@Sendable (Delivery) -> Void)?
         let onUnavailable: (@Sendable () -> Void)?
-        var clipboard: ClipboardRequest?
+        var request: InputRequest?
     }
 
     private static let logger = Logger(subsystem: "dev.noahqin.Corta", category: "android-input")
@@ -97,7 +101,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
 
     func invalidate(serial: String) {
         queue.async {
-            for item in self.pending where item.serial == serial { item.result?(false) }
+            for item in self.pending where item.serial == serial { item.result?(.failed) }
             self.pending.removeAll { $0.serial == serial }
             let state = self.held.removeValue(forKey: serial)
             if self.legacy.remove(serial) != nil, let state, let client = self.connections.removeValue(forKey: serial) {
@@ -122,8 +126,8 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     }
 
     private func enqueue(_ item: Pending) {
-        if case .touch(_, _, _, isDrag: true) = item.event, let last = pending.last,
-            last.serial == item.serial, case .touch(_, _, _, isDrag: true) = last.event
+        if item.request == nil, case .touch(_, _, _, isDrag: true) = item.event, let last = pending.last,
+            last.request == nil, last.serial == item.serial, case .touch(_, _, _, isDrag: true) = last.event
         {
             pending[pending.count - 1] = item
         } else {
@@ -134,20 +138,20 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
     private func sendNext() {
         guard inFlight == nil, !pending.isEmpty else { return }
         let item = pending.removeFirst()
-        if item.clipboard?.cancelled.withLock({ $0 }) == true {
-            item.result?(false)
+        if item.request?.cancelled.withLock({ $0 }) == true {
+            item.result?(.failed)
             queue.async { self.sendNext() }
             return
         }
         SimulatorFrameTrace.event("send \(ProcessInfo.processInfo.systemUptime)")
         guard let connection = connection(for: item.serial) else {
-            item.result?(false)
+            item.result?(.unavailable)
             item.onUnavailable?()
             queue.async { self.sendNext() }
             return
         }
 
-        if !legacy.contains(item.serial), let bytes = item.event.streamPayload {
+        if item.request == nil, !legacy.contains(item.serial), let bytes = item.event.streamPayload {
             let serial = item.serial
             let accepted = connection.input(bytes) { [weak self, weak connection] in
                 self?.queue.async { [weak self, weak connection] in
@@ -180,6 +184,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
 
     private func sendUnary(_ item: Pending, connection: AndroidGRPCConnection) {
         guard let (method, message) = item.event.unaryRequest else {
+            item.result?(.unavailable)
             item.onUnavailable?()
             queue.async { self.sendNext() }
             return
@@ -196,11 +201,11 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
                 // invalidate may already have balanced this input. A late
                 // response must not recreate held state on a new connection.
                 guard self.connections[serial] === connection else {
-                    item.result?(false)
+                    item.result?(.failed)
                     self.complete(request)
                     return
                 }
-                item.result?(succeeded)
+                item.result?(succeeded ? .accepted : .failed)
                 if succeeded {
                     self.held[serial, default: HeldInput()].record(item.event)
                 } else {
@@ -218,7 +223,7 @@ nonisolated final class AndroidEmulatorInput: @unchecked Sendable {
         let serial = item.serial
         queue.asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
             guard let self, self.inFlight == request else { return }
-            item.result?(false)
+            item.result?(.failed)
             if self.connections[serial] === connection {
                 self.recover(serial, after: connection)
                 connection.close()
@@ -300,16 +305,24 @@ nonisolated extension AndroidEmulatorInput.Event {
 
 nonisolated extension AndroidEmulatorInput {
     func setClipboard(serial: String, text: String) async throws {
-        let request = ClipboardRequest()
-        let sent: Bool = await withTaskCancellationHandler {
+        guard try await submit(serial: serial, event: .clipboard(text)) else {
+            throw CortaIPCError(code: "INPUT_UNAVAILABLE", message: "Android clipboard service unavailable.")
+        }
+    }
+
+    /// False means no request was sent. A timeout or disconnect can happen
+    /// after the guest acted, so a caller must never replay it through ADB.
+    func submit(serial: String, event: Event) async throws -> Bool {
+        let request = InputRequest()
+        let result: Delivery = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 queue.async {
                     guard !request.cancelled.withLock({ $0 }) else {
-                        continuation.resume(returning: false)
+                        continuation.resume(returning: .failed)
                         return
                     }
-                    self.enqueue(Pending(serial: serial, event: .clipboard(text),
-                        result: { continuation.resume(returning: $0) }, onUnavailable: nil, clipboard: request))
+                    self.enqueue(Pending(serial: serial, event: event,
+                        result: { continuation.resume(returning: $0) }, onUnavailable: nil, request: request))
                     self.sendNext()
                 }
             }
@@ -317,14 +330,17 @@ nonisolated extension AndroidEmulatorInput {
             request.cancelled.withLock { $0 = true }
             self.queue.async {
                 // An in-flight write still owns the queue until its acknowledgement.
-                if let index = self.pending.firstIndex(where: { $0.clipboard === request }) {
-                    self.pending.remove(at: index).result?(false)
+                if let index = self.pending.firstIndex(where: { $0.request === request }) {
+                    self.pending.remove(at: index).result?(.failed)
                 }
             }
         }
         try Task.checkCancellation()
-        guard sent else {
-            throw CortaIPCError(code: "INPUT_UNAVAILABLE", message: "Android clipboard service unavailable.")
+        switch result {
+        case .accepted: return true
+        case .unavailable: return false
+        case .failed:
+            throw CortaIPCError(code: "INPUT_UNAVAILABLE", message: "Android did not confirm input.")
         }
     }
 }

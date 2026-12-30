@@ -240,35 +240,57 @@ nonisolated extension AndroidEmulatorManager {
         }
     }
 
-    static func sendMacKeyEvent(
-        udid: String, keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags,
-        unmodified: String? = nil
-    ) {
-        let special = SimulatorEditingKey(rawValue: keyCode)?.android
+    enum CapturedKey: Equatable, Sendable {
+        case chord([AndroidEmulatorInput.Event])
+        case stroke(AndroidEmulatorInput.Event?, adb: [String])
 
-        if let chord = keyChord(key: special?.key ?? unmodified, modifiers: modifiers, special: special != nil) {
-            if let serial = cachedSerial(for: udid) {
-                AndroidEmulatorInput.shared.send(serial: serial, chord)
+        func send(serial: String, verify: @MainActor @Sendable () throws -> Void) async throws {
+            try Task.checkCancellation()
+            try await verify()
+            switch self {
+            case .chord(let events):
+                AndroidEmulatorInput.shared.send(serial: serial, events)
+            case .stroke(let event, let command):
+                if let event, try await AndroidEmulatorInput.shared.submit(serial: serial, event: event) {
+                    break
+                }
+                try Task.checkCancellation()
+                try await verify()
+                try await AndroidEmulatorManager.runADBInput(serial: serial, command)
+                return
             }
-            return
+            // An emulator ACK confirms injection, not the IME's edit. Keep
+            // successive text and control events out of the same IME batch.
+            try await Task.sleep(for: .milliseconds(35))
+        }
+    }
+
+    static func capturedKey(
+        keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags,
+        unmodified: String? = nil
+    ) -> CapturedKey? {
+        let key = SimulatorEditingKey(rawValue: keyCode)
+        let special = key?.android
+        if let chord = keyChord(key: special?.key ?? unmodified, modifiers: modifiers, special: special != nil) {
+            return .chord(chord)
         }
         if let special {
-            sendKey(udid: udid, key: special.key, action: .press, fallbackKeyCode: special.keyCode)
-            return
+            // The emulator accepts Escape over gRPC but can consume it
+            // before the guest. Send one KEYCODE_ESCAPE directly instead.
+            return .stroke(key == .escape ? nil : .key(special.key, .press),
+                           adb: ["keyevent", String(special.keyCode)])
         }
         guard !modifiers.contains(.command), !modifiers.contains(.control),
             let characters
-        else { return }
+        else { return nil }
         let text = printableASCII(characters)
-        guard !text.isEmpty else { return }
-        dispatch(udid: udid, .text(text)) { serial in
-            // `input text` runs in the device's shell: quote it, and spell
-            // spaces the way `input` expects.
-            let escaped = text
-                .replacingOccurrences(of: "'", with: "'\\''")
-                .replacingOccurrences(of: " ", with: "%s")
-            Task { try? await runADBInput(serial: serial, ["text", "'\(escaped)'"]) }
-        }
+        guard !text.isEmpty else { return nil }
+        // ADB runs on the guest shell. Quote it and spell spaces the way
+        // input expects, even for a single printable character.
+        let escaped = text
+            .replacingOccurrences(of: "'", with: "'\\''")
+            .replacingOccurrences(of: " ", with: "%s")
+        return .stroke(.text(text), adb: ["text", "'\(escaped)'"])
     }
 
     /// Send a complete chord as one ordered batch. No host modifier is

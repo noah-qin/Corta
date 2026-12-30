@@ -68,6 +68,7 @@ final class SimulatorKeyboardInput: NSTextView {
     var modifierDevice: String?
     weak var previousResponder: NSResponder?
     var onCommit: ((String) -> Void)?
+    var keystrokes: [@MainActor () async -> Void] = []
     private var didCommit = false
     private var finishingCommit = false
     private var interpretedKeys = Set<UInt16>()
@@ -147,6 +148,7 @@ final class SimulatorKeyboardInput: NSTextView {
 
     func detach() {
         onCommit = nil
+        keystrokes.removeAll()
         inputContext?.discardMarkedText()
         unmarkText()
         string = ""

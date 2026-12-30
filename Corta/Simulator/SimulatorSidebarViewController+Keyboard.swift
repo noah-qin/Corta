@@ -110,8 +110,8 @@ extension SimulatorSidebarViewController {
             guard let editor else { return }
             do {
                 if target.isAndroid, text.utf8.count == 1, AndroidEmulatorManager.printableASCII(text) == text {
-                    AndroidEmulatorManager.sendMacKeyEvent(
-                        udid: target.udid, keyCode: 0, characters: text, modifiers: [], unmodified: text)
+                    let key = AndroidEmulatorManager.capturedKey(keyCode: 0, characters: text, modifiers: [])
+                    await self?.sendAndroidKey(key, target: target)
                 } else {
                     try await SimulatorAutomation.input(text, udid: target.udid) { [weak self, weak editor] in
                         guard let editor, self?.keyboardInput === editor, self?.model.actionTarget == target else {
@@ -126,13 +126,25 @@ extension SimulatorSidebarViewController {
         }
     }
 
-    private func enqueueKeystroke(target: SimulatorActionTarget, action: @escaping @MainActor () async -> Void) {
-        let previous = keyboardDelivery
-        keyboardDelivery = Task { [weak self, weak editor = keyboardInput] in
-            await previous?.value
-            guard let editor, !Task.isCancelled, self?.keyboardInput === editor,
-                self?.model.actionTarget == target else { return }
-            await action()
+    /// Keep one cancellable worker per capture. Cancelling only the last
+    /// queued key would leave a previous paste or fallback running.
+    func enqueueKeystroke(target: SimulatorActionTarget, action: @escaping @MainActor () async -> Void) {
+        guard let editor = keyboardInput, model.actionTarget == target else { return }
+        editor.keystrokes.append(action)
+        guard keyboardDelivery == nil else { return }
+        keyboardDelivery = Task { [weak self, weak editor] in
+            guard let editor else { return }
+            defer {
+                if self?.keyboardInput === editor {
+                    self?.keyboardDelivery = nil
+                    if self?.model.actionTarget != target { self?.setKeyboardCapture(false) }
+                }
+            }
+            while !editor.keystrokes.isEmpty, !Task.isCancelled, self?.keyboardInput === editor,
+                self?.model.actionTarget == target {
+                let next = editor.keystrokes.removeFirst()
+                await next()
+            }
         }
     }
 
@@ -187,20 +199,35 @@ extension SimulatorSidebarViewController {
         }
     }
 
+    private func sendAndroidKey(_ key: AndroidEmulatorManager.CapturedKey?, target: SimulatorActionTarget) async {
+        guard let key, let editor = keyboardInput else { return }
+        do {
+            guard let serial = target.androidSerial else {
+                throw CortaIPCError(code: "NO_BOOTED_DEVICE", message: "Android emulator is not running.")
+            }
+            try await key.send(serial: serial) { [weak self, weak editor] in
+                guard let editor, self?.keyboardInput === editor, self?.model.actionTarget == target else {
+                    throw CancellationError()
+                }
+            }
+        } catch {
+            guard keyboardInput === editor, model.actionTarget == target else { return }
+            model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+        }
+    }
+
     private func sendCapturedKey(_ event: NSEvent, target: SimulatorActionTarget) async {
         if target.isAndroid {
             if event.type == .keyDown {
-                AndroidEmulatorManager.sendMacKeyEvent(
-                    udid: target.udid,
-                    keyCode: event.keyCode,
-                    characters: event.characters,
-                    modifiers: event.modifierFlags,
-                    unmodified: event.charactersIgnoringModifiers)
+                let key = AndroidEmulatorManager.capturedKey(
+                    keyCode: event.keyCode, characters: event.characters,
+                    modifiers: event.modifierFlags, unmodified: event.charactersIgnoringModifiers)
+                await sendAndroidKey(key, target: target)
             }
             return
         }
-        // Modern CoreSimulator drops legacy Indigo keyboard events.
-        // Use the same ordered, balanced keyboard transport as typed text.
+        // Keep text and editing keys on one keyboard connection. A legacy
+        // client can compete with the DTU channel for the same device.
         if SimulatorDTUHIDClient.isRequired {
             guard let usage = SimulatorKeyboardInput.keyboardUsage(for: event) else { return }
             let editor = keyboardInput
