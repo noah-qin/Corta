@@ -137,14 +137,14 @@ public enum Selection {
         }
     }
 
-    /// The range one click at `point` selects: the cell itself, the word
+    /// The range one click at `point` selects: the glyph itself, the word
     /// under it, or the whole logical line, following wraps.
     public static func range(
         at point: SelectionPoint, unit: SelectionUnit, in grid: Grid
     ) -> SelectionRange {
         switch unit {
         case .character:
-            return SelectionRange(anchor: point, head: point)
+            return glyph(at: point, in: line(at: point.row, in: grid)).range
         case .word:
             return wordRange(at: point, in: grid)
         case .logicalLine:
@@ -158,22 +158,11 @@ public enum Selection {
     public static func range(
         from anchor: SelectionPoint, to head: SelectionPoint, unit: SelectionUnit, in grid: Grid
     ) -> SelectionRange {
-        switch unit {
-        case .character:
-            return SelectionRange(anchor: anchor, head: head)
-        case .word:
-            let anchorRange = wordRange(at: anchor, in: grid)
-            let headRange = wordRange(at: head, in: grid)
-            return SelectionRange(
-                start: min(anchorRange.start, headRange.start),
-                end: max(anchorRange.end, headRange.end))
-        case .logicalLine:
-            let anchorRange = logicalLineRange(at: anchor, in: grid)
-            let headRange = logicalLineRange(at: head, in: grid)
-            return SelectionRange(
-                start: min(anchorRange.start, headRange.start),
-                end: max(anchorRange.end, headRange.end))
-        }
+        let anchorRange = range(at: anchor, unit: unit, in: grid)
+        let headRange = range(at: head, unit: unit, in: grid)
+        return SelectionRange(
+            start: min(anchorRange.start, headRange.start),
+            end: max(anchorRange.end, headRange.end))
     }
 
     /// The selected text, as copy puts it on the clipboard.
@@ -282,42 +271,59 @@ public enum Selection {
         row < 0 ? grid.scrollback[grid.scrollback.count + row] : grid.line(row)
     }
 
-    /// True when `row` continues the logical line begun on the row above it.
-    private static func continues(fromAbove row: Int, in grid: Grid) -> Bool {
-        line(at: row - 1, in: grid).wrapped
-    }
-
-    private static func scalar(at point: SelectionPoint, in grid: Grid) -> UInt32 {
-        line(at: point.row, in: grid)[point.column].scalar
-    }
-
-    /// The word under `point`, expanded across soft-wrap boundaries in both
-    /// directions. A click on a non-word character selects that one cell.
-    private static func wordRange(at point: SelectionPoint, in grid: Grid) -> SelectionRange {
-        guard isWordScalar(scalar(at: point, in: grid)) else {
-            return SelectionRange(anchor: point, head: point)
-        }
+    /// A mouse can land on either half. Keep the pair together here so exact
+    /// cell ranges, including rectangular selections, keep their own bounds.
+    private static func glyph(at point: SelectionPoint, in line: Line) -> (range: SelectionRange, scalar: UInt32) {
         var start = point
-        while true {
-            var left = SelectionPoint(row: start.row, column: start.column - 1)
-            if left.column < 0 {
-                guard continues(fromAbove: start.row, in: grid) else { break }
-                left = SelectionPoint(row: start.row - 1, column: grid.columns - 1)
-            }
-            guard isWordScalar(scalar(at: left, in: grid)) else { break }
-            start = left
+        if start.column > 0, line[start.column].attributes.contains(.wideSpacer),
+            line[start.column - 1].attributes.contains(.wide)
+        {
+            start.column -= 1
         }
-        var end = point
-        while true {
-            var right = SelectionPoint(row: end.row, column: end.column + 1)
-            if right.column >= grid.columns {
-                guard line(at: end.row, in: grid).wrapped, end.row < grid.rows - 1 else { break }
-                right = SelectionPoint(row: end.row + 1, column: 0)
-            }
-            guard isWordScalar(scalar(at: right, in: grid)) else { break }
-            end = right
+        let cell = line[start.column]
+        var end = start
+        if cell.attributes.contains(.wide), line[start.column + 1].attributes.contains(.wideSpacer) {
+            end.column += 1
         }
-        return SelectionRange(start: start, end: end)
+        return (SelectionRange(start: start, end: end), cell.scalar)
+    }
+
+    /// Step over whole glyphs in both directions. A wide wrap may leave
+    /// unused space at the margin, beyond the line's last text cell.
+    private static func wordRange(at point: SelectionPoint, in grid: Grid) -> SelectionRange {
+        let origin = line(at: point.row, in: grid)
+        let hit = glyph(at: point, in: origin)
+        guard isWordScalar(hit.scalar) else { return hit.range }
+        var word = hit.range
+        var row = origin
+        while true {
+            var left = word.start
+            if left.column == 0 {
+                left.row -= 1
+                row = line(at: left.row, in: grid)
+                guard row.wrapped, row.textCount > 0 else { break }
+                left.column = min(row.textCount, grid.columns)
+            }
+            left.column -= 1
+            let previous = glyph(at: left, in: row)
+            guard isWordScalar(previous.scalar) else { break }
+            word.start = previous.range.start
+        }
+        row = origin
+        while true {
+            var right = word.end
+            right.column += 1
+            if right.column >= min(row.textCount, grid.columns) {
+                guard row.wrapped, right.row < grid.rows - 1 else { break }
+                right.row += 1
+                right.column = 0
+                row = line(at: right.row, in: grid)
+            }
+            let next = glyph(at: right, in: row)
+            guard isWordScalar(next.scalar) else { break }
+            word.end = next.range.end
+        }
+        return word
     }
 
     /// The logical line containing `point`: from the first row of the wrap
