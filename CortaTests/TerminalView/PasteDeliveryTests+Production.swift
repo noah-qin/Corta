@@ -69,4 +69,32 @@ extension PasteDeliveryTests {
         host.commands.deliver("same job", risks: [], delivery: previous)
         #expect(log.discarded == 2 && log.sent == 1)
     }
+
+    @Test func ordinaryPasteSuppressionIsScopedToOnePaneAndNeverBypassesProtectedTargets() throws {
+        let (suppressedHost, suppressedSession) = try live()
+        let (siblingHost, siblingSession) = try live()
+        defer {
+            suppressedSession.stop()
+            siblingSession.stop()
+        }
+        var suppressedPrompts = 0
+        var siblingPrompts = 0
+        suppressedHost.commands.suppressPasteWarnings = true
+        suppressedHost.commands.pasteWarningAnswer = { _ in suppressedPrompts += 1; return false }
+        siblingHost.commands.pasteWarningAnswer = { _ in siblingPrompts += 1; return false }
+
+        let suppressedLog = Log()
+        paste("sudo echo one\ntwo", into: suppressedHost, log: suppressedLog)
+        #expect(suppressedPrompts == 0 && suppressedLog.sent == 1 && suppressedLog.discarded == 0)
+
+        let siblingLog = Log()
+        paste("sudo echo one\ntwo", into: siblingHost, log: siblingLog)
+        #expect(!siblingHost.commands.suppressPasteWarnings)
+        #expect(siblingPrompts == 1 && siblingLog.sent == 0 && siblingLog.discarded == 1)
+
+        suppressedHost.protectedDestination = .connected("api", .production)
+        let protectedLog = Log()
+        paste("one line", into: suppressedHost, log: protectedLog)
+        #expect(suppressedPrompts == 1 && protectedLog.sent == 0 && protectedLog.discarded == 1)
+    }
 }
