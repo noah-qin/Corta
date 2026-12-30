@@ -116,6 +116,44 @@ struct SearchStabilityTests {
     }
 }
 
+@MainActor
+struct ScrollAnchorTests {
+    @Test func followsTheSameLineUntilItIsEvicted() {
+        var terminal = Terminal(rows: 4, columns: 20, scrollbackLimit: 5)
+        terminal.feed(Array("0\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7".utf8))
+        let pane = TerminalPaneViewController()
+        pane.scrollOffset = 2
+        pane.scrollAnchorTotalPushed = terminal.grid.scrollback.totalPushed
+
+        let steps = [("\r\n8\r\n9", 4, "2"), ("\r\n10\r\n11\r\n12", 5, "4"), ("\r\n13", 5, "5")]
+        for (lines, expectedOffset, first) in steps {
+            terminal.feed(Array(lines.utf8))
+            pane.updateScrollAnchor(for: terminal.grid, hasOutput: true)
+            #expect(pane.scrollOffset == expectedOffset)
+            #expect(pane.scrollAnchorTotalPushed == terminal.grid.scrollback.totalPushed)
+            let snapshot = TerminalAccessibilitySnapshot(
+                grid: terminal.grid, selection: nil, scrollOffset: pane.scrollOffset)
+            #expect(snapshot.text.hasPrefix(first + "\n"))
+        }
+    }
+
+    @Test func clearingHistoryReturnsToLiveOutputEvenWithoutAnotherPush() {
+        var terminal = Terminal(rows: 4, columns: 20, scrollbackLimit: 5)
+        terminal.feed(Array("0\r\n1\r\n2\r\n3\r\n4".utf8))
+        let pane = TerminalPaneViewController()
+        pane.scrollOffset = 1
+        pane.scrollAnchorTotalPushed = terminal.grid.scrollback.totalPushed
+        terminal.grid.clearScrollback()
+        pane.updateScrollAnchor(for: terminal.grid, hasOutput: false)
+        #expect(pane.scrollOffset == 0)
+        #expect(pane.scrollAnchorTotalPushed == nil)
+        terminal.feed(Array("\r\n5".utf8))
+        pane.updateScrollAnchor(for: terminal.grid, hasOutput: true)
+        #expect(pane.scrollOffset == 0)
+        #expect(pane.scrollAnchorTotalPushed == nil)
+    }
+}
+
 /// The scroll-position pill: what it says, and that it says it in words.
 @MainActor
 struct ScrollPositionIndicatorTests {
