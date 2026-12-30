@@ -134,4 +134,50 @@ struct PaneSearchOlderLinesReliabilityTests {
         #expect(outcome.matches.count == 5)
         #expect(outcome.status == .incomplete)
     }
+
+    @Test("older-lines scan interrupted by query change, bar close, or session switch discards late batch",
+          arguments: ["replaceQuery", "closeBar", "switchSession"])
+    func olderLinesScanInterruptedByChangeDiscardsLateBatch(_ change: String) async throws {
+        let host = makeHost()
+        defer { host.search.close() }
+        host.print("OLD_HIT\r\n")
+        for idx in 0..<25 { host.print("filler \(idx)\r\n") }
+
+        host.search.show()
+        host.search.regex = true
+        host.search.regexTimeBudget = .seconds(5)
+        let field = try #require(host.search.field)
+        field.stringValue = "OLD_HIT"
+        let resume = host.terminal.grid.documentRowRange.lowerBound + 5
+        host.search.noteOlderSearch(
+            .init(matches: [], status: .incomplete, resumeRow: resume),
+            totalPushed: host.terminal.grid.scrollback.totalPushed)
+
+        let entered = Mutex(false)
+        let release = Mutex(false)
+        defer { release.withLock { $0 = true } }
+        host.search.sweepGate = {
+            entered.withLock { $0 = true }
+            while !release.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.005) }
+        }
+        host.search.searchOlderLines()
+        let olderTask = try #require(host.search.task)
+        #expect(await waitUntil { entered.withLock { $0 } })
+
+        host.search.sweepGate = nil
+        switch change {
+        case "replaceQuery":
+            field.stringValue = "ABSENT"
+            host.search.updateResults(scrollsToMatch: false)
+        case "closeBar":
+            host.search.close()
+        default:
+            host.searchSessionID = UUID()
+        }
+        release.withLock { $0 = true }
+        await olderTask.value
+        #expect(await waitUntil { host.search.task == nil })
+        #expect(host.search.matches.isEmpty)
+        if change == "closeBar" { #expect(host.search.bar == nil) }
+    }
 }

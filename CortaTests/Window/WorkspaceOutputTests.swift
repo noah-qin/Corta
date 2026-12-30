@@ -150,4 +150,43 @@ struct WorkspaceOutputTests {
         await model.task?.value
         #expect(model.rows.isEmpty)
     }
+
+    @Test func failedOutputPaginationCrossesOneHundredWithOverlongLineAndStaleTextRejection() async throws {
+        var terminal = Terminal(rows: 12, columns: 60, scrollbackLimit: 2_000)
+        for index in 1...101 {
+            terminal.feed(Array("\u{1B}]133;A\u{7}$ cmd \(index)\r\n\u{1B}]133;C\u{7}fail \(index)\r\n".utf8))
+            if index == 50 {
+                terminal.feed(Array((String(repeating: "x", count: 17_000) + "fail\r\n").utf8))
+            }
+            terminal.feed(Array("\u{1B}]133;D;1\u{7}".utf8))
+        }
+        terminal.feed(Array("\u{1B}]133;A\u{7}$ stop\r\n\u{1B}]133;C\u{7}fail 130\r\n\u{1B}]133;D;130\u{7}".utf8))
+        terminal.feed(Array("\u{1B}]133;A\u{7}$ ok\r\n\u{1B}]133;C\u{7}fail 0\r\n\u{1B}]133;D;0\u{7}".utf8))
+
+        let source = WorkspaceOutput(terminal.grid, records: terminal.commandRecords)
+        let first = source.scan("fail", filter: .failed, cursor: nil, limit: 100) { false }
+        try #require(first.lines.hits.count == 100)
+        #expect(first.lines.skippedLongLines)
+        let cursor = try #require(first.lines.older)
+        let firstRows = Set(first.lines.hits.map(\.rowNumber))
+
+        let second = source.scan("fail", filter: .failed, cursor: cursor, limit: 100) { false }
+        #expect(second.lines.hits.map(\.excerpt) == ["fail 1"])
+        #expect(second.lines.older == nil)
+        #expect(second.lines.hits.allSatisfy { !firstRows.contains($0.rowNumber) })
+
+        let oldestHit = try #require(second.lines.hits.first)
+        let oldestCommand = try #require(second.commands[oldestHit.rowNumber])
+        #expect(await source.text(oldestCommand, hit: oldestHit, query: "fail") == "fail 1")
+
+        terminal.feed(Array("\u{1B}[?1049h".utf8))
+        let alternate = WorkspaceOutput(terminal.grid, records: terminal.commandRecords)
+        #expect(await alternate.text(oldestCommand, hit: oldestHit, query: "fail") == nil)
+
+        terminal.feed(Array("\u{1B}[?1049l".utf8))
+        terminal.grid.clearScrollback()
+        let cleared = WorkspaceOutput(terminal.grid, records: terminal.commandRecords)
+        #expect(await cleared.text(oldestCommand, hit: oldestHit, query: "fail") == nil)
+        #expect(cleared.scan("fail", filter: .failed, cursor: cursor, limit: 100) { false }.lines.expired)
+    }
 }
