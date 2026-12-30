@@ -240,6 +240,22 @@ nonisolated extension AndroidEmulatorManager {
         }
     }
 
+    static func supportsKeyDuration(_ help: String) -> Bool {
+        help.split(whereSeparator: \.isNewline).contains { line in
+            line.trimmingCharacters(in: .whitespaces).hasPrefix("keyevent ") && line.contains("--duration ")
+        }
+    }
+
+    /// Probe before the first Return, never by trying a press and replaying it.
+    static func supportsKeyDuration(serial: String) async -> Bool {
+        guard let sdk = AndroidSDKLocator.locate(),
+            let output = try? await runProcess(
+                executable: sdk.adbPath, arguments: ["-s", serial, "shell", "input", "help"],
+                environment: sdk.environment, timeoutSeconds: 2),
+            output.status == 0 else { return false }
+        return supportsKeyDuration(String(decoding: output.stdout + output.stderr, as: UTF8.self))
+    }
+
     enum CapturedKey: Equatable, Sendable {
         case chord([AndroidEmulatorInput.Event])
         case stroke(AndroidEmulatorInput.Event?, adb: [String])
@@ -297,17 +313,18 @@ nonisolated extension AndroidEmulatorManager {
 
     static func capturedKey(
         keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags,
-        unmodified: String? = nil
+        unmodified: String? = nil, holdEnter: Bool = false
     ) -> CapturedKey? {
         let key = SimulatorEditingKey(rawValue: keyCode)
         if let chord = keyChord(key: key?.android.key ?? unmodified, modifiers: modifiers, special: key != nil) {
             return .chord(chord)
         }
         if let key {
-            // The emulator can consume Escape before the app sees it. An
-            // atomic Enter press can reach the field as key-up alone after
-            // IME processing. Deliver these actions once via Android input.
-            let command = ["keyevent", String(key.android.keyCode)]
+            // The emulator can consume Escape. An immediate Enter key-up
+            // can overtake key-down between the IME and the activity.
+            // Send one Android input command with a short dwell if supported.
+            let hold = key.isEnter && holdEnter ? ["--duration", "40"] : []
+            let command = ["keyevent"] + hold + [String(key.android.keyCode)]
             if key == .escape || key.isEnter { return .stroke(nil, adb: command) }
             return .stroke(.key(key.android.key, .press), adb: command)
         }

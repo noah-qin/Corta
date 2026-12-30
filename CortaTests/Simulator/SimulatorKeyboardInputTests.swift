@@ -241,6 +241,21 @@ extension SimulatorKeyboardInputTests {
                 .chord([.key("Shift", .down), .key("Tab", .press), .key("Shift", .up)]))
     }
 
+    @Test func androidHoldsOnlyUnmodifiedReturnWhenKeyeventSupportsDuration() {
+        typealias Manager = AndroidEmulatorManager
+        #expect(Manager.supportsKeyDuration("  keyevent [--longpress|--duration <duration in ms>] <key> ..."))
+        #expect(!Manager.supportsKeyDuration("  keyevent [--longpress] <key> ...\n  swipe --duration <ms>"))
+        #expect(!Manager.supportsKeyDuration(""))
+        for code: UInt16 in [36, 76] {
+            let key = Manager.capturedKey(keyCode: code, characters: nil, modifiers: [], holdEnter: true)
+            #expect(key == .stroke(nil, adb: ["keyevent", "--duration", "40", "66"]))
+            let shifted = Manager.capturedKey(keyCode: code, characters: nil, modifiers: .shift, holdEnter: true)
+            #expect(shifted?.adb == ["keycombination", "59", "66"])
+        }
+        let backspace = Manager.capturedKey(keyCode: 51, characters: nil, modifiers: [], holdEnter: true)
+        #expect(backspace == .stroke(.key("Backspace", .press), adb: ["keyevent", "67"]))
+    }
+
     @Test func androidWithNoControlServiceKeepsModifiersAndChecksBeforeTheWholeChord() async throws {
         typealias Manager = AndroidEmulatorManager
         let select = try #require(Manager.capturedKey(keyCode: 123, characters: nil, modifiers: .shift))

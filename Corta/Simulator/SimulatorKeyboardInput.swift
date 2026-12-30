@@ -66,6 +66,7 @@ nonisolated enum SimulatorEditingKey: UInt16, CaseIterable {
 @MainActor
 final class SimulatorKeyboardInput: NSTextView {
     var modifierDevice: String?
+    var androidSupportsKeyDuration: Bool?
     weak var previousResponder: NSResponder?
     var onCommit: ((String) -> Void)?
     var keystrokes: [(isRelease: Bool, send: @MainActor () async throws -> Void)] = []

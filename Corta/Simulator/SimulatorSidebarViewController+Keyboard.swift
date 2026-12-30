@@ -230,12 +230,16 @@ extension SimulatorSidebarViewController {
 
     private func sendCapturedKey(_ event: NSEvent, target: SimulatorActionTarget) async throws {
         if target.isAndroid {
-            if event.type == .keyDown {
-                let key = AndroidEmulatorManager.capturedKey(
-                    keyCode: event.keyCode, characters: event.characters,
-                    modifiers: event.modifierFlags, unmodified: event.charactersIgnoringModifiers)
-                try await sendAndroidKey(key, target: target)
+            guard event.type == .keyDown, let editor = keyboardInput else { return }
+            if editor.androidSupportsKeyDuration == nil, let serial = target.androidSerial,
+                SimulatorEditingKey(rawValue: event.keyCode)?.isEnter == true,
+                event.modifierFlags.isDisjoint(with: [.shift, .control]) {
+                editor.androidSupportsKeyDuration = await AndroidEmulatorManager.supportsKeyDuration(serial: serial)
             }
+            let key = AndroidEmulatorManager.capturedKey(
+                keyCode: event.keyCode, characters: event.characters, modifiers: event.modifierFlags,
+                unmodified: event.charactersIgnoringModifiers, holdEnter: editor.androidSupportsKeyDuration == true)
+            try await sendAndroidKey(key, target: target)
             return
         }
         // Keep text and editing keys on one keyboard connection. A legacy
