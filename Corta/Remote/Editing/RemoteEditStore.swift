@@ -463,6 +463,32 @@ extension RemoteEditStore {
         return .copies(persisted.copies)
     }
 
+    /// Retry only a failed initial read. Missing or invalid files must not
+    /// turn an unknown inventory into an empty, writable store.
+    func retryManifestRead() async {
+        guard manifestReadError != nil, copies.isEmpty, !cleaning, manifestWriteError == nil,
+            let stamp = CopyStamp(manifestURL) else { return }
+        let start = revision
+        guard let recovered = await Self.recoveredCopies(at: manifestURL),
+            !Task.isCancelled, revision == start, !cleaning, manifestWriteError == nil,
+            stamp == CopyStamp(manifestURL) else { return }
+        copies = recovered
+        manifestReadError = nil
+    }
+
+    @concurrent
+    private static func recoveredCopies(at url: URL) async -> [String: RemoteCopy]? {
+        guard case .copies(let stored) = read(url) else { return nil }
+        let root = url.deletingLastPathComponent()
+        let prefix = root.standardized.path + "/"
+        var records: [String: RemoteCopy] = [:]
+        for copy in stored {
+            guard root.appendingPathComponent(copy.localFile).standardized.path.hasPrefix(prefix),
+                records.updateValue(copy, forKey: copy.id) == nil else { return nil }
+        }
+        return records
+    }
+
     /// A manifest read ahead, with the file's identity when it was read.
     private nonisolated struct Prefetched: Sendable {
         let url: URL

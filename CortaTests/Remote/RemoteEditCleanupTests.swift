@@ -19,6 +19,30 @@ import Testing
 @testable import Corta
 
 extension RemoteEditStoreTests {
+    @Test("Refresh recovers a repaired manifest after an unreadable first load without restarting")
+    func repairedManifestAfterInitialFailure() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = RemoteEditStore(rootURL: root)
+        let copy = try stage(original, "recover")
+        await original.finishManifestWrites()
+        let url = original.manifestURL
+        let good = try Data(contentsOf: url)
+        try Data("{".utf8).write(to: url)
+        let store = RemoteEditStore(rootURL: root)
+        #expect(await store.inventory() == nil)
+        try FileManager.default.removeItem(at: url)
+        #expect(await store.inventory() == nil)
+        #expect(store.manifestReadError != nil)
+        try good.write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        #expect(await store.inventory()?.count == 1)
+        #expect(store.manifestReadError == nil)
+        #expect(store.copies[copy.id] == copy)
+        #expect(try Data(contentsOf: url) == good)
+        #expect(try Data(contentsOf: store.localURL(for: copy)) == Data("base".utf8))
+    }
+
     @Test("project review does not clean or rewrite a matching copy")
     func projectReviewLeavesCleanupAlone() async throws {
         let root = try makeTempDirectory()

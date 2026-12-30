@@ -178,6 +178,7 @@ extension RemoteEditStore {
     ) async -> (inventory: Inventory, items: [RemoteProjectCopy])? {
         await finishMaintenance()
         await finishManifestWrites()
+        await retryManifestRead()
         let start = revision
         let manifest = CopyStamp(manifestURL)
         guard !cleaning, !preservesNewerManifest, manifestReadError == nil, manifestWriteError == nil,
