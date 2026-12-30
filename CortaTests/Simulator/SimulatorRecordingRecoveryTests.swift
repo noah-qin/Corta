@@ -63,3 +63,99 @@ struct SimulatorRecordingRecoveryTests {
         #expect(try Data(contentsOf: entry.local) == Data("recovery".utf8))
     }
 }
+
+extension SimulatorRecordingRecoveryTests {
+    @Test func emptyCaptureAndTooLargeAreDifferentFailures() async throws {
+        let entry = try recordings.reserve(device, owner: owner, destination: destination)
+        defer { try? FileManager.default.removeItem(at: entry.local.deletingLastPathComponent()) }
+        try Data().write(to: entry.local)
+        do {
+            try await SimulatorRecordings.validateAndPublish(entry.local, to: destination)
+            Issue.record("An empty file was published")
+        } catch let error as CortaIPCError {
+            #expect(error.code == "RECORD_EMPTY")
+        }
+        try SimulatorRecordings.validateSize(1_073_741_824)
+        #expect(throws: CocoaError.self) { try SimulatorRecordings.validateSize(1_073_741_825) }
+    }
+
+    // A private executable emulates ADB. No SDK lookup, emulator or daemon.
+    private func prepareTransfer() throws -> SimulatorRecordings.Session {
+        let entry = try recordings.reserve(device, owner: owner, destination: destination)
+        let root = entry.local.deletingLastPathComponent()
+        let executable = root.appendingPathComponent("fixture")
+        let script = """
+            #!/bin/sh
+            set -eu
+            cd "$ANDROID_HOME"
+            [ "$1" = -s ] && [ "$2" = emulator-0000 ] || exit 55
+            case "$3" in
+                emu) /bin/cat avd ;;
+                shell)
+                    case "$4" in
+                        *"rm -f"*) echo cleanup >> log ;;
+                        *"stat -c"*"\(entry.remote)"*) /bin/cat stamp ;;
+                        *) exit 56 ;;
+                    esac ;;
+                pull)
+                    [ "$4" = "\(entry.remote)" ] || exit 57
+                    echo pull >> log
+                    /bin/cp movie "$5" ;;
+                *) exit 58 ;;
+            esac
+            """
+        try script.write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        let sdk = AndroidSDKPaths(sdkRoot: root, adbPath: executable.path,
+            emulatorPath: "", aapt2Path: nil, avdRootDirectory: root)
+        entry.android = AndroidRecording(sdk: sdk, serial: "emulator-0000", avd: "Fixture", remote: entry.remote)
+        entry.androidFileID = "1:2"
+        entry.process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try entry.process.run()
+        entry.process.waitUntilExit()
+        entry.state = "recording"
+        return entry
+    }
+
+    @Test func retryRejectsReusedSerialAndChangedFileBeforeDownloading() async throws {
+        let entry = try prepareTransfer()
+        let root = entry.local.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let log = root.appendingPathComponent("log")
+        for (name, stamp) in [("Other", "1:2:8:5"), ("Fixture", "1:3:8:5"), ("Fixture", "1:2:0:5")] {
+            try Data(name.utf8).write(to: root.appendingPathComponent("avd"))
+            try Data(stamp.utf8).write(to: root.appendingPathComponent("stamp"))
+            let retry = entry.state == "failed"
+            await #expect(throws: CortaIPCError.self) {
+                try await recordings.finish(device, owner: owner, retry: retry)
+            }
+            #expect(entry.state == "failed" && entry.pulled == nil)
+            #expect(!FileManager.default.fileExists(atPath: log.path))
+        }
+        #expect(entry.failure?.message.contains("0 bytes") == true)
+        #expect(entry.failure?.message.contains(entry.remote) == true)
+    }
+
+    @Test func successWithEmptyPullAndShortReadBothRetryIntoFreshFiles() async throws {
+        let entry = try prepareTransfer()
+        let root = entry.local.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("Fixture".utf8).write(to: root.appendingPathComponent("avd"))
+        try Data("1:2:8:5".utf8).write(to: root.appendingPathComponent("stamp"))
+        let first = entry.local
+        try Data().write(to: root.appendingPathComponent("movie"))
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner) }
+        #expect(entry.pulled == nil && entry.failure?.message.contains("0 bytes") == true)
+        try Data("partial".utf8).write(to: root.appendingPathComponent("movie"))
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner, retry: true) }
+        let second = entry.local
+        #expect(entry.pulled == nil && entry.failure?.message.contains("Incomplete") == true)
+        #expect(first != second)
+        #expect(try Data(contentsOf: first).isEmpty)
+        #expect(try Data(contentsOf: second) == Data("partial".utf8))
+        let id = try #require(recordings.retryID(device, owner: owner))
+        #expect(recordings.cancelRetry(device, owner: owner, id: id))
+        #expect(try Data(contentsOf: second) == Data("partial".utf8))
+        #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\npull\n")
+    }
+}
