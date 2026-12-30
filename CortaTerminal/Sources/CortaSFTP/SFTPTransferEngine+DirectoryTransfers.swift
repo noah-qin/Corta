@@ -404,7 +404,8 @@ extension SFTPTransferEngine {
                 ? String(absolute.dropFirst(rootPath.count + 1)) : url.relativePath
             if values?.isSymbolicLink == true {
                 plan.skipped.append(.init(relativePath: relative, reason: .symbolicLink))
-                enumerator.skipDescendants()
+                // URL enumeration never descends into a symlink. Calling
+                // skipDescendants here can prune the next real sibling.
             } else if values?.isDirectory == true {
                 plan.directories.append(relative)
             } else if values?.isRegularFile == true {
