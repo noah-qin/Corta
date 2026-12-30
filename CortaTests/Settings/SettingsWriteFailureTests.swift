@@ -203,4 +203,43 @@ struct SettingsWriteFailureTests {
         #expect(!store.hasPendingEdits)
         #expect(store.lastWriteError == nil)
     }
+
+    @Test(arguments: [18, 21])
+    func failedSaveRechecksExternalValueOnRetry(_ externalSize: Int) async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "font-size = 12\n".write(to: file, atomically: true, encoding: .utf8)
+        let attempts = Mutex(0)
+        let store = ConfigurationStore(fileURL: file, writeFile: { text, url, maxBytes, exclusive, check in
+            let attempt = attempts.withLock { $0 += 1; return $0 }
+            if attempt == 1 { throw POSIXError(.EACCES) }
+            try UserFile.write(text, to: url, maximumBytes: maxBytes, exclusiveCreate: exclusive, shouldCommit: check)
+        })
+        store.enqueueUpdate { $0.fontSize = 18 }
+        await store.waitForIdle()
+        let id = try #require(store.pendingMutations.first?.id)
+        try #require(store.lastWriteError != nil && !store.hasConflict)
+
+        // A recovered writer must neither normalize an already satisfied edit
+        // nor silently overwrite an external value that disagrees with it.
+        let latest = "# external edit\nfont-size = \(externalSize)\nfuture-ext = keep\n"
+        try latest.write(to: file, atomically: true, encoding: .utf8)
+        store.reload()
+        #expect(store.pendingMutations.first?.id == id)
+        try #require(store.retryPendingEdits())
+        await store.waitForIdle()
+        #expect(attempts.withLock { $0 } == 1)
+        #expect(try Data(contentsOf: file) == Data(latest.utf8))
+        #expect(store.configuration.fontSize == Double(externalSize))
+        if externalSize == 18 {
+            #expect(!store.hasPendingEdits)
+            #expect(store.lastWriteError == nil)
+        } else {
+            #expect(store.hasConflict)
+            #expect(store.pendingMutations.first?.id == id)
+            store.cancelPendingEdits()
+            await store.waitForIdle()
+            #expect(try Data(contentsOf: file) == Data(latest.utf8))
+        }
+    }
 }
