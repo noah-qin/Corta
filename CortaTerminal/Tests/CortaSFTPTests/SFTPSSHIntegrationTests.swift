@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import Darwin
 import Foundation
 import Testing
 
@@ -173,14 +174,10 @@ extension SFTPSSHIntegrationTests {
     // to this run's filesystem, even when several fixtures run at once.
     @Test("cancel both directions and resume on independent SSH channels")
     func independentChannelResume() async throws {
-        let parent = root.appendingPathComponent("remote")
+        let path = try #require(ProcessInfo.processInfo.environment["CORTA_SSH_TEST_ROOT"])
+        let parent = try #require(fixtureRemoteDirectory(in: path))
         let directory = parent.appendingPathComponent(UUID().uuidString)
         let manager = FileManager.default
-        try #require(root.lastPathComponent.hasPrefix("corta-ssh-fixture-"))
-        let metadata = try manager.attributesOfItem(atPath: root.path)
-        try #require(metadata[.ownerAccountID] as? UInt32 == getuid())
-        try #require(metadata[.posixPermissions] as? Int == 0o700)
-        try #require(parent.resolvingSymlinksInPath().path == parent.path)
         try manager.createDirectory(at: directory, withIntermediateDirectories: false,
             attributes: [.posixPermissions: 0o700])
         defer {
@@ -283,5 +280,63 @@ extension SFTPSSHIntegrationTests {
         #expect(receipt.bytesTransferred == UInt64(payload.count - prefix.count))
         #expect(try Data(contentsOf: target) == payload)
         #expect(!FileManager.default.fileExists(atPath: partial.path))
+    }
+}
+
+/// The runner creates a direct child of /private/tmp. Foundation can spell
+/// that directory /tmp after resolving links, unlike the SFTP server.
+private func fixtureRemoteDirectory(in path: String) -> URL? {
+    let prefix = "/private/tmp/corta-ssh-fixture-"
+    guard path.hasPrefix(prefix), path != prefix,
+        !path.dropFirst(prefix.count).contains("/"), !path.utf8.contains(0) else { return nil }
+    var rootInfo = stat()
+    guard lstat(path, &rootInfo) == 0, rootInfo.st_mode & S_IFMT == S_IFDIR,
+        rootInfo.st_uid == getuid(), rootInfo.st_mode & 0o7777 == 0o700 else { return nil }
+
+    let remote = path + "/remote"
+    var info = stat()
+    guard lstat(remote, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid(),
+        let resolved = realpath(remote, nil) else { return nil }
+    defer { free(resolved) }
+    guard strcmp(resolved, remote) == 0 else { return nil }
+    return URL(fileURLWithPath: remote, isDirectory: true)
+}
+
+struct SFTPFixturePathTests {
+    @Test func acceptsOnlyThePrivatePhysicalDirectory() throws {
+        let manager = FileManager.default
+        let root = "/private/tmp/corta-ssh-fixture-" + UUID().uuidString
+        try manager.createDirectory(atPath: root, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
+        defer { try? manager.removeItem(atPath: root) }
+        let remote = root + "/remote"
+        #expect(fixtureRemoteDirectory(in: root) == nil)
+        try manager.createDirectory(atPath: remote, withIntermediateDirectories: false)
+        #expect(fixtureRemoteDirectory(in: root)?.path == remote)
+        #expect(fixtureRemoteDirectory(in: String(root.dropFirst("/private".count))) == nil)
+        #expect(fixtureRemoteDirectory(in: root + "/.") == nil)
+        #expect(fixtureRemoteDirectory(in: root + "/") == nil)
+        try manager.setAttributes([.posixPermissions: 0o750], ofItemAtPath: root)
+        #expect(fixtureRemoteDirectory(in: root) == nil)
+    }
+
+    @Test func rejectsLinksAndOrdinaryFiles() throws {
+        let manager = FileManager.default
+        let root = "/private/tmp/corta-ssh-fixture-" + UUID().uuidString
+        try manager.createDirectory(atPath: root, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
+        defer { try? manager.removeItem(atPath: root) }
+        let remote = root + "/remote"
+        try manager.createDirectory(atPath: remote, withIntermediateDirectories: false)
+        let alias = root + "-alias"
+        try manager.createSymbolicLink(atPath: alias, withDestinationPath: root)
+        defer { try? manager.removeItem(atPath: alias) }
+        #expect(fixtureRemoteDirectory(in: alias) == nil)
+        try manager.moveItem(atPath: remote, toPath: root + "/other")
+        try manager.createSymbolicLink(atPath: remote, withDestinationPath: root + "/other")
+        #expect(fixtureRemoteDirectory(in: root) == nil)
+        try manager.removeItem(atPath: remote)
+        try Data().write(to: URL(fileURLWithPath: remote), options: .withoutOverwriting)
+        #expect(fixtureRemoteDirectory(in: root) == nil)
     }
 }
