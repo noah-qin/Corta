@@ -297,6 +297,8 @@ Versioning for compatibility changes.
 
 ### Fixed
 
+- Resetting the terminal from the alternate screen now keeps the configured
+  scrollback limit. New output can scroll into history again.
 - The simulator sidebar keeps the device picker and controls visible in
   narrow windows. Error details open separately so the preview keeps its
   space. Keyboard capture accepts text committed by the Mac input method.
