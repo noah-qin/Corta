@@ -149,7 +149,10 @@ extension Grid {
         let cellPixelWidth = cellPixelWidth
         let backingScale = backingScale
         let ambiguousIsWide = ambiguousIsWide
-        self = Grid(rows: rows, columns: columns, scrollbackLimit: scrollback.limit)
+        // The alternate screen temporarily has no history. RIS discards both screens
+        // and starts a fresh main screen with the session's configured capacity.
+        let scrollbackLimit = suspendedMain?.grid.scrollback.limit ?? scrollback.limit
+        self = Grid(rows: rows, columns: columns, scrollbackLimit: scrollbackLimit)
         self.cellPixelHeight = cellPixelHeight
         self.cellPixelWidth = cellPixelWidth
         self.backingScale = backingScale
