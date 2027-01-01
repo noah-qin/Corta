@@ -32,6 +32,8 @@ struct AndroidRecordingTests {
         let bytes = try Data(contentsOf: original)
         let before = try await timestamps(original)
         #expect(before.count == count)
+        let expected = (0..<count).map { CMTime(value: Int64($0), timescale: 60) }
+        #expect(before == expected)
         let elapsed = count == 10 ? Duration.milliseconds(3050) : .milliseconds(2400)
         try Data("existing".utf8).write(to: output)
         await #expect(throws: (any Error).self) {
@@ -84,15 +86,26 @@ struct AndroidRecordingTests {
         ])
         let receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: nil)
         try writer.start()
+        defer { if writer.status == .writing { writer.cancelWriting() } }
         writer.startSession(atSourceTime: .zero)
         for index in 0..<count {
             let buffer = try CVMutablePixelBuffer(.init(
                 pixelFormatType: .init(rawValue: kCVPixelFormatType_32BGRA),
                 size: .init(width: 64, height: 64)))
-            try await receiver.append(CVReadOnlyPixelBuffer(buffer), with: CMTime(value: Int64(index), timescale: 60))
+            // Even ten frames can fill the encoder queue. Keep the same frame
+            // and timestamp until accepted, as in SimulatorRecordingFixture.
+            let frame = CVReadOnlyPixelBuffer(buffer)
+            let time = CMTime(value: Int64(index), timescale: 60)
+            let deadline = ContinuousClock.now + .seconds(10)
+            while try !receiver.appendImmediately(frame, with: time) {
+                guard writer.status == .writing, ContinuousClock.now < deadline else {
+                    throw writer.error ?? CocoaError(.fileWriteUnknown)
+                }
+                try await Task.sleep(for: .milliseconds(2))
+            }
         }
         receiver.finish()
         await writer.finishWriting()
-        guard writer.status == .completed else { throw CocoaError(.fileWriteUnknown) }
+        guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }
 }
