@@ -42,6 +42,61 @@ struct NativeSFTPTests {
         return model
     }
 
+    enum PartialConflict: CaseIterable, Sendable {
+        case download, upload, namesInSource
+    }
+
+    @Test("Folder transfers explain how to resolve a staging conflict", arguments: PartialConflict.allCases)
+    func directoryPartialRecovery(scenario: PartialConflict) async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let local = directory.appendingPathComponent("tree")
+        let server = remote.appendingPathComponent("tree")
+        for folder in [local, server] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let source = (scenario == .upload ? local : server).appendingPathComponent("item")
+        let destination = (scenario == .upload ? server : local).appendingPathComponent("item")
+        let partialPath = SFTPTransferEngine.partialPath(for: destination.path)
+        let pair = scenario == .namesInSource ? source : destination
+        let partial = URL(fileURLWithPath: SFTPTransferEngine.partialPath(for: pair.path))
+        let original = Data("original".utf8)
+        let interrupted = Data("interrupted".utf8)
+        try Data("incoming".utf8).write(to: source)
+        if scenario != .namesInSource { try original.write(to: destination) }
+        try interrupted.write(to: partial)
+
+        let model = try await connect()
+        defer { model.disconnect() }
+        if scenario == .upload {
+            #expect(model.upload([local]))
+        } else {
+            model.selection = ["tree"]
+            model.pickDownloadDestination = { _ in .directory(self.directory) }
+            model.requestDownload()
+        }
+        await waitUntil("folder conflict") { !model.conflictPrompts.isEmpty }
+        let prompt = try #require(model.conflictPrompts.first)
+        model.resolveConflict(prompt.id, choice: .overwrite)
+        await waitUntil("protected partial") { model.transfers.first?.isFinished == true }
+        let job = try #require(model.transfers.first)
+        guard case .failed(let message, let retryable) = job.state else {
+            Issue.record("Expected a folder staging conflict, got \(job.state)")
+            return
+        }
+        let path = SFTPBrowserModel.peerText(partialPath)
+        #expect(message == L10n.format("sftp.error.directoryPartialRecovery", path))
+        #expect(message.contains(path))
+        #expect(message != L10n.format("sftp.error.conflict", path))
+        #expect(!retryable)
+        #expect(try Data(contentsOf: source) == Data("incoming".utf8))
+        #expect(try Data(contentsOf: partial) == interrupted)
+        if scenario == .namesInSource {
+            #expect(try FileManager.default.contentsOfDirectory(atPath: local.path).isEmpty)
+        } else {
+            #expect(try Data(contentsOf: destination) == original)
+        }
+    }
+
     @Test func coordinatedSnapshotReadsOneRevisionAndRejectsLink() async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
