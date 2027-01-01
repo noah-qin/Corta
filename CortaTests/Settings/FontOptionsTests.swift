@@ -351,9 +351,19 @@ struct FontDiagnosticsAndNoticeTests {
             #expect(model.cjkFontNotice.isEmpty, "\(goodCJK) should clear CJK notice")
         }
 
-        // A downloadable face may resolve by name and map Han without exposing outlines.
-        // Check Core Text independently of the catalog and its cached verdict.
         let family = "PingFang SC"
+        let usable = coreTextHasCJKOutlines(for: family)
+        try loadCJK(family)
+        if usable {
+            #expect(model.cjkFontNotice.isEmpty, "PingFang SC should clear CJK notice")
+        } else {
+            #expect(model.cjkFontNotice == L10n.format("settings.status.cjkFontUnavailable", family))
+        }
+    }
+
+    // A downloadable face may resolve by name and map Han without exposing outlines.
+    // Check Core Text independently of the catalog and its cached verdict.
+    private func coreTextHasCJKOutlines(for family: String) -> Bool {
         let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
         let face = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
         let tables: [CTFontTableTag] = [
@@ -365,13 +375,7 @@ struct FontDiagnosticsAndNoticeTests {
             return CTFontGetGlyphsForCharacters(face, &code, &glyph, 1) && glyph != 0
         }
         let hasOutlines = tables.contains { CTFontCopyTable(face, $0, []) != nil }
-        try loadCJK(family)
-        if CTFontCopyFamilyName(face) as String == family, hasCJK, hasOutlines,
-            !CTFontGetSymbolicTraits(face).contains(.traitColorGlyphs)
-        {
-            #expect(model.cjkFontNotice.isEmpty, "PingFang SC should clear CJK notice")
-        } else {
-            #expect(model.cjkFontNotice == L10n.format("settings.status.cjkFontUnavailable", family))
-        }
+        return CTFontCopyFamilyName(face) as String == family && hasCJK && hasOutlines
+            && !CTFontGetSymbolicTraits(face).contains(.traitColorGlyphs)
     }
 }
