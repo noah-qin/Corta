@@ -37,6 +37,7 @@ final class SimulatorRecordings {
         var androidElapsed: Duration?
         var androidFileID: String?
         var pulled: AndroidRecording.FileStamp?
+        var pulledLocalID: String?
         var stopRequested = false
         var interruptedHelper = false
         var retired = false
@@ -243,14 +244,23 @@ final class SimulatorRecordings {
             throw CortaIPCError(code: "RECORD_STATE",
                 message: "No matching recording in this pane. Check record status.")
         }
+        let retryAccess = retry && entry.android != nil && entry.access?.protected != true ? entry.access : nil
+        if retryAccess != nil { try Task.checkCancellation() }
+        if retryAccess?.isRevoked == true {
+            throw CortaIPCError(code: "RECORD_CAPTURE_REVOKED", message: "Capture access ended.")
+        }
         if retry, let out { entry.destination = try SimulatorTempStorage.validateOutputPath(out, fileExtension: "mp4") }
         entry.state = "saving"
         entry.timer?.cancel()
         entry.timer = nil
         do {
             // Once finalization begins it must outlive cancellation of the IPC request.
-            let export = Task { try await self.export(entry) }
-            try await export.value
+            let export = Task { try await self.export(entry, retryUntil: retryAccess?.until) }
+            if let retryAccess {
+                try await retryAccess.waitForRetry(export)
+            } else {
+                try await export.value
+            }
             complete(entry, id: udid, failure: nil)
             return entry.destination
         } catch {
@@ -284,7 +294,7 @@ extension SimulatorRecordings {
         }
     }
 
-    private func export(_ entry: Session) async throws {
+    private func export(_ entry: Session, retryUntil: ContinuousClock.Instant?) async throws {
         let process = entry.process
         if process.isRunning {
             let watcher = entry.access?.watchLocalWriter(entry)
@@ -309,36 +319,21 @@ extension SimulatorRecordings {
                 return
             }
         }
-        if let android = entry.android { try await pullIfNeeded(entry, from: android) }
         // An unexpected exit gives no evidence for a static tail.
         let completed = process.terminationReason == .exit && process.terminationStatus == 0
+        if let android = entry.android {
+            try await pullIfNeeded(entry, from: android, interrupted: !completed || entry.androidElapsed == nil)
+        }
+        try Task.checkCancellation()
         try await Self.validateAndPublish(entry.local, to: entry.destination,
             androidElapsed: completed ? entry.androidElapsed : nil,
-            preserveMovieDuration: completed && entry.interruptedHelper)
+            preserveMovieDuration: completed && entry.interruptedHelper, retryUntil: retryUntil)
         if let android = entry.android, let stamp = entry.pulled {
             try? await android.removePublishedCopy(stamp)
         }
         // Failed pulls and unrelated files in the directory are not disposable.
         _ = unlink(entry.local.path)
         _ = rmdir(entry.local.deletingLastPathComponent().path)
-    }
-
-    private func pullIfNeeded(_ entry: Session, from android: AndroidRecording) async throws {
-        // A naming conflict at publication can be retried entirely offline.
-        if let pulled = entry.pulled, (try? Self.fileSize(entry.local)) == pulled.bytes { return }
-        entry.pulled = nil
-        try await android.verifyDevice()
-        let stamp = try await android.stamp()
-        guard entry.androidFileID == nil || entry.androidFileID == stamp.identity else {
-            throw CortaIPCError(code: "ADB_RECORD_FAILED", message: "The original device recording was replaced.")
-        }
-        entry.androidFileID = stamp.identity
-        try Self.validateSize(stamp.bytes)
-        if FileManager.default.fileExists(atPath: entry.local.path) {
-            entry.local = entry.local.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mp4")
-        }
-        try await android.pull(to: entry.local, expecting: stamp)
-        entry.pulled = stamp
     }
 
     func complete(_ entry: Session, id: String, failure: CortaIPCError?) {

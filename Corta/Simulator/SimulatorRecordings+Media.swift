@@ -36,7 +36,8 @@ extension SimulatorRecordings {
     }
 
     @concurrent nonisolated static func validateAndPublish(
-        _ url: URL, to destination: URL, androidElapsed: Duration? = nil, preserveMovieDuration: Bool = false
+        _ url: URL, to destination: URL, androidElapsed: Duration? = nil, preserveMovieDuration: Bool = false,
+        retryUntil: ContinuousClock.Instant? = nil
     ) async throws {
         try validateSize(fileSize(url))
         let asset = AVURLAsset(url: url)
@@ -45,17 +46,21 @@ extension SimulatorRecordings {
             let output = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mp4")
             defer { _ = unlink(output.path) }
             if try await finalize(asset, androidElapsed: androidElapsed, to: output) {
-                try await validateAndPublish(output, to: destination)
+                try await validateAndPublish(output, to: destination, retryUntil: retryUntil)
                 return
             }
         }
         try await verifyPlayback(asset)
-        try SimulatorTempStorage.publish(Data(contentsOf: url, options: .mappedIfSafe), to: destination)
+        try Task.checkCancellation()
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        try Task.checkCancellation()
+        if let retryUntil, retryUntil <= .now { throw CancellationError() }
+        try SimulatorTempStorage.publish(data, to: destination)
     }
 
     /// Movie metadata alone cannot prove that a decoder can read the video.
     /// Bound the probe to two small frames, even for a full-length recording.
-    private nonisolated static func verifyPlayback(_ asset: AVURLAsset) async throws {
+    nonisolated static func verifyPlayback(_ asset: AVURLAsset) async throws {
         let duration = try await asset.load(.duration)
         guard duration.isNumeric, duration > .zero,
             let track = try await asset.loadTracks(withMediaType: .video).first,

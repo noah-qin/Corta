@@ -101,7 +101,10 @@ extension SimulatorRecordingRecoveryTests {
                 pull)
                     [ "$4" = "\(entry.remote)" ] || exit 57
                     echo pull >> log
-                    /bin/cp movie "$5" ;;
+                    /bin/cp movie "$5"
+                    if [ -f swap ]; then echo Other >avd; fi
+                    if [ -f hold ]; then echo pending >>log; exec /bin/sleep 10; fi
+                    ;;
                 *) exit 58 ;;
             esac
             """
@@ -255,5 +258,141 @@ extension SimulatorRecordingRecoveryTests {
         #expect(try Data(contentsOf: file) == recovery)
         #expect(try Data(contentsOf: existing) == Data("existing".utf8))
         #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\ncleanup\n")
+    }
+}
+
+extension SimulatorRecordingRecoveryTests {
+    /// Simulate a successful ADB transfer before screenrecord finishes the
+    /// container. The device later closes the same inode with a readable movie.
+    private func interrupt(_ entry: SimulatorRecordings.Session) async throws -> Data {
+        let root = entry.local.deletingLastPathComponent()
+        entry.destination = root.appendingPathComponent("saved.mp4")
+        try Data("Fixture".utf8).write(to: root.appendingPathComponent("avd"))
+        let movie = root.appendingPathComponent("movie")
+        let stamp = root.appendingPathComponent("stamp")
+        let source = root.appendingPathComponent("complete.mp4")
+        try await SimulatorRecordingFixture.write(source, count: 4)
+        let complete = try Data(contentsOf: source)
+        let partial = complete.prefix(32)
+        try partial.write(to: movie)
+        try Data("1:2:32:5".utf8).write(to: stamp)
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner) }
+        try #require(entry.pulled?.bytes == partial.count && entry.state == "failed")
+        #expect(try Data(contentsOf: entry.local) == partial)
+        try complete.write(to: movie)
+        try Data("1:2:\(complete.count):6".utf8).write(to: stamp)
+        return complete
+    }
+
+    @Test func interruptedRetryReplacesInvalidCacheThenRepublishesOffline() async throws {
+        let entry = try prepareTransfer()
+        let original = entry.local
+        let root = original.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let complete = try await interrupt(entry)
+        let conflict = entry.destination
+        try Data("existing".utf8).write(to: conflict)
+        await #expect(throws: CortaIPCError.self) {
+            try await recordings.finish(device, owner: "other", retry: true)
+        }
+        #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\n")
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner, retry: true) }
+        #expect(entry.local == original && entry.pulled?.bytes == complete.count)
+        #expect(try Data(contentsOf: original) == complete)
+        #expect(try Data(contentsOf: conflict) == Data("existing".utf8))
+        try Data("Other".utf8).write(to: root.appendingPathComponent("avd"))
+        let saved = root.appendingPathComponent("alternate.mp4")
+        _ = try await recordings.finish(device, owner: owner, retry: true, out: saved.path)
+        #expect(try Data(contentsOf: saved) == complete)
+        #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\npull\n")
+        #expect(!recordings.isBusy(device))
+    }
+
+    @Test func interruptedRetryKeepsCacheOnFailedTransferOrReboundDevice() async throws {
+        let entry = try prepareTransfer()
+        let original = entry.local
+        let root = original.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let complete = try await interrupt(entry)
+        let movie = root.appendingPathComponent("movie")
+        let stamp = root.appendingPathComponent("stamp")
+        for step in ["inode", "short", "corrupt", "rebound"] {
+            let identity = step == "inode" ? "1:3" : "1:2"
+            try Data("\(identity):\(complete.count):6".utf8).write(to: stamp)
+            if step == "short" { try complete.prefix(90).write(to: movie) }
+            if step == "corrupt" { try Data(count: complete.count).write(to: movie) }
+            if step == "rebound" {
+                try complete.write(to: movie)
+                try Data().write(to: root.appendingPathComponent("swap"))
+            }
+            await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner, retry: true) }
+            #expect(entry.local == original && entry.pulled?.value == "1:2:32:5")
+            #expect(try Data(contentsOf: original) == complete.prefix(32))
+            #expect(!FileManager.default.fileExists(atPath: entry.destination.path))
+            #expect(entry.failure?.message.contains(original.path) == true)
+            let files = try FileManager.default.contentsOfDirectory(atPath: root.path)
+            #expect(files.filter { $0.hasSuffix(".mp4") }.sorted() == ["capture.mp4", "complete.mp4"])
+        }
+        let log = try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8)
+        #expect(log == "pull\npull\npull\npull\n")
+    }
+
+    @Test func retryNeverReplacesAnUnrelatedLocalFileOfIdenticalLength() async throws {
+        let entry = try prepareTransfer()
+        let root = entry.local.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try await interrupt(entry)
+        let unrelated = Data(repeating: 42, count: 32)
+        try unrelated.write(to: entry.local, options: .atomic)
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner, retry: true) }
+        #expect(try Data(contentsOf: entry.local) == unrelated)
+        #expect(!FileManager.default.fileExists(atPath: entry.destination.path))
+        #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\n")
+    }
+
+    @Test func expiredAndroidRetryDoesNotReadTheDeviceOrPublish() async throws {
+        let entry = try prepareTransfer()
+        let root = entry.local.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let complete = try await interrupt(entry)
+        let access = SimulatorRecordings.CaptureAccess(until: .now + .milliseconds(30))
+        entry.access = access
+        access.seal()
+        try await Task.sleep(until: access.until, clock: .continuous)
+        await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner, retry: true) }
+        #expect(try String(contentsOf: root.appendingPathComponent("log"), encoding: .utf8) == "pull\n")
+        #expect(try Data(contentsOf: entry.local) == complete.prefix(32))
+        await #expect(throws: CancellationError.self) {
+            try await SimulatorRecordings.validateAndPublish(
+                root.appendingPathComponent("complete.mp4"), to: entry.destination, retryUntil: access.until)
+        }
+        #expect(!FileManager.default.fileExists(atPath: entry.destination.path))
+    }
+
+    @Test(arguments: [true, false])
+    func cancelledOrRevokedRepullDiscardsOnlyTheCandidate(revoke: Bool) async throws {
+        let entry = try prepareTransfer()
+        let original = entry.local
+        let root = original.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        entry.access = SimulatorRecordings.CaptureAccess(until: .now + .seconds(30))
+        let complete = try await interrupt(entry)
+        let log = root.appendingPathComponent("log")
+        try Data().write(to: root.appendingPathComponent("hold"))
+        let task = Task { try await recordings.finish(device, owner: owner, retry: true) }
+        for _ in 0..<300 {
+            if try String(contentsOf: log, encoding: .utf8).contains("pending") { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        if revoke { recordings.withdrawCapture(pane: owner) } else { task.cancel() }
+        await #expect(throws: CortaIPCError.self) { try await task.value }
+        if revoke {
+            await #expect(throws: CortaIPCError.self) { try await recordings.finish(device, owner: owner, retry: true) }
+        }
+        #expect(try String(contentsOf: log, encoding: .utf8) == "pull\npull\npending\n")
+        #expect(try Data(contentsOf: original) == complete.prefix(32))
+        let files = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        #expect(files.filter { $0.hasSuffix(".mp4") }.sorted() == ["capture.mp4", "complete.mp4"])
+        #expect(!FileManager.default.fileExists(atPath: entry.destination.path))
     }
 }

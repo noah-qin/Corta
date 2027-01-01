@@ -32,6 +32,7 @@ extension SimulatorRecordings {
         private(set) var identity: String?
         private var size = 0
         private var watching: Task<Void, Never>?
+        private var retry: Task<Void, Error>?
         var protected = false
         var removedRemote = false
 
@@ -58,6 +59,27 @@ extension SimulatorRecordings {
         func revoke(at time: Instant) {
             until = min(until, time)
             watching?.cancel()
+            retry?.cancel()
+        }
+
+        /// Sealing the first attempt ends the recording clock. It does not
+        /// authorize another download after the original CLI grant expires.
+        func waitForRetry(_ task: Task<Void, Error>) async throws {
+            retry = task
+            let deadline = until
+            let expiry = Task {
+                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+                task.cancel()
+            }
+            defer {
+                expiry.cancel()
+                retry = nil
+            }
+            try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
         }
 
         func seal(at time: Instant = .now) {

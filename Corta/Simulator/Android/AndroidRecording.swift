@@ -14,7 +14,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import AVFoundation
 import CortaIPC
+import Darwin
 import Foundation
 
 /// Bind the transfer and any retry to the original virtual device and
@@ -107,5 +109,92 @@ nonisolated struct AndroidRecording {
         try await verifyDevice()
         let remove = "\(regularFile) && [ \"$(\(metadata))\" = '\(stamp.value)' ] && rm -f '\(remote)'"
         _ = try await adb(["shell", remove])
+    }
+}
+
+extension SimulatorRecordings {
+    /// A disconnected ADB client can exit before screenrecord closes the MP4.
+    /// Its first transfer can match the device size but still lack a movie index.
+    func pullIfNeeded(_ entry: Session, from android: AndroidRecording, interrupted: Bool) async throws {
+        if let previous = entry.pulled {
+            let local = CaptureAccess.localStamp(entry.local)
+            if FileManager.default.fileExists(atPath: entry.local.path) {
+                guard let local, local.identity == entry.pulledLocalID else {
+                    throw CortaIPCError(code: "ADB_RECORD_FAILED", message: "The local recording was replaced.")
+                }
+            }
+            if local?.bytes == previous.bytes {
+                // A playable original can be republished even with the device offline.
+                if !interrupted { return }
+                if (try? await Self.verifyRecovery(entry.local)) != nil { return }
+            }
+            try Task.checkCancellation()
+            let staleID = local?.bytes == previous.bytes ? local?.identity : nil
+            try await refreshDownload(entry, from: android, previous: previous, staleID: staleID)
+            return
+        }
+        let stamp = try await verifiedSource(entry, from: android)
+        entry.androidFileID = stamp.identity
+        if FileManager.default.fileExists(atPath: entry.local.path) {
+            entry.local = entry.local.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mp4")
+        }
+        try await android.pull(to: entry.local, expecting: stamp)
+        guard let local = CaptureAccess.localStamp(entry.local), local.bytes == stamp.bytes else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        entry.pulledLocalID = local.identity
+        entry.pulled = stamp
+    }
+
+    private func verifiedSource(_ entry: Session, from android: AndroidRecording) async throws
+        -> AndroidRecording.FileStamp {
+        try await android.verifyDevice()
+        let stamp = try await android.stamp()
+        guard entry.androidFileID == nil || entry.androidFileID == stamp.identity else {
+            throw CortaIPCError(code: "ADB_RECORD_FAILED", message: "The original device recording was replaced.")
+        }
+        try Self.validateSize(stamp.bytes)
+        return stamp
+    }
+
+    @concurrent private nonisolated static func verifyRecovery(_ file: URL) async throws {
+        let asset = AVURLAsset(url: file)
+        guard try await asset.load(.isPlayable) else { throw CocoaError(.fileReadCorruptFile) }
+        try await verifyPlayback(asset)
+    }
+
+    private func refreshDownload(
+        _ entry: Session, from android: AndroidRecording, previous: AndroidRecording.FileStamp, staleID: String?
+    ) async throws {
+        let stamp = try await verifiedSource(entry, from: android)
+        guard stamp.identity == previous.identity, stamp.bytes >= previous.bytes, stamp.modified >= previous.modified
+        else { throw CortaIPCError(code: "ADB_RECORD_FAILED", message: "The original recording changed.") }
+
+        let candidate = entry.local.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mp4")
+        defer { if candidate != entry.local { _ = unlink(candidate.path) } }
+        try await android.pull(to: candidate, expecting: stamp)
+        guard let downloaded = CaptureAccess.localStamp(candidate), downloaded.bytes == stamp.bytes else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        try await Self.verifyRecovery(candidate)
+        try await android.verifyDevice()
+        guard try await android.stamp() == stamp else {
+            throw CortaIPCError(code: "ADB_RECORD_FAILED", message: "The recording changed during recovery.")
+        }
+        try Task.checkCancellation()
+        guard entry.access?.isRevoked != true else { throw CancellationError() }
+        guard let verified = CaptureAccess.localStamp(candidate), verified.identity == downloaded.identity,
+            verified.bytes == downloaded.bytes else { throw CocoaError(.fileReadUnknown) }
+        // Preserve the recovery path only for the same incomplete file. The
+        // user's chosen destination still goes through exclusive publication.
+        if let staleID {
+            guard let current = CaptureAccess.localStamp(entry.local), current.identity == staleID,
+                current.bytes == previous.bytes, rename(candidate.path, entry.local.path) == 0
+            else { throw CocoaError(.fileWriteUnknown) }
+        } else {
+            entry.local = candidate
+        }
+        entry.pulledLocalID = downloaded.identity
+        entry.pulled = stamp
     }
 }
