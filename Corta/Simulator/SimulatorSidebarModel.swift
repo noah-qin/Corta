@@ -46,7 +46,8 @@ final class SimulatorSidebarModel {
         session = UUID()
         androidRotationPolicy = nil
         rotationPolicyVersion &+= 1
-        if actionIssue != nil { hidError = nil }
+        textRequest = nil
+        if actionIssue != nil || textFailureTarget != nil { hidError = nil }
         toastMessage = nil
         isShowingApps = false
         invalidateInspector()
@@ -225,8 +226,14 @@ final class SimulatorSidebarModel {
     }
     var isShowingApps = false
     var lastError: String?
+    @ObservationIgnored private var textRequest: UUID?
+    @ObservationIgnored private var textFailureTarget: SimulatorActionTarget?
     var hidError: String? {
-        didSet { actionIssue = nil }
+        didSet {
+            actionIssue = nil
+            textRequest = nil
+            textFailureTarget = nil
+        }
     }
     private(set) var actionIssue: SimulatorIssue?
 
@@ -288,6 +295,25 @@ final class SimulatorSidebarModel {
 
     var isActiveBooted: Bool {
         device?.state == "Booted" && !isBooting
+    }
+}
+
+extension SimulatorSidebarModel {
+    // Only a retry of the same action can dismiss its notice. Other actions
+    // may post the same message while the text is in flight.
+    func beginTextInput(for target: SimulatorActionTarget) -> @MainActor (String?) -> Void {
+        let request = UUID()
+        textRequest = request
+        return { [weak self] error in
+            guard let self, self.textRequest == request, self.actionTarget == target else { return }
+            self.textRequest = nil
+            if let error {
+                self.hidError = error
+                self.textFailureTarget = target
+            } else if self.textFailureTarget == target {
+                self.hidError = nil
+            }
+        }
     }
 }
 

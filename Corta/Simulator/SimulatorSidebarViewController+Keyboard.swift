@@ -24,15 +24,19 @@ import UniformTypeIdentifiers
 extension SimulatorSidebarViewController {
     func inputText(_ text: String) {
         guard let target = model.actionTarget else { return }
+        let finish = model.beginTextInput(for: target)
         Task { [weak self] in
+            let failure: String?
             do {
                 try await SimulatorAutomation.input(text, udid: target.udid) { [weak self] in
                     guard self?.model.actionTarget == target else { throw CancellationError() }
                 }
+                failure = nil
             } catch {
-                guard self?.model.actionTarget == target else { return }
-                self?.model.hidError = (error as? CortaIPCError)?.message ?? error.localizedDescription
+                failure = (error as? CortaIPCError)?.message ?? error.localizedDescription
             }
+            guard self != nil else { return }
+            finish(failure)
         }
     }
 

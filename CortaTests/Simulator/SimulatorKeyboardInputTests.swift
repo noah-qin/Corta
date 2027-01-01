@@ -381,3 +381,49 @@ extension SimulatorKeyboardInputTests {
         #expect(!panel.isVisible)
     }
 }
+
+extension SimulatorKeyboardInputTests {
+    @Test func textRetryClearsOnlyItsOwnFailure() throws {
+        let model = SimulatorSidebarModel()
+        model.device = CortaIPCDevice(udid: UUID().uuidString, name: "One", runtime: "iOS", state: "Booted")
+        let target = try #require(model.actionTarget)
+        let failure = "Failed to send Android input."
+        model.beginTextInput(for: target)(failure)
+        #expect(model.hidError == failure)
+        model.beginTextInput(for: target)(nil)
+        #expect(model.hidError == nil)
+        model.beginTextInput(for: target)(failure)
+        let retry = model.beginTextInput(for: target)
+        model.hidError = failure
+        retry(nil)
+        #expect(model.hidError == failure)
+        let pending = model.beginTextInput(for: target)
+        model.showIssue(SimulatorIssue("Another action"))
+        pending("Late failure")
+        #expect(model.actionIssue?.summary == "Another action")
+    }
+
+    @Test func obsoleteTextCompletionsCannotChangeTheCurrentNotice() throws {
+        let model = SimulatorSidebarModel()
+        model.device = CortaIPCDevice(udid: UUID().uuidString, name: "One", runtime: "iOS", state: "Booted")
+        let target = try #require(model.actionTarget)
+        let success = model.beginTextInput(for: target)
+        let failure = model.beginTextInput(for: target)
+        model.beginTextInput(for: target)("Latest")
+        success(nil)
+        #expect(model.hidError == "Latest")
+        failure("Late failure")
+        #expect(model.hidError == "Latest")
+        let old = model.beginTextInput(for: target)
+        let device = model.device
+        model.device = nil
+        model.device = device
+        #expect(model.actionTarget != target)
+        #expect(model.hidError == nil)
+        old("Previous target")
+        #expect(model.hidError == nil)
+        model.hidError = "Unrelated"
+        model.invalidateActions()
+        #expect(model.hidError == "Unrelated")
+    }
+}
