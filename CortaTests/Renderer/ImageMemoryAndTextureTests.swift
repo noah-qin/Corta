@@ -214,15 +214,29 @@ import Testing
         let id1 = KittyGraphics.ImageID(rawValue: 1)
         let id2 = KittyGraphics.ImageID(rawValue: 2)
 
+        // The uploader signals its waiter inside the completion handler.
+        // Drain that queue before evicting so the GPU no longer owns the texture.
+        func finishUpload() throws {
+            let queue = renderer.lock.withLock { renderer.uploadQueue }
+            let barrier = try #require(queue?.makeCommandBuffer())
+            barrier.commit()
+            barrier.waitUntilCompleted()
+            try #require(barrier.status == .completed)
+        }
+
         #expect(renderer.texture(for: id1, data: first) != nil)
         #expect(renderer.cachedTextureBytes == 16)
+        try finishUpload()
         #expect(renderer.texture(for: id2, data: second) != nil)
+        #expect(renderer.texture(for: id1) == nil)
         #expect(renderer.textureCount == 1, "caching the second must evict the first")
         #expect(renderer.cachedTextureBytes == 16)
 
+        try finishUpload()
         // Re-asking for the evicted image re-decodes it and evicts the
         // other — the cache thrashes rather than crashing or growing.
         #expect(renderer.texture(for: id1, data: first) != nil)
+        #expect(renderer.texture(for: id2) == nil)
         #expect(renderer.textureCount == 1)
         #expect(renderer.cachedTextureBytes == 16)
     }
