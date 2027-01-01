@@ -260,13 +260,7 @@ final class RemoteEditStore {
         case .newer:
             preservesNewerManifest = true
         case .copies(let stored):
-            // `standardized`, not `standardizedFileURL`: the root exists and a
-            // copy may not, and only an existing path loses its `/private`.
-            let prefix = rootURL.standardized.path + "/"
-            copies = Dictionary(
-                stored.filter { localURL(for: $0).standardized.path.hasPrefix(prefix) }
-                    .map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first })
+            copies = Dictionary(uniqueKeysWithValues: stored.map { ($0.id, $0) })
         }
     }
 
@@ -437,7 +431,7 @@ extension RemoteEditStore {
 
     nonisolated static let maximumManifestBytes = 16 << 20
 
-    nonisolated static func read(_ manifestURL: URL) -> LoadOutcome {
+    nonisolated static func read(_ manifestURL: URL, inspecting: Bool = false) -> LoadOutcome {
         let root = manifestURL.deletingLastPathComponent()
         var info = stat()
         if lstat(root.path, &info) == 0, !CopyStamp.directory(root) { return .unreadable(POSIXError(.EINVAL)) }
@@ -446,8 +440,10 @@ extension RemoteEditStore {
         }
         let data: Data
         do {
-            guard let loaded = try PrivateFile.readBounded(manifestURL, maximumBytes: maximumManifestBytes)
-            else { return .nothing }
+            let loaded = try inspecting
+                ? inspectionData(manifestURL)
+                : PrivateFile.readBounded(manifestURL, maximumBytes: maximumManifestBytes)
+            guard let loaded else { return .nothing }
             data = loaded
         } catch {
             return .unreadable(error)
@@ -458,9 +454,44 @@ extension RemoteEditStore {
             return .newer
         }
         guard let persisted = try? JSONDecoder().decode(Persisted.self, from: data),
-            persisted.version == Persisted.currentVersion
+            persisted.version == Persisted.currentVersion, validRecords(persisted.copies, root: root)
         else { return .unreadable(POSIXError(.EINVAL)) }
         return .copies(persisted.copies)
+    }
+
+    /// A manifest must describe one unambiguous set of relative copy paths.
+    /// Discarding just the bad rows would let the next save erase them.
+    private nonisolated static func validRecords(_ stored: [RemoteCopy], root: URL) -> Bool {
+        let prefix = root.standardized.path + "/"
+        var ids = Set<String>()
+        var paths = Set<String>()
+        return stored.allSatisfy { copy in
+            let parts = copy.localFile.split(separator: "/", omittingEmptySubsequences: false)
+            return !copy.localFile.utf8.contains(0)
+                && parts.allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+                && root.appendingPathComponent(copy.localFile).standardized.path.hasPrefix(prefix)
+                && ids.insert(copy.id).inserted && paths.insert(copy.localFile).inserted
+        }
+    }
+
+    /// Retry only a failed initial read. Missing or invalid files must not
+    /// turn an unknown inventory into an empty, writable store.
+    func retryManifestRead() async {
+        guard manifestReadError != nil || preservesNewerManifest, copies.isEmpty, !cleaning, manifestWriteError == nil,
+            let stamp = CopyStamp(manifestURL) else { return }
+        let start = revision
+        guard let recovered = await Self.recoveredCopies(at: manifestURL),
+            !Task.isCancelled, revision == start, !cleaning, manifestWriteError == nil,
+            stamp == CopyStamp(manifestURL) else { return }
+        copies = recovered
+        preservesNewerManifest = false
+        manifestReadError = nil
+    }
+
+    @concurrent
+    private static func recoveredCopies(at url: URL) async -> [String: RemoteCopy]? {
+        guard case .copies(let stored) = read(url, inspecting: true) else { return nil }
+        return Dictionary(uniqueKeysWithValues: stored.map { ($0.id, $0) })
     }
 
     /// A manifest read ahead, with the file's identity when it was read.

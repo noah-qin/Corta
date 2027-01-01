@@ -257,6 +257,44 @@ struct CommandOutputTests {
         let record = try #require(terminal.commandRecords.records.first)
         #expect(PaneShellIntegration.commandLineText(grid: terminal.grid, record: record) == nil)
     }
+
+    @Test func exitStatusesAndAlternateScreenIsolation() throws {
+        var terminal = Terminal(rows: 24, columns: 40, scrollbackLimit: 200)
+        for (command, output, suffix) in [
+            ("ok", "ok-out", ";0"), ("intr", "intr-out", ";130"), ("fail", "fail-out", ";2"),
+            ("missing", "miss-out", ""),
+        ] {
+            terminal.feed(Array("\u{1B}]133;A\u{7}$ \(command)\r\n\u{1B}]133;C\u{7}\(output)\r\n".utf8))
+            terminal.feed(Array("\u{1B}]133;D\(suffix)\u{7}".utf8))
+        }
+        terminal.feed(Array("\u{1B}[?1049halt-noise\r\n\u{1B}[?1049l\u{1B}]133;A\u{7}$ ".utf8))
+        let finished = terminal.commandRecords.records.filter { !$0.isRunning }
+        #expect(finished.map(\.exitStatus) == [0, 130, 2, nil])
+        #expect(finished.map(\.didFail) == [false, false, true, false])
+        try #require(finished.count == 4)
+        #expect(finished.filter(\.didFail).map(\.promptRow) == [finished[2].promptRow])
+        #expect(terminal.grid.failedPromptRows == [finished[1].promptRow, finished[2].promptRow])
+        #expect(terminal.grid.line(atAbsoluteRow: finished[1].promptRow)?.mark == .promptInterrupted)
+        #expect(terminal.grid.line(atAbsoluteRow: finished[2].promptRow)?.mark == .promptFailed)
+        let last = try #require(
+            PaneShellIntegration.commandOutput(in: terminal.grid, records: terminal.commandRecords, scrollOffset: 0))
+        #expect(last.contains("miss-out") && !last.contains("alt-noise"))
+    }
+
+    @Test func reflowPreservesFailedMarkAndEvictionDropsOutput() throws {
+        var terminal = Terminal(rows: 8, columns: 40, scrollbackLimit: 20)
+        terminal.feed(Array("\u{1B}]133;A\u{7}$ broken\r\n\u{1B}]133;C\u{7}boom-detail\r\n\u{1B}]133;D;2\u{7}".utf8))
+        terminal.feed(Array("\u{1B}]133;A\u{7}$ ".utf8))
+        terminal.resize(rows: 8, columns: 20)
+        terminal.resize(rows: 8, columns: 40)
+        let remapped = try #require(terminal.commandRecords.records.first)
+        #expect(terminal.grid.failedPromptRows.count == 1)
+        let afterReflow = try #require(
+            PaneShellIntegration.commandOutputText(grid: terminal.grid, record: remapped))
+        #expect(afterReflow.contains("boom-detail"))
+        for index in 0..<40 { terminal.feed(Array("filler-\(index)\r\n".utf8)) }
+        #expect(PaneShellIntegration.commandOutputText(grid: terminal.grid, record: remapped) == nil)
+    }
 }
 
 /// The commands' place in the one table the menus, palette and config file

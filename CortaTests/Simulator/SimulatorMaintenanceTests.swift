@@ -16,6 +16,7 @@
 
 import Foundation
 import CortaIPC
+import Synchronization
 import Testing
 
 @testable import Corta
@@ -51,7 +52,61 @@ struct SimulatorMaintenanceTests {
             }
         }
         await #expect(throws: CortaIPCError.self) {
-            try await AndroidEmulatorManager.waitForShutdown(timeout: .zero) { "emulator-5554" }
+            try await AndroidEmulatorManager.waitForShutdown(of: "emulator-5554", timeout: .zero) { "emulator-5554" }
+        }
+    }
+
+    @Test(arguments: ["offline", "device"])
+    func shutdownRechecksTransientADBEntries(state: String) async throws {
+        let serial = "emulator-5554"
+        let listing = header + "emulator-5556\tdevice\n"
+        let checks = Mutex(0)
+        try await AndroidEmulatorManager.waitForShutdown(of: serial) {
+            let first = checks.withLock {
+                $0 += 1
+                return $0 == 1
+            }
+            let snapshot = first ? listing + "\(serial)\t\(state)\n" : listing
+            return try await AndroidEmulatorManager.confirmedSerial(named: "Twin", listing: snapshot) {
+                guard $0 != serial else { throw AndroidEmulatorManager.unconfirmedShutdown }
+                return "Other"
+            }
+        }
+        #expect(checks.withLock { $0 } == 2)
+    }
+
+    @Test func shutdownRequiresOwnedProcessToExitEvenAfterADBDisconnects() async throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["30"]
+        try process.run()
+        defer {
+            if process.isRunning { process.terminate() }
+            process.waitUntilExit()
+        }
+        let serial = "emulator-5554"
+        let launch = SimulatorLifecycleTracker.AndroidLaunch(process: process, serial: serial)
+        await #expect(throws: AndroidEmulatorManager.unconfirmedShutdown) {
+            try await AndroidEmulatorManager.waitForShutdown(of: serial, launch: launch, timeout: .zero) { nil }
+        }
+        #expect(process.isRunning)
+    }
+
+    @Test func shutdownRejectsUnconfirmedReplacementAndCancellation() async {
+        let serial = "emulator-5554"
+        await #expect(throws: AndroidEmulatorManager.unconfirmedShutdown) {
+            try await AndroidEmulatorManager.waitForShutdown(of: serial, timeout: .zero) {
+                throw AndroidEmulatorManager.unconfirmedShutdown
+            }
+        }
+        await #expect(throws: CancellationError.self) {
+            try await AndroidEmulatorManager.waitForShutdown(of: serial) { throw CancellationError() }
+        }
+        do {
+            try await AndroidEmulatorManager.waitForShutdown(of: serial, timeout: .zero) { "emulator-5556" }
+            Issue.record("A replacement emulator was mistaken for a completed shutdown")
+        } catch {
+            #expect((error as? CortaIPCError)?.code == "DEVICE_CHANGED")
         }
     }
 
@@ -120,6 +175,68 @@ struct SimulatorMaintenanceTests {
         try SimulatorSidebarViewController.verifyManagementTarget(target, rows: [target])
     }
 
+    private func prepareDeviceFolder(_ id: String) throws -> URL {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // Foundation may shorten /private/var to the /var symlink.
+        let canonical = try #require(realpath(root.path, nil))
+        defer { free(canonical) }
+        let folder = URL(fileURLWithPath: String(cString: canonical)).appendingPathComponent(id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    @Test func bootIdentityRequiresTheCurrentLaunchWhenSimctlOmitsLastBootedAt() throws {
+        let id = UUID().uuidString
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = try prepareDeviceFolder(id)
+        let meta = folder.appendingPathComponent("device.plist")
+        let path = folder.appendingPathComponent("data").path
+        let listing = Data("""
+            {"devices":{"iOS":[{"udid":"\(id)","state":"Booted","dataPath":"\(path)",
+            "lastUsedAt":"2026-01-01T00:00:00Z"}]}}
+            """.utf8)
+        func stamp() -> String? { SimctlManager.bootStamp(id, in: listing) }
+        var info: [String: Any] = [
+            "UDID": id, "state": 3, "lastUsedAt": Date(timeIntervalSince1970: 1_767_225_600),
+            "launchdJobHostBootSessionUUID": UUID().uuidString, "launchdJobCoalitionID": 42,
+        ]
+        func write() throws {
+            try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0)
+                .write(to: meta, options: .atomic)
+        }
+
+        #expect(stamp() == nil)
+        try write()
+        let first = try #require(stamp())
+        #expect(stamp() == first)
+        // A different job may start within the same timestamp granularity.
+        info["launchdJobCoalitionID"] = 43
+        try write()
+        let second = try #require(stamp())
+        #expect(second != first)
+        info["lastUsedAt"] = Date(timeIntervalSince1970: 1_767_225_601)
+        try write()
+        #expect(stamp() == nil)
+        info["lastUsedAt"] = Date(timeIntervalSince1970: 1_767_225_600)
+        info["UDID"] = UUID().uuidString
+        try write()
+        #expect(stamp() == nil)
+        info["UDID"] = id
+        info["state"] = 1
+        try write()
+        #expect(stamp() == nil)
+        info["state"] = 3
+        try write()
+        let other = folder.appendingPathComponent("replacement.plist")
+        try FileManager.default.moveItem(at: meta, to: other)
+        try FileManager.default.createSymbolicLink(at: meta, withDestinationURL: other)
+        #expect(stamp() == nil)
+        try FileManager.default.removeItem(at: meta)
+        info["launchdJobCoalitionID"] = nil
+        try write()
+        #expect(stamp() == nil)
+    }
+
     @Test func ownershipIsBoundToTheBootAndNotJustTheUDID() async throws {
         let tracker = SimulatorLifecycleTracker()
         tracker.markBootedByCorta(udid: device) { true }
@@ -132,11 +249,13 @@ struct SimulatorMaintenanceTests {
         #expect(!matches)
         let listing = Data("""
             {"devices":{"iOS":[{"udid":"A","state":"Booted","lastBootedAt":"stamp"},
-            {"udid":"B","state":"Shutdown","lastBootedAt":"stamp"},{"udid":"C","state":"Booted"}]}}
+            {"udid":"B","state":"Shutdown","lastBootedAt":"stamp"},{"udid":"C","state":"Booted"},
+            {"udid":"D","state":"Booted","isAvailable":false,"lastBootedAt":"stamp"}]}}
             """.utf8)
         #expect(SimctlManager.bootStamp("a", in: listing) == "stamp")
         #expect(SimctlManager.bootStamp("B", in: listing) == nil)
         #expect(SimctlManager.bootStamp("C", in: listing) == nil)
+        #expect(SimctlManager.bootStamp("D", in: listing) == nil)
     }
 }
 

@@ -339,6 +339,28 @@ extension SFTPTransferTests {
         #expect(fileSystem.file("/remote")?.data == contents)
     }
 
+    @Test("skipped links never prune a sibling directory from an upload")
+    func linksBesideUploadDirectories() async throws {
+        let rig = try await makeRig()
+        defer { teardown(rig) }
+        let manager = FileManager.default
+        let root = rig.directory.appendingPathComponent("tree")
+        let nested = root.appendingPathComponent("项目/empty")
+        try manager.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data([42]).write(to: root.appendingPathComponent("项目/file"))
+        for index in 0..<5 {
+            try manager.createSymbolicLink(at: root.appendingPathComponent("skip\(index)"),
+                withDestinationURL: nested)
+        }
+        let receipt = try await rig.engine.uploadDirectory(from: root, to: "/dest")
+        #expect(receipt.filesTransferred == 1)
+        #expect(receipt.skipped.count == 5)
+        #expect(receipt.skipped.allSatisfy { $0.reason == .symbolicLink })
+        #expect(rig.fileSystem.isDirectory("/dest/项目/empty"))
+        #expect(rig.fileSystem.file("/dest/项目/file")?.data == [42])
+        #expect(rig.fileSystem.children(of: "/dest") == ["项目"])
+    }
+
     @Test("a folder that is gone when its upload starts fails instead of uploading nothing")
     func missingUploadDirectoryFails() async throws {
         let rig = try await makeRig()

@@ -278,3 +278,66 @@ struct PaneSearchCompositionTests {
         #expect(search.matches.count == 1)
     }
 }
+
+extension PaneSearchCompositionTests {
+    @MainActor
+    private final class GridSelectionSearchHost: PaneSearchHost {
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        var terminalView: TerminalView! = nil
+        var topInset: CGFloat = 0
+        var scrollOffset = 0
+        var terminal = Terminal(rows: 8, columns: 10)
+        var searchSessionID: UUID? = UUID()
+        var selectedRange: SelectionRange?
+        private(set) lazy var search = PaneSearch(host: self)
+
+        func snapshot() -> Grid? { terminal.grid }
+        func liveTotalPushed() -> Int? { terminal.grid.scrollback.totalPushed }
+        func selectedTextForFind() async -> String? {
+            guard let selectedRange else { return nil }
+            return Selection.firstNonemptyLine(of: selectedRange, in: terminal.grid)
+        }
+        func invalidateDisplay() {}
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async -> Bool {
+        let deadline = SuspendingClock.now + .seconds(5) * testTimeoutScale
+        while !condition() {
+            if SuspendingClock.now >= deadline { return false }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return true
+    }
+
+    @Test func useSelectionForFindResolvesMultilineWideAndBoundaryTargets() async throws {
+        let host = GridSelectionSearchHost()
+        defer { host.search.close() }
+        let target = "ab界🙂e\u{0301}中xy"
+        host.terminal.feed(Array("\r\n\(target)\r\nsecond 汉字\r\n\(target)\r\n".utf8))
+        let snapshot = TerminalAccessibilitySnapshot(grid: host.terminal.grid, selection: nil)
+        let nsText = snapshot.text as NSString
+
+        let secondRange = nsText.range(of: "second 汉")
+        let multiline = try #require(
+            snapshot.documentRange(for: NSRange(location: 0, length: secondRange.location + secondRange.length)))
+        host.selectedRange = multiline
+        host.search.useSelectionForFind()
+        #expect(await waitUntil { host.search.field?.stringValue == target })
+        await host.search.task?.value
+        #expect(host.search.matches.count == 2)
+        #expect(host.search.matches.map { Selection.text(of: $0, in: host.terminal.grid) } == [target, target])
+
+        let emoji = nsText.range(of: "🙂")
+        let han = nsText.range(of: "中")
+        let boundary = try #require(
+            snapshot.documentRange(
+                for: NSRange(location: emoji.location + 1, length: han.location + han.length - (emoji.location + 1))))
+        let expected = "🙂e\u{0301}中"
+        host.selectedRange = boundary
+        host.search.useSelectionForFind()
+        #expect(await waitUntil { host.search.field?.stringValue == expected })
+        await host.search.task?.value
+        #expect(host.search.matches.count == 2)
+        #expect(host.search.matches.map { Selection.text(of: $0, in: host.terminal.grid) } == [expected, expected])
+    }
+}

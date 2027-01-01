@@ -102,6 +102,9 @@ Versioning for compatibility changes.
 - SFTP transfers compare saved bytes with the source before resuming.
   When replacing a file and restoring its previous version both fail,
   Corta reports where to find both copies even after cancellation.
+  Folder uploads now identify the source entry that conflicts with a
+  temporary upload name before creating the destination. Exhaustive
+  switches over `SFTPError` must handle `.sourceStagingConflict(relativePath:)`.
 - The release checker verifies the bundled CLI and simulator helper.
 - The settings page queues edits while the configuration file is busy.
   A new edit made immediately after cancelling a save waits for the
@@ -297,6 +300,21 @@ Versioning for compatibility changes.
 - The simulator sidebar keeps the device picker and controls visible in
   narrow windows. Error details open separately so the preview keeps its
   space. Keyboard capture accepts text committed by the Mac input method.
+- Simulator keyboard capture keeps edits in order. Backspace and Forward
+  Delete reach the guest, and holding Return no longer submits repeatedly.
+  Similar devices in the picker have distinct labels.
+- Revoking screen capture stops an in-flight recording and prevents
+  export of frames captured after access ends.
+- SFTP keeps the start folder and download destination tied to the
+  selected connection. A remote copy list can recover on refresh.
+- Workspace autosave preserves newer edits on disk. Closing a nested
+  split keeps the outer divider in place. File drops warn if a source
+  disappears before insertion.
+- Selecting either half of a wide character includes the whole character.
+  The find bar leaves room for both cells of the last match character.
+- Settings preserve newer values on disk, keep failed editor drafts
+  available for retry and flag an invalid font weight. Removing a rule
+  identifies the affected file if the operation fails.
 - Inspector refreshes controls independently and shows the last location
   set on the selected device. Android checks rotation lock with the guest,
   uses the current display for taps and keeps the previous frame through

@@ -66,15 +66,31 @@ nonisolated extension AndroidEmulatorManager {
     }
 
     static func waitForShutdown(
+        of serial: String, launch: SimulatorLifecycleTracker.AndroidLaunch? = nil,
         timeout: Duration = .seconds(8), probe: @Sendable () async throws -> String?
     ) async throws {
         let deadline = SuspendingClock.now + timeout
         repeat {
             try Task.checkCancellation()
-            if try await probe() == nil { return }
-            guard SuspendingClock.now < deadline else { throw unconfirmedShutdown }
-            try await Task.sleep(for: .milliseconds(300))
-        } while true
+            do {
+                let current = try await probe()
+                try Task.checkCancellation()
+                if let current {
+                    guard current == serial else {
+                        throw CortaIPCError(code: "DEVICE_CHANGED", message: "Emulator changed during shutdown.")
+                    }
+                } else if launch?.process.isRunning != true {
+                    return
+                }
+            } catch let error as CortaIPCError where error == unconfirmedShutdown {
+                // After a successful kill the console can disappear before adb drops its entry.
+                // Retry only the read. An incomplete listing never confirms shutdown.
+            }
+            let remaining = deadline - SuspendingClock.now
+            guard remaining > .zero else { throw unconfirmedShutdown }
+            try await Task.sleep(for: min(.milliseconds(300), remaining))
+        } while SuspendingClock.now < deadline
+        throw unconfirmedShutdown
     }
 
     struct DiskTarget: Equatable, Sendable {

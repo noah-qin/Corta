@@ -43,6 +43,24 @@ nonisolated extension AndroidEmulatorMessages.Display {
     }
 }
 
+/// One wheel click is 120 emulator units. Retain fractional trackpad input
+/// while a previous delivery is in flight, with at most one pending batch.
+nonisolated struct AndroidWheel {
+    let serial: String
+    let panel: UInt64?
+    let point: CGPoint
+    var dx: CGFloat
+    var dy: CGFloat
+
+    func arguments(size: CGSize) -> [String] {
+        let pixel = AndroidEmulatorManager.panelPixel(point, size: size)
+        var args = ["mouse", "scroll", "\(pixel.x)", "\(pixel.y)"]
+        if dx != 0 { args += ["--axis", "HSCROLL,\(-dx / 120)"] }
+        if dy != 0 { args += ["--axis", "VSCROLL,\(dy / 120)"] }
+        return args
+    }
+}
+
 /// Primary drag is touch, Option adds a mirrored contact, secondary
 /// click is mouse input. When zoomed the scroll view owns wheel gestures.
 struct AndroidPointerView: NSViewRepresentable {
@@ -59,8 +77,9 @@ struct AndroidPointerView: NSViewRepresentable {
     }
 
     final class Surface: NSView {
+        private typealias Manager = AndroidEmulatorManager
         var udid = "" {
-            willSet { if newValue != udid { releaseInput() } }
+            willSet { if newValue != udid { releaseInput(); wheelRoute = nil } }
         }
         var display = AndroidEmulatorMessages.Display() {
             willSet { if newValue != display { releaseInput() } }
@@ -77,6 +96,9 @@ struct AndroidPointerView: NSViewRepresentable {
         private var dragging = false
         private var lastPoint = CGPoint.zero
         private var secondary: (x: Int, y: Int)?
+        private var wheelRoute: (serial: String, shell: Bool)?
+        private var wheelTask: Task<Void, Never>?
+        private(set) var pendingWheel: AndroidWheel?
         override var isFlipped: Bool { true }
 
         override func mouseDown(with event: NSEvent) {
@@ -154,6 +176,7 @@ struct AndroidPointerView: NSViewRepresentable {
         @objc private func didZoom() { magnifying = false }
 
         @objc private func releaseInput() {
+            cancelWheel()
             glide?.cancel()
             glide = nil
             if dragging {
@@ -185,9 +208,78 @@ struct AndroidPointerView: NSViewRepresentable {
         override func scrollWheel(with event: NSEvent) {
             if magnifying { return }
             if zoomed { super.scrollWheel(with: event); return }
-            mouse(event, buttons: 0)
+            guard let serial = Manager.cachedSerial(for: udid) else { return }
             let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 120
-            send(.wheel(dx: Int(event.scrollingDeltaX * scale), dy: Int(event.scrollingDeltaY * scale)))
+            enqueueWheel(AndroidWheel(
+                serial: serial, panel: Manager.cachedGeometry(for: udid)?.displayID, point: position(event),
+                dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale))
+        }
+
+        private func cancelWheel() {
+            wheelTask?.cancel()
+            wheelTask = nil
+            pendingWheel = nil
+        }
+
+        func enqueueWheel(_ event: AndroidWheel) {
+            guard event.dx.isFinite, event.dy.isFinite, event.point.x.isFinite, event.point.y.isFinite,
+                event.dx != 0 || event.dy != 0 else { return }
+            var next = event
+            if let previous = pendingWheel, previous.serial == event.serial, previous.panel == event.panel {
+                next.dx += previous.dx
+                next.dy += previous.dy
+            }
+            let limit: CGFloat = 120 * 24
+            next.dx = min(limit, max(-limit, next.dx))
+            next.dy = min(limit, max(-limit, next.dy))
+            pendingWheel = next
+            guard wheelTask == nil else { return }
+            wheelTask = Task { [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                defer {
+                    if !Task.isCancelled {
+                        self.pendingWheel = nil
+                        self.wheelTask = nil
+                    }
+                }
+                while let batch = self.pendingWheel, !Task.isCancelled {
+                    do { try await self.deliverWheel(batch) } catch { return }
+                }
+            }
+        }
+
+        private func deliverWheel(_ batch: AndroidWheel) async throws {
+            let serial = batch.serial
+            guard Manager.cachedSerial(for: udid) == serial else { throw CancellationError() }
+            if wheelRoute?.serial != serial {
+                let shell = try await Manager.useShellWheel(serial: serial)
+                try Task.checkCancellation()
+                wheelRoute = (serial, shell)
+            }
+            let size: CGSize?
+            if wheelRoute?.shell == true {
+                // Shell input uses the current logical viewport, including rotation and the cover.
+                size = try await Manager.resolveDisplayPixelSize(serial: serial, udid: udid, hint: nil)
+                guard let name = Manager.avdName(from: udid),
+                    try await Manager.runningAVDName(serial) == name else { throw CancellationError() }
+            } else {
+                size = nil
+            }
+            try Task.checkCancellation()
+            guard Manager.cachedSerial(for: udid) == serial,
+                let event = pendingWheel, event.serial == serial, event.panel == batch.panel,
+                Manager.cachedGeometry(for: udid)?.displayID == event.panel
+            else { throw CancellationError() }
+            pendingWheel = nil
+            guard event.dx != 0 || event.dy != 0 else { return }
+            if let size {
+                // Never replay an uncertain shell result through the stream.
+                try await Manager.runADBInput(serial: serial, event.arguments(size: size))
+            } else {
+                let point = display.pixel(event.point, udid: udid)
+                AndroidEmulatorInput.shared.send(serial: serial, .mouse(x: point.x, y: point.y, buttons: 0))
+                AndroidEmulatorInput.shared.send(serial: serial, .wheel(dx: Int(event.dx), dy: Int(event.dy)))
+            }
         }
 
         private func mouse(_ event: NSEvent, buttons: Int) {

@@ -25465,7 +25465,7 @@
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%1$@ muss zwischen %2$@ und %3$@ liegen – als %4$@ gespeichert."
+            "value": "Für „%1$@“ gilt der Bereich %2$@ bis %3$@. Gespeichert wurde %4$@."
           }
         },
         "fr": {
@@ -54184,6 +54184,65 @@
         }
       }
     },
+    "sftp.error.sourceStagingConflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename “%1$@” in the source folder before uploading. Its name conflicts with a temporary upload file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在源文件夹中重命名“%1$@”，再上传。该名称与上传临时文件重名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請先在來源資料夾中重新命名「%1$@」，再上傳。該名稱與上傳暫存檔同名。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アップロードの前に、転送元フォルダの「%1$@」の名前を変更してください。アップロード用の一時ファイルと名前が重複しています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "업로드하기 전에 원본 폴더에서 “%1$@”의 이름을 변경하세요. 임시 업로드 파일과 이름이 같습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Benennen Sie „%1$@“ vor dem Hochladen im Quellordner um. Der Name wird für eine temporäre Upload-Datei benötigt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Renommez « %1$@ » dans le dossier source avant l’envoi. Ce nom est réservé à un fichier temporaire de transfert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cambia el nombre de «%1$@» en la carpeta de origen antes de subirla. El nombre coincide con el de un archivo temporal de subida."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Renomeie “%1$@” na pasta de origem antes do envio. O nome coincide com o de um arquivo temporário de envio."
+          }
+        }
+      }
+    },
     "sftp.error.replaceIncomplete": {
       "extractionState": "manual",
       "localizations": {
@@ -72797,6 +72856,65 @@
         }
       }
     },
+    "simulator.apps.dropMultiple": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop one %@ file at a time."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "每次请只拖入一个 %@ 文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "每次請只拖入一個 %@ 檔案。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ ファイルは 1 つずつドロップしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ 파일을 한 번에 하나씩 드롭하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lege jeweils nur eine %@-Datei ab."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Déposez un seul fichier %@ à la fois."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Arrastra un solo archivo %@ a la vez."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Solte um arquivo %@ por vez."
+          }
+        }
+      }
+    },
     "simulator.apps.dropOverlay": {
       "localizations": {
         "de": {
@@ -74536,6 +74654,65 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Não foi possível localizar a pasta AVD de “%@”. Verifique o SDK do Android e a configuração do dispositivo e tente novamente."
+          }
+        }
+      }
+    },
+    "simulator.error.deviceFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t find the device folder for “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "找不到“%@”的设备文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "找不到「%@」的裝置資料夾。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「%@」のデバイスフォルダが見つかりません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“%@” 기기의 폴더를 찾을 수 없습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der Geräteordner für „%@“ wurde nicht gefunden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Impossible de trouver le dossier de l’appareil « %@ »."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "No se encuentra la carpeta del dispositivo «%@»."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não foi possível encontrar a pasta do dispositivo “%@”."
           }
         }
       }

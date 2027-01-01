@@ -291,3 +291,87 @@ struct SelectionTests {
         #expect(Selection.text(of: shifted, in: terminal.grid) == "target")
     }
 }
+
+// MARK: - Wide selection endpoints
+
+extension SelectionTests {
+    @Test("either half of a wide character picks the same complete glyph")
+    func wideCharacterEndpoints() {
+        var terminal = Terminal(rows: 3, columns: 8)
+        terminal.feed(Array("中🙂e\u{301}a界".utf8))
+        let grid = terminal.grid
+        for (lead, glyph) in [(0, "中"), (2, "🙂"), (6, "界")] {
+            for column in lead...(lead + 1) {
+                let hit = Selection.range(at: point(0, column), unit: .character, in: grid)
+                #expect(hit.start == point(0, lead))
+                #expect(hit.end == point(0, lead + 1))
+                #expect(Selection.text(of: hit, in: grid) == glyph)
+            }
+        }
+        let accent = Selection.range(at: point(0, 4), unit: .character, in: grid)
+        #expect(accent.start == accent.end)
+        #expect(Array(Selection.text(of: accent, in: grid).utf8) == Array("e\u{301}".utf8))
+    }
+
+    @Test("both drag directions include the wide glyphs touched at either end")
+    func wideDragInBothDirections() {
+        var terminal = Terminal(rows: 3, columns: 10)
+        terminal.feed(Array("A中🙂文Z".utf8))
+        let grid = terminal.grid
+        for (first, last) in [(2, 5), (5, 2), (1, 6), (6, 1)] {
+            let range = Selection.range(from: point(0, first), to: point(0, last), unit: .character, in: grid)
+            #expect(range.start == point(0, 1))
+            #expect(range.end == point(0, 6))
+            #expect(Selection.text(of: range, in: grid) == "中🙂文")
+        }
+        // Explicit and column selections retain their exact cell bounds.
+        let raw = SelectionRange(anchor: point(0, 2), head: point(0, 5))
+        let block = SelectionRange(rectangleFrom: point(0, 5), to: point(0, 2))
+        #expect(Selection.text(of: raw, in: grid) == "🙂文")
+        #expect(Selection.text(of: block, in: grid) == "🙂文")
+        #expect(block.isRectangular && block.start == raw.start && block.end == raw.end)
+    }
+
+    @Test("a word spans wide letters across a soft wrap into scrollback")
+    func wideWordAcrossHistory() {
+        var terminal = Terminal(rows: 3, columns: 6, scrollbackLimit: 10)
+        terminal.feed(Array("ab中界同字!\r\nlast\r\n".utf8))
+        let grid = terminal.grid
+        #expect(grid.scrollback.count == 1)
+        for hit in [point(-1, 0), point(-1, 5), point(0, 0), point(0, 3)] {
+            let range = Selection.range(at: hit, unit: .word, in: grid)
+            #expect(range.start == point(-1, 0))
+            #expect(range.end == point(0, 3))
+            #expect(Selection.text(of: range, in: grid) == "ab中界同字")
+        }
+        let cross = Selection.range(from: point(0, 0), to: point(-1, 5), unit: .character, in: grid)
+        #expect(Selection.text(of: cross, in: grid) == "界同")
+    }
+
+    @Test("wide non-words stay whole and separate neighbouring words")
+    func wideWordBoundaries() {
+        var terminal = Terminal(rows: 3, columns: 16)
+        terminal.feed(Array("中文🙂ab 空格".utf8))
+        let grid = terminal.grid
+        for (column, text) in [(1, "中文"), (4, "🙂"), (5, "🙂"), (6, "ab"), (8, ""), (12, "空格")] {
+            let range = Selection.range(at: point(0, column), unit: .word, in: grid)
+            #expect(Selection.text(of: range, in: grid) == text)
+        }
+        let drag = Selection.range(from: point(0, 10), to: point(0, 3), unit: .word, in: grid)
+        #expect(Selection.text(of: drag, in: grid) == "中文🙂ab 空格")
+    }
+
+    @Test("unused margin before a wide wrap is skipped, a typed space still breaks a word")
+    func wordAcrossUnusedWideMargin() {
+        for prefix in ["abcd", "abc "] {
+            var terminal = Terminal(rows: 3, columns: 5)
+            terminal.feed(Array((prefix + "中文").utf8))
+            let grid = terminal.grid
+            #expect(grid.line(0).wrapped)
+            let left = Selection.range(at: point(0, 0), unit: .word, in: grid)
+            let right = Selection.range(at: point(1, 1), unit: .word, in: grid)
+            #expect(Selection.text(of: left, in: grid) == (prefix == "abcd" ? "abcd中文" : "abc"))
+            #expect(Selection.text(of: right, in: grid) == (prefix == "abcd" ? "abcd中文" : "中文"))
+        }
+    }
+}

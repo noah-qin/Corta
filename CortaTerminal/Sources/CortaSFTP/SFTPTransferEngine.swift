@@ -251,6 +251,7 @@ public final class SFTPTransferEngine: @unchecked Sendable {
         var partialDisposition: PartialDisposition
         var progress: ProgressHandler?
         var editCondition: EditCondition?
+        var isDirectoryEntry = false
     }
 
     struct LocalPartialIdentity: Equatable, Sendable {

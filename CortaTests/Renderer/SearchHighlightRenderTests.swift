@@ -82,4 +82,41 @@ struct SearchHighlightRenderTests {
                 > MetalRenderTarget.pixel(of: withCurrent, x: row1.x, y: row1.y).r,
             "the current match paints more strongly than the others")
     }
+
+    @Test func searchHighlightsIncludeTheTrailingHalfOfWideEndGlyphs() throws {
+        let fixture = try #require(try RenderFixture())
+        var terminal = Terminal(rows: 4, columns: 10)
+        terminal.feed(Array("QA中\r\nQAa\r\n      QA中\r\n".utf8))
+        // Search returns the position of the final glyph, not its spacer.
+        let matches = [0, 0, 6].enumerated().map { row, column in
+            TerminalSelection(
+                start: GridPosition(row: row, column: column),
+                end: GridPosition(row: row, column: column + 2))
+        }
+        for offset in [0, 1] {
+            if offset == 1 { terminal.feed(Array("\r\n".utf8)) }
+            let plain = Self.draw(
+                fixture, grid: terminal.grid, scrollOffset: offset,
+                searchMatches: [], currentSearchMatchIndex: nil)
+            let marked = Self.draw(
+                fixture, grid: terminal.grid, scrollOffset: offset,
+                searchMatches: matches, currentSearchMatchIndex: 0)
+            // Compare with the same unmarked text, including glyph ink.
+            func tinted(_ column: Int, row: Int) -> Bool {
+                let x = fixture.cellCenter(column: column, row: row).x
+                let height = Int(fixture.renderer.metrics.cellHeight)
+                return (row * height..<(row + 1) * height).contains { y in
+                    MetalRenderTarget.pixel(of: marked, x: x, y: y).r
+                        > MetalRenderTarget.pixel(of: plain, x: x, y: y).r
+                }
+            }
+            #expect(tinted(2, row: 0))
+            #expect(tinted(3, row: 0))
+            #expect(!tinted(4, row: 0))
+            #expect(tinted(2, row: 1))
+            #expect(!tinted(3, row: 1))
+            #expect(tinted(9, row: 2))
+            #expect(!tinted(0, row: 3))
+        }
+    }
 }

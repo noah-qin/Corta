@@ -83,6 +83,7 @@ final class SimulatorAuthorization {
     func revoke() { replace(with: [], until: .now) }
 
     func reset() {
+        if purposes.contains(.capture) { SimulatorRecordings.shared.withdrawCapture(pane: paneID.uuidString) }
         expiry?.cancel()
         expiry = nil
         purposes = []
@@ -92,7 +93,13 @@ final class SimulatorAuthorization {
     }
 
     private func replace(with selected: Set<Purpose>, until end: Instant) {
-        let lostAccess = !purposes.isSubset(of: selected) || deadline.map { $0 <= .now } == true
+        let expired = deadline.map { $0 <= .now } == true
+        let lostAccess = !purposes.isSubset(of: selected) || expired
+        if purposes.contains(.capture), expired || !selected.contains(.capture) {
+            // Freeze the authorized bytes before returning to the event loop. Stopping
+            // the native recorder and receiving its final samples are asynchronous.
+            SimulatorRecordings.shared.withdrawCapture(pane: paneID.uuidString)
+        }
         expiry?.cancel()
         expiry = nil
         purposes = selected

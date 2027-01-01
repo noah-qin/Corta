@@ -43,6 +43,52 @@ extension RemoteEditCoordinatorTests {
         }
     }
 
+    @Test("a new production rule or a cancelled save picker returns to the pending decision",
+        arguments: [Question.upload, .overwrite, .saveCopy])
+    func recheckPendingDecision(_ question: Question) async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let coordinator = fixture.coordinator
+        let path = "/srv/app/main.rs"
+        let copy = try await coordinator.materialize(host: "build-box", remotePath: path)
+        let edit = Data("local edit".utf8)
+        try edit.write(to: fixture.localCopyURL)
+        await coordinator.noteLocalWrite(copyID: copy.id)
+        let pending = try #require(coordinator.pendingUploads.first)
+        let ordinary = try #require(ServerEnvironments("staging:build-box"))
+        let production = try #require(ServerEnvironments("production:build-box"))
+        var shown: [String?] = []
+        func protection(_ host: String) -> String? {
+            let rules = shown.isEmpty || question == .saveCopy ? ordinary : production
+            return rules.destination(.connected(target: host, directory: nil)).uploadChallenge
+        }
+        func answer(_ label: String?) -> NSApplication.ModalResponse {
+            shown.append(label)
+            guard shown.count == 1 else { return .cancel }
+            return question == .saveCopy ? .alertThirdButtonReturn : .alertFirstButtonReturn
+        }
+        if question == .upload {
+            RemoteEditCoordinator.RemoteEditPresenter.decideUpload(
+                pending, coordinator: coordinator, productionLabel: protection, answer: answer)
+        } else {
+            fixture.fake.lstatResults[path] = SFTPAttributes(size: 999, modificationTime: 5000)
+            coordinator.upload(pending)
+            await waitUntil("conflict") { coordinator.pendingConflicts.count == 1 }
+            let conflict = try #require(coordinator.pendingConflicts.first)
+            RemoteEditCoordinator.RemoteEditPresenter.decideConflict(
+                conflict, coordinator: coordinator, productionLabel: protection, answer: answer, save: { nil })
+        }
+        try #require(shown.count == 2)
+        #expect(shown[0] == nil)
+        #expect((shown[1] == nil) == (question == .saveCopy))
+        #expect(coordinator.pendingUploads.isEmpty && coordinator.pendingConflicts.isEmpty)
+        #expect(coordinator.approvedSnapshots.isEmpty && coordinator.uploadsInFlight.isEmpty)
+        #expect(fixture.fake.transferCalls.allSatisfy { !$0.isUpload })
+        #expect(try Data(contentsOf: fixture.localCopyURL) == edit)
+    }
+
+    enum Question: Sendable { case upload, overwrite, saveCopy }
+
     @Test("an edit during preflight cannot replace the approved upload bytes")
     func uploadedBytesAreFrozen() async throws {
         let fixture = try makeFixture()

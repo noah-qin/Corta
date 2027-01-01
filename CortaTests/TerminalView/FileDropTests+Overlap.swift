@@ -91,7 +91,9 @@ extension FileDropTests {
         let pane = try ReceivingPane(in: root)
         defer { pane.session.stop() }
         let item = NSPasteboardItem()
-        item.setString("file:///tmp/next", forType: .fileURL)
+        let file = root.appendingPathComponent("next")
+        try Data("next".utf8).write(to: file)
+        item.setString(file.absoluteString, forType: .fileURL)
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         pasteboard.writeObjects([item])
@@ -102,6 +104,43 @@ extension FileDropTests {
         #expect(pane.host.terminalView.toastLayer != nil)
         await waitUntil("the new drop finished") { pane.host.commands.fileDropRequest == nil }
         #expect(!pane.isCompleted)
+        #expect(try Data(contentsOf: file) == Data("next".utf8))
+    }
+
+    @Test("a source moved after the drag began is reported and omitted", arguments: [false, true])
+    func movedDirectSource(mixed: Bool) async throws {
+        let root = scratchRoot()
+        let manager = FileManager.default
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: root) }
+        let source = root.appendingPathComponent("old 'name'")
+        let moved = root.appendingPathComponent("moved")
+        let file = root.appendingPathComponent("one file")
+        let directory = root.appendingPathComponent("目录", isDirectory: true)
+        let link = root.appendingPathComponent("directory link")
+        try Data("source".utf8).write(to: source)
+        try Data("keep".utf8).write(to: file)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        try manager.createSymbolicLink(at: link, withDestinationURL: directory)
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let items = mixed ? [file, source, link, directory] : [source]
+        #expect(pasteboard.writeObjects(items.map { $0 as NSURL }))
+        try manager.moveItem(at: source, to: moved)
+        var result: FileDropRequest.Result?
+        let request = try #require(FileDropRequest.start(pasteboard) { result = $0 })
+        await waitUntil("direct URLs checked") { result != nil }
+        let received = try #require(result)
+        #expect(received.failed)
+        #expect(!received.timedOut)
+        #expect(received.directory == nil)
+        #expect(received.notice == L10n.text(mixed ? "drop.partial" : "drop.failed"))
+        #expect(received.urls.map(\.path) == (mixed ? [file.path, link.path, directory.path] : []))
+        #expect(try Data(contentsOf: moved) == Data("source".utf8))
+        #expect(try Data(contentsOf: file) == Data("keep".utf8))
+        #expect(try manager.destinationOfSymbolicLink(atPath: link.path) == directory.path)
+        withExtendedLifetime(request) {}
     }
 
     @Test("a drop that cannot start leaves the one still arriving alone")
@@ -121,5 +160,31 @@ extension FileDropTests {
         #expect(pane.host.commands.fileDropRequest === earlier)
         #expect(pane.host.terminalView.toastLayer != nil)
         #expect(FileManager.default.fileExists(atPath: pane.directory.path))
+    }
+
+    @Test func replacedDropAfterForegroundGroupChangeCleansBothCopies() throws {
+        let root = scratchRoot()
+        defer { FileDropStorage.remove(root) }
+        let pane = try ReceivingPane(in: root)
+        defer { pane.session.stop(); pane.host.commands.stop() }
+        let secondDirectory = try FileDropStorage.makeDirectory(in: root)
+        let secondFile = secondDirectory.appendingPathComponent("second")
+        try Data("second".utf8).write(to: secondFile)
+        let current = try #require(pane.host.commands.dropInputContext)
+        let stale = FileDropInputContext(session: current.session, foregroundGroup: current.foregroundGroup + 1)
+
+        // Cancelling the earlier request cleans its directory; a stale foreground group
+        // on the completing drop cleans the second copy without touching the PTY or droppedCopies.
+        pane.host.commands.fileDropRequest?.cancel()
+        pane.host.commands.fileDropRequest = nil
+        pane.host.commands.completeFileDrop(
+            .init(urls: [secondFile], directory: secondDirectory, failed: false, timedOut: false),
+            context: stale)
+
+        #expect(!FileManager.default.fileExists(atPath: pane.directory.path))
+        #expect(!FileManager.default.fileExists(atPath: secondDirectory.path))
+        #expect(pane.host.commands.droppedCopies.isEmpty)
+        #expect(pane.host.terminalView.toastLayer != nil)
+        #expect(!pane.session.hasPendingInput)
     }
 }

@@ -94,6 +94,64 @@ struct TerminalStateCommandTests {
         #expect(reset.grid.scrollback.count == history.grid.scrollback.count)
         #expect(reset.grid.rowText(0) == cleared.grid.rowText(0))
     }
+
+    private static func marked(alternate: Bool) -> Terminal {
+        var terminal = Terminal(rows: 4, columns: 30, scrollbackLimit: 100)
+        terminal.feed(Array("\u{1B}]133;A\u{7}$ failcmd\r\n\u{1B}]133;C\u{7}boom\r\n\u{1B}]133;D;1\u{7}".utf8))
+        for line in 0..<6 { terminal.feed(Array("pad \(line)\r\n".utf8)) }
+        terminal.feed(Array("\u{1B}[?1h\u{1B}[?2004h".utf8))
+        if alternate { terminal.feed(Array("\u{1B}[?1049halt-view".utf8)) }
+        return terminal
+    }
+
+    @Test("clear and reset isolate sibling terminal, alternate screen, and command output",
+          arguments: ["clearScreen", "clearHistory", "reset"], [false, true])
+    func clearAndResetIsolateSiblingTerminalAndAlternateScreen(command: String, alternate: Bool) {
+        var target = Self.marked(alternate: alternate)
+        let sibling = Self.marked(alternate: alternate)
+        let siblingHistory = sibling.grid.clearableHistoryLineCount
+        let siblingRow = sibling.grid.rowText(0)
+
+        switch command {
+        case "clearScreen":
+            target.clearScreen()
+            #expect(target.grid.isAlternateScreenActive == alternate)
+            #expect(target.grid.clearableHistoryLineCount > 0)
+            #expect(target.applicationCursorKeysEnabled && target.isBracketedPasteEnabled)
+            if alternate {
+                #expect(target.grid.rowText(0).contains("alt-view"))
+            } else {
+                #expect(target.grid.rowText(0).trimmingCharacters(in: .whitespaces).isEmpty)
+                let output = WorkspaceOutput(target.grid, records: target.commandRecords)
+                #expect(output.scan("boom", filter: .failed, cursor: nil, limit: 10) { false }.lines.hits.count == 1)
+            }
+        case "clearHistory":
+            target.grid.clearAllHistory()
+            #expect(target.grid.clearableHistoryLineCount == 0 && target.grid.scrollback.count == 0)
+            #expect(target.grid.isAlternateScreenActive == alternate && target.applicationCursorKeysEnabled)
+            if alternate {
+                #expect(target.grid.rowText(0).contains("alt-view"))
+            } else {
+                let output = WorkspaceOutput(target.grid, records: target.commandRecords)
+                #expect(output.scan("boom", filter: .failed, cursor: nil, limit: 10) { false }.lines.hits.isEmpty)
+            }
+        default:
+            target.reset()
+            #expect(!target.grid.isAlternateScreenActive && target.grid.clearableHistoryLineCount == 0)
+            #expect(!target.applicationCursorKeysEnabled && !target.isBracketedPasteEnabled)
+            #expect(target.grid.rowText(0).trimmingCharacters(in: .whitespaces).isEmpty)
+            let output = WorkspaceOutput(target.grid, records: target.commandRecords)
+            #expect(output.scan("boom", filter: .failed, cursor: nil, limit: 10) { false }.lines.hits.isEmpty)
+        }
+
+        #expect(sibling.grid.clearableHistoryLineCount == siblingHistory)
+        #expect(sibling.grid.rowText(0) == siblingRow && sibling.grid.isAlternateScreenActive == alternate)
+        #expect(sibling.applicationCursorKeysEnabled && sibling.isBracketedPasteEnabled)
+        if !alternate {
+            let siblingOutput = WorkspaceOutput(sibling.grid, records: sibling.commandRecords)
+            #expect(siblingOutput.scan("boom", filter: .failed, cursor: nil, limit: 10) { false }.lines.hits.count == 1)
+        }
+    }
 }
 
 /// The commands' app-level wiring: three entries in the one table the menus,

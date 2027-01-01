@@ -129,7 +129,7 @@ extension RemoteEditStore {
         let manifestURL = rootURL.appendingPathComponent("manifest.json")
         let stamp = CopyStamp(manifestURL)
         let stored: [RemoteCopy]
-        switch Self.read(manifestURL) {
+        switch Self.read(manifestURL, inspecting: true) {
         case .nothing:
             guard stamp == CopyStamp(manifestURL) else { return nil }
             return []
@@ -178,6 +178,7 @@ extension RemoteEditStore {
     ) async -> (inventory: Inventory, items: [RemoteProjectCopy])? {
         await finishMaintenance()
         await finishManifestWrites()
+        await retryManifestRead()
         let start = revision
         let manifest = CopyStamp(manifestURL)
         guard !cleaning, !preservesNewerManifest, manifestReadError == nil, manifestWriteError == nil,
@@ -352,21 +353,40 @@ extension RemoteEditStore {
 }
 
 extension RemoteEditStore {
-    @concurrent
-    private static func matches(_ url: URL, records: [String: RemoteCopy]) async -> Bool {
+    /// Inspection must leave ctime intact for the surrounding CopyStamp
+    /// checks. The private-file reader tightens permissions as it reads.
+    nonisolated static func inspectionData(_ url: URL) throws -> Data? {
+        guard let result = PathProbe.answer(timeout: .seconds(1), {
+            Result { try readSnapshot(url) }
+        }) else { throw POSIXError(.ETIMEDOUT) }
+        return try result.get()
+    }
+
+    private nonisolated static func readSnapshot(_ url: URL) throws -> Data? {
         var info = stat()
-        if lstat(url.path, &info) != 0 { return errno == ENOENT && records.isEmpty }
-        guard CopyStamp.directory(url.deletingLastPathComponent()),
-            let stamp = CopyStamp(info), stamp.writable else { return false }
+        if lstat(url.path, &info) != 0 {
+            if errno == ENOENT { return nil }
+            throw POSIXError(.EIO)
+        }
+        guard let stamp = CopyStamp(info), stamp.writable, stamp.bytes <= maximumManifestBytes
+        else { throw POSIXError(.EINVAL) }
         let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { return false }
+        guard fd >= 0 else { throw POSIXError(.EIO) }
         defer { close(fd) }
         guard fstat(fd, &info) == 0, CopyStamp(info) == stamp,
-            let data = try? FileHandle(fileDescriptor: fd).readToEnd(),
-            let stored = try? JSONDecoder().decode(Persisted.self, from: data),
-            stored.version == Persisted.currentVersion, stored.copies.count == records.count,
-            Set(stored.copies.map(\.id)).count == records.count else { return false }
-        return stored.copies.allSatisfy { records[$0.id] == $0 }
+            let data = try FileHandle(fileDescriptor: fd).read(upToCount: maximumManifestBytes + 1),
+            data.count == stamp.bytes, CopyStamp(url) == stamp else { throw POSIXError(.EIO) }
+        return data
+    }
+
+    @concurrent
+    private static func matches(_ url: URL, records: [String: RemoteCopy]) async -> Bool {
+        switch read(url, inspecting: true) {
+        case .nothing: return records.isEmpty
+        case .copies(let stored):
+            return stored.count == records.count && stored.allSatisfy { records[$0.id] == $0 }
+        case .newer, .unreadable: return false
+        }
     }
 
     /// Stage the new private manifest before touching a copy. No suspension

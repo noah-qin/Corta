@@ -70,7 +70,12 @@ struct FileDropTests {
 
     @Test("a lazy URL is read once, off main, after acceptance")
     func lazyURLReadOnce() async throws {
-        let provider = LazyDropProvider()
+        let root = scratchRoot()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("lazy file")
+        try Data("original".utf8).write(to: file)
+        let provider = LazyDropProvider(file: file)
         let item = NSPasteboardItem()
         item.setDataProvider(provider, forTypes: [.fileURL])
         let pasteboard = NSPasteboard.withUniqueName()
@@ -79,7 +84,9 @@ struct FileDropTests {
         var result: FileDropRequest.Result?
         let request = try #require(FileDropRequest.start(pasteboard) { result = $0 })
         await waitUntil("lazy drop received") { result != nil }
-        #expect(result?.urls.map(\.path) == ["/tmp/lazy file"])
+        #expect(result?.urls.map(\.path) == [file.path])
+        #expect(result?.failed == false)
+        #expect(result?.notice == nil)
         #expect(provider.reads.withLock { $0 } == 1)
         #expect(!provider.readOnMain.withLock { $0 })
         withExtendedLifetime(request) {}
@@ -399,11 +406,18 @@ nonisolated private final class DropTestReader: @unchecked Sendable {
 nonisolated private final class LazyDropProvider: NSObject, NSPasteboardItemDataProvider {
     let reads = Mutex(0)
     let readOnMain = Mutex(false)
+    let file: URL
+
+    init(file: URL = FileManager.default.temporaryDirectory) {
+        self.file = file
+        super.init()
+    }
+
     func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem,
                     provideDataForType type: NSPasteboard.PasteboardType) {
         reads.withLock { $0 += 1 }
         readOnMain.withLock { $0 = Thread.isMainThread }
-        item.setString("file:///tmp/lazy%20file", forType: type)
+        item.setString(file.absoluteString, forType: type)
     }
 }
 

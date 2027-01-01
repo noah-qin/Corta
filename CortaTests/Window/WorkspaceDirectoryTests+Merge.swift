@@ -227,4 +227,40 @@ extension WorkspaceDirectoryTests {
         #expect(AgentDirectory.breadcrumb(for: pane).hasPrefix("Build › "))
         #expect(manager.snapshot == saved && store.load() == saved)
     }
+
+    @Test func mergePlanEnforcesSingleWindowAndPrivateGroupIsolation() throws {
+        let manager = try registry()
+        let ordinary = open(first, manager, ordinary: true)
+        let dev = open(first, manager)
+        let state = third.manualStates(frame: CGRect(x: 0, y: 0, width: 920, height: 580))[0]
+        let privateA = TerminalWindowController(setup: .init(
+            isPrivate: true, restore: state, deferRestoredShellSpawn: true))
+        let privateB = TerminalWindowController(setup: .init(
+            isPrivate: true, restore: state, deferRestoredShellSpawn: true))
+        defer { finish(ordinary, dev, privateA, privateB) }
+
+        let single = try #require(WorkspaceMerge(receiver: ordinary, windows: [ordinary]))
+        #expect(single.sources.isEmpty && single.skipped.isEmpty && single.choices == [.cancel])
+        #expect(!ordinary.completeMerge(single, choice: .cancel, windows: [ordinary]))
+
+        let soloPrivate = try #require(WorkspaceMerge(receiver: privateA, windows: [privateA, ordinary, dev]))
+        #expect(soloPrivate.sources.isEmpty && soloPrivate.choices == [.cancel])
+
+        let privateGroup = try #require(
+            WorkspaceMerge(receiver: privateA, windows: [privateA, privateB, ordinary, dev]))
+        #expect(privateGroup.sources.map(\.window) == [ObjectIdentifier(privateB)])
+        #expect(privateGroup.choices == [.all])
+
+        let ordinaryWithPrivates = try #require(
+            WorkspaceMerge(receiver: ordinary, windows: [ordinary, privateA, privateB]))
+        #expect(ordinaryWithPrivates.sources.isEmpty && ordinaryWithPrivates.choices == [.cancel])
+
+        let ordinaryTab = try #require(ordinary.selectedTab)
+        let privateTab = try #require(privateA.selectedTab)
+        privateA.take(ordinaryTab, from: ordinary, at: 0)
+        ordinary.take(privateTab, from: privateA, at: 0)
+        #expect(ordinary.tabs.map(\.id) == [ordinaryTab.id])
+        #expect(privateA.tabs.map(\.id) == [privateTab.id])
+        #expect(privateA.restorableStates.isEmpty && privateB.restorableStates.isEmpty)
+    }
 }

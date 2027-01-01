@@ -30,7 +30,29 @@ final class WorkspaceCoordinator {
 
     private struct Owner {
         weak var controller: TerminalWindowController?
+        let baseline: LayoutBaseline
     }
+
+    /// A library refresh does not update a live window. Only its own successful
+    /// writes advance the layout it can safely replace, even after a refresh.
+    nonisolated final class LayoutBaseline: Sendable {
+        private let value: Mutex<Workspace?>
+
+        init(_ record: Workspace?) { value = Mutex(record) }
+
+        func matches(_ current: Workspace) -> Bool {
+            value.withLock { original in
+                var expected = original
+                // A workspace rename is independent of edits inside its window.
+                expected?.name = current.name
+                return expected == current
+            }
+        }
+
+        func saved(_ record: Workspace) { value.withLock { $0 = record } }
+    }
+
+    func layoutBaseline(for id: UUID) -> LayoutBaseline? { owners[id]?.baseline }
 
     nonisolated final class SnapshotMirror: Sendable {
         private let value = Mutex<WorkspaceStore.Snapshot>(WorkspaceStore.Snapshot())
@@ -95,7 +117,7 @@ final class WorkspaceCoordinator {
     /// restored claim so the next save does not erase it.
     func keepUnverifiedClaim(_ id: UUID, on controller: TerminalWindowController) {
         guard !snapshot.canRejectMissingClaims, snapshot[id] == nil else { return }
-        owners[id] = Owner(controller: controller)
+        owners[id] = Owner(controller: controller, baseline: LayoutBaseline(snapshot[id]))
         controller.workspaceCoordinator = self
         controller.workspaceID = id
         if controller.window?.isKeyWindow == true { activate(controller) }
@@ -182,7 +204,7 @@ final class WorkspaceCoordinator {
         guard snapshot[id] != nil, opening[id] == nil,
             owner(id) == nil || owner(id) === controller else { return false }
         if let previous = controller.workspaceID, previous != id { detach(controller) }
-        owners[id] = Owner(controller: controller)
+        owners[id] = Owner(controller: controller, baseline: LayoutBaseline(snapshot[id]))
         controller.workspaceCoordinator = self
         controller.workspaceID = id
         controller.updateWorkspaceToolbar(hasRecords: true)

@@ -42,22 +42,26 @@ struct NativeIntegrationTests {
 
     @Test("file pasteboards expose only file URL paths")
     func droppedFilePaths() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = ["one file", "two"].map { root.appendingPathComponent($0) }
+        for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
         let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
         pasteboard.clearContents()
-        _ = pasteboard.writeObjects([
-            NSURL(fileURLWithPath: "/tmp/one file"),
-            NSURL(fileURLWithPath: "/tmp/two"),
-        ])
+        #expect(pasteboard.writeObjects(files.map { $0 as NSURL }))
         var result: FileDropRequest.Result?
         let request = try #require(FileDropRequest.start(pasteboard) { result = $0 })
         await waitUntil("drop URLs resolved") { result != nil }
-        #expect(result?.urls.map(\.path) == ["/tmp/one file", "/tmp/two"])
+        #expect(result?.urls.map(\.path) == files.map(\.path))
+        #expect(result?.failed == false)
+        #expect(result?.notice == nil)
         withExtendedLifetime(request) {}
 
         pasteboard.clearContents()
         pasteboard.setString("https://example.com", forType: .string)
         #expect(FileDropRequest.start(pasteboard) { _ in } == nil)
-        pasteboard.releaseGlobally()
     }
 
     @Test("Services exports and imports selected text")

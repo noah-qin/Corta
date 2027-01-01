@@ -339,6 +339,49 @@ extension SFTPBrowserModelTests {
         #expect(fake.transferCalls.count == 1, "no retry for a definitive answer")
     }
 
+    @Test("an interrupted tree retries once on the replacement client and reports preserved files")
+    func directoryRetryAfterReconnect() async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = FakeSFTPClient()
+        let next = FakeSFTPClient()
+        let folder = "/srv/app"
+        first.listings[folder] = [makeEntry("src", permissions: 0o040755, size: nil)]
+        next.listings = first.listings
+        first.onDirectoryTransfer = { _, _ in throw SFTPError.transport(.connectionLost) }
+        next.directoryReceipt.skipped = [.init(relativePath: "already.txt", reason: .alreadyPresent)]
+        let model = SFTPBrowserModel(host: "build-box", startDirectory: folder) { _ in
+            first.closed ? next : first
+        }
+        defer { model.disconnect() }
+        model.connect()
+        await waitUntil("listed") { model.connectionState == .connected }
+        model.selection = ["src"]
+        model.pickDownloadDestination = { _ in .directory(directory) }
+        model.requestDownload()
+        await waitUntil("interrupted") { model.transfers.first?.isFinished == true }
+        let row = try #require(model.transfers.first)
+        try #require(row.canRetry)
+        first.listingErrors[folder] = .transport(.connectionLost)
+        model.refresh()
+        await waitUntil("lost channel") { model.isFailed }
+        model.retry()
+        await waitUntil("reconnected") { model.client === next && model.connectionState == .connected }
+        model.refresh()
+        await model.loadTask?.value
+        model.retryTransfer(row.id)
+        model.retryTransfer(row.id)
+        await waitUntil("retried") { model.transfers.first?.directoryReceipt != nil }
+        #expect(first.directoryCalls.map(\.policy) == ["fail"])
+        #expect(next.directoryCalls.map(\.policy) == ["resume"])
+        #expect(next.directoryCalls.first?.remotePath == folder + "/src")
+        #expect(next.directoryCalls.first?.localPath == directory.appendingPathComponent("src").path)
+        #expect(model.transfers.map(\.id) == [row.id])
+        let result = try #require(model.transfers.first?.directoryReceipt)
+        #expect(result.present == 1 && result.transferred == 2 && result.skipped == 0)
+        #expect(result.details == next.directoryReceipt.skipped)
+    }
+
     /// A folder that first ran under `.fail` was retried under `.fail`, and
     /// the first file it had already written failed the retry at once.
     @Test("a folder transfer that ran with nothing to conflict with retries as Resume")

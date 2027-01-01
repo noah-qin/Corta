@@ -193,6 +193,43 @@ extension SFTPTransferTests {
         #expect(receipt.filesTransferred == 1)
     }
 
+    @Test("a folder upload cannot replace another transfer’s partial", arguments: [false, true])
+    func directoryUploadPreservesPartial(wholeExists: Bool) async throws {
+        let rig = try await makeRig()
+        defer { teardown(rig) }
+        _ = try localFile(rig, "item", contents: [1, 2, 3])
+        let path = "/dest/item"
+        let partial = path + rig.partialName
+        if wholeExists { rig.fileSystem.createFile(path, data: [4]) }
+        rig.fileSystem.createFile(partial, data: [7, 8])
+        for policy in [SFTPTransferEngine.ConflictPolicy.overwrite, .resume, .fail] {
+            await #expect(throws: SFTPError.destinationConflict(path: partial)) {
+                try await rig.engine.uploadDirectory(from: rig.directory, to: "/dest", policy: policy)
+            }
+            #expect(rig.fileSystem.file(partial)?.data == [7, 8])
+            #expect(rig.fileSystem.file(path)?.data == (wholeExists ? [4] : nil))
+        }
+    }
+
+    @Test("a source sibling cannot double as an upload’s staging path", arguments: [false, true])
+    func directoryUploadRejectsStagingSibling(mixedCase: Bool) async throws {
+        let rig = try await makeRig()
+        defer { teardown(rig) }
+        let sibling = mixedCase ? "ITEM" + rig.partialName.uppercased() : "item" + rig.partialName
+        let original = try localFile(rig, "item", contents: [1])
+        let staged = try localFile(rig, sibling, contents: [2])
+        let conflict = SFTPError.sourceStagingConflict(relativePath: sibling)
+        #expect(!conflict.isRetryableTransportFailure)
+        for policy in [SFTPTransferEngine.ConflictPolicy.overwrite, .resume, .fail] {
+            await #expect(throws: conflict) {
+                try await rig.engine.uploadDirectory(from: rig.directory, to: "/dest", policy: policy)
+            }
+            #expect(!rig.fileSystem.exists("/dest"))
+            #expect(localContents(original) == [1])
+            #expect(localContents(staged) == [2])
+        }
+    }
+
     @Test("a folder Resume upload leaves a remote file already there untouched")
     func directoryResumeUploadSkipsWholeFiles() async throws {
         let rig = try await makeRig()

@@ -109,9 +109,13 @@ extension SettingsView {
         SettingsSection(L10n.text("settings.section.window")) {
             LabeledContent(L10n.text("settings.label.newWindow")) {
                 HStack(spacing: 6) {
-                    numberField(bind(model.columns, model.setColumns), width: 54)
+                    SettingsNumberField(
+                        model, label: "settings.label.columns", width: 54, range: Configuration.columnsRange,
+                        value: \.columns, set: model.setColumns)
                     Text(verbatim: "×").foregroundStyle(.secondary)
-                    numberField(bind(model.rows, model.setRows), width: 54)
+                    SettingsNumberField(
+                        model, label: "settings.label.rows", width: 54, range: Configuration.rowsRange,
+                        value: \.rows, set: model.setRows)
                 }
             }
             .help(L10n.text("settings.help.newWindow"))
@@ -144,9 +148,7 @@ extension SettingsView {
             }
             LabeledContent(L10n.text("settings.label.longerThan")) {
                 HStack(spacing: 6) {
-                    numberField(
-                        bind(model.notificationThreshold, model.setNotificationThreshold),
-                        width: 54)
+                    SettingsNumberField(threshold: model)
                     Text(L10n.text("settings.label.seconds")).foregroundStyle(.secondary)
                 }
             }

@@ -376,12 +376,20 @@ struct SimulatorAppInventory {
         let peers = devices.filter { $0.name == device.name && $0.udid != device.udid }
         guard !peers.isEmpty else { return device.name }
         let label = "\(device.name) · \(device.runtime)"
-        let twins = peers.filter { $0.runtime == device.runtime }
-        guard !twins.isEmpty else { return label }
+        guard let suffix = distinguishingID(for: device, among: peers) else { return label }
+        return "\(label) · \(suffix)"
+    }
+
+    /// Use the shortest suffix that distinguishes devices sharing a name and runtime.
+    static func distinguishingID(for device: CortaIPCDevice, among devices: [CortaIPCDevice]) -> String? {
+        let twins = devices.filter {
+            $0.udid != device.udid && $0.name == device.name && $0.runtime == device.runtime
+        }
+        guard !twins.isEmpty else { return nil }
         var length = 4
         while length < device.udid.count && twins.contains(where: { $0.udid.hasSuffix(device.udid.suffix(length)) }) {
             length += 1
         }
-        return "\(label) · …\(device.udid.suffix(length))"
+        return "…\(device.udid.suffix(length))"
     }
 }

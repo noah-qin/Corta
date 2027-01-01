@@ -153,4 +153,73 @@ struct SessionRestoreCapacityTests {
         #expect(store.loadUnchecked() == [state(900)])
         #expect(try Data(contentsOf: store.unreadRestoreURL) == original)
     }
+
+    @Test("multi-window grouped restore preserves order, ratios, focus, titles, and pending workspace")
+    @MainActor func multiWindowGroupedRestorePreservesOrderRatiosFocusAndPendingWorkspace() throws {
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        let slot = WorkspaceSlot(
+            id: UUID(), pending: .localDirectory("/no/such/workspace-dir"), startsLocalShell: false)
+        let missingDir = store.directory.appendingPathComponent("missing-pane").path
+        let firstFrame = WindowState.Frame(CGRect(x: 40, y: 50, width: 960, height: 600))
+        let secondFrame = WindowState.Frame(CGRect(x: 120, y: 80, width: 840, height: 520))
+
+        var tabTwo = WindowState(
+            frame: firstFrame,
+            layout: .split(
+                vertical: true, position: 0.35,
+                first: .pane(directory: "/tmp", isFocused: false),
+                second: .pane(directory: missingDir, isFocused: true, workspace: slot)),
+            tabGroupID: "shared-group", tabIndex: 1, isSelectedTab: true)
+        tabTwo.customTabTitle = "Build"
+        var tabOne = WindowState(
+            frame: firstFrame, layout: .pane(directory: "/tmp", isFocused: true),
+            tabGroupID: "shared-group", tabIndex: 0, isSelectedTab: false)
+        tabOne.customTabTitle = "Logs"
+        var otherWindow = WindowState(
+            frame: secondFrame,
+            layout: .split(
+                vertical: false, position: 0.65,
+                first: .pane(directory: "/tmp", isFocused: false),
+                second: .pane(directory: nil, isFocused: true)),
+            tabGroupID: "shared-group", tabIndex: 0, isSelectedTab: true)
+        otherWindow.customTabTitle = "Scratch"
+
+        store.save([tabTwo, otherWindow, tabOne])
+        let groups = AppDelegate.restoredWindows(SessionRestore(directory: store.directory).load())
+        try #require(groups.count == 2)
+        #expect(groups[0].map(\.customTabTitle) == ["Logs", "Build"])
+        #expect(groups[0].map(\.isSelectedTab) == [false, true])
+        #expect(groups[0][1].layout == .split(
+            vertical: true, position: 0.35,
+            first: .pane(directory: "/tmp", isFocused: false),
+            second: .pane(directory: nil, isFocused: true, workspace: slot)))
+        #expect(groups[1] == [otherWindow])
+    }
+
+    @Test("corrupt or future state files block writes until preserved", arguments: [
+        "{truncated",
+        "",
+        #"{"version":3}"#,
+        #"[{"version":999,"frame":{"x":0,"y":0,"width":900,"height":560},"layout":{"pane":{}}}]"#,
+    ])
+    func corruptOrFutureStateBlocksSaveUntilPreserved(_ raw: String) throws {
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        let unread = Data(raw.utf8)
+        try PrivateFile.write(unread, to: store.fileURL)
+
+        let reader = SessionRestore(directory: store.directory)
+        #expect(reader.load().isEmpty)
+        #expect(reader.decideRestore() == .nothingToRestore)
+        #expect(reader.holdsNewerState())
+
+        reader.save([state(0)])
+        #expect(try Data(contentsOf: store.fileURL) == unread)
+
+        try reader.preserveUnreadState()
+        #expect(try Data(contentsOf: store.unreadRestoreURL) == unread)
+        #expect(!reader.holdsNewerState())
+        reader.save([state(0)])
+        #expect(reader.loadUnchecked() == [state(0)])
+        #expect(try Data(contentsOf: store.unreadRestoreURL) == unread)
+    }
 }

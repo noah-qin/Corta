@@ -30,6 +30,41 @@ import Testing
         #expect(parsed.serialized().contains("theme = solarized\n"))
     }
 
+    @Test func fallbackIdentifiesTheAffectedAppearanceAndInvalidBase() {
+        let text = """
+        theme = light:absent,dark:demo
+        theme.demo.inherit = missing # use the default
+        theme.demo.dark.foreground = #112233
+        """
+        let config = Configuration.parse(text).configuration
+        let bases = Configuration.unavailableThemeBases(in: text)
+        #expect(config.themeFallbackSource(dark: false, unavailableBases: bases) == "theme = absent")
+        #expect(config.themeFallbackSource(dark: true, unavailableBases: bases) == "theme.demo.inherit = missing")
+        let palette = Theme.selected(in: config)
+        #expect(palette.light == Theme.corta.light)
+        #expect(palette.dark.background == Theme.corta.dark.background)
+        #expect(palette.dark.foreground != Theme.corta.dark.foreground)
+        let corrected = text + "\r\ntheme.demo.inherit = corta"
+        #expect(Configuration.unavailableThemeBases(in: corrected).isEmpty)
+        #expect(config.themeFallbackSource(dark: true, unavailableBases: [:]) == nil)
+    }
+
+    @MainActor @Test func correctingInheritanceClearsWarningEvenWhenColoursDoNotChange() throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("config")
+        let source = "theme = demo\ntheme.demo.inherit = "
+        try (source + "absent").write(to: file, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(fileURL: file)
+        let model = SettingsModel(store: store)
+        let before = model.previewTheme
+        #expect(model.unavailableThemeBases == ["demo": "absent"])
+        try (source + "corta").write(to: file, atomically: true, encoding: .utf8)
+        store.reload()
+        #expect(model.previewTheme == before)
+        #expect(model.unavailableThemeBases.isEmpty)
+    }
+
     @Test func twoNamesRoundTrip() {
         let (parsed, unknown) = Configuration.parse("theme = light:solarized, dark:mono")
         #expect(unknown.isEmpty)

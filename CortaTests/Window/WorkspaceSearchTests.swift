@@ -245,6 +245,33 @@ struct WorkspaceSearchTests {
         await search.task?.value
         #expect(search.zeroResultState == .hasOlder)
     }
+
+    @Test func mixedNormalAlternateAndUnavailablePanesStayIsolatedAcrossPages() async throws {
+        let normal = SearchTestHost()
+        normal.print("alpha match\n")
+        let alternate = SearchTestHost()
+        alternate.print("beta match\u{1b}[?1049hhidden")
+        let unready = SearchTestHost()
+        unready.print("gamma match\n")
+        unready.searchSessionID = nil
+
+        let scope = TestWorkspaceSearchScope(normal, alternate, unready)
+        let search = scope.makeSearch()
+        search.query = "match"
+        search.start()
+        await search.task?.value
+        #expect(search.rows.map(\.hit.excerpt) == ["alpha match"])
+        #expect(search.unavailableCount == 1 && search.skippedAlternateCount == 1)
+        #expect(search.hasOlder && unready.snapshots == 0)
+        #expect(search.status.contains(L10n.format("workspaceFind.unavailable", 2)))
+
+        alternate.print("\u{1b}[?1049l")
+        search.nextPage()
+        await search.task?.value
+        #expect(search.rows.map(\.hit.excerpt) == ["beta match"])
+        #expect(search.skippedAlternateCount == 0 && search.unavailableCount == 1)
+        #expect(!search.hasOlder && unready.snapshots == 0)
+    }
 }
 
 extension PaneSearchTests {

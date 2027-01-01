@@ -137,4 +137,22 @@ struct KeyboardCopyTests {
             #expect(PaneKeyboardCopy.key(event) == expected)
         }
     }
+
+    @Test func reverseRectangleAcrossSoftWrapEmptyShortAndWideLinesStaysStable() {
+        var terminal = Terminal(rows: 6, columns: 10)
+        terminal.feed(Array("0123456789abcd\r\n\r\nxy\r\nab界cd中".utf8))
+        let grid = terminal.grid
+        var cursor = KeyboardCopyCursor(grid: grid, scrollOffset: 0)
+        for _ in 0..<3 { cursor.move(.left, in: grid) }
+        #expect(cursor.head == SelectionPoint(row: 4, column: 4))
+        cursor.toggle(.rectangle)
+        cursor.move(.left, in: grid)
+        for _ in 0..<4 { cursor.move(.up, in: grid) }
+        let range = cursor.selection(in: grid)
+        let lines = Selection.text(of: range, in: grid).split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(lines.map(String.init) == ["234", "cd", "", "", "界c"])
+        var columns = [Range<Int>]()
+        TerminalRenderer.selectedColumns(TerminalSelection(range, grid: grid), grid: grid, offset: 0, into: &columns)
+        #expect(columns.allSatisfy { $0.lowerBound >= 0 && $0.upperBound <= grid.columns })
+    }
 }

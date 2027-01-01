@@ -211,4 +211,12 @@ struct OutputAnnouncementTests {
             Self.announcement(&policy, terminal: terminal, record: record, exitStatus: nil)
                 == "done\n" + L10n.text("failure.unknownExit"))
     }
+
+    @Test @MainActor func unintegratedTerminalHasNoCommandsToAnnounceWhileSnapshotRemainsReadable() {
+        var terminal = Terminal(rows: 8, columns: 40)
+        terminal.feed(Array("plain output\r\n".utf8))
+        #expect(terminal.commandRecords.records.isEmpty)
+        #expect(terminal.grid.promptRows.isEmpty)
+        #expect(TerminalAccessibilitySnapshot(grid: terminal.grid, selection: nil).text.contains("plain output"))
+    }
 }

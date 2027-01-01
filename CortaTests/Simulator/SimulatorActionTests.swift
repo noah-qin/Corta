@@ -19,6 +19,7 @@ import CortaIPC
 import Foundation
 import Synchronization
 import Testing
+import UniformTypeIdentifiers
 
 @testable import Corta
 
@@ -207,6 +208,53 @@ extension SimulatorActionTests {
 }
 
 extension SimulatorActionTests {
+    @Test(arguments: [true, false])
+    func multiItemDropRejectsBeforeLoadingAnyProvider(android: Bool) async throws {
+        let model = SimulatorSidebarModel()
+        model.device = android
+            ? CortaIPCDevice(udid: "android:Test", name: "Test", runtime: "35", state: "Booted", platform: "android")
+            : first
+        let view = SimulatorSidebarView(model: model, liveDisplayController: SimulatorLiveDisplayController())
+        let suffix = android ? ".apk" : ".app"
+        let expected = URL(fileURLWithPath: "/Demo A" + suffix)
+        let reads = Mutex(0)
+        func provider(_ url: URL) -> NSItemProvider {
+            let item = NSItemProvider()
+            item.registerDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier, visibility: .all) { deliver in
+                reads.withLock { $0 += 1 }
+                deliver(url.dataRepresentation, nil)
+                return nil
+            }
+            return item
+        }
+        let valid = provider(expected)
+        let another = provider(URL(fileURLWithPath: "/Demo B" + suffix))
+        let other = provider(URL(fileURLWithPath: android ? "/ios.app" : "/android.apk"))
+        let invalid = provider(URL(fileURLWithPath: "/notes.txt"))
+        let text = NSItemProvider(item: "text" as NSString, typeIdentifier: UTType.plainText.identifier)
+        var forwarded: [URL] = []
+        var messages: [String] = []
+        model.onDropAppBundle = { url, _ in forwarded.append(url) }
+        model.onShowToast = { messages.append($0) }
+        #expect(!view.handleAppDrop(providers: []))
+        #expect(!view.handleAppDrop(providers: [text]))
+        #expect(messages.isEmpty)
+        for pair in [[valid, another], [valid, other], [other, valid], [valid, invalid], [valid, text]] {
+            messages.removeAll()
+            #expect(!view.handleAppDrop(providers: pair))
+            #expect(messages == [L10n.format("simulator.apps.dropMultiple", suffix)])
+        }
+        #expect(reads.withLock { $0 } == 0)
+        #expect(forwarded.isEmpty)
+
+        messages.removeAll()
+        #expect(view.handleAppDrop(providers: [valid]))
+        for _ in 0..<100 where forwarded.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(reads.withLock { $0 } == 1)
+        #expect(forwarded == [expected])
+        #expect(messages.isEmpty)
+    }
+
     @Test(arguments: [true, false])
     func delayedProviderDelivery(android: Bool) throws {
         let model = SimulatorSidebarModel()

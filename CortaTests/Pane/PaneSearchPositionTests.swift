@@ -22,6 +22,63 @@ import Testing
 @testable import CortaTerminal
 
 extension PaneSearchTests {
+    @Test func barChecksWideCursorOnlyAtASlotEdge() {
+        let host = SearchTestHost()
+        host.print("中\r")
+        let top = CGRect(x: 91, y: 34, width: 253, height: 54)
+        let bottom = CGRect(x: 91, y: 429, width: 253, height: 54)
+        func obstacle(_ cell: CGRect) -> CGRect {
+            PaneSearch.cursorObstacle(cell, near: [top, bottom], snapshot: host.snapshot)
+        }
+        let away = CGRect(x: 82, y: 200, width: 8, height: 16)
+        let inside = CGRect(x: 100, y: 67, width: 8, height: 16)
+        #expect(obstacle(away) == away)
+        #expect(obstacle(inside) == inside)
+        #expect(host.snapshots == 0)
+
+        let first = CGRect(x: 82, y: 67, width: 8, height: 16)
+        let below = CGRect(x: 82, y: 440, width: 8, height: 16)
+        #expect(obstacle(first).intersects(top))
+        #expect(obstacle(below).intersects(bottom))
+        host.print("\u{1B}[2G")
+        let second = CGRect(x: 345, y: 67, width: 8, height: 16)
+        #expect(obstacle(second).intersects(top))
+        host.print("\rA\r")
+        #expect(obstacle(first) == first)
+        #expect(obstacle(below) == below)
+    }
+
+    @Test(arguments: [false, true])
+    func barAvoidsTheLastGlyphOfAHistoryMatch(wide: Bool) async throws {
+        let host = SearchTestHost()
+        host.view.setFrameSize(NSSize(width: 354, height: 489))
+        let terminal = TerminalView(frame: host.view.bounds)
+        terminal.cellSize = NSSize(width: 8, height: 16)
+        host.terminalView = terminal
+        host.view.addSubview(terminal)
+        host.terminal = Terminal(rows: 28, columns: 41, scrollbackLimit: 100)
+        let query = wide ? "QA中" : "QAz"
+        host.print("first\nnext\n旧命中 \(query)\n" + String(repeating: "log\n", count: 40))
+
+        let search = host.search
+        search.show()
+        defer { search.close() }
+        search.regex = false
+        try #require(search.field).stringValue = query
+        search.updateResults(scrollsToMatch: true)
+        await search.task?.value
+        host.view.layoutSubtreeIfNeeded()
+        search.placeClearOfContent()
+        host.view.layoutSubtreeIfNeeded()
+
+        let hit = try #require(search.matchRect)
+        let bar = try #require(search.bar)
+        let frame = bar.convert(bar.bounds, to: terminal)
+        #expect(host.scrollOffset > 0)
+        #expect(hit.width == (wide ? 4 : 3) * terminal.cellSize.width)
+        #expect(!frame.isEmpty && !frame.intersects(hit))
+    }
+
     @Test(arguments: [false, true])
     func sameLineSearch(regex: Bool) async throws {
         let host = SearchTestHost()

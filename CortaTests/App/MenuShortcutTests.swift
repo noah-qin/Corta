@@ -27,6 +27,7 @@ import Testing
 /// rich-text Format menu was removed wholesale; these tests pin the
 /// invariant behind that decision.
 @MainActor
+@Suite(.serialized, .configurationSerialized)
 struct MenuShortcutTests {
     /// Every menu item with a key equivalent, as (item, "Menu > Item" path).
     private static func shortcuts(
@@ -202,5 +203,208 @@ struct MenuShortcutTests {
         #expect(claims.count == 1)
         #expect(claims.first?.path == "View > Smaller")
         #expect(claims.first?.item.action == #selector(PaneCommands.decreaseFontSize(_:)))
+    }
+}
+
+@MainActor
+extension MenuShortcutTests {
+    private static func keyEvent(for shortcut: Shortcut, keyCode: UInt16 = 0) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: shortcut.modifiers, timestamp: 0,
+            windowNumber: 0, context: nil, characters: shortcut.key,
+            charactersIgnoringModifiers: shortcut.key, isARepeat: false, keyCode: keyCode))
+    }
+
+    @Test("every command in every category searches, rebinds, clears, and resets cleanly",
+          arguments: CommandCategory.allCases)
+    func shortcutLifecycleAcrossAllCommands(_ category: CommandCategory) async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("config")
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let model = SettingsModel(store: store)
+        let temp = Shortcut("j", [.control, .option, .shift, .command])
+        let tempEvent = try Self.keyEvent(for: temp)
+        let commands = TerminalCommand.allCases.filter { $0.category == category }
+        #expect(!commands.isEmpty)
+
+        for command in commands {
+            let defaultShortcut = command.defaultShortcut
+            #expect(SettingsSearch.commands(matching: command.title).contains(command), "\(command.rawValue)")
+
+            model.setShortcut(temp, for: command)
+            await model.waitForPendingEdits()
+            let rebound = ConfigurationStore(fileURL: file, retryDelay: 60).configuration.keybindings
+            #expect(rebound[command] == temp, "\(command.rawValue) rebind")
+            #expect(rebound.commands(boundTo: tempEvent) == [command], "\(command.rawValue) unique target")
+            if let defaultShortcut, defaultShortcut != temp {
+                let defaultEvent = try Self.keyEvent(for: defaultShortcut)
+                #expect(!rebound.commands(boundTo: defaultEvent).contains(command), "\(command.rawValue) old key")
+            }
+
+            model.setShortcut(nil, for: command)
+            await model.waitForPendingEdits()
+            let cleared = ConfigurationStore(fileURL: file, retryDelay: 60).configuration.keybindings
+            #expect(cleared[command] == nil, "\(command.rawValue) clear")
+            #expect(cleared.hasOverride(command), "\(command.rawValue) keeps explicit unbind")
+            #expect(cleared.displayText(for: command) == nil, "\(command.rawValue) keyless display")
+
+            model.resetShortcut(command)
+            await model.waitForPendingEdits()
+            let restored = ConfigurationStore(fileURL: file, retryDelay: 60).configuration.keybindings
+            #expect(restored[command] == defaultShortcut, "\(command.rawValue) reset")
+            #expect(!restored.hasOverride(command), "\(command.rawValue) removes override")
+        }
+    }
+
+    @Test("rebind rejects fixed menu, occupied, sequence prefix, and recall hotkey conflicts",
+          arguments: [
+              "cmd+q", "cmd+h", "alt+cmd+h", "cmd+m", "cmd+/", "ctrl+cmd+f",
+              "cmd+z", "shift+cmd+z", "cmd+x", "cmd+g",
+              "cmd+n", "ctrl+cmd+k", "ctrl+alt+j",
+          ])
+    func shortcutConflictsRejectFixedMenuSequenceRecallAndOccupied(_ spec: String) async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("config")
+        let initial = "sequence.split-down = ctrl+cmd+k > d\nrecall-hotkey = ctrl+alt+j\n"
+        try initial.write(to: file, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let model = SettingsModel(store: store)
+        let conflict = try #require(Shortcut.parse(spec))
+
+        model.setShortcut(conflict, for: .newTab)
+        await model.waitForPendingEdits()
+        #expect(model.configuration.keybindings[.newTab] == TerminalCommand.newTab.defaultShortcut)
+        #expect(model.saveStatus.kind == .adjusted)
+        #expect(model.saveStatus.message == L10n.text("ui.shortcut.conflict"))
+        #expect(try String(contentsOf: file, encoding: .utf8) == initial)
+
+        let free = Shortcut("9", [.control, .option, .shift, .command])
+        model.setShortcut(free, for: .newTab)
+        await model.waitForPendingEdits()
+        let reloaded = ConfigurationStore(fileURL: file, retryDelay: 60).configuration
+        #expect(reloaded.keybindings[.newTab] == free)
+        #expect(reloaded.keybindings.sequences[.splitDown] == ShortcutSequence("ctrl+cmd+k > d"))
+        #expect(reloaded.recallHotKey == Shortcut("j", [.control, .option]))
+    }
+
+    @Test("resetShortcut refuses to reclaim a default owned by a sequence prefix or recall hotkey",
+          arguments: ["sequence.split-down = cmd+n > d\n", "recall-hotkey = cmd+n\n"])
+    func resetShortcutRejectsSequenceAndRecallClaim(_ line: String) async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("config")
+        try ("bind.new-window = \n" + line).write(to: file, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let model = SettingsModel(store: store)
+        model.resetShortcut(.newWindow)
+        await model.waitForPendingEdits()
+        #expect(store.configuration.keybindings[.newWindow] == nil)
+        #expect(model.saveStatus.kind == .adjusted)
+        #expect(model.saveStatus.message == L10n.text("ui.shortcut.conflict"))
+    }
+
+    struct CaptureCase: Sendable, CustomTestStringConvertible {
+        let label: String
+        let characters: String
+        let modifiers: NSEvent.ModifierFlags
+        let keyCode: UInt16
+        let physical: Bool
+        let expected: Shortcut?
+        let expectedRejectionKey: String?
+
+        var testDescription: String { label }
+    }
+
+    nonisolated private static let captureCases: [CaptureCase] = [
+        .init(label: "symbol cmd+=", characters: "=", modifiers: .command, keyCode: 24,
+              physical: false, expected: Shortcut("=", .command), expectedRejectionKey: nil),
+        .init(label: "symbol shift+cmd+[", characters: "[", modifiers: [.command, .shift], keyCode: 33,
+              physical: false, expected: Shortcut("[", [.command, .shift]), expectedRejectionKey: nil),
+        .init(label: "function cmd+F1", characters: String(UnicodeScalar(NSF1FunctionKey)!),
+              modifiers: .command, keyCode: 122, physical: false,
+              expected: Shortcut(String(UnicodeScalar(NSF1FunctionKey)!), .command), expectedRejectionKey: nil),
+        .init(label: "arrow alt+cmd+left", characters: String(UnicodeScalar(NSLeftArrowFunctionKey)!),
+              modifiers: [.command, .option], keyCode: 123, physical: false,
+              expected: Shortcut.parse("alt+cmd+left"), expectedRejectionKey: nil),
+        .init(label: "remapped DEL to delete", characters: "\u{7F}", modifiers: .command, keyCode: 51,
+              physical: false, expected: Shortcut.parse("cmd+delete"), expectedRejectionKey: nil),
+        .init(label: "remapped backtab to shift+cmd+tab", characters: "\u{19}",
+              modifiers: [.command, .shift], keyCode: 48, physical: false,
+              expected: Shortcut.parse("shift+cmd+tab"), expectedRejectionKey: nil),
+        .init(label: "layout mode keeps AZERTY a", characters: "a", modifiers: .command, keyCode: 12,
+              physical: false, expected: Shortcut("a", .command), expectedRejectionKey: nil),
+        .init(label: "physical mode maps keyCode 12 to q", characters: "a", modifiers: .command, keyCode: 12,
+              physical: true, expected: Shortcut("q", .command), expectedRejectionKey: nil),
+        .init(label: "physical mode rejects keypad key", characters: "1", modifiers: .command, keyCode: 83,
+              physical: true, expected: nil, expectedRejectionKey: "settings.shortcutKey"),
+    ]
+
+    @Test("ShortcutCapture handles symbols, function keys, remapped keys, and physical layout mode",
+          arguments: captureCases)
+    func captureViewRecordsKeysAcrossModes(_ entry: CaptureCase) throws {
+        var completions: [Shortcut?] = []
+        var rejections: [String] = []
+        let view = ShortcutCapture.CaptureView(
+            physical: entry.physical, reject: { rejections.append($0) }, completion: { completions.append($0) })
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: entry.modifiers, timestamp: 0,
+            windowNumber: 0, context: nil, characters: entry.characters,
+            charactersIgnoringModifiers: entry.characters, isARepeat: false, keyCode: entry.keyCode))
+        view.keyDown(with: event)
+        if let expected = entry.expected {
+            let followUp = try Self.keyEvent(for: Shortcut("e", .command))
+            view.keyDown(with: followUp)
+            #expect(completions == [expected])
+            #expect(rejections.isEmpty)
+        } else {
+            #expect(completions.isEmpty)
+            let key = try #require(entry.expectedRejectionKey)
+            #expect(rejections == [L10n.text(key)])
+        }
+    }
+
+    @Test("live menu key equivalents track rebind, clear, and reset without disturbing siblings",
+          arguments: [
+              TerminalCommand.newWindow, .importTerminalSettings, .find,
+              .splitRight, .clearScreen, .closeWindow, .increaseFontSize,
+          ])
+    func menuKeyEquivalentsTrackRebindClearAndReset(_ command: TerminalCommand) throws {
+        let menu = try #require(NSApp.mainMenu)
+        let items = Self.items(for: command, in: menu)
+        try #require(!items.isEmpty)
+        let store = ConfigurationStore.shared
+        let original = store.configuration.keybindings[command]
+        let hadOverride = store.configuration.keybindings.hasOverride(command)
+        defer {
+            store.update { config in
+                if hadOverride { config.keybindings[command] = original } else { config.keybindings.reset(command) }
+            }
+        }
+        let custom = Shortcut("9", [.control, .option, .shift, .command])
+        try #require(store.update { $0.keybindings[command] = custom })
+        for (item, path) in items {
+            #expect(item.keyEquivalent == custom.menuKeyEquivalent, "\(path) rebound key")
+            #expect(item.keyEquivalentModifierMask == custom.menuModifierMask, "\(path) rebound mods")
+        }
+        if command == .find {
+            let findNext = Self.shortcuts(in: menu).first {
+                $0.item.action == command.action && $0.item.tag == 2
+            }
+            #expect(findNext?.item.keyEquivalent == "g")
+            #expect(findNext?.item.keyEquivalentModifierMask == .command)
+        }
+        try #require(store.update { $0.keybindings[command] = nil })
+        for (item, path) in items {
+            #expect(item.keyEquivalent.isEmpty, "\(path) cleared key")
+            #expect(item.keyEquivalentModifierMask.isEmpty, "\(path) cleared mods")
+        }
+        try #require(store.update { $0.keybindings.reset(command) })
+        let expected = command.defaultShortcut
+        for (item, path) in items {
+            #expect(item.keyEquivalent == (expected?.menuKeyEquivalent ?? ""), "\(path) reset key")
+            #expect(item.keyEquivalentModifierMask == (expected?.menuModifierMask ?? []), "\(path) reset mods")
+        }
     }
 }

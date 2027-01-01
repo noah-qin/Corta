@@ -118,6 +118,16 @@ extension SettingsView {
                 .accessibilityIdentifier("font-weight")
                 .help(L10n.text("settings.help.fontWeight"))
                 .settingTarget(.fontWeight)
+                if model.hasInvalidFontWeight {
+                    Label {
+                        Text(verbatim: "font-weight · " + L10n.text("migration.skipped"))
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle")
+                    }
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("font-weight-notice")
+                }
                 LabeledContent(L10n.text("settings.label.lineSpacing")) {
                     Stepper(
                         value: bind(model.lineSpacing, model.setLineSpacing),

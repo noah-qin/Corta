@@ -106,7 +106,7 @@ import Observation
         var conflict = false
         // update refreshes from disk before invoking the mutation. The file
         // watcher may not have delivered a concurrent edit yet.
-        let saved = store.update { [baseline] config in
+        let saved = store.update(retainFailedEdit: false) { [baseline] config in
             guard config.customThemes.first(where: { $0.name == value.name }) == baseline else {
                 conflict = true
                 return

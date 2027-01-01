@@ -138,6 +138,19 @@ struct SettingsModelTests {
         #expect(!model.previewIsDark)
     }
 
+    @Test func invalidWeightNoticeTracksEditsThatKeepTheSameFace() async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("config")
+        try "font-weight = impossible".write(to: file, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(fileURL: file)
+        let model = SettingsModel(store: store)
+        #expect(model.hasInvalidFontWeight && model.fontWeight == .regular)
+        try "font-weight = regular # ok\nfuture = kept".write(to: file, atomically: true, encoding: .utf8)
+        store.reload()
+        #expect(await waitUntil { !model.hasInvalidFontWeight })
+    }
+
     /// The picker writes only what the grid can lay out (D12), and the
     /// preview follows the family it wrote.
     @Test func aFontFamilyIsWrittenOnlyWhenVerified() {
@@ -403,5 +416,71 @@ struct HistoryClearTests {
         #expect(writes == 0)
         await request(true)
         #expect(writes == 1 && prompts == 3 && refreshes == 5)
+    }
+}
+
+extension SettingsModelTests {
+    @Test func invalidNumberLeavesFileUntouchedAndShowsBounds() async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("config")
+        let model = SettingsModel(store: ConfigurationStore(fileURL: file))
+        let columns = SettingsNumberField(
+            model, label: "settings.label.columns", width: 54, range: Configuration.columnsRange,
+            value: \.columns, set: model.setColumns)
+
+        for text in ["", "invalid", "33xyz", 40.5.formatted()] {
+            columns.submit(text, original: 120)
+            await model.waitForPendingEdits()
+            #expect(model.columns == 120)
+            #expect(model.saveStatus.kind == .adjusted)
+            #expect(model.saveStatus.message.contains("\(20.formatted())–\(500.formatted())"))
+            #expect(!FileManager.default.fileExists(atPath: file.path))
+        }
+        columns.submit("501", original: 120)
+        await model.waitForPendingEdits()
+        #expect(model.columns == 500)
+        #expect(model.saveStatus.kind == .adjusted)
+
+        let threshold = SettingsNumberField(threshold: model)
+        threshold.submit(1.5.formatted(), original: 30)
+        await model.waitForPendingEdits()
+        #expect(model.notificationThreshold == 1.5)
+        model.saveStatus = RowStatus(kind: .failed, message: "Retry")
+        threshold.submit("invalid", original: 1.5)
+        #expect(model.saveStatus.kind == .failed)
+    }
+
+    @Test func disappearingNumericDraftRespectsSameFieldResetAndMergesOtherEdits() async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("config")
+        let store = ConfigurationStore(fileURL: file)
+        let model = SettingsModel(store: store)
+        model.setColumns(187)
+        await model.waitForPendingEdits()
+        let field = SettingsNumberField(
+            model, label: "settings.label.columns", width: 54, range: Configuration.columnsRange,
+            value: \.columns, set: model.setColumns)
+
+        let other = ConfigurationStore(fileURL: file)
+        #expect(other.update { $0.columns = 120 })
+        store.reload()
+        model.refresh()
+        let revision = store.textRevision
+        field.submit("225", original: 187)
+        await model.waitForPendingEdits()
+        #expect(model.columns == 120)
+        #expect(store.textRevision == revision)
+        #expect(model.saveStatus.kind == .adjusted)
+
+        #expect(other.update { $0.rows = 50 })
+        store.reload()
+        model.refresh()
+        field.submit("226", original: 120)
+        await model.waitForPendingEdits()
+        let reopened = ConfigurationStore(fileURL: file).configuration
+        #expect(reopened.columns == 226)
+        #expect(reopened.rows == 50)
     }
 }

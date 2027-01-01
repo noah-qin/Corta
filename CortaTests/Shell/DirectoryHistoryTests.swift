@@ -163,6 +163,7 @@ struct DirectoryHistoryTests {
 /// Persistence. Every test points at a temporary file, never the
 /// user's real Application Support directory.
 @MainActor
+@Suite(.serialized, .configurationSerialized)
 struct DirectoryHistoryStoreTests {
     private let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("corta-directory-history-tests-\(UUID().uuidString)")
@@ -344,6 +345,22 @@ struct DirectoryHistoryStoreTests {
         #expect(object?["version"] as? Int == 1)
         let reloaded = DirectoryHistoryStore(fileURL: file)
         #expect(reloaded.history.entries["/tmp"]?.visitCount == 1)
+    }
+
+    @Test func repeatedVisitsDeduplicateAndDisabledHistoryIgnoresNewPaths() {
+        defer { removeDirectory() }
+        let original = ConfigurationStore.shared.configuration.directoryHistory
+        defer { ConfigurationStore.shared.update { $0.directoryHistory = original } }
+        ConfigurationStore.shared.update { $0.directoryHistory = true }
+        let store = DirectoryHistoryStore(fileURL: file, saveDelay: 3600)
+        store.record("/tmp/alpha")
+        store.record("/tmp/alpha")
+        #expect(store.history.entries.count == 1)
+        #expect(store.history.entries["/tmp/alpha"]?.visitCount == 2)
+        ConfigurationStore.shared.update { $0.directoryHistory = false }
+        store.record("/tmp/beta")
+        #expect(store.history.entries["/tmp/beta"] == nil)
+        #expect(store.history.entries["/tmp/alpha"]?.visitCount == 2)
     }
 }
 

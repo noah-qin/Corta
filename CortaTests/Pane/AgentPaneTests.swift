@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Darwin
 import QuartzCore
 import Testing
 
@@ -142,6 +143,37 @@ struct AgentPanePayloadTests {
 @MainActor
 @Suite(.serialized)
 struct AgentPaneTargetsTests {
+    @Test func localSelectionUsesTheKernelNameWithoutNameResolution() throws {
+        var buffer = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
+        var size = buffer.count
+        try #require(sysctlbyname("kern.hostname", &buffer, &size, nil, 0) == 0)
+        let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+        let name = try #require(String(validating: bytes, as: UTF8.self))
+        #expect(PaneCommands.localSelectionHost() == (name.isEmpty ? nil : name))
+    }
+
+    @Test(.enabled(if: MetalRenderTarget.supportsMetal4, MetalRenderTarget.metal4Requirement))
+    func privateAgentActionsRejectBeforePreparingOutput() throws {
+        var preset = Preset(name: "Private source")
+        preset.shell = "/bin/cat"
+        let window = TerminalWindowController(setup: .init(isPrivate: true, preset: preset))
+        defer {
+            for tab in window.tabs { tab.split.teardown() }
+            window.window?.close()
+        }
+        let source = try #require(window.selectedTab?.split.panes.first)
+        let terminal = try #require(source.terminalView)
+        try #require(source.isPrivate && source.isOperable)
+        let original = terminal.toastLayer
+        source.selectAll(nil)
+        try #require(source.selection != nil)
+        source.commands.sendSelectionToAgent(nil)
+        source.commands.sendCommandOutputToAgent(for: nil)
+        #expect(terminal.toastLayer === original)
+        #expect(!source.composer.isOpen)
+        #expect(source.composer.draft.isEmpty)
+    }
+
     @Test func targetPickerDistinguishesDuplicateLabelsWithoutChangingPaneIDs() throws {
         let window = TerminalWindowController(setup: .init())
         defer {

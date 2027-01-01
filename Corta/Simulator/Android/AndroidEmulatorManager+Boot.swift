@@ -218,7 +218,7 @@ nonisolated extension AndroidEmulatorManager {
         }
         serialByAVDCache.withLock { _ = $0.removeValue(forKey: name) }
         cacheGeometry(nil, for: udid)
-        try await waitForShutdown { try await liveSerial(named: name, sdk: sdk) }
+        try await waitForShutdown(of: serial, launch: launch) { try await liveSerial(named: name, sdk: sdk) }
     }
 
     static func shutdownBlocking(

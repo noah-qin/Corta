@@ -198,6 +198,42 @@ struct AgentWaitGateTests {
         #expect(!agent(("node", nil)))
     }
 
+    @Test func privatePaneDrainsSignalsWithoutQueueingAndUnverifiedBellStaysSilent() async throws {
+        let original = ConfigurationStore.shared.configuration
+        ConfigurationStore.shared.update { $0.agentStatus = true }
+        let privatePane = Pane(isPrivate: true)
+        privatePane.view = NSView()
+        privatePane.session = try TerminalSession(
+            executable: "/bin/cat", arguments: [], environment: ChildEnvironment.default(), workingDirectory: "/")
+        privatePane.session.start()
+        privatePane.agents.reporter = { _ in Self.program(("claude", nil)) }
+        let unverified = try pane(Self.program(("zsh", nil)))
+        defer {
+            for target in [privatePane, unverified] {
+                target.agents.reset()
+                target.session.stop()
+                target.taskNotifier.cancel()
+            }
+            ConfigurationStore.shared.update { $0 = original }
+        }
+        try await send(
+            osc("7501;state=blocked:kind=permission") + osc("9;private-secret")
+                + osc("1337;RequestAttention=once"),
+            to: privatePane)
+        #expect(privatePane.isPrivate)
+        #expect(privatePane.agents.status == nil && !privatePane.agents.statusIsUnverified)
+        #expect(!privatePane.taskNotifier.programBlocked)
+        #expect(!AgentDirectory.shared.waiting.paneIDs.contains(privatePane.taskNotifier.paneID))
+        #expect(privatePane.taskNotifier.programPending == nil && privatePane.taskNotifier.programTimer == nil)
+        let drained = try #require(privatePane.session.takeProgramSignalsIfReady())
+        #expect(drained.notification == nil && drained.attention == nil && drained.closedNotificationIDs.isEmpty)
+
+        try await send(osc("7501;state=blocked:kind=permission"), to: unverified)
+        #expect(unverified.agents.statusIsUnverified)
+        unverified.agents.bell()
+        #expect(unverified.taskNotifier.programPending == nil && unverified.taskNotifier.programTimer == nil)
+    }
+
 }
 
 extension AgentWaitGateTests {

@@ -255,3 +255,160 @@ struct PreferencesUpgradeTests {
         #expect(ConfigurationStore(fileURL: explicit).configuration.copyOnSelectLocalOnly)
     }
 }
+
+@MainActor
+@Suite(.serialized, .configurationSerialized)
+struct V2DefaultShortcutMenuTests {
+    nonisolated enum ClaimKind: String, Sendable {
+        case explicitBind
+        case sequencePrefix
+    }
+
+    nonisolated struct ClaimCase: Sendable, CustomTestStringConvertible {
+        let command: TerminalCommand
+        let kind: ClaimKind
+
+        var testDescription: String { "\(command.rawValue)-\(kind.rawValue)" }
+    }
+
+    nonisolated private static let v2Commands: [TerminalCommand] = [
+        .newPrivateWindow, .quickJump, .switchWorkspace, .previousWorkspace, .closeWindow,
+    ]
+
+    nonisolated private static let claimCases: [ClaimCase] = v2Commands.flatMap { command in
+        [ClaimCase(command: command, kind: .explicitBind), ClaimCase(command: command, kind: .sequencePrefix)]
+    }
+
+    private static func menuItems(for command: TerminalCommand, in menu: NSMenu) -> [NSMenuItem] {
+        var result: [NSMenuItem] = []
+        for item in menu.items {
+            if item.action == command.action, command.menuTag.map({ $0 == item.tag }) ?? true {
+                result.append(item)
+            }
+            if let submenu = item.submenu {
+                result.append(contentsOf: menuItems(for: command, in: submenu))
+            }
+        }
+        return result
+    }
+
+    private static func menuItems(matching shortcut: Shortcut, in menu: NSMenu) -> [NSMenuItem] {
+        let expectedKey = shortcut.menuKeyEquivalent
+        let expectedMask = shortcut.menuModifierMask.intersection([.command, .option, .control, .shift])
+        var result: [NSMenuItem] = []
+        for item in menu.items {
+            let mask = item.keyEquivalentModifierMask.intersection([.command, .option, .control, .shift])
+            if !item.keyEquivalent.isEmpty, item.keyEquivalent == expectedKey, mask == expectedMask {
+                result.append(item)
+            }
+            if let submenu = item.submenu {
+                result.append(contentsOf: menuItems(matching: shortcut, in: submenu))
+            }
+        }
+        return result
+    }
+
+    @Test("every V2 default command yields in the live main menu and restores when unclaimed",
+          arguments: Self.claimCases)
+    func v2DefaultsYieldInMainMenuAndRestoreWhenUnclaimed(_ testCase: ClaimCase) async throws {
+        #expect(Set(Self.v2Commands) == Keybindings.v2DefaultCommands)
+        let menu = try #require(NSApp.mainMenu)
+        let store = ConfigurationStore.shared
+        await store.waitForIdle()
+        let original = store.configuration.keybindings
+        defer { _ = store.update { $0.keybindings = original } }
+
+        let defaultShortcut = try #require(testCase.command.defaultShortcut)
+        let v2Items = Self.menuItems(for: testCase.command, in: menu)
+        #expect(!v2Items.isEmpty, "\(testCase.command.rawValue) must exist in the main menu")
+
+        var occupied = Keybindings()
+        switch testCase.kind {
+        case .explicitBind:
+            occupied[.newTab] = defaultShortcut
+        case .sequencePrefix:
+            let sequence: ShortcutSequence = try #require(ShortcutSequence("\(defaultShortcut.text) > t"))
+            occupied.sequences[.newTab] = sequence
+        }
+        try #require(store.update { $0.keybindings = occupied })
+
+        #expect(store.configuration.keybindings[testCase.command] == nil)
+        for item in v2Items {
+            #expect(item.keyEquivalent.isEmpty)
+            #expect(item.keyEquivalentModifierMask.isEmpty)
+        }
+        let occupiedOwners = Self.menuItems(matching: defaultShortcut, in: menu)
+        switch testCase.kind {
+        case .explicitBind:
+            #expect(occupiedOwners.count == 1)
+            #expect(occupiedOwners.first?.action == TerminalCommand.newTab.action)
+        case .sequencePrefix:
+            #expect(occupiedOwners.isEmpty)
+            var state = ShortcutSequence.State()
+            #expect(state.advance(defaultShortcut, at: 1, bindings: store.configuration.keybindings) == .waiting)
+            #expect(
+                state.advance(Shortcut("t", []), at: 1.1, bindings: store.configuration.keybindings)
+                    == .run(.newTab))
+        }
+
+        // Removing the occupying binding restores the V2 default in both bindings and menu bar.
+        try #require(store.update { $0.keybindings = Keybindings() })
+        #expect(store.configuration.keybindings[testCase.command] == defaultShortcut)
+        for item in v2Items {
+            #expect(item.keyEquivalent == defaultShortcut.menuKeyEquivalent)
+            #expect(item.keyEquivalentModifierMask == defaultShortcut.menuModifierMask)
+        }
+        let restoredOwners = Self.menuItems(matching: defaultShortcut, in: menu)
+        #expect(restoredOwners.count == 1)
+        #expect(restoredOwners.first?.action == testCase.command.action)
+    }
+}
+
+extension PreferencesUpgradeTests {
+    @Test("import distinguishes missing vs empty files for staleness, undo restoration, and reopened session")
+    func missingVsEmptyPresenceStalenessAndUndoBoundaries() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let importer = TerminalSettingsMigration(store: store)
+
+        // Direction 1: snapshot saw missing (nil), then empty file ("") appears -> stale.
+        let missingSnapshot = try #require(store.snapshotForImport())
+        #expect(missingSnapshot.text == nil)
+        let plan = try TerminalImport.ghostty("font-size = 16").preview(in: missingSnapshot.configuration)
+        try "".write(to: file, atomically: true, encoding: .utf8)
+        #expect(importer.applyResult(plan, to: missingSnapshot) == .stale)
+        #expect(!importer.canUndo)
+        #expect(try Data(contentsOf: file).isEmpty)
+
+        // Direction 2: snapshot saw empty (""), then file is deleted -> stale.
+        let emptySnapshot = try #require(store.snapshotForImport())
+        #expect(emptySnapshot.text == "")
+        try FileManager.default.removeItem(at: file)
+        #expect(importer.applyResult(plan, to: emptySnapshot) == .stale)
+        #expect(!importer.canUndo)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+
+        // Apply onto missing file, then Undo restores default configuration (0 bytes).
+        let snapForMissing = try #require(store.snapshotForImport())
+        #expect(snapForMissing.text == nil)
+        #expect(importer.applyResult(plan, to: snapForMissing) == .replaced)
+        #expect(store.configuration.fontSize == 16 && importer.canUndo)
+        #expect(importer.undoResult() == .restored)
+        #expect(!importer.canUndo)
+        #expect(store.configuration == Configuration())
+        #expect(try Data(contentsOf: file).isEmpty)
+
+        // Apply onto empty file; fresh session has no in-memory undo, original restores 0-byte file cleanly.
+        let snapForEmpty = try #require(store.snapshotForImport())
+        #expect(snapForEmpty.text == "")
+        #expect(importer.applyResult(plan, to: snapForEmpty) == .replaced)
+        let reopened = TerminalSettingsMigration(store: store)
+        #expect(!reopened.canUndo)
+        #expect(reopened.undoResult() == .unavailable)
+        #expect(importer.undoResult() == .restored)
+        #expect(store.configuration == Configuration())
+        #expect(try Data(contentsOf: file).isEmpty)
+    }
+}

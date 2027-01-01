@@ -23,7 +23,8 @@ extension RemoteEditCoordinator {
 
     /// The prompt's Upload: check the remote before anything is sent.
     func upload(_ pending: PendingUpload) {
-        guard uploadsInFlight.insert(pending.id).inserted else { return }
+        guard pendingUploads.contains(pending), !pendingConflicts.contains(where: { $0.id == pending.id }),
+            uploadsInFlight.insert(pending.id).inserted else { return }
         Task { await prepareUpload(pending) }
     }
 
@@ -99,10 +100,17 @@ extension RemoteEditCoordinator {
     /// The prompt's Dismiss: not this edit. The copy stays watched, and the
     /// next save prompts again.
     func dismissUpload(_ pending: PendingUpload) {
-        guard !uploadsInFlight.contains(pending.id) else { return }
+        guard !uploadsInFlight.contains(pending.id), !pendingConflicts.contains(where: { $0.id == pending.id }),
+            pendingUploads.contains(pending) else { return }
         removeSnapshot(pending.id)
         pendingUploads.removeAll { $0.id == pending.id }
         store.recordApproved(pending.copy, digest: pending.contentDigest)
+
+        // The watcher coalesces saves while a question is open. Dismiss
+        // only the displayed version and offer the later save separately.
+        guard let latest = digests[pending.id], latest != pending.contentDigest else { return }
+        pendingUploads.append(PendingUpload(copy: pending.copy, contentDigest: latest))
+        askAgain(pending.copy)
     }
 
     /// Even a metadata conflict needs a content version. Upload Anyway
@@ -219,8 +227,9 @@ extension RemoteEditCoordinator {
         case .dismiss:
             removeSnapshot(copy.id)
             pendingConflicts.removeAll { $0.id == conflictID }
-            pendingUploads.removeAll { $0.id == conflictID }
-            store.recordApproved(copy, digest: digests[copy.id])
+            if let pending = pendingUploads.first(where: { $0.id == conflictID }) {
+                dismissUpload(pending)
+            }
         }
     }
 

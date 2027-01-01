@@ -154,10 +154,15 @@ nonisolated final class SimulatorDTUHIDClient: @unchecked Sendable {
         return dict
     }
 
-    func setButton(udid: String, usagePage: UInt32, usage: UInt32, down: Bool) throws {
+    func setButton(
+        udid: String, usagePage: UInt32, usage: UInt32, down: Bool,
+        beforeSend: () throws -> Void = {}
+    ) throws {
         let key = udid.uppercased()
         guard let connection = try connection(for: key, slot: .button)
         else { throw CancellationError() }
+        // A first handshake may outlive the originating keyboard session.
+        try beforeSend()
         let payload = xpc_dictionary_create(nil, nil, 0)
         xpc_dictionary_set_uint64(payload, "usagePage", UInt64(usagePage))
         xpc_dictionary_set_uint64(payload, "usageCode", UInt64(usage))

@@ -289,3 +289,31 @@ struct PaneAgentsTests {
     }
 
 }
+
+extension PaneAgentsTests {
+    @Test func waitingPreviewClearsImmediatelyWhenTargetExitsOrResets() async throws {
+        let original = ConfigurationStore.shared.configuration
+        ConfigurationStore.shared.update { $0.agentStatus = true }
+        let exiting = try pane(), resetting = try pane()
+        defer {
+            for target in [exiting, resetting] {
+                target.agents.reset()
+                target.session.stop()
+                target.taskNotifier.cancel()
+            }
+            ConfigurationStore.shared.update { $0 = original }
+        }
+        try await send(osc("7501;state=blocked:kind=permission"), to: exiting)
+        try await send(osc("7501;state=blocked:kind=permission"), to: resetting)
+        #expect(AgentDirectory.shared.waiting.startedAt(for: exiting.taskNotifier.paneID) != nil)
+        #expect(AgentDirectory.shared.waiting.startedAt(for: resetting.taskNotifier.paneID) != nil)
+
+        exiting.agents.exited(.exited(code: 0))
+        resetting.agents.reset()
+        for id in [exiting.taskNotifier.paneID, resetting.taskNotifier.paneID, UUID()] {
+            #expect(AgentDirectory.shared.waiting.startedAt(for: id) == nil)
+            #expect(AgentDirectory.waitingSession(for: id) == nil)
+            #expect(AgentDirectory.waitingScreen(for: id) == nil)
+        }
+    }
+}

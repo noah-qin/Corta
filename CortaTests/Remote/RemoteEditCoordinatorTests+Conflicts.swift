@@ -123,6 +123,44 @@ extension RemoteEditCoordinatorTests {
             "dismiss sends nothing")
     }
 
+    @Test("dismissing a question never dismisses a later save", arguments: [false, true])
+    func laterSaveSurvivesDismissal(conflict: Bool) async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let coordinator = fixture.coordinator
+        if conflict {
+            _ = try await stageConflict(fixture, "first")
+        } else {
+            _ = try await coordinator.materialize(host: "build-box", remotePath: "/srv/app/main.rs")
+            try Data("first".utf8).write(to: fixture.localCopyURL)
+            await coordinator.noteLocalWrite(copyID: fixture.copyID)
+        }
+        let first = try #require(coordinator.pendingUploads.first)
+        let later = Data("later".utf8)
+        try later.write(to: fixture.localCopyURL, options: .atomic)
+        await coordinator.noteLocalWrite(copyID: fixture.copyID)
+        #expect(fixture.recorder.uploads == [first])
+        if conflict {
+            coordinator.resolveConflict(first.id, choice: .dismiss)
+        } else {
+            coordinator.dismissUpload(first)
+        }
+        let next = try #require(coordinator.pendingUploads.first)
+        #expect(next.contentDigest == RemoteEditStore.sha256Hex(later))
+        coordinator.dismissUpload(first)
+        coordinator.upload(first)
+        #expect(coordinator.uploadsInFlight.isEmpty)
+        await waitUntil("new version offered separately") { fixture.recorder.uploads.count == 2 }
+        #expect(fixture.recorder.uploads == [first, next])
+        #expect(coordinator.pendingUploads == [next])
+        #expect(coordinator.pendingConflicts.isEmpty && coordinator.approvedSnapshots.isEmpty)
+        await fixture.store.finishManifestWrites()
+        let reopened = RemoteEditStore(rootURL: fixture.root)
+        #expect(reopened.copies[first.id]?.approvedDigest == first.contentDigest)
+        #expect(fixture.fake.transferCalls.allSatisfy { !$0.isUpload })
+        #expect(try Data(contentsOf: fixture.localCopyURL) == later)
+    }
+
     @Test("a deleted remote is its own conflict wording")
     func remoteDeletedConflict() async throws {
         let fixture = try makeFixture()

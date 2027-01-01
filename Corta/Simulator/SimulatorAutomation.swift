@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import CortaIPC
 import Foundation
 import Vision
@@ -55,7 +56,7 @@ nonisolated enum SimulatorAutomation {
                 }
             }
             if try await preparePaste(text, udid: udid) {
-                try await SimulatorHIDBridge.shared.performKey(udid: udid, page: 7, usage: 25, command: true)
+                try await SimulatorHIDBridge.shared.performKey(udid: udid, page: 7, usage: 25, modifiers: .command)
             } else {
                 try await type(keyboardStrokes(text), udid: udid)
             }
@@ -86,7 +87,8 @@ nonisolated enum SimulatorAutomation {
     private static func type(_ strokes: [(UInt32, Bool)], udid: String) async throws {
         for stroke in strokes {
             try Task.checkCancellation()
-            try await SimulatorHIDBridge.shared.performKey(udid: udid, page: 7, usage: stroke.0, shift: stroke.1)
+            try await SimulatorHIDBridge.shared.performKey(
+                udid: udid, page: 7, usage: stroke.0, modifiers: stroke.1 ? .shift : [])
         }
     }
 

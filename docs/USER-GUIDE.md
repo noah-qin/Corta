@@ -457,6 +457,9 @@ still use the guest's full resolution.
    Screenshots keep the device resolution at any zoom. To type with your
    Mac keyboard, focus an editable field in the guest and enable keyboard
    capture. Control-Escape or clicking back in the terminal releases it.
+   Use Delete for backspace and Fn-Delete for forward delete. Return
+   and keypad Enter go to the focused field. The app on the device
+   decides whether to submit the text or insert a new line.
    Click Rotate for clockwise rotation or
    Option-click for the other direction. Apps can lock orientation.
    Android rotation lock changes the system setting. A checkmark shows
