@@ -16,6 +16,7 @@
 
 import AppKit
 import CoreText
+import Foundation
 import Metal
 import Testing
 
@@ -244,5 +245,137 @@ import Testing
     @Test func anEmptyFamilyMeansTheSystemFace() {
         #expect(Configuration.parse("font-family =\n").configuration.fontFamily == Configuration.systemFontFamily)
         #expect(TerminalFont.resolution(forFamily: Configuration.systemFontFamily) == .resolved)
+    }
+}
+
+@MainActor
+struct FontDiagnosticsAndNoticeTests {
+    nonisolated struct DiagnosticsCase: Sendable, CustomTestStringConvertible {
+        let family: String
+        let fallback: Bool
+        let colorEmoji: Bool
+
+        var testDescription: String {
+            "\(family)-fallback=\(fallback)-colorEmoji=\(colorEmoji)"
+        }
+    }
+
+    nonisolated private static let diagnosticsCases: [DiagnosticsCase] = [
+        "No Such Family At All", "Helvetica",
+    ].flatMap { family in
+        [true, false].flatMap { fallback in
+            [true, false].map { colorEmoji in
+                DiagnosticsCase(family: family, fallback: fallback, colorEmoji: colorEmoji)
+            }
+        }
+    }
+
+    @Test("FontDiagnostics falls back to system monospaced and honors fallback and emoji flags",
+          arguments: Self.diagnosticsCases)
+    func fontDiagnosticsCoversFallbackAndEmojiMatrix(_ testCase: DiagnosticsCase) {
+        var config = Configuration()
+        config.fontFamily = testCase.family
+        config.fontFallback = testCase.fallback
+        config.emojiRendering = testCase.colorEmoji ? .color : .monochrome
+
+        let report = FontDiagnostics(style: FontStyle(config), size: 13, scale: 2)
+        let systemPrimary = CTFontCopyPostScriptName(TerminalFont.primary(ofSize: 13)) as String
+        #expect(report.primary == systemPrimary)
+        #expect(report.probes.map(\.character) == ["A", "界", "あ", "한", "👩🏽‍💻"] + FontDiagnostics.symbols)
+        #expect(report.text.contains(report.primary))
+        #expect(report.text.contains(report.dimensions))
+        #expect(report.text.contains(L10n.text("font.probe.symbols")))
+
+        let baseline = FontDiagnostics(style: FontStyle(Configuration()), size: 13, scale: 2)
+        #expect(report.dimensions == baseline.dimensions)
+
+        if !testCase.fallback {
+            for character in ["界", "あ", "한", "👩🏽‍💻"] {
+                let probe = report.probes.first { $0.character == character }
+                #expect(probe?.names.isEmpty == true, "\(character) must report missing when fallback is off")
+                #expect(probe?.label.contains(L10n.text("font.probe.missing")) == true)
+            }
+        }
+    }
+
+    @Test("SettingsModel reports missing, proportional, and CJK fallback notices accurately")
+    func settingsModelReportsFontAndCJKNoticesAcrossValidAndInvalidFamilies() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        try "font-family = Menlo\n".write(to: file, atomically: true, encoding: .utf8)
+
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let model = SettingsModel(store: store)
+        #expect(model.fontStatus.kind == .none)
+        #expect(!model.fontDetail.isEmpty)
+
+        // Missing family from disk shows fontMissing + Retry and hides fontDetail.
+        try "font-family = No Such Family At All\n".write(to: file, atomically: true, encoding: .utf8)
+        store.reload()
+        model.refresh()
+        #expect(model.fontStatus.kind == .failed)
+        #expect(model.fontStatus.message == L10n.format("settings.status.fontMissing", "No Such Family At All"))
+        #expect(model.fontStatus.actionTitle == L10n.text("settings.status.retry"))
+        #expect(model.fontDetail.isEmpty)
+
+        // Proportional family shows fontInvalidForGrid + Retry and hides fontDetail.
+        try "font-family = Helvetica\n".write(to: file, atomically: true, encoding: .utf8)
+        store.reload()
+        model.refresh()
+        #expect(model.fontStatus.kind == .failed)
+        #expect(model.fontStatus.message == L10n.format("settings.status.fontInvalidForGrid", "Helvetica"))
+        #expect(model.fontStatus.actionTitle == L10n.text("settings.status.retry"))
+        #expect(model.fontDetail.isEmpty)
+
+        func loadCJK(_ family: String, fallback: Bool = true) throws {
+            try "font-fallback = \(fallback)\nfont-family-cjk = \(family)\n".write(
+                to: file, atomically: true, encoding: .utf8)
+            store.reload()
+            model.refresh()
+            #expect(model.configuration.cjkFontFamily == family)
+            #expect(model.configuration.fontFallback == fallback)
+        }
+
+        try loadCJK("No Such CJK", fallback: false)
+        #expect(model.cjkFontNotice.isEmpty)
+
+        for badCJK in ["No Such CJK", "Menlo"] {
+            try loadCJK(badCJK)
+            #expect(model.cjkFontNotice == L10n.format("settings.status.cjkFontUnavailable", badCJK))
+        }
+
+        // Both Hiragino families are unconditional positive fixtures, as in cjkFontIsVerified.
+        for goodCJK in [Configuration.automaticCJKFontFamily, "Hiragino Sans", "Hiragino Mincho ProN"] {
+            try loadCJK(goodCJK)
+            #expect(model.cjkFontNotice.isEmpty, "\(goodCJK) should clear CJK notice")
+        }
+
+        let family = "PingFang SC"
+        let usable = coreTextHasCJKOutlines(for: family)
+        try loadCJK(family)
+        if usable {
+            #expect(model.cjkFontNotice.isEmpty, "PingFang SC should clear CJK notice")
+        } else {
+            #expect(model.cjkFontNotice == L10n.format("settings.status.cjkFontUnavailable", family))
+        }
+    }
+
+    // A downloadable face may resolve by name and map Han without exposing outlines.
+    // Check Core Text independently of the catalog and its cached verdict.
+    private func coreTextHasCJKOutlines(for family: String) -> Bool {
+        let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
+        let face = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
+        let tables: [CTFontTableTag] = [
+            CTFontTableTag(kCTFontTableGlyf), CTFontTableTag(kCTFontTableCFF), 0x4346_4632, // CFF2
+        ]
+        let hasCJK = "日あ한".utf16.contains { character in
+            var code = character
+            var glyph = CGGlyph()
+            return CTFontGetGlyphsForCharacters(face, &code, &glyph, 1) && glyph != 0
+        }
+        let hasOutlines = tables.contains { CTFontCopyTable(face, $0, []) != nil }
+        return CTFontCopyFamilyName(face) as String == family && hasCJK && hasOutlines
+            && !CTFontGetSymbolicTraits(face).contains(.traitColorGlyphs)
     }
 }

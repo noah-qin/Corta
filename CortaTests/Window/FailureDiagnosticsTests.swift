@@ -147,4 +147,26 @@ struct FailureDiagnosticsTests {
         let resolved = try #require(match.destination(for: reference))
         #expect(resolved.title(for: reference) == "build-box:/srv/lib/main.rs:17:6")
     }
+
+    @Test func missingDirectoryOrUnknownRemoteOriginRefusesToGuessAnEditorPath() throws {
+        let (terminal, source) = try failure(["lib/main.rs:17:6: error"])
+        let entry = try #require(FailureDiagnostics(grid: terminal.grid, record: source).entries.first)
+        let reference = try #require(entry.reference)
+
+        var noDir = source
+        noDir.workingDirectory = nil
+        #expect(DiagnosticOrigin(record: noDir, state: .local, currentHost: nil).destination(for: reference) == nil)
+
+        var withDir = source
+        withDir.workingDirectory = "/tmp/project"
+        var tilde = reference
+        tilde.path = "~other/file.rs"
+        #expect(DiagnosticOrigin(record: withDir, state: .local, currentHost: nil).destination(for: tilde) == nil)
+
+        var abs = reference
+        abs.path = "/srv/lib/main.rs"
+        for state in [PaneRemoteState.remoteUnknown(provenance: .foregroundProcess), .unknown] {
+            #expect(DiagnosticOrigin(record: withDir, state: state, currentHost: nil).destination(for: abs) == nil)
+        }
+    }
 }

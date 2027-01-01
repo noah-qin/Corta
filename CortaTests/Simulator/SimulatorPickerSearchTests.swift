@@ -38,4 +38,21 @@ struct SimulatorPickerSearchTests {
         #expect(SimulatorPickerSearch(devices: seven, text: "").results == seven)
         #expect(SimulatorPickerSearch(devices: seven, text: "ios 26").results == seven)
     }
+
+    @MainActor @Test func sameRuntimeTwinsKeepDistinctSuffixesEvenWhenTheirTailsMatch() {
+        let devices = ["A1234", "B1234", "C1234"].map {
+            CortaIPCDevice(udid: "android:private-\($0)", name: "Twin", runtime: "Android 37",
+                           state: "Shutdown", platform: "android")
+        }
+        let identifiers = devices.map { SimulatorAppInventory.distinguishingID(for: $0, among: devices) }
+        #expect(identifiers == ["…A1234", "…B1234", "…C1234"])
+        #expect(SimulatorAppInventory.label(for: devices[0], among: devices) == "Twin · Android 37 · …A1234")
+        var renamed = devices[1]
+        renamed.name = "Other"
+        var upgraded = devices[2]
+        upgraded.runtime = "Android 38"
+        let unique = [devices[0], renamed, upgraded]
+        #expect(SimulatorAppInventory.distinguishingID(for: devices[0], among: unique) == nil)
+        #expect(SimulatorAppInventory.label(for: devices[0], among: unique) == "Twin · Android 37")
+    }
 }

@@ -224,19 +224,22 @@ extension ConfigurationStore {
     // MARK: - Writing
 
     /// Writes a change and reads it back; nothing sets `configuration`
-    /// directly. A failed write is rolled back in memory and retains the
-    /// pending mutation so Retry replays it. Returns whether it persisted.
+    /// directly. A failed write normally stays queued for Retry. A modal
+    /// editor retains its own draft until Save succeeds or Cancel discards it.
     @discardableResult
-    func update(_ mutate: @escaping (inout Configuration) -> Void) -> Bool {
+    func update(retainFailedEdit: Bool = true, _ mutate: @escaping (inout Configuration) -> Void) -> Bool {
         var window = NSApp?.keyWindow
         while let parent = window?.sheetParent { window = parent }
         return update(
             undoManager: window?.identifier?.rawValue == "Corta.Settings" ? window?.undoManager : nil,
-            mutate)
+            retainFailedEdit: retainFailedEdit, mutate)
     }
 
     @discardableResult
-    func update(undoManager: UndoManager?, _ mutate: @escaping (inout Configuration) -> Void) -> Bool {
+    func update(
+        undoManager: UndoManager?, retainFailedEdit: Bool = true,
+        _ mutate: @escaping (inout Configuration) -> Void
+    ) -> Bool {
         // Synchronous callers require a real result. Never overwrite a queued edit
         // or silently schedule an action which its caller already reported failed.
         guard !writePending, !isDraining, !hasPendingEdits else { return false }
@@ -262,14 +265,22 @@ extension ConfigurationStore {
             NotificationCenter.default.post(name: Self.didChange, object: nil)
             return true
         case .stale:
+            // persist already reloaded the external revision. Keep those
+            // bytes and settings together when the editor owns the draft.
+            if !retainFailedEdit, readError == nil {
+                noteWriteResult(POSIXError(.ESTALE))
+                return false
+            }
             unknownKeys = previousUnknown
             configuration = previous
-            handleSyncConflict(base: previous, mutate: mutate, undoManager: undoManager)
+            if retainFailedEdit {
+                handleSyncConflict(base: previous, mutate: mutate, undoManager: undoManager)
+            }
             return false
         case .writeFailed:
             unknownKeys = previousUnknown
             configuration = previous
-            if !(lastWriteError is WriteTooLargeError) {
+            if retainFailedEdit, !(lastWriteError is WriteTooLargeError) {
                 pendingMutations = [PendingMutation(base: previous, mutate: mutate, undoManager: undoManager)]
             }
             return false

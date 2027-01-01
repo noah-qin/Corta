@@ -294,6 +294,13 @@ final class ServerEnvironmentsSession {
         }
     }
 
+    func submit(to store: ConfigurationStore) -> Bool {
+        // Only this dialog may retry a failed draft. Settings Retry must never apply it after Cancel.
+        submit { rules in
+            store.update(retainFailedEdit: false) { $0.serverEnvironments = rules }
+        }
+    }
+
     @discardableResult
     func submit(save: (ServerEnvironments) -> Bool) -> Bool {
         switch ServerEnvironments.parse(input) {
@@ -414,7 +421,7 @@ extension AppDelegate {
         alert.addButton(withTitle: L10n.text("common.cancel"))
         while alert.runModal() == .alertFirstButtonReturn {
             session.input = accessory.rulesField.stringValue
-            if session.submit(save: { rules in store.update { $0.serverEnvironments = rules } }) {
+            if session.submit(to: store) {
                 return
             }
             // Keep the user's input intact and explain syntax vs write failure distinctly.

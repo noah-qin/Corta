@@ -353,10 +353,13 @@ extension CortaIPCRouter {
         switch params.operation {
         case "start":
             guard device.state == "Booted" else { throw invalid }
-            try await recordings.start(id, owner: pane, out: params.out)
+            guard let grant = targetPane(paneID: pane)?.simulatorAuthorization,
+                grant.active().contains(.capture), let deadline = grant.deadline else { throw CancellationError() }
+            try await recordings.start(id, owner: pane, out: params.out, captureUntil: deadline)
         case "stop", "retry":
             _ = try await recordings.finish(id, owner: pane, retry: params.operation == "retry", out: params.out)
-        case "status": break
+        case "status":
+            if let failure = recordings.discardedCapture(id, owner: pane) { throw failure }
         default: throw invalid
         }
         data.recordingState = recordings.state(id, owner: pane)

@@ -39,6 +39,9 @@ public enum SFTPError: Error, Equatable {
     /// The transfer engine found the destination already present under a
     /// `.fail` conflict policy.
     case destinationConflict(path: String)
+    /// A local entry occupies a sibling’s upload staging name. Preserve
+    /// its spelling relative to the source folder, including case.
+    case sourceStagingConflict(relativePath: String)
     /// A local filesystem operation failed while staging a transfer.
     case localIOFailed(operation: String, code: Int32)
     /// The source changed while it was being read — it shrank, grew, was
@@ -86,6 +89,7 @@ extension SFTPError: CustomStringConvertible {
         case .destinationConflict(let path): "the destination already exists: \(path)"
         case .localIOFailed(let operation, let code):
             "local \(operation) failed: errno \(code)"
+        case .sourceStagingConflict(let path): "upload staging name conflicts with a source entry: \(path)"
         case .sourceChanged(let path): "the source changed during the transfer: \(path)"
         case .replaceIncomplete(let destination, let previousCopy, let newCopy):
             "replacing \(destination) did not finish: the old file is at \(previousCopy), the new one at \(newCopy)"

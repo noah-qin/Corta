@@ -53,4 +53,54 @@ struct CommandJumpTests {
         pane.shell.jumpToNextCommand(nil)
         #expect(pane.scrollOffset > 0, "no later mark: the view stays put")
     }
+
+    @Test func failedJumpSkipsSuccessAndInterruptionWhileCommandJumpStepsBothWays() async throws {
+        let pane = Pane()
+        pane.view = NSView()
+        pane.session = try TerminalSession(executable: "/bin/cat", arguments: [],
+            environment: ChildEnvironment.default(), size: TerminalSize(rows: 6, columns: 40),
+            workingDirectory: "/")
+        pane.session.start()
+        defer { pane.session.stop() }
+        let marker = UUID().uuidString
+        let padding = String(repeating: "pad\n", count: 8)
+        let script = [
+            "\u{1B}]133;A\u{1B}\\ok\n\u{1B}]133;C\u{1B}\\out0\n\u{1B}]133;D;0\u{1B}\\",
+            "\u{1B}]133;A\u{1B}\\intr\n\u{1B}]133;C\u{1B}\\out1\n\u{1B}]133;D;130\u{1B}\\",
+            "\u{1B}]133;A\u{1B}\\fail\n\u{1B}]133;C\u{1B}\\out2\n\u{1B}]133;D;2\u{1B}\\",
+        ].joined(separator: padding) + padding + "\u{1B}]2;" + marker + "\u{1B}\\\n"
+        pane.session.write(Array(script.utf8))
+        let deadline = SuspendingClock.now + .seconds(5 * testTimeoutScale)
+        while pane.session.windowTitle != marker, SuspendingClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(pane.session.windowTitle == marker)
+        let grid = pane.session.snapshot()
+        let prompts = grid.promptRows
+        try #require(prompts.count == 3)
+        // The grid groups both nonzero marks. Failed-only jumps use command records.
+        #expect(grid.failedPromptRows == [prompts[1], prompts[2]])
+        #expect(grid.line(atAbsoluteRow: prompts[1])?.mark == .promptInterrupted)
+        #expect(grid.line(atAbsoluteRow: prompts[2])?.mark == .promptFailed)
+        let failures = pane.session.commandRecords.records.filter(\.didFail)
+        try #require(failures.count == 1)
+        let failedRow = failures[0].promptRow
+        #expect(failedRow == prompts[2])
+        let total = grid.scrollback.totalPushed
+        pane.shell.jumpToPreviousFailedCommand(nil)
+        #expect(ScrollbackCoordinates.viewportTopRow(totalPushed: total, scrollOffset: pane.scrollOffset)
+            == failedRow)
+        pane.shell.jumpToPreviousFailedCommand(nil)
+        #expect(ScrollbackCoordinates.viewportTopRow(totalPushed: total, scrollOffset: pane.scrollOffset)
+            == failedRow, "skips success and interruption")
+        pane.shell.jumpToPreviousCommand(nil)
+        #expect(ScrollbackCoordinates.viewportTopRow(totalPushed: total, scrollOffset: pane.scrollOffset)
+            == grid.promptRows[1])
+        pane.shell.jumpToNextCommand(nil)
+        #expect(ScrollbackCoordinates.viewportTopRow(totalPushed: total, scrollOffset: pane.scrollOffset)
+            == grid.promptRows[2])
+        pane.shell.jumpToNextFailedCommand(nil)
+        #expect(ScrollbackCoordinates.viewportTopRow(totalPushed: total, scrollOffset: pane.scrollOffset)
+            == failedRow)
+    }
 }

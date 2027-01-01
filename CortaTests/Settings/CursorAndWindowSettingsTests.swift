@@ -78,3 +78,58 @@ struct CursorAndWindowSettingsTests {
         #expect(primary.contains(saved.fitting(visibleFrames: [primary])))
     }
 }
+
+@MainActor
+@Suite(.serialized, .configurationSerialized)
+struct CursorResetRecoveryTests {
+    nonisolated struct DefaultCursorCase: Sendable, CustomTestStringConvertible {
+        let shape: Configuration.CursorShape
+        let blink: Bool
+
+        var testDescription: String { "\(shape.rawValue)-blink=\(blink)" }
+    }
+
+    nonisolated private static let cursorCases: [DefaultCursorCase] =
+        Configuration.CursorShape.allCases.flatMap { shape in
+            [false, true].map { blink in DefaultCursorCase(shape: shape, blink: blink) }
+        }
+
+    @Test("DECSTR and RIS restore every configured cursor default and cursor visibility",
+          arguments: Self.cursorCases)
+    func softAndHardResetRestoreConfiguredCursorAndVisibility(_ testCase: DefaultCursorCase) async throws {
+        let store = ConfigurationStore.shared
+        await store.waitForIdle()
+        let originalShape = store.configuration.cursorShape
+        let originalBlink = store.configuration.cursorBlink
+        defer {
+            _ = store.update {
+                $0.cursorShape = originalShape
+                $0.cursorBlink = originalBlink
+            }
+        }
+        try #require(store.update {
+            $0.cursorShape = testCase.shape
+            $0.cursorBlink = testCase.blink
+        })
+
+        let expected = testCase.shape.style(blinking: testCase.blink)
+        let pane = TerminalPaneViewController()
+
+        for resetSequence in ["\u{1b}[!p", "\u{1b}c"] {
+            var terminal = Terminal(rows: 4, columns: 10)
+            #expect(pane.focus.effectiveCursorStyle(grid: terminal.grid) == expected)
+
+            // Program overrides cursor shape (blinking bar) and hides cursor.
+            terminal.feed(Array("\u{1b}[5 q\u{1b}[?25l".utf8))
+            #expect(terminal.grid.cursorStyleIsExplicit)
+            #expect(pane.focus.effectiveCursorStyle(grid: terminal.grid) == .blinkingBar)
+            #expect(!terminal.grid.isCursorVisible)
+
+            // Reset clears explicit override, restores configured default, and shows cursor.
+            terminal.feed(Array(resetSequence.utf8))
+            #expect(!terminal.grid.cursorStyleIsExplicit)
+            #expect(pane.focus.effectiveCursorStyle(grid: terminal.grid) == expected)
+            #expect(terminal.grid.isCursorVisible)
+        }
+    }
+}

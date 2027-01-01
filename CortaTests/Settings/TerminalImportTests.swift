@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Foundation
 import Synchronization
 import Testing
 
@@ -187,6 +188,98 @@ struct TerminalImportTests {
                      Data(repeating: 32, count: ConfigurationStore.maximumFileBytes + 1)] {
             #expect(throws: (any Error).self) { try TerminalImport.parse(data) }
         }
+    }
+
+    @MainActor
+    @Test func loadRejectsUnreadableDirectoryNonFileAndOversizedURLs() throws {
+        let dir = try makeTempDirectory()
+        defer {
+            let locked = dir.appendingPathComponent("locked.conf")
+            chmod(locked.path, 0o600)
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let web = try #require(URL(string: "https://example.com/ghostty"))
+        #expect(throws: TerminalImport.InvalidSource.self) { try TerminalImport.load(web) }
+        #expect(throws: TerminalImport.InvalidSource.self) { try TerminalImport.load(dir) }
+
+        let locked = dir.appendingPathComponent("locked.conf")
+        try Data("font-size = 15\n".utf8).write(to: locked)
+        try #require(chmod(locked.path, 0o000) == 0)
+        #expect(throws: TerminalImport.InvalidSource.self) { try TerminalImport.load(locked) }
+
+        let huge = dir.appendingPathComponent("huge.conf")
+        try Data(repeating: 0x20, count: ConfigurationStore.maximumFileBytes + 1).write(to: huge)
+        #expect(throws: TerminalImport.InvalidSource.self) { try TerminalImport.load(huge) }
+    }
+
+    @MainActor
+    @Test func ghosttyPreviewListsAllThreeBucketsAndPreservesCustomThemesOnApply() throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        try """
+        theme.mine.name = Mine
+        theme.mine.dark.background = #010203
+        bind.new-tab = ctrl+cmd+y
+        recall-hotkey = alt+space
+        """.write(to: file, atomically: true, encoding: .utf8)
+
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let importer = TerminalSettingsMigration(store: store)
+        let snapshot = try #require(store.snapshotForImport())
+        let source = try TerminalImport.ghostty("""
+        font-size = 16
+        background = #102030
+        keybind = super+ctrl+r=new_tab
+        keybind = super+q=new_window
+        command = /bin/secret-cmd
+        env = TOKEN=top-secret
+        """)
+        let plan = source.preview(in: snapshot.configuration) { $0 == Shortcut("q", .command) }
+        #expect(!plan.changes.isEmpty && plan.conflicts.count == 2 && plan.skipped == ["command", "env"])
+        #expect(plan.displayText.contains("\(L10n.text("migration.supported")) (\(plan.changes.count))"))
+        #expect(plan.displayText.contains("\(L10n.text("migration.conflicts")) (2)"))
+        #expect(plan.displayText.contains("\(L10n.text("migration.skipped")) (2)"))
+        #expect(!plan.displayText.contains("secret"))
+
+        #expect(importer.apply(plan, to: snapshot))
+        #expect(store.configuration.fontSize == 16)
+        #expect(Theme.named("mine", in: store.configuration) != nil)
+        #expect(Theme.named(store.configuration.theme, in: store.configuration) != nil)
+    }
+
+    @MainActor
+    @Test func iTermMultiProfileSwitchAppliesOnlyChosenNonDefaultProfile() throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let importer = TerminalSettingsMigration(store: store)
+
+        let data = Data(#"""
+        {
+          "Default Bookmark Guid":"one", "CopySelection":true,
+          "New Bookmarks":[
+            {"Name":"DefaultOne", "Guid":"one", "Normal Font":"Menlo-Regular 12", "Cursor Type":2},
+            {"Name":"SecondProfile", "Guid":"two", "Normal Font":"Menlo-Regular 18", "Cursor Type":1}
+          ]
+        }
+        """#.utf8)
+        let profiles = try TerminalImport.parse(data)
+        try #require(profiles.count == 2)
+        #expect(profiles[0].label.hasSuffix("DefaultOne"))
+        #expect(profiles[1].label.hasSuffix("SecondProfile"))
+
+        let snapshot = try #require(store.snapshotForImport())
+        let plan = profiles[1].preview(in: snapshot.configuration)
+        let (expected, unknown) = Configuration.parse(plan.changes.joined(separator: "\n"))
+        #expect(unknown.isEmpty)
+        #expect(importer.apply(plan, to: snapshot))
+        #expect(store.configuration.fontFamily == expected.fontFamily)
+        #expect(store.configuration.fontSize == 18)
+        #expect(store.configuration.cursorShape == .bar)
+        #expect(store.configuration.copyOnSelect)
     }
 }
 

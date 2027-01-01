@@ -328,6 +328,13 @@ extension SettingsModel {
         }
     }
 
+    static func aiRuleRemovalFailure(for agent: AIAgentKind, detail: String) -> RowStatus {
+        let message = L10n.format("simulator.aiRules.removeFailed", "~/" + agent.relativeFilePath)
+        // A filesystem error can include the absolute path of the file or its symlink target.
+        let safeDetail = detail.contains("/") ? "" : "\n" + detail
+        return RowStatus(kind: .failed, message: message + safeDetail)
+    }
+
     func removeAIRule(_ agent: AIAgentKind) {
         guard !isCheckingAIRules else { return }
         isCheckingAIRules = true
@@ -346,14 +353,13 @@ extension SettingsModel {
                 guard let self else { return }
                 self.isCheckingAIRules = false
                 guard let (failure, statuses) = outcome else {
-                    self.aiRulesNotice = RowStatus(
-                        kind: .failed,
-                        message: L10n.text("simulator.aiRules.timedOut"))
+                    self.aiRulesNotice = Self.aiRuleRemovalFailure(
+                        for: agent, detail: L10n.text("simulator.aiRules.timedOut"))
                     return
                 }
                 self.aiRuleStatuses = statuses
                 if let failure {
-                    self.aiRulesNotice = RowStatus(kind: .failed, message: failure)
+                    self.aiRulesNotice = Self.aiRuleRemovalFailure(for: agent, detail: failure)
                 } else {
                     self.aiRulesNotice = RowStatus(
                         kind: .adjusted,

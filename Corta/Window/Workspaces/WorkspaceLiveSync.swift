@@ -224,7 +224,8 @@ extension WorkspaceCoordinator {
     private func writeAutoSave(
         id: UUID, draft: WorkspaceLiveSync.SnapshotDraft,
         controller: TerminalWindowController, verifyOnly: Bool, completion: DispatchGroup?
-    ) -> AutoSave {
+    ) -> AutoSave? {
+        guard let baseline = layoutBaseline(for: id) else { return nil }
         let store = self.store
         let baseSnapshot = snapshot
         let record = draft.record
@@ -237,19 +238,21 @@ extension WorkspaceCoordinator {
             guard save.isCurrent else { return }
             // An unchanged window must not overwrite an external edit. Check
             // the actual disk record under the same lock, accepting renames.
-            let writeResult: Result<WorkspaceStore.Snapshot?, any Error>
-            do {
-                let saved = try store.updateRecord(
-                    id, apply: { _ in verifyOnly ? nil : record },
+            let writeResult = Result {
+                try store.updateRecord(
+                    id, apply: { current in
+                        guard !verifyOnly, baseline.matches(current) else { return nil }
+                        return record
+                    },
                     shouldCommit: { save.isCurrent })
-                writeResult = .success(saved)
-            } catch {
-                writeResult = .failure(error)
             }
             let updated = (try? writeResult.get()) ?? nil
             var expected = record
             expected.name = updated?[id]?.name ?? record.name
             let didSave = updated?[id] == expected
+            // Publish on the serial disk queue before a newer save can run.
+            // Its predecessor may already have committed but not yet reached main.
+            if didSave { baseline.saved(expected) }
             let failureReason = didSave ? nil : Self.classifyAutoSaveFailure(writeResult)
             save.complete(saved: didSave, reason: failureReason)
             DispatchQueue.main.async { [weak self, weak controller] in

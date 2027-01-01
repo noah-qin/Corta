@@ -163,6 +163,33 @@ nonisolated extension AndroidEmulatorManager {
         try await runADBInput(serial: serial, ["swipe", "\(x1)", "\(y1)", "\(endX)", "\(endY)", "\(milliseconds)"])
     }
 
+    /// The emulator's wheel RPC silently drops events on touch-only AVDs.
+    /// Keep the stream for rotary encoders, mice and unrecognized images.
+    static func useShellWheel(help: String, devices: String) -> Bool {
+        guard help.contains("mouse"), help.contains("scroll <x> <y>"), help.contains("--axis"),
+            help.contains("VSCROLL"), help.contains("HSCROLL")
+        else { return false }
+        let sources = devices.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }.filter { $0.hasPrefix("Sources:") }
+        return sources.contains { $0.contains("TOUCHSCREEN") }
+            && !sources.contains { $0.contains("MOUSE") || $0.contains("ROTARY") }
+    }
+
+    static func useShellWheel(serial: String) async throws -> Bool {
+        guard let sdk = AndroidSDKLocator.locate() else { return false }
+        func read(_ command: [String]) async throws -> String {
+            let result = try await runProcess(
+                executable: sdk.adbPath, arguments: ["-s", serial, "shell"] + command,
+                environment: sdk.environment, timeoutSeconds: 3)
+            return result.status == 0 ? String(decoding: result.stdout, as: UTF8.self) : ""
+        }
+        let help = try await read(["input", "help"])
+        guard help.contains("scroll <x> <y>") else { return false }
+        let devices = try await read(["dumpsys", "input"])
+        return useShellWheel(help: help, devices: devices)
+    }
+
     static func runADBInput(serial: String, _ arguments: [String]) async throws {
         guard let sdk = AndroidSDKLocator.locate() else {
             throw CortaIPCError(code: "ANDROID_SDK_MISSING", message: "Android SDK was not found.")
@@ -240,46 +267,105 @@ nonisolated extension AndroidEmulatorManager {
         }
     }
 
-    static func sendMacKeyEvent(
-        udid: String, keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags,
-        unmodified: String? = nil
-    ) {
-        let special: (key: String, keyCode: Int)? = switch keyCode {
-        case 36, 76: ("Enter", 66)
-        case 51: ("Backspace", 67)
-        case 117: ("Delete", 112)
-        case 48: ("Tab", 61)
-        case 53: ("Escape", 111)
-        case 126: ("ArrowUp", 19)
-        case 125: ("ArrowDown", 20)
-        case 123: ("ArrowLeft", 21)
-        case 124: ("ArrowRight", 22)
-        default: nil
+    static func supportsKeyDuration(_ help: String) -> Bool {
+        help.split(whereSeparator: \.isNewline).contains { line in
+            line.trimmingCharacters(in: .whitespaces).hasPrefix("keyevent ") && line.contains("--duration ")
+        }
+    }
+
+    /// Probe before the first Return, never by trying a press and replaying it.
+    static func supportsKeyDuration(serial: String) async -> Bool {
+        guard let sdk = AndroidSDKLocator.locate(),
+            let output = try? await runProcess(
+                executable: sdk.adbPath, arguments: ["-s", serial, "shell", "input", "help"],
+                environment: sdk.environment, timeoutSeconds: 2),
+            output.status == 0 else { return false }
+        return supportsKeyDuration(String(decoding: output.stdout + output.stderr, as: UTF8.self))
+    }
+
+    enum CapturedKey: Equatable, Sendable {
+        case chord([AndroidEmulatorInput.Event])
+        case stroke(AndroidEmulatorInput.Event?, adb: [String])
+
+        var adb: [String]? {
+            switch self {
+            case .stroke(_, let command): return command
+            case .chord(let events):
+                var command = ["keycombination"]
+                for case .key(let name, let action) in events where action != .up {
+                    guard let code = Self.androidCode(name) else { return nil }
+                    command.append(String(code))
+                }
+                return command
+            }
         }
 
-        if let chord = keyChord(key: special?.key ?? unmodified, modifiers: modifiers, special: special != nil) {
-            if let serial = cachedSerial(for: udid) {
-                AndroidEmulatorInput.shared.send(serial: serial, chord)
+        private static func androidCode(_ key: String) -> Int? {
+            if key == "Control" { return 113 }
+            if key == "Shift" { return 59 }
+            if let special = SimulatorEditingKey.allCases.first(where: { $0.android.key == key }) {
+                return special.android.keyCode
             }
-            return
+            guard key.utf8.count == 1, let byte = key.utf8.first else { return nil }
+            switch byte {
+            case 97...122: return 29 + Int(byte) - 97 // KEYCODE_A to KEYCODE_Z
+            case 48...57: return 7 + Int(byte) - 48 // KEYCODE_0 to KEYCODE_9
+            case 32: return 62
+            default: return nil
+            }
         }
-        if let special {
-            sendKey(udid: udid, key: special.key, action: .press, fallbackKeyCode: special.keyCode)
-            return
+
+        func send(serial: String, verify: @MainActor @Sendable () throws -> Void) async throws {
+            try Task.checkCancellation()
+            try await verify()
+            let events: [AndroidEmulatorInput.Event]
+            switch self {
+            case .chord(let chord): events = chord
+            case .stroke(let event, _): events = [event].compactMap { $0 }
+            }
+            let accepted = try await AndroidEmulatorInput.shared.submit(serial: serial, events: events)
+            if !accepted {
+                try Task.checkCancellation()
+                try await verify()
+                guard let adb else {
+                    throw CortaIPCError(code: "INPUT_UNAVAILABLE", message: "Android key combination unavailable.")
+                }
+                try await AndroidEmulatorManager.runADBInput(serial: serial, adb)
+            }
+            // Injection can finish before the IME applies its edit. Keep
+            // successive text and control events out of the same IME batch.
+            try await Task.sleep(for: .milliseconds(35))
+        }
+    }
+
+    static func capturedKey(
+        keyCode: UInt16, characters: String?, modifiers: NSEvent.ModifierFlags,
+        unmodified: String? = nil, holdEnter: Bool = false
+    ) -> CapturedKey? {
+        let key = SimulatorEditingKey(rawValue: keyCode)
+        if let chord = keyChord(key: key?.android.key ?? unmodified, modifiers: modifiers, special: key != nil) {
+            return .chord(chord)
+        }
+        if let key {
+            // The emulator can consume Escape. An immediate Enter key-up
+            // can overtake key-down between the IME and the activity.
+            // Send one Android input command with a short dwell if supported.
+            let hold = key.isEnter && holdEnter ? ["--duration", "40"] : []
+            let command = ["keyevent"] + hold + [String(key.android.keyCode)]
+            if key == .escape || key.isEnter { return .stroke(nil, adb: command) }
+            return .stroke(.key(key.android.key, .press), adb: command)
         }
         guard !modifiers.contains(.command), !modifiers.contains(.control),
             let characters
-        else { return }
+        else { return nil }
         let text = printableASCII(characters)
-        guard !text.isEmpty else { return }
-        dispatch(udid: udid, .text(text)) { serial in
-            // `input text` runs in the device's shell: quote it, and spell
-            // spaces the way `input` expects.
-            let escaped = text
-                .replacingOccurrences(of: "'", with: "'\\''")
-                .replacingOccurrences(of: " ", with: "%s")
-            Task { try? await runADBInput(serial: serial, ["text", "'\(escaped)'"]) }
-        }
+        guard !text.isEmpty else { return nil }
+        // ADB runs on the guest shell. Quote it and spell spaces the way
+        // input expects, even for a single printable character.
+        let escaped = text
+            .replacingOccurrences(of: "'", with: "'\\''")
+            .replacingOccurrences(of: " ", with: "%s")
+        return .stroke(.text(text), adb: ["text", "'\(escaped)'"])
     }
 
     /// Send a complete chord as one ordered batch. No host modifier is

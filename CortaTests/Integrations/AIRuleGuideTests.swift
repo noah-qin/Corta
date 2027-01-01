@@ -37,6 +37,31 @@ struct AIRuleGuideTests {
         return try #require(operation)
     }
 
+    @Test func singleRemovalIdentifiesReadOnlyRuleWithoutExposingHome() throws {
+        let files = FileManager.default
+        let home = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: home) }
+        let manager = AIRulesManager(homeDirectory: home)
+        let agent = AIAgentKind.geminiCLI
+        let file = agent.fileURL(in: home)
+        try #require(manager.installOrUpdate(for: agent) == nil)
+        let installed = try Data(contentsOf: file)
+        try files.setAttributes([.posixPermissions: 0o400], ofItemAtPath: file.path)
+        let failure = try #require(manager.remove(for: agent))
+        let notice = SettingsModel.aiRuleRemovalFailure(for: agent, detail: failure)
+        #expect(notice.kind == .failed)
+        #expect(notice.message.contains("~/.gemini/GEMINI.md"))
+        #expect(notice.message.contains(failure))
+        #expect(!notice.message.contains(home.path))
+        #expect(try Data(contentsOf: file) == installed)
+
+        let pathError = SettingsModel.aiRuleRemovalFailure(for: agent, detail: file.path)
+        #expect(pathError.message == L10n.format("simulator.aiRules.removeFailed", "~/.gemini/GEMINI.md"))
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(manager.remove(for: agent) == nil)
+        #expect(!files.fileExists(atPath: file.path))
+    }
+
     @Test func retryOnlyFailedFile() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }

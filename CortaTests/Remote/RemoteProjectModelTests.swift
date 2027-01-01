@@ -64,6 +64,7 @@ struct RemoteProjectModelTests {
         #expect(saved.target == SSHTarget(host: "test-box") && saved.usesAlias)
         #expect(try model.store.load().projects == [saved])
         #expect(connections.isEmpty)
+        try await checkReopenedPanel(model, saved: saved)
         model.select(other.id)
         #expect(model.draft.fields.isEmpty && model.saved == nil)
         model.select(dev.id)
@@ -78,6 +79,29 @@ struct RemoteProjectModelTests {
         #expect(try model.store.load()[dev.id] == saved)
         #expect(try Data(contentsOf: model.coordinator.store.fileURL) == manual)
         #expect(model.coordinator.owner(dev.id) == nil)
+    }
+
+    private func checkReopenedPanel(_ model: RemoteProjectModel, saved: RemoteProject) async throws {
+        // RE04-N / RE05-B: install the observer before a new panel reads
+        // the persisted link. Neither restoration nor a second proposal
+        // while the first is pending may dispatch a connection.
+        let reopened = RemoteProjectModel(
+            coordinator: model.coordinator, store: RemoteProjectStore(directory: root))
+        reopened.loadAliases = model.loadAliases
+        var opened = false
+        reopened.open = { _, _ in opened = true }
+        reopened.load(prefer: dev.id)
+        await waitUntil("saved project restored") { reopened.activity == nil }
+        #expect(reopened.saved == saved)
+        #expect(reopened.selected?.startPaths == model.selected?.startPaths)
+        let proposal = try #require(reopened.propose(.ssh))
+        #expect(proposal.project == saved)
+        #expect(reopened.propose(.sftp) == nil)
+        reopened.cancel(proposal)
+        let next = try #require(reopened.propose(.sftp))
+        #expect(next.project == saved)
+        reopened.cancel(next)
+        #expect(!opened)
     }
 
     @Test func selectionChangesAndClosedPanelsInvalidateLateAnswers() async throws {

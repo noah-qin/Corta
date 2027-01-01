@@ -300,6 +300,27 @@ nonisolated extension Configuration {
         return "light:\(theme),dark:\(darkTheme)"
     }
 
+    func themeFallbackSource(dark: Bool, unavailableBases: [String: String]) -> String? {
+        let name = themeName(dark: dark)
+        guard Theme.named(name, in: self) != nil else { return "theme = \(name)" }
+        guard let base = unavailableBases[name] else { return nil }
+        return "theme.\(name).inherit = \(base)"
+    }
+
+    /// Resolved palettes lose the source of their inherited colours. Keep
+    /// diagnostics separate so a warning never changes what gets written.
+    static func unavailableThemeBases(in text: String) -> [String: String] {
+        guard text.contains(".inherit") else { return [:] }
+        var bases: [String: String] = [:]
+        for line in text.split(whereSeparator: { $0.isNewline }) where line.contains(".inherit") {
+            guard let (key, value) = keyAndValue(of: line) else { continue }
+            let parts = key.split(separator: ".")
+            guard parts.count == 3, parts[0] == "theme", parts[2] == "inherit" else { continue }
+            bases[String(parts[1])] = Theme.named(value) == nil ? value : nil
+        }
+        return bases
+    }
+
     /// The theme named for one appearance.
     func themeName(dark: Bool) -> String { dark ? darkTheme ?? theme : theme }
 

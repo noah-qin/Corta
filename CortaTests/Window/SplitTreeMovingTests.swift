@@ -220,4 +220,44 @@ struct SplitTreeMovingTests {
         #expect(fractions.count == 2)
         #expect(abs(try #require(fractions[ObjectIdentifier(root)]) - 0.25) < 0.01)
     }
+
+    @Test(arguments: [true, false])
+    func boundaryMovesAndMissingNeighboursAreNoOpsWithoutDuplicatingLeaves(columns: Bool) {
+        let axis: SplitOrientation = columns ? .columns : .rows
+        let fixture = three { tree, first, second, third in
+            tree.split(leaf: first, orientation: axis, newLeaf: second)
+            tree.split(leaf: second, orientation: axis, newLeaf: third)
+        }
+        let tree = fixture.tree
+        let container = settle(tree)
+        let beforeShape = shape(tree.root)
+        let firstEdge: SplitMoveDirection = columns ? .left : .up
+        let lastEdge: SplitMoveDirection = columns ? .right : .down
+        let crossEdges: [SplitMoveDirection] = columns ? [.up, .down] : [.left, .right]
+
+        #expect(!tree.move(leaf: fixture["A"], direction: firstEdge, inContainer: container))
+        #expect(!tree.move(leaf: fixture["C"], direction: lastEdge, inContainer: container))
+        #expect(tree.leaf(from: fixture["A"], direction: firstEdge, inContainer: container) == nil)
+        #expect(tree.leaf(from: fixture["C"], direction: lastEdge, inContainer: container) == nil)
+        for name in ["A", "B", "C"] {
+            for cross in crossEdges {
+                #expect(tree.leaf(from: fixture[name], direction: cross, inContainer: container) == nil)
+            }
+        }
+        tree.swap(fixture["B"], fixture["B"])
+        #expect(shape(tree.root) == beforeShape)
+        #expect(tree.leaves == [fixture["A"], fixture["B"], fixture["C"]])
+
+        let asymmetric = stack()
+        let asymmetricContainer = settle(asymmetric.tree)
+        #expect(!asymmetric.tree.move(leaf: asymmetric["A"], direction: .left, inContainer: asymmetricContainer))
+        #expect(asymmetric.tree.leaf(from: asymmetric["A"], direction: .left, inContainer: asymmetricContainer) == nil)
+        #expect(asymmetric.tree.leaf(from: asymmetric["B"], direction: .up, inContainer: asymmetricContainer) == nil)
+        #expect(asymmetric.tree.leaf(
+            from: asymmetric["B"], direction: .right, inContainer: asymmetricContainer) == nil)
+        #expect(asymmetric.tree.leaf(from: asymmetric["C"], direction: .down, inContainer: asymmetricContainer) == nil)
+        #expect(asymmetric.tree.leaf(
+            from: asymmetric["C"], direction: .right, inContainer: asymmetricContainer) == nil)
+        #expect(shape(asymmetric.tree.root) == "(A|(B/C))")
+    }
 }

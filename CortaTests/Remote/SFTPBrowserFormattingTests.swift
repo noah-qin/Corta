@@ -21,6 +21,19 @@ import Testing
 @testable import Corta
 
 struct SFTPBrowserFormattingTests {
+    @Test("Oversized managed copies point to Download without mislabeling other file errors")
+    func managedCopyLimit() {
+        let limit = SFTPBrowserModel.errorMessage(
+            .localIOFailed(operation: "download size limit", code: EFBIG), host: "box")
+        #expect(limit.contains("64 MiB"))
+        #expect(limit.contains(L10n.text("sftp.action.edit")))
+        #expect(limit.contains(L10n.text("sftp.action.download")))
+        for (operation, code) in [("write", EFBIG), ("download size limit", EIO)] {
+            #expect(SFTPBrowserModel.errorMessage(.localIOFailed(operation: operation, code: code), host: "box")
+                == L10n.format("sftp.error.localIO", operation, code))
+        }
+    }
+
     @Test("mode bits render as ls spells them")
     func permissionStrings() {
         #expect(SFTPBrowserModel.permissionString(0o100644) == "-rw-r--r--")
@@ -127,6 +140,17 @@ struct SFTPBrowserFormattingTests {
         #expect(messages.count == cases.count)
     }
 
+    @Test("Upload staging conflicts identify the local source separately from remote destinations")
+    func stagingConflictMessages() {
+        let name = "sub/ITEM.CORTA-PART"
+        let local = SFTPBrowserModel.errorMessage(.sourceStagingConflict(relativePath: name), host: "box")
+        let remote = SFTPBrowserModel.errorMessage(.destinationConflict(path: "/box/" + name), host: "box")
+        #expect(local == L10n.format("sftp.error.sourceStagingConflict", name))
+        #expect(local.contains(name))
+        #expect(local != L10n.format("sftp.error.conflict", name))
+        #expect(remote == L10n.format("sftp.error.conflict", "/box/" + name))
+    }
+
     @Test("the far end's words reach a dialog cleaned and bounded")
     func peerTextIsCleanedAndBounded() {
         #expect(SFTPBrowserModel.peerText("a\u{202E}b\nc\u{1B}[2J") == "a\u{FFFD}b\u{FFFD}c\u{FFFD}[2J")
@@ -156,6 +180,8 @@ struct SFTPBrowserFormattingTests {
             == L10n.format("sftp.error.protocol", host, clean))
         #expect(SFTPBrowserModel.errorMessage(.destinationConflict(path: hostile), host: host)
             == L10n.format("sftp.error.conflict", clean))
+        #expect(SFTPBrowserModel.errorMessage(.sourceStagingConflict(relativePath: hostile), host: host)
+            == L10n.format("sftp.error.sourceStagingConflict", clean))
         #expect(SFTPBrowserModel.errorMessage(.sourceChanged(path: hostile), host: host)
             == L10n.format("sftp.error.sourceChanged", clean))
         #expect(SFTPBrowserModel.errorMessage(

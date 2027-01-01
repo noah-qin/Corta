@@ -167,12 +167,16 @@ extension SettingsView {
         SettingsPage {
             SettingsSection(L10n.text("settings.section.output")) {
                 LabeledContent(L10n.text("settings.label.scrollback")) {
-                    numberField(bind(model.scrollbackLines, model.setScrollbackLines), width: 92)
+                    SettingsNumberField(
+                        model, label: "settings.label.scrollback", width: 92, range: Configuration.scrollbackLinesRange,
+                        value: \.scrollbackLines, set: model.setScrollbackLines)
                 }
                 .help(L10n.text("settings.help.scrollback"))
                 .settingTarget(.scrollbackLines)
                 LabeledContent(L10n.text("ui.history.commands")) {
-                    numberField(bind(model.commandHistoryLimit, model.setCommandHistoryLimit), width: 92)
+                    SettingsNumberField(
+                        model, label: "ui.history.commands", width: 92, range: Configuration.commandHistoryLimitRange,
+                        value: \.commandHistoryLimit, set: model.setCommandHistoryLimit)
                 }
                 .help(L10n.text("ui.history.newSessions"))
                 .settingTarget(.commandHistoryLimit)
@@ -407,28 +411,6 @@ extension SettingsView {
     /// A control over one configuration field, written as given.
     func bind<Value>(_ path: WritableKeyPath<Configuration, Value>) -> Binding<Value> {
         Binding(get: { model.configuration[keyPath: path] }, set: { model.set(path, $0) })
-    }
-
-    /// A right-aligned numeric field. `TextField(value:format:)` writes its
-    /// binding on commit (Return or focus loss), not per keystroke, so a
-    /// half-typed number never reaches the store.
-    ///
-    /// `labelsHidden`, because the field's empty title is still a label: the
-    /// grouped form laid it out as a second, blank line under the field,
-    /// which made every field row 11pt taller than a toggle row and sat the
-    /// "×" and "seconds" beside it 5pt below the field's own baseline.
-    func numberField(_ value: Binding<Int>, width: CGFloat) -> some View {
-        TextField("", value: value, format: .number)
-            .labelsHidden()
-            .frame(width: width)
-            .multilineTextAlignment(.trailing)
-    }
-
-    func numberField(_ value: Binding<Double>, width: CGFloat) -> some View {
-        TextField("", value: value, format: .number)
-            .labelsHidden()
-            .frame(width: width)
-            .multilineTextAlignment(.trailing)
     }
 
     /// `condition ? closure : nil`, spelled so the compiler doesn't have to

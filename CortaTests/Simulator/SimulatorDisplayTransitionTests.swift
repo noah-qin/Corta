@@ -132,6 +132,51 @@ struct SimulatorPreviewHandoffTests {
     private let id = UUID().uuidString
     private let size = CGSize(width: 1260, height: 2736)
 
+    @Test(arguments: [false, true])
+    func failedNativePreviewOnlyOverridesTheCurrentSelection(dual: Bool) {
+        let model = SimulatorSidebarModel()
+        defer { model.device = nil }
+        let phone = CortaIPCDevice(udid: id, name: "Phone", runtime: "iOS", state: "Booted")
+        let android = CortaIPCDevice(
+            udid: "android:" + UUID().uuidString, name: "Test", runtime: "35", state: "Booted", platform: "android")
+        var panel = SimulatorIntegratedPanel(id: 1, type: 0, orientation: 1, lit: true)
+        panel.integratedIDs = dual ? [1, 2] : [1]
+        let requested: SimulatorFrameStyle = dual ? .device : .native
+        model.device = android
+        model.frameStyle = .compact
+        model.device = phone
+        model.activeIOSPanel = panel
+        model.frameStyle = requested
+        model.nativeDisplayID = id
+        let session = model.nativeSession
+        var changes = 0
+        var messages: [String] = []
+        model.onChangePreviewStyle = { changes += 1 }
+        model.onShowToast = { messages.append($0) }
+        model.nativePreviewDidFail(udid: id, session: session)
+        model.nativePreviewDidFail(udid: id, session: session)
+        #expect(model.frameStyle == .screen)
+        #expect(!model.wantsNativeDisplay)
+        #expect(changes == 1)
+        #expect(messages == [L10n.text("simulator.preview.nativeUnavailable")])
+
+        model.frameStyle = requested
+        #expect(model.wantsNativeDisplay)
+        #expect(changes == 2)
+        model.nativePreviewDidFail(udid: id, session: session)
+        model.device = android
+        #expect(model.frameStyle == .compact)
+        model.device = phone
+        model.activeIOSPanel = panel
+        model.nativeDisplayID = id
+        model.nativePreviewDidFail(udid: id, session: session)
+        #expect(model.frameStyle == requested)
+        model.frameStyle = .compact
+        model.nativePreviewDidFail(udid: id, session: model.nativeSession)
+        #expect(model.frameStyle == .compact)
+        #expect(messages.count == 2)
+    }
+
     private func nativePhone() -> SimulatorSidebarViewController {
         let sidebar = SimulatorSidebarViewController()
         let model = sidebar.model

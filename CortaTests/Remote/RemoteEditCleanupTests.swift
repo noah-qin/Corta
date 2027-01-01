@@ -19,6 +19,67 @@ import Testing
 @testable import Corta
 
 extension RemoteEditStoreTests {
+    @Test("Refresh recovers a repaired manifest after an unreadable first load without restarting")
+    func repairedManifestAfterInitialFailure() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = RemoteEditStore(rootURL: root)
+        let copy = try stage(original, "recover")
+        await original.finishManifestWrites()
+        let url = original.manifestURL
+        let good = try Data(contentsOf: url)
+        try Data("{".utf8).write(to: url)
+        let store = RemoteEditStore(rootURL: root)
+        #expect(await store.inventory() == nil)
+        try FileManager.default.removeItem(at: url)
+        #expect(await store.inventory() == nil)
+        #expect(store.manifestReadError != nil)
+        try good.write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        #expect(await store.inventory()?.count == 1)
+        #expect(store.manifestReadError == nil)
+        #expect(store.copies[copy.id] == copy)
+        #expect(try Data(contentsOf: url) == good)
+        #expect(try Data(contentsOf: store.localURL(for: copy)) == Data("base".utf8))
+    }
+
+    @Test("Unsupported and ambiguous manifests stay unavailable until replaced with a valid one")
+    func rejectedManifestRecovery() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = RemoteEditStore(rootURL: root)
+        let copy = try stage(original, "app/keep")
+        await original.finishManifestWrites()
+        let url = original.manifestURL
+        let good = try Data(contentsOf: url)
+        let project = RemoteProject(
+            workspaceID: UUID(), target: SSHTarget(host: "box"), directory: "/app", usesAlias: false)
+        var invalid = copy
+        invalid.remotePath = "/app/second"
+        invalid.localFile = "../outside"
+        let samples = [
+            RemoteEditStore.Persisted(version: 999, copies: []),
+            RemoteEditStore.Persisted(version: 1, copies: [copy, copy]),
+            RemoteEditStore.Persisted(version: 1, copies: [copy, invalid]),
+        ]
+        for sample in samples {
+            let bytes = try JSONEncoder().encode(sample)
+            try bytes.write(to: url)
+            let store = RemoteEditStore(rootURL: root)
+            #expect(store.copies.isEmpty)
+            #expect(await store.inventory() == nil)
+            #expect(await RemoteEditStore.reviewOffline(project, rootURL: root) == nil)
+            #expect(try Data(contentsOf: url) == bytes)
+            try good.write(to: url)
+            let stamp = CopyStamp(url)
+            #expect(await store.inventory()?.count == 1)
+            #expect(await RemoteEditStore.reviewOffline(project, rootURL: root)?.first?.id == copy.id)
+            #expect(CopyStamp(url) == stamp)
+            #expect(try Data(contentsOf: url) == good)
+            #expect(try Data(contentsOf: store.localURL(for: copy)) == Data("base".utf8))
+        }
+    }
+
     @Test("project review does not clean or rewrite a matching copy")
     func projectReviewLeavesCleanupAlone() async throws {
         let root = try makeTempDirectory()

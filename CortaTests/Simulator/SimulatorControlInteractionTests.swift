@@ -48,6 +48,46 @@ struct SimulatorControlInteractionTests {
         #expect(sidebar.model.hidError?.contains("Fixture") == true)
     }
 
+    @Test func missingDeviceFolderReportsPathAndRefreshesWithoutRevealingAnotherItem() throws {
+        let sidebar = SimulatorSidebarViewController()
+        let model = sidebar.model
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("Moved device.avd")
+        var revealed: [URL] = []
+        var refreshes = 0
+        model.onRefreshDevices = { refreshes += 1 }
+        func attempt() { sidebar.revealDeviceFolder(folder, for: "QA") { revealed.append($0) } }
+
+        attempt()
+        let issue = try #require(model.actionIssue)
+        #expect(issue.summary == L10n.format("simulator.error.deviceFolder", "QA"))
+        #expect(issue.details == folder.path)
+        #expect(model.lastError == nil)
+        #expect(revealed.isEmpty)
+        model.refreshMissingFolder(issue)
+        model.refreshMissingFolder(issue)
+        #expect(refreshes == 1)
+        #expect(model.actionIssue == nil && model.hidError == nil)
+
+        try Data().write(to: folder)
+        attempt()
+        #expect(model.actionIssue?.details == folder.path)
+        #expect(revealed.isEmpty)
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        attempt()
+        #expect(revealed == [folder])
+        #expect(model.actionIssue == nil && model.hidError == nil)
+
+        model.showIssue(SimulatorIssue("Newer failure"))
+        model.refreshMissingFolder(issue)
+        attempt()
+        #expect(refreshes == 1)
+        #expect(model.hidError == "Newer failure")
+    }
+
     @Test func guidePermissionsMatchTheRouter() throws {
         let examples = SimulatorOnboardingSheet.examples
         #expect(Set(examples.map(\.command)).count == 6)

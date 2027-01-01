@@ -99,6 +99,7 @@ struct SimulatorDeviceKitPreview: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .task(id: PreviewIdentity(udid: udid, dual: model.isDualScreenIOS)) { [model] in
+            let requestedSession = model.nativeSession
             let view = await SimulatorDeviceKit.view(udid: udid)
             guard !Task.isCancelled, model.device?.udid == udid else { return }
             if let view {
@@ -126,8 +127,7 @@ struct SimulatorDeviceKitPreview: View {
                     device = view
                 }
             } else {
-                model.frameStyle = .compact
-                model.onShowToast?(L10n.text("simulator.preview.nativeUnavailable"))
+                model.nativePreviewDidFail(udid: udid, session: requestedSession)
             }
         }
     }

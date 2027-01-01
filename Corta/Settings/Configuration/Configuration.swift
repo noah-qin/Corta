@@ -373,7 +373,7 @@ nonisolated struct Configuration: Equatable, Sendable {
 
     /// A `key = value` line's two sides, its trailing comment dropped; nil
     /// for a blank line, a comment line, or a line with no key.
-    private static func keyAndValue(of rawLine: Substring) -> (key: String, value: String)? {
+    static func keyAndValue(of rawLine: Substring) -> (key: String, value: String)? {
         let line = rawLine.trimmingCharacters(in: .whitespaces)
         // Split key from value before stripping comments, so a value's leading
         // `#` stays a colour (`background = #101018`).

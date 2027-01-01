@@ -31,11 +31,13 @@ final class SimulatorRecordings {
         let exit = AsyncStream<Void>.makeStream()
         var local: URL
         let remote: String
+        var access: CaptureAccess?
         var android: AndroidRecording?
         var androidReady: SuspendingClock.Instant?
         var androidElapsed: Duration?
         var androidFileID: String?
         var pulled: AndroidRecording.FileStamp?
+        var pulledLocalID: String?
         var stopRequested = false
         var interruptedHelper = false
         var retired = false
@@ -59,7 +61,8 @@ final class SimulatorRecordings {
         }
     }
 
-    private var sessions: [String: Session] = [:]
+    private(set) var sessions: [String: Session] = [:]
+    private var discarded: [String: (owner: String, reason: CortaIPCError)] = [:]
     private var saved: [String: (String, URL)] = [:]
     private var quitting = false
     private(set) var managing = Set<String>()
@@ -87,6 +90,11 @@ final class SimulatorRecordings {
         return entry.retryID
     }
 
+    func discardedCapture(_ udid: String, owner: String) -> CortaIPCError? {
+        guard let result = discarded[udid.simulatorKey], result.owner == owner else { return nil }
+        return result.reason
+    }
+
     func cancelRetry(_ udid: String, owner: String, id: UUID) -> Bool {
         // A confirmation can outlive both the capture and a later failed retry.
         // Release just this reservation. Neither recovery copy belongs in cleanup.
@@ -98,11 +106,19 @@ final class SimulatorRecordings {
     func start(
         _ udid: String, owner: String, out: String?, completion: ((Result<URL, Error>) -> Void)? = nil
     ) async throws {
+        try await start(udid, owner: owner, out: out, captureUntil: nil, completion: completion)
+    }
+
+    func start(
+        _ udid: String, owner: String, out: String?, captureUntil: ContinuousClock.Instant?,
+        completion: ((Result<URL, Error>) -> Void)? = nil
+    ) async throws {
         let udid = udid.simulatorKey
         let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
         let path = out ?? desktop.appendingPathComponent("Corta-\(UUID().uuidString.prefix(12)).mp4").path
         let destination = try SimulatorTempStorage.validateOutputPath(path, fileExtension: "mp4")
         let entry = try reserve(udid, owner: owner, destination: destination)
+        if let captureUntil { entry.access = CaptureAccess(until: captureUntil) }
         do {
             try await launch(entry, udid: udid)
         } catch {
@@ -111,19 +127,21 @@ final class SimulatorRecordings {
         }
         let process = entry.process
         saved[udid] = nil
+        discarded[udid] = nil
         entry.completion = completion
         try await waitForStartup(entry, udid: udid)
         guard process.isRunning else {
+            if let access = entry.access, access.isRevoked {
+                entry.state = "recording"
+                _ = try? await finish(udid, owner: owner)
+                throw CancellationError()
+            }
             abandonStartup(entry, id: udid)
             throw CortaIPCError(code: "RECORD_FAILED", message: "Recorder exited during startup.")
         }
         entry.state = "recording"
-        entry.timer = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(170)) } catch { return }
-            guard self?.sessions[udid]?.process === process else { return }
-            _ = try? await self?.finish(udid, owner: owner)
-        }
-        if Task.isCancelled || quitting || entry.stopRequested {
+        monitor(entry, id: udid)
+        if Task.isCancelled || quitting || entry.stopRequested || entry.access?.isRevoked == true {
             _ = try? await finish(udid, owner: owner)
             throw CancellationError()
         }
@@ -155,29 +173,11 @@ final class SimulatorRecordings {
         }
     }
 
-    private func waitForStartup(_ entry: Session, udid: String) async throws {
-        if let android = entry.android {
-            // A pane may disappear during launch. Still wait for a signalable
-            // recorder before finalizing it, even if the caller was cancelled.
-            let ready = Task { try await android.stamp(waitForOutput: true) }
-            if let stamp = try? await ready.value {
-                entry.androidFileID = stamp.identity
-                entry.androidReady = .now
-            } else if entry.process.isRunning {
-                entry.state = "recording"
-                _ = try await finish(udid, owner: entry.owner)
-                throw CortaIPCError(code: "RECORD_FAILED", message: "Android recorder did not become ready.")
-            }
-        } else {
-            try? await Task.sleep(for: .milliseconds(500))
-        }
-    }
-
     private func launch(_ entry: Session, udid: String) async throws {
         entry.android = try await androidTarget(udid, remote: entry.remote)
         let display = try await displayArguments(udid: udid, androidSerial: entry.android?.serial)
         try Task.checkCancellation()
-        guard !quitting, !entry.stopRequested else { throw CancellationError() }
+        guard !quitting, !entry.stopRequested, entry.access?.isRevoked != true else { throw CancellationError() }
         try configureRecorder(entry, udid: udid, display: display)
         let signal = entry.exit.continuation
         entry.process.terminationHandler = { [weak self] stopped in
@@ -185,6 +185,11 @@ final class SimulatorRecordings {
             Task { @MainActor [weak self] in
                 guard let self, let live = self.sessions[udid], live.process === stopped else { return }
                 // An export can time out before the recorder actually exits.
+                if live.state == "failed", live.access?.needsProtection == true {
+                    live.state = "saving"
+                    _ = await self.discardUnverified(live, id: udid)
+                    return
+                }
                 if live.state == "failed" { self.sessions[udid] = live }
                 self.releaseIfRetired(live, id: udid)
                 guard live.state == "recording" else { return }
@@ -239,19 +244,34 @@ final class SimulatorRecordings {
             throw CortaIPCError(code: "RECORD_STATE",
                 message: "No matching recording in this pane. Check record status.")
         }
+        let retryAccess = retry && entry.android != nil && entry.access?.protected != true ? entry.access : nil
+        if retryAccess != nil { try Task.checkCancellation() }
+        if retryAccess?.isRevoked == true {
+            throw CortaIPCError(code: "RECORD_CAPTURE_REVOKED", message: "Capture access ended.")
+        }
         if retry, let out { entry.destination = try SimulatorTempStorage.validateOutputPath(out, fileExtension: "mp4") }
         entry.state = "saving"
         entry.timer?.cancel()
         entry.timer = nil
         do {
             // Once finalization begins it must outlive cancellation of the IPC request.
-            let export = Task { try await self.export(entry) }
-            try await export.value
+            let export = Task { try await self.export(entry, retryUntil: retryAccess?.until) }
+            if let retryAccess {
+                try await retryAccess.waitForRetry(export)
+            } else {
+                try await export.value
+            }
             complete(entry, id: udid, failure: nil)
             return entry.destination
         } catch {
+            if let access = entry.access, access.needsProtection {
+                // Revoking the grant also cancels the IPC task. The identity checks
+                // and removal of an unpublishable device copy must still run.
+                let cleanup = Task { await self.discardUnverified(entry, id: udid) }
+                throw await cleanup.value
+            }
             var location = entry.local.path
-            if entry.android != nil {
+            if entry.android != nil, entry.access?.protected != true {
                 location = FileManager.default.fileExists(atPath: location)
                     ? "\(location). Device copy: \(entry.remote)" : entry.remote
             }
@@ -274,9 +294,11 @@ extension SimulatorRecordings {
         }
     }
 
-    private func export(_ entry: Session) async throws {
+    private func export(_ entry: Session, retryUntil: ContinuousClock.Instant?) async throws {
         let process = entry.process
         if process.isRunning {
+            let watcher = entry.access?.watchLocalWriter(entry)
+            defer { watcher?.cancel() }
             if let android = entry.android {
                 let elapsed = entry.androidReady?.duration(to: .now)
                 try await android.stop()
@@ -287,12 +309,25 @@ extension SimulatorRecordings {
             await Self.waitForExit(entry.exit.stream)
             guard !process.isRunning else { throw CocoaError(.fileWriteUnknown) }
         }
-        if let android = entry.android { try await pullIfNeeded(entry, from: android) }
+        if let access = entry.access {
+            access.seal()
+            if access.needsProtection { try await protectCapture(entry, access: access) }
+            if access.protected {
+                try await Self.validateAndPublish(entry.local, to: entry.destination)
+                _ = unlink(entry.local.path)
+                _ = rmdir(entry.local.deletingLastPathComponent().path)
+                return
+            }
+        }
         // An unexpected exit gives no evidence for a static tail.
         let completed = process.terminationReason == .exit && process.terminationStatus == 0
+        if let android = entry.android {
+            try await pullIfNeeded(entry, from: android, interrupted: !completed || entry.androidElapsed == nil)
+        }
+        try Task.checkCancellation()
         try await Self.validateAndPublish(entry.local, to: entry.destination,
             androidElapsed: completed ? entry.androidElapsed : nil,
-            preserveMovieDuration: completed && entry.interruptedHelper)
+            preserveMovieDuration: completed && entry.interruptedHelper, retryUntil: retryUntil)
         if let android = entry.android, let stamp = entry.pulled {
             try? await android.removePublishedCopy(stamp)
         }
@@ -301,29 +336,15 @@ extension SimulatorRecordings {
         _ = rmdir(entry.local.deletingLastPathComponent().path)
     }
 
-    private func pullIfNeeded(_ entry: Session, from android: AndroidRecording) async throws {
-        // A naming conflict at publication can be retried entirely offline.
-        if let pulled = entry.pulled, (try? Self.fileSize(entry.local)) == pulled.bytes { return }
-        entry.pulled = nil
-        try await android.verifyDevice()
-        let stamp = try await android.stamp()
-        guard entry.androidFileID == nil || entry.androidFileID == stamp.identity else {
-            throw CortaIPCError(code: "ADB_RECORD_FAILED", message: "The original device recording was replaced.")
-        }
-        entry.androidFileID = stamp.identity
-        try Self.validateSize(stamp.bytes)
-        if FileManager.default.fileExists(atPath: entry.local.path) {
-            entry.local = entry.local.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mp4")
-        }
-        try await android.pull(to: entry.local, expecting: stamp)
-        entry.pulled = stamp
-    }
-
     func complete(_ entry: Session, id: String, failure: CortaIPCError?) {
         let id = id.simulatorKey
         guard sessions[id] === entry, entry.state == "saving" else { return }
         if let failure {
             entry.state = "failed"
+            if failure.code == "RECORD_CAPTURE_REVOKED", !entry.process.isRunning {
+                sessions[id] = nil
+                discarded[id] = (entry.owner, failure)
+            }
             entry.failure = failure
             entry.retryID = UUID()
             releaseIfRetired(entry, id: id)
@@ -339,6 +360,7 @@ extension SimulatorRecordings {
     // Only permanent token removal retires a pane. A temporary revoke,
     // sidebar switch or hidden panel must keep the owner's retry available.
     func retirePane(_ pane: String) {
+        withdrawCapture(pane: pane)
         for (id, entry) in sessions where entry.owner == pane {
             entry.retired = true
             releaseIfRetired(entry, id: id)

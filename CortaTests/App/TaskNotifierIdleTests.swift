@@ -78,6 +78,7 @@ struct TaskNotifierIdleTests {
         notifier.taskThreshold = { 0 }
         var delivered: [UNNotificationContent] = []
         notifier.taskDelivery = { delivered.append($0.content) }
+        notifier.programRemove = {}
         notifier.foregroundProcessName = { "old" }
         notifier.noteCommandRunning(true, exitStatus: nil, commandID: nil, in: nil)
         notifier.cancel()
@@ -87,5 +88,85 @@ struct TaskNotifierIdleTests {
         let content = try #require(delivered.first)
         #expect(content.body.hasPrefix("make — "))
         #expect(content.userInfo["commandID"] == nil)
+    }
+
+    @MainActor
+    @Test(arguments: [0.49, 0.5, 59.49, 59.5, 60.5, 3599.49, 3599.5, 3661.0])
+    func roundedDuration(_ seconds: Double) {
+        let expected: String
+        switch seconds {
+        case 0.49: expected = L10n.format("duration.seconds", 0)
+        case 0.5: expected = L10n.format("duration.seconds", 1)
+        case 59.49: expected = L10n.format("duration.seconds", 59)
+        case 59.5: expected = L10n.format("duration.minutes", 1)
+        case 60.5: expected = L10n.format("duration.minutesSeconds", 1, 1)
+        case 3599.49: expected = L10n.format("duration.minutesSeconds", 59, 59)
+        case 3599.5: expected = L10n.format("duration.hoursMinutes", 1, 0)
+        default: expected = L10n.format("duration.hoursMinutes", 1, 1)
+        }
+        #expect(TaskNotifier.duration(seconds) == expected)
+    }
+
+    @MainActor
+    @Test(arguments: [0, 130, 7, nil] as [Int?])
+    func backgroundCompletionIsDeliveredOnce(_ status: Int?) throws {
+        let notifier = TaskNotifier()
+        var delivered: [UNNotificationContent] = []
+        notifier.taskDelivery = { delivered.append($0.content) }
+        notifier.tabInFront = { false }
+        notifier.sessionGeneration = 17
+        notifier.taskThreshold = { 3600 }
+        notifier.noteCommandRunning(true, exitStatus: nil, commandID: nil, in: nil)
+        notifier.noteCommandRunning(false, exitStatus: status, commandID: 40, in: nil)
+        #expect(delivered.isEmpty)
+
+        notifier.taskThreshold = { 0 }
+        notifier.noteCommandRunning(true, exitStatus: nil, commandID: nil, in: nil)
+        for id in [41, 42] {
+            notifier.noteCommandRunning(false, exitStatus: status, commandID: id, in: nil)
+        }
+        try #require(delivered.count == 1)
+        let content = delivered[0]
+        let outcome: String
+        switch status {
+        case 0: outcome = L10n.text("notification.finished")
+        case 130: outcome = L10n.text("commandHistory.statusInterrupted")
+        case let code?: outcome = L10n.format("notification.failed", code)
+        case nil: outcome = L10n.text("failure.unknownExit")
+        }
+        #expect(content.body.contains(outcome))
+        #expect(content.sound == nil)
+        #expect(content.userInfo.count == 3)
+        #expect(content.userInfo["paneID"] as? String == notifier.paneID.uuidString)
+        #expect(content.userInfo["commandID"] as? Int == 41)
+        #expect(content.userInfo["sessionGeneration"] as? Int == 17)
+    }
+
+    @MainActor
+    @Test(arguments: [false, true])
+    func interruptedTrackingDropsOldCompletion(cancelSession: Bool) throws {
+        let notifier = TaskNotifier()
+        var delivered: [UNNotificationContent] = []
+        notifier.taskDelivery = { delivered.append($0.content) }
+        notifier.programRemove = {}
+        notifier.taskThreshold = { 0 }
+        notifier.sessionGeneration = 3
+        notifier.noteCommandRunning(true, exitStatus: nil, commandID: nil, in: nil)
+        if cancelSession {
+            notifier.cancel()
+            #expect(!notifier.isCommandRunningNoted)
+            notifier.sessionGeneration = 4
+        } else {
+            notifier.taskThreshold = { nil }
+            notifier.noteCommandRunning(true, exitStatus: nil, commandID: nil, in: nil)
+            notifier.taskThreshold = { 0 }
+        }
+        notifier.noteCommandRunning(false, exitStatus: 7, commandID: 11, in: nil)
+        #expect(delivered.isEmpty)
+        notifier.noteCommandRunning(true, exitStatus: nil, commandID: nil, in: nil)
+        notifier.noteCommandRunning(false, exitStatus: 0, commandID: 12, in: nil)
+        try #require(delivered.count == 1)
+        #expect(delivered[0].userInfo["commandID"] as? Int == 12)
+        #expect(delivered[0].userInfo["sessionGeneration"] as? Int == (cancelSession ? 4 : 3))
     }
 }

@@ -174,6 +174,13 @@ extension SFTPBrowserModel {
         return formatter
     }()
 
+    private nonisolated static var managedCopyLimitMessage: String {
+        let limit = "\(RemoteEditCoordinator.maximumCopyBytes / (1024 * 1024)) MiB"
+        let edit = L10n.text("sftp.action.edit")
+        let download = L10n.text("sftp.action.download")
+        return "\(edit) ≤ \(limit)  ·  > \(limit) → \(download)"
+    }
+
     /// The typed error categories, each in its own words — an auth failure
     /// is not "the host is unreachable", and neither is a generic "error".
     nonisolated static func errorMessage(_ error: SFTPError, host key: String) -> String {
@@ -194,8 +201,7 @@ extension SFTPBrowserModel {
                 return L10n.format(
                     "sftp.error.unreachable", host, trimmedDiagnostics(diagnostics))
             case .hostKeyUnverified(let diagnostics):
-                return L10n.format(
-                    "sftp.error.hostKey", host, trimmedDiagnostics(diagnostics))
+                return L10n.format("sftp.error.hostKey", host, trimmedDiagnostics(diagnostics))
             case .subprocessFailed(let code, let diagnostics):
                 return L10n.format(
                     "sftp.error.subprocess", host, code, trimmedDiagnostics(diagnostics))
@@ -216,8 +222,12 @@ extension SFTPBrowserModel {
             return L10n.text("sftp.transfer.cancelled")
         case .destinationConflict(let path):
             return L10n.format("sftp.error.conflict", peerText(path))
+        case .localIOFailed("download size limit", EFBIG):
+            return managedCopyLimitMessage
         case .localIOFailed(let operation, let code):
             return L10n.format("sftp.error.localIO", operation, code)
+        case .sourceStagingConflict(let relativePath):
+            return L10n.format("sftp.error.sourceStagingConflict", peerText(relativePath))
         case .sourceChanged(let path):
             return L10n.format("sftp.error.sourceChanged", peerText(path))
         case .replaceIncomplete(let destination, let previousCopy, let newCopy):

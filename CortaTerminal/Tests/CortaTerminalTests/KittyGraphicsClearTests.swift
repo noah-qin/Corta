@@ -278,4 +278,18 @@ struct KittyGraphicsClearTests {
         #expect(image.sourceTop == 0 && image.sourceBottom == 0.5)
     }
 
+    @Test func alternateScreenAndSiblingTerminalIsolateImages() {
+        var first = Terminal(rows: 10, columns: 40)
+        first.feed(Self.place(id: 1))
+        first.feed(Array("\u{1B}[?1049h".utf8))
+        #expect(Self.placementIDs(first).isEmpty)
+        first.feed(Self.place(id: 2))
+        #expect(Self.placementIDs(first) == [2])
+        let second = Terminal(rows: 10, columns: 40)
+        #expect(Self.placementIDs(second).isEmpty && second.grid.imagePlacements.imageCount == 0)
+        first.feed(Array("\u{1B}[?1049l".utf8))
+        #expect(Self.placementIDs(first) == [1])
+        #expect(first.grid.imagePlacements.image(KittyGraphics.ImageID(rawValue: 2)) == nil)
+    }
+
 }

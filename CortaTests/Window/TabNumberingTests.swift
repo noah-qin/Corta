@@ -138,4 +138,17 @@ struct TabNumberingTests {
         target.refreshTabStrip()
         #expect(target.tabStrip.items.map(\.number) == [1, 2])
     }
+
+    @Test func tenDuplicateTabsRenumberOnReorderAndClearWhenUnique() {
+        var items = (0..<10).map { Self.item("t\($0)") }
+        let initial = TabStripItem.numberingDuplicates(items)
+        #expect(initial.map(\.number) == Array(1...10))
+        let last = items.removeLast()
+        items.insert(last, at: 0)
+        let reordered = TabStripItem.numberingDuplicates(items)
+        #expect(reordered.first?.id == "t9")
+        #expect(reordered.map(\.number) == Array(1...10))
+        for index in 1..<items.count { items[index].name = "tab-\(index)" }
+        #expect(TabStripItem.numberingDuplicates(items).allSatisfy { $0.number == nil })
+    }
 }

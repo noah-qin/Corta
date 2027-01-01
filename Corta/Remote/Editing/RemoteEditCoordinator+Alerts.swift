@@ -63,12 +63,28 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
     private static func promptToUpload(
         _ pending: RemoteEditCoordinator.PendingUpload, coordinator: RemoteEditCoordinator?
     ) {
-        let protected = productionLabel(pending.copy.host)
-        let alert = uploadAlert(pending, protected: protected)
-        if alert.runModal() == .alertFirstButtonReturn, protected == productionLabel(pending.copy.host) {
-            coordinator?.upload(pending)
-        } else {
-            coordinator?.dismissUpload(pending)
+        decideUpload(pending, coordinator: coordinator, productionLabel: productionLabel) { protection in
+            uploadAlert(pending, protected: protection).runModal()
+        }
+    }
+
+    @MainActor
+    static func decideUpload(
+        _ pending: RemoteEditCoordinator.PendingUpload, coordinator: RemoteEditCoordinator?,
+        productionLabel: (String) -> String?, answer: (String?) -> NSApplication.ModalResponse
+    ) {
+        guard let coordinator else { return }
+        while coordinator.pendingUploads.contains(pending) {
+            let shown = productionLabel(pending.copy.host)
+            guard answer(shown) == .alertFirstButtonReturn else {
+                coordinator.dismissUpload(pending)
+                return
+            }
+            // An approval for the previous policy is neither consent for
+            // the new one nor a decision to dismiss this edit.
+            guard shown == productionLabel(pending.copy.host) else { continue }
+            coordinator.upload(pending)
+            return
         }
     }
 
@@ -101,9 +117,53 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
 
     /// The conflict alert: upload anyway, download again (not for a deleted
     /// remote file), save the local copy elsewhere, or leave it.
+    @MainActor
     private static func runConflictAlert(
         _ conflict: RemoteEditCoordinator.UploadConflict, coordinator: RemoteEditCoordinator?
     ) {
+        decideConflict(conflict, coordinator: coordinator, productionLabel: productionLabel) { protection in
+            conflictAlert(conflict, protected: protection).runModal()
+        } save: {
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = SFTPBrowserModel.localFileName(
+                (conflict.copy.remotePath as NSString).lastPathComponent)
+            return panel.runModal() == .OK ? panel.url : nil
+        }
+    }
+
+    @MainActor
+    static func decideConflict(
+        _ conflict: RemoteEditCoordinator.UploadConflict, coordinator: RemoteEditCoordinator?,
+        productionLabel: (String) -> String?, answer: (String?) -> NSApplication.ModalResponse, save: () -> URL?
+    ) {
+        guard let coordinator else { return }
+        while coordinator.pendingConflicts.contains(conflict) {
+            let shown = productionLabel(conflict.copy.host)
+            let choice: RemoteEditCoordinator.ConflictChoice
+            switch answer(shown) {
+            case .alertFirstButtonReturn:
+                guard shown == productionLabel(conflict.copy.host) else { continue }
+                choice = .uploadAnyway
+            case .alertSecondButtonReturn:
+                choice = .redownload
+            case .alertThirdButtonReturn:
+                // Cancelling the destination picker returns to the same
+                // conflict. Only Cancel in the conflict itself dismisses it.
+                guard let url = save() else { continue }
+                choice = .saveCopyElsewhere(url)
+            default:
+                choice = .dismiss
+            }
+            guard coordinator.pendingConflicts.contains(conflict) else { return }
+            coordinator.resolveConflict(conflict.id, choice: choice)
+            return
+        }
+    }
+
+    @MainActor
+    private static func conflictAlert(
+        _ conflict: RemoteEditCoordinator.UploadConflict, protected: String?
+    ) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = L10n.text("remoteEdit.conflict.title")
         let host = SSHTarget.displayName(forKey: conflict.copy.host)
@@ -117,7 +177,6 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
                 "remoteEdit.conflict.message",
                 SFTPBrowserModel.peerText(conflict.copy.remotePath), host,
                 conflict.atDownloadDescription, conflict.remoteDescription)
-        let protected = productionLabel(conflict.copy.host)
         if let protected {
             alert.alertStyle = .warning
             alert.messageText = protected + " · " + alert.messageText
@@ -130,23 +189,7 @@ extension RemoteEditCoordinator.RemoteEditPresenter {
         alert.addButton(withTitle: L10n.text("remoteEdit.conflict.saveCopy"))
         let cancel = alert.addButton(withTitle: L10n.text("common.cancel"))
         alert.requireExplicitChoice(cancel: cancel)
-        switch alert.runModal() {
-        case .alertFirstButtonReturn where protected == productionLabel(conflict.copy.host):
-            coordinator?.resolveConflict(conflict.id, choice: .uploadAnyway)
-        case .alertSecondButtonReturn:
-            coordinator?.resolveConflict(conflict.id, choice: .redownload)
-        case .alertThirdButtonReturn:
-            let panel = NSSavePanel()
-            panel.nameFieldStringValue = SFTPBrowserModel.localFileName(
-                (conflict.copy.remotePath as NSString).lastPathComponent)
-            guard panel.runModal() == .OK, let url = panel.url else {
-                coordinator?.resolveConflict(conflict.id, choice: .dismiss)
-                return
-            }
-            coordinator?.resolveConflict(conflict.id, choice: .saveCopyElsewhere(url))
-        default:
-            coordinator?.resolveConflict(conflict.id, choice: .dismiss)
-        }
+        return alert
     }
 
 }

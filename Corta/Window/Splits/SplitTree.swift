@@ -129,6 +129,9 @@ final class SplitTree {
         {
             parent.removeFromSuperview()
             grandparent.insertArrangedSubview(sibling, at: index)
+            // Give the survivor the entire slot before AppKit redistributes space.
+            // Its old share of the inner split would move the outer divider.
+            sibling.frame = parent.frame
         }
         return sibling
     }

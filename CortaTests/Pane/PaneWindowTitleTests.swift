@@ -353,4 +353,39 @@ extension PaneWindowTitleTests {
         for work in scheduled { work() }
         #expect(window.titleSets.isEmpty)
     }
+
+    @Test func emptyOverlongAndClearedCustomTitles() async throws {
+        let session = try TerminalSession(
+            executable: "/bin/cat", arguments: [], environment: ChildEnvironment.default(),
+            size: TerminalSize(rows: 24, columns: 80), workingDirectory: "/usr")
+        defer { session.stop() }
+        session.start()
+        let state = WindowState(
+            frame: .init(NSRect(x: 40, y: 40, width: 640, height: 420)),
+            layout: .pane(directory: nil, isFocused: true))
+        let controller = TerminalWindowController(
+            setup: .init(restore: state, directoriesChecked: true, deferRestoredShellSpawn: true))
+        defer {
+            for tab in controller.tabs { tab.split.teardown() }
+            controller.window?.close()
+        }
+        let tab = try #require(controller.selectedTab)
+        let title = PaneWindowTitle(isDirectory: { _ in true })
+        defer { title.stop() }
+        title.reset(session: session)
+        title.tab = { tab }
+
+        let overlong = String(repeating: "a", count: 120)
+        await retitle(session, overlong)
+        let truncated = String(repeating: "a", count: 80) + "…"
+        #expect(title.composed.hasPrefix(truncated) && !title.composed.contains(String(repeating: "a", count: 81)))
+
+        await retitle(session, "   ")
+        #expect(title.composed.hasPrefix("usr") && !title.composed.contains("   "))
+
+        tab.customTitle = "Deploy"
+        #expect(title.notificationTitle == "Deploy")
+        tab.customTitle = nil
+        #expect(title.notificationTitle == "usr")
+    }
 }

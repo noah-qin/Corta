@@ -187,18 +187,24 @@ extension SimulatorSidebarViewController {
         let url: URL
         if AndroidEmulatorManager.isAndroidUDID(target.udid) {
             guard let avdDir = AndroidEmulatorManager.avdDirectoryURL(for: target.udid) else {
-                model.showIssue(SimulatorIssue(L10n.format("simulator.error.avdFolder", target.name)))
+                model.showIssue(SimulatorIssue(missingFolderFor: target.name))
                 return
             }
             url = avdDir
         } else {
             url = SimulatorHIDBridge.shared.deviceDataDirectoryURL(for: target.udid)
         }
-        if FileManager.default.fileExists(atPath: url.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } else {
-            model.lastError = url.path
+        revealDeviceFolder(url, for: target.name) { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+    }
+
+    func revealDeviceFolder(_ url: URL, for device: String, reveal: (URL) -> Void) {
+        var directory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else {
+            model.showIssue(SimulatorIssue(missingFolderFor: device, path: url.path))
+            return
         }
+        if model.actionIssue?.context == .deviceFolder { model.hidError = nil }
+        reveal(url)
     }
 
     func installAndLaunchDroppedApp(

@@ -94,6 +94,79 @@ struct ReopenClosedPaneTests {
         split.closePane(try #require(split.focusedPane))
         #expect(split.validateMenuItem(item))
     }
+
+    @Test func closingAPrivatePaneRecordsNothingToReopen() throws {
+        let split = SplitViewController(setup: .init(isPrivate: true))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
+            styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = split
+        defer {
+            split.teardown()
+            window.close()
+        }
+        _ = split.view
+        split.view.layoutSubtreeIfNeeded()
+        split.splitFocusedPane(orientation: .columns)
+        split.view.layoutSubtreeIfNeeded()
+        try #require(split.panes.count == 2)
+        #expect(split.panes.allSatisfy { $0.isPrivate })
+
+        let closed = try #require(split.focusedPane)
+        split.closePane(closed)
+        #expect(split.panes.count == 1)
+        #expect(split.panes.allSatisfy { $0.isPrivate })
+        #expect(!split.canReopenClosedPane)
+        #expect(split.lastClosedPane == nil)
+        let item = NSMenuItem(
+            title: "", action: #selector(SplitViewController.reopenClosedPane(_:)),
+            keyEquivalent: "")
+        #expect(!split.validateMenuItem(item))
+    }
+
+    @Test func reopenRecordIsIsolatedPerTabAndRestoresOfflineCardIntent() throws {
+        let frame = WindowState.Frame(NSRect(x: 0, y: 0, width: 960, height: 600))
+        let cardID = UUID()
+        let pending = WorkspacePaneStart.manualRemote(fallbackDirectory: nil)
+        let firstTabState = WindowState(
+            frame: frame,
+            layout: .split(
+                vertical: true, position: 0.4,
+                first: .pane(directory: nil, isFocused: true, workspace: WorkspaceSlot(id: cardID, pending: pending)),
+                second: .pane(
+                    directory: nil, isFocused: false,
+                    workspace: WorkspaceSlot(id: UUID(), pending: .manualPreset(fallbackDirectory: nil)))))
+        let secondTabState = WindowState(
+            frame: frame,
+            layout: .pane(
+                directory: nil, isFocused: true,
+                workspace: WorkspaceSlot(id: UUID(), pending: .manualPreset(fallbackDirectory: nil))))
+        let controller = TerminalWindowController(setup: .init(
+            restore: firstTabState, directoriesChecked: true, deferRestoredShellSpawn: true))
+        defer {
+            for tab in controller.tabs { tab.split.teardown() }
+            controller.window?.close()
+        }
+        controller.restoreTabs([secondTabState][...], selectedIndex: 0)
+        try #require(controller.tabs.count == 2)
+        let firstSplit = controller.tabs[0].split
+        let secondSplit = controller.tabs[1].split
+        let card = try #require(firstSplit.panesInLayoutOrder.first)
+        try #require(card.workspacePaneID == cardID && card.pendingWorkspaceStart == pending)
+
+        firstSplit.closePane(card)
+        #expect(firstSplit.canReopenClosedPane && !secondSplit.canReopenClosedPane)
+        #expect(firstSplit.lastClosedPane?.workspacePaneID == cardID)
+        #expect(firstSplit.lastClosedPane?.pending == pending)
+        #expect(secondSplit.lastClosedPane == nil)
+
+        firstSplit.reopenClosedPane(nil)
+        let restored = try #require(firstSplit.panesInLayoutOrder.first)
+        #expect(restored !== card && restored.workspacePaneID == cardID)
+        #expect(restored.pendingWorkspaceStart == pending && restored.session == nil)
+        #expect(!firstSplit.canReopenClosedPane && secondSplit.panes.count == 1)
+    }
 }
 
 /// The export's rule: the selection if there is one, the whole document if
@@ -147,6 +220,22 @@ struct ExportTextTests {
         #expect(selection.hasPrefix("Corta Selection "))
         #expect(history.hasSuffix(".txt"))
         #expect(history != selection)
+    }
+
+    @Test func emptyAndSnapshotSelectionIsolation() {
+        let empty = Terminal(rows: 4, columns: 10, scrollbackLimit: 10)
+        #expect(PaneCommands.exportableText(grid: empty.grid, selection: nil)
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+        var terminal = Terminal(rows: 4, columns: 12, scrollbackLimit: 10)
+        terminal.feed(Array("alpha-line\r\nbeta-line".utf8))
+        let snapshot = terminal.grid
+        let selection = SelectionRange(
+            anchor: SelectionPoint(row: 0, column: 0),
+            head: SelectionPoint(row: 0, column: 4))
+        terminal.feed(Array("\u{1B}[1;1HZZZZZ".utf8))
+        #expect(PaneCommands.exportableText(grid: snapshot, selection: selection) == "alpha")
+        #expect(PaneCommands.exportableText(grid: terminal.grid, selection: selection) == "ZZZZZ")
     }
 }
 

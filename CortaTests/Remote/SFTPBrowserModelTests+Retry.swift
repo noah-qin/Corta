@@ -105,4 +105,52 @@ extension SFTPBrowserModelTests {
         #expect(model.isFailed)
         #expect(model.currentPath == "/srv/app")
     }
+
+    @Test("An initial failure has no folder to resume, and a new host owns its start folder")
+    func retryBeforeFirstListing() async {
+        let first = FakeSFTPClient()
+        first.listingErrors["/srv"] = .server(SFTPStatus(code: .noSuchFile))
+        let second = FakeSFTPClient()
+        let other = FakeSFTPClient()
+        let model = SFTPBrowserModel(host: "a", startDirectory: "/srv") { host in
+            if host == "b" { return other }
+            return first.closed ? second : first
+        }
+        defer { model.disconnect() }
+        model.connect()
+        await waitUntil("initial failure") { model.isFailed }
+        model.retry()
+        await waitUntil("retry") { model.connectionState == .connected }
+        #expect(second.listingCalls == ["/srv"])
+        model.changeHost()
+        model.hostField = "b"
+        model.connect()
+        await waitUntil("other host") { model.connectionState == .connected }
+        #expect(other.listingCalls == [other.realPathResult])
+    }
+
+    @Test("A download picker cannot enqueue its old selection on a different connection")
+    func downloadPickerOutlivesConnection() async {
+        let first = FakeSFTPClient()
+        first.listings["/srv"] = [makeEntry("source")]
+        let other = FakeSFTPClient()
+        let model = SFTPBrowserModel(host: "a", startDirectory: "/srv") { $0 == "a" ? first : other }
+        defer { model.disconnect() }
+        model.connect()
+        await waitUntil("first listing") { model.connectionState == .connected }
+        model.selection = ["source"]
+        var answered = false
+        model.pickDownloadDestination = { _ in
+            model.changeHost()
+            model.hostField = "b"
+            model.connect()
+            await waitUntil("new connection") { model.connectionState == .connected }
+            answered = true
+            return .file(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        }
+        defer { model.pickDownloadDestination = nil }
+        model.requestDownload()
+        await waitUntil("picker returned") { answered }
+        #expect(model.transfers.isEmpty)
+    }
 }

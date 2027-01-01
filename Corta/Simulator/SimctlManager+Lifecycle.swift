@@ -160,7 +160,9 @@ nonisolated extension SimctlManager {
     }
 
     static func bootStamp(_ udid: String) async -> String? {
-        guard let output = try? await runSimctl(["list", "devices", "available", "-j"], timeoutSeconds: 2),
+        // Scanning disk usage for every simulator can outlive a boot check.
+        guard let id = UUID(uuidString: udid),
+            let output = try? await runSimctl(["list", "devices", id.uuidString, "-j"], timeoutSeconds: 5),
             output.status == 0 else { return nil }
         return bootStamp(udid, in: output.stdout)
     }
@@ -170,15 +172,56 @@ nonisolated extension SimctlManager {
             struct Device: Decodable {
                 let udid: String
                 let state: String
+                let isAvailable: Bool?
                 let lastBootedAt: String?
+                let lastUsedAt: String?
+                let dataPath: String?
             }
             let devices: [String: [Device]]
         }
         guard let listing = try? JSONDecoder().decode(Listing.self, from: data) else { return nil }
         let rows = listing.devices.values.joined().filter { $0.udid.simulatorKey == udid.simulatorKey }
-        guard rows.count == 1, rows.first?.state == "Booted",
-            let stamp = rows.first?.lastBootedAt, !stamp.isEmpty else { return nil }
-        return stamp
+        guard rows.count == 1, let device = rows.first, device.isAvailable != false,
+            device.state == "Booted" else { return nil }
+        if let stamp = device.lastBootedAt, !stamp.isEmpty { return stamp }
+        guard let path = device.dataPath, let used = device.lastUsedAt,
+            let date = ISO8601DateFormatter().date(from: used) else { return nil }
+        return launchJobStamp(udid: device.udid, dataPath: path, lastUsed: date)
+    }
+
+    // Some CoreSimulator versions report lastUsedAt instead of lastBootedAt.
+    // A usage date alone cannot establish ownership. Match the live device
+    // record to the same launchd job and host boot, or leave the device alone.
+    private static func launchJobStamp(udid: String, dataPath: String, lastUsed: Date) -> String? {
+        struct Job: Decodable {
+            let UDID: UUID
+            let state: Int
+            let lastUsedAt: Date
+            let launchdJobHostBootSessionUUID: UUID
+            let launchdJobCoalitionID: UInt64
+        }
+        guard let id = UUID(uuidString: udid), dataPath.hasPrefix("/"), !dataPath.utf8.contains(0) else { return nil }
+        let data = URL(fileURLWithPath: dataPath, isDirectory: true)
+        let folder = data.deletingLastPathComponent()
+        guard data.lastPathComponent == "data", UUID(uuidString: folder.lastPathComponent) == id,
+            let bytes = readDeviceMetadata(folder.appendingPathComponent("device.plist")),
+            let job = try? PropertyListDecoder().decode(Job.self, from: bytes),
+            job.UDID == id, job.state == 3, job.lastUsedAt == lastUsed,
+            job.launchdJobCoalitionID > 0 else { return nil }
+        return "job:\(job.launchdJobHostBootSessionUUID):\(job.launchdJobCoalitionID)"
+    }
+
+    // CoreSimulator owns this file. Reading it must not change its permissions.
+    private static func readDeviceMetadata(_ file: URL) -> Data? {
+        let descriptor = open(file.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK)
+        guard descriptor >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        let limit = 1 << 20
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+            info.st_size > 0, info.st_size <= limit,
+            let bytes = try? handle.read(upToCount: limit + 1), bytes.count == info.st_size else { return nil }
+        return bytes
     }
 
     static func waitUntilBooted(udid: String) async throws {

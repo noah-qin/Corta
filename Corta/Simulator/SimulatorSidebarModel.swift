@@ -46,7 +46,8 @@ final class SimulatorSidebarModel {
         session = UUID()
         androidRotationPolicy = nil
         rotationPolicyVersion &+= 1
-        if actionIssue != nil { hidError = nil }
+        textRequest = nil
+        if actionIssue != nil || textFailureTarget != nil { hidError = nil }
         toastMessage = nil
         isShowingApps = false
         invalidateInspector()
@@ -73,6 +74,7 @@ final class SimulatorSidebarModel {
                 || observedAndroidSerial != serial
             {
                 selectionEpoch &+= 1
+                nativePreviewUnavailable = false
                 invalidateActions()
             }
             observedAndroidSerial = serial
@@ -124,6 +126,16 @@ final class SimulatorSidebarModel {
     private var chosenFrameStyle: SimulatorFrameStyle?
     private var foldableStyle = SimulatorFrameStyle.device
     private var nativePhone = false
+    // A failed DeviceKit load affects this selection, not the user's frame preferences.
+    private var nativePreviewUnavailable = false
+
+    func nativePreviewDidFail(udid: String, session: UUID) {
+        guard device?.udid == udid, nativeSession == session, wantsNativeDisplay else { return }
+        nativePreviewUnavailable = true
+        onChangePreviewStyle?()
+        onShowToast?(L10n.text("simulator.preview.nativeUnavailable"))
+    }
+
     var activeIOSPanel: SimulatorIntegratedPanel?
     var onNativePoseSettled: (() -> Void)?
     var nativePose: SimulatorNativePose? {
@@ -133,13 +145,16 @@ final class SimulatorSidebarModel {
     var onChangePreviewStyle: (() -> Void)?
     var frameStyle: SimulatorFrameStyle {
         get {
+            if nativePreviewUnavailable { return .screen }
             if isDualScreenIOS { return foldableStyle }
             if !isAndroid, nativePhone { return .native }
             return chosenFrameStyle ?? (isAndroid ? .device : .compact)
         }
         set {
+            let retry = nativePreviewUnavailable
+            nativePreviewUnavailable = false
             if isDualScreenIOS {
-                guard newValue != foldableStyle else { return }
+                guard retry || newValue != foldableStyle else { return }
                 foldableStyle = newValue
                 onChangePreviewStyle?()
                 return
@@ -211,14 +226,28 @@ final class SimulatorSidebarModel {
     }
     var isShowingApps = false
     var lastError: String?
+    @ObservationIgnored private var textRequest: UUID?
+    @ObservationIgnored private var textFailureTarget: SimulatorActionTarget?
     var hidError: String? {
-        didSet { actionIssue = nil }
+        didSet {
+            actionIssue = nil
+            textRequest = nil
+            textFailureTarget = nil
+        }
     }
     private(set) var actionIssue: SimulatorIssue?
 
     func showIssue(_ issue: SimulatorIssue) {
         hidError = issue.summary
         actionIssue = issue
+    }
+
+    func refreshMissingFolder(_ issue: SimulatorIssue) {
+        guard !isLoadingDevices, let onRefreshDevices,
+            issue.context == .deviceFolder, actionIssue?.context == .deviceFolder,
+            actionIssue?.details == issue.details, actionIssue?.summary == issue.summary else { return }
+        hidError = nil
+        onRefreshDevices()
     }
 
     var toastMessage: String?
@@ -266,6 +295,25 @@ final class SimulatorSidebarModel {
 
     var isActiveBooted: Bool {
         device?.state == "Booted" && !isBooting
+    }
+}
+
+extension SimulatorSidebarModel {
+    // Only a retry of the same action can dismiss its notice. Other actions
+    // may post the same message while the text is in flight.
+    func beginTextInput(for target: SimulatorActionTarget) -> @MainActor (String?) -> Void {
+        let request = UUID()
+        textRequest = request
+        return { [weak self] error in
+            guard let self, self.textRequest == request, self.actionTarget == target else { return }
+            self.textRequest = nil
+            if let error {
+                self.hidError = error
+                self.textFailureTarget = target
+            } else if self.textFailureTarget == target {
+                self.hidError = nil
+            }
+        }
     }
 }
 

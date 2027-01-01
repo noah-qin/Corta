@@ -294,8 +294,8 @@ struct SimulatorDevicePickerPopover: View {
                 VStack(spacing: 2) {
                     ForEach(items) { item in
                         DeviceRow(item: item,
-                            isSelected: selectedDevice?.udid == item.udid,
-                            onSelect: { onSelect(item) })
+                            identifier: SimulatorAppInventory.distinguishingID(for: item, among: items),
+                            isSelected: selectedDevice?.udid == item.udid, onSelect: { onSelect(item) })
                             .disabled(!inventory.isSelectable(item))
                     }
                 }
@@ -354,6 +354,7 @@ struct SimulatorInventoryNotice: View {
 
 private struct DeviceRow: View {
     let item: CortaIPCDevice
+    let identifier: String?
     let isSelected: Bool
     let onSelect: () -> Void
 
@@ -362,6 +363,14 @@ private struct DeviceRow: View {
     private var isBooted: Bool { item.state == "Booted" }
 
     var body: some View {
+        if identifier != nil {
+            button.help(Text(verbatim: item.udid))
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
         Button(action: onSelect) {
             HStack(spacing: 8) {
                 CortaStatusDot(state: item.state == "Booting" ? .booting : (isBooted ? .running : .idle))
@@ -371,10 +380,15 @@ private struct DeviceRow: View {
                         .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(verbatim: item.runtime)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(verbatim: item.runtime)
+                        if let identifier {
+                            Text(verbatim: "· \(identifier)").layoutPriority(1)
+                        }
+                    }
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
 
                 Spacer(minLength: 6)

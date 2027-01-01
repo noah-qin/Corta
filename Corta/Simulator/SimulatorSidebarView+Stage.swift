@@ -122,12 +122,14 @@ extension SimulatorSidebarView {
         }
     }
 
-    private func handleAppDrop(providers: [NSItemProvider]) -> Bool {
-        guard let target = model.actionTarget,
-            let provider = providers.first(where: {
-                $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
-            })
-        else { return false }
+    func handleAppDrop(providers: [NSItemProvider]) -> Bool {
+        guard let target = model.actionTarget, let provider = providers.first else { return false }
+        // A drop installs immediately. Never let provider order choose the app.
+        guard providers.count == 1 else {
+            model.onShowToast?(L10n.format("simulator.apps.dropMultiple", target.isAndroid ? ".apk" : ".app"))
+            return false
+        }
+        guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return false }
         provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, error in
             let payload = error == nil ? data : nil
             Task { @MainActor in

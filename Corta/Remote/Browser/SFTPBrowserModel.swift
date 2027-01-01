@@ -274,6 +274,11 @@ final class SFTPBrowserModel {
     @ObservationIgnored var openQuestions = 0
     var client: (any SFTPClient)?
     var startDirectory: String?
+    /// A suggestion can be corrected to an SSH alias before the first
+    /// submission. Only the submitted target owns the reported path.
+    var startHost: String?
+    /// Until a listing succeeds, "/" is just the initial display value.
+    var hasOpenedDirectory = false
     /// Only the Remote Project form sets this. An explicit destination
     /// takes priority over a reported start and must never fall back.
     var projectDirectory: String?

@@ -70,6 +70,12 @@ extension SFTPTransferEngine {
         }
         let current = try? await session.lstat(path: path)
         let previous = try? await session.lstat(path: partial)
+        // A directory decision never grants permission to discard a
+        // separate remote partial. Check under the file claim on each
+        // attempt, before either opening or removing the staging file.
+        if transfer.isDirectoryEntry, previous != nil {
+            throw .destinationConflict(path: partial)
+        }
         return UploadDestination(partialPath: partial, attributes: current, partial: previous)
     }
 

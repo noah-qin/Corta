@@ -237,3 +237,87 @@ struct FontFamilyPicker: View {
         }
     }
 }
+
+/// Keep partial numbers out of the write queue. TextField(value:format:)
+/// can publish on each edit and again on blur, replacing the clamp notice.
+struct SettingsNumberField: View {
+    let model: SettingsModel
+    let label: String
+    let width: CGFloat
+    let range: ClosedRange<Int>
+    private let current: () -> Double
+    let apply: (Double) -> Bool
+
+    private struct Draft {
+        let original: Double
+        let text: String
+    }
+
+    @State private var draft: Draft?
+    @FocusState private var editing: Bool
+
+    init(
+        _ model: SettingsModel, label: String, width: CGFloat, range: ClosedRange<Int>,
+        value: KeyPath<Configuration, Int>, set: @escaping (Int) -> Void
+    ) {
+        self.model = model
+        self.label = L10n.text(label)
+        self.width = width
+        self.range = range
+        current = { Double(model.configuration[keyPath: value]) }
+        apply = { number in
+            guard let integer = Int(exactly: number) else { return false }
+            set(integer)
+            return true
+        }
+    }
+
+    init(threshold model: SettingsModel) {
+        self.model = model
+        label = L10n.text("settings.label.longerThan")
+        width = 54
+        let bounds = Configuration.notificationThresholdRange
+        range = Int(bounds.lowerBound)...Int(bounds.upperBound)
+        current = { model.notificationThreshold }
+        apply = { model.setNotificationThreshold($0); return true }
+    }
+
+    var body: some View {
+        let value = current()
+        TextField(label, text: Binding(
+            get: { draft?.text ?? value.formatted() },
+            set: { draft = Draft(original: draft?.original ?? value, text: $0) }))
+            .labelsHidden()
+            .frame(width: width)
+            .multilineTextAlignment(.trailing)
+            .focused($editing)
+            .onSubmit(commit)
+            .onChange(of: editing) { _, active in if !active { commit() } }
+            .onDisappear(perform: commit)
+    }
+
+    private func commit() {
+        guard let draft else { return }
+        self.draft = nil
+        submit(draft.text, original: draft.original)
+    }
+
+    func submit(_ text: String, original: Double) {
+        // A reset or file reload can reach the model before the old page
+        // disappears. Only a change to this particular field invalidates it.
+        let latest = current()
+        guard latest == original else {
+            guard model.saveStatus.kind != .failed else { return }
+            let message = "\(label) · \(original.formatted()) → \(latest.formatted())"
+            model.commit { _ in message }
+            return
+        }
+        guard text != latest.formatted() else { return }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        if let number = formatter.number(from: text)?.doubleValue, number.isFinite, apply(number) { return }
+        guard model.saveStatus.kind != .failed else { return }
+        let message = "\(label) · \(range.lowerBound.formatted())–\(range.upperBound.formatted())"
+        model.commit { _ in message }
+    }
+}

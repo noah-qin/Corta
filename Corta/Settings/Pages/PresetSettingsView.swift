@@ -139,6 +139,7 @@ private struct PresetEditor: View {
     @State private var arguments: String
     @State private var environment: String
     @State private var error: String?
+    @State private var pendingSave: Preset?
 
     init(model: SettingsModel, draft: PresetDraft) {
         self.model = model
@@ -196,13 +197,21 @@ private struct PresetEditor: View {
                         .font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Button(L10n.text("common.cancel")) { dismiss() }
-                    .cortaSecondaryGlassButton()
-                    .keyboardShortcut(.cancelAction)
-                Button(L10n.text("ui.common.save")) {
-                    if let preset { save(preset) }
+                Button(L10n.text("common.cancel")) {
+                    pendingSave = nil
+                    dismiss()
                 }
-                    .disabled(preset == nil || (draft.originalName != nil && draft.preset == preset))
+                .cortaSecondaryGlassButton()
+                .keyboardShortcut(.cancelAction)
+                Button(L10n.text("ui.common.save")) {
+                    // A default button can keep an earlier action while it stays enabled.
+                    guard pendingSave == nil, let current = validatedPreset,
+                        draft.originalName == nil || current != draft.preset else { return }
+                    error = nil
+                    pendingSave = current
+                }
+                    .disabled(pendingSave != nil || preset == nil ||
+                        (draft.originalName != nil && draft.preset == preset))
                     .keyboardShortcut(.defaultAction)
                     .cortaPrimaryGlassButton()
             }
@@ -210,6 +219,22 @@ private struct PresetEditor: View {
             .padding(.vertical, CortaDesign.Spacing.section)
         }
         .frame(width: 600, height: 600)
+        .onChange(of: preset) { _, _ in
+            pendingSave = nil
+            error = nil
+        }
+        .task(id: pendingSave) {
+            guard let candidate = pendingSave else { return }
+            let problem = await candidate.shellAccessError()
+            guard !Task.isCancelled, pendingSave == candidate else { return }
+            pendingSave = nil
+            guard validatedPreset == candidate else { return }
+            if let problem {
+                error = L10n.text("ui.presets.shell") + " · " + problem.localizedDescription
+                return
+            }
+            save(candidate)
+        }
     }
 
     private var validatedPreset: Preset? {
@@ -226,5 +251,25 @@ private struct PresetEditor: View {
         case .invalid: error = L10n.text("ui.presets.invalid")
         case .writeFailed(let message): error = message
         }
+    }
+}
+
+extension Preset {
+    /// Check only on explicit editor saves. Reading a configuration should
+    /// neither touch a mounted volume nor discard an offline preset.
+    nonisolated func shellAccessError() async -> POSIXError? {
+        guard let shell else { return nil }
+        let code: Int32 = await withCheckedContinuation { continuation in
+            PathProbe.run {
+                let result = PathProbe.answer(timeout: .seconds(2)) { () -> Int32 in
+                    var info = stat()
+                    guard stat(shell, &info) == 0 else { return errno }
+                    guard (info.st_mode & S_IFMT) == S_IFREG else { return EACCES }
+                    return access(shell, X_OK) == 0 ? 0 : errno
+                }
+                continuation.resume(returning: result ?? ETIMEDOUT)
+            }
+        }
+        return code == 0 ? nil : POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
     }
 }

@@ -243,6 +243,12 @@ extension SFTPTransferEngine {
         progress: DirectoryProgressHandler? = nil
     ) async throws(SFTPError) -> DirectoryTransferReceipt {
         let plan = try Self.enumerateLocal(root: localDirectory)
+        // A source entry may itself have another entry's staging name.
+        // Refuse before creating directories, regardless of traversal order.
+        let stagingNames = Set(plan.files.map { Self.partialPath(for: $0.relativePath).lowercased() })
+        for name in plan.files.map(\.relativePath) + plan.directories where stagingNames.contains(name.lowercased()) {
+            throw .sourceStagingConflict(relativePath: name)
+        }
         var receipt = DirectoryTransferReceipt(
             filesTransferred: 0, directoriesCreated: 0, bytesTransferred: 0,
             skipped: plan.skipped)
@@ -261,10 +267,10 @@ extension SFTPTransferEngine {
             {
                 return nil
             }
-            return try await self.upload(
-                from: localDirectory.appendingPathComponent(file.relativePath),
-                to: destination,
-                policy: policy, partialDisposition: .automatic, progress: fileProgress)
+            return try await self.upload(FileTransfer(
+                localPath: localDirectory.appendingPathComponent(file.relativePath).path,
+                remotePath: destination, policy: policy, partialDisposition: .automatic,
+                progress: fileProgress, isDirectoryEntry: true))
         }
         return receipt
     }
@@ -404,7 +410,8 @@ extension SFTPTransferEngine {
                 ? String(absolute.dropFirst(rootPath.count + 1)) : url.relativePath
             if values?.isSymbolicLink == true {
                 plan.skipped.append(.init(relativePath: relative, reason: .symbolicLink))
-                enumerator.skipDescendants()
+                // URL enumeration never descends into a symlink. Calling
+                // skipDescendants here can prune the next real sibling.
             } else if values?.isDirectory == true {
                 plan.directories.append(relative)
             } else if values?.isRegularFile == true {
