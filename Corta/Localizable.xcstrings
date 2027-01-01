@@ -38944,6 +38944,65 @@
         }
       }
     },
+    "sftp.error.directoryPartialRecovery": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handle the conflicting file separately. If it already exists at the destination, you can also choose another folder.\n%1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请单独处理冲突文件。若目标位置已有该文件，也可选择其他文件夹。\n%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請單獨處理衝突的檔案。若目標位置已有該檔案，也可以選擇其他資料夾。\n%1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "競合するファイルは個別に処理してください。転送先にそのファイルがすでにある場合は、別のフォルダを選ぶこともできます。\n%1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "충돌하는 파일을 개별적으로 처리하세요. 대상 위치에 이미 이 파일이 있다면 다른 폴더를 선택할 수도 있습니다.\n%1$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Behandle die betroffene Datei einzeln. Wenn sie am Ziel bereits vorhanden ist, kannst du auch einen anderen Ordner wählen.\n%1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Traitez séparément le fichier en conflit. S’il existe déjà à destination, vous pouvez aussi choisir un autre dossier.\n%1$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Resuelve el conflicto de este archivo por separado. Si ya existe en el destino, también puedes elegir otra carpeta.\n%1$@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Resolva o conflito desse arquivo separadamente. Se ele já existir no destino, você também pode escolher outra pasta.\n%1$@"
+          }
+        }
+      }
+    },
     "sftp.error.conflict": {
       "extractionState": "manual",
       "localizations": {

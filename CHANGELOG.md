@@ -381,6 +381,8 @@ Versioning for compatibility changes.
   those words during search or copy.
 - Concurrent SFTP downloads keep nested files under the right parent
   when a sibling is empty. An incomplete listing stops the transfer.
+- SFTP folder transfers now explain how to handle a conflicting partial
+  file and when choosing a different destination can help.
 
 - Simulator previews stop when hidden. Android reuses Metal textures and backs off on connection failures. Simulator commands check the target pane and device, protect existing exports and verify recorded video before reporting success.
 

@@ -163,10 +163,19 @@ extension SFTPTransferQueue {
         case _ where wasCancelling:
             setState(id, .cancelled(partialKept: resumable))
         default:
+            let message: String
+            // Both an incoming sibling and an existing partial can block the same path.
+            if jobs[id]?.plan.isDirectory == true, case .destinationConflict(let path) = error,
+                path.hasSuffix(SFTPTransferEngine.partialSuffix)
+            {
+                message = L10n.format("sftp.error.directoryPartialRecovery", SFTPBrowserModel.peerText(path))
+            } else {
+                message = SFTPBrowserModel.errorMessage(error, host: host ?? "")
+            }
             setState(
                 id,
                 .failed(
-                    message: SFTPBrowserModel.errorMessage(error, host: host ?? ""),
+                    message: message,
                     // Someone waited on this one and has had their answer: a
                     // drag's destination has been told it failed, and its folder
                     // has gone. Drag the file again instead.
