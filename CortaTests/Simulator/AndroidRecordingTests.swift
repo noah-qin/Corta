@@ -92,17 +92,9 @@ struct AndroidRecordingTests {
             let buffer = try CVMutablePixelBuffer(.init(
                 pixelFormatType: .init(rawValue: kCVPixelFormatType_32BGRA),
                 size: .init(width: 64, height: 64)))
-            // Even ten frames can fill the encoder queue. Keep the same frame
-            // and timestamp until accepted, as in SimulatorRecordingFixture.
-            let frame = CVReadOnlyPixelBuffer(buffer)
             let time = CMTime(value: Int64(index), timescale: 60)
-            let deadline = ContinuousClock.now + .seconds(10)
-            while try !receiver.appendImmediately(frame, with: time) {
-                guard writer.status == .writing, ContinuousClock.now < deadline else {
-                    throw writer.error ?? CocoaError(.fileWriteUnknown)
-                }
-                try await Task.sleep(for: .milliseconds(2))
-            }
+            try await SimulatorRecordingFixture.append(
+                CVReadOnlyPixelBuffer(buffer), at: time, to: receiver, writer: writer)
         }
         receiver.finish()
         await writer.finishWriting()

@@ -42,22 +42,28 @@ nonisolated enum SimulatorRecordingFixture {
                 let value = UInt8(truncatingIfNeeded: index * 8)
                 for plane in planes { _ = plane.bytes.initializeMemory(as: UInt8.self, repeating: value) }
             }
-            // A long fixture can fill the encoder queue. Retry the same frame
-            // without depending on a suspended append to resume under load.
-            let frame = CVReadOnlyPixelBuffer(buffer)
             let time = CMTime(value: Int64(index), timescale: 15)
-            let deadline = ContinuousClock.now + .seconds(10)
-            while try !receiver.appendImmediately(frame, with: time) {
-                guard writer.status == .writing, ContinuousClock.now < deadline else {
-                    throw writer.error ?? CocoaError(.fileWriteUnknown)
-                }
-                try await Task.sleep(for: .milliseconds(2))
-            }
+            try await append(CVReadOnlyPixelBuffer(buffer), at: time, to: receiver, writer: writer)
         }
         writer.endSession(atSourceTime: CMTime(value: movieTicks, timescale: 600))
         receiver.finish()
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+    }
+
+    // Even short movies can fill the encoder queue. Retry the same frame and
+    // timestamp without waiting indefinitely for a suspended append.
+    nonisolated(nonsending) static func append(
+        _ frame: CVReadOnlyPixelBuffer, at time: CMTime,
+        to receiver: AVAssetWriterInput.PixelBufferReceiver, writer: AVAssetWriter
+    ) async throws {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while try !receiver.appendImmediately(frame, with: time) {
+            guard writer.status == .writing, ContinuousClock.now < deadline else {
+                throw writer.error ?? CocoaError(.fileWriteUnknown)
+            }
+            try await Task.sleep(for: .milliseconds(2))
+        }
     }
 }
 
