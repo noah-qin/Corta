@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Foundation
 import Testing
 
 @testable import Corta
@@ -225,5 +226,114 @@ import Testing
         store.update { $0.customThemes.removeAll() }
         #expect(!editing.save(to: store))
         #expect(store.configuration.customThemes.isEmpty)
+    }
+}
+
+extension SystemStatusAndThemeEditorTests {
+    @Test("restoreVariant resets only the active appearance and leaves the opposite variant untouched",
+          arguments: [true, false])
+    func restoreVariantResetsOnlyActiveSide(_ activeIsDark: Bool) {
+        let editor = ThemeEditorModel(source: .corta, editing: false)
+        let darkFG = Theme.color("#112233")!
+        let darkBG = Theme.color("#223344")!
+        let darkCursor = Theme.color("#334455")!
+        let darkAnsi = Theme.color("#445566")!
+        let lightFG = Theme.color("#abcdef")!
+        let lightBG = Theme.color("#fedcba")!
+        let lightCursor = Theme.color("#010203")!
+        let lightAnsi = Theme.color("#a0b0c0")!
+
+        editor.isDark = true
+        editor.setColor(0, darkFG)
+        editor.setColor(1, darkBG)
+        editor.setColor(2, darkCursor)
+        editor.setColor(3, darkAnsi)
+
+        editor.isDark = false
+        editor.setColor(0, lightFG)
+        editor.setColor(1, lightBG)
+        editor.setColor(2, lightCursor)
+        editor.setColor(3, lightAnsi)
+
+        editor.isDark = activeIsDark
+        editor.restoreVariant()
+
+        if activeIsDark {
+            #expect(editor.dark == Theme.corta.dark)
+            #expect(editor.light.foreground == lightFG)
+            #expect(editor.light.background == lightBG)
+            #expect(editor.light.cursor == lightCursor)
+            #expect(editor.light.ansi[0] == lightAnsi)
+        } else {
+            #expect(editor.light == Theme.corta.light)
+            #expect(editor.dark.foreground == darkFG)
+            #expect(editor.dark.background == darkBG)
+            #expect(editor.dark.cursor == darkCursor)
+            #expect(editor.dark.ansi[0] == darkAnsi)
+        }
+    }
+
+    nonisolated enum ThemeTargetSide: String, CaseIterable, Sendable {
+        case darkOnly
+        case lightOnly
+        case both
+
+        var selectsForDark: Bool? {
+            switch self {
+            case .darkOnly: true
+            case .lightOnly: false
+            case .both: nil
+            }
+        }
+    }
+
+    @Test("ThemeEditorModel selects only the targeted appearance side on save",
+          arguments: ThemeTargetSide.allCases)
+    func themeEditorSelectsOnlyTargetedAppearance(_ target: ThemeTargetSide) throws {
+        let (store, directory) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(store.update { config in
+            config.theme = "corta"
+            config.darkTheme = "solarized"
+        })
+
+        let editor = ThemeEditorModel(source: .corta, editing: false)
+        editor.displayName = "Scoped \(target.rawValue)"
+        editor.selectsForDark = target.selectsForDark
+        #expect(editor.save(to: store))
+
+        let savedID = editor.themeID
+        switch target {
+        case .darkOnly:
+            #expect(store.configuration.theme == "corta")
+            #expect(store.configuration.darkTheme == savedID)
+        case .lightOnly:
+            #expect(store.configuration.theme == savedID)
+            #expect(store.configuration.darkTheme == "solarized")
+        case .both:
+            #expect(store.configuration.theme == savedID)
+            #expect(store.configuration.darkTheme == nil)
+        }
+    }
+
+    @Test("SystemMetricsStore stops sampling when statusItems becomes empty and resumes when re-enabled")
+    func samplerStopsWhenStatusItemsBecomeEmptyAndResumesOnReEnable() throws {
+        let (config, directory) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(config.update { $0.statusBar = true; $0.statusItems = [.cpu] })
+        let metrics = SystemMetricsStore(store: config)
+        let client = UUID()
+        metrics.setActive(true, client: client)
+        #expect(metrics.isSampling)
+
+        #expect(config.update { $0.statusItems = [] })
+        metrics.setActive(true, client: client)
+        #expect(!metrics.isSampling)
+
+        #expect(config.update { $0.statusItems = [.memory] })
+        metrics.setActive(true, client: client)
+        #expect(metrics.isSampling)
+        metrics.setActive(false, client: client)
+        #expect(!metrics.isSampling)
     }
 }

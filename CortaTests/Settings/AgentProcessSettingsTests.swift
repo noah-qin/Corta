@@ -109,4 +109,39 @@ struct AgentProcessSettingsTests {
         let fallbackStatus = ProgramStatus(state: .unknown, app: valid)
         #expect(fallbackStatus.state == .unknown && fallbackStatus.state != .blocked)
     }
+
+    @Test("SettingsModel.setAgentProcesses persists 32/33/80-byte names and rejects 81-byte or path input")
+    func settingsModelPersistsAndRejectsAgentProcessBoundaries() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let model = SettingsModel(store: store)
+
+        let len32 = String(repeating: "a", count: 32)
+        let len33 = String(repeating: "b", count: 33)
+        let len80 = String(repeating: "c", count: 80)
+        let len81 = String(repeating: "d", count: 81)
+
+        model.setAgentProcesses(len32)
+        await model.waitForPendingEdits()
+        #expect(model.saveStatus.kind == .saved)
+        #expect(ConfigurationStore(fileURL: file, retryDelay: 60).configuration.agentProcesses == len32)
+
+        for longName in [len33, len80] {
+            model.setAgentProcesses(longName)
+            await model.waitForPendingEdits()
+            #expect(model.saveStatus.kind == .adjusted)
+            #expect(model.saveStatus.message == L10n.format("settings.status.agentProcessesLong", longName))
+            #expect(ConfigurationStore(fileURL: file, retryDelay: 60).configuration.agentProcesses == longName)
+        }
+
+        for rejected in [len81, "dir/agent"] {
+            model.setAgentProcesses(rejected)
+            await model.waitForPendingEdits()
+            #expect(model.saveStatus.kind == .adjusted)
+            #expect(model.saveStatus.message == L10n.text("settings.status.agentProcesses"))
+            #expect(ConfigurationStore(fileURL: file, retryDelay: 60).configuration.agentProcesses == len80)
+        }
+    }
 }

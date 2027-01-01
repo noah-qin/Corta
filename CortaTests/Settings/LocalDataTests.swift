@@ -14,6 +14,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SwiftUI
 import Testing
 @testable import Corta
@@ -46,6 +47,45 @@ extension SettingsModelTests {
         #expect(model.droppedCopiesStatus.kind == .failed)
         #expect(model.remoteSummary == L10n.text("settings.copies.unknown"))
         #expect(model.remoteInventory == nil)
+    }
+
+    @Test("droppedCopiesStatus fails safely on unreadable root without deleting files and recovers")
+    func droppedCopiesPermissionDeniedFailsSafelyAndRecovers() async throws {
+        let root = try makeTempDirectory()
+        let dropRoot = root.appendingPathComponent("drops", isDirectory: true)
+        defer {
+            chmod(dropRoot.path, 0o700)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let sampleDir = dropRoot.appendingPathComponent("drop-1", isDirectory: true)
+        try FileManager.default.createDirectory(at: sampleDir, withIntermediateDirectories: true)
+        let sampleFile = sampleDir.appendingPathComponent("payload.txt")
+        let payload = Data("hello-drop".utf8)
+        try payload.write(to: sampleFile)
+
+        let store = ConfigurationStore(fileURL: root.appendingPathComponent("config"), retryDelay: 60)
+        let model = SettingsModel(store: store)
+        model.dropRoots = [dropRoot]
+        model.refreshDroppedCopiesStatus()
+        await model.droppedTask?.value
+        #expect(model.droppedCopiesStatus.kind == .none)
+        #expect(model.droppedCopiesStatus.actionTitle == L10n.text("settings.action.cleanNow"))
+        let expectedUsage = model.droppedCopiesStatus.message
+
+        try #require(chmod(dropRoot.path, 0o000) == 0)
+        model.refreshDroppedCopiesStatus()
+        await model.droppedTask?.value
+        #expect(model.droppedCopiesStatus.kind == .failed)
+        #expect(model.droppedCopiesStatus.message == L10n.text("settings.copies.unknown"))
+        #expect(model.droppedCopiesStatus.actionTitle == nil)
+
+        try #require(chmod(dropRoot.path, 0o700) == 0)
+        #expect(try Data(contentsOf: sampleFile) == payload)
+        model.refreshDroppedCopiesStatus()
+        await model.droppedTask?.value
+        #expect(model.droppedCopiesStatus.kind == .none)
+        #expect(model.droppedCopiesStatus.message == expectedUsage)
+        #expect(model.droppedCopiesStatus.actionTitle == L10n.text("settings.action.cleanNow"))
     }
 }
 

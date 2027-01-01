@@ -99,4 +99,72 @@ struct AppLanguageTests {
             #expect(SettingsSearch.results(query, updates: false).first == .control(.appLanguage))
         }
     }
+
+    nonisolated private static let explicitLanguages: [AppLanguage] =
+        AppLanguage.allCases.filter { $0 != .system }
+
+    @Test("every explicit language resolves all settings, commands, formatted notices, and missing-key fallback",
+          arguments: Self.explicitLanguages)
+    func allSettingsCommandsAndFallbacksResolveAcrossLanguages(_ language: AppLanguage) {
+        let catalog = L10n.Catalog(language: language)
+        let leakedSpecifiers = ["%@", "%d", "%lld", "%1$@"]
+
+        for setting in Setting.allCases {
+            let key = setting.details.title
+            let resolved = catalog.text(key)
+            #expect(!resolved.isEmpty && resolved != key, "\(language.rawValue) missing setting \(key)")
+            for token in leakedSpecifiers {
+                #expect(!resolved.contains(token), "\(language.rawValue) leaked \(token) in \(key)")
+            }
+        }
+
+        for command in TerminalCommand.allCases {
+            let resolved = command.localizedTitle { catalog.text($0) }
+            #expect(!resolved.isEmpty, "\(language.rawValue) empty title for \(command.rawValue)")
+            for token in leakedSpecifiers {
+                #expect(!resolved.contains(token), "\(language.rawValue) leaked \(token) in \(command.rawValue)")
+            }
+        }
+
+        let formatted = [
+            catalog.format("duration.minutesSeconds", arguments: [2, 15]),
+            catalog.format("notification.failed", arguments: [7]),
+            catalog.format("settings.status.fontMissing", arguments: ["TestFont"]),
+            catalog.format("ui.sftp.itemCount", arguments: [3]),
+        ]
+        for text in formatted {
+            #expect(!text.isEmpty)
+            for token in leakedSpecifiers {
+                #expect(!text.contains(token), "\(language.rawValue) leaked \(token) in \(text)")
+            }
+        }
+
+        // Missing keys deterministically fall back to the key string without crashing.
+        let nonexistent = "nonexistent.qa.fallback.key"
+        #expect(catalog.text(nonexistent) == nonexistent)
+    }
+
+    @Test("persisting every app-language choice never mutates running UI language, Locale, or shell env")
+    func savingAllLanguagesPreservesRunningSessionLocaleAndEnvironment() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        let model = SettingsModel(store: ConfigurationStore(fileURL: file, retryDelay: 60))
+
+        let runningLanguage = L10n.language
+        let initialLocale = Locale.current.identifier
+        let initialLang = ProcessInfo.processInfo.environment["LANG"]
+        let initialLCAll = ProcessInfo.processInfo.environment["LC_ALL"]
+
+        for language in AppLanguage.allCases {
+            model.set(\.appLanguage, language)
+            await model.waitForPendingEdits()
+            let reopened = ConfigurationStore(fileURL: file, retryDelay: 60)
+            #expect(reopened.configuration.appLanguage == language)
+            #expect(L10n.language == runningLanguage)
+            #expect(Locale.current.identifier == initialLocale)
+            #expect(ProcessInfo.processInfo.environment["LANG"] == initialLang)
+            #expect(ProcessInfo.processInfo.environment["LC_ALL"] == initialLCAll)
+        }
+    }
 }

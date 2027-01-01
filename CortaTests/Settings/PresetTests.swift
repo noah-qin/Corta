@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Foundation
 import Testing
 
 @testable import Corta
@@ -197,5 +198,92 @@ struct PresetMenuTests {
         let row = try #require(shell.items.first { $0.title == AppDelegate.presetMenuTitle })
         let hasPresets = !ConfigurationStore.shared.configuration.presets.isEmpty
         #expect(row.isHidden == !hasPresets)
+    }
+
+    nonisolated struct InvalidPresetCase: Sendable, CustomTestStringConvertible {
+        let label: String
+        let preset: Preset
+
+        var testDescription: String { label }
+    }
+
+    nonisolated private static let invalidPresetCases: [InvalidPresetCase] = {
+        func make(
+            _ label: String, name: String = "valid", shell: String? = nil,
+            directory: String? = "/tmp", arguments: [String] = [],
+            environment: [String: String] = [:]
+        ) -> InvalidPresetCase {
+            var preset = Preset(name: name)
+            preset.shell = shell
+            preset.directory = directory
+            preset.arguments = arguments
+            preset.environment = environment
+            return InvalidPresetCase(label: label, preset: preset)
+        }
+        return [
+            make("empty-name", name: ""),
+            make("space-in-name", name: "my preset"),
+            make("dot-in-name", name: "a.b"),
+            make("equals-in-name", name: "a=b"),
+            make("hash-in-name", name: "a#b"),
+            make("empty-body", directory: nil),
+            make("relative-shell", shell: "zsh"),
+            make("relative-directory", directory: "src"),
+            make("whitespace-argument", arguments: ["-l", "two words"]),
+            make("empty-argument", arguments: [""]),
+            make("equals-in-env-key", environment: ["A=B": "1"]),
+            make("space-in-env-key", environment: ["A B": "1"]),
+        ]
+    }()
+
+    @Test("SettingsModel.savePreset rejects invalid names, paths, args, and env keys without modifying config",
+          arguments: Self.invalidPresetCases)
+    func savePresetRejectsInvalidInputsAndPreservesConfig(_ testCase: InvalidPresetCase) throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        let original = "rows = 33\n"
+        try original.write(to: file, atomically: true, encoding: .utf8)
+
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let model = SettingsModel(store: store)
+        #expect(model.savePreset(testCase.preset, replacing: nil) == .invalid)
+        #expect(store.configuration.presets.isEmpty)
+        #expect(try String(contentsOf: file, encoding: .utf8) == original)
+    }
+
+    @Test("SettingsModel supports preset create, duplicate rejection, rename via replacing, and removal")
+    func savePresetSupportsCreateDuplicateRejectRenameAndRemove() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("config")
+        let store = ConfigurationStore(fileURL: file, retryDelay: 60)
+        let model = SettingsModel(store: store)
+
+        var first = Preset(name: "api")
+        first.shell = "/bin/zsh"
+        first.arguments = ["-l"]
+        first.directory = "/tmp"
+        first.environment = ["API_ENV": "dev"]
+        #expect(model.savePreset(first, replacing: nil) == .saved)
+        #expect(ConfigurationStore(fileURL: file, retryDelay: 60).configuration.presets == [first])
+
+        // Duplicate name is rejected without modifying the existing preset.
+        var duplicate = Preset(name: "api")
+        duplicate.directory = "/var"
+        #expect(model.savePreset(duplicate, replacing: nil) == .invalid)
+        #expect(store.configuration.presets == [first])
+
+        // Rename via replacing updates in place and persists.
+        var renamed = first
+        renamed.name = "backend"
+        renamed.environment["API_ENV"] = "prod"
+        #expect(model.savePreset(renamed, replacing: "api") == .saved)
+        #expect(ConfigurationStore(fileURL: file, retryDelay: 60).configuration.presets == [renamed])
+
+        // Removal clears the preset cleanly from disk.
+        model.removePreset("backend")
+        await model.waitForPendingEdits()
+        #expect(ConfigurationStore(fileURL: file, retryDelay: 60).configuration.presets.isEmpty)
     }
 }
