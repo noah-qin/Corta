@@ -41,6 +41,55 @@ struct AlternateScreenTests {
         #expect(terminal.grid[0, 4].scalar == 0x74)
     }
 
+    @Test("reset on the alternate screen keeps the main scrollback limit",
+          arguments: [0, 2, 57, 480], [false, true])
+    func resetOnAlternateScreenPreservesScrollback(limit: Int, viaRIS: Bool) {
+        var terminal = Terminal(rows: 4, columns: 22, scrollbackLimit: limit)
+        terminal.feed(Array("old\r\n1\r\n2\r\n3\r\n4\r\n\u{1B}[?1049hsecondary".utf8))
+        #expect(terminal.grid.isAlternateScreenActive)
+        #expect(terminal.grid.scrollback.limit == 0)
+        #expect(terminal.grid.clearableHistoryLineCount == min(limit, 2))
+
+        if viaRIS {
+            terminal.feed(Array("\u{1B}c".utf8))
+        } else {
+            terminal.reset()
+        }
+
+        checkFreshScrollback(&terminal, limit: limit)
+    }
+
+    @Test("reset on the main screen preserves its limit after ignored modes or an ordinary return",
+          arguments: [0, 2, 57, 480], [0, 47, 1047, 1049])
+    func resetOnMainScreenPreservesScrollback(limit: Int, mode: Int) {
+        var terminal = Terminal(rows: 4, columns: 22, scrollbackLimit: limit)
+        terminal.feed(Array("old\r\n1\r\n2\r\n3\r\n4\r\n".utf8))
+        if mode != 0 {
+            terminal.feed(Array("\u{1B}[?\(mode)h".utf8))
+            // Only 1049 switches screens. Corta deliberately ignores 47 and 1047.
+            #expect(terminal.grid.isAlternateScreenActive == (mode == 1049))
+            terminal.feed(Array("\u{1B}[?\(mode)l".utf8))
+        }
+        #expect(!terminal.grid.isAlternateScreenActive)
+        #expect(terminal.grid.scrollback.count == min(limit, 2))
+        terminal.reset()
+        checkFreshScrollback(&terminal, limit: limit)
+    }
+
+    private func checkFreshScrollback(_ terminal: inout Terminal, limit: Int) {
+        #expect(!terminal.grid.isAlternateScreenActive)
+        #expect(terminal.grid.clearableHistoryLineCount == 0)
+        #expect(terminal.grid.scrollback.limit == limit)
+        #expect(Search.find("old", in: terminal.grid).isEmpty)
+        #expect(Search.find("secondary", in: terminal.grid).isEmpty)
+
+        // Nine CRLFs in four rows leave three lines on screen and push six into history.
+        for index in 0..<9 { terminal.feed(Array("fresh-\(index)\r\n".utf8)) }
+        #expect(terminal.grid.scrollback.totalPushed == 6)
+        #expect(terminal.grid.scrollback.count == min(limit, 6))
+        #expect(Search.find("fresh-", in: terminal.grid).count == 3 + min(limit, 6))
+    }
+
     @Test("Clear History on the alternate screen clears the main screen's history too, and counts it first")
     func clearHistoryOnTheAlternateScreenReachesTheMainScreen() {
         var terminal = Terminal(rows: 3, columns: 12, scrollbackLimit: 100)
