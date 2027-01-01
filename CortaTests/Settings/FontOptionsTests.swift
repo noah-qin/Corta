@@ -328,27 +328,50 @@ struct FontDiagnosticsAndNoticeTests {
         #expect(model.fontStatus.actionTitle == L10n.text("settings.status.retry"))
         #expect(model.fontDetail.isEmpty)
 
-        // CJK notice stays silent when font-fallback is off, warns when on with missing or non-CJK family.
-        try "font-fallback = false\nfont-family-cjk = No Such CJK\n".write(
-            to: file, atomically: true, encoding: .utf8)
-        store.reload()
-        model.refresh()
+        func loadCJK(_ family: String, fallback: Bool = true) throws {
+            try "font-fallback = \(fallback)\nfont-family-cjk = \(family)\n".write(
+                to: file, atomically: true, encoding: .utf8)
+            store.reload()
+            model.refresh()
+            #expect(model.configuration.cjkFontFamily == family)
+            #expect(model.configuration.fontFallback == fallback)
+        }
+
+        try loadCJK("No Such CJK", fallback: false)
         #expect(model.cjkFontNotice.isEmpty)
 
         for badCJK in ["No Such CJK", "Menlo"] {
-            try "font-fallback = true\nfont-family-cjk = \(badCJK)\n".write(
-                to: file, atomically: true, encoding: .utf8)
-            store.reload()
-            model.refresh()
+            try loadCJK(badCJK)
             #expect(model.cjkFontNotice == L10n.format("settings.status.cjkFontUnavailable", badCJK))
         }
 
-        for goodCJK in [Configuration.automaticCJKFontFamily, "PingFang SC"] {
-            try "font-fallback = true\nfont-family-cjk = \(goodCJK)\n".write(
-                to: file, atomically: true, encoding: .utf8)
-            store.reload()
-            model.refresh()
+        // Both Hiragino families are unconditional positive fixtures, as in cjkFontIsVerified.
+        for goodCJK in [Configuration.automaticCJKFontFamily, "Hiragino Sans", "Hiragino Mincho ProN"] {
+            try loadCJK(goodCJK)
             #expect(model.cjkFontNotice.isEmpty, "\(goodCJK) should clear CJK notice")
+        }
+
+        // A downloadable face may resolve by name and map Han without exposing outlines.
+        // Check Core Text independently of the catalog and its cached verdict.
+        let family = "PingFang SC"
+        let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
+        let face = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
+        let tables: [CTFontTableTag] = [
+            CTFontTableTag(kCTFontTableGlyf), CTFontTableTag(kCTFontTableCFF), 0x4346_4632, // CFF2
+        ]
+        let hasCJK = "日あ한".utf16.contains { character in
+            var code = character
+            var glyph = CGGlyph()
+            return CTFontGetGlyphsForCharacters(face, &code, &glyph, 1) && glyph != 0
+        }
+        let hasOutlines = tables.contains { CTFontCopyTable(face, $0, []) != nil }
+        try loadCJK(family)
+        if CTFontCopyFamilyName(face) as String == family, hasCJK, hasOutlines,
+            !CTFontGetSymbolicTraits(face).contains(.traitColorGlyphs)
+        {
+            #expect(model.cjkFontNotice.isEmpty, "PingFang SC should clear CJK notice")
+        } else {
+            #expect(model.cjkFontNotice == L10n.format("settings.status.cjkFontUnavailable", family))
         }
     }
 }
